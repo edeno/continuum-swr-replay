@@ -3,11 +3,11 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "892fe608ee7e",
+ "commit": "ada958e4cf53",
  "code": {
-  "head": "892fe608ee7e5c1eb37ad414e481b70f1195e8c4",
+  "head": "ada958e4cf530921ce821ff69c68040c21e14d72",
   "python": "3.11",
-  "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
+  "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
   "files": {
    "scripts/reported/summarize.py": {
@@ -43,8 +43,8 @@
     "code_sha256": "4fea831c1daf6e1708f9cf5416892817f34c0a287fb9d130de9e826271a82477"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "7949f3019216aa6e741bd8251fde714db0b9ba375feae19fc82b600d83bf8790",
-    "code_sha256": "73c68527f316328f5c8c25c939ca6490787933792b966376938e36593ed68079"
+    "sha256": "6e56067aa0395474995feac87876a8c496b207d3030025c4b4f31ada132061e0",
+    "code_sha256": "3b95a8e1caf06f2018fa316d6b2d75ecf7090171db1ed723c39ca7f2cbc5cfe6"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "6ac43d52bc2996a4324383ef3bb29084fd9124a999184e494f18bd865f8c137a",
@@ -98,6 +98,14 @@
     "sha256": "e74ab902e101cda6a623c6a208a6faf46287808f6fd22f9a5c6b95d865f8ba2e",
     "code_sha256": "cc11bd238d786b758b2cacf227f0d284d03842fd9cf1d2183a1dc7b9540984bb"
    },
+   "src/continuum_swr_replay/analysis/decode_quality/__init__.py": {
+    "sha256": "bdf39c93bcffcc97357cd0d43b19f2871bdf765eec54955a4d40f8975bdd954c",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/decode_quality/posterior_analysis.py": {
+    "sha256": "d293355131e0d9fa542e58fcd9aede711886c868225e110ce9d361292c5081a4",
+    "code_sha256": "787ddea46e138922855103f0093fc178e1569407967c84d48034c0f645101e37"
+   },
    "src/continuum_swr_replay/analysis/event_definition/__init__.py": {
     "sha256": "71f67c6dc4f4019da9c196750bd308289b27f9bab04642e6753f59e6c2ca3b49",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
@@ -130,6 +138,10 @@
     "sha256": "93806e240bcdcadf8b1e02b76821e85d32bdee1fe3b7d080e60b8a02caee67d0",
     "code_sha256": "f8eb9a1d3f80534ed229785a3f89767ae18a5e6ea7474ab7f2033d2d3a2cd92b"
    },
+   "src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py": {
+    "sha256": "574288e1cc26ca3645d5c0fabc74480a1fb95910310d3544cae1c4885541c2eb",
+    "code_sha256": "be09b1fa67df01a4faf4ca21340980e7e555b58a7ad69b2336ced412b0b90fcf"
+   },
    "src/continuum_swr_replay/analysis/event_definition/swr_source.py": {
     "sha256": "a3cc55f4971b85520ab38a00ba9a9ac39d9867419fa5dabf3387a0f755eee59f",
     "code_sha256": "f60df8298b18b6d55c968c64a606d513c716290da51cb81d1d516e37748d9cb6"
@@ -142,9 +154,25 @@
     "sha256": "cbb29294c811a4b945fdd3aede000b0fcb85102d8258312c41bb98e099c3630a",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
+   "src/continuum_swr_replay/analysis/event_tables/_common.py": {
+    "sha256": "2c7921deee5f964b1fe5ff0394415db1770e27b3420c887659c441aa0932a5fb",
+    "code_sha256": "7e1c3799f4311e115068f6da2f058a9224bee8afd78b1aa56f76cd7bc6e88cd0"
+   },
    "src/continuum_swr_replay/analysis/event_tables/content_response.py": {
     "sha256": "c0168ccd8aaf78c0007a6fe4592dce9453222351e37549c8ddd2f325d856bb55",
     "code_sha256": "716df4e4095b5d7b7d2891d7d97667b99ad52f68d6530ea650ff82aa021b0205"
+   },
+   "src/continuum_swr_replay/analysis/event_tables/summaries.py": {
+    "sha256": "b686031de9fd353622df752b6c51b5ddc70b46851f8874244d9c7e85e32d9a97",
+    "code_sha256": "3218f810b44f08f43006309ec358a39007d981b0e21f1a23126cbbc25909aac6"
+   },
+   "src/continuum_swr_replay/analysis/event_tables/trajectory.py": {
+    "sha256": "28e6735537e0fdd9cc7970711d66a1304869a8a84650af893247d69acc014973",
+    "code_sha256": "4aad33a20c48b03e56dde69ce9bff7c2552a2705aaabc2f2604ee927d8496793"
+   },
+   "src/continuum_swr_replay/analysis/event_tables/visit_context.py": {
+    "sha256": "b7b75ad5e6a40059e097a1f0921e2680793b9be92667a77e6863777c28681420",
+    "code_sha256": "ece8677b128bd6f3631b6e5a284a32377310866599eb8493015a4baad1e8c5bd"
    },
    "src/continuum_swr_replay/analysis/pfc/__init__.py": {
     "sha256": "30a53335fa93a04fba05cdfbc89c7a3f9261e5a5800fcd116b5091770e4586f2",
@@ -194,13 +222,101 @@
     "sha256": "351a0df9c5da4df7e3658a448701660722cbcea7b0477968416e37d159343da2",
     "code_sha256": "01cac44b87622822afe33f9a1b248f4ae053ee58148fafbc458578e99c744984"
    },
+   "src/continuum_swr_replay/analysis/regression/__init__.py": {
+    "sha256": "13041ed7103f8f4123c671465df86d627bb9e4da027d367862c2ba8b5a56f6ac",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/regression/bands.py": {
+    "sha256": "1d9202b0ad2599efe3c4b2e5bf70002217be1119aa71c102d2dfc9c281e63323",
+    "code_sha256": "03eb53ba53cf8c85c6cc0dfb86c690d713434060b32be767b2176cdfd3595556"
+   },
+   "src/continuum_swr_replay/analysis/regression/collinearity.py": {
+    "sha256": "2319e9a577ec0be877d9ce9e4017c2833743f1e4b4f4294b4fe010ebbdf0ab45",
+    "code_sha256": "7a4a452e8474a3cf4df802d669e2abeb2152ecedbb2c85f9389a9ed231024bab"
+   },
+   "src/continuum_swr_replay/analysis/regression/constants.py": {
+    "sha256": "34205f6ce835531273f051ce505f9bda82e5ee31ab20894354e005a97c43e556",
+    "code_sha256": "743ac7481b1f95e5ff4e5f64ec73e6ab374cbdae6db3c9ff7d99dc84b04ea5cf"
+   },
+   "src/continuum_swr_replay/analysis/regression/contrasts.py": {
+    "sha256": "f4f128dbbd3896524e338240b457347ab7cb522749d7a84284d72dba43a54e19",
+    "code_sha256": "32fcafc82e59d9414f4891408be336a1e983a97d7a0bb065fc91bf013a9b1980"
+   },
+   "src/continuum_swr_replay/analysis/regression/folds.py": {
+    "sha256": "2502ba2f801a3e5e09ec9b6afb6403109d120be4dff11b24fa51df18f6915937",
+    "code_sha256": "1cda453d2563101b3c15514efa89bebb621b0fd4900ef7dfbea7ba32aba25925"
+   },
+   "src/continuum_swr_replay/analysis/regression/interleaved.py": {
+    "sha256": "403e22681f8a3d4ce70f2586023186bb6ffb862cbb358b184245c2d34ab797d4",
+    "code_sha256": "c1e0db90e838bb2482f32daa4f3dd4fb2c326cc836a861cb7cc9944f308a18fa"
+   },
+   "src/continuum_swr_replay/analysis/regression/likelihoods.py": {
+    "sha256": "8bb76a8343ac56a3f2ce90420d83d0ed61217ced7f08cc059f02d990f505d5cd",
+    "code_sha256": "b35e75ee6ed2c8a8c3c9e1c6a2eb4f89d64b218936010fbf6b9345a57f3f898d"
+   },
+   "src/continuum_swr_replay/analysis/regression/newton.py": {
+    "sha256": "1a0b5c6eea7b0baac4d4a56111d30d768ec1d675c388c0088fdd8927173f327a",
+    "code_sha256": "adcadde715e6ea4ade458ecf526e027365de7bcf265929de5bdd12c3524664ae"
+   },
+   "src/continuum_swr_replay/analysis/regression/padding.py": {
+    "sha256": "ac254b43ab30b10915324759ff7797898b56331fc231e887fa5e31f97870c0d9",
+    "code_sha256": "efbccbca8ec94a1a68aa1844c81c9098512cbcb35f5b7ba69c8864726df799cb"
+   },
+   "src/continuum_swr_replay/analysis/regression/per_response.py": {
+    "sha256": "b3d05187ba37b866708d014e62fe3fe2f1debc6a90117c48aa082e0a1a56e913",
+    "code_sha256": "913c3f9f0a280aded2963415174ffc3d4a52abb6c7885a2a4bf587b4684345d4"
+   },
+   "src/continuum_swr_replay/analysis/regression/pspline.py": {
+    "sha256": "d6ab095df70f77052dc45b6dfc992be3c3808b89c93097bd33e6d4b38e34d2e6",
+    "code_sha256": "8ae6c9b39c4b772b2b0e56d1088a418b670df52672ac92436e41a047ad73dda5"
+   },
+   "src/continuum_swr_replay/analysis/regression/record.py": {
+    "sha256": "ed100904a03c8337058ca2373de9bd75a863a7927f7de267ee245a369485452b",
+    "code_sha256": "c6fdb278982984ee02e522a88ab21749076da21921eea64837529b86b9183f86"
+   },
+   "src/continuum_swr_replay/analysis/regression/reml.py": {
+    "sha256": "3039ec4e59a87a1bafc13666d6385bbc964c0016ace1f5f87a4cabfc5d702b9c",
+    "code_sha256": "fb2520b598a726cbfa3f102b5444dfb0bcb27b418709e887b7a3abae34b7bcbf"
+   },
+   "src/continuum_swr_replay/analysis/regression/responses.py": {
+    "sha256": "c7e5864bc582326aa04dff71d05a8f7dbb3469d8ba7ea678e70a6bd50fd413dc",
+    "code_sha256": "9a7bbb06c131d959bf01e15ef047641f76161c5f2d637b69fc0f215cacf81235"
+   },
+   "src/continuum_swr_replay/analysis/regression/runtime.py": {
+    "sha256": "5b55767dfa84421b0e2e13aa98e4701f95da848feb5c3978ca319fc5ed3f7cda",
+    "code_sha256": "9fd0630c2d13b7df36250879a2ef2274ceb6678d9e9e2403956e834506cf2e48"
+   },
+   "src/continuum_swr_replay/analysis/regression/sessions.py": {
+    "sha256": "2db458fc9b6bf05ac8a191e9e2c2c0cba3815d51eae5bcdfcdbb8fc028af0e60",
+    "code_sha256": "1e21372034f89db03a36d065de103d7824f9f6cb3f4d99e9a87f4a85f0a004be"
+   },
+   "src/continuum_swr_replay/analysis/regression/support.py": {
+    "sha256": "6d92eb4862cefd561236447d4da6b915d8d23b76d7eaff5e3bf3d3ac5c8f29b3",
+    "code_sha256": "15bcc3470d643c856365c7a35787cf7bdd882601e314db8ef4b4c5c25b5eb187"
+   },
+   "src/continuum_swr_replay/analysis/regression/terms.py": {
+    "sha256": "0617a0be4ffa7f74174061979351b323f6620a38871d21cbb4f56d8ffcd31f9f",
+    "code_sha256": "852dd9e7afd27da454e104880da5ea999ec7ea7827d2d5df0fae4e24c3131e25"
+   },
+   "src/continuum_swr_replay/analysis/regression/units.py": {
+    "sha256": "b6a8b6d46e41ec4366e0d7f63e06ad13c893ea1a697f5d47ce7c3d5d2658f1dc",
+    "code_sha256": "08c9a244c2f4ad081e791a5c2d473355aaa65f7d66f5bb3ef7fe52b7ff3f1503"
+   },
    "src/continuum_swr_replay/analysis/replay_models/__init__.py": {
-    "sha256": "bc90cd018d6b6b9bb0c18a776ff9c0ac72508234a2371816c7930f3aa1c81dd0",
+    "sha256": "88e60514d11174d3bcce70509e261e073d502218c09a5c46d10e4764508e1fab",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/_fit_diagnostics.py": {
     "sha256": "72b9fef89533e483d6c31ea51a4f90b7abda1f87b9c1f5c5fcfdcd97620c58f9",
     "code_sha256": "92da8f52bb65c7107f169044dbf371457e98bf09269af9c34637dde9ccf5c4ed"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/choice/__init__.py": {
+    "sha256": "8672fe291ef756eea1778745ee9ab6c0fdcc71a44b161395bdb386e96c6a2e65",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/choice/stay_leave.py": {
+    "sha256": "615ba7404b5156311f51a0cfbb60ea4c0489dd100ba243159cfbf4b77b0bec80",
+    "code_sha256": "3e66cc0e750c93f71490660016a40e2482be1921f62619c91a38c2a802047262"
    },
    "src/continuum_swr_replay/analysis/replay_models/coefficient_statistics.py": {
     "sha256": "d946de8ca227b5f1be91cd1dc9bbc078f82c86db5b15ace46aa30e14b37e35e8",
@@ -210,9 +326,61 @@
     "sha256": "e489a6d4c6ca03d70d6705b76c1f01f1b6bb2230506768b7e8b43d1d33d1050a",
     "code_sha256": "f40269c46cc37b9dc46d236296c6ddcac1cadd831ad3560d8440ebc8ea37d11a"
    },
+   "src/continuum_swr_replay/analysis/replay_models/content/__init__.py": {
+    "sha256": "9ca542a7bdc19e92bcb14612885f5118dc3c288cdf65e828b225eacb583aa496",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_series.py": {
+    "sha256": "0864a55dca0bcbc932d1b3b56f2be35fe7281615d80aa2ab9f608847c727b969",
+    "code_sha256": "04aa34a7ae11d6422140056603f01d9594c3f58cf00601828576017bf4d53708"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_series_comparison.py": {
+    "sha256": "905865aac51e81d8939b12cd90c1c7f2ca4f6d59943b10d4578bfeac39ef40b4",
+    "code_sha256": "5f1918beb5468f3676da2a6c059a37591422379030cc9a767f79eb16340b69e6"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py": {
+    "sha256": "775eadda780a81c3180a646da25650c22a467581a7f333a7fcf5f74f3f66c920",
+    "code_sha256": "9401a61a311ddfaee9c68409f15d38df3d0fdbc95b76049ba3ed91c8ebb42466"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/dirichlet_multinomial.py": {
+    "sha256": "24a48b920e1db40c180be3a869a36caf0c98ce881bd3a75566804e0273525d8b",
+    "code_sha256": "69ba61e4612db35a173f659a60923f6d3569def88739939002f7ed67618e383f"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/estimator_comparison.py": {
+    "sha256": "4bb7389478714a24a645cc6548e48a6e962f22a8f3f8888f326c40837d776b20",
+    "code_sha256": "d39e7c9771d5df70d4cb8ecf6dde164f02e0d6be5a8a613dc35518cfc79ad2a0"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/fit_outputs.py": {
+    "sha256": "9b769da000c6aed19813a7a74fbe0bbccd7d18bdd2b0db2365b53514b61b29a9",
+    "code_sha256": "7ee8c4767988a4c7ac75699d6850804810abac255f3b8efb33559c1d381963c2"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/model_comparison.py": {
+    "sha256": "2abbd9e05d4e1527d5e05bb0ff8b601890a8bfdfbe1876d9c12d35612d99b483",
+    "code_sha256": "3206452b4236af7a344add4212cab260ec799ea292bb6b40f087a5d43b46242a"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
+    "sha256": "72af9527422cd67c35b470b493e7eb89c713e032f36c7ed4cfbb6ff947036058",
+    "code_sha256": "81e57342ed3336f6689822ab4fe494908c3b8ad0a2c9ea23715635b9798d3b1c"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/uncertainty_content.py": {
+    "sha256": "7146af83306363c4d21fe0dd80149ae2c24419aa6ae9f016ffe6156f3f39eebb",
+    "code_sha256": "a0f4e5225a8b8fbfbaf2d08981abbd5e501c26003b54f5fd39c696b13c11f0bb"
+   },
    "src/continuum_swr_replay/analysis/replay_models/contrast_aggregation.py": {
     "sha256": "9a53f318a1dd1141635373770a986d91ea725cc65ba57cd3a153170639208621",
     "code_sha256": "46b0a0829b1d7ceb1df3fa909df3e25bb68f5c3968edccd5ec94692922b77a53"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/covariate_timing.py": {
+    "sha256": "683f3f867c80aa01e4e9220681b5dbad6ad595e78537ca05b7edf2ce32d19782",
+    "code_sha256": "bd2f5a04a8edd94dfbb3fd8966d68c44b030351f9119ae58d3723e9db6e7472f"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/declared_tests.py": {
+    "sha256": "26234495e1c629ed3d82729b9611636ff8a7c736eaf4b3a71319f288b6f684e1",
+    "code_sha256": "8cc3b28eb4342827cf4ddcd518dc4592f2093beffafb148b804404ed1523faf8"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/fit_by.py": {
+    "sha256": "0ff6c9430d0839af9d2cf519cda170124942b21cf3d833528650371143e99bf8",
+    "code_sha256": "8133106a26d3dd82e329cfee63e095bc1ae4c6e182c7d87dba1ae0670837e588"
    },
    "src/continuum_swr_replay/analysis/replay_models/fit_comparability.py": {
     "sha256": "f3b3061b75cb90063f9b703547b9dde59bb721b81b065dde2a1d37e25fb32083",
@@ -225,6 +393,70 @@
    "src/continuum_swr_replay/analysis/replay_models/model_specs.py": {
     "sha256": "e959630d62d4e61d6f9515e980d649183858d9dd86878b61f62a3337f8661aa6",
     "code_sha256": "472010fb41549d4bb7f28f95555eb2aa3916bb39bc92270acdaa8038cd0bed7a"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/__init__.py": {
+    "sha256": "1d1728d417f2a406b056f2d3f86a2a6a3badc0bf908d4ec93e0b2a664b116bfc",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py": {
+    "sha256": "a316d79ede7e33726200587f2ec4f5b36de203efc605b2cb4fd77609cad0385b",
+    "code_sha256": "4a7a2ca263b06fda1b75383c4bd668e0950fd3cc237912c0c5fb6a83190ac76f"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py": {
+    "sha256": "5a533e31526618fab84fb63e16f3d09f80f28ef6612aaf7170a740320e594aff",
+    "code_sha256": "91878acd5e509c1c0128e2751a91734af09fd909175f4597cc03ba95099ff544"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py": {
+    "sha256": "ae310acc5f850fb3da17ec17b463195f78872dc8418c16834f54ca6b3ec9e1b0",
+    "code_sha256": "255da290301d1e988c15759b5a9c63064aa28fd7b83ace4b40cc1a27c17fd7bd"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py": {
+    "sha256": "f4eb15da96170e40bdcf773c913c2f481f2d9f68bb3cee14fb4d8056659d1b54",
+    "code_sha256": "19e2aadea650af64d8d941d5dc2165bbbfd587fdffab33052d46ee3401279a44"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/__init__.py": {
+    "sha256": "3f143601967213b58a14d7e6f990d081590054f9cc97f78993022f7d02b81c60",
+    "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
+    "sha256": "a931a6ed73969b9c639c4cd747ec5f4e16cff9cbf46f290b92f60cb9437e019c",
+    "code_sha256": "090046389904857885649e8cf5c7594040e782c821cecf1fb1bd1b8075270963"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
+    "sha256": "3badeb794dafb32ac9be5be681f67ae100d44eb44c4c228331acabca2327e182",
+    "code_sha256": "6c75b3fc7f09c3e32b02a60000af263fef530be88dc32ebccbe9e9939297a779"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
+    "sha256": "b867a832afc8e101bcc79957138cf848a83e738e8d7bcce47f074ca4ba4299c8",
+    "code_sha256": "5fe92bea2713635f7491dfac5ab9f0f37b703eb726545b96f7f604a651b78da3"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py": {
+    "sha256": "509b50a2b93b8ffddfef0e029381e76d8f99735b672285f1dbbe5edd690da27c",
+    "code_sha256": "0a48236120438829efec2850c291c7d7dbfd32c6c79564f11bdff841e0446df5"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py": {
+    "sha256": "2c7cf81660167f520c87d0c22d71f4d8d537d4dbb8ebac1f8cc426125d72e73f",
+    "code_sha256": "ffd4fe9ea62a8cd44427d5e2275b9a50ef7f5eb5ac5f430a04e05101ee991fea"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
+    "sha256": "d329168ebb72057a278dde2959895e79b0486873eb990f7bf8440b5c8acbac19",
+    "code_sha256": "7da3de87ddee592343392744059b961c9aa4d3dd8746f1db3aa7e310385de48d"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
+    "sha256": "b3119707cfa9aabc2d334eff271c0b4381baffc24f41d91a38da059d46bb5c49",
+    "code_sha256": "cdbcdee21c32e3c4dfc548f760cb922bddb96bf221cd52195994d33e3bc021d2"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/series_readings.py": {
+    "sha256": "8958698010a7fe208c2dffa015315223d37faaa6225276d107eb43048f3ec666",
+    "code_sha256": "fb3f03a7bce443a7b8550aee0b2f09de9c027f77bfc91712f77080adce5b3917"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/visit_covariates.py": {
+    "sha256": "f004eca606f32f05694ddf3a719cfde5612c73f3be2460a6b236acecf7c5cedd",
+    "code_sha256": "59a16b95eacfdff25ed364984962a69e32ad19cb016827fc872b3bae271efd13"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/visit_design.py": {
+    "sha256": "54e9ba2a8ac4ecf4492299ab72d45c610628078198399714e94413a07d833ba3",
+    "code_sha256": "7a58128c018dca7cb0628674655e7aec528d8182d6a58d9f6a1a9c1e5ae63ed9"
    },
    "src/continuum_swr_replay/analysis/shared_statistics.py": {
     "sha256": "383161a9051b59e431011208f42d92921f9bec4a91e9ce36595d273d1964e857",
@@ -246,6 +478,10 @@
     "sha256": "9f0d91048a63b4f1d9e4a4987e661c5ba5aa41431cc38987df91916a677786b9",
     "code_sha256": "9f0d91048a63b4f1d9e4a4987e661c5ba5aa41431cc38987df91916a677786b9"
    },
+   "src/continuum_swr_replay/data_loaders/epoch_register.py": {
+    "sha256": "7bba9b53bb5c12445ba557561bda2ff5659b718f5ba5f70098b16d7d1746b86a",
+    "code_sha256": "7befa180b2a7dae7c8c4fe7eccf965294b32546203ce6a8a2b8ffa67ccbdc25b"
+   },
    "src/continuum_swr_replay/data_loaders/trial_clocks.py": {
     "sha256": "55b760af4deb44b9dee7ef233939cba477a3b54bddbc16a3d96a0958a4482fdb",
     "code_sha256": "67abbba96445b691b4dd78f091275d17a7ad90975300144c29c5190de67e8445"
@@ -254,13 +490,25 @@
     "sha256": "5cd297e68598a345178dd650cd1bcf71c435310c47837c5bf33470d55501e62b",
     "code_sha256": "035bb37a4bdffc4ec1e2fcafc634998781f85f23284f63655ae73f5aef16210d"
    },
+   "src/continuum_swr_replay/data_types.py": {
+    "sha256": "b82e201d7c5c74970f5faae6a3322e573dc9ae1e828788ccb89046c120216f32",
+    "code_sha256": "32db5b6d7aba44b2f9e823467ca2cd471382287b95e21a11928d5325fc82a42d"
+   },
    "src/continuum_swr_replay/decoding/__init__.py": {
     "sha256": "f3fe42f340a57ef8dd3fadbf368072fa747f3f8ac01395d63c1d5d08bf48eb6d",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
+   "src/continuum_swr_replay/decoding/files.py": {
+    "sha256": "c9fa717de83ad832babc30d2ab09a50af33e7cc47800376ebef7e1fdb2b9672c",
+    "code_sha256": "42b43912795dbeec5fa1aeef1b0f8526ae3e4d16ef068519ee8fe9e65fc68d07"
+   },
    "src/continuum_swr_replay/decoding/identifiers.py": {
     "sha256": "84db19f5b6d850321c26737048814bcae19377dd41ede3edc360459fa16a4bba",
     "code_sha256": "821ef37d3e6e4a610d54da4c711e27ea6099ba3ecf8e2cab11f270161893c8e9"
+   },
+   "src/continuum_swr_replay/decoding/results.py": {
+    "sha256": "7acd1bc01fd794b8df16bdc241434bffb199a2393957057e06b92121d6a35c64",
+    "code_sha256": "85b2a3aeba9a9b958c2d610fdff4f3f12ac0e907d5716ddd53426289809a2d53"
    },
    "src/continuum_swr_replay/intervals.py": {
     "sha256": "fa349c5a50e32156c1d3941423fe7647488af156e8ac4394e33a6d3765fc8c7b",
@@ -271,40 +519,80 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "dacdc75baf32b6d94dfa615ca1ed0f33c0402ccf20bb7431a5a23ba8e85d7e7d",
-    "code_sha256": "45a8b0a979d1c758f78be51fb3476a1341f6027eda759f6b099939bd973d5795"
+    "sha256": "68ecd9bbccd7d3bee5897b74104eec473f79bf2cd73f78edb87648e281f3a29d",
+    "code_sha256": "5eeaad7f170c596d31deaaf1ed1ad8f95cd3dabda186285f80990e027f94a9b2"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
+   },
+   "src/continuum_swr_replay/reported/behavior/__init__.py": {
+    "sha256": "b0edaf37189415df12b0932c9928ae3660710885288194d119410eb7fa166a71",
+    "code_sha256": "ec338c607d14301ad2b8a3298964c7d8a1ea46e1511f7721c59709aecf675e74"
+   },
+   "src/continuum_swr_replay/reported/behavior/choice.py": {
+    "sha256": "3a1589b991ab753bfa061e1a9bdf1c6cb7743de23413878be37d905a7ba2b34d",
+    "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
+   },
+   "src/continuum_swr_replay/reported/behavior/common.py": {
+    "sha256": "8cc8b96ff6d126b275a8000cdb905b9fa1743f9115a536cee0ac544f0176e25e",
+    "code_sha256": "086c15eea52762a7fcedffe5baa97b1155163bf33eb4ae423249b968d95bbb72"
+   },
+   "src/continuum_swr_replay/reported/behavior/content.py": {
+    "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
+    "code_sha256": "c430789d292e2474444dfa8b031492192588b163e1a34107c3a741e957a210f3"
+   },
+   "src/continuum_swr_replay/reported/behavior/content_series.py": {
+    "sha256": "440aa4d761886c744655cde0dcc891df4616088688b76c5d1b8f60de3ec10040",
+    "code_sha256": "f0cbe5104715c48581d7dcb9d589fdb617bceb28c223d908058fe7248dd891ed"
+   },
+   "src/continuum_swr_replay/reported/behavior/coupling.py": {
+    "sha256": "be1046c2b4ac44c1792692ab3428b6980d3aba7f400c804e5b8fd9b7a29cd90f",
+    "code_sha256": "02da894f1389aea9b1e8843a8f9ac95f1389c689c1171923d6af3e62bce51fe8"
+   },
+   "src/continuum_swr_replay/reported/behavior/inputs.py": {
+    "sha256": "6320ca23f0f864b5852576d5a888b0425b5fe50193593b9bb541ad6f58437e1e",
+    "code_sha256": "7f7deb56a01567a6b210bc0b7ead3ae42676939cec9ee24c180aa407cbeb55b9"
+   },
+   "src/continuum_swr_replay/reported/behavior/rate.py": {
+    "sha256": "f84bf1f0412e97cd9a12334eee2abc3528255e92d17e172aa08dacbe622c8b9b",
+    "code_sha256": "7ae61bb92a7f17e5eacd2f66c5dfb9cb7e430876e543826620eee3a84f11b0bb"
+   },
+   "src/continuum_swr_replay/reported/behavior/stops.py": {
+    "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
+    "code_sha256": "913453b9014374c5ab7571505059c107aaa481baa49a7552c3faa970a194e07b"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "f8dd086632914e99b726c318139f1998f2c984a71975b5a0504316848e6300c2",
     "code_sha256": "d866ba8479cbc8d226b4737d5d51dae5a5cdfa8fb1b34d523c3e89ba9735001a"
    },
    "src/continuum_swr_replay/reported/mpfc/__init__.py": {
-    "sha256": "f86285c4fcdefe551c28a3f8c96677fd1483fb92ae2453fcaa1b631c953b5bc6",
-    "code_sha256": "9d5d2b5481331dc02c54b7e22b327a0aa4ba74f364cbb75c2fc9f4985e7146e6"
+    "sha256": "2aa15157a3c778028e38295f8ea6f3ef91524a8b7f42b8aaa9c577afd8068d81",
+    "code_sha256": "d12f5a964ec39652731755a7cd6e258687abc910213f1649a57a885369d938fe"
    },
    "src/continuum_swr_replay/reported/mpfc/common.py": {
-    "sha256": "5ceb908b926db51f84c8df0a7226615b47481549d4dfb1800e43878274b0754c",
-    "code_sha256": "9f0d56bfc1d570cb87398728b9b76938a6037e0c422a4debf355590298916557"
+    "sha256": "72041ec5dcbedb1d6658832b162a3683f58781925b3d68a4ef292e8079642d44",
+    "code_sha256": "07a7c82596b9f6bb0e46321dca56a342bb031c6f605f63c9a416ba06c699dca9"
    },
    "src/continuum_swr_replay/reported/mpfc/followups.py": {
     "sha256": "babed23a6edccaba54a40780768937b4c69506cb025180f0232f60290a1f2347",
     "code_sha256": "cdefe95aadbf01a4d53700f768711ad5894b8f2b2885cfdac83baa33b0a2b48c"
    },
    "src/continuum_swr_replay/reported/mpfc/inputs.py": {
-    "sha256": "84b8d14d25b6fa77cd0ecc07ef41f4ebd666435f5e467a2c5a1c91e7ad723349",
-    "code_sha256": "ab97a1bc919dee8243ed8adc4dbd6fe66a25b751e60ca18b89036be6aba16657"
+    "sha256": "dc34d4d22da29b40d81775b6bfdf0145442448f1ad6201cc9a22b65fb4c01660",
+    "code_sha256": "1b064d5233c5e0d044fd1a940fe0ec422bdf918d2af5099573b15fec7267ad13"
    },
    "src/continuum_swr_replay/reported/mpfc/population.py": {
-    "sha256": "d07fed73d291e436431fc99caff87b90bef92b3cb542d237a453034720a28a75",
+    "sha256": "7ac82c544f4975121797c4873e846765d45e8a1f300279aa56b4efb56dc5f900",
     "code_sha256": "f3c4d70bfc80984d782324ad83189bd2d2d4740223ab0002cb3611690e5a9bf9"
    },
    "src/continuum_swr_replay/reported/mpfc/rate_cutoff.py": {
     "sha256": "ef5d8d33dd6b1f9d83b4a13b11d6ba50069e4541080d8a2842590b0f39322deb",
     "code_sha256": "00c57db7ad79deec94d516ff953652b10627ff601313ee0545c9ad41d664e110"
+   },
+   "src/continuum_swr_replay/reported/mpfc/series.py": {
+    "sha256": "cf2f5eea3202b5b62a4d7d8da3962a92a12b51d392af1592256faa5f06c8be92",
+    "code_sha256": "673774ffef3dae0c918adcd33156922cba78d241ebb61ed649665185aa869690"
    },
    "src/continuum_swr_replay/reported/mpfc/swr_without_replay.py": {
     "sha256": "96a14086be5374d9997f58c124099c0eeea5549925e0186acd9176bb2b7fa5d0",
@@ -421,6 +709,38 @@
   {
    "path": "Processed-Data/pfc_response_followups/timing_calibration.json",
    "sha256": "33101ea1f210d83d52d10128c3fc494d4865281408157aa39a69b795bd3d900a"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/run.json",
+   "sha256": "0236cafd5386bda8501579a350cfdec7195c7caff89509c6c0e7e1816cd558df"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/run.json",
+   "sha256": "960d7487f416e9d94d65a7b6e3f121f87f9085590f67febf338459e39fd6702c"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries/kernel_curves.parquet",
+   "sha256": "e9e714daf3d2aabc835037291ffaa81995d9329075090c233c4439276f26aae6"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries/peak_times.parquet",
+   "sha256": "d39e5da078e0af2444d2356965b66401aa30525d432ee88a43f5baebf3225bd3"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries/responding_share__over_animals.parquet",
+   "sha256": "112580bb8dedcb5f4f8b141ee9e228396c469243abccc59f6ed573787b91942e"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries/responding_share__spread_over_days.parquet",
+   "sha256": "21a5fce9c87a696a9ef7d06e1c9aca540033e6cc8d2b2c57d93fe95a7c4764d1"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet",
+   "sha256": "a66fd602b9f9b73a3593e0989a719d69bc3fa0216ad4ccff3e8d80d914d2a9c8"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet",
+   "sha256": "1a8f3bb39a61332ac788e250fec9b9b18f5be863111c56004183a3433338b87d"
   }
  ],
  "values": {
@@ -461,9 +781,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -477,9 +795,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -493,9 +809,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -509,9 +823,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -931,9 +1243,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -947,9 +1257,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -963,9 +1271,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -979,9 +1285,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -995,9 +1299,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -1011,9 +1313,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -1069,9 +1369,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -1085,9 +1383,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2207,9 +2503,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2223,9 +2517,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2239,9 +2531,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2297,9 +2587,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2355,9 +2643,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2371,9 +2657,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -2699,6 +2983,1035 @@
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "estimator_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
+  },
+  "series_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "animals with mPFC units of Q-kinds' fits with a peak for both SWR and No SWR events",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_days": {
+   "value": 11,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "recording days with mPFC units of Q-kinds' fits with a peak for both SWR and No SWR events",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_decrease_share_swr": {
+   "value": 0.2314620787961552,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events is a decrease only (below zero, never above) (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_depends_share_content_no_swr": {
+   "value": 0.21156106333291627,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_noswr:cur); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6g"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_depends_share_content_swr": {
+   "value": 0.2138676352679487,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with the share of the event's content on the arm of the current well (joint, k(E_swr:cur); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6g"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_depends_share_reward_no_swr": {
+   "value": 0.05466556607608142,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to No SWR events changes with reward on this visit (joint, k(E_noswr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6g"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_depends_share_reward_swr": {
+   "value": 0.05467835704004863,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events changes with reward on this visit (joint, k(E_swr:rew); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6g"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_content_current_arm": {
+   "value": 0.002991863706571648,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_content_current_arm_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_content_current_arm_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_content_current_arm_high": {
+   "value": 0.010608588401849254,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_content_current_arm_low": {
+   "value": -0.004624860988705959,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ content on the current arm' (Q-content against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_all_swrs": {
+   "value": 0.0016923095901884091,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_all_swrs_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_all_swrs_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_all_swrs_high": {
+   "value": 0.003666597420934686,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_all_swrs_low": {
+   "value": -0.0002819782405578681,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. all SWRs' (Q-event against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_none": {
+   "value": 0.004279872737283988,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_none_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_none_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_none_high": {
+   "value": 0.010012283033357716,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_events_vs_none_low": {
+   "value": -0.0014525375587897404,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Non-local events vs. no events' (Q-event against B6, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_no_swr_beside_all_swrs": {
+   "value": 0.0008618433125119317,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_no_swr_beside_all_swrs_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_no_swr_beside_all_swrs_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_no_swr_beside_all_swrs_high": {
+   "value": 0.0011887664304194242,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_no_swr_beside_all_swrs_low": {
+   "value": 0.0005349201946044393,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'All SWRs + No SWR vs. all SWRs' (Q-control against Q-lfp, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_reward": {
+   "value": 0.0021376982166724143,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_reward_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_reward_animals_positive": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_reward_high": {
+   "value": 0.008196656348133574,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_reward_low": {
+   "value": -0.003921259914788745,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ reward on this visit' (Q-reward against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.5"
+   ],
+   "figures": [
+    "6h"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_swr_without_nonlocal": {
+   "value": -0.01565594218967383,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.3",
+    "4.4"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_swr_without_nonlocal_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.3",
+    "4.4"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_swr_without_nonlocal_animals_positive": {
+   "value": 1,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.3",
+    "4.4"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_swr_without_nonlocal_high": {
+   "value": 0.02798319071225553,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3",
+    "4.4"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_swr_without_nonlocal_low": {
+   "value": -0.05929507509160319,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of '+ SWRs without a non-local event' (Q-lfp-only against Q-kinds, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3",
+    "4.4"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_two_kinds_vs_one": {
+   "value": -0.0002033470040355645,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_two_kinds_vs_one_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a value",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_two_kinds_vs_one_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive value (a gain above zero)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_two_kinds_vs_one_high": {
+   "value": 0.0005321287528696664,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_heldout_two_kinds_vs_one_low": {
+   "value": -0.0009388227609407955,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out spike",
+   "description": "held-out gain of 'Separate SWR, No SWR vs. one' (Q-kinds against Q-event, on the full base B6: the first model's held-out log likelihood less the second's, per held-out spike); the mean over the animals of each animal's gain (its units' summed gain over their summed held-out spikes, every day), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the plain t interval over the animals on A - 1 degrees of freedom (95 %)",
+   "questions": [
+    "4.3"
+   ],
+   "figures": [
+    "6f"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
+   "function": "heldout_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_increase_share_swr": {
+   "value": 0.27008058375240807,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose response to SWR events is an increase only (above zero, never below) (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6b"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_peak_rank_correlation": {
+   "value": 0.5579845215251142,
+   "kind": "quantity",
+   "style": "dec2",
+   "unit": "",
+   "description": "the rank correlation over the mPFC units of the peak log rate change for SWR events and for No SWR events (Q-kinds); per recording day, then the animal-balanced mean",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_peak_rank_correlation_high": {
+   "value": 0.6420021190253424,
+   "kind": "quantity",
+   "style": "dec2",
+   "unit": "",
+   "description": "the rank correlation over the mPFC units of the peak log rate change for SWR events and for No SWR events (Q-kinds); per recording day, then the animal-balanced mean: upper bound of the 95 % interval of values_over_animals (the days as day fits: the animal-balanced mean with the nested bootstrap's interval over the animals, then their days)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_peak_rank_correlation_low": {
+   "value": 0.473966924024886,
+   "kind": "quantity",
+   "style": "dec2",
+   "unit": "",
+   "description": "the rank correlation over the mPFC units of the peak log rate change for SWR events and for No SWR events (Q-kinds); per recording day, then the animal-balanced mean: lower bound of the 95 % interval of values_over_animals (the days as day fits: the animal-balanced mean with the nested bootstrap's interval over the animals, then their days)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_peak_time_median_no_swr_ms": {
+   "value": 37.00000000000001,
+   "kind": "quantity",
+   "style": "int",
+   "unit": "ms",
+   "description": "the median time of the peak of the responses to No SWR events after the event's start, over the mPFC units that respond to them (Q-kinds); an animal's the mean of its days' medians, then the mean over the 5 animals with such a unit (Figure 6d's bar)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6d"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_peak_time_median_swr_ms": {
+   "value": 65.33333333333333,
+   "kind": "quantity",
+   "style": "int",
+   "unit": "ms",
+   "description": "the median time of the peak of the responses to SWR events after the event's start, over the mPFC units that respond to them (Q-kinds); an animal's the mean of its days' medians, then the mean over the 5 animals with such a unit (Figure 6d's bar)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6d"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_kind_difference": {
+   "value": 0.3611834019379985,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose responses to SWR and No SWR events differ (the difference of the two kernels) (Q-kinds, k(E_swr) - k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_kind_difference_high": {
+   "value": 0.4903908480431054,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose responses to SWR and No SWR events differ (the difference of the two kernels) (Q-kinds, k(E_swr) - k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_kind_difference_low": {
+   "value": 0.23197595583289168,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units whose responses to SWR and No SWR events differ (the difference of the two kernels) (Q-kinds, k(E_swr) - k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_no_swr": {
+   "value": 0.47465184580334224,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to No SWR events (Q-kinds, k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_no_swr_high": {
+   "value": 0.5868943060020568,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to No SWR events (Q-kinds, k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_no_swr_low": {
+   "value": 0.36240938560462765,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to No SWR events (Q-kinds, k(E_noswr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr": {
+   "value": 0.5912162973026969,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWR events (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr_high": {
+   "value": 0.6293855685825068,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWR events (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: upper bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr_low": {
+   "value": 0.5530470260228869,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWR events (Q-kinds, k(E_swr); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: lower bound of the 95 % interval (one fit per recording day; the animal-balanced mean over the days with the 95 % interval of the nested bootstrap (animals, then their days), t-corrected over the animals)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr_without_nonlocal": {
+   "value": 0.14592536253134816,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWRs without a non-local event (Q-lfp-only, k(E_lfp_only); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr_without_nonlocal_animal_max": {
+   "value": 0.4036144578313253,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWRs without a non-local event (Q-lfp-only, k(E_lfp_only); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: the highest animal's value (the mean of its days' shares, responding_share__spread_over_days; Figure 6e's dots)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_responding_share_swr_without_nonlocal_animal_min": {
+   "value": 0.012099063726970704,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of mPFC units with a response to SWRs without a non-local event (Q-lfp-only, k(E_lfp_only); a unit responds where its simultaneous band excludes zero at some lag); the animal-balanced mean of the day fits' values: the lowest animal's value (the mean of its days' shares, responding_share__spread_over_days; Figure 6e's dots)",
+   "questions": [
+    "4.4"
+   ],
+   "figures": [
+    "6e"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "share_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_same_sign_share": {
+   "value": 0.8587142781236841,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "among the mPFC units responding to both SWR and No SWR events, the share whose two peaks (the largest absolute log rate change) have one sign (Q-kinds); per recording day, then the animal-balanced mean",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_same_sign_share_high": {
+   "value": 0.9260598169884653,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "among the mPFC units responding to both SWR and No SWR events, the share whose two peaks (the largest absolute log rate change) have one sign (Q-kinds); per recording day, then the animal-balanced mean: upper bound of the 95 % interval of values_over_animals (the days as day fits: the animal-balanced mean with the nested bootstrap's interval over the animals, then their days)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_same_sign_share_low": {
+   "value": 0.7913687392589028,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "among the mPFC units responding to both SWR and No SWR events, the share whose two peaks (the largest absolute log rate change) have one sign (Q-kinds); per recording day, then the animal-balanced mean: lower bound of the 95 % interval of values_over_animals (the days as day fits: the animal-balanced mean with the nested bootstrap's interval over the animals, then their days)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+  },
+  "series_units": {
+   "value": 2640,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "mPFC units of Q-kinds' fits with a peak for both SWR and No SWR events, summed over the recording days (Figure 6c's count)",
+   "questions": [
+    "4.2"
+   ],
+   "figures": [
+    "6c"
+   ],
+   "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
+   "function": "similarity_values",
+   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "sessions": {
    "value": 75,
@@ -3409,9 +4722,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -4587,9 +5898,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -4603,9 +5912,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -4619,9 +5926,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -4635,9 +5940,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -4651,9 +5954,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "called_fraction_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
@@ -7697,7 +8998,7 @@
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
   },
   "timing_population_rise_size_ci_high_non_swr_replay_suppressed": {
-   "value": 0.39063505128121384,
+   "value": 0.3906350512812139,
    "kind": "quantity",
    "style": "dec2",
    "unit": "log rate",
@@ -7781,7 +9082,7 @@
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
   },
   "timing_population_rise_size_ci_low_non_swr_replay_suppressed": {
-   "value": 0.19742538437032636,
+   "value": 0.19742538437032633,
    "kind": "quantity",
    "style": "dec2",
    "unit": "log rate",
@@ -8867,10 +10168,7 @@
    "questions": [
     "4.1"
    ],
-   "figures": [
-    "6c",
-    "6d"
-   ],
+   "figures": [],
    "source": "Processed-Data/*_mPFC_modulation.pkl and their provenance sidecars (scripts/pfc/run_pfc_analysis_bandit.py), 75 bundles, read by Figure 6's loader (analysis/pfc/load_population.py, no firing-rate cutoff)",
    "function": "cohort_values",
    "pending": "the mPFC bundles were made from other inputs than the current ones (canonical_event_table_sha256 differs in 75 of 75, stop_table_sha256 differs in 75 of 75); refit before citing"
