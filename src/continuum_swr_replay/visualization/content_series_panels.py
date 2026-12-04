@@ -1421,7 +1421,7 @@ def draw_recency(
 RECENCY_CURVES = "recency_curves"
 #: Its y label and title in Figure 4g.
 RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
-RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since its last visit"
+RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since visit"
 
 
 def draw_recency_model(
