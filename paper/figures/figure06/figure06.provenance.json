@@ -205,7 +205,7 @@
   "mpfc_series_run": "draft1__response-real",
   "examples_table": ".claude/research/2026-12-03-mpfc-series/figure06_draft/figure06_draft_examples.csv",
   "produced_by": "scripts/figures/generate_figure06.py",
-  "heldout": "placeholder",
+  "heldout": "drawn",
   "events_by_kind": {
     "No SWR": 7747,
     "SWR": 7921,
