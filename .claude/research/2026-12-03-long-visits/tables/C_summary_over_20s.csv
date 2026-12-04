@@ -1,0 +1,13 @@
+,0
+n_over_20,122.0
+n_over_60,26.0
+n_epochs_with_over_20,56.0
+pairs_within_2_visits,23.0
+share_last_visit,0.03278688524590164
+share_first_visit,0.02459016393442623
+share_rewarded,0.4918032786885246
+share_rewarded_all_visits,0.4665410836024399
+median_start_frac,0.5167318152350544
+share_next_patch_change,0.11475409836065574
+share_next_patch_change_all,0.06113204162181557
+median_omission_run,1.0

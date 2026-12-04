@@ -1,0 +1,15 @@
+animal,class,n,total_span_s
+chimi,1_immobile_at_well,7,3305.9409782886505
+chimi,2_at_well_moving,48,3154.8462677001953
+chimi,3_left_and_returned,7,419.94988656044006
+j16,1_immobile_at_well,4,1120.1615002155304
+j16,2_at_well_moving,19,754.5914101600647
+j16,3_left_and_returned,15,870.0414164066315
+peanut,1_immobile_at_well,4,281.8027722835541
+peanut,2_at_well_moving,4,140.8387053012848
+peanut,3_left_and_returned,3,139.48409819602966
+senor,1_immobile_at_well,1,45.1187801361084
+senor,2_at_well_moving,4,108.67666983604431
+senor,3_left_and_returned,3,370.58931589126587
+wilbur,2_at_well_moving,2,81.39040923118591
+wilbur,3_left_and_returned,1,32.91498041152954
