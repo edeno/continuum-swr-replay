@@ -552,8 +552,8 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
     both kinds, with no base and no own history planted, Q-content on the
     session base holds every planted term. Asserted: the sign at the planted
     peak of the two ``prev`` kernels for most cells, and the bands of the
-    ``cur`` and ``oth`` kernels (nothing planted) holding zero for most
-    cells. The events of an epoch's first visit have no previous well: they
+    ``cur``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted)
+    holding zero for most cells. The events of an epoch's first visit have no previous well: they
     leave the ``prev`` kernels and carry no planted ``prev`` response."""
     raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
     assert raw.events["E_swr"]["prev"].isna().any()
@@ -582,7 +582,7 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
     share = holds_zero.groupby(level=0).mean()
     print("share of cells whose band holds zero:", share.to_dict())
     for kind in ("E_swr", "E_noswr"):
-        for weight in ("cur", "oth"):
+        for weight in ("cur", "trunk_cur", "trunk_oth"):
             assert share[f"k({kind}:{weight})"] >= 0.8
         prev = joined[joined["term"] == f"k({kind}:prev)"]
         at_peak = prev.loc[prev["truth"].abs().groupby(prev[mr.CELL]).idxmax()]
@@ -593,9 +593,20 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
 
 def test_every_effect_plants_the_five_content_weights_on_both_kinds():
     """``every_effect`` plants every weight of Q-content and the joint model:
-    the five content weights (plan rows M36, M41) and reward, on both kinds."""
+    the five content weights (plan rows M36, M41: the content figures'
+    classes against the other leaf arms, and the recency) and reward, on both
+    kinds; no ``oth`` and no single ``trunk`` weight."""
     planted = {(r.event_set, r.weight) for r in sim.SCENARIOS["every_effect"].responses}
-    for weight in ("cur", "prev", "oth", "trunk", "rec", "rew"):
+    assert {w for _, w in planted} == {
+        None,
+        "cur",
+        "prev",
+        "trunk_cur",
+        "trunk_oth",
+        "rec",
+        "rew",
+    }
+    for weight in ("cur", "prev", "trunk_cur", "trunk_oth", "rec", "rew"):
         for kind in ("E_swr", "E_noswr"):
             assert (kind, weight) in planted
     only = sim.SCENARIOS["recency_only"].responses
@@ -611,7 +622,7 @@ def test_q_content_recovers_a_recency_response_and_invents_no_other():
     kinds, no base and no own history planted; Q-content on the session base
     holds every planted term. Asserted: the sign at the planted peak of the
     two ``rec`` kernels for most cells, and the bands of the ``cur``,
-    ``prev``, ``oth`` and ``trunk`` kernels (nothing planted) holding zero for
+    ``prev``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted) holding zero for
     most cells. The events with no visited other leaf arm have ``rec`` 0 and
     stay in the kernel."""
     raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
@@ -643,7 +654,7 @@ def test_q_content_recovers_a_recency_response_and_invents_no_other():
     share = holds_zero.groupby(level=0).mean()
     print("share of cells whose band holds zero:", share.to_dict())
     for kind in ("E_swr", "E_noswr"):
-        for weight in ("cur", "prev", "oth", "trunk"):
+        for weight in ("cur", "prev", "trunk_cur", "trunk_oth"):
             assert share[f"k({kind}:{weight})"] >= 0.8
         rec = joined[joined["term"] == f"k({kind}:rec)"]
         at_peak = rec.loc[rec["truth"].abs().groupby(rec[mr.CELL]).idxmax()]
