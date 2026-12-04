@@ -147,7 +147,7 @@ def draw_lag_rates(
     histogram (translucent filled steps, both kinds on the same axes, so
     that each reads through the other) and the model's smooth rate on top (a
     line per kind, the kernel's band carried onto it, light); the y axis
-    from 0.
+    from 0. A bin without data (a NaN rate) is left out, a gap.
 
     Parameters
     ----------
@@ -162,7 +162,8 @@ def draw_lag_rates(
     for kind, color in ((k, KIND_COLORS[k]) for k in observed):
         bins = observed[kind]
         edges = 1e3 * np.append(bins["lo"].to_numpy(float), bins["hi"].iloc[-1])
-        values = np.nan_to_num(bins["observed_hz"].to_numpy(float))
+        # a bin with no data (NaN) is a gap, not a bar at 0 Hz
+        values = bins["observed_hz"].to_numpy(float)
         ax.stairs(
             values, edges, fill=True, color=color, alpha=0.25, lw=0,
             gid=f"{kind}|observed",
