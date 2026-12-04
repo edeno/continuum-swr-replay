@@ -119,6 +119,18 @@ def day_rows(
     rest = 1.0 - ev["cur"].to_numpy()
     ev["prev"] = np.where(ev[sf.UNIT].to_numpy() == 0, np.nan, rest * split[:, 0])
     ev["oth"] = rest * split[:, 1]
+    # the trunk share and the recency (M41), each from a stream of its own:
+    # the trunk a part of the remainder; rec a share (0 to 0.6) times a
+    # centered log recency, 0 on an epoch's first visit (no arm visited yet)
+    ev["trunk"] = (
+        rest * split[:, 2] * np.random.default_rng([seed, 22]).uniform(size=len(ev))
+    )
+    recency = np.random.default_rng([seed, 23])
+    ev["rec"] = np.where(
+        ev[sf.UNIT].to_numpy() == 0,
+        0.0,
+        recency.uniform(0.0, 0.6, len(ev)) * recency.normal(0.0, 1.0, len(ev)),
+    )
     sets = {
         "E_swr": ev[ev["kind"] == "SWR"].reset_index(drop=True),
         "E_noswr": ev[ev["kind"] == "No SWR"].reset_index(drop=True),

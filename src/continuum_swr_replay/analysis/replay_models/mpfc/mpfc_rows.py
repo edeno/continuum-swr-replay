@@ -69,18 +69,32 @@ end and id:
   ``cohort_selection.select_visit_context``, after
   ``content_series.leave_out_not_at_risk`` with the rate design's own list,
   ``visit_rate.not_at_risk_starts``), which are the rate series' events.
-  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on three
+  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
   classes of arm of the content series (``content.plain_shares.arm_classes``,
-  Figure 5's classes): ``cur`` the share on the arm of the current well (the
+  Figure 5's classes) and the recency of what it represents: ``cur`` the share on the arm of the current well (the
   row whose role is ``current``), ``prev`` the share on the arm of the
   previous well (the row whose role is ``previous``: there is a previous well
   and it is not the current well's; NaN for an event with no such row, so the
   event leaves the ``prev`` kernels only), ``oth`` the summed share on the
   leaf arms of the two other patches but the previous well's (the rows whose
   role is ``other_leaf`` on an arm of another patch than the current well's;
-  three arms when the previous well is in another patch, else four). The
-  three sum to at most 1: the trunk arms and the current patch's other leaf
-  arm hold the rest. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
+  three arms when the previous well is in another patch, else four),
+  ``trunk`` the summed share on the three trunk arms (the rows whose role is
+  ``trunk``: the classes ``trunk_current_patch`` and ``trunk_other_patches``
+  together; plan row M41). The four sum to at most 1: the current patch's
+  other leaf arm holds the rest. ``rec`` (plan row M41; its form is the
+  author's): over the event's rows where the content series' recency curve
+  acts (``oth_visited`` 1, the visited other leaf arms, decision C11: not the
+  current arm, not the previous well's, not an arm never visited in the
+  session), the sum of the share times ``r - c``, ``r`` the content rows'
+  recency (``log_trials_since_last_visit``, the log of the trials since the
+  arm's well was last visited, clipped to 1 to 200, the column the content
+  model reads) and ``c`` the day's center (:func:`recency_center`: the
+  share-weighted mean of ``r`` over those rows of the day's events of both
+  kinds, :attr:`DayRows.recency_center`); 0 for an event with no such arm.
+  It is the linear form "response change = sum over arms of share times
+  (class level + slope times recency)", so an event with little content on
+  those arms weighs little and no threshold is needed. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
   ``series_form.outcome_columns``), as the content rows hold them
   (:func:`nonlocal_event_sets`). The caller builds the content rows with
   those functions; this package imports neither family.
@@ -153,6 +167,7 @@ __all__ = [
     "lfp_event_sets",
     "matched_event_sets",
     "nonlocal_event_sets",
+    "recency_center",
     "spike_counts",
     "swr_at_lfp_start",
     "with_matched_sets",
@@ -209,16 +224,27 @@ MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for
 
 #: The weights of a non-local event on the classes of arm (module docstring):
 #: the current well's arm, the previous well's arm, the other patches' leaf
-#: arms. Plain labels: "arm of the current well", "arm of the previous well",
-#: "arms of wells in the other patches".
-ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "oth")
+#: arms, the trunk arms, and the share-weighted recency of the visited other
+#: leaf arms. Plain labels: "arm of the current well", "arm of the previous
+#: well", "arms of wells in the other patches", "trunk arms", "arms not
+#: visited recently".
+ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "oth", "trunk", "rec")
+
+#: The content rows' recency of the arm (``content_series.SINCE_VISIT``: the
+#: log of the trials since the arm's well was last visited, clipped) and the
+#: rows the content series' recency curve acts on
+#: (``content_series.OTH_VISITED``: the other leaf arms visited before in the
+#: session, decision C11).
+_RECENCY = "log_trials_since_last_visit"
+_RECENCY_ACTS = "oth_visited"
 
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
 #: The content rows' columns read (``content_series.content_rows``): the
-#: event, its kind, the arm, its role and share, the event's times, its visit and
-#: label, and ``rew``.
+#: event, its kind, the arm, its role and share, the arm's recency and whether
+#: the recency curve acts on it, the event's times, its visit and label, and
+#: ``rew``.
 _CONTENT_COLUMNS = (
     *SESSION_COLUMNS,
     "event_id",
@@ -226,6 +252,8 @@ _CONTENT_COLUMNS = (
     "candidate_arm",
     "role",
     "arm_fraction",
+    _RECENCY,
+    _RECENCY_ACTS,
     "event_start_s",
     "event_end_s",
     sf.UNIT,
@@ -615,7 +643,48 @@ def epoch_rows(
 # --- Event sets ---------------------------------------------------------------------
 
 
-def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """The rows the content series' recency curve acts on, and the recency.
+
+    Raises
+    ------
+    ValueError
+        If such a row has no finite recency.
+    """
+    acts = content_rows[_RECENCY_ACTS].to_numpy(dtype=float) == 1
+    recency = content_rows[_RECENCY].to_numpy(dtype=float)
+    if not np.isfinite(recency[acts]).all():
+        raise ValueError(
+            f"{int((~np.isfinite(recency[acts])).sum())} visited other leaf arm "
+            "row(s) have no finite recency"
+        )
+    return acts, recency
+
+
+def recency_center(content_rows: pd.DataFrame) -> float:
+    """The center ``c`` of ``rec``: the share-weighted mean of the content
+    series' recency over the rows its recency curve acts on (the visited other
+    leaf arms, decision C11), over every event of the rows given (a day's, of
+    both kinds); NaN with no such row or no share on them.
+
+    Parameters
+    ----------
+    content_rows : pd.DataFrame
+        Content rows as :func:`nonlocal_event_sets` takes them (``arm_fraction``,
+        ``oth_visited``, ``log_trials_since_last_visit``).
+    """
+    require_columns(
+        content_rows, ["arm_fraction", _RECENCY, _RECENCY_ACTS], "the content rows"
+    )
+    acts, recency = _recency_rows(content_rows)
+    share = content_rows["arm_fraction"].to_numpy(dtype=float)[acts]
+    total = float(share.sum())
+    return float((share * recency[acts]).sum() / total) if total > 0 else np.nan
+
+
+def nonlocal_event_sets(
+    content_rows: pd.DataFrame, center: float | None = None
+) -> dict[str, pd.DataFrame]:
     """``E_swr``, ``E_noswr`` and ``E_nonlocal`` with their weights, from the
     content series' rows.
 
@@ -625,6 +694,9 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         The content series' rows of both kinds (``content_series.content_rows``
         after ``content_series.leave_out_not_at_risk``, each kind's sessions
         concatenated): nine rows per event.
+    center : float, optional
+        ``rec``'s center ``c``; by default :func:`recency_center` of
+        ``content_rows`` (:func:`day_rows` gives the day's).
 
     Returns
     -------
@@ -634,18 +706,24 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
         event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
         without one), ``oth`` (summed over its ``other_leaf`` rows on the
-        other patches' arms) and ``rew`` (module docstring).
+        other patches' arms), ``trunk`` (summed over its ``trunk`` rows),
+        ``rec`` (summed over its rows where the recency curve acts, the share
+        times the recency less ``c``; 0 with no such row) and ``rew`` (module
+        docstring).
 
     Raises
     ------
     ValueError
         If a column is missing, a kind is not one of ``declared_tests.KINDS``,
-        or an event has no ``current`` row or more than one.
+        an event has no ``current`` row or more than one, or a row the
+        recency curve acts on has no finite recency.
     """
     require_columns(content_rows, list(_CONTENT_COLUMNS), "the content rows")
     unknown = set(content_rows["kind"]) - set(_KIND_SETS)
     if unknown:
         raise ValueError(f"unknown kinds in the content rows: {sorted(unknown)}")
+    acts, recency = _recency_rows(content_rows)
+    center = recency_center(content_rows) if center is None else float(center)
     keys = [*SESSION_COLUMNS, "event_id"]
     events = content_rows.groupby(keys, sort=False)[
         [c for c in _EVENT_COLUMNS if c not in keys] + [sf.REWARD]
@@ -675,6 +753,25 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     events["oth"] = (
         content_rows.loc[other]
         .groupby(keys, sort=False)["arm_fraction"]
+        .sum()
+        .reindex(events.index, fill_value=0.0)
+    )
+    share = content_rows["arm_fraction"].to_numpy(dtype=float)
+    on = pd.MultiIndex.from_frame(content_rows[keys])
+    trunk = (content_rows["role"] == "trunk").to_numpy()
+    events["trunk"] = (
+        pd.Series(np.where(trunk, share, 0.0), index=on)
+        .groupby(level=keys, sort=False)
+        .sum()
+        .reindex(events.index, fill_value=0.0)
+    )
+    # 0 off the rows the recency curve acts on (not NaN times 0); an event with
+    # none has rec 0
+    product = np.zeros(len(content_rows))
+    product[acts] = share[acts] * (recency[acts] - center)
+    events["rec"] = (
+        pd.Series(product, index=on)
+        .groupby(level=keys, sort=False)
         .sum()
         .reindex(events.index, fill_value=0.0)
     )
@@ -993,6 +1090,11 @@ class DayRows:
     event_counts : dict
         Session key -> the events of each set and :func:`lfp_event_sets`'
         counts.
+    recency_center : float
+        The center ``c`` of the non-local events' ``rec`` (:func:`recency_center`
+        over the day's content rows of every epoch and both kinds), stored
+        with the day so that every fit, fold and simulation reads the
+        ``rec`` made with it; NaN when not made by :func:`day_rows`.
     """
 
     cells: pd.DataFrame
@@ -1003,6 +1105,7 @@ class DayRows:
     lead_in_counts: NDArray
     left_out: dict = field(default_factory=dict)
     event_counts: dict = field(default_factory=dict)
+    recency_center: float = np.nan
 
 
 def keep_rows(day: DayRows, keep: NDArray) -> DayRows:
@@ -1080,6 +1183,8 @@ def day_rows(
         raise ValueError("an epoch is given twice")
     all_rows, left_out, event_counts = [], {}, {}
     sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
+    # rec's center: once over the day's events of both kinds (covariates only)
+    center = recency_center(pd.concat([e.content_rows for e in epochs]))
     for epoch in epochs:
         key = tuple(epoch.session)
         rows, left_out[key] = epoch_rows(
@@ -1101,7 +1206,7 @@ def day_rows(
             raise ValueError(
                 f"the content rows of {'/'.join(key)} hold another session"
             )
-        nonlocal_sets = nonlocal_event_sets(content)
+        nonlocal_sets = nonlocal_event_sets(content, center)
         nonlocal_sets["E_swr@lfp"], at_lfp_counts = swr_at_lfp_start(
             nonlocal_sets["E_swr"],
             epoch.matched_swrs,
@@ -1176,4 +1281,5 @@ def day_rows(
         lead_in_counts=np.vstack(all_lead_counts),
         left_out=left_out,
         event_counts=event_counts,
+        recency_center=center,
     )

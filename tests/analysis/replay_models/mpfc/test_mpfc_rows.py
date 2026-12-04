@@ -323,6 +323,95 @@ def test_the_arm_weights_are_the_content_series_classes():
     assert (ours["cur"] + ours["prev"].fillna(0) + ours["oth"] <= 1 + 1e-12).all()
 
 
+def _random_shares(content: pd.DataFrame, seed: int = 3) -> pd.DataFrame:
+    rng = np.random.default_rng(seed)
+    shares = {e: rng.dirichlet(np.ones(9)) for e in content["event_id"].unique()}
+    return content.assign(
+        arm_fraction=[
+            shares[e][a]
+            for e, a in zip(content["event_id"], content["candidate_arm"], strict=True)
+        ]
+    )
+
+
+def test_the_trunk_weight_is_the_content_series_trunk_classes():
+    """``trunk`` is the event's summed share on the content series' classes
+    ``trunk_current_patch`` and ``trunk_other_patches`` (plan row M41)."""
+    from continuum_swr_replay.analysis.replay_models.content import plain_shares
+
+    _, _, content = _nonlocal_session()
+    content = _random_shares(content)
+    ours = mr.nonlocal_event_sets(content)["E_nonlocal"].set_index("event_id")
+    theirs = plain_shares.event_class_shares(content).set_index("event_id")
+    theirs = theirs.loc[ours.index]
+    np.testing.assert_allclose(
+        ours["trunk"], theirs["trunk_current_patch"] + theirs["trunk_other_patches"]
+    )
+    # with the current patch's other leaf arm, the five classes hold every arm
+    rest = theirs["other_leaf_current_patch"].fillna(0.0)
+    np.testing.assert_allclose(
+        ours["cur"] + ours["prev"].fillna(0) + ours["oth"] + ours["trunk"] + rest, 1.0
+    )
+
+
+def _by_hand_recency(content: pd.DataFrame, center: float) -> pd.Series:
+    """Each event's ``rec`` by hand from the content series' own columns: over
+    its rows where the recency curve acts (``content_series.OTH_VISITED``),
+    the share times the recency (``content_series.SINCE_VISIT``) less the
+    center; 0 for an event with no such row."""
+    acts = content[cs.OTH_VISITED] == 1
+    term = (content[cs.SINCE_VISIT] - center) * content["arm_fraction"]
+    return (
+        term.where(acts, 0.0)
+        .groupby(content["event_id"])
+        .sum()
+        .rename("rec")
+        .astype(float)
+    )
+
+
+def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
+    """``rec``: over the event's rows where the content series' recency curve
+    acts (decision C11: the visited other leaf arms), the share times the
+    content model's recency column, less the day's center: the share-weighted
+    mean of that column over those rows of every event of both kinds. An
+    event with no such arm has ``rec`` 0, not NaN (plan row M41)."""
+    _, _, content = _nonlocal_session()
+    content = _random_shares(content)
+    acts = content[cs.OTH_VISITED] == 1
+    # the test is not empty: some events have visited other leaf arms, some none
+    by_event = acts.groupby(content["event_id"]).any()
+    assert by_event.any() and not by_event.all()
+    # the recency curve acts on no current, previous or never-visited row
+    assert set(content.loc[acts, "role"]) == {"other_leaf"}
+    assert (content.loc[acts, cs.NEVER_X_OTH] == 0).all()
+    share = content.loc[acts, "arm_fraction"]
+    center = float((share * content.loc[acts, cs.SINCE_VISIT]).sum() / share.sum())
+    assert mr.recency_center(content) == pytest.approx(center)
+    ours = mr.nonlocal_event_sets(content)["E_nonlocal"].set_index("event_id")
+    expected = _by_hand_recency(content, center).loc[ours.index]
+    np.testing.assert_allclose(ours["rec"], expected, atol=1e-12)
+    assert ours["rec"].notna().all()
+    assert (ours.loc[~by_event.loc[ours.index].to_numpy(), "rec"] == 0).all()
+    # centered: the share-weighted sum over the day's events is zero
+    assert ours["rec"].sum() == pytest.approx(0.0, abs=1e-12)
+    # a center given is the one read
+    given = mr.nonlocal_event_sets(content, center=1.5)["E_nonlocal"]
+    np.testing.assert_allclose(
+        given.set_index("event_id")["rec"],
+        _by_hand_recency(content, 1.5).loc[given["event_id"]],
+        atol=1e-12,
+    )
+
+
+def test_a_visited_arm_without_a_recency_is_refused():
+    _, _, content = _nonlocal_session()
+    acts = np.flatnonzero((content[cs.OTH_VISITED] == 1).to_numpy())
+    content.loc[content.index[acts[0]], cs.SINCE_VISIT] = np.nan
+    with pytest.raises(ValueError, match="recency"):
+        mr.nonlocal_event_sets(content)
+
+
 def test_an_event_without_its_current_arm_row_is_refused():
     _, _, content = _nonlocal_session()
     content = content[~((content["event_id"] == 3) & (content["role"] == "current"))]
@@ -451,6 +540,64 @@ def test_the_day_stacks_its_epochs_and_keeps_a_cell_silent_in_one():
         == day.events["E_swr"]["event_id"].tolist()
     )
     assert set(day.events) == set(mr.EVENT_SETS)
+
+
+def test_the_recency_center_is_the_days_and_stored_with_it():
+    """``rec``'s center is computed once per day over the events of every
+    epoch of both kinds, kept on the day (``DayRows.recency_center``), and
+    every epoch's ``rec`` reads it."""
+    time, speed, excluded = _axis()
+    pe = _experiences()
+    _, _, content = _nonlocal_session()
+    content = _random_shares(content)
+    pe2 = pe.copy()
+    for column in (
+        "arrival_time",
+        "departure_time",
+        "reward_on_time",
+        "outcome_known_time",
+    ):
+        pe2[column] = pe2[column] + 100.0
+    swrs = pd.DataFrame({"SWR_event": [1], "start_time": [1.2], "end_time": [1.3]})
+    # the second epoch's recencies are larger: the day's center is not either
+    # epoch's own
+    content2 = content.assign(
+        epoch=KEY2[2],
+        event_start_s=content["event_start_s"] + 100.0,
+        event_end_s=content["event_end_s"] + 100.0,
+        **{cs.SINCE_VISIT: content[cs.SINCE_VISIT] + 2.0},
+    )
+    units = pd.DataFrame(
+        {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([1.1])]}
+    )
+    day = mr.day_rows(
+        units,
+        [
+            _epoch(KEY, pe, time, speed, excluded, content, swrs, _visit_bins()),
+            _epoch(
+                KEY2,
+                pe2,
+                time + 100.0,
+                speed,
+                excluded + 100.0,
+                content2,
+                swrs.assign(start_time=101.2, end_time=101.3),
+                _visit_bins(KEY2, 100.0),
+            ),
+        ],
+    )
+    both = pd.concat([content, content2], ignore_index=True)
+    center = mr.recency_center(both)
+    assert center != pytest.approx(mr.recency_center(content))
+    assert day.recency_center == pytest.approx(center)
+    for name in ("E_swr", "E_noswr", "E_nonlocal"):
+        events = day.events[name]
+        for key, frame in ((KEY, content), (KEY2, content2)):
+            of = events["epoch"] == key[2]
+            expected = _by_hand_recency(frame, center).loc[events.loc[of, "event_id"]]
+            np.testing.assert_allclose(events.loc[of, "rec"], expected, atol=1e-12)
+    # the share-weighted sum over the day's events is zero
+    assert day.events["E_nonlocal"]["rec"].sum() == pytest.approx(0.0, abs=1e-12)
 
 
 # --- E_swr at its ripple's start -------------------------------------------------------

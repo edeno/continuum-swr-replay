@@ -74,7 +74,7 @@ def test_the_table_has_the_plans_models():
     ]
     assert ms.MODELS["Q-control"].added(ms.MODELS) == (ms.kernel_key("E_noswr"),)
     # the event's length is in no model (the lead, 2026-12-03 16:40 PST)
-    assert ms.WEIGHTS == ("cur", "prev", "oth", "rew")
+    assert ms.WEIGHTS == ("cur", "prev", "oth", "trunk", "rec", "rew")
     assert set(ms.MODELS["joint"].terms) - set(ms.MODELS["Q-kinds"].terms) == {
         ms.kernel_key("E_lfp_only"),
         *(ms.kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in ms.WEIGHTS),
@@ -89,18 +89,18 @@ def test_the_table_has_the_plans_models():
     assert set(ms.VARIANTS) == {f"{n} on B0" for n in questions} | {"Q-kinds on B5"}
 
 
-def test_q_content_holds_the_three_arm_weights_on_both_kinds():
+def test_q_content_holds_the_five_content_weights_on_both_kinds():
     """Q-content (and so the joint model) carries the shares on the current
     well's arm, the previous well's arm and the other patches' arms (plan row
-    M36)."""
-    six = tuple(
+    M36), the share on the trunk arms and the recency of the visited other
+    leaf arms (plan row M41), each on both kinds, in that order."""
+    ten = tuple(
         ms.kernel_key(s, w)
-        for w in ("cur", "prev", "oth")
+        for w in ("cur", "prev", "oth", "trunk", "rec")
         for s in ("E_swr", "E_noswr")
     )
-    assert set(ms.WEIGHTS) >= {"cur", "prev", "oth"}
-    assert set(ms.MODELS["Q-content"].added(ms.MODELS)) == set(six)
-    assert set(six) <= set(ms.MODELS["joint"].terms)
+    assert ms.MODELS["Q-content"].added(ms.MODELS) == ten
+    assert set(ten) <= set(ms.MODELS["joint"].terms)
 
 
 def test_the_matched_count_control_has_a_kernel_for_every_event():
