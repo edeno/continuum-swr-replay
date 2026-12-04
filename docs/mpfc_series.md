@@ -811,8 +811,10 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | b | `kernel_curves` (`Q-kinds`), every unit, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
 | d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `mpfc_series_statistics.peak_time_histogram`) |
-| e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
-| g | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event, the content on the current arm and reward on this visit (each against Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
+| e (with f, the fourth row) | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`): each kind, their difference, the SWRs without a non-local event |
+| f | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
+| g (with h, the fifth row: the content and reward effects on their own; the lead, 2026-12-04) | `responding_share__over_animals` and `__spread_over_days` of `joint`'s weighted kernels on the current arm's content and on reward, per kind (`DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
+| h | the held-out summary as f, for `HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm (Q-content) and reward on this visit (Q-reward), each against Q-kinds; drawn as f, on its own x limits |
 
 Panel a's six example units (`example_cells.strong_examples`, `strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
 eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
@@ -828,8 +830,9 @@ The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, whic
 their checks; at least 2 Hz and at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
 to SWR and No SWR events with one sign, no response to the SWRs without a non-local event) and "ripple-only
 too"; the figure shows the top "non-local only" unit as panel a's seventh column, the gallery five of each.
-The figure passes `publication_style.check_journal_limits`; `--draft-over-limit` saves one that does not, with
-a warning.
+The figure is checked by `publication_style.check_journal_limits`; `--draft-over-limit` saves one that does
+not, with a warning. Since the fifth row (2026-12-04) the draft is over the journal's height and is rendered
+with `--draft-over-limit` until the lead decides what gives way.
 
 ## Not built yet
 
