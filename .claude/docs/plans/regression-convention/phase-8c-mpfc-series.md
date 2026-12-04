@@ -222,6 +222,15 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   own-history term as it is (recommended for now) or a bounded form; hold the arrival curve flat beyond a
   fold's last training time (recommended).
 
+- From the final review of 2026-12-04 (two independent reviewers over the code added since the review of
+  2026-12-02; their defects are fixed on `mpfc-review2`, merged). Two points are left. (1) For the lead, a
+  question of the model's form: the weak prior's one SD (M27) is on each curve's null-space coordinate, and
+  one unit of that coordinate moves the log rate by 0.1 to 0.5 over the rows of the simulated test day, against
+  1 for reward and a well, so in log rate the prior is 2 to 9 times tighter on a curve's straight-line part
+  than on reward and the wells; it matters for units with few spikes. Not yet measured on a real day. (2) A
+  known limit, not on the runs' path: with `--search nested` a fit that reaches the step limit is not
+  continued (the interleaved search, which every run uses, continues it).
+
 ## Rules that came from the other families and hold here
 
 - Figure 6 and its supplement (relayed by the session `continuum-swr-regression`, 2026-12-02 13:55, as the
