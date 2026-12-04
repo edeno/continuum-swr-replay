@@ -33,6 +33,7 @@ sessions that read it (Figure 2, Figure 3, mPFC).
 | 8 | One selection of the events the paper analyzes, as a column of the canonical event table, read by Figures 2 and 3, the summaries and both series | D55 | the read-time form is on `events-shared-selection` (a stopgap) |
 | 9 | The content rows take value and uncertainty by well visit, as the rate series does | found 2026-12-02 (one visit differs today) | none; smallest form is in the content runner |
 | 10 | The model tables of the day: uncertainty out of the main model | C14, D53 | `content-no-uncertainty` |
+| 11 | Position is tracked again (DLC) before the next decode: bad tracking enters the decoder's encoding model. 17 analyzed epochs already use DLC position (the model `fix_tracking_ELD`, 2025-08-14; none of its training videos is peanut's). Gaps in the camera's frames cannot be tracked again and need a mask (39 of the 264 s flagged in the 238 epochs) | the lead, 2026-12-04 08:06, as the mPFC session reported it: "I would like to retrack before the next time we redecode" | none; the measure of bad tracking is on `tracking-quality` (`.claude/research/2026-12-04-tracking-quality/`). Running DLC writes to the lab database: the lead's step |
 
 The three branches of rows 1 to 3 merge cleanly into master and with three small conflicts into `content-series`
 (`docs/README.md`; one row of `docs/figure-pipeline.md`, "14 to 100 ms" becomes "16 to 100 ms"; one file that
@@ -93,3 +94,16 @@ Asked one at a time, when the preparation reaches them:
 2. Is the unmerged supplement branch of Figure 2 (`supp-figure02-detector-matrix`) merged before the rebuild, so
    that its figure is drawn once? Recommendation: yes.
 3. How long are the old outputs kept after the comparison passes?
+4. Row 11 and row 7 pull against each other: row 7 keeps a stored decode whose mask and tetrodes are unchanged,
+   and a new position changes every epoch's encoding model. Which epochs are tracked again and decoded again:
+   all, or only the epochs with flagged tracking (38 of 238, none above 14 s)? Not asked yet.
+5. The well-visit rule, from the studies of 2026-12-04 (the mPFC session's branches `long-visits`,
+   `turned-around-pokes`, `visit-excursions`, `tracking-quality`; this session's deletion refits). None is decided.
+   Each changes `prepare_data.well_visit_times` or the analyzed time, so each is a rebuild item once decided:
+   - a cap on the time since arrival (20 s or 60 s; the rate fits of chimi and j16 move the same under both,
+     the content fit of chimi about half as much under 60 s; diagnostic refits);
+   - a visit does not end on a beam break made by a rat that has turned around (221 bouts, 96 visit ends, 881 s);
+   - time more than 50 cm away from the well is not in the visit (18 excursions, 380 s);
+   - analyzed time ends at the last poke-out (the lab's interval runs to the recording's end in 239 of 242
+     epochs: 1,976 s after the last poke-out in all, up to 120 s in one epoch);
+   - a mask of the time with bad tracking (48 in-visit events start in it: 45 No SWR, 3 SWR).
