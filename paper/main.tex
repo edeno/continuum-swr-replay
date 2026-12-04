@@ -199,8 +199,15 @@ left, the rate of SWR events fell to about a tenth of its level 2 s earlier
 of theirs (range across animals, \BehaviorRateObservedLeavingRatioNoSwrLowest--\BehaviorRateObservedLeavingRatioNoSwrHighest; Fig.~\ref{fig:figure03}e). In visits that lasted
 longer than 3 s the rate of SWR events also declined (from \BehaviorRateObservedPeakSwr{} to \BehaviorRateObservedLastDrawnSwr{}
 events per second by 8 s) while the rate of no-SWR events continued to rise (to
-\BehaviorRateObservedLastDrawnNoSwr). Thus both kinds occur mainly once the animal has settled at a well, but
-SWR events are more narrowly confined to that period.
+\BehaviorRateObservedLastDrawnNoSwr). Both dependencies improved the
+prediction of held-out visits. The time course of a visit was the largest
+contribution for both kinds (\BehaviorRateHeldoutVisitTimeSwr{} nats per held-out event for SWR
+events; 95\% confidence interval, \BehaviorRateHeldoutVisitTimeSwrLow{} to \BehaviorRateHeldoutVisitTimeSwrHigh; \BehaviorRateHeldoutVisitTimeNoSwr{} for no-SWR
+events; \BehaviorRateHeldoutVisitTimeNoSwrLow{} to \BehaviorRateHeldoutVisitTimeNoSwrHigh). The time until leaving improved the prediction of SWR
+events (\BehaviorRateHeldoutLeavingSwr; \BehaviorRateHeldoutLeavingSwrLow{} to \BehaviorRateHeldoutLeavingSwrHigh) but not reliably that of no-SWR events
+(\BehaviorRateHeldoutLeavingNoSwr; \BehaviorRateHeldoutLeavingNoSwrLow{} to \BehaviorRateHeldoutLeavingNoSwrHigh; Fig.~\ref{fig:figure03}h). Thus both kinds occur mainly
+once the animal has settled at a well, but SWR events are more narrowly confined
+to that period.
 
 % The reward effect here is the effect at the times at which the events occur
 % (rew_at_event_times); the plain coefficient is
@@ -210,8 +217,17 @@ no-SWR events reflect the same process, reward should increase their rate as
 well. It did not (Fig.~\ref{fig:figure03}f). On rewarded visits SWR events were
 \BehaviorRateRatioRewardAtEventsJointSwr{} times more frequent (95\% confidence interval, \BehaviorRateRatioRewardAtEventsJointSwrLow--\BehaviorRateRatioRewardAtEventsJointSwrHigh), consistent with previous work,
 whereas the rate of no-SWR events was unchanged (\BehaviorRateRatioRewardAtEventsJointNoSwr; \BehaviorRateRatioRewardAtEventsJointNoSwrLow--\BehaviorRateRatioRewardAtEventsJointNoSwrHigh; ratio of
-the two effects \BehaviorRateRatioRewardAtEventsJointDifference; \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh; Fig.~\ref{fig:figure03}g). Thus the two
-kinds differ in form and in their dependence on reward.
+the two effects \BehaviorRateRatioRewardAtEventsJointDifference; \BehaviorRateRatioRewardAtEventsJointDifferenceLow--\BehaviorRateRatioRewardAtEventsJointDifferenceHigh; Fig.~\ref{fig:figure03}g).
+% Held out, the one animal with a negative gain is chimi: two rewarded visits of
+% 18 and 21 minutes hold nearly all of the loss (diagnostic of 2026-12-04 on
+% rate draft 6; without their two session-folds the gain is positive in every
+% animal). No visit is set aside here: the masking rule for long visits is in
+% work (branch visit-and-tracking-rules) and this sentence changes with it.
+The reward term improved the prediction of held-out visits only slightly, and
+not in every animal (\BehaviorRateHeldoutRewardSwr{} nats per held-out event for SWR events;
+\BehaviorRateHeldoutRewardSwrLow{} to \BehaviorRateHeldoutRewardSwrHigh; \BehaviorRateHeldoutRewardSwrAnimalsPositive{} of \EventsAnimals{} animals;
+Fig.~\ref{fig:figure03}h). Thus the two kinds differ in form and in their
+dependence on reward.
 
 \subsubsection{Both kinds represent remote places and follow the same rules of content}
 
@@ -239,7 +255,13 @@ course was present in every animal (Fig.~\ref{fig:figure04}e). Over the whole
 visit, the odds of representing the arm of the current well were about twice
 those of another well's arm (\BehaviorContentSeriesCurrentArmSwr; 95\% confidence interval, \BehaviorContentSeriesCurrentArmSwrLow--\BehaviorContentSeriesCurrentArmSwrHigh, for SWR events and \BehaviorContentSeriesCurrentArmNoSwr; \BehaviorContentSeriesCurrentArmNoSwrLow--\BehaviorContentSeriesCurrentArmNoSwrHigh, for no-SWR events), and the
 two kinds did not differ reliably (ratio \BehaviorContentSeriesCurrentArmDifference; \BehaviorContentSeriesCurrentArmDifferenceLow--\BehaviorContentSeriesCurrentArmDifferenceHigh;
-Fig.~\ref{fig:figure04}f).
+Fig.~\ref{fig:figure04}f). The role of an arm and the time since arrival each
+improved the prediction of held-out events for both kinds, by similar amounts
+(arm role: \BehaviorContentSeriesHeldoutArmRoleSwr{} nats per held-out event for SWR events; 95\% confidence
+interval, \BehaviorContentSeriesHeldoutArmRoleSwrLow{} to \BehaviorContentSeriesHeldoutArmRoleSwrHigh; \BehaviorContentSeriesHeldoutArmRoleNoSwr{} for no-SWR events; \BehaviorContentSeriesHeldoutArmRoleNoSwrLow{} to \BehaviorContentSeriesHeldoutArmRoleNoSwrHigh; time
+since arrival: \BehaviorContentSeriesHeldoutSinceArrivalSwr; \BehaviorContentSeriesHeldoutSinceArrivalSwrLow{} to \BehaviorContentSeriesHeldoutSinceArrivalSwrHigh, and \BehaviorContentSeriesHeldoutSinceArrivalNoSwr; \BehaviorContentSeriesHeldoutSinceArrivalNoSwrLow{} to \BehaviorContentSeriesHeldoutSinceArrivalNoSwrHigh).
+The time until leaving added a smaller amount (\BehaviorContentSeriesHeldoutUntilLeavingSwr; \BehaviorContentSeriesHeldoutUntilLeavingSwrLow{} to \BehaviorContentSeriesHeldoutUntilLeavingSwrHigh, and
+\BehaviorContentSeriesHeldoutUntilLeavingNoSwr; \BehaviorContentSeriesHeldoutUntilLeavingNoSwrLow{} to \BehaviorContentSeriesHeldoutUntilLeavingNoSwrHigh; Fig.~\ref{fig:figure04}h).
 
 Replay has been reported to favor places the animal has not visited recently
 \cite{GillespieHippocampalreplayreflects2021}. Consistent with this, SWR events
@@ -252,10 +274,14 @@ well was last visited (Fig.~\ref{fig:figure04}g). Reward, which increased the
 rate of SWR events, changed what they represented only slightly: on rewarded
 visits SWR content shifted modestly away from the arm of the current well (odds
 \BehaviorContentSeriesRewardSwr; \BehaviorContentSeriesRewardSwrLow--\BehaviorContentSeriesRewardSwrHigh), and the two kinds did not differ reliably in this shift
-(Fig.~\ref{fig:figure04}f). Thus both kinds follow the same rules of content,
+(Fig.~\ref{fig:figure04}f). Held out, the arms not visited recently improved
+prediction for both kinds (\BehaviorContentSeriesHeldoutNotVisitedRecentlySwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlySwrHigh, for SWR events and
+\BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwr; \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrLow{} to \BehaviorContentSeriesHeldoutNotVisitedRecentlyNoSwrHigh, for no-SWR events), and reward on the visit by a
+much smaller amount (\BehaviorContentSeriesHeldoutRewardSwr; \BehaviorContentSeriesHeldoutRewardSwrLow{} to \BehaviorContentSeriesHeldoutRewardSwrHigh, and \BehaviorContentSeriesHeldoutRewardNoSwr; \BehaviorContentSeriesHeldoutRewardNoSwrLow{} to \BehaviorContentSeriesHeldoutRewardNoSwrHigh;
+Fig.~\ref{fig:figure04}h). Thus both kinds follow the same rules of content,
 and differ mainly in degree.
 
-\subsubsection{Successive SWR events represent different places; successive no-SWR events repeat one}
+\subsubsection{Successive SWR events tend to represent different places; successive no-SWR events tend to repeat one}
 
 SWRs often occur in bursts (refs). We found the same for both kinds: an event
 increased the rate of further events of its kind within tens of milliseconds
@@ -265,7 +291,12 @@ by events of the other kind (about \BehaviorRateRatioAfterSwrNoSwrPeak{}-fold fo
 was uncertain (\BehaviorRateRatioAfterSwrNoSwrPeakLow--\BehaviorRateRatioAfterSwrNoSwrPeakHigh and \BehaviorRateRatioAfterNoSwrSwrPeakLow--\BehaviorRateRatioAfterNoSwrSwrPeakHigh). The kind of event persisted
 after SWR events: the odds that the next event was an SWR event were \BehaviorRateRatioNextKindAfterSwrFirst{} times
 higher just after an SWR event (simultaneous 95\% band, \BehaviorRateRatioNextKindAfterSwrFirstLow--\BehaviorRateRatioNextKindAfterSwrFirstHigh). We found no such change after a
-no-SWR event (Fig.~\ref{fig:figure05}b).
+no-SWR event (Fig.~\ref{fig:figure05}b). Past events of both kinds improved the
+prediction of held-out visits: events of the same kind (\BehaviorRateHeldoutClusteringSwr{} nats per
+held-out event for SWR events; 95\% confidence interval, \BehaviorRateHeldoutClusteringSwrLow{} to \BehaviorRateHeldoutClusteringSwrHigh; \BehaviorRateHeldoutClusteringNoSwr{}
+for no-SWR events; \BehaviorRateHeldoutClusteringNoSwrLow{} to \BehaviorRateHeldoutClusteringNoSwrHigh) and, by less, events of the other kind
+(\BehaviorRateHeldoutOtherKindSwr; \BehaviorRateHeldoutOtherKindSwrLow{} to \BehaviorRateHeldoutOtherKindSwrHigh, and \BehaviorRateHeldoutOtherKindNoSwr; \BehaviorRateHeldoutOtherKindNoSwrLow{} to \BehaviorRateHeldoutOtherKindNoSwrHigh;
+Fig.~\ref{fig:figure05}e).
 
 What do the events in a burst represent? The content of an SWR event overlapped
 with that of the preceding SWR event less than expected by chance, and the
@@ -279,8 +310,14 @@ Fig.~\ref{fig:figure05}d). The repetition by no-SWR events was specific to their
 own kind: an event of either kind was slightly less likely to represent the arm
 that the preceding event of the other kind had represented (odds \BehaviorContentSeriesPreviousEventOtherKindSwr;
 \BehaviorContentSeriesPreviousEventOtherKindSwrLow--\BehaviorContentSeriesPreviousEventOtherKindSwrHigh, for SWR events and \BehaviorContentSeriesPreviousEventOtherKindNoSwr; \BehaviorContentSeriesPreviousEventOtherKindNoSwrLow--\BehaviorContentSeriesPreviousEventOtherKindNoSwrHigh, for no-SWR events;
-Fig.~\ref{fig:figure05}d). Thus a burst of SWR events samples several places,
-and a burst of no-SWR events returns to one.
+Fig.~\ref{fig:figure05}d). The arm of the previous event did not, however,
+improve the prediction of held-out SWR events (\BehaviorContentSeriesHeldoutPreviousEventSwr{} nats per held-out
+event; \BehaviorContentSeriesHeldoutPreviousEventSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventSwrHigh; \BehaviorContentSeriesHeldoutPreviousEventSwrAnimalsPositive{} of \EventsAnimals{} animals), and it
+improved that of no-SWR events only slightly (\BehaviorContentSeriesHeldoutPreviousEventNoSwr; \BehaviorContentSeriesHeldoutPreviousEventNoSwrLow{} to \BehaviorContentSeriesHeldoutPreviousEventNoSwrHigh;
+\BehaviorContentSeriesHeldoutPreviousEventNoSwrAnimalsPositive{} of \EventsAnimals{} animals; Fig.~\ref{fig:figure05}e). Thus, on
+average, a burst of SWR events samples several places and a burst of no-SWR
+events returns to one, although this dependence adds little to the prediction
+of the content of a single event.
 
 Together, these results indicate that SWR and no-SWR events occur under broadly
 similar conditions and follow similar rules of content, but differ in their
