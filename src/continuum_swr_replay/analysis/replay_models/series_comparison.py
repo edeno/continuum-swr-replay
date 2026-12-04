@@ -59,6 +59,7 @@ from __future__ import annotations
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -83,6 +84,7 @@ from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 from . import series_form as sf
 
 __all__ = [
+    "only_heldout_dir",
     "BLOCK_VISITS",
     "FOLD_FIT_REFUSALS",
     "GAIN_NOT_FINITE",
@@ -1766,3 +1768,22 @@ def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.Data
             }
         )
     return pd.DataFrame(out)
+
+
+def only_heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``), for a
+    figure drawn from a run named on the command line and for the reported
+    values (rate and content).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); one is read."
+        )
+    return folders[0]

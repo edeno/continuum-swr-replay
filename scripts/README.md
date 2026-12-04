@@ -133,9 +133,9 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 
 ## `figures/` — publication figures
 - `generate_figure01.py`, `generate_figure02.py`, `generate_figure06.py`, `generate_all_figures.py` (orchestrator).
-- `generate_figure03.py` — what SWR and no-SWR events are (duration, state probability, spatial extent, speed) and when they occur over a well visit (the observed rate, reward in the data and in the rate series' model).
-- `generate_figure04.py` — what the events represent: where the content lies on the track, and the content series' shares by class of arm over a visit, its model's odds and the arms not visited recently.
-- `generate_figure05.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series).
+- `generate_figure03.py` — what SWR and no-SWR events are (duration, state probability, spatial extent, speed) and when they occur over a well visit (the observed rate, reward in the data and in the rate series' model), and the held-out gains of the terms its text tests.
+- `generate_figure04.py` — what the events represent: where the content lies on the track, and the content series' shares by class of arm over a visit, its model's odds, the arms not visited recently, and the held-out gains of the terms its text tests.
+- `generate_figure05.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series), and the held-out gains of those terms in both series.
 - `generate_supp_figure04.py` — the rate series' supplement (S4): the rate models' covariates, their other effects and the variants' held-out gains; the event rasters (second page); the leaving curve, the reward on earlier visits, the drift over the session and the terms' held-out gains (third page).
 - `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm and the held-out gains (third page).
 - `generate_uncertainty_content_figure.py` — the uncertainty/content story and its diagnostic figures.

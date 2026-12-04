@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "71459775b118",
+ "commit": "02c1b7167e6b",
  "code": {
-  "head": "71459775b118d84c7bdbe040f478d6656d40597a",
+  "head": "02c1b7167e6b09ff915440366f0ea239089f516c",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -274,6 +274,10 @@
     "sha256": "0864a55dca0bcbc932d1b3b56f2be35fe7281615d80aa2ab9f608847c727b969",
     "code_sha256": "04aa34a7ae11d6422140056603f01d9594c3f58cf00601828576017bf4d53708"
    },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_series_comparison.py": {
+    "sha256": "905865aac51e81d8939b12cd90c1c7f2ca4f6d59943b10d4578bfeac39ef40b4",
+    "code_sha256": "5f1918beb5468f3676da2a6c059a37591422379030cc9a767f79eb16340b69e6"
+   },
    "src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py": {
     "sha256": "775eadda780a81c3180a646da25650c22a467581a7f333a7fcf5f74f3f66c920",
     "code_sha256": "9401a61a311ddfaee9c68409f15d38df3d0fdbc95b76049ba3ed91c8ebb42466"
@@ -343,8 +347,8 @@
     "code_sha256": "6c75b3fc7f09c3e32b02a60000af263fef530be88dc32ebccbe9e9939297a779"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
-    "sha256": "41e16c72ff2ca7a208159ec4a3970c96ed2c7348ec13f243be3b117365da244d",
-    "code_sha256": "624d49e8a57ef72bd7c1c2de51ed6e0c98316e1cd54f34978ef745e238caccf8"
+    "sha256": "b867a832afc8e101bcc79957138cf848a83e738e8d7bcce47f074ca4ba4299c8",
+    "code_sha256": "5fe92bea2713635f7491dfac5ab9f0f37b703eb726545b96f7f604a651b78da3"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py": {
     "sha256": "509b50a2b93b8ffddfef0e029381e76d8f99735b672285f1dbbe5edd690da27c",
@@ -355,8 +359,8 @@
     "code_sha256": "ffd4fe9ea62a8cd44427d5e2275b9a50ef7f5eb5ac5f430a04e05101ee991fea"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
-    "sha256": "fb1b21f470535ef93291836f50d4a9f8afd81192d9612381c7dea89ce528de53",
-    "code_sha256": "300094309009b11a87ae154cb7773cc4441b2fb97aed0f5b3867338bedf174c7"
+    "sha256": "d329168ebb72057a278dde2959895e79b0486873eb990f7bf8440b5c8acbac19",
+    "code_sha256": "7da3de87ddee592343392744059b961c9aa4d3dd8746f1db3aa7e310385de48d"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
     "sha256": "b3119707cfa9aabc2d334eff271c0b4381baffc24f41d91a38da059d46bb5c49",
@@ -435,7 +439,7 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "37ffcf4eee0a016fdaf29a383f6f2bdb6966aaf4b1f7cbc4fc7dbcfaef90bc21",
+    "sha256": "e9329373bc9754ecdda02aba957d1b465c7d348d6fba1c03c5545fe769e082eb",
     "code_sha256": "08336be094a5bfc2c6c28638379b8a94e0d8280c978cbb5e67e1cc795fcf2e32"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
@@ -451,16 +455,16 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "b100c3d804b4614bbfe53856980f24ef62b0990dcf4215986717c98774b7500f",
-    "code_sha256": "db36e2365057b54606ae5ad370f95b7fe03dac75a07fd42b3dea7b5e42bbbfc7"
+    "sha256": "8cc8b96ff6d126b275a8000cdb905b9fa1743f9115a536cee0ac544f0176e25e",
+    "code_sha256": "086c15eea52762a7fcedffe5baa97b1155163bf33eb4ae423249b968d95bbb72"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
     "code_sha256": "c430789d292e2474444dfa8b031492192588b163e1a34107c3a741e957a210f3"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "6f39786cf7f7c1a60a0dbdae11546c1e045135987ea14664546d9533ab95102b",
-    "code_sha256": "4c4b67abdfa1356e4c96ad7fe71652c3275fc142d97faf495875942967964617"
+    "sha256": "440aa4d761886c744655cde0dcc891df4616088688b76c5d1b8f60de3ec10040",
+    "code_sha256": "f0cbe5104715c48581d7dcb9d589fdb617bceb28c223d908058fe7248dd891ed"
    },
    "src/continuum_swr_replay/reported/behavior/coupling.py": {
     "sha256": "be1046c2b4ac44c1792692ab3428b6980d3aba7f400c804e5b8fd9b7a29cd90f",
@@ -752,6 +756,14 @@
   {
    "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries/values__over_animals__animal__joint:prev.parquet",
    "sha256": "000f97e4116fe9b61f8e0011a73ec587aa6f7de0cd91764045aa6a26ff2f85b7"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gains.parquet",
+   "sha256": "9a0bf8ee6e0c9f7f26d389d989df6d0e0c25dcc3cadfda84171bd89e11060ddf"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet",
+   "sha256": "4523850f14d53c324429640e60187ecdcab706a52fa0d14954f21c600821cb0b"
   }
  ],
  "values": {
@@ -2406,6 +2418,1752 @@
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
    "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_no_swr": {
+   "value": 0.07162315297709035,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_no_swr_high": {
+   "value": 0.11993716651202616,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_no_swr_low": {
+   "value": 0.02330913944215455,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_swr": {
+   "value": 0.06288672415362172,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_swr_high": {
+   "value": 0.09316920182198342,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_arm_role_swr_low": {
+   "value": 0.032604246485260016,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arm role (C1 against C0, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_entries_not_stored": {
+   "value": 0,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "entries of the held-out panel (S5p) whose gain the stored held-out summary does not hold with the series' question: none",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_no_swr": {
+   "value": 0.012964311567976377,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_no_swr_high": {
+   "value": 0.020202394374704127,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_no_swr_low": {
+   "value": 0.005726228761248627,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_swr": {
+   "value": 0.01259281609783382,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_swr_high": {
+   "value": 0.020646240116406714,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_event_length_swr_low": {
+   "value": 0.004539392079260927,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of event length (joint:len against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_no_swr": {
+   "value": 0.007094594267437032,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_no_swr_high": {
+   "value": 0.012274989102662818,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_no_swr_low": {
+   "value": 0.001914199432211246,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_swr": {
+   "value": 0.008000505738689784,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_swr_high": {
+   "value": 0.011305349989625839,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_not_visited_recently_swr_low": {
+   "value": 0.004695661487753729,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of arms not visited recently (joint against joint without arms not visited recently, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.23",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_no_swr": {
+   "value": 0.004807545975281798,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_no_swr_high": {
+   "value": 0.010780821022934498,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_no_swr_low": {
+   "value": -0.0011657290723709017,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_swr": {
+   "value": -1.4826855807960424e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_swr_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_swr_high": {
+   "value": 0.0017589125041871823,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_previous_event_swr_low": {
+   "value": -0.0017885662158031031,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of previous event (joint:prev against joint, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.25",
+    "3.26"
+   ],
+   "figures": [
+    "5e",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_no_swr": {
+   "value": 0.00017583427371388127,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_no_swr_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_no_swr_high": {
+   "value": 0.0016708152157250593,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_no_swr_low": {
+   "value": -0.0013191466682972966,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_swr": {
+   "value": 0.0007836371294723821,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_swr_high": {
+   "value": 0.001540919128236643,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_history_swr_low": {
+   "value": 2.6355130708121234e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward history (joint against joint without Q-history, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_no_swr": {
+   "value": 0.0014584368216204238,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_no_swr_high": {
+   "value": 0.0026170228631058473,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_no_swr_low": {
+   "value": 0.0002998507801350006,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_swr": {
+   "value": 0.0006629774941199436,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_swr_high": {
+   "value": 0.0012924245537645597,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_reward_swr_low": {
+   "value": 3.353043447532739e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of reward on this visit (C4 against C2, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.24",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_no_swr": {
+   "value": 0.027753068017818617,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_no_swr_high": {
+   "value": 0.03941261519712212,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_no_swr_low": {
+   "value": 0.01609352083851511,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_swr": {
+   "value": 0.0184676133893283,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_swr_high": {
+   "value": 0.02618401557684113,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_since_arrival_swr_low": {
+   "value": 0.01075121120181547,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of since arrival (C2 against C1, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_no_swr": {
+   "value": -0.0008645363258237961,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_no_swr_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_no_swr_high": {
+   "value": 0.0013228880198206292,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_no_swr_low": {
+   "value": -0.0030519606714682216,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_swr": {
+   "value": 0.0005617789022725318,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_swr_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_swr_high": {
+   "value": 0.00128465985247889,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_slow_changes_swr_low": {
+   "value": -0.0001611020479338265,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of slow changes (joint against joint without the slow curves, reading group: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_no_swr": {
+   "value": 0.00702270155296528,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_no_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_no_swr_high": {
+   "value": 0.010505731424669516,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_no_swr_low": {
+   "value": 0.0035396716812610444,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_swr": {
+   "value": 0.0019233444313299596,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_swr_animals_positive": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_swr_high": {
+   "value": 0.0036298499854227535,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_until_leaving_swr_low": {
+   "value": 0.00021683887723716573,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of until leaving (C5 against C4, reading step: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.22",
+    "3.26"
+   ],
+   "figures": [
+    "4h",
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_no_swr": {
+   "value": -5.492312931014912e-05,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_no_swr_animals_positive": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_no_swr_high": {
+   "value": 0.0003291097986787031,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_no_swr_low": {
+   "value": -0.0004389560572990014,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); No SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_swr": {
+   "value": 0.0007656933304955668,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_swr_animals_positive": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: animals with a positive gain",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_swr_high": {
+   "value": 0.001816857683565628,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: upper bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_heldout_value_swr_low": {
+   "value": -0.0002854710225744943,
+   "kind": "quantity",
+   "style": "sig2s",
+   "unit": "nats per held-out event",
+   "description": "held-out gain of value (joint against joint without Q-value, reading adjusted: the larger model's held-out log likelihood less the smaller's); SWR events; the mean over the animals of the animal fits' gains (the day fits not scored), 5 folds of blocks of 5 visits in a row, penalties reml: lower bound of the 95 % interval over the animals (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5p"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gain_summary.parquet (the held-out gains over the animals, animal fits)",
+   "function": "content_heldout_values",
+   "pending": "the held-out stage is partial: its day units were not scored; the animal fits' gains read here are complete (every planned animal, every entry); a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
   },
   "content_series_leaving_difference": {
    "value": 0.8321335848783633,
@@ -9086,6 +10844,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9103,6 +10862,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9120,6 +10880,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9137,6 +10898,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9154,6 +10916,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9171,6 +10934,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9188,6 +10952,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9205,6 +10970,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9222,6 +10988,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9239,6 +11006,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9426,6 +11194,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9443,6 +11212,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9460,6 +11230,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9477,6 +11248,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9494,6 +11266,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9511,6 +11284,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9528,6 +11302,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9545,6 +11320,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9562,6 +11338,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9579,6 +11356,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9596,6 +11374,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9613,6 +11392,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9630,6 +11410,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9647,6 +11428,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9664,6 +11446,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9681,6 +11464,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9698,6 +11482,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9715,6 +11500,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9732,6 +11518,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9749,6 +11536,7 @@
     "3.21"
    ],
    "figures": [
+    "5e",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9936,6 +11724,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9953,6 +11742,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9970,6 +11760,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -9987,6 +11778,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10004,6 +11796,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10021,6 +11814,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10038,6 +11832,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10055,6 +11850,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10072,6 +11868,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10089,6 +11886,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10978,6 +12776,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -10995,6 +12794,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11012,6 +12812,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11029,6 +12830,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11046,6 +12848,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11063,6 +12866,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11080,6 +12884,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11097,6 +12902,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11114,6 +12920,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",
@@ -11131,6 +12938,7 @@
     "3.21"
    ],
    "figures": [
+    "3h",
     "S4p"
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/heldout/folds5_block5_reml_models103c7e0c/summary/gain_summary.parquet (the held-out gains over the animals)",

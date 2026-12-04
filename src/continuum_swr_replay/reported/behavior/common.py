@@ -48,9 +48,9 @@ TAGS = {
     "rate_uncertainty": Tags(("3.19",), ("S4e",)),
     "rate_wells": Tags(("3.20",), ("S4h",)),
     "rate_heldout": Tags(("3.21",), ("S4p",)),
-    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("S4p",)),
-    "rate_heldout_reward": Tags(("3.13", "3.21"), ("S4p",)),
-    "rate_heldout_clustering": Tags(("3.15", "3.21"), ("S4p",)),
+    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("3h", "S4p")),
+    "rate_heldout_reward": Tags(("3.13", "3.21"), ("3h", "S4p")),
+    "rate_heldout_clustering": Tags(("3.15", "3.21"), ("5e", "S4p")),
     "rate_heldout_wells": Tags(("3.20", "3.21"), ("S4p",)),
     "rate_heldout_slow": Tags(("3.17", "3.21"), ("S4p",)),
     "rate_heldout_reward_history": Tags(("3.3", "3.21"), ("S4p",)),
@@ -67,6 +67,12 @@ TAGS = {
     "content_series_previous": Tags(("3.23",), ("4f",)),
     "content_series_reward": Tags(("3.24",), ("4f",)),
     "content_series_successive": Tags(("3.25",), ("5d",)),
+    "content_series_heldout": Tags(("3.26",), ("S5p",)),
+    "content_series_heldout_arm_role": Tags(("3.22", "3.23", "3.26"), ("4h", "S5p")),
+    "content_series_heldout_visit_time": Tags(("3.22", "3.26"), ("4h", "S5p")),
+    "content_series_heldout_reward": Tags(("3.24", "3.26"), ("4h", "S5p")),
+    "content_series_heldout_recency": Tags(("3.23", "3.26"), ("4h", "S5p")),
+    "content_series_heldout_previous_event": Tags(("3.25", "3.26"), ("5e", "S5p")),
 }
 """Each group of values: the questions it answers and the figures that show it."""
 

@@ -181,6 +181,9 @@ from .visit_rate import (
 
 __all__ = [
     "COLUMNS",
+    "FIGURE3_HELDOUT_TERMS",
+    "FIGURE5_HELDOUT_TERMS",
+    "select_terms",
     "COMPARISONS",
     "DROP_ONE",
     "GAIN_NOT_FINITE",
@@ -312,6 +315,42 @@ reward on this visit is B3 against B1 (the reward step and its change with
 the time since arrival together); the slow changes are the group's ``alone``
 form. The uncertainty is not among them (the lead's decision of 2026-12-03):
 it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
+
+
+def select_terms(
+    terms: Sequence[tuple[str, object]], labels: Sequence[str]
+) -> tuple[tuple[str, object], ...]:
+    """The entries of ``terms`` (each a label and its comparison) whose
+    labels are ``labels``, in the order of ``labels``: a figure's subset of a
+    full list, declared by label.
+
+    Raises
+    ------
+    ValueError
+        If a label is not one of ``terms``' (a term renamed in the full list
+        fails here, not silently).
+    """
+    by_label = dict(terms)
+    missing = [label for label in labels if label not in by_label]
+    if missing:
+        raise ValueError(f"Not terms of the full list: {missing}")
+    return tuple((label, by_label[label]) for label in labels)
+
+
+FIGURE3_HELDOUT_TERMS = select_terms(
+    HELDOUT_TERMS, ("Time course of a visit", "Before leaving", "Reward on this visit")
+)
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 3h draws,
+those its paragraphs test, in the order the text makes its claims (the
+timing over the visit, then reward; the lead, 2026-12-04). The supplement
+(S4p) draws the full list."""
+
+FIGURE5_HELDOUT_TERMS = select_terms(
+    HELDOUT_TERMS, ("Clustering, same kind", "Other kind's events")
+)
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 5e draws
+beside the content model's previous event (the events that follow a past
+event; the lead, 2026-12-04). The supplement (S4p) draws the full list."""
 
 SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Uncertainty", "joint:unc against joint"),

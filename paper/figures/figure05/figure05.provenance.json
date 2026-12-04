@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure05.py",
-  "git_commit": "de6b9995f56a-dirty",
+  "git_commit": "eceae91ad86a-dirty",
   "rate_series_run": "real-draft6__response-real",
   "tables": {
     "plain_rates": {
@@ -43,5 +43,18 @@
         "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
       }
     }
+  },
+  "heldout": {
+    "run": "real-draft6__response-real",
+    "settings": "folds5_block5_reml_models103c7e0c",
+    "scores": {
+      "sha256": "daefa19dfbaa4c3eacfb816c186ef12150a736a13cb3a26ec1d1d78f2a2d106b",
+      "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+    }
+  },
+  "content_heldout": {
+    "settings": "folds5_block5_reml_models41d0fcb1",
+    "gains": "9a0bf8ee6e0c9f7f26d389d989df6d0e0c25dcc3cadfda84171bd89e11060ddf",
+    "gain_summary": "4523850f14d53c324429640e60187ecdcab706a52fa0d14954f21c600821cb0b"
   }
 }
