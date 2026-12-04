@@ -32,7 +32,7 @@ and :func:`forward_counts`), in log spikes per row::
   events of the row's epoch whose start, or ``E_swr@lfp``'s ripple start,
   lies within 250 ms of the row's center).
 - ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
-  (``cur``, ``prev``, ``oth``, ``rew``), the event's ``m`` less the mean of ``m`` over the
+  (``cur``, ``prev``, ``oth``, ``trunk``, ``rec``, ``rew``), the event's ``m`` less the mean of ``m`` over the
   day's events of the set with a value that reach a row the fit keeps (the
   model's own centering, ``mpfc_series.centered_weights``), 0 for an event
   without a value. So an unweighted and a weighted response on one set
@@ -251,7 +251,8 @@ class Nuisance:
         the kernel is held at zero.
     weight_median : mapping of str to float
         A weighted response's median size per raw unit of the weight: ``cur``,
-        ``prev`` and ``oth`` (shares, 0 to 1) 0.8, ``rew`` (0/1) 0.5.
+        ``prev``, ``oth`` and ``trunk`` (shares, 0 to 1) 0.8, ``rec`` (a share
+        times a centered log count of trials) 0.8, ``rew`` (0/1) 0.5.
     visit_sd : mapping of str to float
         The SD over cells of each base amplitude (log rate ratio): the
         arrival shape 0.3, ``rew`` 0.3, the reward-effect shape 0.2, the
@@ -274,6 +275,8 @@ class Nuisance:
             "cur": 0.8,
             "prev": 0.8,
             "oth": 0.8,
+            "trunk": 0.8,
+            "rec": 0.8,
             "rew": 0.5,
         }
     )
@@ -393,7 +396,9 @@ SCENARIOS: dict[str, Scenario] = {
     "every_effect": Scenario(
         "recovery with every term of the joint model planted: responses to SWR "
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
-        "the four weights (the three arms' shares and reward) on both kinds",
+        "the six weights (the five content weights: the four classes' shares "
+        "and the recency of the visited other leaf arms, M41; and reward) on "
+        "both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
         (
@@ -402,6 +407,8 @@ SCENARIOS: dict[str, Scenario] = {
             *_both("cur"),
             *_both("prev"),
             *_both("oth"),
+            *_both("trunk"),
+            *_both("rec"),
             *_both("rew"),
         ),
     ),
@@ -438,6 +445,14 @@ SCENARIOS: dict[str, Scenario] = {
         "a current-arm or other-patches weighted kernel called above its "
         "false-positive rate, or the previous-arm one not recovered",
         _both("prev"),
+    ),
+    "recency_only": Scenario(
+        "the response changes with the recency of the visited other leaf arms the "
+        "event represents alone (``rec``, M41; events with no such arm have rec 0): "
+        "do the share weights take it?",
+        "a current-arm, previous-arm, other-patches or trunk weighted kernel "
+        "called above its false-positive rate, or the recency one not recovered",
+        _both("rec"),
     ),
     "reward_only": Scenario(
         "the response changes with reward on the visit alone: do the content "
@@ -1214,6 +1229,7 @@ def draw_response(
         lead_in_counts=lead_in_counts,
         left_out=day.left_out,
         event_counts=day.event_counts,
+        recency_center=day.recency_center,
     )
     return SimulatedDay(drawn, planted, likelihood, at_max, own)
 

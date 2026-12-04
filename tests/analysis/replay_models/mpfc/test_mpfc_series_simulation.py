@@ -591,6 +591,67 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
         assert same_sign.mean() >= 0.8
 
 
+def test_every_effect_plants_the_five_content_weights_on_both_kinds():
+    """``every_effect`` plants every weight of Q-content and the joint model:
+    the five content weights (plan rows M36, M41) and reward, on both kinds."""
+    planted = {(r.event_set, r.weight) for r in sim.SCENARIOS["every_effect"].responses}
+    for weight in ("cur", "prev", "oth", "trunk", "rec", "rew"):
+        for kind in ("E_swr", "E_noswr"):
+            assert (kind, weight) in planted
+    only = sim.SCENARIOS["recency_only"].responses
+    assert {(r.event_set, r.weight) for r in only} == {
+        ("E_swr", "rec"),
+        ("E_noswr", "rec"),
+    }
+
+
+def test_q_content_recovers_a_recency_response_and_invents_no_other():
+    """One seeded check of the recency weight (plan row M41), as the
+    previous-arm check above: 20 cells that all respond to ``rec`` on both
+    kinds, no base and no own history planted; Q-content on the session base
+    holds every planted term. Asserted: the sign at the planted peak of the
+    two ``rec`` kernels for most cells, and the bands of the ``cur``,
+    ``prev``, ``oth`` and ``trunk`` kernels (nothing planted) holding zero for
+    most cells. The events with no visited other leaf arm have ``rec`` 0 and
+    stay in the kernel."""
+    raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
+    assert (raw.events["E_swr"]["rec"] == 0).any()
+    nuisance = replace(
+        QUIET,
+        median_rate_hz=15.0,
+        rate_log_sd=0.5,
+        share_responding=1.0,
+        # rec spans about -1.8 to 1.8 here, wider than a share: 6 per unit (the
+        # previous-arm check's) drives a cell's rate past a finite fit
+        weight_median={**QUIET.weight_median, "rec": 3.0},
+    )
+    drawn = sim.draw_response(raw, "recency_only", seed=23, nuisance=nuisance)
+    model = "Q-content on B0"
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
+    assert truth["specified"].all()
+    fit = ms.fit_day(model, ms.prepare_day(drawn.day))
+    assert fit.kept.all()
+    curves = ms.kernel_curves(fit)
+    joined = curves.merge(
+        truth[[mr.CELL, "term", "point", "truth"]].rename(columns={"point": "lag_s"}),
+        on=[mr.CELL, "term", "lag_s"],
+        validate="one_to_one",
+    )
+    assert len(joined) == len(curves)
+    inside = (joined["low"] <= 0) & (0 <= joined["high"])
+    holds_zero = inside.groupby([joined["term"], joined[mr.CELL]]).all()
+    share = holds_zero.groupby(level=0).mean()
+    print("share of cells whose band holds zero:", share.to_dict())
+    for kind in ("E_swr", "E_noswr"):
+        for weight in ("cur", "prev", "oth", "trunk"):
+            assert share[f"k({kind}:{weight})"] >= 0.8
+        rec = joined[joined["term"] == f"k({kind}:rec)"]
+        at_peak = rec.loc[rec["truth"].abs().groupby(rec[mr.CELL]).idxmax()]
+        same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
+        print(kind, "rec: same sign at the planted peak", same_sign.mean())
+        assert same_sign.mean() >= 0.8
+
+
 def _shares(fit: ms.DayFit) -> pd.Series:
     """The share of the fit's cells whose band excludes zero, per kernel."""
     calls = mss.responding_cells(ms.kernel_curves(fit))
