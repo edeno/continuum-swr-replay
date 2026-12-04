@@ -114,8 +114,23 @@ time this way), from the run's ``rates`` stage (``event_rasters``):
         session by a stated rule (``event_rasters.choose_example_session``):
         the middle animal by visits, its session nearest its medians.
 
+A third page (``supp_figure04_page3``) holds the rate panels that no main
+figure draws since the lead regrouped Figures 3 to 5 by subject (2026-12-04;
+Figure 4d's model cell and 4h to j before), drawn by
+``rate_series_panels``' functions as Figure 4 drew them:
+
+    m — before leaving, the model: the leaving curve of each kind and,
+        dashed, the drop that the event rule alone gives (the mean over the
+        animals of the centered drop, ``event_rule_drop.drop_over_animals``).
+    n — reward on earlier visits, by visits back.
+    o — over the session, by the visit number, to visit 180.
+    p — prediction of held-out visits across the page's width: each term's
+        gain (``rate_series_comparison.HELDOUT_TERMS``), in nats per held-out
+        event, No SWR then SWR, a dot per animal and the mean over the
+        animals with its interval, read from the run's held-out stage.
+
 The figure saves beside itself what it read
-(``supp_figure04.provenance.json``). With ``--run-dir`` it is drawn from that
+(``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
 run and its one held-out stage, as Figure 4 is.
 
 Usage
@@ -144,6 +159,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
     choose_example_session,
 )
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -177,7 +193,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
+    draw_drift,
     draw_kind_legend,
+    draw_leaving,
+    draw_reward_history,
     draw_term_gains,
     draw_values,
     draw_wells,
@@ -197,6 +216,9 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     two_line_groups,
     values_over_animals,
     visit_time_axis,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    draw_heldout as draw_terms_heldout,
 )
 from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
 
@@ -637,6 +659,75 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     return fig
 
 
+# --- The third page: m to p --------------------------------------------------
+
+PAGE3_LAYOUT = (("leaving", "reward_history", "drift"), ("heldout_terms",))
+"""The third page's rows (the lead, 2026-12-04: the rate panels no main
+figure draws since the figures were regrouped by subject, Figure 4d's model
+cell and 4h to j before), lettered from m in reading order."""
+
+PAGE3_TABLES = (
+    "plain_rates",
+    "clock_curves",
+    over_animals("clock_curves"),
+    "event_rule_drop",
+    "lag_curves",
+    over_animals("lag_curves"),
+    "drift_curves",
+    over_animals("drift_curves"),
+)
+"""The summary tables of the run the third page reads."""
+
+#: The third page's axes height and row gap (in): room under m to o for
+#: their two-line labels and above p for its title.
+PAGE3_AXES_HEIGHT, PAGE3_ROW_GAP = 1.05, 0.85
+
+
+def read_page3_inputs(
+    run_dir: Path | None = None, heldout: Path | None = None
+) -> dict[str, pd.DataFrame]:
+    """The third page's tables: :data:`PAGE3_TABLES` of the run ``run_dir``
+    (by default ``paths.RATE_SERIES_RUN``) and the held-out gains of
+    ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
+    :func:`heldout_dir`), whose run must have the same fits as ``run_dir``."""
+    if run_dir is None:
+        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    if heldout is None:
+        heldout = heldout_dir()
+    heldout_run = Path(heldout).parents[1]
+    check_same_fits(run_dir, heldout_run)
+    plan = json.loads((heldout_run / "run.json").read_text())
+    scores = read_heldout_scores(heldout)
+    return read_summaries(run_dir, PAGE3_TABLES) | heldout_tables(
+        scores, plan["n_draws"], plan["seed"], HELDOUT_TERMS
+    )
+
+
+def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+    """The third page: m, the model's leaving curve with the drop the event
+    rule alone gives; n, the reward on earlier visits; o, the change over the
+    session; p, the held-out gains of each term across the page's width;
+    the kinds named above, letters from m, the placement checked.
+
+    Raises
+    ------
+    ValueError
+        If a text runs into another or a panel into another
+        (``check_placement``), or a table lacks a curve a panel draws.
+    """
+    fig, axes = grid_figure(
+        PAGE3_LAYOUT, axes_height=PAGE3_AXES_HEIGHT, row_gap=PAGE3_ROW_GAP
+    )
+    draw_leaving(axes["leaving"], tables)
+    set_title(axes["leaving"], "Before leaving, model")
+    draw_reward_history(axes["reward_history"], tables)
+    draw_drift(axes["drift"], tables)
+    draw_terms_heldout(axes["heldout_terms"], tables)
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
+    letter_panels(fig, axes, PAGE3_LAYOUT, start="m")
+    return fig
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
@@ -692,6 +783,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             "git_hash": json.loads(fit_provenance_path(path).read_text())["git_hash"],
         }
         for path in cohorts
+    }
+    page3_tables = read_page3_inputs(run_dir, heldout)
+    page3 = generate_page3_figure(page3_tables)
+    check_journal_limits(page3)
+    save_figure(page3, "supp_figure04_page3", base_dir=args.output_dir)
+    plt.close(page3)
+    record["page3"] = {
+        "tables": summaries_record(run_dir, PAGE3_TABLES),
+        "comparisons": sorted(set(page3_tables[HELDOUT_GAINS]["comparison"])),
     }
     rates_dir = args.rates_dir or run_dir
     page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
