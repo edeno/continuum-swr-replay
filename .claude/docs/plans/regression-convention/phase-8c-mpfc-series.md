@@ -197,6 +197,16 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - Ripple power, event strength and MUA rate as weights; the next patch switch; value and uncertainty of the
   represented arm; the place in a burst: after the content model is settled (M5, M7).
 - The long-stay treatment: the lead's decision for the rate and content models applies here.
+  Diagnostic studies of 2026-12-04 for that decision (each on its own branch, nothing merged, no code or table
+  changed; numbers are diagnostics): the mechanism of the poor held-out scores (`mpfc-cv-outliers`,
+  `.claude/research/2026-12-04-mpfc-cv-outliers/`: the own history's summed term above its training range, in
+  the long sit and in single bursts; the arrival curve between the training rows' last time and its 20 s
+  clamp); beam breaks by a turned-around rat (`turned-around-pokes`: 221 bouts, 96 visit ends, 881 s);
+  visits where the animal walks away and returns (`visit-excursions`: 18 excursions beyond 50 cm, 380 s
+  away; recommended treatment: the visit stays whole and the time away is not in-visit time); times of poor
+  position tracking (`tracking-quality`: 327 s, 0.11 % of analyzed time, an excess of No SWR events inside
+  it). The cap on time since arrival (60 s recommended, 20 s the alternative), these three corrections and
+  their order in the visit reader wait for the lead.
 - The held-out summary of the real draft (`draft2cv`, 55 folds, all stored 2026-12-04 03:13 PST, 181
   worker-hours; a draft, no reported value): the gain in nats per held-out spike is a mean, and two
   unit-folds set it. j16 2021-07-06, epoch `12_r6`, fold 4 (the fold that holds the 1,032-s visit), unit 23:
