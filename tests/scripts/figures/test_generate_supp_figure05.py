@@ -501,7 +501,7 @@ def test_each_curve_is_drawn_beside_its_swr_over_no_swr(
         assert a.get_yscale() == "log"
     assert ax.get_ylabel() and not other.get_ylabel()
     assert ax.get_xlabel() and not other.get_xlabel()
-    assert other.get_title() == "Ratio"
+    assert other.get_title() == "Ratio,\nSWR to No SWR"
     # the reversed axis' cue, once, under l's second cell
     cues = [t for a in third_page.axes for t in a.texts if t.get_gid() == "leaves"]
     assert [t.axes for t in cues] == [_curve_cell(third_page, "leaving_difference")]

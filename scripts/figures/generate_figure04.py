@@ -55,15 +55,14 @@ the wells are their end points.
             (``plain_shares.stacked_class_shares``; every event, rewarded or
             not); no animal's line, no model, no chance line; the classes
             named in one legend at the right, the top band first.
-        e — each class with every animal, the model and the even share: three
-            groups (the arm of the current well, the arm of the previous
-            well, the arms of wells in the other patches), each a pair of
-            cells as d's; the share of content on the class (``share_<class>``:
-            the mean over the cell's events that have the class; the other
-            patches' arms together), a thin line per animal and the mean over
-            the animals thick, both kinds overlaid; the model's fitted share
-            over the animals thin and dark (``fitted_shares``, the ``read``
-            stage's); the even share of the class dashed, its mean number of
+        e — each class with every animal and the even share, the data alone
+            (no model line: the lead, 2026-12-04): three groups (the arm of
+            the current well, the arm of the previous well, the arms of wells
+            in the other patches), each a pair of cells as d's; the share of
+            content on the class (``share_<class>``: the mean over the cell's
+            events that have the class; the other patches' arms together), a
+            thin line per animal and the mean over the animals thick, both
+            kinds overlaid; the even share of the class dashed, its mean number of
             arms over nine (``plain_shares.mean_class_arms``), named "even" at
             each new level; the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
@@ -87,7 +86,8 @@ the wells are their end points.
             rewarded visit's pump onset on, 0 on an unrewarded visit and
             before the pump onset). The coefficient cells are for No SWR,
             SWR and their ratio, SWR over No SWR
-            (``rate_series_panels.draw_values``). The times and "at the
+            (``rate_series_panels.draw_values``; the ratio's tick label
+            "Ratio, SWR to No SWR"). The times and "at the
             events' times" are left to the caption.
         g — the longer history: the share of an event's content on one other
             leaf arm whose well was visited before (decision C11: visited
@@ -194,7 +194,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     CURRENT_ARM_CURVES,
     FIGURE4_HELDOUT_ENTRIES,
     FITTED_RECENCY_TABLES,
-    FITTED_SHARES,
     OBSERVED_SHARES,
     RECENCY_SHARES,
     STACK_CELLS,
@@ -287,23 +286,19 @@ RATE_TABLES = (
 )
 """The ``rates`` stage's summary tables (``--rates-dir``)."""
 
-#: The model's fitted shares by the visit clocks (e), read when the run has
-#: them, as g's (``content_series_panels.FITTED_RECENCY_TABLES``).
-FITTED_TABLES = (FITTED_SHARES, over_animals(FITTED_SHARES))
-
 
 def read_content_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
     default ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``), the
-    fitted shares when the run has them and :data:`RATE_TABLES` from
+    fitted recency shares of g when the run has them and :data:`RATE_TABLES` from
     ``rates_dir``'s ``summaries/`` (by default the same run)."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
     optional = [
         name
-        for names in (FITTED_TABLES, FITTED_RECENCY_TABLES)
+        for names in (FITTED_RECENCY_TABLES,)
         if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
         for name in names
     ]
@@ -547,8 +542,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
-    fitted = (*FITTED_TABLES, *FITTED_RECENCY_TABLES)
-    read = (*TABLES, *(name for name in fitted if name in tables))
+    read = (*TABLES, *(name for name in FITTED_RECENCY_TABLES if name in tables))
     record = figure_record(run_dir, read, produced_by(__file__))
     record["content_series_run"] = record.pop("rate_series_run")
     record["rates"] = {

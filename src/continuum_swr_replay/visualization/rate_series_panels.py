@@ -1003,11 +1003,11 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
 
 
 #: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
-#: unrotated, on two lines where needed; "Ratio" is the kind difference of
+#: unrotated, on two or three lines; the ratio is the kind difference of
 #: the model, SWR over No SWR (each animal's SWR value less its No SWR value
 #: on the log scale; the lead, 2026-12-04: the division sign was hard to
 #: read).
-GROUP_LABELS = ("No\nSWR", "SWR", "Ratio")
+GROUP_LABELS = ("No\nSWR", "SWR", "Ratio,\nSWR to\nNo SWR")
 
 
 def two_line_groups(ax: Axes) -> None:

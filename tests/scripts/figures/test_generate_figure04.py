@@ -100,7 +100,7 @@ def _events():
 def _content(figure):
     """The made-up content tables Figure 4 reads."""
     tables = summary_tables()
-    names = (*figure.TABLES, *figure.RATE_TABLES, *figure.FITTED_TABLES)
+    names = (*figure.TABLES, *figure.RATE_TABLES)
     names += tuple(figure.FITTED_RECENCY_TABLES)
     return {name: tables[name] for name in names} | _heldout(figure)
 
@@ -261,7 +261,6 @@ def test_main_records_the_content_run_it_read(
     assert record["content_series_run"] == run.name
     assert set(record["tables"]) == {
         *figure.TABLES,
-        *figure.FITTED_TABLES,
         *figure.FITTED_RECENCY_TABLES,
     }
     assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)

@@ -930,7 +930,7 @@ def draw_model_difference(
         visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
     ax.tick_params(labelleft=False)
-    set_title(ax, "Ratio")
+    set_title(ax, "Ratio,\nSWR to No SWR")
 
 
 def name_time_once(first: Axes, second: Axes) -> None:
@@ -1024,13 +1024,11 @@ CLASS_NAMES = {
 }
 
 
-#: The model's fitted shares Figure 4e and S5o draw beside the data (the ``read``
-#: stage's, ``read_content_series.fitted_share_tables``; the lead,
+#: The model's fitted shares S5o draws beside the data by the second (the
+#: ``read`` stage's, ``read_content_series.fitted_share_tables``; the lead,
 #: 2026-12-03), read when the run has them, and the fitted line's color.
+#: (Figure 4e draws the data alone: the lead, 2026-12-04.)
 FITTED_BY_SECOND = f"{FITTED_SHARES}_by_second"
-FITTED_TABLES = tuple(
-    name for t in (FITTED_SHARES, FITTED_BY_SECOND) for name in (t, over_animals(t))
-)
 MODEL_COLOR = "#555555"
 #: How much of the kind's color Figure 4g's model line keeps (the rest black):
 #: a darker shade of the kind, so that 4g's two kinds stay apart while the
@@ -1050,10 +1048,9 @@ def model_shade(color: str) -> str:
 FITTED_RECENCY_TABLES = (FITTED_RECENCY, over_animals(FITTED_RECENCY))
 
 
-def has_fitted(tables: Mapping[str, pd.DataFrame], table: str = FITTED_SHARES) -> bool:
-    """Whether the run's summaries hold the fitted shares ``table`` and their
-    summary over the animals (of :data:`FITTED_TABLES`: Figure 4e's by the
-    visit clocks, S5o's by the second)."""
+def has_fitted(tables: Mapping[str, pd.DataFrame], table: str) -> bool:
+    """Whether the run's summaries hold the fitted shares ``table`` (S5o's
+    :data:`FITTED_BY_SECOND`) and their summary over the animals."""
     return all(name in tables for name in (table, over_animals(table)))
 
 
@@ -1068,7 +1065,7 @@ SHARE_RANGES = {
     BY_SECOND: {"arrival": 8.0},
 }
 #: Each fitted table's observed table: its cells are merged as the data's.
-_FITTED_OF = {FITTED_SHARES: OBSERVED_SHARES, FITTED_BY_SECOND: BY_SECOND}
+_FITTED_OF = {FITTED_BY_SECOND: BY_SECOND}
 
 
 def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
@@ -1228,13 +1225,12 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     class (``share_<class>``: the mean over the cell's events that have the
     class; the arms of wells in the other patches together), a thin line per
     animal and the mean over the animals thick, both kinds overlaid in their
-    colors, the model's fitted share thin and dark; merged first cells drawn
-    flat; the even share of the class dashed (:func:`even_class_share`),
+    colors (the data alone, no model: the lead, 2026-12-04); merged first
+    cells drawn flat; the even share of the class dashed (:func:`even_class_share`),
     named "even" where its level is new (the first group, and the other
     patches' arms); the first second after arrival shaded, "few events" named
     once; the group's title in the class's color of Figure 4d; one y axis from 0
     to at least :data:`B_TOP`, labeled once."""
-    fitted = has_fitted(tables)
     every = []
     named = set()
     for g, (klass, stem, title) in enumerate(B_GROUPS):
@@ -1248,11 +1244,6 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
                     ax, tables, kind, clock, [(klass, "all")], tinted=False,
                     value=SHARE, flat=True,
                 )  # fmt: skip
-                if fitted:
-                    draw_fitted_shares(
-                        ax, tables, kind, clock, [(klass, "all")], table=FITTED_SHARES,
-                        value=SHARE, color=MODEL_COLOR, styles={"all": "-"}, flat=True,
-                    )  # fmt: skip
             draw_even_share(ax, label=new_level and clock == "arrival", level=even)
             clock_cell(ax, clock, joined_left=clock == "leaving")
         shade_few_events(cells[0], note=g == 0)
@@ -1265,29 +1256,6 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
         every += cells
     observed_axis(every, HEADROOM, at_least=B_TOP)
     every[0].set_ylabel(SHARE_LABEL)
-    name_model(axes["class_previous_leaving"], fitted)
-
-
-def name_model(ax: Axes, fitted: bool) -> None:
-    """Figure 4e's key, in the previous well's arm's leaving cell (its shares lie
-    low): the observed mean (thick) and the model's fitted share (thin,
-    dark); or, for a run without the fitted shares, a note there."""
-    if not fitted:
-        ax.text(
-            0.98, 0.95, "Model: not\nin this run", transform=ax.transAxes,
-            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-            gid="model not in this run",
-        )  # fmt: skip
-        return
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, lw=MEAN_LW),
-        Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW),
-    ]
-    ax.legend(
-        handles, ["Data", "Model"], loc="upper right", frameon=False,
-        fontsize=SMALL_SIZE, handlelength=1.6, handletextpad=0.4,
-        borderaxespad=0.2,
-    )  # fmt: skip
 
 
 #: S5o's reward states and their line styles (``plain_shares.STATES``:

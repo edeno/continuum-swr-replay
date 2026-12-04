@@ -131,8 +131,8 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     """Figure 4f: the two role levels, the current arm's curve by the time
     until leaving and the reward effect at the events' times, on one odds
     axis (0.25 to 16, the leaving curve's) labeled once, each title the
-    contrast in plain words; the coefficient cells' third group "Ratio" (SWR
-    over No SWR)."""
+    contrast in plain words; the coefficient cells' third group "Ratio, SWR
+    to No SWR"."""
     from tests.support._rate_series_summaries import assert_curve
 
     assert figure.LAYOUT[3] == (
@@ -152,7 +152,9 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     ):
         ax = figure.panel_axes(drawn, name)
         assert_values(ax, tables, estimand, "per_raw_unit", "joint")
-        assert [t.get_text() for t in ax.get_xticklabels()][-1] == "Ratio"
+        assert [t.get_text() for t in ax.get_xticklabels()][-1] == (
+            "Ratio,\nSWR to\nNo SWR"
+        )
     # the curve: the current arm's leaving clock, each kind, as S5l draws it
     curve = figure.panel_axes(drawn, "leaving_curve")
     for kind in ("No SWR", "SWR"):
@@ -210,7 +212,8 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     """The made-up tables hold 5 events per animal in a clock's first cell
     and 30 in the others: the first cells merge to 1 s after arrival (0.5 s
     cells, 8 s drawn), 0.5 s before leaving (0.25 s cells, 3 s drawn) and 2 s
-    in c's cells of 1 s; the fitted shares in the data's cells."""
+    in S5o's cells of 1 s; S5o's fitted shares in the data's cells (the
+    fitted shares by the visit clocks are drawn nowhere: not merged)."""
     merged = _merged(tables)
     ends = merged["first_cell_ends"]
     for table, axis, end in (
@@ -220,7 +223,10 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     ):
         rows = ends[(ends["table"] == table) & (ends["axis"] == axis)]
         assert set(rows["first_cell_end_s"]) == {end}, (table, axis)
-        for name in (table, table.replace("observed", "fitted")):
+        names = [table]
+        if table == "observed_shares_by_second":
+            names.append("fitted_shares_by_second")
+        for name in names:
             first = merged[name]
             first = first[(first["axis"] == axis) & (first["cell_start_s"] == 0)]
             assert set(first["cell_end_s"]) == {end}
@@ -281,15 +287,18 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
     wells in the other patches together, four in the made-up tables, so
     the per-arm share would show), each animal and the mean over the
     animals of the merged tables, the first cell flat from the clock's zero;
-    the model thin and dark."""
+    the data alone: no model line (the lead, 2026-12-04)."""
     merged = _merged(tables)
     over = merged["observed_shares__over_animals__animal"]
-    fitted = merged["fitted_shares__over_animals__animal"]
     column = f"share_{klass}"
     for clock in ("arrival", "leaving"):
         ax = figure.panel_axes(drawn, f"class_{stem}_{clock}")
+        assert not [
+            line for line in ax.lines if (line.get_gid() or "").endswith("|model")
+        ]
+        assert ax.get_legend() is None
         for kind in ("No SWR", "SWR"):
-            for table, end in ((over, "mean"), (fitted, "model")):
+            for table, end in ((over, "mean"),):
                 rows = table[
                     (table["kind"] == kind)
                     & (table["axis"] == clock)
@@ -304,10 +313,6 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
                 np.testing.assert_allclose(y[:2], [first[column]] * 2)
                 np.testing.assert_allclose(x[2:], rows["point"].iloc[1:])
                 np.testing.assert_allclose(y[2:], rows[column].iloc[1:])
-            mean = artist(ax, f"{kind}|{klass}|all|mean")
-            model = artist(ax, f"{kind}|{klass}|all|model")
-            assert model.get_color() == figure.MODEL_COLOR
-            assert model.get_linewidth() < mean.get_linewidth() / 1.5
             for animal in ANIMALS:
                 artist(ax, f"{kind}|{klass}|all|{animal}")
 
@@ -632,20 +637,18 @@ def test_c_draws_the_model_s_fitted_share_of_each_state(drawn, tables):
         if ax.get_legend()
         for t in ax.get_legend().get_texts()
     ]
-    assert texts.count("Model") == 2  # b's key and c's
+    assert texts.count("Model") == 1  # S5o's key; Figure 4e has none
 
 
-def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
+def test_a_run_without_the_fitted_shares_draws_the_data(tables):
+    """S5o draws its model lines only when the run has the fitted shares by
+    the second; without them the data alone, and no "Model" in its key."""
     old = {k: v for k, v in tables.items() if not k.startswith("fitted_")}
     with matplotlib.rc_context():
         fig = figure.generate_figure(old)
     try:
         lines = [line.get_gid() or "" for ax in fig.axes for line in ax.lines]
         assert not [g for g in lines if g.endswith("|model")]
-        ax = figure.panel_axes(fig, "class_previous_leaving")
-        assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
-            "model not in this run"
-        ]
     finally:
         plt.close(fig)
 
