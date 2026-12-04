@@ -432,12 +432,13 @@ def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
     )
     assert (gains["n_events" + a] + gains["n_events" + b] == gains["n_events"]).all()
     days = mc.day_gains(gains)
-    np.testing.assert_allclose(
-        days["gain_per_spike" + a], gains["gain_per_spike" + a].mean()
-    )
-    np.testing.assert_allclose(
-        days["gain_per_spike" + b], gains["gain_per_spike" + b].mean()
-    )
+    for region in (a, b):
+        finite = np.isfinite(gains["gain_per_spike" + region])
+        np.testing.assert_allclose(
+            days["gain_per_spike" + region],
+            gains.loc[finite, "gain_nats" + region].sum()
+            / gains.loc[finite, "n_events" + region].sum(),
+        )
     summary = mc.gain_summary(gains, n_draws=50, seed=0)
     for region in (a, b):
         for c in ("estimate", "low", "high", "n_animals_positive"):
@@ -445,6 +446,77 @@ def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
     assert summary["gain_per_spike" + a + "_estimate"].iloc[0] == pytest.approx(
         days["gain_per_spike" + a].iloc[0]
     )
+
+
+def _hand_gains() -> pd.DataFrame:
+    """One day's cells of one comparison, by hand: a cell with many spikes
+    and a small gain, two with a few spikes, one of them with a large loss,
+    and a cell without a gain (its training fit failed)."""
+    group = dict.fromkeys(mc._GROUP, "x")
+    nats = np.array([50.0, -4.0, 1.0, np.nan])
+    spikes = np.array([10_000.0, 17.0, 40.0, 30.0])
+    seconds = np.array([600.0, 500.0, 400.0, 300.0])
+    window_nats = np.array([30.0, -3.0, 0.5, np.nan])
+    window_spikes = np.array([2_000.0, 5.0, 10.0, 8.0])
+    rows = []
+    for k in range(4):
+        rows.append(
+            {
+                **group,
+                "animal": "a1",
+                "session_date": "20200101",
+                mr.CELL: k,
+                "why_no_gain": mc.TRAINING_FIT_FAILED if k == 3 else "",
+                "gain_nats": nats[k],
+                "gain_per_spike": nats[k] / spikes[k],
+                "gain_per_second": nats[k] / seconds[k],
+                "n_events": spikes[k],
+                "held_out_s": seconds[k],
+                "n_rows": 100,
+                "n_session_folds": 5,
+                "n_session_folds_with_gain": 0 if k == 3 else 5,
+                "n_session_folds_without_gain": 5 if k == 3 else 0,
+                "n_rows_not_common": 0,
+                "n_train_rows_not_common": 0,
+                "gain_nats_event_window": window_nats[k],
+                "gain_per_spike_event_window": window_nats[k] / window_spikes[k],
+                "n_events_event_window": window_spikes[k],
+                "gain_nats_outside_event_window": nats[k] - window_nats[k],
+                "gain_per_spike_outside_event_window": (nats[k] - window_nats[k])
+                / (spikes[k] - window_spikes[k]),
+                "n_events_outside_event_window": spikes[k] - window_spikes[k],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+@pytest.mark.parametrize("value", list(mc.VALUES))
+def test_a_days_gain_is_its_cells_pooled_gain_and_its_share_is_per_cell(value):
+    """The day's value on a ratio scale is the day's summed gain in nats over
+    its summed held-out spikes (or seconds), over the cells with a value; in
+    nats it is the sum. One cell with few spikes and a large loss does not
+    set it. The share above zero stays the share of the cells."""
+    gains = _hand_gains()
+    has = gains["why_no_gain"] == ""
+    total = gains.loc[has, "gain_nats"].sum()
+    expected = {
+        "gain_nats": total,
+        "gain_per_spike": total / gains.loc[has, "n_events"].sum(),
+        "gain_per_second": total / gains.loc[has, "held_out_s"].sum(),
+    }[value]
+    day = mc.day_gains(gains, value).iloc[0]
+    assert day[value] == pytest.approx(expected)
+    assert day["share_positive"] == pytest.approx(2 / 3)
+    assert day["n_cells"] == 3 and day["n_cells_without_value"] == 1
+    assert day["n_events"] == gains.loc[has, "n_events"].sum()
+    for r in mc.REGIONS:
+        assert day[f"gain_per_spike{r}"] == pytest.approx(
+            gains.loc[has, f"gain_nats{r}"].sum() / gains.loc[has, f"n_events{r}"].sum()
+        )
+        assert day[f"share_positive{r}"] == pytest.approx(2 / 3)
+    # the per-cell mean, which the pooled value replaced, is negative here
+    if value == "gain_per_spike":
+        assert gains.loc[has, value].mean() < 0 < day[value]
 
 
 def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
