@@ -35,14 +35,20 @@ The computation is in the whitened coordinates of ``A = L L'``: with
 ``|Z_g|_F^2``. A group of ``n_g`` rows is solved in the smaller of its row
 space and the coefficients' (``K = Z_g Z_g'`` of size ``n_g`` with
 ``(I - Z_g' Z_g)^-1 t = t + Z_g' (I - K)^-1 Z_g t``, or ``Z_g' Z_g`` of size
-``p``), by the eigenvalues of ``I - K``, which lie in ``(0, 1]`` when ``A - I_g``
-is positive definite. A group with the smallest of them below
+``p``): its eigenvalues lie in ``(0, 1]`` when ``A - I_g`` is positive
+definite. A group with the smallest of them below
 :data:`NOT_IDENTIFIED_TOL` (the group alone identifies a direction of the
 coefficients the rest of the rows and the penalty leave free: a session's own
 level with one visit) has no change and no distance (NaN), its leverage, and
 the reason :data:`NOT_IDENTIFIED_WITHOUT_GROUP`.
 
-The groups are a loop in NumPy (one ``(m, m)`` symmetric eigenproblem each);
+The groups are a loop in NumPy, each one ``(m, m)`` matrix, ``m`` the smaller
+of its rows and the coefficients: its smallest eigenvalue (LAPACK, without
+the eigenvectors) and a Cholesky solve. At 600 coefficients and groups of
+about 200 rows, the eigenvectors (``scipy.linalg.eigh``) took 5.7 ms a group,
+the smallest eigenvalue 1.4 ms and the Cholesky solve 0.3 ms (one thread,
+2026-12-03), so a loop over groups costs about 2 ms a group there, and no
+batching across groups is needed;
 the score is the family's JAX kernel, the weighted design the family's
 public method. It knows nothing of the task. :func:`fit_penalty` gives ``S``
 of a stored fit from its design and record, and :func:`term_shifts` the
@@ -56,6 +62,7 @@ from typing import NamedTuple
 
 import numpy as np
 import scipy.linalg
+from threadpoolctl import threadpool_limits
 
 from .constants import NEWTON_DECREMENT_TOL
 from .likelihoods import Gaussian, GroupedSoftmax, Likelihood
@@ -151,25 +158,24 @@ def _check_events_whole(groups: np.ndarray, events: np.ndarray) -> None:
         )
 
 
+def _smallest_and_solve(M: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, float]:
+    """``M^-1 t`` for a symmetric ``M`` and its smallest eigenvalue; NaN
+    below :data:`NOT_IDENTIFIED_TOL`. The eigenvalue alone (a fifth of the
+    cost of the eigenvectors), then a Cholesky solve."""
+    smallest = float(scipy.linalg.eigh(M, eigvals_only=True, subset_by_index=[0, 0])[0])
+    if smallest < NOT_IDENTIFIED_TOL:
+        return np.full(t.size, np.nan), smallest
+    return scipy.linalg.cho_solve(scipy.linalg.cho_factor(M), t), smallest
+
+
 def _solve_group(Zg: np.ndarray, t: np.ndarray) -> tuple[np.ndarray, float]:
     """``(I - Zg' Zg)^-1 t`` and the smallest eigenvalue of ``I - Zg' Zg``
     (NaN solution below :data:`NOT_IDENTIFIED_TOL`), in the smaller space."""
     n_rows, p = Zg.shape
-    if n_rows == 0:
-        return t, 1.0
     if n_rows < p:
-        K = Zg @ Zg.T
-        values, vectors = scipy.linalg.eigh(np.eye(n_rows) - K)
-        smallest = float(values[0])
-        if smallest < NOT_IDENTIFIED_TOL:
-            return np.full(p, np.nan), smallest
-        inner = vectors @ ((vectors.T @ (Zg @ t)) / values)
+        inner, smallest = _smallest_and_solve(np.eye(n_rows) - Zg @ Zg.T, Zg @ t)
         return t + Zg.T @ inner, smallest
-    values, vectors = scipy.linalg.eigh(np.eye(p) - Zg.T @ Zg)
-    smallest = float(values[0])
-    if smallest < NOT_IDENTIFIED_TOL:
-        return np.full(p, np.nan), smallest
-    return vectors @ ((vectors.T @ t) / values), smallest
+    return _smallest_and_solve(np.eye(p) - Zg.T @ Zg, t)
 
 
 @in_float64
@@ -256,14 +262,14 @@ def group_influence(
     order = np.argsort(code, kind="stable")
     sizes = np.bincount(code, minlength=labels.size)
     bounds = np.r_[0, np.cumsum(sizes)]
-    score_sums = np.zeros((labels.size, Xa.shape[1]))
-    np.add.at(score_sums, code, Xa * u[:, None])
+    score_sums = np.add.reduceat(Xa[order] * u[order, None], bounds[:-1])
     T = scipy.linalg.solve_triangular(L, score_sums.T, lower=True).T
     Z = scipy.linalg.solve_triangular(L, R[order].T, lower=True).T
     W = np.empty_like(T)
     smallest = np.empty(labels.size)
-    for g in range(labels.size):
-        W[g], smallest[g] = _solve_group(Z[bounds[g] : bounds[g + 1]], T[g])
+    with threadpool_limits(1, user_api="blas"):  # module docstring: the cost
+        for g in range(labels.size):
+            W[g], smallest[g] = _solve_group(Z[bounds[g] : bounds[g + 1]], T[g])
     leverage = np.add.reduceat(np.sum(Z * Z, axis=1), bounds[:-1])
 
     def back(V: np.ndarray) -> np.ndarray:
