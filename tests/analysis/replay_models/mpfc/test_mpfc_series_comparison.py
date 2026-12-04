@@ -300,7 +300,7 @@ def test_the_held_out_design_has_the_training_rows_constants():
     X = ms.design_at(design, train, held_rows)
     # a weighted kernel is centered at the training events' mean, not the
     # held-out rows' or the day's
-    key = ms.kernel_key("E_swr", "oth")
+    key = ms.kernel_key("E_swr", "trunk_oth")
     events = day.events["E_swr"]
     in_train = set(zip(train.rows["epoch"], train.rows[sf.UNIT], strict=True))
     mask = np.array(
@@ -309,10 +309,14 @@ def test_the_held_out_design_has_the_training_rows_constants():
             for e, v in zip(events["epoch"], events[sf.UNIT], strict=True)
         ]
     )
-    mean = float(events.loc[mask, "oth"].mean())
-    assert design.kernel_counts["k(E_swr:oth)"]["weight_mean"] == pytest.approx(mean)
-    assert mean != pytest.approx(float(events["oth"].mean()))
-    by_hand = ms.kernel_columns(held_rows, events, ms.KernelTerm("E_swr", "oth"), mean)
+    mean = float(events.loc[mask, "trunk_oth"].mean())
+    assert design.kernel_counts["k(E_swr:trunk_oth)"]["weight_mean"] == pytest.approx(
+        mean
+    )
+    assert mean != pytest.approx(float(events["trunk_oth"].mean()))
+    by_hand = ms.kernel_columns(
+        held_rows, events, ms.KernelTerm("E_swr", "trunk_oth"), mean
+    )
     np.testing.assert_allclose(
         X[:, design.term_columns[key]], by_hand.values, atol=1e-12
     )

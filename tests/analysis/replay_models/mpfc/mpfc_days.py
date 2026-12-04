@@ -111,20 +111,21 @@ def day_rows(
             lfp.append((key, only, only + 0.05, v, True))
     frame = pd.concat(rows, ignore_index=True)
     ev = pd.DataFrame(events).drop(columns="_")
-    # the shares on the previous well's arm and the other patches' arms, from
-    # a stream of their own (the day's other draws do not change): the rest
-    # of 1 less ``cur`` split at random over them and the remainder; an event
-    # of an epoch's first visit has no previous well (``prev`` NaN)
+    # the shares on the previous well's arm and the trunk arms of the other
+    # patches and of the current patch, from streams of their own (the day's
+    # other draws do not change): the rest of 1 less ``cur`` split at random
+    # over them and the reference class (the other leaf arms), the current
+    # patch's trunk a part of the remainder (M41, the content figures' classes);
+    # an event of an epoch's first visit has no previous well (``prev`` NaN)
     split = np.random.default_rng([seed, 21]).dirichlet(np.ones(3), len(ev))
     rest = 1.0 - ev["cur"].to_numpy()
     ev["prev"] = np.where(ev[sf.UNIT].to_numpy() == 0, np.nan, rest * split[:, 0])
-    ev["oth"] = rest * split[:, 1]
-    # the trunk share and the recency (M41), each from a stream of its own:
-    # the trunk a part of the remainder; rec a share (0 to 0.6) times a
-    # centered log recency, 0 on an epoch's first visit (no arm visited yet)
-    ev["trunk"] = (
+    ev["trunk_cur"] = (
         rest * split[:, 2] * np.random.default_rng([seed, 22]).uniform(size=len(ev))
     )
+    ev["trunk_oth"] = rest * split[:, 1]
+    # rec a share (0 to 0.6) times a centered log recency, 0 on an epoch's
+    # first visit (no arm visited yet)
     recency = np.random.default_rng([seed, 23])
     ev["rec"] = np.where(
         ev[sf.UNIT].to_numpy() == 0,

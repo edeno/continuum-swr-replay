@@ -71,19 +71,23 @@ end and id:
   ``visit_rate.not_at_risk_starts``), which are the rate series' events.
   Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
   classes of arm of the content series (``content.plain_shares.arm_classes``,
-  Figure 5's classes) and the recency of what it represents: ``cur`` the share on the arm of the current well (the
-  row whose role is ``current``), ``prev`` the share on the arm of the
-  previous well (the row whose role is ``previous``: there is a previous well
-  and it is not the current well's; NaN for an event with no such row, so the
-  event leaves the ``prev`` kernels only), ``oth`` the summed share on the
-  leaf arms of the two other patches but the previous well's (the rows whose
-  role is ``other_leaf`` on an arm of another patch than the current well's;
-  three arms when the previous well is in another patch, else four),
-  ``trunk`` the summed share on the three trunk arms (the rows whose role is
-  ``trunk``: the classes ``trunk_current_patch`` and ``trunk_other_patches``
-  together; plan row M41). The four sum to at most 1: the current patch's
-  other leaf arm holds the rest. ``rec`` (plan row M41; its form is the
-  author's): over the event's rows where the content series' recency curve
+  exactly Figure 5's classes; plan row M41, the lead, 2026-12-04 13:31 PST)
+  and the recency of what it represents: ``cur`` the share on the arm of the
+  current well (the row whose role is ``current``), ``prev`` the share on the
+  arm of the previous well (the row whose role is ``previous``: there is a
+  previous well and it is not the current well's; NaN for an event with no
+  such row, so the event leaves the ``prev`` kernels only), ``trunk_cur`` the
+  share on the trunk arm of the current patch (the class
+  ``trunk_current_patch``: the row whose role is ``trunk`` on an arm of the
+  current well's patch) and ``trunk_oth`` the summed share on the trunk arms
+  of the two other patches (the class ``trunk_other_patches``). The reference
+  class, with no weight, is the other leaf arms: those of the wells in the
+  other patches (``leaf_other_patches``) with the current patch's other leaf
+  arm when it is not the previous well's (``other_leaf_current_patch``). The
+  four shares and the reference class's share sum to 1, so each share's
+  kernel is the change in the response per unit of content moved from the
+  reference class to its class. ``rec`` (plan row M41; its form is the
+  author's proposal, agreed by the lead): over the event's rows where the content series' recency curve
   acts (``oth_visited`` 1, the visited other leaf arms, decision C11: not the
   current arm, not the previous well's, not an arm never visited in the
   session), the sum of the share times ``r - c``, ``r`` the content rows'
@@ -92,6 +96,7 @@ end and id:
   model reads) and ``c`` the day's center (:func:`recency_center`: the
   share-weighted mean of ``r`` over those rows of the day's events of both
   kinds, :attr:`DayRows.recency_center`); 0 for an event with no such arm.
+  It acts within the reference class (the visited other leaf arms).
   It is the linear form "response change = sum over arms of share times
   (class level + slope times recency)", so an event with little content on
   those arms weighs little and no threshold is needed. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
@@ -222,13 +227,14 @@ MATCHED_SETS: dict[str, tuple[str, str]] = {
 #: day by :func:`with_matched_sets` with the run's seed.
 MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for n in p)
 
-#: The weights of a non-local event on the classes of arm (module docstring):
-#: the current well's arm, the previous well's arm, the other patches' leaf
-#: arms, the trunk arms, and the share-weighted recency of the visited other
-#: leaf arms. Plain labels: "arm of the current well", "arm of the previous
-#: well", "arms of wells in the other patches", "trunk arms", "arms not
-#: visited recently".
-ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "oth", "trunk", "rec")
+#: The weights of a non-local event on the classes of arm (module docstring;
+#: the content figures' classes, plan row M41): the current well's arm, the
+#: previous well's arm, the current patch's trunk arm, the other patches'
+#: trunk arms, and the share-weighted recency of the visited other leaf arms.
+#: The other leaf arms are the reference class, with no weight. Plain labels:
+#: "arm of the current well", "arm of the previous well", "trunk arm, same
+#: patch", "trunk arms, other patches", "arms not visited recently".
+ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
 
 #: The content rows' recency of the arm (``content_series.SINCE_VISIT``: the
 #: log of the trials since the arm's well was last visited, clipped) and the
@@ -705,8 +711,9 @@ def nonlocal_event_sets(
         columns, ``event_id``, ``kind``, ``event_start_s``, ``event_end_s``,
         ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
         event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
-        without one), ``oth`` (summed over its ``other_leaf`` rows on the
-        other patches' arms), ``trunk`` (summed over its ``trunk`` rows),
+        without one), ``trunk_cur`` (on its ``trunk`` row of the current
+        well's patch), ``trunk_oth`` (summed over its ``trunk`` rows of the
+        other patches),
         ``rec`` (summed over its rows where the recency curve acts, the share
         times the recency less ``c``; 0 with no such row) and ``rew`` (module
         docstring).
@@ -739,32 +746,26 @@ def nonlocal_event_sets(
     events["cur"] = current["arm_fraction"].reindex(events.index)
     previous = content_rows[content_rows["role"] == "previous"].set_index(keys)
     events["prev"] = previous["arm_fraction"].reindex(events.index)
+    share = content_rows["arm_fraction"].to_numpy(dtype=float)
+    on = pd.MultiIndex.from_frame(content_rows[keys])
     patch = content_rows["candidate_arm"].astype(int).map(TRACK_SEGMENT_TO_PATCH)
     current_patch = (
         current["candidate_arm"]
         .astype(int)
         .map(TRACK_SEGMENT_TO_PATCH)
-        .reindex(pd.MultiIndex.from_frame(content_rows[keys]))
+        .reindex(on)
         .to_numpy()
     )
-    other = (content_rows["role"] == "other_leaf").to_numpy() & (
-        patch.to_numpy() != current_patch
-    )
-    events["oth"] = (
-        content_rows.loc[other]
-        .groupby(keys, sort=False)["arm_fraction"]
-        .sum()
-        .reindex(events.index, fill_value=0.0)
-    )
-    share = content_rows["arm_fraction"].to_numpy(dtype=float)
-    on = pd.MultiIndex.from_frame(content_rows[keys])
     trunk = (content_rows["role"] == "trunk").to_numpy()
-    events["trunk"] = (
-        pd.Series(np.where(trunk, share, 0.0), index=on)
-        .groupby(level=keys, sort=False)
-        .sum()
-        .reindex(events.index, fill_value=0.0)
-    )
+    here = patch.to_numpy() == current_patch
+    # the content figures' classes trunk_current_patch and trunk_other_patches
+    for name, rows in (("trunk_cur", trunk & here), ("trunk_oth", trunk & ~here)):
+        events[name] = (
+            pd.Series(np.where(rows, share, 0.0), index=on)
+            .groupby(level=keys, sort=False)
+            .sum()
+            .reindex(events.index, fill_value=0.0)
+        )
     # 0 off the rows the recency curve acts on (not NaN times 0); an event with
     # none has rec 0
     product = np.zeros(len(content_rows))

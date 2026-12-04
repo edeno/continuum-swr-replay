@@ -48,7 +48,7 @@ content series derives its length-adjusted variant from a model of the table.
   ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
   (``lfp_start_s``).
 - ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
-  (one of :data:`WEIGHTS`: ``cur``, ``prev``, ``oth``, ``trunk``, ``rec`` or ``rew``) less the mean of ``m`` over the events the
+  (one of :data:`WEIGHTS`: ``cur``, ``prev``, ``trunk_cur``, ``trunk_oth``, ``rec`` or ``rew``) less the mean of ``m`` over the events the
   kernel is built from (the day's events of the set with a start and a value
   of ``m`` that reach at least one kept row; in a fold, one kept training
   row: :func:`centered_weights`), so that the unweighted kernel of the same set is
@@ -306,8 +306,9 @@ _STEP_TOLERANCE = 0.01
 _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
 #: The weights of a weighted kernel (``mpfc_rows.nonlocal_event_sets``): the
 #: event's content weights (``mpfc_rows.ARM_WEIGHTS``: its shares on the
-#: current well's arm, the previous well's arm, the other patches' leaf arms
-#: and the trunk arms, and the share-weighted recency of the visited other
+#: current well's arm, the previous well's arm, the current patch's trunk arm
+#: and the other patches' trunk arms, the content figures' classes, against
+#: the other leaf arms; and the share-weighted recency of the visited other
 #: leaf arms), and reward on the visit.
 WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
 
@@ -694,8 +695,9 @@ _QUESTIONS = (
         "Q-content",
         tuple(k for w in mr.ARM_WEIGHTS for k in _weighted(w)),
         "Does the response depend on how much of the event represents the arm of "
-        "the current well, the arm of the previous well, the arms of wells in "
-        "the other patches, the trunk arms and arms not visited recently?",
+        "the current well, the arm of the previous well, the trunk arm of the "
+        "same patch, the trunk arms of the other patches (each instead of the "
+        "other wells' arms) and arms not visited recently?",
         "Q-kinds",
     ),
     (
