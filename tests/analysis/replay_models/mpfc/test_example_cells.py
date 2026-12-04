@@ -189,3 +189,98 @@ def test_the_ripple_patterns_and_their_scores():
         ("a", "non-local only"): 1,
         ("a", "ripple-only too"): 1,
     }
+
+
+def test_the_strength_is_the_largest_clear_change_over_the_bands_half_width():
+    curves = pd.DataFrame(
+        {
+            "animal": "a",
+            "session_date": "d1",
+            "cell_id": 0,
+            "term": "k(E_swr)",
+            "lag_s": [-0.01, 0.0, 0.01],
+            # band excludes zero at 0.0 (0.2..0.6, half-width 0.2) and 0.01
+            # (0.1..0.9, half-width 0.4); not at -0.01
+            "estimate": [0.8, 0.4, 0.5],
+            "low": [-0.2, 0.2, 0.1],
+            "high": [1.8, 0.6, 0.9],
+        }
+    )
+    out = ex.response_strength(curves).iloc[0]
+    # 0.4 / 0.2 = 2.0 at 0.0 against 0.5 / 0.4 = 1.25 at 0.01
+    assert out["strength"] == pytest.approx(2.0)
+    assert out["strength_lag_s"] == pytest.approx(0.0)
+    assert out["strength_sign"] == 1.0
+    flat = curves.assign(low=-1.0, high=1.0)
+    assert ex.response_strength(flat).iloc[0]["strength"] == 0.0
+
+
+def _strong_table(rows: list[tuple]) -> pd.DataFrame:
+    """(animal, cell, SWR strength, sign, No SWR strength, sign), each eligible."""
+    return pd.DataFrame(
+        [
+            {
+                "animal": animal,
+                "session_date": "d1",
+                "cell_id": cell,
+                "rate_hz": 5.0,
+                "n_events_swr": 300,
+                "n_events_noswr": 300,
+                "strength_swr": s1,
+                "sign_swr": g1,
+                "strength_noswr": s2,
+                "sign_noswr": g2,
+                "fit_kept": True,
+            }
+            for animal, cell, s1, g1, s2, g2 in rows
+        ]
+    )
+
+
+def test_strong_groups_rank_by_the_weaker_kind_and_need_both():
+    table = _strong_table(
+        [
+            ("a", 0, 5.0, 1, 3.0, 1),  # increase, strength 3
+            ("a", 1, 9.0, 1, 0.0, 0),  # no No SWR response: none
+            ("b", 0, 4.0, -1, 6.0, -1),  # decrease, strength 4
+            ("b", 1, 4.0, 1, 6.0, -1),  # opposite signs: none
+        ]
+    )
+    slow = table.iloc[0].to_dict() | {"cell_id": 9, "rate_hz": ex.MIN_RATE_HZ - 0.1}
+    table = pd.concat([table, pd.DataFrame([slow])], ignore_index=True)
+    groups = ex.strong_groups(table, per_group=10)
+    got = {(r.group, r.animal, r.cell_id): r.strength for r in groups.itertuples()}
+    assert got == {
+        ("increase for both", "a", 0): 3.0,
+        ("decrease for both", "b", 0): 4.0,
+    }
+    found = ex.strong_eligibility(table)
+    assert found.loc[4, "why_not_eligible"] == f"below {ex.MIN_RATE_HZ:g} Hz"
+
+
+def test_the_six_columns_take_at_most_two_a_animal_covering_animals_first():
+    rows = []
+    # increase: a has the three strongest, b and c weaker
+    rows += [("a", k, 10.0 - k, 1, 10.0 - k, 1) for k in range(3)]
+    rows += [("b", 10, 5.0, 1, 5.0, 1), ("c", 20, 4.0, 1, 4.0, 1)]
+    # decrease: a strongest again, then b
+    rows += [("a", 30, 9.0, -1, 9.0, -1), ("b", 31, 8.0, -1, 8.0, -1)]
+    rows += [("b", 32, 7.0, -1, 7.0, -1), ("c", 33, 1.0, -1, 1.0, -1)]
+    columns = ex.strong_columns(ex.strong_groups(_strong_table(rows), per_group=10))
+    assert (
+        columns["group"].tolist()
+        == ["increase for both"] * 3 + ["decrease for both"] * 3
+    )
+    picked = list(zip(columns["animal"], columns["cell_id"], strict=True))
+    # increase: a's best, b, c (new animals before a second from a);
+    # decrease: the least used animal first among the strongest: a (1 so far)
+    assert picked[:3] == [("a", 0), ("b", 10), ("c", 20)]
+    assert columns["animal"].value_counts().max() <= 2
+    assert picked[3:] == [("a", 30), ("b", 31), ("c", 33)]
+
+
+def test_a_ripple_example_below_the_rate_is_not_eligible():
+    table = _ripple_table([("a", 0, 0.8, "above", 0.6, "above", 0.1, "none", 200)])
+    table["rate_hz"] = ex.MIN_RATE_HZ - 0.5
+    found = ex.ripple_patterns(table)
+    assert found.loc[0, "why_not_eligible"] == f"below {ex.MIN_RATE_HZ:g} Hz"

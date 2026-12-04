@@ -797,20 +797,21 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | a, example units (no titles; the identities in the examples table) | per unit: the raster from the cohort file's 2 ms counts on the rows of the unit's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
 | b | `kernel_curves` (`Q-kinds`), every unit, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
-| d (its own row; the spread also for the SWRs without a non-local event, `Q-lfp-only`) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
 | e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`; event length is fitted, not drawn) |
 | g | the held-out summary of the cross-validation run, a placeholder while it does not exist |
 
-The example units are chosen by the rule in `example_cells` (eligibility: a kept fit, at least
-`MIN_SPIKES` spikes and `MIN_EVENTS` events of each kind reaching the fit's rows; patterns increase for
-both, decrease for both, larger for SWR events, larger for No SWR events, similar for both, neither; a
-unit in the first pattern it matches; ranked by score on the stored peaks and calls, taken round the
-animals; no randomness), only on the days whose `Q-kinds` checks exist. The chosen units and why are in
-`figure06_draft_examples.csv`; the gallery `figure06_draft_example_gallery.pdf` draws five candidates per
-pattern as panel a draws them.
+Panel a's six example units (`example_cells.strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
+eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
+events of each kind reaching them; a kernel's strength is its largest |log rate change| over the simultaneous
+band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
+increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
+animals with the fewest columns first. The units, their rate, events and strength are in the provenance and
+`figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
+candidates.
 
 The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, which has the three kernels and
-their checks; at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
+their checks; at least 2 Hz and at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
 to SWR and No SWR events with one sign, no response to the SWRs without a non-local event) and "ripple-only
 too"; the figure shows the top "non-local only" unit as panel a's seventh column, the gallery five of each.
 The figure passes `publication_style.check_journal_limits`; `--draft-over-limit` saves one that does not, with
