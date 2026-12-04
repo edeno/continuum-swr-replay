@@ -33,17 +33,23 @@ already hold is copied out. The inputs (:class:`~.inputs.MpfcInputs`):
   session table or table they read has changed
   (:func:`~.followups.stop_context_staleness`).
 
-Figure 6 (``scripts/figures/generate_figure06.py``) draws the unit fractions
-with the same functions. ``scripts/pfc/compare_pfc_cohorts.py`` calls them for
+The older Figure 6 (replaced on 2026-12-03 by the mPFC series' figure) drew
+the unit fractions with the same functions. ``scripts/pfc/compare_pfc_cohorts.py`` calls them for
 the called fractions and ``scripts/pfc/measure_pfc_null_geometry.py`` for the
 units called without improvement; the cohort, fit-count, prior-binding and
 other null-geometry numbers those two reports print are computed in the
 scripts. Unit fractions are descriptive and pooled over sessions and animals;
 they are not population inference.
 
-Every value answers question 4.1, so the values are made by what they describe
-rather than by question: :mod:`.population` (the cohort, the estimator and its
-fits, the called fractions of Figure 6d, the null's geometry, the overlap and
+The series values are read from the stored tables of the mPFC model series'
+run (``paths.MPFC_SERIES_RUN``) and its cross-validation
+(``paths.MPFC_SERIES_HELDOUT``), as Figure 6 draws them, by :mod:`.series`
+(questions 4.2 to 4.5).
+
+Every value of the older analysis answers question 4.1, so those values are
+made by what they describe rather than by question: :mod:`.population` (the
+cohort, the estimator and its fits, the called fractions of the older Figure
+6d, the null's geometry, the overlap and
 size of the responses), :mod:`.timing` (when the responses peak and start),
 :mod:`.swr_without_replay` (the extended event set), :mod:`.followups` (the
 marked-family models and the stop-context fits, with their staleness rules) and
@@ -81,6 +87,7 @@ from continuum_swr_replay.reported.mpfc.population import (
     prior_binding_values,
 )
 from continuum_swr_replay.reported.mpfc.rate_cutoff import rate_cutoff_check_values
+from continuum_swr_replay.reported.mpfc.series import read_series_run, series_values
 from continuum_swr_replay.reported.mpfc.swr_without_replay import (
     swr_without_replay_values,
 )
@@ -231,4 +238,8 @@ def summarize(inputs: MpfcInputs, produced_by: str) -> Summary:
             else []
         ),
     ]
+
+    series_run = read_series_run(inputs.series_run, inputs.series_heldout)
+    summary.add(*series_values(series_run))
+    summary.inputs += [file_record(p, ROOT_DIR) for p in series_run.paths]
     return summary

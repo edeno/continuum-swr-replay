@@ -174,6 +174,8 @@ def test_the_pending_notes_reach_the_followup_values(tmp_path, tables):
         swr_without_replay_dir=tmp_path,
         marked_family_summary=_marked(tmp_path, current),
         stop_context_results=_stop_context(tmp_path, current),
+        series_run=tmp_path,
+        series_heldout=tmp_path,
     )
     values, records = followup_values(inputs, current, 2)
     assert values and all(v.pending is None for v in values)

@@ -160,6 +160,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series as ms,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_comparison as msc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
@@ -247,8 +250,9 @@ HISTOGRAM_CELLS = 2
 #: Candidates per pattern in the gallery, and per group of the figure's
 #: strongest examples (pages of :data:`PER_PATTERN`).
 PER_PATTERN, STRONG_PER_GROUP = 5, 10
-#: The bootstrap of the similarity summary over the animals.
-N_DRAWS, SEED = 2_000, 0
+#: The bootstrap of the similarity summary over the animals (the mpfc
+#: summary's too).
+N_DRAWS, SEED = mss.SIMILARITY_DRAWS, mss.SIMILARITY_SEED
 
 #: Panel e's groups: label, model, term, color.
 SHARE_GROUPS = (
@@ -269,22 +273,12 @@ DEPENDENCE_PAIRS = (
     ("Content on\nthe current\narm", "cur"),
     ("Reward\non this\nvisit", "rew"),
 )
-#: The held-out panels' comparisons when the held-out summary exists, each
-#: panel's rows top to bottom: label, model, against. Panel f: first non-local
-#: events against the SWRs the LFP detects alone (``Q-lfp``, every SWR, with
-#: or without a non-local event), then the two kinds and the SWRs without a
-#: non-local event. Panel h: what the response depends on (panel g's).
-HELDOUT_KIND_ENTRIES = (
-    ("Non-local events vs. no events", "Q-event", "B6"),
-    ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),
-    ("All SWRs + No SWR vs. all SWRs", "Q-control", "Q-lfp"),
-    ("Separate SWR, No SWR vs. one", "Q-kinds", "Q-event"),
-    ("+ SWRs without a non-local event", "Q-lfp-only", "Q-kinds"),
-)
-HELDOUT_DEPENDENCE_ENTRIES = (
-    ("+ content on the current arm", "Q-content", "Q-kinds"),
-    ("+ reward on this visit", "Q-reward", "Q-kinds"),
-)
+#: The held-out panels' comparisons when the held-out summary exists:
+#: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
+#: ``HELDOUT_DEPENDENCE_ENTRIES`` (panel h), declared there because the
+#: mpfc summary reads the same entries.
+HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
+HELDOUT_DEPENDENCE_ENTRIES = msc.HELDOUT_DEPENDENCE_ENTRIES
 
 
 @dataclass(frozen=True)
@@ -1399,10 +1393,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    root = paths.processed_data_dir() / "replay_content" / "models_mpfc_series"
-    parser.add_argument("--run-dir", type=Path, default=root / "draft1__response-real")
+    root = paths.mpfc_series_root()
+    parser.add_argument("--run-dir", type=Path, default=root / paths.MPFC_SERIES_RUN)
     parser.add_argument(
-        "--heldout-run", type=Path, default=root / "draft2cv__response-real",
+        "--heldout-run", type=Path, default=root / paths.MPFC_SERIES_HELDOUT[0],
         help="The run whose held-out summary panels f and h read (placeholders "
         "while it has none).",
     )  # fmt: skip

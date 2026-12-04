@@ -119,9 +119,9 @@ FIGURES: dict[str, Figure] = {
         "abcde",
     ),
     "6": Figure(
-        "mPFC responses to SWR and non-SWR events",
+        "mPFC units around SWR and no-SWR events",
         "scripts/figures/generate_figure06.py",
-        "abcd",
+        "abcdefgh",
     ),
     "decoder_validation": Figure(
         "Decoder validation", "scripts/figures/generate_supp_decoder_validation.py"
@@ -524,7 +524,31 @@ QUESTIONS: tuple[Question, ...] = (
         "Do non-SWR events modulate mPFC activity, against matched immobile non-event windows, and how does that compare with SWR events?",
         status="partly computed",
         reason="population inference and the SWR-controlled rung are pending, and equivalence is untested",
-        figures=("6", "6a", "6b", "6c", "6d"),
+        note="The older mPFC analysis (analysis/pfc). Its values name no figure since Figure 6 draws the mPFC series (2026-12-03); questions 4.2 to 4.5 are the series'.",
+    ),
+    Question(
+        "4.2",
+        "Do mPFC units respond to no-SWR events as they respond to SWR events?",
+        figures=("6a", "6b", "6c", "6d", "6e"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units with a response to each kind and to their difference (6e), the shares of increases and decreases (6b), how alike a unit's two responses are (6c) and when they peak (6d).",
+    ),
+    Question(
+        "4.3",
+        "Does the non-local event or the SWR predict mPFC activity on held-out visits?",
+        figures=("6f",),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The held-out gains of panel f (mpfc_series_comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
+    ),
+    Question(
+        "4.4",
+        "Do SWRs without a non-local event engage mPFC?",
+        figures=("6a", "6e", "6f"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The share of units with a response to SWRs without a non-local event (Q-lfp-only, 6e) and its held-out gain (Q-lfp-only against Q-kinds, 6f).",
+    ),
+    Question(
+        "4.5",
+        "Does the mPFC response to an event depend on what the event represents or on reward on the visit?",
+        figures=("6g", "6h"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units whose response depends on the content on the current arm or on reward (joint, 6g) and the held-out gains of the two (6h).",
     ),
     Question(
         "2b.7",

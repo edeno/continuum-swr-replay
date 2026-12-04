@@ -186,6 +186,8 @@ __all__ = [
     "DAY_COLUMNS",
     "DROP_ONE",
     "FOLD_STARTS",
+    "HELDOUT_DEPENDENCE_ENTRIES",
+    "HELDOUT_KIND_ENTRIES",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
     "ROLES",
@@ -413,6 +415,25 @@ def models_of(comparisons: Sequence[Comparison]) -> list[ms.MpfcModel]:
 def compared_models() -> list[ms.MpfcModel]:
     """Every model a gain of :data:`COMPARISONS` reads."""
     return models_of(COMPARISONS)
+
+
+#: The held-out comparisons Figure 6 draws and the mpfc summary reads, each
+#: panel's rows top to bottom: label, model, against (on the full base).
+#: Panel f: first non-local events against the SWRs the LFP detects alone
+#: (``Q-lfp``, every SWR, with or without a non-local event), then the two
+#: kinds and the SWRs without a non-local event. Panel h: what the response
+#: depends on (panel g's).
+HELDOUT_KIND_ENTRIES: tuple[tuple[str, str, str], ...] = (
+    ("Non-local events vs. no events", "Q-event", "B6"),
+    ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),
+    ("All SWRs + No SWR vs. all SWRs", "Q-control", "Q-lfp"),
+    ("Separate SWR, No SWR vs. one", "Q-kinds", "Q-event"),
+    ("+ SWRs without a non-local event", "Q-lfp-only", "Q-kinds"),
+)
+HELDOUT_DEPENDENCE_ENTRIES: tuple[tuple[str, str, str], ...] = (
+    ("+ content on the current arm", "Q-content", "Q-kinds"),
+    ("+ reward on this visit", "Q-reward", "Q-kinds"),
+)
 
 
 # --- The folds ------------------------------------------------------------------------

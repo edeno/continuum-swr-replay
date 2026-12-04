@@ -102,6 +102,8 @@ __all__ = [
     "CELL_COUNT_COLUMNS",
     "KIND_KERNELS",
     "PEAK_DRAWS",
+    "SIMILARITY_DRAWS",
+    "SIMILARITY_SEED",
     "beside_variants",
     "cell_curves_by_day",
     "cell_sd_by_day",
@@ -130,6 +132,10 @@ CELL_COUNT_COLUMNS: dict[str, str] = {
 
 #: Draws of a cell's curve behind its peak's interval.
 PEAK_DRAWS = 2_000
+
+#: The bootstrap of :func:`kind_similarity_by_day`'s values over the animals
+#: (:func:`values_over_animals`), as Figure 6c and the mpfc summary read them.
+SIMILARITY_DRAWS, SIMILARITY_SEED = 2_000, 0
 
 #: The day's key columns, as the shared unit tables have them for a day fit.
 _DAY = list(sr.UNIT_KEY_COLUMNS)

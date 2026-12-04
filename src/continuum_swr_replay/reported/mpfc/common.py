@@ -17,11 +17,23 @@ from continuum_swr_replay.reported.values import (
 
 TAGS = {
     "modulation": Tags(("4.1",)),
-    "figure_6d": Tags(("4.1",), ("6d",)),
-    "units": Tags(("4.1",), ("6c", "6d")),
+    "figure_6d": Tags(("4.1",)),
+    "units": Tags(("4.1",)),
+    "series_cohort": Tags(("4.2",), ("6c",)),
+    "series_shares": Tags(("4.2",), ("6e",)),
+    "series_signs": Tags(("4.2",), ("6b",)),
+    "series_similarity": Tags(("4.2",), ("6c",)),
+    "series_peak_times": Tags(("4.2",), ("6d",)),
+    "series_without_nonlocal": Tags(("4.4",), ("6e",)),
+    "series_dependence": Tags(("4.5",), ("6g",)),
+    "series_heldout_kinds": Tags(("4.3",), ("6f",)),
+    "series_heldout_without_nonlocal": Tags(("4.3", "4.4"), ("6f",)),
+    "series_heldout_dependence": Tags(("4.5",), ("6h",)),
 }
-"""Each group of values: every mPFC value answers question 4.1; the groups
-differ in the panels of Figure 6 that show them."""
+"""Each group of values: the questions it answers and the panels of Figure 6
+that show it. The older analysis's values (``modulation``, ``figure_6d``,
+``units``) answer question 4.1 and name no figure: Figure 6 draws the mPFC
+series since 2026-12-03 (:mod:`.series`, questions 4.2 to 4.5)."""
 
 
 CLASS_LABELS = {
