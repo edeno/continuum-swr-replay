@@ -9,12 +9,15 @@ from pathlib import Path
 from typing import Any
 
 from continuum_swr_replay.paths import (
+    MPFC_SERIES_HELDOUT,
+    MPFC_SERIES_RUN,
     PFC_MARKED_FAMILY_DIR,
     PFC_MARKED_FAMILY_SUMMARY,
     PFC_STOP_CONTEXT_DIR,
     PFC_STOP_CONTEXT_RESULTS,
     PFC_SWR_WITHOUT_REPLAY_DIR,
     PFC_TIMING_CALIBRATION,
+    mpfc_series_root,
     pfc_cohort_name,
     processed_data_dir,
     replay_content_dir,
@@ -35,6 +38,8 @@ class MpfcInputs:
     swr_without_replay_dir: Path
     marked_family_summary: Path
     stop_context_results: Path
+    series_run: Path
+    series_heldout: Path
 
 
 def default_inputs() -> MpfcInputs:
@@ -48,6 +53,11 @@ def default_inputs() -> MpfcInputs:
         swr_without_replay_dir=data / PFC_SWR_WITHOUT_REPLAY_DIR,
         marked_family_summary=data / PFC_MARKED_FAMILY_DIR / PFC_MARKED_FAMILY_SUMMARY,
         stop_context_results=data / PFC_STOP_CONTEXT_DIR / PFC_STOP_CONTEXT_RESULTS,
+        series_run=mpfc_series_root() / MPFC_SERIES_RUN,
+        series_heldout=mpfc_series_root()
+        / MPFC_SERIES_HELDOUT[0]
+        / "heldout"
+        / MPFC_SERIES_HELDOUT[1],
     )
 
 
