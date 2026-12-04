@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "4b2647d4d3c6-dirty",
+  "git_commit": "ce9476b1132b-dirty",
   "rate_series_run": "real-draft5__response-real",
   "stretch": {
     "animal": "chimi",
@@ -272,6 +272,14 @@
         "previous_arm_ratio__over_animals__animal": {
           "sha256": "994cffd8b418e2f1d95f293e0a35041775465d15d072e750d9222c444f7f02fa",
           "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+        },
+        "observed_shares_by_second": {
+          "sha256": "7260bf96e7a6ad1e606793ded34f013dc613550ab8072c9020151e1091416430",
+          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+        },
+        "observed_shares_by_second__over_animals__animal": {
+          "sha256": "c37f2a3a42861d78c1c86107fae3400182a4fdab9c6161c4d081be4e71a86839",
+          "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
         }
       }
     },
@@ -294,6 +302,14 @@
       },
       "reward_effect_curves__over_animals__animal": {
         "sha256": "9f9490c856d04941f5c914a6a91995924eda2d527256aa38531ddb03e391147b",
+        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+      },
+      "fitted_shares_by_second": {
+        "sha256": "5cc607fa95a12493bb6eb77c76aeff1d0ab84975fe5e24b59a5f360ffbc4b5cf",
+        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+      },
+      "fitted_shares_by_second__over_animals__animal": {
+        "sha256": "b9fc402cf2624280bc94942fe2896f176b791659e7f2aac040af213a6e733141",
         "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
       }
     }
