@@ -18,7 +18,7 @@ it calls.
 | `survey.json` | `60497ceba9c2` | yes | 32 | 0 |
 | `detection.json` | `60497ceba9c2` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 32 |
-| `behavior.json` | `76859d21b738` | yes | 1522 | 0 |
+| `behavior.json` | `02c1b7167e6b` | yes | 1522 | 0 |
 | `mpfc.json` | `892fe608ee7e` | yes | 604 | 0 |
 
 ## Part 0: introduction
