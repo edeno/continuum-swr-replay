@@ -162,5 +162,57 @@
         "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
       }
     }
+  },
+  "page3": {
+    "run": "real-draft6__response-real",
+    "heldout": {
+      "run": "real-draft6__response-real",
+      "settings": "folds5_block5_reml_models103c7e0c"
+    },
+    "tables": {
+      "plain_rates": {
+        "sha256": "378f079c047033d947655d9272863d8b2ae9bec214b2a927c99da170c4eb1325",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "clock_curves": {
+        "sha256": "38c95de41f0190d6dc09589cc3aa56c4c95df4be719ebbd87d5f4109f73e46a6",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "clock_curves__over_animals__animal": {
+        "sha256": "3087155f5c807d6e71489c7aa445bff00adbd9f0208ff2a67ceb4a7dd321211a",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "event_rule_drop": {
+        "sha256": "03be883ca04a67c804e88ace9b32b92cde8d59118314826bdfe2077ab2e18f08",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "lag_curves": {
+        "sha256": "2b00b974bf1559b5409084670207c58179a802d782a75254282c887ab42e212e",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "lag_curves__over_animals__animal": {
+        "sha256": "660c417e30e34d10373fae278859b46138e06695553ad83b0ebfe05dce2fcefd",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "drift_curves": {
+        "sha256": "7ebf7f9fd15683444fd7f3e65b88bc931107ca573b0839b05786b53a1c934435",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "drift_curves__over_animals__animal": {
+        "sha256": "279121229f138d1fc1049b39010819cf168203dc28041e2d9ca71aa035e2347c",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      }
+    },
+    "comparisons": [
+      "B1 against B0",
+      "B3 against B1",
+      "B4 against B3",
+      "B5 against B4",
+      "B6 against B5",
+      "B7 against B6",
+      "B7 with the slow curves against B7",
+      "Q-history against B7",
+      "Q-value against B7"
+    ]
   }
 }

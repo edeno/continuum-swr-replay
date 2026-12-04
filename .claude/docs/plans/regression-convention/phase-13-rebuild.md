@@ -99,6 +99,10 @@ Asked one at a time, when the preparation reaches them:
    all, or only the epochs with flagged tracking (38 of 238, none above 14 s)? Not asked yet.
 5. The well-visit rule, from the studies of 2026-12-04 (the mPFC session's branches `long-visits`,
    `turned-around-pokes`, `visit-excursions`, `tracking-quality`; this session's deletion refits). None is decided.
+   The lead parked them on 2026-12-04 ("lets make this a future thing to do on a branch", as the mPFC session
+   reports it): the rules, their diagnostic numbers, the lead's decisions so far and the points still open are one
+   plan, `.claude/docs/plans/visit-and-tracking-rules/PLAN.md` on the branch `visit-and-tracking-rules` (the mPFC
+   session's; research scripts and tables only). The series merge with the present visit definition.
    Each changes `prepare_data.well_visit_times` or the analyzed time, so each is a rebuild item once decided:
    - a cap on the time since arrival (20 s or 60 s; the rate fits of chimi and j16 move the same under both,
      the content fit of chimi about half as much under 60 s; diagnostic refits);

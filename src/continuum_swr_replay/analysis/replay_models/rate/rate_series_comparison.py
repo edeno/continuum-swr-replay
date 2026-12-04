@@ -252,7 +252,7 @@ GROUP: dict[str, SeriesModel] = sc.group_models(
     MODELS, TERMS, vr.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
 )
 
-#: The reward on this visit, read as one effect (Figure 4i): the terms of B3
+#: The reward on this visit, read as one effect (S4p): the terms of B3
 #: that B1 does not have, ``rew`` (the step B2) and ``s(t_arr, by = rew)``
 #: (the step B3). Its group comparison is B3 against B1; both models are
 #: models of the table, so no model is added. The two steps stay.
@@ -302,9 +302,9 @@ HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Wells", "B7 against B6"),
     ("Value", "Q-value against B7"),
 )
-"""The terms whose held-out gains Figure 4j draws and the behavior summary
-reports (``scripts/figures/generate_figure04.py``,
-``reported/behavior/rate.py``), left to right in the order of the figure's
+"""The terms whose held-out gains S4p draws (Figure 4j until the lead regrouped
+the figures, 2026-12-04; ``visualization/rate_series_panels.draw_heldout``) and
+the behavior summary reports (``reported/behavior/rate.py``), left to right in the order of the figure's
 steps (across the visit, reward, before leaving, after a past event, then
 the longer history; the lead, 2026-12-02): each term's label and the name
 of the comparison of :data:`COMPARISONS` whose gain is that term's. The

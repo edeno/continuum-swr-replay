@@ -309,7 +309,7 @@ def expected_drop(
 
 def drop_over_animals(drop: pd.DataFrame, kind: str) -> pd.Series:
     """The mean over the animals of the centered drop of one kind, at each
-    point of the leaving clock: what Figure 4 draws beside the leaving curve.
+    point of the leaving clock: what S4m draws beside the leaving curve.
 
     Parameters
     ----------

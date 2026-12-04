@@ -19,10 +19,12 @@ from continuum_swr_replay.analysis.replay_models.content.uncertainty_content imp
 )
 from continuum_swr_replay.paths import (
     CONTENT_ESTIMATOR_COMPARISON_DIR,
+    CONTENT_SERIES_RUN,
     EVENT_SOURCE_COMPARISON_DIR,
     RATE_SERIES_HELDOUT,
     RATE_SERIES_RUN,
     UNCERTAINTY_CONTENT_DIR,
+    content_series_root,
     event_source_comparison_fits_name,
     model_dir,
     rate_series_root,
@@ -56,6 +58,7 @@ class BehaviorInputs:
     horserace_summary: Path
     rate_run: Path
     rate_heldout: Path
+    content_run: Path
 
 
 def default_inputs() -> BehaviorInputs:
@@ -80,6 +83,7 @@ def default_inputs() -> BehaviorInputs:
         / RATE_SERIES_HELDOUT[0]
         / "heldout"
         / RATE_SERIES_HELDOUT[1],
+        content_run=content_series_root() / CONTENT_SERIES_RUN,
     )
 
 

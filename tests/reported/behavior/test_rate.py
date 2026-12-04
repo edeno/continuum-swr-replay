@@ -82,6 +82,17 @@ def _value_tables() -> dict[str, pd.DataFrame]:
                             **_summary_row(filler),
                         }
                     )
+    # the reward coefficient read only as a ratio (rate.RATIO_COEFFICIENTS)
+    for scale, filler in SCALE_FILLER.items():
+        for tested in rate.TESTED.values():
+            rows["values__over_animals__animal__joint"].append(
+                {
+                    "estimand_id": "rew",
+                    "scale": scale,
+                    "tested": tested,
+                    **_summary_row(filler),
+                }
+            )
     return {name: pd.DataFrame(r) for name, r in rows.items()}
 
 
@@ -238,7 +249,7 @@ def tables() -> dict[str, pd.DataFrame]:
         scale="per_visit_sd",
         tested="No SWR",
     )
-    return found
+    return _with_observed(found)
 
 
 def _without_variants(
@@ -507,3 +518,112 @@ def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     assert rate_tags
     for tags in rate_tags.values():
         assert tag_problems(tags.questions, tags.figures) == []
+
+
+def _observed_rows() -> pd.DataFrame:
+    """Each animal's observed rates, every visit together: arrival cells of
+    0.5 s to 8.5 s, leaving cells of 0.25 s to 2.25 s."""
+    rows = []
+    for kind, scale in (("SWR", 1.0), ("No SWR", 2.0)):
+        for animal, factor in (("a1", 1.0), ("a2", 3.0)):
+            for j in range(17):
+                start = 0.5 * j
+                events = scale * factor * (8 if j == 6 else (9 if j == 16 else 1))
+                rows.append(
+                    {"animal": animal, "kind": kind, "axis": "arrival", "state": "all",
+                     "cell": j, "point": start + 0.25, "cell_start_s": start,
+                     "cell_end_s": start + 0.5, "events": events, "at_risk_s": 2.0,
+                     "rate": events / 2.0}
+                )  # fmt: skip
+            for j in range(9):
+                start = 0.25 * j
+                events = {0: 1.0, 7: 4.0 * factor}.get(j, 2.0)
+                rows.append(
+                    {"animal": animal, "kind": kind, "axis": "leaving", "state": "all",
+                     "cell": j, "point": start + 0.125, "cell_start_s": start,
+                     "cell_end_s": start + 0.25, "events": events, "at_risk_s": 1.0,
+                     "rate": events}
+                )  # fmt: skip
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
+def _observed_summary(rows: pd.DataFrame) -> pd.DataFrame:
+    keys = ["kind", "axis", "state", "cell", "point", "cell_start_s", "cell_end_s"]
+    out = rows.groupby(keys, as_index=False)["rate"].mean()
+    out = out.rename(columns={"rate": "estimate"})
+    return out.assign(low=out["estimate"] - 0.1, high=out["estimate"] + 0.1, **WHOLE)
+
+
+def _with_observed(found: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
+    rows = _observed_rows()
+    return {
+        **found,
+        "observed_rates": rows,
+        "observed_rates__over_animals__animal": _observed_summary(rows),
+    }
+
+
+def test_the_observed_rates_are_read_in_their_cells(tmp_path):
+    got = {k: v.value for k, v in build(tmp_path).items()}
+    # the first second: each animal 2 events over 4 s, 6 over 4 s; the mean
+    assert got["rate_observed_first_second_swr"] == pytest.approx(1.0)
+    assert got["rate_observed_first_second_no_swr"] == pytest.approx(2.0)
+    assert got["rate_observed_first_second_swr_animals"] == 2
+    # the highest cell drawn is 3 to 3.5 s; the cell at 8 to 8.5 s is higher
+    # but not drawn
+    assert got["rate_observed_peak_swr"] == pytest.approx((8 + 24) / 2 / 2)
+    assert got["rate_observed_peak_swr_time"] == 3.25
+    assert got["rate_observed_peak_swr_low"] == pytest.approx(8 - 0.1)
+    assert got["rate_observed_last_drawn_swr"] == pytest.approx(1.0)
+    # before leaving: a1 1 / 4, a2 1 / 12
+    assert got["rate_observed_leaving_ratio_swr_lowest"] == pytest.approx(1 / 12)
+    assert got["rate_observed_leaving_ratio_swr_highest"] == pytest.approx(1 / 4)
+    assert got["rate_observed_leaving_ratio_no_swr_animals"] == 2
+
+
+def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
+    found = tables()
+    history = found["history_curves__over_animals__animal"]
+    _set(
+        history,
+        {"estimate": 3.0, "low": 2.0, "high": 4.0},
+        model="joint",
+        kind="No SWR",
+        past_kind="same",
+        lag_s=1.0,
+    )
+    _set(
+        history,
+        {"estimate": np.log(3.0), "low": 0.0, "high": np.log(6.0)},
+        model="joint",
+        kind=rate.KIND_MODEL,
+        past_kind="SWR",
+        lag_s=0.01,
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    assert got["rate_ratio_reward_at_events_joint_swr"] == pytest.approx(np.exp(0.31))
+    assert got["rate_ratio_reward_at_events_joint_swr_low"] == pytest.approx(
+        np.exp(0.11)
+    )
+    assert got["rate_ratio_reward_at_events_joint_swr_animals_same_sign"] == 1
+    assert got["rate_ratio_reward_plain_joint_no_swr"] == pytest.approx(np.exp(0.5))
+    # the highest point of the SWR rate after a SWR event (2.9 at 0.1 s)
+    assert got["rate_ratio_after_swr_swr_peak"] == pytest.approx(np.exp(2.9))
+    assert got["rate_ratio_after_swr_swr_peak_lag"] == pytest.approx(100.0)
+    assert values["rate_ratio_after_swr_swr_peak_lag"].unit == "ms"
+    # No SWR after No SWR: its highest point is at 1 s
+    assert got["rate_ratio_after_no_swr_no_swr_peak"] == pytest.approx(np.exp(3.0))
+    assert got["rate_ratio_after_no_swr_no_swr_peak_high"] == pytest.approx(np.exp(4))
+    # the kind model at its first lag
+    assert got["rate_ratio_next_kind_after_swr_first"] == pytest.approx(3.0)
+    assert got["rate_ratio_next_kind_after_swr_first_high"] == pytest.approx(6.0)
+    assert got["rate_ratio_next_kind_after_swr_first_lag"] == pytest.approx(10.0)
+    assert values["rate_ratio_next_kind_after_swr_first"].figures == ("5b",)
+    assert values["rate_observed_peak_swr"].figures == ("3e",)
+
+
+def test_the_drawn_range_is_the_figure_s():
+    from continuum_swr_replay.visualization.rate_series_panels import VISIT_AXES
+
+    assert rate.ARRIVAL_DRAWN_END_S == VISIT_AXES["arrival"][0]

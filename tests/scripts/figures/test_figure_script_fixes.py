@@ -521,7 +521,7 @@ def test_figure03_histogram_tick_labels_do_not_collide(offline, key):
     import matplotlib.pyplot as plt
 
     figure03 = offline("scripts.figures.generate_figure03")
-    fig = plt.figure(figsize=(figure03.WIDTH, figure03.HEIGHT))
+    fig = plt.figure(figsize=(6.5, 4.3))  # as wide as Figure 3
     ax = fig.add_axes([0.1, 0.6, 0.12, 0.2])  # a row-1 panel's size
     figure03.draw_histogram(ax, _figure03_events(), key)
     extents = [label.get_window_extent() for label in _tick_labels(fig, ax)]
@@ -650,13 +650,16 @@ def _spider_track():
     return graph, [arms[arm] for arm in (6, 0, 1, 7, 2, 3, 8, 4, 5)]
 
 
-def test_figure03_track_bands_meet_at_a_junction_without_overlapping(offline):
+def test_figure04_content_track_bands_meet_at_a_junction_without_overlapping(offline):
     """Where three arms meet, each arm's band ends on the lines halfway to its
     neighbors: every point of the track lies in exactly one segment's band, at
     the junctions as along the arms, and no segment is left without a band."""
     from matplotlib.path import Path
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     graph, edge_order = _spider_track()
     values = pd.Series(
         0.0,
@@ -691,13 +694,16 @@ def test_figure03_track_bands_meet_at_a_junction_without_overlapping(offline):
     assert (n_holding[~in_band] == 0).all()
 
 
-def test_figure03_density_tracks_draw_each_kind_against_even(offline):
-    """Panel e: one track per kind, each segment colored by the kind's density
+def test_figure04_content_density_tracks_draw_each_kind_against_even(offline):
+    """Figure 4a: one track per kind, each segment colored by the kind's density
     against even content, on a scale that saturates and says so at its ends."""
     import matplotlib.pyplot as plt
     from matplotlib.collections import PolyCollection
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     graph, edge_order = _spider_track()
     index = pd.MultiIndex.from_product(
         [[False, True], range(9), range(figure03.N_SEGMENTS)],
@@ -721,7 +727,7 @@ def test_figure03_density_tracks_draw_each_kind_against_even(offline):
     plt.close(fig)
 
 
-def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
+def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offline):
     """The profile's axis runs from the center to a junction to a well; the
     track map says where those are. Each name belongs to a node of its sort and
     sits beside it, with no line to it; at the map's printed size no name lies
@@ -730,16 +736,18 @@ def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
     from matplotlib.collections import PolyCollection
     from matplotlib.path import Path
 
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
     from continuum_swr_replay.visualization.publication_style import overlapping_texts
 
-    figure03 = offline("scripts.figures.generate_figure03")
     graph, edge_order = _spider_track()
     values = pd.Series(
         0.0,
         index=pd.MultiIndex.from_product([range(9), range(figure03.N_SEGMENTS)]),
     )
     polygons, _ = figure03.track_bands(graph, edge_order, values)
-    fig = plt.figure(figsize=(figure03.WIDTH, figure03.HEIGHT), layout="none")
+    fig = plt.figure(figsize=(6.5, 4.3), layout="none")
     ax = fig.add_axes([0.08, 0.15, 0.17, 0.33])  # one map, at its size in the figure
     ax.add_collection(PolyCollection(polygons))
     ax.autoscale_view()
@@ -777,13 +785,16 @@ def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
     plt.close(fig)
 
 
-def test_figure03_profiles_carry_the_even_content_line(offline):
-    """Panel g draws what content spread evenly over the track would give: one
+def test_figure04_content_profiles_carry_the_even_content_line(offline):
+    """Figure 4b draws what content spread evenly over the track would give: one
     density across both halves, labeled, and its share at a well beside the two
     kinds' shares."""
     import matplotlib.pyplot as plt
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     index = pd.MultiIndex.from_product(
         [[False, True], ["trunk", "leaf"], range(figure03.N_SEGMENTS)],
         names=["is_swr", "arm_type", "segment"],
@@ -820,17 +831,17 @@ def test_figure03_profiles_carry_the_even_content_line(offline):
 
 
 def test_figure03_draws_seven_panels(offline):
-    """Figure 3 is a to g, and the script's letters are the question list's.
-    Gamma during the events is the supplementary figure's; how far the content
-    lies from the animal is panel g (the lead, 2026-11-24)."""
+    """Figure 3 is a to g (the single event, a to d; when the events occur in
+    a visit, e to g: the lead's regrouping of 2026-12-04), and the script's
+    letters are the question list's. Where the content lies is Figure 4's."""
     from continuum_swr_replay.reported.questions import FIGURES
 
     figure03 = offline("scripts.figures.generate_figure03")
     assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefg"
-    # g is alone in its column: every other letter shares a column's left edge
-    assert sorted("".join(figure03.LETTER_COLUMNS)) == list("abcdef")
-    assert not hasattr(figure03, "draw_brain_state")
-    assert hasattr(figure03, "draw_content_distance")
+    # a and e share the left column; the others are placed by their rows
+    assert figure03.LETTER_COLUMNS == ("ae",)
+    assert not hasattr(figure03, "draw_content_distance")
+    assert hasattr(figure03, "draw_histogram")
 
 
 def test_the_gamma_panels_draw_each_kind_s_trace_and_the_two_levels(offline):
@@ -877,11 +888,19 @@ def test_the_gamma_panels_draw_each_kind_s_trace_and_the_two_levels(offline):
 
 
 @pytest.mark.parametrize(
-    "module",
-    ["scripts.figures.generate_figure03", "scripts.figures.generate_supp_figure03"],
+    ("module", "read", "reader"),
+    [
+        ("scripts.figures.generate_figure03", "read_inputs", "with_event_speed"),
+        (
+            "scripts.figures.generate_figure04",
+            "read_event_inputs",
+            "content_mass_along_arms",
+        ),
+        ("scripts.figures.generate_supp_figure03", "read_inputs", "with_event_speed"),
+    ],
 )
 def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
-    offline, monkeypatch, module
+    offline, monkeypatch, module, read, reader
 ):
     """An event between two visits is in the table and in no panel: the first
     function given the events sees only those that start inside a visit."""
@@ -898,14 +917,9 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
         raise Read
 
     monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
-    reader = (
-        "content_mass_along_arms"
-        if module.endswith("generate_figure03")
-        else "with_event_speed"
-    )
     monkeypatch.setattr(figure, reader, stop)
     with pytest.raises(Read):
-        figure.read_inputs()
+        getattr(figure, read)()
     assert len(seen[0]) == len(table) - 1
     assert set(seen[0]["visit_context"]) == {"in_visit"}
 
@@ -964,19 +978,21 @@ def _distance() -> pd.DataFrame:
     return content_distance_distribution(_distance_events())
 
 
-def test_the_figure03_distance_panel_draws_the_content_distance_of_each_class(
+def test_the_figure04_distance_panel_draws_the_content_distance_of_each_class(
     offline,
 ):
-    """Figure 3, panel g: for each class, the percent of events within each distance (the bins
+    """Figure 4c: for each class, the percent of events within each distance (the bins
     summed), a thin line per animal and their mean in bold, in the class's
     color, on a log x axis; dotted lines at 20 cm and 100 cm; the classes
     named in their colors; a y axis from 0 to 100."""
     import matplotlib.pyplot as plt
     from matplotlib.colors import to_rgba
 
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure,
+    )
     from continuum_swr_replay.visualization import heldout_gain_panels as panels
 
-    figure = offline("scripts.figures.generate_figure03")
     distribution = _distance()
     fig, ax = plt.subplots()
     figure.draw_content_distance(ax, distribution)

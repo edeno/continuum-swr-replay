@@ -470,8 +470,13 @@ def read_state_space_decode(
     ).squeeze()
     events, _ = detect_nonlocal_events(non_local_probability, speed, time)
 
-    # No-Spike has no position, so its bins are NaN and drop out of the sums.
-    by_state = results["acausal_posterior"].unstack("state_bins")
+    # No-Spike has no position: its one bin is left out before the bins are laid
+    # out by state and position, because unstacking writes a bin whose position
+    # is NaN into the last position's column.
+    posterior = results["acausal_posterior"]
+    by_state = posterior.isel(
+        state_bins=~np.isnan(posterior["position"].values)
+    ).unstack("state_bins")
     on_grid = ("time", "position")
     return StateSpaceDecode(
         state_names=tuple(
