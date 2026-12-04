@@ -87,10 +87,13 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         model, not drawn: the lead, 2026-12-03).
     g — the held-out summary: a labeled placeholder until the
         cross-validation run's summary (``--heldout-run``,
-        ``heldout/<settings>/summary/``) exists; then each comparison's gain
-        in nats per held-out spike, a dot per animal (the mean of its days'
-        values, ``day_gains``) and the mean over the animals with its
-        interval (``gain_summary``).
+        ``heldout/<settings>/summary/``) exists; then each comparison of
+        :data:`HELDOUT_ENTRIES`' gain in nats per held-out spike, drawn as
+        the rate and content series' held-out panels: a dot per animal (the
+        mean of its days' values; a day's value is its units' summed gain over
+        their summed held-out spikes, ``day_gains``) and the mean over the
+        animals with its interval in black (``gain_summary``), on a symmetric
+        log axis with a dashed line at zero.
 
 The example units (rule in ``example_cells``, the lead's decision of
 2026-12-03 16:40; the chosen units with their rate, events and strength are
@@ -127,6 +130,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -148,13 +152,19 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.analysis.shared_statistics import (  # noqa: E402
+    animal_day_session_values,
+)
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
 )
 from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+    MEAN_OFFSET,
     NEUTRAL_DOTS,
+    draw_animal_gain,
+    draw_zero_line,
 )
 from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
     KIND_COLORS,
@@ -181,6 +191,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     KINDS,
     check_complete,
+    check_drawn_summary,
     set_title,
 )
 
@@ -254,14 +265,25 @@ DEPENDENCE_PAIRS = (
 #: Panel g's comparisons when the held-out summary exists: label, model,
 #: against.
 HELDOUT_ENTRIES = (
-    ("Event", "Q-event", "B6"),
-    ("Two kinds", "Q-kinds", "Q-event"),
-    ("Ripple only", "Q-lfp-only", "Q-kinds"),
-    ("Content", "Q-content", "Q-kinds"),
-    ("Length", "Q-length", "Q-kinds"),
-    ("Reward", "Q-reward", "Q-kinds"),
-    ("SWR without a\nnon-local event", "joint", "joint without Q-lfp-only"),
+    ("Non-local\nevent", "Q-event", "B6"),
+    ("Separate SWR,\nNo SWR kernels", "Q-kinds", "Q-event"),
+    ("SWR without a\nnon-local event", "Q-lfp-only", "Q-kinds"),
+    ("Content on the\ncurrent arm", "Q-content", "Q-kinds"),
+    ("Reward on\nthis visit", "Q-reward", "Q-kinds"),
 )
+#: Panel g's symmetric log axis (nats per held-out spike): linear within
+#: ``HELDOUT_LINEAR`` of zero, its limits and ticks, chosen from the draft run
+#: so that every animal's dot and every interval is inside it.
+HELDOUT_LINEAR, HELDOUT_LIMITS = 0.001, (-0.2, 0.1)
+HELDOUT_TICKS = (-0.1, -0.01, -0.001, 0, 0.001, 0.01, 0.1)
+#: Panel g's x axis: the entries at 0, 1, ..., with ``HELDOUT_GROUP_GAP`` more
+#: room after the event's description (the first three entries) and before
+#: what the response depends on (content, reward: panel f's); its limits; and
+#: how far below the others the labels of every second entry hang (points, two
+#: lines of :data:`SMALL_SIZE` text), so that neighboring labels sit in two
+#: rows, apart in the CI font too, and no lower than panel e's.
+HELDOUT_GROUP_END, HELDOUT_GROUP_GAP = 2, 0.25
+HELDOUT_XLIM, HELDOUT_STAGGER_PT = (-0.3, 4.57), 12.5
 
 
 # --- Reading -----------------------------------------------------------------------
@@ -1020,8 +1042,34 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     set_title(ax, "Response depends on")
 
 
+def heldout_animals(days: pd.DataFrame) -> pd.Series:
+    """Each animal's held-out gain of one comparison: the mean of its days'
+    values (``day_gains``, the column its ``value`` names), the value whose
+    mean over the animals ``gain_summary`` gives at the day unit
+    (``shared_statistics.animal_day_session_values``, each day its own
+    session)."""
+    (column,) = days["value"].unique()
+    return animal_day_session_values(
+        days[column], days["animal"], days["session_date"], days["session_date"]
+    )
+
+
 def draw_heldout(ax: Axes, inputs: Inputs) -> None:
-    """Panel g: the held-out gains, or a labeled placeholder."""
+    """Panel g: the held-out gain of each comparison of
+    :data:`HELDOUT_ENTRIES`, a dot per animal (:func:`heldout_animals`) and
+    the mean over the animals with its interval in black
+    (``heldout_gain_panels.draw_animal_gain``), on a symmetric log axis
+    (:data:`HELDOUT_LINEAR`, :data:`HELDOUT_LIMITS`, :data:`HELDOUT_TICKS`)
+    with a dashed line at zero; or a labeled placeholder without a summary.
+    The dots carry ``gid`` ``"<label>|animals"``.
+
+    Raises
+    ------
+    ValueError
+        If the summary has not one row of an entry, it is not over the
+        animals drawn (``check_drawn_summary``), or a dot or a bound of an
+        interval is outside the axis.
+    """
     set_title(ax, "Prediction of\nheld-out spikes")
     ax.set_ylabel("Held-out gain\n(nats per spike)")
     if inputs.heldout is None:
@@ -1033,22 +1081,55 @@ def draw_heldout(ax: Axes, inputs: Inputs) -> None:
         )  # fmt: skip
         return
     summary, days = inputs.heldout["gain_summary"], inputs.heldout["day_gains"]
-    groups = []
-    for label, model, against in HELDOUT_ENTRIES:
+    low, high = HELDOUT_LIMITS
+    xs = [
+        k + HELDOUT_GROUP_GAP * (k > HELDOUT_GROUP_END)
+        for k in range(len(HELDOUT_ENTRIES))
+    ]
+    for x, (label, model, against) in zip(xs, HELDOUT_ENTRIES, strict=True):
         rows = summary[(summary["model"] == model) & (summary["against"] == against)]
+        if len(rows) != 1:
+            raise ValueError(
+                f"{len(rows)} held-out summary rows of {model} against {against}; "
+                "expected one."
+            )
         mine = days[(days["model"] == model) & (days["against"] == against)]
-        if len(rows) != 1 or mine.empty:
-            continue
-        animals = (
-            mine.assign(animal=mine["unit"].str.split("/").str[0])
-            .groupby("animal")["value"]
-            .mean()
+        animals = heldout_animals(mine)
+        check_drawn_summary(rows, len(animals), "gain_summary", "day_gains")
+        row = rows.iloc[0]
+        values = [*animals, row["low"], row["high"]]
+        if min(values) < low or max(values) > high:
+            raise ValueError(
+                f"A held-out gain of {model} against {against} is outside the "
+                f"axis {HELDOUT_LIMITS}: {min(values):.3g} to {max(values):.3g}."
+            )
+        mark = pd.Series(
+            {
+                "animals": animals.to_numpy(dtype=float),
+                "animal_names": list(animals.index),
+                "estimate": float(row["estimate"]),
+                "ci_low": float(row["low"]),
+                "ci_high": float(row["high"]),
+            }
         )
-        groups.append((label, animals, rows.iloc[0], NEUTRAL_DOTS))
-    if groups:
-        draw_animal_shares(ax, groups)
-        ax.tick_params(axis="x", labelsize=SMALL_SIZE, rotation=90)
-    ax.axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
+        n_collections = len(ax.collections)
+        draw_animal_gain(ax, x, mark, NEUTRAL_DOTS, spread=True)
+        ax.collections[n_collections].set_gid(f"{label}|animals")
+    draw_zero_line(ax)
+    ax.set_yscale("symlog", linthresh=HELDOUT_LINEAR, linscale=1.0)
+    ax.set_ylim(*HELDOUT_LIMITS)
+    ax.yaxis.set_major_locator(mticker.FixedLocator(HELDOUT_TICKS))
+    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    ax.set_xlim(*HELDOUT_XLIM)
+    ax.set_xticks(
+        [x + MEAN_OFFSET / 2 for x in xs],
+        [label for label, *_ in HELDOUT_ENTRIES],
+        fontsize=SMALL_SIZE,
+    )
+    ax.tick_params(axis="x", length=0)
+    for tick in ax.xaxis.get_major_ticks()[1::2]:
+        tick.set_pad(tick.get_pad() + HELDOUT_STAGGER_PT)
 
 
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
@@ -1238,7 +1319,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     root = paths.processed_data_dir() / "replay_content" / "models_mpfc_series"
     parser.add_argument("--run-dir", type=Path, default=root / "draft1__response-real")
     parser.add_argument(
-        "--heldout-run", type=Path, default=root / "draft1cv__response-real",
+        "--heldout-run", type=Path, default=root / "draft2cv__response-real",
         help="The run whose held-out summary panel g reads (a placeholder "
         "while it has none).",
     )  # fmt: skip
