@@ -93,7 +93,7 @@ ARM_CLASS_COLORS: dict[str, str] = {
     "trunk_other_patches": "#8c5500",
 }
 """The six classes of arm of an event's content (``plain_shares.ARM_CLASSES``),
-in the order Figure 5a stacks them: the current patch's three classes (the arm
+in the order Figure 4d stacks them: the current patch's three classes (the arm
 of the current well, the other well arm and the trunk arm of its patch) in one
 blue-teal family, the far classes apart (a purple, a green, a brown), none near
 the kinds' wine and orange (``COLORS["No SWR"]``, ``COLORS["SWR"]``). Checked

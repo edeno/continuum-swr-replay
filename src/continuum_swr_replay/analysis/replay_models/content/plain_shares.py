@@ -145,7 +145,7 @@ LENGTH = "length"
 EVENT_DURATION = "event_duration_s"
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
-#: comparison of rewarded and unrewarded visits (Figure 5c; the rates stage's
+#: comparison of rewarded and unrewarded visits (S5o; the rates stage's
 #: ``observed_shares_by_second``): an unrewarded visit holds few events in a
 #: 0.5 s cell, so each animal's unrewarded line is read in cells of 1 s (the
 #: lead, 2026-12-02: every animal drawn, both states alike).

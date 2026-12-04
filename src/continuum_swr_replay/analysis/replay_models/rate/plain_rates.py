@@ -223,7 +223,7 @@ OBSERVED_STATES: dict[str, str] = {
 }
 
 #: The state of every visit together (each animal's events over its
-#: at-risk seconds of every state, each visit counted once): Figure 4a.
+#: at-risk seconds of every state, each visit counted once): Figure 3e.
 ALL_VISITS = "all"
 
 #: Why an animal has no observed rate in the last cell.

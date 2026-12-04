@@ -8,7 +8,7 @@ stage (``read_content_series.py rates`` and ``summarize``).
 Nothing is computed here: every line is a row of a stored table, a thin line
 per animal over its cells with a value (the animal's table) and the mean
 over the animals that have one (the summary over the animals) at every cell
-where at least one does, as Figure 4a, b draws the observed rates: no
+where at least one does, as Figure 3e, f draws the observed rates: no
 threshold, so the lines run to the arrival and the leaving point (the lead,
 2026-12-02). Lines of
 different classes of arm do not share an axes (lightness alone did not tell
@@ -173,7 +173,7 @@ def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) ->
         )  # fmt: skip
 
 
-#: The reward states drawn and their line styles, as Figure 4a, b: rewarded
+#: The reward states drawn and their line styles, as Figure 3e, f: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
 STATE_STYLES = {"rewarded": "-", "unrewarded": "--", "all": "-"}
 
@@ -781,10 +781,9 @@ def draw_reward_pair(
     title_color: str | None = None,
 ) -> None:
     """One class's pair of cells (No SWR, SWR) of the observed shares by
-    reward state (Figure 5's reward data; the supplement draws one pair the
-    same way): in each cell the kind's share ``value`` of ``table`` on
-    ``klass`` by the time since arrival, the states ``styles`` overlaid
-    (``draw_observed_shares``), the even share dashed, the linear time axis
+    reward state (S5o's reward data, Figure 5c's until 2026-12-04): in each
+    cell the kind's share ``value`` of ``table`` on ``klass`` by the time
+    since arrival, the states ``styles`` overlaid (``draw_observed_shares``), the even share dashed, the linear time axis
     to ``axis`` (end, tick step), the kind as the cell's title
     (``cell_title``, formatted with the kind) and the
     class's ``title`` in bold over the pair (:func:`pair_title`, ``gid``

@@ -394,7 +394,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
         figures=("S4n", "S4p"),
-        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; Figure 4h until the figures were regrouped on 2026-12-04, drawn in no figure until the supplement is regrouped), its held-out gain (Q-history against B7; likewise Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
+        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; S4n, Figure 4h until the figures were regrouped on 2026-12-04), its held-out gain (Q-history against B7; S4p, Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
     ),
     Question(
         "3.4",
@@ -441,7 +441,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.14",
         "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
         status="partly computed",
-        reason="the event rule's drop over the animals, drawn beside the model's leaving curve (Figure 4d until 2026-12-04), is not in a stored table",
+        reason="the event rule's drop over the animals, drawn beside the model's leaving curve (S4m; Figure 4d until 2026-12-04), is not in a stored table",
         figures=("3e", "S4m", "S4c", "S4p"),
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data.",
     ),

@@ -1,10 +1,10 @@
 """What Figures 3 and 5 and the supplement S4 draw from the stored summaries
 of a rate series run (``docs/rate_series.md``); Figure 4 drew them until the
 lead regrouped the figures by subject (2026-12-04). The panels Figure 4 drew
-that wait for the supplement's regrouping (the model's leaving curve, the
-reward on earlier visits, the drift over the session, the held-out gains:
+that no main figure draws now (the model's leaving curve, the reward on
+earlier visits, the drift over the session, the held-out gains:
 :func:`draw_leaving`, :func:`draw_reward_history`, :func:`draw_drift`,
-:func:`draw_heldout`) are kept here, drawn by no figure for now.
+:func:`draw_heldout`) are the supplement's third page, S4m to p.
 
 Nothing is fitted here: every curve, band, value and interval is a row of the
 run's ``summaries/`` tables (``read_rate_series.py summarize``), drawn as a
@@ -192,7 +192,7 @@ ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.2
 
 #: The ends of the ``gid`` of a panel's mean curves: the curve over the animals
 #: (:func:`draw_curve`, and a coefficient's summary, :func:`draw_values`) and
-#: the event rule's drop over the animals (Figure 4c). Their limits set a
+#: the event rule's drop over the animals (S4m). Their limits set a
 #: decade axis (:func:`decade_ratio_axis`), and a part of one outside the axis
 #: is marked at its edge (:func:`mark_off_axis`).
 MEAN_CURVES = ("|over animals", "|event rule")
@@ -1486,7 +1486,7 @@ def draw_wells(
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 #: The tables of the held-out gains (:func:`heldout_tables`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-#: The rate series' held-out axis (Figure 4j, S4i): the symmetric log axis'
+#: The rate series' held-out axis (S4p, S4i): the symmetric log axis'
 #: linear part (nats per event), its limits and its ticks.
 GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
 GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
@@ -1515,7 +1515,7 @@ def heldout_tables(
         The held-out run's (``run.json``), for ``gain_summary``.
     terms : sequence of (str, str)
         Each term's label and comparison (``rate_series_comparison``'s
-        ``HELDOUT_TERMS``, Figure 4j's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
+        ``HELDOUT_TERMS``, S4p's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
 
     Returns
     -------

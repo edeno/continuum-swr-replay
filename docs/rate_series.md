@@ -1115,7 +1115,7 @@ pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the 
 checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
-those of the simultaneous band. The held-out terms of Figure 4's panel j are declared once
+those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
 (`rate_series_comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
 `SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary. Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be

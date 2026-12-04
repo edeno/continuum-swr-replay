@@ -27,7 +27,7 @@ module only selects rows and counts its inputs; it computes no statistic.
 - :func:`ratio_values`: the numbers of the text on the ratio scale
   (``series_readings.as_ratio``): the reward on this visit, the highest
   point of each history curve and the kind model's first point;
-- :func:`heldout_values`: the held-out gains of Figure 4j's terms
+- :func:`heldout_values`: the held-out gains of Figure S4p's terms
   (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
   ``SUPPLEMENT_HELDOUT_TERMS``).
@@ -417,7 +417,7 @@ CURVES: tuple[Curve, ...] = (
         _RATE_LINES,
         (("first", 0.0), ("middle", 90.0), ("last", 180.0)),
         "visits 0, 90 and 180: the first, middle and last visit of the range "
-        "Figure 4e draws; beyond visit 180 four of the five animals have 10 or "
+        "Figure S4o draws; beyond visit 180 four of the five animals have 10 or "
         "fewer visits per point",
         TAGS["rate_drift"],
         "the drift over the session, by the visit number (summing to zero over the "
@@ -452,7 +452,7 @@ CURVES: tuple[Curve, ...] = (
 """The curves read, each from the model with every term (joint), fit per
 animal, at its declared reading points."""
 
-#: The key word and tags of each term of Figure 4j and of each variant of
+#: The key word and tags of each term of Figure S4p and of each variant of
 #: Figure S4i, by its comparison.
 HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
     "B1 against B0": ("visit_time", TAGS["rate_heldout_visit_time"]),
@@ -1319,7 +1319,7 @@ def heldout_values(run: RateRun) -> list[Value]:
     stored = set(gains["comparison"])
     values = []
     for key, terms_of, what, tags in (
-        ("terms", HELDOUT_TERMS, "terms of Figure 4j", TAGS["rate_heldout"]),
+        ("terms", HELDOUT_TERMS, "terms of Figure S4p", TAGS["rate_heldout"]),
         (
             "variants",
             SUPPLEMENT_HELDOUT_TERMS,
