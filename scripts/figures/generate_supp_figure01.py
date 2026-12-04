@@ -106,11 +106,14 @@ from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
     set_figure_defaults,
 )
+from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     LABEL_SIZE,
     SMALL_SIZE,
     check_journal_limits,
+    check_placement,
+    set_publication_style,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import (
     NON_LOCAL_COLOR,
@@ -121,6 +124,8 @@ from continuum_swr_replay.visualization.simulated_run_panels import (
     space_rows_evenly,
 )
 
+set_figure_defaults(context="paper")
+set_publication_style()
 warnings.filterwarnings("ignore")
 
 SUMMARY_PATH = Path("paper/reported/inputs/detection/detection_sweep_summary.csv")
@@ -149,9 +154,10 @@ EVENT_ROWS = (
     (STATE_SPACE, STATE_SPACE_COLOR),
 )
 
-# Inches. Narrower than Figure 1's 6.9: the event rows' names reach the left edge,
-# and the saved figure must stay within Cell Press's 17.4 cm.
-FIGURE_WIDTH = 6.7
+# Inches. Narrower than Figure 1: the event rows' names reach the left edge, and
+# the saved figure must stay within Cell Press's 17.4 cm in DejaVu Sans too (the
+# font of a machine without Arial, whose letters are wider).
+FIGURE_WIDTH = 6.6
 FIGURE_HEIGHT = 5.9
 # The data axes of the panels that span the figure, in figure fractions: wider
 # margins than Figure 1's, for the event rows' names.
@@ -385,7 +391,7 @@ def plot_event_rows(
     ax.set_yticks([])
     if labels:
         ax.set_yticks(range(len(rows) - 1, -1, -1))
-        ax.set_yticklabels([name for name, _ in EVENT_ROWS], fontsize=SMALL_SIZE)
+        ax.set_yticklabels([name for name, _ in EVENT_ROWS])
         ax.tick_params(axis="y", length=0, pad=2)
         for label, (_, color) in zip(ax.get_yticklabels(), EVENT_ROWS, strict=True):
             label.set_color(color)
@@ -522,9 +528,8 @@ def plot_examples(
 
         for ax in axes:
             ax.set_xlim(to_ms(start), to_ms(end))
-            ax.tick_params(axis="x", labelsize=SMALL_SIZE, length=2)
         for ax in axes[:-1]:
-            ax.tick_params(labelbottom=False, labelsize=SMALL_SIZE, length=2)
+            ax.tick_params(labelbottom=False)
             if k > 0:
                 ax.tick_params(labelleft=False)
         if k == 0:
@@ -597,16 +602,15 @@ def plot_detection(ax: Axes, grid: pd.DataFrame, title: str, color: str, show_y:
         interpolation="nearest",
     )
     ax.set_xticks(range(grid.shape[1]))
-    ax.set_xticklabels([f"{1000 * c:.0f}" for c in grid.columns], fontsize=SMALL_SIZE)
+    ax.set_xticklabels([f"{1000 * c:.0f}" for c in grid.columns])
     ax.set_yticks(range(grid.shape[0]))
-    ax.set_yticklabels([f"{r:.0f}" for r in grid.index], fontsize=SMALL_SIZE)
-    ax.tick_params(length=2)
+    ax.set_yticklabels([f"{r:.0f}" for r in grid.index])
     ax.set_xlabel("Duration (ms)", fontsize=LABEL_SIZE, labelpad=2)
     if show_y:
         ax.set_ylabel("Path length (cm)", fontsize=LABEL_SIZE, labelpad=3)
     else:
         ax.tick_params(labelleft=False)
-    ax.set_title(title, fontsize=LABEL_SIZE, fontweight="bold", color=color, pad=3)
+    ax.set_title(title, fontsize=SMALL_SIZE, color=color, pad=3)
     for side in ("top", "right"):
         ax.spines[side].set_visible(True)
     for row in range(grid.shape[0]):
@@ -636,7 +640,7 @@ def plot_edge_error(ax: Axes, summary: pd.DataFrame, edge: str) -> None:
     shares = shares[shares.index > 0]
     ax.axvline(
         sweep_summaries.LARGE_TIMING_ERROR_MS,
-        color="#999999",
+        color=REFERENCE_COLOR,
         linewidth=0.6,
         linestyle=":",
     )
@@ -658,7 +662,6 @@ def plot_edge_error(ax: Axes, summary: pd.DataFrame, edge: str) -> None:
     ax.set_xticks([1, 10, 100, 1000], ["1", "10", "100", ""])
     ax.set_ylim(0, 100)
     ax.set_yticks([0, 50, 100])
-    ax.tick_params(labelsize=SMALL_SIZE, length=2)
     ax.tick_params(which="minor", length=1)
     # on two lines: the two parts' labels would meet on one
     ax.set_xlabel(
@@ -695,7 +698,6 @@ def plot_position_error(ax: Axes, summary: pd.DataFrame) -> None:
         )
     ax.set_xticks(x, labels, rotation=45, ha="right", rotation_mode="anchor")
     ax.set_ylim(0, None)
-    ax.tick_params(labelsize=SMALL_SIZE, length=2)
     ax.set_xlabel("Replay speed (m/s)", fontsize=LABEL_SIZE, labelpad=2)
     ax.set_ylabel("Position\nerror (cm)", fontsize=LABEL_SIZE, labelpad=3)
 
@@ -724,7 +726,7 @@ def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
     )
     colorbar = fig.colorbar(image, cax=fig.add_subplot(gs[2]))
     colorbar.set_ticks([0, 50, 100])
-    colorbar.ax.tick_params(labelsize=SMALL_SIZE, length=2, pad=1)
+    colorbar.ax.tick_params(pad=1)
     colorbar.set_label("Replays reported (%)", fontsize=SMALL_SIZE, labelpad=2)
     colorbar.outline.set_linewidth(0.5)
 
@@ -740,22 +742,21 @@ def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
         "Replays with a\nlarger error (%)", fontsize=LABEL_SIZE, labelpad=3
     )
     ax_offset.tick_params(labelleft=False)
-    # Each curve is named once, where the space beside it is empty, in the
-    # colors of the two detection grids.
-    for ax, label, color, x, y in (
-        (ax_offset, SLIDING, SLIDING_COLOR, 130, 50),
-        (ax_onset, STATE_SPACE, STATE_SPACE_COLOR, 1.25, 16),
-    ):
-        ax.text(
-            x,
-            y,
-            label.replace(" ", "\n"),
-            color=color,
-            fontsize=SMALL_SIZE,
-            ha="left",
-            va="center",
-            linespacing=0.95,
-        )
+    # The curves are named once, above the two parts and centered over them, in
+    # the colors of the two detection grids. No space inside a part is wide
+    # enough for a name without it lying on a curve or leaving the part.
+    onset_box, offset_box = ax_onset.get_position(), ax_offset.get_position()
+    ax_onset.legend(
+        loc="lower center",
+        bbox_to_anchor=((offset_box.x1 - onset_box.x0) / onset_box.width / 2, 1.0),
+        ncol=2,
+        frameon=False,
+        fontsize=SMALL_SIZE,
+        handlelength=1.0,
+        handletextpad=0.4,
+        columnspacing=0.8,
+        borderaxespad=0.2,
+    )
 
 
 def check_summary_claims(summary: pd.DataFrame) -> None:
@@ -806,16 +807,22 @@ def check_summary_claims(summary: pd.DataFrame) -> None:
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-def make_figure(summary: pd.DataFrame) -> tuple[Figure, dict]:
-    """Decode the labeled recording and draw the figure.
+def make_figure(summary: pd.DataFrame, decoded: dict) -> Figure:
+    """Draw the figure from the sweep's summary and the labeled recording.
+
+    Parameters
+    ----------
+    summary : pd.DataFrame
+        The replay sweep's aggregates (:data:`SUMMARY_PATH`).
+    decoded : dict
+        ``comparison_simulation.simulate_and_decode``'s, at ``N_NEURONS`` and
+        ``CONFIG``.
 
     Returns
     -------
     fig : matplotlib.figure.Figure
-    decoded : dict
-        ``comparison_simulation.simulate_and_decode``'s.
+        Its texts and panels run into no other (``check_placement``).
     """
-    decoded = simulate_and_decode(N_NEURONS, CONFIG)
     check_recording_claims(decoded, CONFIG)
     state_space_vmax = posterior_color_limit(
         decoded["state_space_posterior"],
@@ -826,7 +833,6 @@ def make_figure(summary: pd.DataFrame) -> tuple[Figure, dict]:
         decoded["posterior"], decoded["midpoint_s"], simulated_events(decoded)
     )
 
-    set_figure_defaults(context="paper")
     # The rows are placed by hand below, from what each one draws, so the
     # automatic layout the paper defaults switch on must be off.
     fig = plt.figure(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT), dpi=450, layout="none")
@@ -853,18 +859,15 @@ def make_figure(summary: pd.DataFrame) -> tuple[Figure, dict]:
 
     # Panel letters: a and b share a left edge; the letters of the sweep's row
     # share its top edge. The two grids are one panel, as are onset and offset.
-    place_letters(
-        fig,
-        {
-            "a": axes_examples,
-            "b": axes_sweep[:3],
-            "c": axes_sweep[3:5],
-            "d": axes_sweep[5:],
-        },
-        rows=["bcd"],
-        columns=["ab"],
-    )
-    return fig, decoded
+    panels = {
+        "a": axes_examples,
+        "b": axes_sweep[:3],
+        "c": axes_sweep[3:5],
+        "d": axes_sweep[5:],
+    }
+    place_letters(fig, panels, rows=["bcd"], columns=["ab"])
+    check_placement(fig, panels)
+    return fig
 
 
 def write_recording_numbers(numbers: dict, n_neurons: int, path: Path) -> None:
@@ -910,7 +913,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     summary = pd.read_csv(args.summary)
     check_caption_settings(CONFIG)
     check_summary_claims(summary)
-    fig, decoded = make_figure(summary)
+    decoded = simulate_and_decode(N_NEURONS, CONFIG)
+    fig = make_figure(summary, decoded)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
     check_journal_limits(fig)
