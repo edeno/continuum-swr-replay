@@ -115,11 +115,13 @@ time this way), from the run's ``rates`` stage (``event_rasters``):
         the middle animal by visits, its session nearest its medians.
 
 The figure saves beside itself what it read
-(``supp_figure04.provenance.json``).
+(``supp_figure04.provenance.json``). With ``--run-dir`` it is drawn from that
+run and its one held-out stage, as Figure 4 is.
 
 Usage
 -----
     python scripts/figures/generate_supp_figure04.py
+    python scripts/figures/generate_supp_figure04.py --run-dir <a rate series run>
 """
 
 import argparse
@@ -185,6 +187,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     heldout_tables,
     letter_panels,
     mark_support,
+    only_heldout_dir,
     over_animals,
     ratio_axis,
     read_heldout_scores,
@@ -459,9 +462,10 @@ def not_in_run(ax: Axes, what: str) -> None:
     )  # fmt: skip
 
 
-#: The rotation of panel i's term labels (deg), as the value panels' groups:
-#: three labels side by side do not fit the cell's width.
-TERM_ROTATION = 30
+#: The rotation of panel i's term labels (deg): three labels side by side do
+#: not fit the cell's width, and at a steeper slant the longest label makes
+#: the page taller than the journal's limit.
+TERM_ROTATION = 20
 
 
 def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -479,7 +483,12 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         sorted(planned.split(",")),
         linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
     )  # fmt: skip
-    plt.setp(ax.get_xticklabels(), rotation=TERM_ROTATION, ha="right")
+    # each label on one line, slanted from its tick, so that none runs into
+    # the next (as the content supplement's panel of every term)
+    ax.set_xticklabels(
+        [label for label, _ in SUPPLEMENT_HELDOUT_TERMS], rotation=TERM_ROTATION,
+        ha="right", rotation_mode="anchor",
+    )  # fmt: skip
     if not stored:
         not_in_run(ax, "no variant scored")
     ax.set_ylabel("Held-out gain\n(nats per event)")
@@ -637,6 +646,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure04")
     )
     parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="The rate series run, drawn with its one held-out stage "
+        "(default: paths.RATE_SERIES_RUN and paths.RATE_SERIES_HELDOUT).",
+    )
+    parser.add_argument(
         "--rates-dir",
         type=Path,
         default=None,
@@ -646,8 +662,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    heldout = heldout_dir()
+    run_dir = args.run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)

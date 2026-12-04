@@ -51,6 +51,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_difference_curve,
     has_difference,
     linear_axis,
+    only_heldout_dir,
     ratio_axis,
     set_title,
     visit_time_axis,
@@ -89,7 +90,6 @@ __all__ = [
     "draw_fitted_shares",
     "draw_even_share",
     "draw_kinds_over_cells",
-    "heldout_dir",
     "stored_terms",
     "read_heldout",
     "draw_recency_shares",
@@ -605,27 +605,10 @@ def draw_fitted_recency_shares(
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
 
-def heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); the figure reads one."
-        )
-    return folders[0]
-
-
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's held-out gains and their summary (:func:`heldout_dir`), as
+    """The run's held-out gains and their summary (``rate_series_panels.only_heldout_dir``), as
     stored; a partial stage is read, and its figures say so."""
-    folder = heldout_dir(run_dir) / "summary"
+    folder = only_heldout_dir(run_dir) / "summary"
     return {
         HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
         HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),

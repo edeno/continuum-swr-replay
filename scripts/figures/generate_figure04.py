@@ -84,7 +84,9 @@ drawn at its stored points, joined, and the axis' limits cut it.
 
 The run is :data:`paths.RATE_SERIES_RUN`; panel j reads the held-out stage
 :data:`paths.RATE_SERIES_HELDOUT`, a draft of the same fits (refused when its
-run's fits differ, ``rate_series_panels.check_same_fits``). The figure saves
+run's fits differ, ``rate_series_panels.check_same_fits``). With ``--run-dir``
+the figure is drawn from that run and its one held-out stage
+(``rate_series_panels.only_heldout_dir``), as Figure 5's is. The figure saves
 beside itself what it read (``figure04.provenance.json``). The model's reward effect curve and
 time course of a visit, and the change of the rate with value, uncertainty,
 the rule change, the stay in a patch and the well, and the held-out gains of
@@ -95,6 +97,7 @@ Usage
 -----
     python scripts/figures/generate_figure04.py
     python scripts/figures/generate_figure04.py --output-dir paper/figures/figure04
+    python scripts/figures/generate_figure04.py --run-dir <a rate series run>
 """
 
 import argparse
@@ -163,6 +166,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     letter_panels,
     name_kinds,
     observed_axis,
+    only_heldout_dir,
     over_animals,
     rate_ratio,
     ratio_axis,
@@ -625,6 +629,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output-dir", type=Path, default=Path("paper/figures/figure04")
     )
     parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="The rate series run, drawn with its one held-out stage "
+        "(default: paths.RATE_SERIES_RUN and paths.RATE_SERIES_HELDOUT).",
+    )
+    parser.add_argument(
         "--rates-dir",
         type=Path,
         default=None,
@@ -634,8 +645,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    heldout = heldout_dir()
+    run_dir = args.run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_inputs(run_dir, heldout, rates_dir))
     check_journal_limits(fig)

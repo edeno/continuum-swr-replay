@@ -89,7 +89,7 @@ processed-data root ([reproduce.md](reproduce.md#requirements)).
 
 Figure 4, the events and behavior (Part 3 of the question list), is drawn from a draft run of the rate series: its
 files are tracked, and its values are not reported until the run is final and the behavior summary is rebuilt
-from it (`paths.RATE_SERIES_RUN`). The content models are Figure 5 and its supplement S5 (the lead, 2026-12-01): both are drafts. A main figure that does not
+from it (`paths.RATE_SERIES_RUN`). The content models are Figure 5 and its supplement S5 (the lead, 2026-12-01): both are drafts. The scripts of Figures 4, 5, S4 and S5 take `--run-dir`, a draft run to draw in place of the pinned one (with its one held-out stage); each figure's `.provenance.json` names the run it was drawn from, which can be newer than the pinned run the behavior summary reads. A main figure that does not
 exist yet is drawn in the PDF as a framed box naming its script. When a figure is
 final, add it to `.gitignore` as an exception, as Figure 1 is
 ([paper/README.md](../paper/README.md#figures)).

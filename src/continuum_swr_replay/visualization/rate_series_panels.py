@@ -120,6 +120,7 @@ __all__ = [
     "over_animals",
     "rate_ratio",
     "ratio_axis",
+    "only_heldout_dir",
     "read_heldout_scores",
     "read_summaries",
     "select",
@@ -244,6 +245,24 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     for name, table in tables.items():
         check_complete(table, name)
     return tables
+
+
+def only_heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``), for a
+    figure drawn from a run named on the command line (rate and content).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); the figure reads one."
+        )
+    return folders[0]
 
 
 def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:

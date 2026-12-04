@@ -396,3 +396,21 @@ def test_a_log_floor_is_kept_and_a_zero_or_a_dip_below_it_is_not_marked(ax):
     assert (low, high) == (0.005, pytest.approx(0.6))
     (mark,) = _marks(ax)
     assert mark.get_xdata()[0] == 3.0
+
+
+def test_a_run_with_one_heldout_settings_folder_gives_it(tmp_path):
+    run_dir = tmp_path / "run"
+    settings = run_dir / "heldout" / "folds5_block5_reml_models0"
+    settings.mkdir(parents=True)
+    (run_dir / "heldout" / "models.json").write_text("{}")  # a file is not a setting
+    assert rsp.only_heldout_dir(run_dir) == settings
+
+
+def test_a_run_without_one_heldout_settings_folder_is_refused(tmp_path):
+    run_dir = tmp_path / "run"
+    with pytest.raises(FileNotFoundError, match="has 0 held-out settings"):
+        rsp.only_heldout_dir(run_dir)
+    for name in ("folds5_block5_held_models0", "folds5_block5_reml_models0"):
+        (run_dir / "heldout" / name).mkdir(parents=True)
+    with pytest.raises(FileNotFoundError, match="has 2 held-out settings"):
+        rsp.only_heldout_dir(run_dir)
