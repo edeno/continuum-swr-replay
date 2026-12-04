@@ -250,18 +250,18 @@ reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
 RATE_SERIES_RUN = "real-draft5__response-real"
-"""The rate series run, under :func:`rate_series_root`, that Figure 4 and its
-supplement draw (``scripts/figures/generate_figure04.py``,
-``scripts/figures/generate_supp_figure04.py``): the folder of the run
+"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 5
+and the supplement S4 draw (``scripts/figures/generate_figure03.py``,
+``generate_figure05.py``, ``generate_supp_figure04.py``): the folder of the run
 ``real-draft5`` of ``scripts/replay_models/rate/fit_rate_series.py`` on the
 real event starts (``<run id>__response-<response>``). The figures read only
 its ``summaries/`` tables (``read_rate_series.py summarize``). A draft run:
 its results are not reported."""
 
 CONTENT_SERIES_RUN = "real-draft4__response-real"
-"""The content series run, under :func:`content_series_root`, that Figure 5
-and its supplement draw (``scripts/figures/generate_figure05.py``,
-``scripts/figures/generate_supp_figure05.py``): the folder of the run
+"""The content series run, under :func:`content_series_root`, that Figures 4
+and 5 and the supplement S5 draw (``scripts/figures/generate_figure04.py``,
+``generate_figure05.py``, ``generate_supp_figure05.py``): the folder of the run
 ``real-draft4`` of ``scripts/replay_models/content/fit_content_series.py`` on
 the real shares (its held-out stage is complete and holds the group
 comparison of the arms not visited recently, decision C12). The figures read
@@ -276,7 +276,8 @@ RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft5__response-real",
     "folds5_block5_held_models2e0ff8f0",
 )
-"""The held-out stage that Figure 4j draws: the run folder, under
+"""The held-out stage whose variants S4i draws (Figure 4j drew its terms
+until the lead regrouped the figures, 2026-12-04): the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties held at the full fit's values;
 ``scripts/replay_models/rate/assess_rate_series.py heldout``). It is the

@@ -302,9 +302,9 @@ HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Wells", "B7 against B6"),
     ("Value", "Q-value against B7"),
 )
-"""The terms whose held-out gains Figure 4j draws and the behavior summary
-reports (``scripts/figures/generate_figure04.py``,
-``reported/behavior/rate.py``), left to right in the order of the figure's
+"""The terms whose held-out gains Figure 4j drew (until the lead regrouped the
+figures, 2026-12-04; ``visualization/rate_series_panels.draw_heldout``) and
+the behavior summary reports (``reported/behavior/rate.py``), left to right in the order of the figure's
 steps (across the visit, reward, before leaving, after a past event, then
 the longer history; the lead, 2026-12-02): each term's label and the name
 of the comparison of :data:`COMPARISONS` whose gain is that term's. The

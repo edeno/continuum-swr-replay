@@ -85,7 +85,7 @@ TAGS = {
     "spike_count": Tags(("2d.9",), ("2",)),
     "spike_evidence": Tags(("2c.3",), ("2",)),
     "spike_gpi": Tags(("2c.4",)),
-    "content_occupancy": Tags(("2d.1",), ("3f",)),
+    "content_occupancy": Tags(("2d.1",), ("4b",)),
     "content_by_animal": Tags(("2d.1",)),
     "content_well_side": Tags(("2d.1",), ("S3c",)),
     "duration": Tags(("2d.6",), ("3a",)),
@@ -95,7 +95,7 @@ TAGS = {
     "transport_speed": Tags(("2d.2",), ("S3b",)),
     "certainty": Tags(("2d.5",)),
     "hpd": Tags(("2d.5",), ("S2k",)),
-    "content_distance": Tags(("2d.1",), ("3g",)),
+    "content_distance": Tags(("2d.1",), ("4c",)),
     "stillness": Tags(("2d.4",)),
     "location": Tags(("2d.1",)),
 }

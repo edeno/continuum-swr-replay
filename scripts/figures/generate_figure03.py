@@ -1,16 +1,19 @@
 #!/usr/bin/env python
-"""Generate Figure 3: what SWR and no-SWR non-local events are like.
+"""Generate Figure 3: what SWR and No SWR events are, and when they occur at
+the wells.
 
 The immobile non-local events of the canonical event table that start inside
 a well visit (from the first poke-in at a well to the final poke-out; selected
-once, where the table is read, by ``cohort_selection.select_visit_context``;
-the content's time bins are read for those events), split by whether they
-overlap an SWR (Kay's detector, the SWR source). The starting hypothesis
-is that the two are different kinds of event, so every panel draws them
-separately and none pools them; the legend gives each kind's number of events.
-Each row asks one thing:
+once, where the table is read, by ``cohort_selection.select_visit_context``),
+split by whether they overlap an SWR (Kay's detector, the SWR source). The
+starting hypothesis is that the two are different kinds of event, so every
+panel draws them separately and none pools them; the legend above the panels
+gives each kind's number of events in the event table. The lead regrouped
+Figures 3 to 5 by subject (2026-12-04): this figure holds the single event
+(Figure 3a to d before) and when the events occur in a visit (Figure 4a to d
+before); where the content lies is Figure 4 now (``generate_figure04.py``).
 
-    Size and movement
+    The single event
         a — Duration.
         b — The mean probability of the Non-Local Continuous and of the Non-Local
             Fragmented state over an event's time bins (each event weighted
@@ -24,39 +27,40 @@ Each row asks one thing:
             (``event_speed.map_line_fit_speed``; the event-speed run,
             ``scripts/event_properties/measure_event_speed.py``). A position
             that stays put has a speed of 0, the first bin.
-    Where on the track the content is
-        e — Where each kind's content is: its content time per cm along every
-            arm, drawn on the track once per kind, against what content spread
-            evenly over the track would give
-            (``content_along_arms.log2_density_against_even``). The track
-            names its center, a junction and a well, the ends of f's axis.
-        f — Content time per cm from the center out to the junctions (trunk
-            arms) and from the junctions out to the wells (leaf arms), against
-            what content spread evenly over the track would give (the dashed
-            line; ``content_along_arms.even_content``).
-        g — How far the content lies from the animal, no-SWR against SWR events. Each event's distance is the mean over
-        its bins of the absolute distance (cm along the track) of the decoded
-        place from the animal's (``mean_abs_ahead_behind_cm`` of the canonical
-        event table). Its cumulative distribution on a log axis, the percent of a
-        class's events whose content lies within each distance (the bins of
-        ``event_statistics.DISTANCE_BIN_EDGES_CM`` summed), a thin line per animal
-        and their mean in bold (``event_statistics.content_distance_distribution``,
-        each animal's distribution), with dotted lines at 20 cm (near) and 100 cm
-        (remote, ``constants.REMOTE_CM``): the heights there are the shares under
-        20 cm and under 100 cm. The events summary reports each class's share under
-        20 cm, 20 to 100 cm and 100 cm or more
-        (``event_statistics.content_distance_band_statistics``: the mean over
-        animals of each animal's share, the mean over its epochs of each epoch's
-        share; the ``content_distance_*`` values, tagged 3g).
+    When they occur in a visit (the rate series run, ``docs/rate_series.md``;
+    a draft run, none of its values reported)
+        e — the rate over a visit: each kind's observed events per second over
+            every visit together (``plain_rates.ALL_VISITS``), the two kinds
+            overlaid, a thin line per animal and the mean thick, in two joined
+            cells on one y axis labeled once: by the time since arrival (cells
+            of 0.5 s, 0 to 8 s) and by the time until leaving (cells of
+            0.25 s, 3 s to 0) (``rate_series_panels.draw_visit_rates``).
+        f — reward, the data: two cells close on one y axis (No SWR, SWR),
+            rewarded (a rewarded visit from its pump onset on) solid and
+            unrewarded (an omission) dashed, a thin line per animal and the
+            mean over the animals that have a rate; the time of a rewarded
+            visit before its pump onset is not drawn. After about 2 s the
+            unrewarded lines rest on the few unrewarded visits that last that
+            long (an unrewarded visit's median length is under about 1 s;
+            under one in ten lasts beyond 2 s; the density images of S4 show
+            it).
+        g — reward, the model: the reward effect at the events' times
+            (``rew_at_event_times``, the model with every term, animal fits:
+            the rows of the reported ``rate_reward_at_events_joint_animal_*``
+            values), a dot per animal and the mean with its 95 % interval, for
+            No SWR, SWR and SWR over No SWR, as a rate ratio on a log axis.
 
-The animal is at a well in every one of these events, so g answers what e and f
-leave open: whether the content at wells is at the animal's own. What needs the
-animal's choices and rewards to say, and when the events happen, is left to the
-behavior figure (content by which well the animal is at:
-``content_along_arms.distance_from_animal_shares``). The state the events
-occur in is not drawn here either: ripple power, MUA, theta and head speed
-around the events are Figure 2's, and slow and fast gamma during them are a
-supplementary figure (``generate_supp_figure03.py``).
+The observed rates of e and f are each animal's events of a kind over its
+at-risk seconds in each cell of a visit clock, nothing adjusted, as the run's
+``rates`` stage stores them (``plain_rates.observed_rates``; no threshold, a
+cell with at-risk time and no event a rate of 0; the lead's decision D51); the
+y axis spans the mean lines (``rate_series_panels.observed_axis``), an
+animal's line that leaves it marked at the axis' edge. The rate panels'
+events are those of the series' rows (at risk, in a well visit), so their
+numbers are not the legend's. The model's leaving curve, the reward on earlier
+visits, the drift over the session and the held-out gains, Figure 4d's second
+cell and 4h to j before, are the supplement's (``generate_supp_figure04.py``);
+the rate after a past event and the kind of the next event are Figure 5's.
 
 b comes before c and d because the far mode of c and the fastest events of d
 (its end bin) are the events with Fragmented time. d's speed is not the median
@@ -66,32 +70,30 @@ bin has a speed of 1,000 cm/s, which the smoothing spreads over the bins around
 it as 319, 232 and 89 cm/s, and an event's median took those values; on
 simulated replays it returned about 0 for ones drawn at 20 to 150 cm/s. The
 speed of the position distribution, the transport-slope speed, is the
-supplement's (``generate_supp_figure03.py``). The number of arms the decoded position touches is
-not drawn: it restates c in arms, and an arm counts when one time bin's position
-is on it. Its values stay in the events summary.
+supplement's (``generate_supp_figure03.py``). The number of arms the decoded
+position touches is not drawn: it restates c in arms, and an arm counts when
+one time bin's position is on it. Its values stay in the events summary.
+Ripple power, MUA, theta and head speed around the events are Figure 2's, and
+slow and fast gamma during them are the supplement's.
 
 Panels a, c and d mark each class's median (triangle;
 ``event_statistics.class_medians``, the mean of the animals' medians; the
 distributions are the mean over animals of each animal's), the events summary's
 ``<property>_median_*`` values (``paper/reported/events.json``), and under it
 each animal's median (ticks; ``event_statistics.animal_class_medians``), the
-medians the summary's ``<property>_animals_in_direction`` counts compare. Panels
-e and f place every event's content time on the arms: its position
-distribution at each time bin (the posterior of the two non-local states over
-the place bins), summed over its time bins
-(``measure_content_mass_along_arms.py``;
-``Processed-Data/content_mass_along_arms``), not each time bin's one most
-probable place, whose content piles on a single place bin beside each well and
-each junction. They draw ``content_along_arms.content_density_along_arms``, the
-animals' mean, and f each animal's under it (thin lines); f
-quotes the share of content time within ``AT_WELL_CM`` of a well, the summary's
-``*_content_at_well_fraction`` (``content_along_arms.content_place_shares``,
-``place_share_statistics``). Each weighs each epoch of an animal the same and
-each animal the same.
+medians the summary's ``<property>_animals_in_direction`` counts compare.
+
+The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
+``rates`` stage's tables from ``--rates-dir``, by default the run's). The
+figure refuses a run that was not read whole, or a summary that is not over
+every animal drawn beside it (``rate_series_panels.check_complete``,
+``check_drawn_summary``), and saves beside itself the rate run's tables it
+read (``figure03.provenance.json``).
 
 Usage
 -----
     python scripts/figures/generate_figure03.py
+    python scripts/figures/generate_figure03.py --rate-run-dir <a rate series run>
 """
 
 from __future__ import annotations
@@ -99,68 +101,61 @@ from __future__ import annotations
 import argparse
 import logging
 import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from matplotlib.axes import Axes
-from matplotlib.collections import PolyCollection
-from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import NullLocator
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.constants import REMOTE_CM
+from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_properties.content_along_arms import (
-    content_density_along_arms,
-    content_place_shares,
-    even_content,
-    leaf_and_trunk_profiles,
-    log2_density_against_even,
-    place_share_statistics,
-)
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
-    AT_WELL_CM,
-    DISTANCE_BIN_EDGES_CM,
-    NEAR_CM,
     animal_class_medians,
     class_medians,
-    content_distance_distribution,
     property_distribution,
     state_composition_statistics,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.paths import (
-    processed_data_dir,
-)
-from continuum_swr_replay.reported.events.content import content_mass_along_arms
 from continuum_swr_replay.reported.inputs import default_inputs
-from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.heldout_gain_panels import (
-    GROUP_NAMES,
-    REFERENCE_COLOR,
-    draw_cumulative_by_animal,
-    name_groups,
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.visualization.content_series_panels import (
+    CLOCK_LABELS,
+    name_time_once,
 )
+from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
-    SMALL_SIZE,
     check_journal_limits,
     check_placement,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    JOINT,
+    LEFT,
+    OBSERVED_TABLES,
+    RIGHT,
+    TOP,
+    draw_rates,
+    draw_reward_events,
+    draw_visit_rates,
+    figure_record,
+    grid_figure,
+    read_summaries,
+    summaries_record,
+    values_over_animals,
 )
 
 logging.basicConfig(
@@ -169,31 +164,6 @@ logging.basicConfig(
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 warnings.filterwarnings("ignore")
-
-# Inches: saved with 0.1 in margins, about 17.3 cm (Cell Press full width).
-WIDTH = 6.5
-HEIGHT = 4.3
-
-
-# The track drawn in panel e: one epoch's track graph (every epoch's arms run the
-# same way, ``content_along_arms.check_arm_orientation``).
-TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
-# Half the width of an arm drawn in panel e, track units (cm).
-ARM_HALF_WIDTH_CM = 9.0
-# Panels e and f: segments per arm, about 4 cm (two 2-cm place bins) each.
-N_SEGMENTS = 13
-# Panel e: the color scale's limit, log2 of a kind's density over even content's,
-# and its tick labels: a segment beyond an end is drawn in the end's color.
-DENSITY_LIMIT_LOG2 = 2
-DENSITY_TICK_LABELS = ("≤¼×", "even", "≥4×")
-# Panel f: the top of the y axis (% of content time per cm), above every
-# animal's curve, so that the shares written in the panel clear them.
-PROFILE_TOP_PERCENT_PER_CM = 4.0
-# Panel f: the height of the bars that mark the zones by the center, a patch
-# junction and a well along the x axis, as a part of the axes' height.
-ZONE_BAR_HEIGHT = 0.03
-# Panel e: the color of content sparser than even content, for either kind.
-C_BELOW_EVEN = "#6e6e6e"
 
 # Panels a, c, d: (column, x label, scale, bin edges, x ticks). A tick at an
 # end of the axis that starts with ≤ or ≥ says its bin also holds the events
@@ -221,30 +191,31 @@ HISTOGRAMS = {
 
 
 def read_inputs() -> dict:
-    """The events, their content time at each place, and the other inputs."""
+    """The events and their speeds (panels a to d)."""
     inputs = default_inputs()
     events = select_visit_context(read_swr_table(inputs.event_table))
     n_epochs = len(analyzed_epoch_ids())
-    along, _ = content_mass_along_arms(events, inputs.content_mass_along_arms, n_epochs)
-    # panel g: the selected events, as the events summary reads them
-    distance = content_distance_distribution(events)
     events, _ = with_event_speed(events, inputs.event_speed, n_epochs)
-    density = content_density_along_arms(along, N_SEGMENTS)
-    even = even_content(along, AT_WELL_CM)
-    env = pd.read_pickle(decode_paths(TRACK_EPOCH, processed_data_dir()).environment)
-    return {
-        "events": events,
-        "distance": distance,
-        "place_shares": place_share_statistics(content_place_shares(along))["means"],
-        "profiles": leaf_and_trunk_profiles(density),
-        "animal_profiles": leaf_and_trunk_profiles(
-            content_density_along_arms(along, N_SEGMENTS, by_animal=True)
-        ),
-        "even": even,
-        "against_even": log2_density_against_even(density, even["density_per_cm"]),
-        "track_graph": env.track_graph,
-        "edge_order": [tuple(edge) for edge in env.edge_order],
-    }
+    return {"events": events}
+
+
+RATE_TABLES = ("values", values_over_animals(JOINT))
+"""The summary tables of the rate run that panel g reads."""
+
+
+def read_rate_inputs(
+    run_dir: Path | None = None, rates_dir: Path | None = None
+) -> dict[str, pd.DataFrame]:
+    """The summary tables :data:`RATE_TABLES` of the rate series run
+    ``run_dir`` (by default the pinned run, ``paths.rate_series_root() /
+    paths.RATE_SERIES_RUN``) and the observed rates of panels e and f
+    (``rate_series_panels.OBSERVED_TABLES``) from ``rates_dir``'s
+    ``summaries/`` (by default the run's)."""
+    if run_dir is None:
+        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    return read_summaries(run_dir, RATE_TABLES) | read_summaries(
+        rates_dir or run_dir, OBSERVED_TABLES
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -341,266 +312,6 @@ def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
     ax.set_xticks(list(ticks), list(ticks.values()))
 
 
-def _keep_side(
-    polygon: np.ndarray, point: np.ndarray, toward: np.ndarray
-) -> np.ndarray:
-    """The part of a convex polygon on the side of the line through ``point``
-    that ``toward`` (the line's normal) points to."""
-    side = (polygon - point) @ toward
-    kept = []
-    for i in range(len(polygon)):
-        j = (i + 1) % len(polygon)
-        if side[i] >= 0:
-            kept.append(polygon[i])
-        if (side[i] >= 0) != (side[j] >= 0):
-            crossing = side[i] / (side[i] - side[j])
-            kept.append(polygon[i] + crossing * (polygon[j] - polygon[i]))
-    return np.asarray(kept).reshape(-1, 2)
-
-
-def track_bands(
-    track_graph, edge_order, values: pd.Series
-) -> tuple[list[np.ndarray], np.ndarray]:
-    """Each arm segment as a band ``ARM_HALF_WIDTH_CM`` to each side of its arm,
-    and its value.
-
-    Where arms meet, a band ends on the lines halfway between its arm and each
-    neighbor, so the bands of a junction fit together: none lies over another
-    and no segment is hidden.
-
-    Parameters
-    ----------
-    track_graph : networkx.Graph
-        Nodes with ``pos`` (cm), edges with ``edge_id`` (the arm).
-    edge_order : sequence of (node, node)
-        The arms, each from its first node (segment 0) to its second.
-    values : pd.Series
-        One value per segment, indexed by ``arm`` and ``segment``.
-
-    Returns
-    -------
-    polygons : list of NDArray, each shape (n_corners, 2)
-        One per arm and segment, in the order of ``edge_order``.
-    shown : NDArray, shape (n_arms * N_SEGMENTS,)
-        Each polygon's value.
-    """
-    position = {
-        node: np.asarray(track_graph.nodes[node]["pos"], dtype=float)
-        for node in track_graph
-    }
-    polygons, shown = [], []
-    for first, second in edge_order:
-        arm = track_graph.edges[first, second]["edge_id"]
-        along = position[second] - position[first]
-        unit = along / np.hypot(*along)
-        normal = np.array([-unit[1], unit[0]]) * ARM_HALF_WIDTH_CM
-        # At each end: nearer this arm than each other arm that leaves the node.
-        cuts = []
-        for node, outward in ((first, unit), (second, -unit)):
-            for other in track_graph.neighbors(node):
-                if other not in (first, second):
-                    toward = position[other] - position[node]
-                    cuts.append((position[node], outward - toward / np.hypot(*toward)))
-        for segment in range(N_SEGMENTS):
-            a = position[first] + along * segment / N_SEGMENTS
-            b = position[first] + along * (segment + 1) / N_SEGMENTS
-            polygon = np.array([a + normal, b + normal, b - normal, a - normal])
-            for point, toward in cuts:
-                polygon = _keep_side(polygon, point, toward)
-            if len(polygon) < 3:
-                raise ValueError(
-                    f"arm {arm}'s segment {segment} has no room to be drawn"
-                )
-            polygons.append(polygon)
-            shown.append(values[(arm, segment)])
-    return polygons, np.asarray(shown, dtype=float)
-
-
-def draw_density_tracks(axes, track_graph, edge_order, against_even: pd.Series) -> None:
-    """The track once per kind (``axes``: no SWR, then SWR), each segment colored
-    by log2 of the kind's content density over even content's
-    (``content_along_arms.log2_density_against_even``): gray where sparser than
-    even, the kind's color where denser. The scale saturates at
-    ``DENSITY_LIMIT_LOG2``, and its end labels say so."""
-    limit = DENSITY_LIMIT_LOG2
-    for ax, (is_swr, (name, color)) in zip(axes, EVENT_KINDS.items(), strict=True):
-        polygons, values = track_bands(
-            track_graph, edge_order, against_even.loc[is_swr]
-        )
-        # Filled bands, not thick lines: the journal caps line width.
-        bands = PolyCollection(
-            polygons,
-            array=np.clip(values, -limit, limit),
-            cmap=LinearSegmentedColormap.from_list(
-                name, [C_BELOW_EVEN, "#f4f4f4", color]
-            ),
-            norm=TwoSlopeNorm(0.0, -limit, limit),
-            linewidths=0,
-        )
-        ax.add_collection(bands)
-        ax.autoscale_view()
-        ax.set_aspect("equal")
-        ax.axis("off")
-        ax.set_title(name, fontsize=SMALL_SIZE, color=color, pad=2)
-        bar = plt.colorbar(
-            bands, ax=ax, orientation="horizontal", shrink=0.6, aspect=14, pad=0.03,
-            ticks=[-limit, 0, limit],
-        )  # fmt: skip
-        bar.ax.set_xticklabels(DENSITY_TICK_LABELS)
-        bar.ax.tick_params(length=2)
-        bar.outline.set_linewidth(0.5)
-
-
-def label_track(ax, track_graph) -> None:
-    """Name the track's places on a drawn track: its center, a junction and a
-    well, the ends of panel f's axis.
-
-    No name lies over a band and none needs a line. The well's name is beside
-    the end of its arm. The junction's and the center's sit in the notch where
-    two arms part: the junction's with a corner at the notch, the center's
-    under it, as far down as its width needs to clear the two arms. The
-    junction named is the topmost and the well its right one. The figure is
-    drawn once here, to measure the center's name.
-    """
-    position = {
-        node: np.asarray(track_graph.nodes[node]["pos"], dtype=float)
-        for node in track_graph
-    }
-    is_well = {node: track_graph.degree(node) == 1 for node in track_graph}
-    junctions = [
-        node
-        for node in track_graph
-        if not is_well[node] and any(is_well[n] for n in track_graph.neighbors(node))
-    ]
-    (center,) = [n for n in track_graph if not is_well[n] and n not in junctions]
-    junction = max(junctions, key=lambda node: position[node][1])
-    well = max(
-        (n for n in track_graph.neighbors(junction) if is_well[n]),
-        key=lambda node: position[node][0],
-    )
-    half = ARM_HALF_WIDTH_CM
-    gap = 2.0  # cm between a name and the nearest band
-
-    def notch(node, first, second):
-        """Where the bands of two arms that leave ``node`` part, the unit vector
-        from the node into the opening between them, and half its angle."""
-        toward = [
-            (position[other] - position[node])
-            / np.hypot(*(position[other] - position[node]))
-            for other in (first, second)
-        ]
-        opening = toward[0] + toward[1]
-        sine = abs(toward[0][0] * toward[1][1] - toward[0][1] * toward[1][0])
-        half_angle = 0.5 * np.arccos(np.clip(toward[0] @ toward[1], -1, 1))
-        return (
-            position[node] + opening * half / sine,
-            opening / np.hypot(*opening),
-            half_angle,
-        )
-
-    style = {"color": "0.3", "fontsize": SMALL_SIZE}
-    ax.annotate(
-        "well", position[well], position[well] + [half + gap, 0], ha="left",
-        va="center", **style,
-    )  # fmt: skip
-    # The junction: a corner of its name at the notch between its trunk arm and
-    # the named well's arm, the name running into the opening.
-    tip, into, _ = notch(junction, center, well)
-    ax.annotate(
-        "junction", position[junction], tip + gap * into,
-        ha="left" if into[0] > 0 else "right",
-        va="top" if into[1] < 0 else "bottom", **style,
-    )  # fmt: skip
-    # The center: under the notch between the two arms that leave it downward.
-    lower = sorted(track_graph.neighbors(center), key=lambda n: position[n][1])[:2]
-    tip, into, half_angle = notch(center, *lower)
-    name = ax.annotate(
-        "center", position[center], tip, ha="center",
-        va="top" if into[1] < 0 else "bottom", **style,
-    )  # fmt: skip
-    ax.figure.draw_without_rendering()
-    extent = name.get_window_extent().transformed(ax.transData.inverted())
-    name.set_position(
-        tip
-        + (0.5 * extent.width / np.tan(half_angle) + gap / np.sin(half_angle)) * into
-    )
-
-
-def draw_profiles(
-    ax,
-    profiles: pd.DataFrame,
-    shares: pd.DataFrame,
-    even: dict,
-    animal_profiles: pd.DataFrame | None = None,
-) -> None:
-    """Content time per cm along the trunk arms (center to junction) and the
-    leaf arms (junction to well), each kind; and what content spread evenly
-    over the track would give (``even``: ``content_along_arms.even_content``),
-    a flat line. The parts of the arms within ``AT_WELL_CM`` of the center, of a
-    patch junction and of a well are marked by a bar along the x axis, over the
-    name of each place,
-    and each kind's share of content time at a well is written under the
-    heading "At a well", with even content's, in the room above the curves.
-    With
-    ``animal_profiles`` (the profiles of each animal), a thin line per animal
-    under each kind's."""
-    x = (np.arange(N_SEGMENTS) + 0.5) / N_SEGMENTS
-    even_percent = 100 * even["density_per_cm"]
-    ax.axhline(even_percent, color="0.5", lw=0.6, ls=(0, (4, 2)), zorder=0, gid="even")
-    ax.annotate(
-        "even", (0.03, even_percent), xycoords=ax.get_yaxis_transform(),
-        xytext=(0, -1.5), textcoords="offset points", ha="left", va="top",
-        color="0.4", fontsize=SMALL_SIZE,
-    )  # fmt: skip
-    trunk, leaf = even["trunk_arm_fraction"], even["leaf_arm_fraction"]
-    for low, high in ((0, trunk), (1 - trunk, 1 + leaf), (2 - leaf, 2)):
-        ax.axvspan(
-            low, high, ymin=0, ymax=ZONE_BAR_HEIGHT, color="0.55", lw=0, gid="zone"
-        )
-    ax.text(
-        0.03, 0.97, "At a well:", transform=ax.transAxes, color="0.25",
-        ha="left", va="top", fontsize=SMALL_SIZE,
-    )  # fmt: skip
-    ax.text(
-        0.03, 0.70, f"even: {100 * even['at_well_fraction']:.0f}%",
-        transform=ax.transAxes, color="0.4", ha="left", va="top",
-        fontsize=SMALL_SIZE,
-    )  # fmt: skip
-    for is_swr, (name, color) in EVENT_KINDS.items():
-        trunk = profiles.loc[(is_swr, "trunk"), "density_per_cm"].to_numpy()
-        leaf = profiles.loc[(is_swr, "leaf"), "density_per_cm"].to_numpy()
-        if animal_profiles is not None:
-            for _, own in animal_profiles.loc[is_swr].groupby("animal"):
-                for offset, arm_type in ((0, "trunk"), (1, "leaf")):
-                    values = own.xs(arm_type, level="arm_type")["density_per_cm"]
-                    ax.plot(
-                        offset + x, 100 * values.to_numpy(), color=color, lw=0.5,
-                        alpha=0.45, gid="animal",
-                    )  # fmt: skip
-        ax.plot(x, 100 * trunk, color=color)
-        ax.plot(1 + x, 100 * leaf, color=color)
-        ax.text(
-            0.03, 0.88 - 0.09 * is_swr,
-            f"{name}: {100 * shares.loc[is_swr, 'at_well']:.0f}%",
-            transform=ax.transAxes, color=color, ha="left", va="top",
-            fontsize=SMALL_SIZE,
-        )  # fmt: skip
-    ax.set_yscale("log")
-    ax.set_yticks([0.1, 0.2, 0.5, 1], ["0.1", "0.2", "0.5", "1"])
-    # room above the curves for the shares at a well
-    ax.set_ylim(top=PROFILE_TOP_PERCENT_PER_CM)
-    ax.axvline(1, color="0.8", lw=0.5, zorder=0)
-    ax.set_xticks([0, 1, 2], ["center", "junction", "well"])
-    ax.set_xlim(0, 2)
-    for x_mid, name in ((0.5, "trunk arms"), (1.5, "leaf arms")):
-        ax.text(
-            x_mid, -0.17, name, transform=ax.get_xaxis_transform(), ha="center",
-            va="top", fontsize=SMALL_SIZE, color="0.35",
-        )  # fmt: skip
-    ax.set_ylabel("% content time per cm")
-    ax.set_title("Content time along the arms", fontsize=SMALL_SIZE, pad=8)
-
-
 def draw_state_composition(ax, statistics: pd.DataFrame) -> None:
     """Panel b: the mean probability of the Continuous and of the Fragmented
     state over an event's time bins (not time classified into a state; the two
@@ -630,61 +341,60 @@ def draw_state_composition(ax, statistics: pd.DataFrame) -> None:
 # Figure
 # ---------------------------------------------------------------------------
 
-
-DISTANCE_XLABEL = "Distance from\nthe animal (cm)"
-"""The distance panel's x label, under its title "Content distance": each
-event's mean over its bins of the distance along the track of the decoded place
-from the animal's."""
-DISTANCE_YLABEL = "Cumulative %\nof events"
-"""The distance panel's y label: the curve is cumulative, the percent of a
-class's events whose content lies at most as far from the animal as the x
-value."""
-DISTANCE_TICKS_CM = (5, 20, 100)
-
-
-def draw_content_distance(ax: Axes, distribution: pd.DataFrame) -> None:
-    """Panel g, the distance panel: for no-SWR and SWR events, the percent of the
-    class's events whose content lies within each distance of the animal (the
-    distribution's bins summed up to each bin's high edge) on a log axis, a
-    thin line per animal and their mean in bold in the class's color, the
-    classes named in their colors, and dotted lines at 20 cm (near) and
-    100 cm (remote), where the heights are the shares under 20 cm and under
-    100 cm (``distribution``: :func:`read_inputs`' ``distance``)."""
-    draw_cumulative_by_animal(ax, distribution)
-    for cut in (NEAR_CM, REMOTE_CM):
-        ax.axvline(cut, color=REFERENCE_COLOR, lw=0.6, ls=":", zorder=1)
-    name_groups(ax, 0.02, 1.0, 0.1, "left")
-    ax.set_xscale("log")
-    ax.set_xlim(DISTANCE_BIN_EDGES_CM[0], DISTANCE_BIN_EDGES_CM[-1])
-    ax.set_xticks(DISTANCE_TICKS_CM, [f"{t:g}" for t in DISTANCE_TICKS_CM])
-    ax.xaxis.set_minor_locator(NullLocator())
-    ax.set_ylim(0, 100)
-    ax.set_yticks([0, 50, 100])
-    ax.set_xlabel(DISTANCE_XLABEL)
-    ax.set_ylabel(DISTANCE_YLABEL)
-    ax.set_title("Content distance", fontsize=SMALL_SIZE, pad=8)
-
+#: The lower row: e's two clocks, f's two kinds and g, left to right.
+RATE_ROW = (
+    "arrival_rates",
+    "leaving_rates",
+    "no_swr_rates",
+    "swr_rates",
+    "reward_events",
+)
+#: The cells of one lettered panel, joined (e: the two clocks on one y axis;
+#: f: the two kinds on one y axis, rate_series_panels.JOINED_GAP).
+JOINED = (("arrival_rates", "leaving_rates"), ("no_swr_rates", "swr_rates"))
+#: The lower row's cells' widths: a clock since arrival (8 s) wider than until
+#: leaving (3 s), as Figure 4d's pairs; f's two cells; g's three groups.
+RATE_WIDTHS = (1.3, 0.85, 1.15, 1.15, 1.2)
+#: The gap between e's two cells (a share of a cell's width): room between
+#: one cell's last tick label and the next's first, as Figure 4d's pairs.
+CLOCK_PAIR_GAP = 0.15
+#: The gap between f's two cells: room between the last tick label of one
+#: and the first of the next.
+KIND_PAIR_GAP = 0.18
+#: The heights (in) of the upper row's axes, of the gap between the rows
+#: (a to d's x labels, b's slanted state names, e to g's titles) and of the
+#: lower row's axes.
+UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.9, 1.08
+#: The upper row's panels' widths (four bars in b, two stacked axes in d) and
+#: their gap (a share of a panel's width).
+UPPER_WIDTHS, UPPER_GAP = (1.1, 0.72, 1.0, 1.3), 0.72
 
 # The panel letters as they sit in the figure: the letters of a row share a
 # height, the letters of a column a left edge.
 LETTER_ROWS = ("abcd", "efg")
-LETTER_COLUMNS = ("ae", "b", "cf", "d")
+LETTER_COLUMNS = ("ae",)
 
 
-def generate_figure(inputs: dict):
-    """Build Figure 3 from :func:`read_inputs`."""
+def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
+    """Build Figure 3 from :func:`read_inputs` (panels a to d) and
+    :func:`read_rate_inputs` (e to g): the lower row laid out by
+    ``rate_series_panels.grid_figure``, the upper row in the room above it,
+    the kinds named above the panels, its letters placed and its placement
+    checked."""
     events = inputs["events"]
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
-    # One grid for both rows, so the panels of a column share a left edge. The
-    # widths are the upper row's needs: four bars in b, two stacked axes in d.
-    grid = GridSpec(
-        2, 4, figure=fig, height_ratios=[1.0, 1.1], hspace=0.7,
-        width_ratios=[1.1, 0.72, 1.0, 1.3], wspace=0.62,
-        left=0.08, right=0.99, top=0.91, bottom=0.13,
+    fig, axes = grid_figure(
+        (RATE_ROW,), above=UPPER_HEIGHT + ROW_GAP, axes_height=LOWER_HEIGHT,
+        joined=JOINED, cell_widths={0: RATE_WIDTHS},
+        pair_gaps={JOINED[0]: CLOCK_PAIR_GAP, JOINED[1]: KIND_PAIR_GAP},
     )  # fmt: skip
-
-    ax_a, ax_b, ax_c = (fig.add_subplot(grid[0, i]) for i in range(3))
-    d_grid = grid[0, 3].subgridspec(2, 1, hspace=0.25)
+    height = fig.get_figheight()
+    top = 1 - TOP / height
+    upper = fig.add_gridspec(
+        1, 4, left=LEFT, right=RIGHT, top=top, bottom=top - UPPER_HEIGHT / height,
+        width_ratios=UPPER_WIDTHS, wspace=UPPER_GAP,
+    )  # fmt: skip
+    ax_a, ax_b, ax_c = (fig.add_subplot(upper[0, i]) for i in range(3))
+    d_grid = upper[0, 3].subgridspec(2, 1, hspace=0.25)
     ax_d = fig.add_subplot(d_grid[0])
     ax_d_cumulative = fig.add_subplot(d_grid[1], sharex=ax_d)
     draw_state_composition(ax_b, state_composition_statistics(events))
@@ -702,53 +412,73 @@ def generate_figure(inputs: dict):
         bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
     )  # fmt: skip
 
-    # The lower row's two panels are each two columns wide. Panel e is the track
-    # once per kind under one title, at the height of f's.
-    ax_e_frame = fig.add_subplot(grid[1, :2])
-    ax_e_frame.axis("off")
-    ax_e_frame.set_title(
-        "Content time per cm, against even", fontsize=SMALL_SIZE, pad=8
-    )
-    e_grid = grid[1, :2].subgridspec(1, 2, wspace=0.1)
-    ax_e = [fig.add_subplot(e_grid[0]), fig.add_subplot(e_grid[1])]
-    draw_density_tracks(
-        ax_e, inputs["track_graph"], inputs["edge_order"], inputs["against_even"]
-    )
-    label_track(ax_e[0], inputs["track_graph"])
-    # f and g share the right half: f the wider, for its two arms and its key
-    f_g_grid = grid[1, 2:].subgridspec(1, 2, width_ratios=[1.5, 1.0], wspace=0.6)
-    ax_f = fig.add_subplot(f_g_grid[0])
-    draw_profiles(
-        ax_f, inputs["profiles"], inputs["place_shares"], inputs["even"],
-        inputs["animal_profiles"],
-    )  # fmt: skip
-    ax_g = fig.add_subplot(f_g_grid[1])
-    draw_content_distance(ax_g, inputs["distance"])
+    visit = [axes[name] for name in JOINED[0]]
+    draw_visit_rates(visit, rates)
+    # e's clocks on two lines, as Figure 4d's pairs; f's time named once
+    for ax, clock in zip(visit, CLOCK_LABELS, strict=True):
+        ax.set_xlabel(CLOCK_LABELS[clock])
+    draw_rates(axes, rates)
+    name_time_once(*(axes[name] for name in JOINED[1]))
+    draw_reward_events(axes["reward_events"], rates)
 
     fig.draw_without_rendering()
     panels_by_letter = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c], "d": [ax_d, ax_d_cumulative],
-        "e": [ax_e_frame, *ax_e], "f": [ax_f], "g": [ax_g],
+        "e": visit, "f": [axes[name] for name in JOINED[1]],
+        "g": [axes["reward_events"]],
     }  # fmt: skip
     place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, panels_by_letter)
     return fig
 
 
+def panel_axes(fig, panel: str):
+    """A lower-row cell's axes of a figure :func:`generate_figure` made, by
+    its name in :data:`RATE_ROW` (``grid_figure`` adds them first)."""
+    return fig.axes[RATE_ROW.index(panel)]
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+        description=__doc__.split("\n\n")[0],
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure03")
     )
+    parser.add_argument(
+        "--rate-run-dir",
+        type=Path,
+        default=None,
+        help="The rate series run of panels e to g (default: paths.RATE_SERIES_RUN).",
+    )
+    parser.add_argument(
+        "--rates-dir",
+        type=Path,
+        default=None,
+        help="A folder whose summaries/ hold panels e and f's observed rates "
+        "(default: the rate run's own).",
+    )
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    fig = generate_figure(read_inputs())
+    run_dir = args.rate_run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    rates_dir = args.rates_dir or run_dir
+    fig = generate_figure(read_inputs(), read_rate_inputs(run_dir, rates_dir))
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure03", base_dir=args.output_dir)
+    record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
+    record["rates"] = {
+        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
+        "tables": summaries_record(rates_dir, OBSERVED_TABLES),
+    }
+    write_json(
+        args.output_dir / "figure03.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     if args.show:
         plt.show()
     else:
