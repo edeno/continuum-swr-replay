@@ -851,8 +851,8 @@ def test_figure03_draws_eight_panels(offline):
 
     figure03 = offline("scripts.figures.generate_figure03")
     assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefgh"
-    # a, e and h share the left column; the others are placed by their rows
-    assert figure03.LETTER_COLUMNS == ("aeh",)
+    # a, e and g share the left column; the others are placed by their rows
+    assert figure03.LETTER_COLUMNS == ("aeg",)
     assert not hasattr(figure03, "draw_content_distance")
     assert hasattr(figure03, "draw_histogram")
 
