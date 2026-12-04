@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "7c2916d3849b-dirty",
+  "git_commit": "4b2647d4d3c6-dirty",
   "rate_series_run": "real-draft5__response-real",
   "stretch": {
     "animal": "chimi",
@@ -99,7 +99,7 @@
     },
     "source": {
       "session_cache": {
-        "path": "/cumulus/edeno/continuum-swr-replay-content-series/Processed-Data/replay_content/_session_cache/comrie_photogate_trials_v4",
+        "path": "/cumulus/edeno/continuum-swr-replay/Processed-Data/replay_content/_session_cache/comrie_photogate_trials_v4",
         "n_files": 242,
         "sha256": "1f996aac191e95570d8803ccd49cc1d2aed92405f44fa789ce8e2b018ff42035"
       },
