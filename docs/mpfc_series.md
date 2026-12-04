@@ -803,7 +803,7 @@ A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`
 ## Figure 6
 
 `scripts/figures/generate_figure06.py` draws Figure 6 from a run's stored tables (by default
-`draft1__response-real`, a draft run: none of its values is reported) into `paper/figures/figure06/`; the
+`draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure06/`; the
 gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure06_draft/`. It replaced
 the older Figure 6 (the `analysis/pfc` analysis) on 2026-12-03. Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is

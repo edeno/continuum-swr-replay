@@ -1,7 +1,9 @@
 #!/usr/bin/env python
 """Generate Figure 6: what mPFC units do around SWR and No SWR events, from
 the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``).
-A draft: the run is a draft run and none of its values is reported.
+A draft: the runs are draft runs, and the values the text cites from them
+(``reported/mpfc/series.py``, the mPFC summary's ``series_*`` values) are
+pending.
 
 The figure goes to ``paper/figures/figure06/`` (``figure06.png``, ``.pdf``
 and ``figure06.provenance.json``); a gallery of candidate example units and
