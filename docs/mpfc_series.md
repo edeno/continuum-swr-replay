@@ -618,8 +618,9 @@ reference; in short:
   add up to the totals (rows and spikes exactly, seconds and log likelihood to rounding; tested). From them
   `heldout_gains` gives each region's gain in nats, per held-out spike in the region
   (`gain_per_spike_event_window`, `gain_per_spike_outside_event_window`) and per second; `day_gains` the day's
-  pooled gain there (the summed gain in nats of the units with a value in the region over their summed held-out
-  spikes there), the share of those units above zero and their number, beside the day's value;
+  pooled gain there (the summed gain in nats there of the units with a gain, a unit with no held-out spike in
+  the region among them, over their summed held-out spikes there; so the two regions' nats add up to the day's,
+  tested), their number, and the share above zero of the units with a value per spike there, beside the day's value;
   `gain_summary` their summary over days and animals (`gain_per_spike_event_window_estimate`, `_low`, `_high`,
   `_n_animals_positive`, `_n_units`, and outside). The present columns keep their names and values. What the
   window is: fixed by the kernels' reach, not chosen after looking at the gains; defined from the event times,
@@ -648,13 +649,17 @@ reference; in short:
   against Q-kinds ("8. Three together first"). A comparison of two models whose terms are not nested is a rival (Q-kinds against Q-event and
   against Q-lfp-start among them): its value is the first model's log likelihood less the second's, not the gain
   of a term. Each row of the tables carries its role (`ROLES`) and base.
-- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a value,
-  each unit once: in nats the sum of their gains, per held-out spike (or second) that sum over the sum of their
-  held-out spikes (or seconds), as the rate and content series' animal unit sums the gains of its session-folds
-  over its held-out events. A unit is thus weighed by its spikes, and one unit with few spikes and a large
+- **The reduction** (`day_gains`, `gain_summary`): a day's value is its pooled gain over the units with a gain
+  (a finite gain in nats and no reason of no gain), each unit once: in nats the sum of their gains, per held-out
+  spike (or second) that sum over the sum of their held-out spikes (or seconds), as the rate and content series'
+  animal unit sums the gains of its session-folds over its held-out events. The sum holds a unit with a gain in
+  nats but no held-out spike, which has no gain per spike of its own (counted in
+  `n_cells_in_sum_without_value`), so the day's value is the same sum of nats on every scale. A unit is thus
+  weighed by its spikes, and one unit with few spikes and a large
   held-out loss in one fold does not set the day's value, as it could in the plain mean over units of each
-  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of those units with a positive
-  gain (each unit's own gain, a per-unit statistic) and the units without a value counted by reason; then the
+  unit's gain per spike (the value until 2026-12-04). Beside it stand the share of the units with a value of
+  their own with a positive gain (each unit's own gain, a per-unit statistic) and the units without a value of
+  their own counted by reason; then the
   shared summary at the day (each animal weighs once, its value the mean of its days' values, the project's
   interval over the animals, the number of animals with a positive mean gain) and the spread over the days of
   an animal.
@@ -846,16 +851,17 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | a, example units (no titles; the identities in the examples table) | per unit: the raster from the cohort file's 2 ms counts on the rows of the unit's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
 | b | `kernel_curves` (`Q-kinds`), every unit, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
-| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per animal and averaged over the animals, with each animal's median (`mpfc_series_statistics.peak_time_histogram`) |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `mpfc_series_statistics.peak_time_histogram`) |
 | e, f | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`; `joint`'s weighted kernels on the current arm's content and on reward, `DEPENDENCE_PAIRS`) |
 | g | the held-out summary of the cross-validation run (`--heldout-run`, by default `draft2cv__response-real`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event, the content on the current arm and reward on this visit (each against Q-kinds); a dot per animal and the mean over the animals with its interval (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 
-Panel a's six example units (`example_cells.strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
+Panel a's six example units (`example_cells.strong_examples`, `strong_groups`, `strong_columns`; the lead, 2026-12-03 16:40):
 eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows of its fit and at least 200
 events of each kind reaching them; a kernel's strength is its largest |log rate change| over the simultaneous
 band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
-animals with the fewest columns first. The units, their rate, events and strength are in the provenance and
+animals with the fewest columns first, chosen among the group's ten strongest units (the gallery's; the cut is
+widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance and
 `figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 

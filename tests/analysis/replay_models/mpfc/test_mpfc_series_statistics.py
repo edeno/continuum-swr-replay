@@ -670,6 +670,10 @@ def test_the_kinds_similarity_without_cells_has_a_reason_and_reduces_by_animal()
 
 
 def test_the_peak_time_histogram_is_the_mean_of_the_animals_shares():
+    """Unit -> day -> animal: a day's shares and median over its responding
+    units, an animal's the mean over its days, then the mean over the
+    animals. Animal a's two days differ in their units (2 and 1) and their
+    medians (-0.05 and 0), so pooling its units would give other numbers."""
     peaks, calls = _kind_rows(
         [
             ("a", "d1", 0, 0.5, "above", 0.1, "none"),
@@ -688,18 +692,23 @@ def test_the_peak_time_histogram_is_the_mean_of_the_animals_shares():
     edges = np.array([-0.15, -0.05, 0.05, 0.15])
     hist, medians = mss.peak_time_histogram(peaks, calls, edges, terms=("k(E_swr)",))
     swr = hist[hist["term"] == "k(E_swr)"]
-    # a: its three responding cells (the days pooled): 1/3, 2/3, 0; b: 0, 0, 1
-    assert swr["share"].tolist() == pytest.approx([1 / 6, 1 / 3, 1 / 2])
+    # a: d1 1/2, 1/2, 0 and d2 0, 1, 0, so 1/4, 3/4, 0; b: 0, 0, 1
+    # (its units pooled, a would be 1/3, 2/3, 0)
+    assert swr["share"].tolist() == pytest.approx([1 / 8, 3 / 8, 1 / 2])
     assert swr["lo"].tolist() == pytest.approx([-0.15, -0.05, 0.05])
     assert swr["hi"].tolist() == pytest.approx([-0.05, 0.05, 0.15])
     by_animal = medians.set_index("animal")
-    assert by_animal.loc["a", "median_peak_lag_s"] == pytest.approx(0.0)
+    # a: the mean of its days' medians, (-0.05 + 0) / 2 (pooled: 0)
+    assert by_animal.loc["a", "median_peak_lag_s"] == pytest.approx(-0.025)
     assert by_animal.loc["a", "n_cells"] == 3
+    assert by_animal.loc["a", "n_days"] == 2
     assert by_animal.loc["b", "median_peak_lag_s"] == pytest.approx(0.1)
     assert by_animal.loc["b", "n_cells"] == 1
+    assert by_animal.loc["b", "n_days"] == 1
     assert (swr["n_animals"] == 2).all()
     assert (swr["n_cells"] == 4).all()
-    assert medians["mean_over_animals"].tolist() == pytest.approx([0.05, 0.05])
+    assert (swr["n_days"] == 3).all()
+    assert medians["mean_over_animals"].tolist() == pytest.approx([0.0375, 0.0375])
 
 
 # --- How alike two kernels are over cells, lag by lag --------------------------------
@@ -713,7 +722,7 @@ def test_the_kernels_resemblance_raw_and_corrected_for_noise_by_hand():
             rows.append(
                 {
                     "animal": "a",
-                    "session_date": "d1" if cell < 2 else "d2",
+                    "session_date": "d1",
                     "cell_id": cell,
                     "model": "joint",
                     "term": term,
@@ -735,6 +744,42 @@ def test_the_kernels_resemblance_raw_and_corrected_for_noise_by_hand():
     assert row["corrected"] == pytest.approx(expected)
     assert row["n_cells"] == 4
     assert row["animal"] == "a"
+
+
+def test_the_kernels_resemblance_is_the_mean_of_the_animals_days():
+    """An animal's correlation at a lag is the mean of its days' (each over
+    the day's units), not the correlation over its days' units pooled: day
+    d1 (3 units) agrees perfectly, day d2 (4 units) is opposite, but d2's
+    level is shifted, so pooled they agree."""
+    days = {
+        "d1": [(0.0, 0.0), (1.0, 1.0), (2.0, 2.0)],
+        "d2": [(10.0, 13.0), (11.0, 12.0), (12.0, 11.0), (13.0, 10.0)],
+    }
+    rows = []
+    for date, values in days.items():
+        for cell, pair in enumerate(values):
+            for term, value in zip(("k(E_swr)", "k(E_lfp_only)"), pair, strict=True):
+                rows.append(
+                    {
+                        "animal": "a",
+                        "session_date": date,
+                        "cell_id": cell,
+                        "model": "joint",
+                        "term": term,
+                        "lag_s": 0.0,
+                        "estimate": value,
+                        "se": 0.01,
+                        "why_no_value": "",
+                    }
+                )
+    row = mss.kernel_resemblance(pd.DataFrame(rows), "k(E_swr)", "k(E_lfp_only)").iloc[
+        0
+    ]
+    assert row["raw"] == pytest.approx(0.0)
+    assert row["n_cells"] == 7 and row["n_days"] == 2
+    pairs = np.array([p for v in days.values() for p in v])
+    pooled = np.corrcoef(pairs[:, 0], pairs[:, 1])[0, 1]
+    assert pooled > 0.9
 
 
 def test_a_corrected_variance_not_positive_has_no_corrected_value():

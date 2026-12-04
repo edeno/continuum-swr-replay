@@ -67,10 +67,11 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         times (``peak_times``' ``peak_lag_s``) over the units that respond to
         that kind (band excludes zero somewhere; a unit without a response
         has no peak time), in 20 ms bins (two points of the 10 ms reading
-        grid, :data:`PEAK_EDGES`), computed per animal (its days' units
-        pooled) and averaged over the animals
+        grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
+        its days' shares, then averaged over the animals
         (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
-        animal at its median peak time and a bar at the mean of the medians.
+        animal at its median peak time (the mean of its days' medians) and a
+        bar at the mean of the animals' medians.
         The units counted per kind are in the cell's title and the
         provenance. The kernels are held at zero at -250 and +250 ms, so no
         peak sits at the window's edges. d has its own row; e, f and g the
@@ -107,8 +108,9 @@ of each kind reach its rows; its strength for a kind is the largest
 the band excludes zero, and its strength is the smaller of its two kinds'.
 Panel a shows three units whose response increases for both kinds and three
 whose response decreases for both, the strongest, at most two from one
-animal, the animals with the fewest columns first
-(``example_cells.strong_columns``), then the top "non-local only" unit (at
+animal, the animals with the fewest columns first, chosen among the group's
+strongest ``STRONG_PER_GROUP`` units, the gallery's (a wider cut only when
+they cannot fill the columns; ``example_cells.strong_examples``), then the top "non-local only" unit (at
 least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
 stay in the gallery.
 
@@ -358,17 +360,33 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
     """The cross-validation run's ``day_gains`` and ``gain_summary``
-    (``heldout/<settings>/summary/``), or None while it does not exist."""
+    (``heldout/<settings>/summary/``), each checked whole
+    (``check_complete``), or None while no summary exists.
+
+    Raises
+    ------
+    ValueError
+        If the run holds the summaries of more than one settings folder
+        (naming them), or a summary is partial.
+    """
     if heldout_run is None:
         return None
     found = sorted(Path(heldout_run).glob("heldout/*/summary/gain_summary.parquet"))
-    if len(found) != 1:
+    if not found:
         return None
+    if len(found) > 1:
+        names = ", ".join(p.parent.parent.name for p in found)
+        raise ValueError(
+            f"The held-out run {Path(heldout_run).name!r} holds the summaries of "
+            f"{len(found)} settings folders ({names}): name one run with one."
+        )
     folder = found[0].parent
-    return {
-        "day_gains": pd.read_parquet(folder / "day_gains.parquet"),
-        "gain_summary": pd.read_parquet(folder / "gain_summary.parquet"),
-    }
+    out = {}
+    for name in ("day_gains", "gain_summary"):
+        table = pd.read_parquet(folder / f"{name}.parquet")
+        check_complete(table, f"heldout {name}")
+        out[name] = table
+    return out
 
 
 # --- The example cells ---------------------------------------------------------------
@@ -654,13 +672,14 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     )
     ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
     strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
-    groups = ex.strong_groups(strong, per_group=STRONG_PER_GROUP)
+    groups, columns = ex.strong_examples(strong, per_group=STRONG_PER_GROUP)
     groups = groups.assign(pattern="strongest: " + groups["group"])
-    columns = ex.strong_columns(groups)
+    columns = columns.assign(pattern="strongest: " + columns["group"])
     both = pd.concat(
         [
             chosen.assign(_ripple=False),
             groups.assign(_ripple=False),
+            columns.assign(_ripple=False),
             ripple_chosen.assign(_ripple=True),
         ],
         ignore_index=True,

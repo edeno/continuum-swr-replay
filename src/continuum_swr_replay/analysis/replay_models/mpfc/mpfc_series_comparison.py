@@ -1462,6 +1462,7 @@ DAY_COLUMNS = sc.GainColumns(
     no_gain_kinds=NO_GAIN_KINDS,
     counted=(
         ("n_cells_without_value", int),
+        ("n_cells_in_sum_without_value", int),
         *(
             (f"n_cells_{without_value_column(r).removeprefix('n_')}", int)
             for r in NO_GAIN_REASONS
@@ -1514,24 +1515,34 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         One row per (comparison, settings, day), shaped as the shared gains
         table at the day (``unit`` ``"<animal>/<session_date>"``): the
         comparison's fields, ``role``, ``base``, ``value`` (the scale),
-        ``value`` itself (over the day's cells with a finite value, each cell
-        once: for ``"gain_nats"`` the sum of their ``gain_nats``, for a ratio
-        the sum of their ``gain_nats`` over the sum of their ``n_events``
-        (``"gain_per_spike"``) or ``held_out_s`` (``"gain_per_second"``); NaN
-        with none), ``share_positive`` (the share of those cells with a gain
-        above zero, each cell's own), ``n_cells`` (with a value),
-        ``n_cells_without_value`` and per reason of :data:`NO_GAIN_REASONS`,
-        ``n_events``, ``held_out_s``, ``n_rows`` (of the cells with a value),
+        ``value`` itself (over the day's cells with a gain, a finite
+        ``gain_nats`` and no ``why_no_gain``, each cell once: for
+        ``"gain_nats"`` the sum of their ``gain_nats``, for a ratio the sum of
+        their ``gain_nats`` over the sum of their ``n_events``
+        (``"gain_per_spike"``) or ``held_out_s`` (``"gain_per_second"``);
+        NaN with no cell of a value of its own. The sum holds a cell with a
+        gain but no held-out spike, or second, which has no value of its
+        own), ``share_positive`` (the share above zero of the cells with a
+        value of their own), ``n_cells`` (with a value of their own),
+        ``n_cells_without_value`` and per reason of :data:`NO_GAIN_REASONS`
+        (the cells without a value of their own),
+        ``n_cells_in_sum_without_value`` (of those, the cells in the pooled
+        sum: a gain in nats but no held-out spike or second), ``n_events``,
+        ``held_out_s``, ``n_rows`` (of the cells in the pooled sum),
         the session-fold counts (summed over the cells), the not-common
         counts (the day's: those of one cell), ``why_no_gain`` (empty
         with a value; else the cells' reason when they share one, else
         ``value not finite``); and beside them, whatever ``value``, the gain
         per held-out spike in each region (:data:`REGIONS`):
         ``gain_per_spike_event_window`` (the sum of
-        ``gain_nats_event_window`` over the day's cells with a finite value
-        there, over the sum of their ``n_events_event_window``),
-        ``share_positive_event_window``,
-        ``n_cells_event_window``, ``n_events_event_window`` (their spikes in
+        ``gain_nats_event_window`` over the day's cells with a gain there, a
+        finite gain in nats there and no ``why_no_gain``, a cell with no
+        held-out spike in the window among them, over the sum of their
+        ``n_events_event_window``; NaN when that sum is 0),
+        ``gain_nats_event_window`` (that sum of nats; the two regions' add up
+        to the day's gain in nats), ``share_positive_event_window`` (over the
+        cells with a finite gain per spike there), ``n_cells_event_window``
+        (the cells in the sum), ``n_events_event_window`` (their spikes in
         the window), and the same ``..._outside_event_window``.
     """
     if value not in VALUES:
@@ -1543,11 +1554,16 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         has = day["_reason"] == ""
         reasons = day.loc[~has, "_reason"].tolist()
         x = day.loc[has, value].to_numpy(dtype=float)
-        nats = float(day.loc[has, "gain_nats"].sum())
+        summed = (
+            np.isfinite(day["gain_nats"].to_numpy(dtype=float))
+            & (day["why_no_gain"] == "").to_numpy()
+        )
+        nats = float(day.loc[summed, "gain_nats"].sum())
         if value == "gain_nats":
             pooled = nats
         else:
-            pooled = nats / float(day.loc[has, VALUES[value]].sum())
+            by = float(day.loc[summed, VALUES[value]].sum())
+            pooled = nats / by if by > 0 else np.nan
         found = sorted(set(reasons))
         out.append(
             {
@@ -1565,9 +1581,10 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
                     )
                     for r in NO_GAIN_REASONS
                 },
-                "n_events": float(day.loc[has, "n_events"].sum()),
-                "held_out_s": float(day.loc[has, "held_out_s"].sum()),
-                "n_rows": int(day.loc[has, "n_rows"].sum()),
+                "n_cells_in_sum_without_value": int((summed & ~has.to_numpy()).sum()),
+                "n_events": float(day.loc[summed, "n_events"].sum()),
+                "held_out_s": float(day.loc[summed, "held_out_s"].sum()),
+                "n_rows": int(day.loc[summed, "n_rows"].sum()),
                 **{
                     c: int(day[c].sum())
                     for c in (
@@ -1589,22 +1606,30 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
 
 def _region_day(day: pd.DataFrame) -> dict:
     """A day's gain per held-out spike in each region (:data:`REGIONS`): the
-    summed gain in nats of its cells with a finite value there over their
-    summed spikes there, the share of them above zero, their number and their
-    spikes in the region."""
+    summed gain in nats there of its cells with a gain (a finite gain in
+    nats there and no ``why_no_gain``), a cell with no held-out spike there
+    among them, over their summed spikes there (NaN when that sum is 0);
+    their summed gain in nats there, so that the two regions add up to the
+    day's gain in nats; their number and their spikes there; and the share
+    above zero of the cells with a finite gain per spike there."""
     out = {}
     for r in REGIONS:
         x = day[f"gain_per_spike{r}"].to_numpy(dtype=float)
         finite = np.isfinite(x)
-        nats = float(day.loc[finite, f"gain_nats{r}"].sum())
-        spikes = float(day.loc[finite, f"n_events{r}"].sum())
+        summed = (
+            np.isfinite(day[f"gain_nats{r}"].to_numpy(dtype=float))
+            & (day["why_no_gain"] == "").to_numpy()
+        )
+        nats = float(day.loc[summed, f"gain_nats{r}"].sum())
+        spikes = float(day.loc[summed, f"n_events{r}"].sum())
         out |= {
-            f"gain_per_spike{r}": nats / spikes if finite.any() else np.nan,
+            f"gain_per_spike{r}": nats / spikes if spikes > 0 else np.nan,
+            f"gain_nats{r}": nats if summed.any() else np.nan,
             f"share_positive{r}": float(np.mean(x[finite] > 0))
             if finite.any()
             else np.nan,
-            f"n_cells{r}": int(finite.sum()),
-            f"n_events{r}": float(day.loc[finite, f"n_events{r}"].sum()),
+            f"n_cells{r}": int(summed.sum()),
+            f"n_events{r}": spikes,
         }
     return out
 
