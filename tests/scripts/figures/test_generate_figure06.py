@@ -274,6 +274,38 @@ def _heldout() -> dict[str, pd.DataFrame]:
     return {"gain_summary": pd.DataFrame(summary), "day_gains": pd.DataFrame(days)}
 
 
+def _write_heldout(run, settings: str, partial: bool = False) -> None:
+    """The held-out summary of :func:`_heldout` written in ``run`` under one
+    settings folder, with the completeness columns."""
+    folder = run / "heldout" / settings / "summary"
+    folder.mkdir(parents=True)
+    read = "a1,a2" if partial else ",".join(ANIMALS)
+    for name, table in _heldout().items():
+        table.assign(
+            partial=partial, animals_planned=",".join(ANIMALS), animals_read=read
+        ).to_parquet(folder / f"{name}.parquet")
+
+
+def test_the_heldout_summary_is_read_when_whole(tmp_path):
+    assert fig6.read_heldout(tmp_path) is None
+    _write_heldout(tmp_path, "folds5_a")
+    heldout = fig6.read_heldout(tmp_path)
+    assert set(heldout) == {"day_gains", "gain_summary"}
+
+
+def test_a_partial_heldout_summary_is_refused(tmp_path):
+    _write_heldout(tmp_path, "folds5_a", partial=True)
+    with pytest.raises(ValueError, match="partial"):
+        fig6.read_heldout(tmp_path)
+
+
+def test_two_heldout_settings_folders_are_refused_by_name(tmp_path):
+    _write_heldout(tmp_path, "folds5_a")
+    _write_heldout(tmp_path, "folds5_b")
+    with pytest.raises(ValueError, match="folds5_a.*folds5_b"):
+        fig6.read_heldout(tmp_path)
+
+
 EXPECTED_HELDOUT = [
     ("Non-local events vs. no events", "Q-event", "B6"),
     ("Non-local events vs. all SWRs", "Q-event", "Q-lfp"),

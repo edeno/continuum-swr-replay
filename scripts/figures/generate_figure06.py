@@ -358,17 +358,33 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
     """The cross-validation run's ``day_gains`` and ``gain_summary``
-    (``heldout/<settings>/summary/``), or None while it does not exist."""
+    (``heldout/<settings>/summary/``), each checked whole
+    (``check_complete``), or None while no summary exists.
+
+    Raises
+    ------
+    ValueError
+        If the run holds the summaries of more than one settings folder
+        (naming them), or a summary is partial.
+    """
     if heldout_run is None:
         return None
     found = sorted(Path(heldout_run).glob("heldout/*/summary/gain_summary.parquet"))
-    if len(found) != 1:
+    if not found:
         return None
+    if len(found) > 1:
+        names = ", ".join(p.parent.parent.name for p in found)
+        raise ValueError(
+            f"The held-out run {Path(heldout_run).name!r} holds the summaries of "
+            f"{len(found)} settings folders ({names}): name one run with one."
+        )
     folder = found[0].parent
-    return {
-        "day_gains": pd.read_parquet(folder / "day_gains.parquet"),
-        "gain_summary": pd.read_parquet(folder / "gain_summary.parquet"),
-    }
+    out = {}
+    for name in ("day_gains", "gain_summary"):
+        table = pd.read_parquet(folder / f"{name}.parquet")
+        check_complete(table, f"heldout {name}")
+        out[name] = table
+    return out
 
 
 # --- The example cells ---------------------------------------------------------------
