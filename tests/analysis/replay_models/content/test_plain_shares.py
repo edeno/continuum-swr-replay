@@ -539,3 +539,154 @@ def test_the_shares_of_another_column_are_made_as_the_observed_ones():
     )
     per_arm = uniform[[f"share_per_arm_{c}" for c in ps.ARM_CLASSES]].to_numpy()
     np.testing.assert_allclose(per_arm[np.isfinite(per_arm)], 1 / 9)
+
+
+# --- the merged first cell and the stacked shares (Figure 5a to c, the lead,
+# 2026-12-04) ---------------------------------------------------------------------
+
+
+def _random_session(seed: int, n_events: int = 60) -> pd.DataFrame:
+    """Events of both kinds at random times after arrival (0 to 9 s), random
+    wells and shares, some without a previous well."""
+    rng = np.random.default_rng(seed)
+    parts = []
+    for e in range(n_events):
+        current = int(rng.integers(6))
+        previous = None if e % 7 == 0 else int((current + 1 + rng.integers(5)) % 6)
+        shares = rng.dirichlet(np.full(9, 0.5))
+        rows = _event(
+            e, e // 3, current, previous, shares,
+            float(rng.uniform(0, 9)), float(rng.uniform(0, 4)), 1, 1,
+        )  # fmt: skip
+        rows[cs.KIND] = "SWR" if e % 2 else "No SWR"
+        parts.append(rows)
+    return pd.concat(parts, ignore_index=True)
+
+
+def _cohort():
+    return {
+        ("a1", "20200101", "02_r1"): _random_session(0),
+        ("a2", "20200101", "02_r1"): _random_session(1, 40),
+    }
+
+
+def test_the_merged_first_cell_is_the_mean_over_its_events():
+    """An animal's value in the merged cell, from the cells' means weighted
+    by their events with the class, is the mean over the events that start
+    there, computed directly from each event's class shares."""
+    cohort = _cohort()
+    table = ps.observed_shares(cohort, "arrival")
+    ends = ps.first_cell_ends(table, 8.0, least=0.2)
+    merged = ps.merge_first_cells(table, ends)
+    assert (ends["cells_merged"] > 1).any()
+    for key, rows in cohort.items():
+        events = ps.event_class_shares(rows)
+        for kind in ("No SWR", "SWR"):
+            (end,) = ends.loc[
+                (ends["kind"] == kind)
+                & (ends["state"] == "all")
+                & (ends["axis"] == "arrival"),
+                "first_cell_end_s",
+            ]
+            mine = events[(events["kind"] == kind) & (events[cs.ARRIVAL] < end)]
+            (row,) = merged[
+                (merged["animal"] == key[0])
+                & (merged["kind"] == kind)
+                & (merged["state"] == "all")
+                & (merged["cell_start_s"] == 0)
+            ].itertuples()
+            assert row.cell_end_s == end and row.events == len(mine)
+            assert row.point == pytest.approx(end / 2)
+            for c in ps.ARM_CLASSES:
+                has = mine[mine[c].notna()]
+                np.testing.assert_allclose(getattr(row, f"share_{c}"), has[c].mean())
+                np.testing.assert_allclose(
+                    getattr(row, f"share_per_arm_{c}"),
+                    (has[c] / has[f"arms_{c}"]).mean(),
+                )
+                np.testing.assert_allclose(
+                    getattr(row, f"arms_{c}"), has[f"arms_{c}"].mean()
+                )
+                assert getattr(row, f"events_with_{c}") == len(has)
+    # the other cells are as they were, and no event is lost
+    keys = ["kind", "state", "axis", "animal", "cell"]
+    later = merged[merged["cells_merged"] == 1].set_index(keys)
+    pd.testing.assert_frame_equal(
+        table.set_index(keys).loc[later.index],
+        later[table.set_index(keys).columns],
+        check_dtype=False,
+    )
+    totals = [t.groupby(["kind", "state"])["events"].sum() for t in (table, merged)]
+    pd.testing.assert_series_equal(*totals)
+
+
+def test_the_first_cells_are_merged_until_they_hold_the_named_share():
+    """The cells from zero are taken until they hold the share of the line's
+    events in the drawn range; a first cell that holds it stays alone."""
+    rows = []
+    for animal, counts in (("a1", [1, 2, 3, 10, 10]), ("a2", [0, 1, 3, 10, 10])):
+        for j, n in enumerate(counts):
+            rows.append(
+                {
+                    "animal": animal, "kind": "SWR", "state": "all",
+                    "axis": "arrival", "cell": str(j), "point": j + 0.5,
+                    "cell_start_s": float(j), "cell_end_s": j + 1.0, "events": n,
+                }
+            )  # fmt: skip
+    rows.append({**rows[-1], "cell": ps.OPEN_CELL, "point": np.nan, "events": 99})
+    table = pd.DataFrame(rows)
+    # in range (cells ending by 4 s): 1+0, 2+1, 3+3, 10+10 = 30 events
+    (row,) = ps.first_cell_ends(table, 4.0, least=0.3).itertuples()
+    assert row.events_in_range == 30
+    # 1, 4, 10 >= 9: the first three cells, to 3 s
+    assert (row.first_cell_end_s, row.cells_merged, row.events) == (3.0, 3, 10)
+    (row,) = ps.first_cell_ends(table, 4.0, least=0.01).itertuples()
+    assert (row.first_cell_end_s, row.cells_merged) == (1.0, 1)
+
+
+def test_a_table_made_with_a_threshold_is_not_merged():
+    table = ps.observed_shares(_cohort(), "arrival", min_events=3)
+    ends = ps.first_cell_ends(table, 8.0)
+    with pytest.raises(ValueError, match="threshold"):
+        ps.merge_first_cells(table, ends)
+
+
+def test_the_stacked_shares_sum_to_one_and_count_a_missing_class_as_zero():
+    cohort = _cohort()
+    table = ps.observed_shares(cohort, "arrival")
+    merged = ps.merge_first_cells(table, ps.first_cell_ends(table, 8.0, least=0.2))
+    for shares in (table, merged):
+        stacked = ps.stacked_class_shares(shares)
+        assert len(stacked) > 0
+        np.testing.assert_allclose(
+            stacked[[f"share_{c}" for c in ps.ARM_CLASSES]].sum(axis=1), 1.0
+        )
+    # directly: each animal's mean over its events, a missing class 0, then
+    # the mean over the animals
+    stacked = ps.stacked_class_shares(merged)
+    (row,) = stacked[
+        (stacked["kind"] == "SWR")
+        & (stacked["state"] == "all")
+        & (stacked["cell_start_s"] == 0)
+    ].itertuples()
+    means = []
+    for rows in cohort.values():
+        events = ps.event_class_shares(rows)
+        mine = events[(events["kind"] == "SWR") & (events[cs.ARRIVAL] < row.cell_end_s)]
+        means.append(mine[list(ps.ARM_CLASSES)].fillna(0.0).mean())
+    expected = pd.concat(means, axis=1).mean(axis=1)
+    for c in ps.ARM_CLASSES:
+        np.testing.assert_allclose(getattr(row, f"share_{c}"), expected[c])
+    assert row.n_animals == 2
+
+
+def test_the_mean_class_arms_is_over_the_events_that_have_the_class():
+    cohort = _cohort()
+    table = ps.observed_shares(cohort, "arrival")
+    rows = table[table["state"] == "all"]
+    events = pd.concat([ps.event_class_shares(r) for r in cohort.values()])
+    for c in ps.ARM_CLASSES:
+        has = events[events[c].notna()]
+        assert ps.mean_class_arms(rows, c) == pytest.approx(has[f"arms_{c}"].mean())
+    # the arms of wells in the other patches are 3 or 4
+    assert 3 <= ps.mean_class_arms(rows, "leaf_other_patches") <= 4
