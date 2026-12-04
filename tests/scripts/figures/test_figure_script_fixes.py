@@ -842,16 +842,17 @@ def test_figure04_content_profiles_carry_the_even_content_line(offline):
     plt.close(fig)
 
 
-def test_figure03_draws_seven_panels(offline):
-    """Figure 3 is a to g (the single event, a to d; when the events occur in
-    a visit, e to g: the lead's regrouping of 2026-12-04), and the script's
-    letters are the question list's. Where the content lies is Figure 4's."""
+def test_figure03_draws_eight_panels(offline):
+    """Figure 3 is a to h (the single event, a to d; when the events occur in
+    a visit, e to g: the lead's regrouping of 2026-12-04; h, the held-out
+    gains of the terms the text tests), and the script's letters are the
+    question list's. Where the content lies is Figure 4's."""
     from continuum_swr_replay.reported.questions import FIGURES
 
     figure03 = offline("scripts.figures.generate_figure03")
-    assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefg"
-    # a and e share the left column; the others are placed by their rows
-    assert figure03.LETTER_COLUMNS == ("ae",)
+    assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefgh"
+    # a, e and h share the left column; the others are placed by their rows
+    assert figure03.LETTER_COLUMNS == ("aeh",)
     assert not hasattr(figure03, "draw_content_distance")
     assert hasattr(figure03, "draw_histogram")
 
