@@ -1207,7 +1207,16 @@ then makes `m + 1` products of the size of a Gram (the `A_j` and `X A^-1`) where
 NumPy loops made `m + m (m + 1)` (8 for two penalties, now 3), beside smaller products of
 the design with vectors, `X b_j` and `X b_jk` (`n p m` and `n p m (m + 1) / 2` multiplies).
 For the grouped softmax
-they come from the derivatives made in full, one at a time, as before. The hand-written
+they also come without making the derivatives (`GroupedSoftmax._jax_information_traces`):
+the trace of a sandwich against `A^-1` is a sum over rows of `h_i` and of
+`z_i = x_i' (A^-1 P_g)`, less a sum over groups of products of per-group sums, so one
+product `X A^-1` serves every direction and pair (each direction `O(n p)`, each pair
+`O(n + G p)`, and two arrays of shape `(m, n_groups, p)`). It equals the generic method,
+which makes each `(p, p)` derivative, to 1e-10 of the largest entry
+(`tests/analysis/regression/test_likelihoods.py`). Measured on one real content fold fit
+(43,965 rows, 586 coefficients, 9 curves under REML, CPU, 8 threads): 5,333 s with the
+derivatives made in full, 225 s without; the chosen log penalties moved by 2e-11 and the
+held-out log likelihood by 5e-13. The hand-written
 gradient and Hessian equal `jax.grad` and `jax.hessian` of the score written in JAX
 (the information from `jax.hessian` of the log-likelihood, the fit as four Newton steps
 from the optimum, written in the penalties' eigenbasis) to 7e-12 of their largest entry or
