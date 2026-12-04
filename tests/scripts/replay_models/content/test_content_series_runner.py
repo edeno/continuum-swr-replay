@@ -458,6 +458,11 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
         table = pd.read_parquet(piece / f"{name}.parquet")
         assert set(table["run_id"]) == {"t"}
         assert (piece / f"{name}.provenance.json").exists()
+    influence = pd.read_parquet(
+        run_dir / "checks" / "summary" / "visit_influence.parquet"
+    )
+    assert set(influence["fit_by"]) == {"animal", "day"}
+    assert set(influence["animal"]) == {"chimi", "j16"}
     summary = pd.read_parquet(run_dir / "checks" / "summary" / "units.parquet")
     assert set(summary["animal"]) == {"chimi", "j16"}
     assert set(summary["fit_by"]) == {"animal", "day"}

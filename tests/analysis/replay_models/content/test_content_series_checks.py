@@ -507,3 +507,28 @@ def test_successive_overlap_by_hand():
     assert len(table) == 13 and np.isnan(table["point"].iloc[-1])
     summary = cc.summarize_successive_overlap(table.reset_index())
     assert summary.set_index("cell").loc[0, "difference"] == pytest.approx(0.75)
+
+
+def test_the_visit_influence_table_holds_every_visit_and_term(unit_rows):
+    """One row per visit and term of the design; the visits' rows and events
+    are the fit's, and their leverages sum to the fit's edf (the record's)."""
+    rng = np.random.default_rng(0)
+    p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
+    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    sessions = cs.session_rows(rows)
+    fit = cs.fit_content_series(
+        sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
+    )
+    (record,) = fit.records
+    table = cc.content_checks(fit, sessions).visit_influence
+    full = fit.design_of(record).for_sessions(record.session_keys)
+    assert set(table["term"]) == set(full.term_columns)
+    visits = table[table["term"] == table["term"].iloc[0]]
+    assert len(visits) == len(rows.drop_duplicates(["session_date", cs.VISIT]))
+    assert visits["rows"].sum() == record.n_rows
+    assert visits["events"].sum() == record.n_events
+    assert visits["seconds"].isna().all()
+    free = [j for j in full.projected_columns if np.isfinite(record.coef[j])]
+    edf = sum(record.edf[t] for t in full.term_columns) + len(free)
+    assert visits["leverage"].sum() == pytest.approx(edf, rel=1e-6)
+    assert (visits["reason"] == "").all() and np.isfinite(table["shift_se"]).all()

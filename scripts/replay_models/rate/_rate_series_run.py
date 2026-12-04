@@ -708,7 +708,7 @@ FAMILIES: dict[str, Family] = {
             "continuum_swr_replay.analysis.replay_models.rate.series_checks",
             "series_checks",
         ),
-        check_tables=lambda: ("time_rescaling", "residuals"),
+        check_tables=lambda: ("time_rescaling", "residuals", "visit_influence"),
     ),
     "content": Family(
         "content",

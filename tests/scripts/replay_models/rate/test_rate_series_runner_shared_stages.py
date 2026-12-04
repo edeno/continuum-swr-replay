@@ -154,7 +154,7 @@ def _old_checks_piece(plan, piece, run_dir):
     cohort = pd.read_pickle(cohort_file)["cohort"]
     checks = series_checks(fit, cohort)
     outputs = []
-    for name in ("time_rescaling", "residuals"):
+    for name in ("time_rescaling", "residuals", "visit_influence"):
         path = Path(run_dir) / "checks" / piece.name / f"{name}.parquet"
         rs.write_parquet(path, getattr(checks, name), plan)
         rs.provenance(plan, piece, path)
@@ -165,7 +165,7 @@ def _old_checks_piece(plan, piece, run_dir):
 def _old_checks_summary_piece(plan, piece, run_dir):
     args = Namespace(allow_partial=False)
     return rs.summarize_checks(
-        plan, piece, run_dir, args, ("time_rescaling", "residuals")
+        plan, piece, run_dir, args, ("time_rescaling", "residuals", "visit_influence")
     )
 
 
