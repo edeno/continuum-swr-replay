@@ -88,11 +88,12 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         :data:`HELDOUT_KIND_ENTRIES`' gain in nats per held-out spike, a row
         each (non-local events against the SWRs alone, then the two kinds and
         the SWRs without a non-local event), drawn as the rate and content
-        series' held-out panels turned on their side: a dot per animal (the
-        mean of its days' values; a day's value is its units' summed gain over
-        their summed held-out spikes, ``day_gains``) and the mean over the
-        animals with its interval in black (``gain_summary``), on a symmetric
-        log x axis with a dashed line at zero (:data:`HELDOUT_F_AXIS`).
+        series' held-out panels turned on their side, at their animal unit: a
+        dot per animal (its units' summed gain over their summed held-out
+        spikes, over all its days, ``animal_gains``) and the mean over the
+        animals with the plain t interval over them in black
+        (``gain_summary``), on a symmetric log x axis with a dashed line at
+        zero (:data:`HELDOUT_F_AXIS`).
     g — the share of units whose response depends on the content on the
         current arm and on reward on this visit, per kind (``joint``:
         ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
@@ -160,9 +161,6 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
-)
-from continuum_swr_replay.analysis.shared_statistics import (  # noqa: E402
-    animal_day_session_values,
 )
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
@@ -306,11 +304,12 @@ class HeldoutAxis:
 
 
 #: Panel f's axis and panel h's, chosen from the draft run (``draft2cv``'s
-#: ``gain_summary`` and ``day_gains``) so that every animal's dot and every
+#: ``gain_summary`` and ``animal_gains``) so that every animal's dot and every
 #: interval is inside it and the gains of order 0.001 are resolved. f: the
-#: lowest is j16's dot of ``Q-lfp-only`` (-0.087), the highest an interval's
-#: end (0.045). h: from -0.0077 (content's interval) to 0.0155 (j16's dot of
-#: content).
+#: lowest is j16's dot of ``Q-lfp-only`` (-0.079), the highest an interval's
+#: end (0.028). h: from -0.0046 (content's interval) to 0.0140 (j16's dot of
+#: content). (Chosen at the day unit, -0.087 to 0.045 and -0.0077 to 0.0155;
+#: the animal unit's values lie inside.)
 HELDOUT_F_AXIS = HeldoutAxis(
     limits=(-0.2, 0.1),
     ticks=(-0.01, 0, 0.01),
@@ -386,7 +385,7 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 
 def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
-    """The cross-validation run's ``day_gains`` and ``gain_summary``
+    """The cross-validation run's ``animal_gains`` and ``gain_summary``
     (``heldout/<settings>/summary/``), each checked whole
     (``check_complete``), or None while no summary exists.
 
@@ -394,7 +393,8 @@ def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
     ------
     ValueError
         If the run holds the summaries of more than one settings folder
-        (naming them), or a summary is partial.
+        (naming them), the summary has no ``animal_gains`` (made before the
+        animal unit, 2026-12-04), or a summary is partial.
     """
     if heldout_run is None:
         return None
@@ -408,8 +408,14 @@ def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
             f"{len(found)} settings folders ({names}): name one run with one."
         )
     folder = found[0].parent
+    if not (folder / "animal_gains.parquet").exists():
+        raise ValueError(
+            f"The held-out summary {folder} has no animal_gains: it was made "
+            "before the summary at the animal unit (2026-12-04). Rebuild it "
+            "with assess_mpfc_series.py heldout_summary --overwrite."
+        )
     out = {}
-    for name in ("day_gains", "gain_summary"):
+    for name in ("animal_gains", "gain_summary"):
         table = pd.read_parquet(folder / f"{name}.parquet")
         check_complete(table, f"heldout {name}")
         out[name] = table
@@ -1100,16 +1106,12 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     set_title(ax, "Response depends on")
 
 
-def heldout_animals(days: pd.DataFrame) -> pd.Series:
-    """Each animal's held-out gain of one comparison: the mean of its days'
-    values (``day_gains``, the column its ``value`` names), the value whose
-    mean over the animals ``gain_summary`` gives at the day unit
-    (``shared_statistics.animal_day_session_values``, each day its own
-    session)."""
-    (column,) = days["value"].unique()
-    return animal_day_session_values(
-        days[column], days["animal"], days["session_date"], days["session_date"]
-    )
+def heldout_animals(animals: pd.DataFrame) -> pd.Series:
+    """Each animal's held-out gain of one comparison, indexed by animal: its
+    pooled gain (``animal_gains``, the column its ``value`` names), the value
+    whose mean over the animals ``gain_summary`` gives at the animal unit."""
+    (column,) = animals["value"].unique()
+    return animals.set_index("animal")[column].astype(float)
 
 
 def draw_heldout(
@@ -1144,7 +1146,8 @@ def draw_heldout(
             ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
         )  # fmt: skip
         return
-    summary, days = inputs.heldout["gain_summary"], inputs.heldout["day_gains"]
+    summary = inputs.heldout["gain_summary"]
+    by_animal = inputs.heldout["animal_gains"]
     low, high = axis.limits
     ys = [
         k + HELDOUT_GROUP_GAP * (axis.group_end is not None and k > axis.group_end)
@@ -1157,9 +1160,11 @@ def draw_heldout(
                 f"{len(rows)} held-out summary rows of {model} against {against}; "
                 "expected one."
             )
-        mine = days[(days["model"] == model) & (days["against"] == against)]
+        mine = by_animal[
+            (by_animal["model"] == model) & (by_animal["against"] == against)
+        ]
         animals = heldout_animals(mine)
-        check_drawn_summary(rows, len(animals), "gain_summary", "day_gains")
+        check_drawn_summary(rows, len(animals), "gain_summary", "animal_gains")
         row = rows.iloc[0]
         values = [*animals, row["low"], row["high"]]
         if min(values) < low or max(values) > high:

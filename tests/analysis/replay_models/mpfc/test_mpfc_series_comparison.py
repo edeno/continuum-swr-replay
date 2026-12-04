@@ -600,6 +600,151 @@ def test_a_region_with_no_spike_of_the_cells_with_a_gain_has_no_value():
     assert np.isnan(day["share_positive_event_window"])
 
 
+def _cell(
+    animal: str,
+    date: str,
+    k: int,
+    nats: float,
+    spikes: float,
+    window: tuple[float, float],
+    why: str = "",
+) -> dict:
+    """One cell's gains of one comparison, by hand: ``window`` its nats and
+    spikes in the event window, the rest outside it; 100 s held out."""
+    row = {
+        **dict.fromkeys(mc._GROUP, "x"),
+        "animal": animal,
+        "session_date": date,
+        mr.CELL: k,
+        "why_no_gain": why,
+        "gain_nats": nats,
+        "gain_per_spike": nats / spikes if spikes > 0 else np.nan,
+        "gain_per_second": nats / 100.0,
+        "n_events": spikes,
+        "held_out_s": 100.0,
+        "n_rows": 100,
+        "n_session_folds": 5,
+        "n_session_folds_with_gain": 0 if why else 5,
+        "n_session_folds_without_gain": 5 if why else 0,
+        "n_rows_not_common": 2,
+        "n_train_rows_not_common": 3,
+    }
+    for r, g, s in (
+        ("_event_window", *window),
+        ("_outside_event_window", nats - window[0], spikes - window[1]),
+    ):
+        row[f"gain_nats{r}"] = g
+        row[f"gain_per_spike{r}"] = g / s if s > 0 else np.nan
+        row[f"n_events{r}"] = s
+    return row
+
+
+def _three_animals() -> pd.DataFrame:
+    """Three animals' cells of one comparison. a1 has two days of different
+    spike counts: day 1 two cells with many spikes and a small gain, day 2
+    one cell with few spikes and a loss; so a1's pooled value (9 / 2010) is
+    positive and the mean of its days' values (0.006 and -0.3) negative. a1
+    also has a cell without a gain on day 2."""
+    return pd.DataFrame(
+        [
+            _cell("a1", "20200101", 0, 10.0, 1000.0, (6.0, 200.0)),
+            _cell("a1", "20200101", 1, 2.0, 1000.0, (1.0, 100.0)),
+            _cell("a1", "20200102", 0, -3.0, 10.0, (-2.0, 5.0)),
+            _cell(
+                "a1", "20200102", 1, np.nan, 30.0, (np.nan, 8.0), "training fit failed"
+            ),
+            _cell("a2", "20200101", 0, 4.0, 400.0, (3.0, 100.0)),
+            _cell("a2", "20200101", 1, -1.0, 100.0, (-1.0, 20.0)),
+            _cell("a3", "20200103", 0, 1.0, 1000.0, (0.5, 300.0)),
+        ]
+    )
+
+
+@pytest.mark.parametrize("value", list(mc.VALUES))
+def test_an_animals_gain_is_pooled_over_its_cells_of_every_day(value):
+    """The animal's value is the sum of its cells' nats over their summed
+    held-out spikes (or seconds) over all its days, not the mean of its
+    days' values; the share and the counts are over its cells."""
+    gains = _three_animals()
+    animals = mc.animal_gains(gains, value).set_index("animal")
+    a1 = animals.loc["a1"]
+    expected = {"gain_nats": 9.0, "gain_per_spike": 9.0 / 2010, "gain_per_second": 0.03}
+    assert a1[value] == pytest.approx(expected[value])
+    assert a1["fit_by"] == "animal" and a1["unit"] == "a1"
+    assert a1["session_date"] == "" and a1["epoch"] == ""
+    assert a1["share_positive"] == pytest.approx(2 / 3)
+    assert a1["n_cells"] == 3 and a1["n_cells_without_value"] == 1
+    assert a1["n_cells_without_value_training_fit_failed"] == 1
+    assert a1["n_days"] == 2
+    assert a1["n_events"] == 2010.0 and a1["n_rows"] == 300
+    assert a1["n_session_folds"] == 20 and a1["n_session_folds_with_gain"] == 15
+    # the day's not-common rows are those of one cell, summed over the days
+    assert a1["n_rows_not_common"] == 4 and a1["n_train_rows_not_common"] == 6
+    days = mc.day_gains(gains, "gain_per_spike")
+    mean_of_days = days.loc[days["animal"] == "a1", "gain_per_spike"].mean()
+    if value == "gain_per_spike":
+        assert mean_of_days < 0 < a1[value]
+    for r in mc.REGIONS:
+        has = (gains["animal"] == "a1") & (gains["why_no_gain"] == "")
+        assert a1[f"gain_per_spike{r}"] == pytest.approx(
+            gains.loc[has, f"gain_nats{r}"].sum() / gains.loc[has, f"n_events{r}"].sum()
+        )
+    assert list(animals.index) == ["a1", "a2", "a3"]
+
+
+def test_the_animals_regions_add_up_to_its_nats():
+    animals = mc.animal_gains(_three_animals()).set_index("animal")
+    nats = mc.animal_gains(_three_animals(), "gain_nats").set_index("animal")
+    a, b = "_event_window", "_outside_event_window"
+    np.testing.assert_allclose(
+        animals["gain_nats" + a] + animals["gain_nats" + b], nats["gain_nats"]
+    )
+
+
+def test_a_cell_with_a_gain_but_no_held_out_spike_counts_in_the_animals_nats():
+    """a1's day-2 cell has -3 nats and no held-out spike: it stays in the
+    animal's sum per spike, (10 + 2 - 3) / 2000."""
+    gains = _three_animals()
+    silent = (gains["animal"] == "a1") & (gains["session_date"] == "20200102")
+    silent &= gains[mr.CELL] == 0
+    gains.loc[silent, ["n_events", "gain_per_spike"]] = [0.0, np.nan]
+    gains.loc[silent, "n_events_event_window"] = 0.0
+    gains.loc[silent, "n_events_outside_event_window"] = 0.0
+    a1 = mc.animal_gains(gains).set_index("animal").loc["a1"]
+    assert a1["gain_per_spike"] == pytest.approx(9.0 / 2000)
+    assert a1["n_cells"] == 2 and a1["n_cells_in_sum_without_value"] == 1
+    assert a1["n_cells_without_value_no_held_out_event"] == 1
+
+
+def test_the_summary_is_the_animals_mean_with_the_plain_t_interval():
+    """The summary is at the animal unit, as the rate and content series':
+    the mean of the animals' pooled values with
+    ``shared_statistics.animal_mean_interval``; the day-level columns are
+    NaN there. The share and the regions are summarized the same way."""
+    from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
+
+    gains = _three_animals()
+    animals = mc.animal_gains(gains).set_index("animal")
+    row = mc.gain_summary(gains, n_draws=50, seed=0).iloc[0]
+    want = animal_mean_interval(animals["gain_per_spike"])
+    for c in ("estimate", "low", "high"):
+        assert row[c] == pytest.approx(want[c])
+    assert row["fit_by"] == "animal"
+    assert row["n_units"] == 3 and row["n_animals"] == 3
+    assert np.isnan(row["n_days"]) and np.isnan(row["day_p"])
+    assert row["n_animals_positive"] == int((animals["gain_per_spike"] > 0).sum())
+    share = animal_mean_interval(animals["share_positive"])
+    for c in ("estimate", "low", "high"):
+        assert row[f"share_positive_{c}"] == pytest.approx(share[c])
+    for r in mc.REGIONS:
+        region = animal_mean_interval(animals[f"gain_per_spike{r}"])
+        for c in ("estimate", "low", "high"):
+            assert row[f"gain_per_spike{r}_{c}"] == pytest.approx(region[c])
+        assert row[f"gain_per_spike{r}_n_units"] == 3
+    assert row["n_cells"] == 6 and row["n_cells_without_value"] == 1
+    assert row["role"] == "x" and row["base"] == "x"
+
+
 def _cell_in_one_fold(day: mr.DayRows, fold: int, epoch_only: str | None) -> mr.DayRows:
     """The day with a 4th cell that fires only in the visits of one fold
     (of one epoch when ``epoch_only``)."""
