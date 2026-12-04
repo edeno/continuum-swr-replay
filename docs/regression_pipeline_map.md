@@ -586,6 +586,12 @@ Folds of whole trials, balanced by destination well, long stays cut into pieces.
 
 `trial_segments`, `trial_bin_share`, `task_segment_starts`, `capped_groups`, `trial_folds`, `trial_folds_and_groups`
 
+### `src/continuum_swr_replay/analysis/regression/influence.py`
+
+How much each group of a fit's rows moves the fit: leave-one-group-out influence and leverage from one Newton step at the stored fit, with no refit.
+
+`GroupInfluence`, `group_influence`, `fit_penalty`, `term_shifts`
+
 ### `src/continuum_swr_replay/analysis/regression/interleaved.py`
 
 The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
@@ -956,7 +962,7 @@ Run the port and the reference's own arithmetic on one input, and compare.
 
 Compare the mPFC series' fits with mgcv on one synthetic recording day.
 
-`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
+`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
 
 ### `scripts/checks/compare_regression_reference.py`
 
@@ -1548,7 +1554,7 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 Not a script: what the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
 
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
+`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
 
 ### `scripts/replay_models/mpfc/assess_mpfc_series.py`
 
@@ -1686,7 +1692,7 @@ How three content estimators agree, fit on one shared event set per session.
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
-`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
+`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/session_fits.py`
 
@@ -1718,17 +1724,29 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 `why_not_comparable`, `pair_rung_fits`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
+
+One mPFC cell's spikes around the events of a set, event by event: what Figure 6's example rasters draw (``scripts/figures/generate_figure06_series.py``).
+
+`EventRaster`, `silent_epochs`, `rows_in_cell_fit`, `event_raster`, `events_reaching_by_epoch`, `lag_rates`, `fitted_lag_rate`, `joined_lag_rates`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/example_cells.py`
+
+Which mPFC cells Figure 6 shows, by a stated rule (the draft, ``scripts/figures/generate_figure06_series.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
+
+`cell_patterns`, `candidates`, `figure_examples`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py`
 
 The rows, the cells and the event sets of the mPFC series, for one recording day.
 
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `day_rows`
+`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py`
 
 The mPFC series: one Poisson model per cell and recording day, one model for each question.
 
-`lag_cells`, `start_column_of`, `kernel_basis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `RowsAt`, `design_at`, `baseline_columns`, `DaySearch`, `DayFit`, `fit_day`, `fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+`lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `RowsAt`, `design_at`, `baseline_columns`, `DaySearch`, `DayFit`, `fit_day`, `fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
 
@@ -1740,7 +1758,7 @@ The goodness of fit of a day fit of the mPFC series.
 
 The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
-`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `heldout_scores`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
+`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
 
@@ -1752,13 +1770,13 @@ What the mPFC series' runner stores and reads: the cells a run fits, the stored 
 
 A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
 
-`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `own_history_lags`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
+`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `lead_in_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `HistorySupport`, `history_support`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
 
 The readings of the mPFC series over cells, recording days and animals.
 
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `kind_similarity_by_day`, `peak_time_histogram`, `kernel_resemblance`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
@@ -1812,13 +1830,13 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
-`plain_rates`, `summarize_plain_rates`, `no_rate_reasons`, `bin_cells`, `cell_totals`, `observed_rates`, `summarize_observed_rates`
+`plain_rates`, `summarize_plain_rates`, `no_rate_reasons`, `bin_cells`, `cell_totals`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py`
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`compared_models`, `score_rows`, `heldout_rows`, `session_folds`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`
+`select_terms`, `compared_models`, `score_rows`, `heldout_rows`, `session_folds`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
@@ -1890,7 +1908,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
@@ -1902,7 +1920,7 @@ The form both behavior model series share: the rate series (``rate.visit_rate``)
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`
+`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `as_ratio`, `curve_peak`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 
@@ -1915,6 +1933,12 @@ The visit covariates of the rate series: one row per analyzed well visit.
 The well-visit time-bin design of the event-rate models.
 
 `interval_coverage_by_bin`, `visit_timebins`, `past_events_in_visit`
+
+### `src/continuum_swr_replay/analysis/replay_models/visit_influence.py`
+
+The visit-influence check of a behavior model's fit, shared by the families.
+
+`not_checked`, `visit_influence`
 
 ### `src/continuum_swr_replay/decoding/encoding_model.py`
 
