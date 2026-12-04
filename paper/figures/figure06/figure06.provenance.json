@@ -206,6 +206,47 @@
   "examples_table": ".claude/research/2026-12-03-mpfc-series/figure06_draft/figure06_draft_examples.csv",
   "produced_by": "scripts/figures/generate_figure06.py",
   "heldout": "drawn",
+  "heldout_panels": {
+    "f": [
+      {
+        "label": "Non-local events vs. no events",
+        "model": "Q-event",
+        "against": "B6"
+      },
+      {
+        "label": "Non-local events vs. all SWRs",
+        "model": "Q-event",
+        "against": "Q-lfp"
+      },
+      {
+        "label": "All SWRs + No SWR vs. all SWRs",
+        "model": "Q-control",
+        "against": "Q-lfp"
+      },
+      {
+        "label": "Separate SWR, No SWR vs. one",
+        "model": "Q-kinds",
+        "against": "Q-event"
+      },
+      {
+        "label": "+ SWRs without a non-local event",
+        "model": "Q-lfp-only",
+        "against": "Q-kinds"
+      }
+    ],
+    "h": [
+      {
+        "label": "+ content on the current arm",
+        "model": "Q-content",
+        "against": "Q-kinds"
+      },
+      {
+        "label": "+ reward on this visit",
+        "model": "Q-reward",
+        "against": "Q-kinds"
+      }
+    ]
+  },
   "events_by_kind": {
     "No SWR": 7747,
     "SWR": 7921,
