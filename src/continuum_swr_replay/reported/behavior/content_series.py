@@ -19,7 +19,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
   unit (the scale Figures 4f and 5d draw), for SWR, No SWR and SWR over No
   SWR;
-- :func:`heldout_values`: the held-out gain of each entry of
+- :func:`content_heldout_values`: the held-out gain of each entry of
   ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 4h and 5e),
   animal fits, read from the run's one held-out stage
   (``series_comparison.only_heldout_dir``).
@@ -481,7 +481,7 @@ HELDOUT_WORDS: dict[str, tuple[str, Tags]] = {
 _QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
 
 
-def heldout_values(run: ContentRun) -> list[Value]:
+def content_heldout_values(run: ContentRun) -> list[Value]:
     """The held-out gain of each entry of ``HELDOUT_ENTRIES``, for each kind:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
@@ -492,7 +492,7 @@ def heldout_values(run: ContentRun) -> list[Value]:
     ``group``). An entry the summary does not hold is counted and named in
     ``content_series_heldout_entries_not_stored``."""
     make = value_factory(
-        heldout_values, run.heldout_source, TAGS["content_series_heldout"]
+        content_heldout_values, run.heldout_source, TAGS["content_series_heldout"]
     )
     summary = run.gain_summary
     stored = set(zip(summary["comparison"], summary["question"], strict=True))
@@ -550,6 +550,10 @@ def heldout_values(run: ContentRun) -> list[Value]:
 def content_series_values(run: ContentRun) -> list[Value]:
     """Every content series value of ``run``, each pending (:data:`DRAFT_NOTE`,
     and the staleness of the tables read)."""
-    values = [*observed_share_values(run), *model_values(run), *heldout_values(run)]
+    values = [
+        *observed_share_values(run),
+        *model_values(run),
+        *content_heldout_values(run),
+    ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))
     return pend(values, DRAFT_NOTE, stale)
