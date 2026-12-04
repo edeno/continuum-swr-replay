@@ -132,18 +132,18 @@ and relate to one another in the same way. We examined each in turn.
 
 \subsubsection{The two kinds differ in structure and in their dependence on reward}
 
-We first compared the events themselves. Events that overlapped an SWR (SWR
-events) lasted about twice as long as those that did not (no-SWR events; median
-\EventsDurationMedianSwr{} ms and \EventsDurationMedianNonSwr{} ms;
-Fig.~\ref{fig:figure03}a). They covered more of the track
+We first compared the events themselves. SWR events lasted about twice
+as long as no-SWR events (median \EventsDurationMedianSwr{} ms and
+\EventsDurationMedianNonSwr{} ms; Fig.~\ref{fig:figure03}a). They covered more of the track
 (\EventsExtentMedianSwr{} cm and \EventsExtentMedianNonSwr{} cm;
 Fig.~\ref{fig:figure03}c) and their represented position moved faster
 (\EventsSpeedMedianSwr{} cm/s and \EventsSpeedMedianNonSwr{} cm/s;
 Fig.~\ref{fig:figure03}d). These differences were not a consequence of
 duration: at matched duration the differences in extent and in speed remained
-(\EventsExtentMatchedDifference{} cm [\EventsExtentMatchedDifferenceLow,
-\EventsExtentMatchedDifferenceHigh] and \EventsSpeedMatchedDifference{} cm/s
-[\EventsSpeedMatchedDifferenceLow, \EventsSpeedMatchedDifferenceHigh]). Both
+(\EventsExtentMatchedDifference{} cm; 95\% confidence interval,
+\EventsExtentMatchedDifferenceLow{} to \EventsExtentMatchedDifferenceHigh, and
+\EventsSpeedMatchedDifference{} cm/s; \EventsSpeedMatchedDifferenceLow{} to
+\EventsSpeedMatchedDifferenceHigh). Both
 kinds were dominated by smooth movement of the represented position (the
 Continuous state of the decoder; \EventsSwrContinuousShare\% of an SWR event and
 \EventsNonSwrContinuousShare\% of a no-SWR event), but SWR events more often
@@ -194,8 +194,9 @@ animal in \EventsContentDistanceBeyondSwrFraction\% of SWR events and
 
 What an event represented depended on when in a visit it occurred, in the same
 way for both kinds. Early in a visit most content was on the arms of wells in
-the other patches (\BehaviorContentSeriesShareOtherPatchesEarlyNoSwr\% of no-SWR content and \BehaviorContentSeriesShareOtherPatchesEarlySwr\% of SWR content at 1.5 to
-2 s, for SWR events, few in the first second, over \BehaviorContentSeriesShareOtherPatchesEarlySwrCellStart{} to \BehaviorContentSeriesShareOtherPatchesEarlySwrCellEnd{} s; \BehaviorContentSeriesShareOtherPatchesEven\% expected by chance), and little was on the arm of the well the
+the other patches (\BehaviorContentSeriesShareOtherPatchesEarlyNoSwr\% of no-SWR content at 1.5 to 2 s after arrival and
+\BehaviorContentSeriesShareOtherPatchesEarlySwr\% of SWR content over the first \BehaviorContentSeriesShareOtherPatchesEarlySwrCellEnd{} s, in which SWR events are few;
+\BehaviorContentSeriesShareOtherPatchesEven\% expected by chance), and little was on the arm of the well the
 animal occupied (\BehaviorContentSeriesShareCurrentArmEarlyNoSwr\% and \BehaviorContentSeriesShareCurrentArmEarlySwr\%; Fig.~\ref{fig:figure04}d). As the visit continued
 the arm of the current well was represented more (\BehaviorContentSeriesShareCurrentArmLaterNoSwr\% and \BehaviorContentSeriesShareCurrentArmLaterSwr\% by 5.5 to
 6 s), and more again in the last half second before the animal left. This
