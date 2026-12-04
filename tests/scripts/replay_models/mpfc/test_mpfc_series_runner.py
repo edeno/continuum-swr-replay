@@ -601,15 +601,17 @@ def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
         pickle.dump(stored, f)
     with pytest.raises(ValueError, match="run the cohort stage again"):
         mrun.cohort_file(path)
-    with pytest.raises(ValueError, match="not mpfc_cohort_4"):
+    with pytest.raises(ValueError, match="not mpfc_cohort_5"):
         mrun.prepared_day(path)
-    # a file of format 2 (its events without ``prev`` and ``oth``, M36) and of
-    # format 3 (without ``trunk`` and ``rec``, M41) too
-    for old in ("mpfc_cohort_2", "mpfc_cohort_3"):
+    # a file of format 2 (its events without ``prev``, M36), of format 3
+    # (without ``rec``, M41) and of format 4 (with ``oth`` and one ``trunk``
+    # share, not the content figures' trunk classes ``trunk_cur`` and
+    # ``trunk_oth``, M41) too
+    for old in ("mpfc_cohort_2", "mpfc_cohort_3", "mpfc_cohort_4"):
         stored["format"] = old
         with open(path, "wb") as f:
             pickle.dump(stored, f)
-        with pytest.raises(ValueError, match=f"format {old}, not mpfc_cohort_4"):
+        with pytest.raises(ValueError, match=f"format {old}, not mpfc_cohort_5"):
             mrun.cohort_file(path)
 
 
