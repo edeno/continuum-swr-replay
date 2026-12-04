@@ -164,6 +164,33 @@ def test_eight_letters_in_five_rows_inside_the_limits(figure, drawn):
     check_journal_limits(drawn)
 
 
+def test_a_starts_under_its_letter_and_keeps_a_gap_to_b(figure, drawn):
+    """a's drawn content (the two tracks, their names, their color bars)
+    starts at the left edge of the lower rows' y labels, and b's y label sits
+    ``A_B_GAP_IN`` right of it (the lead, 2026-12-04: a was shifted right);
+    the tracks keep equal axes."""
+    drawn.draw_without_rendering()
+    renderer = drawn.canvas.get_renderer()
+    to_figure = drawn.transFigure.inverted()
+
+    def left_right(artists):
+        boxes = [a.get_tightbbox(renderer).transformed(to_figure) for a in artists]
+        return min(b.x0 for b in boxes), max(b.x1 for b in boxes)
+
+    tracks = [ax for ax in drawn.axes if ax.get_aspect() == 1.0]
+    bars = [ax for ax in drawn.axes if ax.get_label() == "<colorbar>"]
+    assert len(tracks) == 2 and len(bars) == 2
+    a_left, a_right = left_right([*tracks, *bars])
+    d_label = left_right([figure.panel_axes(drawn, figure.STACK_CELLS[0]).yaxis])[0]
+    assert a_left == pytest.approx(d_label, abs=0.005)
+    (ax_b,) = [
+        ax for ax in drawn.axes if ax.get_title() == "Content time along the arms"
+    ]
+    b_label = left_right([ax_b.yaxis])[0]
+    gap_in = (b_label - a_right) * drawn.get_figwidth()
+    assert gap_in == pytest.approx(figure.A_B_GAP_IN, abs=0.02)
+
+
 def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
     """h: the subset of the content series' entries, in the text's order,
     one dot per animal and kind, as S5p draws them."""

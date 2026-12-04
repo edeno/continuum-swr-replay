@@ -68,19 +68,24 @@ the wells are their end points.
             each new level; the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
             d; one y axis from 0 to at least 0.75.
-        f — the model's summaries in one row (``joint``, animal fits): the
-            odds that content is on the arm of the current well and on the
-            arm of the previous well against another well arm
-            (``role_current``, ``role_previous``), the two on one odds axis;
-            then a second pair on one axis of the odds of content on the arm
-            of the current well: in the last 0.25 s before leaving over the
-            same odds 2 s before (``leaving_quarter_s_vs_2_s``, its times
-            named once in
-            ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``), and
-            rewarded over unrewarded at the events' times
-            (``rew_at_event_times``, ``rew:cur`` and its curve, per raw
-            unit); each for No SWR, SWR and SWR over No SWR
-            (``rate_series_panels.draw_values``).
+        f — the model's summaries in one row (``joint``, animal fits), four
+            odds ratios of content on one y axis labeled once ("Odds ratio of
+            content (above 1: represented more)"), in two pairs, each cell's
+            title the contrast in plain words
+            (``content_series_panels.SUMMARY_TITLES``): the arm of the current
+            well and the arm of the previous well, each against the reference
+            arms, the other wells' arms (``role_current``, ``role_previous``);
+            the current well's arm in the last 0.25 s before leaving against
+            2 s before leaving (``leaving_quarter_s_vs_2_s``: the leaving
+            curve at the two times of
+            ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``, the level
+            canceling); the current well's arm after the reward against no
+            reward yet, at the events' times (``rew_at_event_times``,
+            ``rew:cur`` and its curve, per raw unit: ``rew`` is 1 from a
+            rewarded visit's pump onset on, 0 on an unrewarded visit and
+            before the pump onset); each for No SWR, SWR and SWR over No SWR
+            (``rate_series_panels.draw_values``). The times and "at the
+            events' times" are left to the caption.
         g — the longer history: the share of an event's content on one other
             leaf arm whose well was visited before (decision C11: visited
             arms only), by the trials since that well's last visit, 0 to 50
@@ -104,7 +109,9 @@ distribution at each time bin, summed over its time bins
 ``Processed-Data/content_mass_along_arms``), not each time bin's one most
 probable place; they draw ``content_along_arms.content_density_along_arms``,
 each epoch of an animal weighted the same and each animal the same (the
-drawing: ``visualization/content_along_arms_panels.py``). The animal is at a
+drawing: ``visualization/content_along_arms_panels.py``; a's content starts
+at the left edge of the other rows' y labels, under its letter, and b and c
+take the room this frees, :func:`align_track_panel`). The animal is at a
 well in every one of these events, so c answers what a and b leave open:
 whether the content at wells is at the animal's own. The kinds' numbers above
 the panels are those of the content fits (d to g), not of a to c's events.
@@ -140,6 +147,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.transforms as mtransforms
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
@@ -333,9 +341,9 @@ ROW_WIDTHS = {
     2: (1.0, 1.0, 1.0, 1.0, 0.8),
 }
 #: The gaps between groups of cells (shares of a cell's width): d's two
-#: kinds; e's classes; f's two pairs (room for the second pair's y label);
+#: kinds; e's classes; f's two pairs (one y axis for the four cells, labeled at the first);
 #: f and g (room for g's y label).
-D_GAP, E_GAP, F_GAP, F_G_GAP = 0.45, 0.4, 0.8, 0.75
+D_GAP, E_GAP, F_GAP, F_G_GAP = 0.45, 0.4, 0.3, 0.75
 #: The gap between the two cells of d's and e's pairs of clocks (a share of
 #: a cell's width): room between one cell's last tick label and the next's
 #: first.
@@ -382,6 +390,54 @@ def draw_track_row(
     return {"a": [ax_frame, *ax_tracks], "b": [ax_b], "c": [ax_c]}
 
 
+#: The gap (in) kept between panel a's drawn content and b's y label.
+A_B_GAP_IN = 0.25
+
+
+def _extent(fig: Figure, artists) -> mtransforms.Bbox:
+    """The union, in figure fractions, of the drawn extents of ``artists``."""
+    renderer = fig.canvas.get_renderer()
+    boxes = [a.get_tightbbox(renderer) for a in artists]
+    return mtransforms.Bbox.union([b for b in boxes if b is not None]).transformed(
+        fig.transFigure.inverted()
+    )
+
+
+def align_track_panel(
+    fig: Figure, track: Mapping[str, list[Axes]], left: float
+) -> None:
+    """Panel a's drawn content (the two tracks with equal axes, their kinds'
+    names, color bars and the title over them) moved so that it starts at
+    ``left`` (figure fraction: the left edge of the other rows' y labels),
+    under its letter, and b and c widened into the room this frees, b's y
+    label :data:`A_B_GAP_IN` from a's content and c's right edge where it
+    was; nothing drawn changes, the tracks keep their aspect."""
+    frame, *tracks = track["a"]
+    (ax_b,), (ax_c,) = track["b"], track["c"]
+    bars = [ax for ax in fig.axes if ax.get_label() == "<colorbar>"]
+    fig.draw_without_rendering()
+    content = _extent(fig, [*tracks, *bars])
+    dx = left - content.x0
+    for ax in (*tracks, *bars):
+        box = ax.get_position(original=False)
+        ax.set_position(box.translated(dx, 0), which="both")
+    moved = mtransforms.Bbox.from_extents(
+        content.x0 + dx, frame.get_position().y0, content.x1 + dx,
+        frame.get_position().y1,
+    )  # fmt: skip
+    frame.set_position(moved)
+    fig.draw_without_rendering()
+    a_right = _extent(fig, [frame, *tracks, *bars]).x1
+    box_b, box_c = ax_b.get_position(), ax_c.get_position()
+    b_label = _extent(fig, [ax_b.yaxis]).x0
+    b_x0 = a_right + A_B_GAP_IN / fig.get_figwidth() + (box_b.x0 - b_label)
+    inner = box_c.x0 - box_b.x1
+    room = box_c.x1 - b_x0 - inner
+    width_b = room * box_b.width / (box_b.width + box_c.width)
+    ax_b.set_position([b_x0, box_b.y0, width_b, box_b.height])
+    ax_c.set_position([b_x0 + width_b + inner, box_c.y0, room - width_b, box_c.height])
+
+
 def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figure:
     """Draw the figure from :func:`read_event_inputs` (a to c) and
     :func:`read_content_inputs`' tables (d to g; the shares read in merged
@@ -424,6 +480,9 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         axes["heldout"], tables, FIGURE4_HELDOUT_ENTRIES, group_ends=()
     )
     draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
+    fig.draw_without_rendering()
+    # a's content from the left edge of the lower rows' y labels
+    align_track_panel(fig, track, _extent(fig, [axes[STACK_CELLS[0]].yaxis]).x0)
     fig.draw_without_rendering()
     letters = {
         **track,

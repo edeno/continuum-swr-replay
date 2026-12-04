@@ -1396,16 +1396,16 @@ def draw_reward_model(
     current well at the events' times (``rew_at_event_times``: ``rew:cur``
     and its curve, the odds of content on the current arm against another
     well arm, rewarded over unrewarded), a dot per animal, on the curves'
-    odds axis (``content_series_panels.CURVE_ODDS``), sharing the leaving
-    cell's y axis and its label (:data:`CURRENT_ARM_ODDS_LABEL`), the reward
-    contrast in its title (the curve by the time since arrival is the
-    supplement's, S5m)."""
+    odds axis (``content_series_panels.CURVE_ODDS``), the row's one y axis
+    (labeled at its first cell, :data:`SUMMARY_ODDS_LABEL`), the contrast in
+    its title (:data:`SUMMARY_TITLES`; the curve by the time since arrival is
+    the supplement's, S5m)."""
     ax = axes["reward_level"]
     draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
     two_line_groups(ax)
     ratio_axis(ax, *CURVE_ODDS, "")
-    ax.tick_params(labelleft=False)  # the leaving cell's y axis, labeled there
-    set_title(ax, "Rewarded vs not,\nat the events' times")
+    ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
+    set_title(ax, SUMMARY_TITLES["reward_level"])
 
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1413,16 +1413,13 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     arm's level against another well arm, No SWR, SWR and SWR over No SWR,
     on one odds axis labeled once (the curve of the current arm by the time
     since arrival is the supplement's, S5k)."""
-    for name, estimand, title in (
-        ("role_current", "role_current", SHARE_CLASSES["current"]),
-        ("role_previous", "role_previous", SHARE_CLASSES["previous"]),
-    ):
+    for name in ("role_current", "role_previous"):
         ax = axes[name]
-        draw_values(ax, tables, estimand, "per_raw_unit", JOINT)
+        draw_values(ax, tables, name, "per_raw_unit", JOINT)
         two_line_groups(ax)
         ratio_axis(ax, *CURVE_ODDS, "")
-        set_title(ax, title)
-    axes["role_current"].set_ylabel(ODDS_LABEL)
+        set_title(ax, SUMMARY_TITLES[name])
+    axes["role_current"].set_ylabel(SUMMARY_ODDS_LABEL)
     axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
@@ -1449,15 +1446,25 @@ def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Another well arm")
 
 
-#: Figure 4f's leaving cell's title: the leaving contrast's two times, from where they are
-#: named (``content_series_statistics.LEAVING_CONTRAST_TIMES_S``).
-LEAVING_TITLE = "Last {:g} s vs\n{:g} s before leaving".format(
-    *css.LEAVING_CONTRAST_TIMES_S
-)
-#: The y label of Figure 4f's second pair (the leaving contrast and the
-#: reward effect at the events' times): both are odds ratios of content on
-#: the arm of the current well against another well arm.
-CURRENT_ARM_ODDS_LABEL = "Odds ratio,\ncurrent well's arm"
+#: Figure 4f's cells' titles, each the contrast in plain words (the lead,
+#: 2026-12-04; two lines each, so that the row's titles clear e's labels
+#: within the page's height; the times and "at the events' times" are the
+#: caption's): the
+#: current and the previous well's arm against the reference arms (the other
+#: wells' arms, ``content_series.REFERENCE_ROLE``); the current arm's
+#: leaving curve 0.25 s before leaving against 2 s before
+#: (``content_series_statistics.LEAVING_CONTRAST_TIMES_S``); the current arm
+#: after the reward (``rew``: from a rewarded visit's pump onset on) against
+#: no reward yet (an omission, or a rewarded visit before its pump onset).
+SUMMARY_TITLES = {
+    "role_current": "Current well's arm\nvs another well's arm",
+    "role_previous": "Previous well's arm\nvs another well's arm",
+    "leaving_level": "Current well's arm:\nleaving vs 2 s before",
+    "reward_level": "Current well's arm:\nrewarded vs not yet",
+}
+#: Figure 4f's one y label, at its first cell: the four cells are odds
+#: ratios on one axis (:data:`CURVE_ODDS`).
+SUMMARY_ODDS_LABEL = "Odds ratio of content\n(above 1: represented more)"
 
 
 def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1466,12 +1473,13 @@ def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     odds 2 s before (``leaving_quarter_s_vs_2_s``, the model with every
     term, animal fits), No SWR, SWR and SWR over No SWR, a dot per animal
     and the mean with its interval, on the roles' odds axis (the lead, 2026-12-03:
-    "add the panel"); the y axis of the pair it makes with the reward cell
-    (:data:`CURRENT_ARM_ODDS_LABEL`)."""
+    "add the panel"); the row's one y axis (labeled at its first cell), the
+    contrast in its title (:data:`SUMMARY_TITLES`)."""
     draw_values(ax, tables, css.LEAVING_CONTRAST, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, CURRENT_ARM_ODDS_LABEL)
-    set_title(ax, LEAVING_TITLE)
+    ratio_axis(ax, *CURVE_ODDS, "")
+    ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
+    set_title(ax, SUMMARY_TITLES["leaving_level"])
 
 
 #: S5p's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): declared once,
