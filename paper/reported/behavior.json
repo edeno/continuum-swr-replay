@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "b74064a7430b",
+ "commit": "71459775b118",
  "code": {
-  "head": "b74064a7430bb2dbb1afed6adeb81b46423e5b1b",
+  "head": "71459775b118d84c7bdbe040f478d6656d40597a",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -295,7 +295,7 @@
     "code_sha256": "3206452b4236af7a344add4212cab260ec799ea292bb6b40f087a5d43b46242a"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
-    "sha256": "902c8f998d5b6a824658924ed4fbd75fd390dafc8728ce308f860feb2501a49c",
+    "sha256": "72af9527422cd67c35b470b493e7eb89c713e032f36c7ed4cfbb6ff947036058",
     "code_sha256": "81e57342ed3336f6689822ab4fe494908c3b8ad0a2c9ea23715635b9798d3b1c"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/uncertainty_content.py": {
@@ -339,11 +339,11 @@
     "code_sha256": "090046389904857885649e8cf5c7594040e782c821cecf1fb1bd1b8075270963"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
-    "sha256": "e7fed0fe3525d5909728870ae97db1b986eed94b9e7b066bd51bcf7f1250a62f",
+    "sha256": "3badeb794dafb32ac9be5be681f67ae100d44eb44c4c228331acabca2327e182",
     "code_sha256": "6c75b3fc7f09c3e32b02a60000af263fef530be88dc32ebccbe9e9939297a779"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
-    "sha256": "1ff62ca08ba3f472797181b9cc83e7969c9280108e6fbb26304f4002290c5e4a",
+    "sha256": "41e16c72ff2ca7a208159ec4a3970c96ed2c7348ec13f243be3b117365da244d",
     "code_sha256": "624d49e8a57ef72bd7c1c2de51ed6e0c98316e1cd54f34978ef745e238caccf8"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py": {
@@ -471,8 +471,8 @@
     "code_sha256": "7f7deb56a01567a6b210bc0b7ead3ae42676939cec9ee24c180aa407cbeb55b9"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "397552470732b05a92ac05b83b7b0e7d0787bbc15c380cef955eb39a2f98196c",
-    "code_sha256": "2c30cb5260a5d83a9b49c996e47783ae5a192c8ac7f7722cdc0df4dbfee98be5"
+    "sha256": "f84bf1f0412e97cd9a12334eee2abc3528255e92d17e172aa08dacbe622c8b9b",
+    "code_sha256": "7ae61bb92a7f17e5eacd2f66c5dfb9cb7e430876e543826620eee3a84f11b0bb"
    },
    "src/continuum_swr_replay/reported/behavior/stops.py": {
     "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
@@ -8728,7 +8728,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "visit number",
-   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the first reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure 4e draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
+   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the first reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure S4o draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
    "questions": [
     "3.17"
    ],
@@ -8744,7 +8744,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "visit number",
-   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the last reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure 4e draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
+   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the last reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure S4o draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
    "questions": [
     "3.17"
    ],
@@ -8760,7 +8760,7 @@
    "kind": "quantity",
    "style": "sig2",
    "unit": "visit number",
-   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the middle reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure 4e draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
+   "description": "the drift over the session, by the visit number (summing to zero over the unit's bins): the middle reading point (visits 0, 90 and 180: the first, middle and last visit of the range Figure S4o draws; beyond visit 180 four of the five animals have 10 or fewer visits per point)",
    "questions": [
     "3.17"
    ],
@@ -10270,7 +10270,7 @@
    "kind": "count",
    "style": "count",
    "unit": "",
-   "description": "terms of Figure 4j whose gain the stored held-out summary does not hold: none",
+   "description": "terms of Figure S4p whose gain the stored held-out summary does not hold: none",
    "questions": [
     "3.21"
    ],
