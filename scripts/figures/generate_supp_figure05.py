@@ -242,6 +242,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     pairs,
     read_heldout,
     stored_terms,
+    supported_curve,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_figure,
@@ -1074,12 +1075,19 @@ def draw_recency_panel(
     a linear axis to 50 trials; then the model's recency curve of SWR over No
     SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
     axis (the curve's odds are against its mean over the unit's visited
-    other-leaf rows, where it sums to zero), the model's curve itself being
-    Figure 4g."""
+    other-leaf rows, where it sums to zero), drawn from 3 trials, the first
+    point with rows (``content_series_panels.supported_curve``), the model's
+    curve itself being Figure 4g."""
     data, difference = (axes[name] for name in RECENCY_CELLS)
     draw_recency(data, tables, RECENCY_AXIS)
     linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")
-    draw_model_difference(difference, tables, RECENCY_CURVES, "point", None)
+    draw_model_difference(
+        difference,
+        supported_curve(tables, RECENCY_CURVES, "point"),
+        RECENCY_CURVES,
+        "point",
+        None,
+    )
     difference.tick_params(labelleft=True)
     difference.set_ylabel("Odds ratio")
     set_title(difference, "Model ratio,\nSWR to No SWR")

@@ -582,7 +582,10 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
     assert ratio.get_title() == "Model ratio,\nSWR to No SWR"
     curves = summary_tables["recency_curves__over_animals__animal"]
     curves = curves[
-        (curves["kind"] == "SWR minus No SWR") & (curves["model"] == "joint")
+        (curves["kind"] == "SWR minus No SWR")
+        & (curves["model"] == "joint")
+        # the grid's first point, 2 trials, holds no row: not drawn
+        & (curves["point"] > 2)
     ]
     np.testing.assert_allclose(
         artist(ratio, "SWR minus No SWR|over animals").get_ydata(),
