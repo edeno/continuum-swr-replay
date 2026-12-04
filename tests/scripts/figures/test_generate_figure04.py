@@ -101,7 +101,6 @@ def _content(figure):
     """The made-up content tables Figure 4 reads."""
     tables = summary_tables()
     names = (*figure.TABLES, *figure.RATE_TABLES)
-    names += tuple(figure.FITTED_RECENCY_TABLES)
     return {name: tables[name] for name in names} | _heldout(figure)
 
 
@@ -213,6 +212,23 @@ def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
+def test_g_draws_the_models_recency_curve(figure, drawn):
+    """g: the model's recency curve (``recency_curves``, ``joint``), each
+    kind's animals, mean and band, odds against the visited arms' mean, 0 to
+    50 trials, on its own log axis 0.25 to 4 (the lead, 2026-12-04: f and g
+    the model's results); the data are S5n."""
+    from tests.support._content_series_summaries import summary_tables as made_up
+    from tests.support._rate_series_summaries import assert_curve
+
+    ax = figure.panel_axes(drawn, "recency")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(ax, made_up(), "recency_curves", "point", kind)
+    assert ax.get_xlim() == (0, 50) and ax.get_ylim() == (0.25, 4)
+    assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
+    assert ax.get_title() == "Another well's arm,\nby trials since its last visit"
+    assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
+
+
 def test_the_kinds_are_named_with_the_content_fits_events(drawn):
     (legend,) = drawn.legends
     assert [t.get_text() for t in legend.get_texts()] == [
@@ -259,9 +275,6 @@ def test_main_records_the_content_run_it_read(
     record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure04.py"
     assert record["content_series_run"] == run.name
-    assert set(record["tables"]) == {
-        *figure.TABLES,
-        *figure.FITTED_RECENCY_TABLES,
-    }
+    assert set(record["tables"]) == set(figure.TABLES)
     assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)
     assert record["heldout"]["settings"] == "settings"

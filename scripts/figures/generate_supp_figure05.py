@@ -145,15 +145,21 @@ coefficient), a thin line or a dot per animal.
         time since arrival (``reward_effect_curves``: ``rew:cur`` plus the
         curve), the two kinds overlaid, then that curve of SWR over No SWR,
         as k. Figure 5d's first two cells until the same move.
-    n — under k: the model's recency curve (``recency_curves``, the term
+    n — under k: the data of Figure 4g's model curve (Figure 4g until the
+        lead made 4g the model's recency curve, 2026-12-04): the observed
+        share of an event's content on one other leaf arm whose well was
+        visited before (decision C11), by the trials since that well's last
+        visit, in cells of 5 trials (``plain_shares.observed_recency_shares``),
+        both kinds overlaid, a thin line per animal and the mean thick, with
+        the model's fitted share thin in a darker shade of each kind
+        (``fitted_recency_shares``) when the run has it; then the model's
+        recency curve of SWR over No SWR (``recency_curves``, the term
         ``s(log_trials_since_last_visit):oth_visited=1``, ``joint``, animal
-        fits) by the trials since another well arm's well was last visited,
-        on the arms visited before (decision C11), then its curve of SWR
-        over No SWR, as k, on a linear axis to 50 trials as Figure 5's
-        recency panel (the reading's grid: 2, 3, 4, 6, 8, 11, 16, 23, 32, 45,
-        64, ... 200 trials); the curve sums to zero over the unit's visited
-        other-leaf rows, so its odds are against their mean (the lead,
-        2026-12-03: "are we showing the recency effect for the models?").
+        fits; the stored difference, each animal's line, the mean and its
+        simultaneous band), on its own odds axis: the curve sums to zero over
+        the unit's visited other-leaf rows, so its odds are against their
+        mean. Both on a linear axis to 50 trials (the reading's grid: 2 to
+        200 trials).
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -206,13 +212,15 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CLOCK,
     CONTENT_RATES,
     CURRENT_ARM_CURVES,
-    CURVE_ODDS,
     FITTED_BY_SECOND,
+    FITTED_RECENCY_TABLES,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
+    RECENCY_CURVES,
+    RECENCY_SHARES,
     REWARD_CURVES,
     REWARD_SHARE_CELLS,
     draw_content_rates,
@@ -221,6 +229,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_kinds_over_cells,
     draw_model_difference,
     draw_observed_shares,
+    draw_recency,
     draw_reward_curve,
     draw_reward_shares,
     draw_stacked_rates,
@@ -479,9 +488,11 @@ RULE_CHANGE = "count_effect_curves_trials_since_block_change"
 CURRENT_CELLS = ("current_curve", "current_difference")
 LEAVING_CELLS = ("leaving_curve", "leaving_difference")
 REWARD_CELLS = ("reward_curve", "reward_difference")
-#: Panel n, below k: the model's recency curve and its SWR over No SWR (the
-#: lead, 2026-12-03: "are we showing the recency effect for the models?").
-RECENCY_CELLS = ("recency_curve", "recency_difference")
+#: Panel n, below k: the observed recency share with the model's fitted
+#: share (Figure 4g until the lead made 4g the model's recency curve,
+#: 2026-12-04), and the model curve's SWR over No SWR (too wide to sit with
+#: the curve in Figure 4g's cell).
+RECENCY_CELLS = ("recency_data", "recency_difference")
 #: Appended after n when the lead regrouped the figures by subject
 #: (2026-12-04): o, reward, the data, by class of arm (Figure 5c before;
 #: ``content_series_panels.draw_reward_shares``), and p, the held-out gains
@@ -507,18 +518,15 @@ CURVES_JOINED = (
 #: between the pairs, as Figure 5c had them.
 CURVES_ROW_GAPS = {1: 1.0, 2: 0.75}
 REWARD_PAIR_INNER_GAP, REWARD_PAIRS_GAP = 0.22, 0.6
-#: Panel n's table, its x axis (trials: the end, as Figure 5's recency
-#: panel, and the tick step, wider for the narrow cells) and y label: the curve sums to zero over the unit's
-#: visited other-leaf rows, so its odds are against their mean.
-RECENCY_CURVES = "recency_curves"
+#: Panel n's x axis (trials: the end, as Figure 4g's, and the tick step,
+#: wider for the narrow cells).
 RECENCY_AXIS = (50.0, 25.0)
 #: The gap (in) between the third page's rows: room for k's x label above
 #: n's letter and titles.
 CURVES_ROW_GAP = 0.8
-RECENCY_LABEL = "Odds ratio vs the\nvisited arms' mean"
-#: The gap between n's two cells (a share of a cell's width): room between
-#: the curve's last tick label (50) and the difference's first (0).
-RECENCY_PAIR_GAP = 0.25
+#: The gap between n's two cells (a share of a cell's width): room for the
+#: difference cell's own y axis and label (a share beside an odds ratio).
+RECENCY_PAIR_GAP = 1.0
 
 SUMMARY_LAYOUT = (
     # b, its classes named in a narrower block to its right (the empty cell),
@@ -601,8 +609,11 @@ RATE_TABLES = (
     over_animals(PREVIOUS_RATIO),
     BY_SECOND,
     over_animals(BY_SECOND),
+    RECENCY_SHARES,
+    over_animals(RECENCY_SHARES),
 )
-"""The ``rates`` stage's tables panels b, e, h, j and o read (``--rates-dir``)."""
+"""The ``rates`` stage's tables panels b, e, h, j, n and o read
+(``--rates-dir``)."""
 
 #: Panel o's fitted shares by the second, read when the run has them.
 FITTED_BY_SECOND_TABLES = (FITTED_BY_SECOND, over_animals(FITTED_BY_SECOND))
@@ -658,7 +669,7 @@ def read_summary_inputs(
     current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
     optional = [
         name
-        for names in (current, FITTED_BY_SECOND_TABLES)
+        for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
         if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
         for name in names
     ]
@@ -1044,8 +1055,8 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_model_difference(
         axes["reward_difference"], tables, REWARD_CURVES, "time_since_arrival_s"
     )
-    draw_recency_curve(axes, tables)
-    for curve, difference in (CURRENT_CELLS, REWARD_CELLS, RECENCY_CELLS):
+    draw_recency_panel(axes, tables)
+    for curve, difference in (CURRENT_CELLS, REWARD_CELLS):
         name_time_once(axes[curve], axes[difference])
     # l: the time named under its curve, the reversed axis' cue under its
     # difference (the poke-out at the right), so the two do not meet
@@ -1054,26 +1065,24 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     leaves_cue(difference)
 
 
-def draw_recency_curve(
+def draw_recency_panel(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Panel n: the model's recency curve (:data:`RECENCY_CURVES`, the term
-    ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, animal
-    fits) by the trials since the arm's last visit, on the other well arms
-    visited before, both kinds overlaid as k, then its curve of SWR over No
-    SWR, on a linear axis to 50 trials (the reading's grid is log spaced
-    from 2 to 200 trials) and k's odds axis; the odds are against the
-    curve's mean over the unit's visited other-leaf rows, where it sums to
-    zero."""
-    curve, difference = (axes[name] for name in RECENCY_CELLS)
-    # the x axis first: the lines drawn after keep it, and a mean that
-    # leaves the odds axis is marked within it
-    for ax in (curve, difference):
-        linear_axis(ax, *RECENCY_AXIS, "Trials since the arm's last visit")
-    draw_both_kinds(curve, tables, RECENCY_CURVES, "point")
-    ratio_axis(curve, *CURVE_ODDS, RECENCY_LABEL)
+    """Panel n: the observed share on a visited other well arm by the trials
+    since its well's last visit, with the model's fitted share
+    (``content_series_panels.draw_recency``, Figure 4g until 2026-12-04), on
+    a linear axis to 50 trials; then the model's recency curve of SWR over No
+    SWR (the stored difference of :data:`RECENCY_CURVES`), on its own odds
+    axis (the curve's odds are against its mean over the unit's visited
+    other-leaf rows, where it sums to zero), the model's curve itself being
+    Figure 4g."""
+    data, difference = (axes[name] for name in RECENCY_CELLS)
+    draw_recency(data, tables, RECENCY_AXIS)
+    linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")
     draw_model_difference(difference, tables, RECENCY_CURVES, "point", None)
-    set_title(curve, "Recency, model:\nanother well arm")
+    difference.tick_params(labelleft=True)
+    difference.set_ylabel("Odds ratio")
+    set_title(difference, "Model ratio,\nSWR to No SWR")
 
 
 def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
@@ -1235,7 +1244,13 @@ def main(argv: Sequence[str] | None = None) -> None:
                 content_run,
                 tuple(
                     name
-                    for curve in (CURRENT_ARM_CURVES, REWARD_CURVES, FITTED_BY_SECOND)
+                    for curve in (
+                        CURRENT_ARM_CURVES,
+                        REWARD_CURVES,
+                        RECENCY_CURVES,
+                        FITTED_BY_SECOND,
+                        FITTED_RECENCY_TABLES[0],
+                    )
                     for name in (curve, curve_over_animals(curve))
                     if name in summary_tables
                 ),

@@ -463,10 +463,6 @@ _CURVES = (
         "reward_curve", "reward_difference", "reward_effect_curves",
         "time_since_arrival_s", {}, (0, 8), (0.25, 4),
     ),
-    (
-        "recency_curve", "recency_difference", "recency_curves", "point", {},
-        (0, 50), (0.25, 4),
-    ),
 )  # fmt: skip
 
 
@@ -559,3 +555,36 @@ def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
     for suffix in ("", "__over_animals__animal"):
         (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
     assert name not in figure.read_summary_inputs(run_dir, rates)
+
+
+def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_tables):
+    """n: the observed recency share with the model's fitted share (Figure
+    4g until the lead made 4g the model's curve, 2026-12-04), then the model
+    curve's SWR over No SWR on its own odds axis, labeled; the model's curve
+    itself is Figure 4g's."""
+    import numpy as np
+
+    from tests.support._rate_series_summaries import artist
+
+    data, ratio = (_curve_cell(third_page, n) for n in figure.RECENCY_CELLS)
+    over = summary_tables["observed_recency_shares__over_animals__animal"]
+    for kind in ("No SWR", "SWR"):
+        rows = over[
+            (over["kind"] == kind)
+            & np.isfinite(over["share"])
+            & np.isfinite(over["point"])
+        ].sort_values("point")
+        np.testing.assert_allclose(
+            artist(data, f"{kind}|mean").get_ydata(), rows["share"]
+        )
+    assert data.get_xlim() == ratio.get_xlim() == (0, 50)
+    assert ratio.get_ylim() == (0.25, 4) and ratio.get_ylabel() == "Odds ratio"
+    assert ratio.get_title() == "Model ratio,\nSWR to No SWR"
+    curves = summary_tables["recency_curves__over_animals__animal"]
+    curves = curves[
+        (curves["kind"] == "SWR minus No SWR") & (curves["model"] == "joint")
+    ]
+    np.testing.assert_allclose(
+        artist(ratio, "SWR minus No SWR|over animals").get_ydata(),
+        np.exp(curves.sort_values("point")["estimate"]),
+    )

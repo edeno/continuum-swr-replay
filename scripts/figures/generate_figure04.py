@@ -89,14 +89,19 @@ the wells are their end points.
             (``rate_series_panels.draw_values``; the ratio's tick label
             "Ratio, SWR to No SWR"). The times and "at the
             events' times" are left to the caption.
-        g — the longer history: the share of an event's content on one other
-            leaf arm whose well was visited before (decision C11: visited
-            arms only), by the trials since that well's last visit, 0 to 50
-            trials, in cells of 5 trials
-            (``plain_shares.observed_recency_shares``: no threshold), both
-            kinds overlaid, a thin line per animal and the mean thick, and the
-            model's fitted share thin in a darker shade of each kind
-            (``fitted_recency_shares``) when the run has it.
+        g — the longer history, the model (the lead, 2026-12-04: the row of
+            f and g the model's results): the model's recency curve, the
+            effect of the trials since an arm's well was last visited on the
+            odds of content on that other well's arm (the visited ones only,
+            decision C11; ``recency_curves``, the term
+            ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``,
+            animal fits), as odds against the curve's mean over the unit's
+            visited other-leaf rows (the curve sums to zero there), both
+            kinds overlaid, each animal thin, the mean and its simultaneous
+            band, 0 to 50 trials (the stored grid runs from 2 to 200), on a
+            log axis from 0.25 to 4 (``content_series_panels.draw_recency_model``).
+            The observed share by the same count, with the model's fitted
+            share, and the curve of SWR over No SWR are S5n.
         h — prediction of held-out events, across the figure's width: the
             gain of the terms d to g test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
@@ -193,15 +198,14 @@ from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
     CURRENT_ARM_CURVES,
     FIGURE4_HELDOUT_ENTRIES,
-    FITTED_RECENCY_TABLES,
     OBSERVED_SHARES,
-    RECENCY_SHARES,
+    RECENCY_CURVES,
     STACK_CELLS,
     SUMMARY_CELLS,
     draw_classes,
     draw_heldout_entries,
     draw_leaving_curve,
-    draw_recency,
+    draw_recency_model,
     draw_reward_model,
     draw_roles,
     draw_where,
@@ -224,7 +228,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
     LEFT,
     RIGHT,
-    SUMMARIES,
     TOP,
     draw_kind_legend,
     figure_record,
@@ -274,16 +277,14 @@ TABLES = (
     values_over_animals(JOINT),
     CURRENT_ARM_CURVES,
     over_animals(CURRENT_ARM_CURVES),
+    RECENCY_CURVES,
+    over_animals(RECENCY_CURVES),
 )
 """The summary tables of the content run (``units`` for each kind's number of
-events; the current arm's curves for f's third cell)."""
+events; the current arm's curves for f's third cell; the recency curve
+for g)."""
 
-RATE_TABLES = (
-    OBSERVED_SHARES,
-    over_animals(OBSERVED_SHARES),
-    RECENCY_SHARES,
-    over_animals(RECENCY_SHARES),
-)
+RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))
 """The ``rates`` stage's summary tables (``--rates-dir``)."""
 
 
@@ -291,19 +292,13 @@ def read_content_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
-    default ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``), the
-    fitted recency shares of g when the run has them and :data:`RATE_TABLES` from
-    ``rates_dir``'s ``summaries/`` (by default the same run)."""
+    default ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``),
+    :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
+    same run) and the run's held-out gains."""
     if run_dir is None:
         run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    optional = [
-        name
-        for names in (FITTED_RECENCY_TABLES,)
-        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
-        for name in names
-    ]
     return (
-        read_summaries(run_dir, (*TABLES, *optional))
+        read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
         | read_heldout(run_dir)
     )
@@ -480,7 +475,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
     draw_roles(axes, tables)
     draw_leaving_curve(axes["leaving_curve"], tables)
     draw_reward_model(axes, tables)
-    draw_recency(axes["recency"], tables)
+    draw_recency_model(axes["recency"], tables)
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE4_HELDOUT_ENTRIES, group_ends=()
     )
@@ -542,8 +537,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
-    read = (*TABLES, *(name for name in FITTED_RECENCY_TABLES if name in tables))
-    record = figure_record(run_dir, read, produced_by(__file__))
+    record = figure_record(run_dir, TABLES, produced_by(__file__))
     record["content_series_run"] = record.pop("rate_series_run")
     record["rates"] = {
         "folder": str(rates_dir) if args.rates_dir else run_dir.name,
