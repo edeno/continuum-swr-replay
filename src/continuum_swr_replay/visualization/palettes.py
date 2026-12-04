@@ -3,6 +3,7 @@
 - :data:`COLORS` — one color per event type and decoder state (SWR, MUA,
   Non-Local, Local, No-Spike, ...), used by every figure.
 - :data:`CONTFRAG_COLORS` — the Continuous/Fragmented classifier's two states.
+- :data:`ARM_CLASS_COLORS` — the six classes of arm of an event's content.
 - :data:`EVENT_KINDS` and :data:`OVERLAP_CLASSES` — the names and colors of the
   non-local events' kinds (no-SWR and SWR) and of their three classes by SWR
   overlap, as every figure names and colors them; :data:`SIGNAL_LABELS`, the
@@ -82,6 +83,25 @@ SIGNAL_LABELS: dict[str, str] = {
 }
 """Each per-time-bin signal's name on a figure's axis, by its decode frame
 column."""
+
+ARM_CLASS_COLORS: dict[str, str] = {
+    "current": "#2063b0",
+    "other_leaf_current_patch": "#79b8ed",
+    "trunk_current_patch": "#00959a",
+    "previous": "#9372c8",
+    "leaf_other_patches": "#8cbc62",
+    "trunk_other_patches": "#8c5500",
+}
+"""The six classes of arm of an event's content (``plain_shares.ARM_CLASSES``),
+in the order Figure 5a stacks them: the current patch's three classes (the arm
+of the current well, the other well arm and the trunk arm of its patch) in one
+blue-teal family, the far classes apart (a purple, a green, a brown), none near
+the kinds' wine and orange (``COLORS["No SWR"]``, ``COLORS["SWR"]``). Checked
+with the data-viz palette validator (light mode): lightness, chroma and
+normal-vision separation pass over the six and the two kinds' colors, all
+pairs; the color-blind separation is in the 6 to 8 band (the purple and the
+teal, deutan 7.0), legal with the figure's secondary encoding (white lines
+between the bands, the named legend, the bar over each class's cells)."""
 
 REFERENCE_COLOR = "#777777"
 """A neutral gray for reference levels and their names (a zero line, a level

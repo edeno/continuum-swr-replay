@@ -114,7 +114,7 @@ FIGURES: dict[str, Figure] = {
     "5": Figure(
         "What SWR and no-SWR events represent at the wells, and how it follows behavior",
         "scripts/figures/generate_figure05.py",
-        "abcdefghij",
+        "abcdefgh",
     ),
     "6": Figure(
         "mPFC responses to SWR and non-SWR events",

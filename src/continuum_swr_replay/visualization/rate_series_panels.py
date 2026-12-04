@@ -932,12 +932,13 @@ def mark_lines_off_axis(ax: Axes) -> list[Line2D]:
 
 
 def observed_axis(
-    cells: Sequence[Axes], headroom: float, low: float = 0.0
+    cells: Sequence[Axes], headroom: float, low: float = 0.0, at_least: float = 0.0
 ) -> tuple[float, float]:
     """One y axis for the observed panel's ``cells`` (the lead, 2026-12-03:
     "set the y axis to the range of the mean lines"): from ``low`` (0, or a
     log axis' floor) to ``headroom`` times the largest value of the mean
-    lines (:func:`observed_means`) within each cell's x limits; an animal's
+    lines (:func:`observed_means`) within each cell's x limits, or to
+    ``at_least`` when that is higher; an animal's
     line that leaves it is marked where it does (:func:`mark_lines_off_axis`).
     Call it after the lines are drawn and the x limits are set.
 
@@ -960,7 +961,7 @@ def observed_axis(
     ]
     if not values:
         raise ValueError("The observed panel has no mean value to set its axis from.")
-    high = headroom * max(values)
+    high = max(headroom * max(values), at_least)
     for ax in cells:
         ax.set_ylim(low, high)
     for ax in cells:

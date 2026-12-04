@@ -94,6 +94,8 @@ __all__ = [
     "read_heldout",
     "draw_recency_shares",
     "draw_reward_pair",
+    "flat_first",
+    "pair_title",
     "draw_stacked_rates",
     "label_points",
     "draw_observed_shares",
@@ -135,13 +137,15 @@ CLASS_TINTS = {
 EVEN_SHARE = 1 / len(ALL_ARMS)
 
 
-def draw_even_share(ax: Axes, label: bool = False) -> None:
-    """The dashed line at :data:`EVEN_SHARE` (``gid`` ``"even share"``), and
-    with ``label`` its name, "even", at the axes' right end above it."""
-    ax.axhline(EVEN_SHARE, color=REFERENCE_COLOR, ls="--", lw=0.6, gid="even share")
+def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) -> None:
+    """The dashed line at ``level`` (by default :data:`EVEN_SHARE`, the share
+    per arm; a class's share is its arms over nine: ``plain_shares
+    .mean_class_arms``) (``gid`` ``"even share"``), and with ``label`` its
+    name, "even", at the axes' right end above it."""
+    ax.axhline(level, color=REFERENCE_COLOR, ls="--", lw=0.6, gid="even share")
     if label:
         ax.annotate(
-            "even", (1.0, EVEN_SHARE), xycoords=ax.get_yaxis_transform(),
+            "even", (1.0, level), xycoords=ax.get_yaxis_transform(),
             xytext=(-1, 1), textcoords="offset points", ha="right", va="bottom",
             fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="even share|label",
         )  # fmt: skip
@@ -251,6 +255,24 @@ def _drawn(
     return over, drawn
 
 
+def flat_first(frame: pd.DataFrame, column: str) -> tuple[np.ndarray, np.ndarray]:
+    """The x and y of a line over ``frame``'s cells (sorted by point): each
+    cell at its middle, but a first cell that starts at the clock's zero
+    drawn flat over its whole span (``plain_shares.merge_first_cells``' merged
+    cell), so that the line reaches the arrival or the leaving point."""
+    x = frame["point"].to_numpy(dtype=float)
+    y = frame[column].to_numpy(dtype=float)
+    if len(frame) and frame["cell_start_s"].iloc[0] == 0:
+        x = np.r_[0.0, frame["cell_end_s"].iloc[0], x[1:]]
+        y = np.r_[y[0], y[0], y[1:]]
+    return x, y
+
+
+def _xy(frame: pd.DataFrame, column: str, flat: bool) -> tuple:
+    """:func:`flat_first`'s line, or the cells' middles."""
+    return flat_first(frame, column) if flat else (frame["point"], frame[column])
+
+
 def _span(over: pd.DataFrame) -> tuple[float, float]:
     """The first drawn cell's start and the last one's end (s); a first cell
     that starts at 0 (not on a log axis) gives its point instead."""
@@ -306,6 +328,7 @@ def draw_observed_shares(
     banded: Sequence[str] = (),
     table: str = OBSERVED_SHARES,
     value: str = "share",
+    flat: bool = False,
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
@@ -341,6 +364,9 @@ def draw_observed_shares(
         The columns' stem: ``"share"``, the class's summed share (by
         default), or ``"share_per_arm"``, its share per arm of the class
         (``plain_shares.observed_shares``; against :data:`EVEN_SHARE`).
+    flat : bool, optional
+        The first cell, when it starts at the clock's zero, drawn flat over
+        its span (:func:`flat_first`; a table of merged first cells).
 
     Raises
     ------
@@ -382,15 +408,15 @@ def draw_observed_shares(
         for animal, rows in drawn.groupby("animal"):
             # on the drawn cells: a cell where the animal has no share is a
             # gap in its line, not joined over
-            rows = over[["cell", "point"]].merge(
+            rows = over[["cell", "point", "cell_start_s", "cell_end_s"]].merge(
                 rows[["cell", column]], on="cell", how="left"
             )
             ax.plot(
-                rows["point"], rows[column], ls=style, color=color, lw=ANIMAL_LW,
+                *_xy(rows, column, flat), ls=style, color=color, lw=ANIMAL_LW,
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{klass}|{state}|{animal}",
             )  # fmt: skip
         ax.plot(
-            over["point"], over[column], ls=style, color=color, lw=MEAN_LW,
+            *_xy(over, column, flat), ls=style, color=color, lw=MEAN_LW,
             gid=f"{kind}|{klass}|{state}|mean",
         )  # fmt: skip
     return min(s[0] for s in spans), max(s[1] for s in spans)
@@ -416,12 +442,13 @@ def draw_fitted_shares(
     value: str,
     color: str,
     styles: Mapping[str, object],
+    flat: bool = False,
 ) -> None:
     """The model's fitted share over the animals of each (class, state) of
     ``lines`` (the summary over the animals of ``table``, the fitted shares
     made in the observed shares' cells), at the cells with a point and a
     mean, a thin line in ``color`` and the state's style (``styles``), on
-    top of the data.
+    top of the data; ``flat`` as :func:`draw_observed_shares`'.
 
     Notes
     -----
@@ -436,7 +463,7 @@ def draw_fitted_shares(
             & np.isfinite(over["point"].to_numpy(dtype=float))
         ].sort_values("point")
         ax.plot(
-            over["point"], over[column], color=color, ls=styles[state], lw=MODEL_LW,
+            *_xy(over, column, flat), color=color, ls=styles[state], lw=MODEL_LW,
             zorder=5, gid=f"{kind}|{klass}|{state}|model",
         )  # fmt: skip
 
@@ -727,6 +754,8 @@ def draw_reward_pair(
     styles: Sequence[str],
     axis: tuple[float, float],
     cell_title: str = "{kind} events",
+    even: float = EVEN_SHARE,
+    flat: bool = False,
 ) -> None:
     """One class's pair of cells (No SWR, SWR) of the observed shares by
     reward state (Figure 5's reward data; the supplement draws one pair the
@@ -735,27 +764,39 @@ def draw_reward_pair(
     (``draw_observed_shares``), the even share dashed, the linear time axis
     to ``axis`` (end, tick step), the kind as the cell's title
     (``cell_title``, formatted with the kind) and the
-    class's ``title`` in bold over the pair (``gid`` ``"<stem>|pair
-    title"``, on the first cell). The y axis is the caller's
+    class's ``title`` in bold over the pair (:func:`pair_title`, ``gid``
+    ``"<stem>|pair title"``). The even share dashed at ``even``; ``flat`` as
+    :func:`draw_observed_shares`'. The y axis is the caller's
     (``rate_series_panels.observed_axis``)."""
-    fig = pair[0].figure
     for ax, kind in zip(pair, KINDS, strict=True):
         draw_observed_shares(
             ax, tables, kind, "arrival", [(klass, state) for state in styles],
-            tinted=False, table=table, value=value,
+            tinted=False, table=table, value=value, flat=flat,
         )  # fmt: skip
-        draw_even_share(ax)
+        draw_even_share(ax, level=even)
         linear_axis(ax, *axis, "Time since arrival (s)")
         set_title(ax, cell_title.format(kind=kind))
     pair[1].set_xlabel("")
-    left, right = pair[0].get_position(), pair[1].get_position()
-    above = mtransforms.ScaledTranslation(0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans)
-    # on the pair's first cell, so that the title is part of the panel (the
-    # letter sits above it)
-    pair[0].text(
+    pair_title(pair, title, f"{stem}|pair title", PAIR_TITLE_PT)
+
+
+def pair_title(
+    cells: Sequence[Axes],
+    title: str,
+    gid: str,
+    above_pt: float,
+    bold: bool = True,
+) -> None:
+    """A title centered over ``cells`` (side by side), ``above_pt`` above
+    their tops (above their own titles), on the first cell so that the title
+    is part of the panel (the letter sits above it)."""
+    fig = cells[0].figure
+    left, right = cells[0].get_position(), cells[-1].get_position()
+    above = mtransforms.ScaledTranslation(0, above_pt / 72, fig.dpi_scale_trans)
+    cells[0].text(
         (left.x0 + right.x1) / 2, left.y1, title,
         transform=fig.transFigure + above, ha="center", va="bottom",
-        fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
+        fontsize=SMALL_SIZE, fontweight="bold" if bold else "normal", gid=gid,
         clip_on=False,
     )  # fmt: skip
 
