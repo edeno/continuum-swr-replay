@@ -40,7 +40,8 @@ Commands:
   Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``format``
   (``_mpfc_run.COHORT_FORMAT``; a file of another format is refused by every
   stage that reads it), ``day`` (the ``DayRows``, with the real or drawn
-  counts on the rows and the lead-in bins), ``counts`` (``"real"`` or
+  counts on the rows and the lead-in bins, and the matched-count sets drawn
+  with the plan's ``seed``, ``mpfc_rows.with_matched_sets``), ``counts`` (``"real"`` or
   ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
@@ -89,6 +90,9 @@ from continuum_swr_replay.analysis.regression.responses import (  # noqa: E402
 )
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_readings as srd,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_rows as mr,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series as ms,
@@ -366,6 +370,8 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
     seconds = {"day_rows": time.perf_counter() - clock}
     choice = cell_choice(plan, day, nwb)
     day = mio.subset_cells(day, choice.cell_ids)
+    # the matched-count sets, drawn with the run's seed (the lead, 2026-12-03 16:40 PST)
+    day = mr.with_matched_sets(day, plan.seed)
     response = plan.parsed_response
     stored = {"cell_choice": choice.record, "read": read, "counts": "real"}
     outputs = []

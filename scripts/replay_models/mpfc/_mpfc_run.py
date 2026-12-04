@@ -42,9 +42,6 @@ from pathlib import Path
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
-)
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from scripts.replay_models.rate import _rate_series_run as rs
 
@@ -89,7 +86,7 @@ def heldout_full_parent(plan: rs.Plan, model: str, tag: str) -> str | None:
     """The model whose full-day fit a full-fit piece of ``model`` starts its
     search from: its parent when the parent is among the tag's models (the
     plan's stored fit, or the parent's own full-fit piece), else None."""
-    parent = cmp.model_named(model).parent
+    parent = ms.model_of(model).parent
     return parent if parent in rs.tag_models(NAME, tag) else None
 
 
@@ -179,7 +176,9 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 #: since the day holds each cell's spikes on the lead-in bins (the bins within
 #: 150 ms before each stretch of rows the own history reads, M22); 3 since
 #: each non-local event carries the shares on the previous well's arm and the
-#: other patches' arms (``prev``, ``oth``: ``mpfc_rows.ARM_WEIGHTS``, M36). A
+#: other patches' arms (``prev``, ``oth``: ``mpfc_rows.ARM_WEIGHTS``, M36) and
+#: the day holds the matched-count sets (``mpfc_rows.MATCHED_EVENT_SETS``,
+#: drawn with the run's seed, the lead, 2026-12-03 16:40 PST). A
 #: file of another format is refused (:func:`cohort_file`): the cohort stage
 #: is run again.
 COHORT_FORMAT = "mpfc_cohort_3"
@@ -202,7 +201,8 @@ def cohort_file(path: Path) -> dict:
             f"{path} is a cohort file of format {found or 'none (before the lead-in)'}"
             f", not {COHORT_FORMAT}: its day lacks what the models read now (the "
             "spikes on the lead-in bins since format 2, the events' shares on the "
-            "previous well's arm and the other patches' arms since format 3); run "
+            "previous well's arm and the other patches' arms and the matched-count "
+            "sets since format 3); run "
             "the cohort stage again (--overwrite)"
         )
     return stored
@@ -328,18 +328,12 @@ def source_record(keys: Sequence[tuple]) -> dict:
 
 
 def _tables(cache: dict) -> dict:
-    """The canonical tables (read once per process), the reference log
-    duration of the content series over every analyzed epoch's events, and
-    each session's excluded time."""
+    """The canonical tables (read once per process) and each session's
+    excluded time."""
     if cache:
         return cache
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
-    from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.paths import table_path
     from continuum_swr_replay.tables.io import read_table
     from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -350,21 +344,9 @@ def _tables(cache: dict) -> dict:
         for column in SESSION_COLUMNS:
             frame[column] = frame[column].astype(str)
         tables[name] = frame
-    analyzed = set(analyzed_epoch_ids())
-    arm = tables["event_arm_table"]
-    sessions = arm[list(SESSION_COLUMNS)].drop_duplicates()
-    sessions = sessions[
-        [
-            format_epoch_identifier(nwb_file_name(a, d), e, "HPC") in analyzed
-            for a, d, e in sessions.itertuples(index=False)
-        ]
-    ]
     cache.update(
         tables=tables,
         qvals=read_table(table_path("qvals_table")),
-        reference=cs.reference_log_duration(
-            arm.merge(sessions, on=list(SESSION_COLUMNS))
-        ),
         excluded=analyzed_time.excluded_intervals_by_session(tables["stop_table"]),
     )
     return cache
@@ -382,8 +364,8 @@ def real_day_rows(
     theirs: the rate design's in-visit bins with no event counted
     (``visit_rate.cohort_rows``) and their visit table
     (``visit_covariates``); the content rows of both kinds
-    (``content_series.content_rows``, with ``len`` read against the median
-    log duration over every analyzed epoch's events) less the events the rate
+    (``content_series.content_rows``; the series reads its events, their
+    kinds, times and shares on the arms) less the events the rate
     design does not count (``content_series.leave_out_not_at_risk`` on
     ``visit_rate.not_at_risk_starts``); the SWR source's intervals and the
     windows the analyzed-time rule dropped, from the decode frame.
@@ -459,7 +441,6 @@ def real_day_rows(
             of(tables["event_arm_table"], key),
             {key: experiences},
             visits,
-            reference_log_duration=loaded["reference"],
         )
         kept = []
         for kind in ("SWR", "No SWR"):
@@ -508,7 +489,6 @@ def real_day_rows(
         "brain_area": brain_area,
         "n_units": int(len(units)),
         "units_sha256": digest.hexdigest(),
-        "reference_log_duration": float(loaded["reference"]),
         "seconds": seconds,
     }
     return day, record

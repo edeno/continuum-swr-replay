@@ -26,20 +26,22 @@ def day_rows(
     events_per_visit: int = 3,
     n_cells: int = 4,
     ripple_lead_s: float | tuple[float, float] = 0.02,
+    matched: bool = True,
 ) -> mr.DayRows:
     """A day of ``len(epochs)`` epochs, each of ``n_visits`` visits of
     ``visit_s`` seconds of contiguous 2 ms rows (3 s apart), at wells
     ``visit % 6``, every other visit rewarded with its pump 0.4 s after
     arrival. Each visit has ``events_per_visit`` non-local events, alternately
-    SWR and No SWR, with the weights ``mpfc_rows.ARM_WEIGHTS``, ``len`` and
-    ``rew`` (an epoch's first visit's events with no previous well, ``prev``
+    SWR and No SWR, with the weights ``mpfc_rows.ARM_WEIGHTS`` and ``rew`` (an epoch's first visit's events with no previous well, ``prev``
     NaN), and each SWR event's ripple starts ``ripple_lead_s``
     before it and lasts 80 ms: a constant (20 ms by default), or a pair
     ``(low, high)`` from which each SWR event draws its own lead, uniform, from
     a stream of its own (keyed by ``seed``; the day's other draws do not
     change). ``E_lfp`` is those ripples and one ripple of no event per visit.
     The counts are zero (:func:`with_counts` draws them), and the lead-in
-    (:func:`lead_in`) holds no spike."""
+    (:func:`lead_in`) holds no spike. With ``matched`` the matched-count
+    sets are added (``mpfc_rows.with_matched_sets``, ``seed`` as the run's
+    seed); they change no other set."""
     rng = np.random.default_rng(seed)
     if np.ndim(ripple_lead_s) == 0:
         lead_of = lambda: float(ripple_lead_s)  # noqa: E731
@@ -95,7 +97,10 @@ def day_rows(
                         sf.UNIT: v,
                         "visit_context": "in_visit",
                         "cur": rng.uniform(),
-                        "len": rng.normal(0.0, 0.5),
+                        # the stream's next draw was an event length (removed,
+                        # 2026-12-03): drawn and dropped, so the day's other draws do
+                        # not change
+                        "_": rng.normal(0.0, 0.5),
                         "rew": float(rewarded and t >= arrival + 0.4),
                         "lfp_start_s": t - lead,
                     }
@@ -105,7 +110,7 @@ def day_rows(
             only = rng.uniform(arrival + 0.15, arrival + visit_s - 0.15)
             lfp.append((key, only, only + 0.05, v, True))
     frame = pd.concat(rows, ignore_index=True)
-    ev = pd.DataFrame(events)
+    ev = pd.DataFrame(events).drop(columns="_")
     # the shares on the previous well's arm and the other patches' arms, from
     # a stream of their own (the day's other draws do not change): the rest
     # of 1 less ``cur`` split at random over them and the remainder; an event
@@ -149,7 +154,7 @@ def day_rows(
     )
     counts = np.zeros((len(frame), n_cells), dtype=np.uint8)
     lead = lead_in(frame)
-    return mr.DayRows(
+    day = mr.DayRows(
         cells=cells,
         rows=frame,
         counts=counts,
@@ -157,6 +162,7 @@ def day_rows(
         lead_in=lead,
         lead_in_counts=np.zeros((len(lead), n_cells), dtype=np.uint8),
     )
+    return mr.with_matched_sets(day, seed) if matched else day
 
 
 def spikeless_lead_in(rows: pd.DataFrame, n_cells: int) -> dict:

@@ -1,7 +1,7 @@
 """The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
-Each compared model (``mpfc_series.MODELS``, its variants on the session
-base, and the drop-one models of the joint model, :data:`DROP_ONE`) is fitted
+Each compared model (``mpfc_series.MODELS`` and its variants on the session
+base) is fitted
 again on the training folds of a recording day, for all the day's cells at
 once (``mpfc_series.fit_day`` on the training rows), and each cell's fit
 scores the cell's held-out rows. From the scores come the gains of
@@ -174,11 +174,9 @@ from . import mpfc_rows as mr
 from . import mpfc_series as ms
 
 __all__ = [
-    "ADJUSTED",
     "BASES",
     "COMPARISONS",
     "DAY_COLUMNS",
-    "DROP_ONE",
     "FOLD_STARTS",
     "NO_GAIN_KINDS",
     "NO_GAIN_REASONS",
@@ -194,7 +192,6 @@ __all__ = [
     "gain_summary",
     "heldout_gains",
     "heldout_scores",
-    "model_named",
     "models_of",
     "progress_line",
     "refused_cells",
@@ -206,47 +203,10 @@ __all__ = [
 #: session base.
 BASES: tuple[str, ...] = (ms.BASE, "B0")
 
-#: The questions read with every other term in the model: the terms the joint
-#: model adds to Q-kinds.
-ADJUSTED: tuple[str, ...] = ("Q-lfp-only", "Q-content", "Q-length", "Q-reward")
-
-#: Each question of :data:`ADJUSTED` -> its own terms, which the joint model
-#: leaves out for its reading with every other term. Not
-#: ``series_comparison.left_out``: its rule (a term that reads every column
-#: of an own term needs it) takes the own history, which reads the rows'
-#: times as the kernels do, for a term that needs every kernel. No term of
-#: the joint model is a product that needs one of these.
-_LEFT_OUT: dict[str, tuple[str, ...]] = {
-    q: sc.own_terms(ms.MODELS, q) for q in ADJUSTED
-}
-
-#: Each question of :data:`ADJUSTED` -> the joint model without its terms
-#: (``series_comparison.drop_one``), on the full base. Not models of the
-#: table: they exist for the reading with every other term.
-DROP_ONE: dict[str, ms.MpfcModel] = sc.drop_one(ms.MODELS, _LEFT_OUT)
-
 
 def _named(name: str, base: str) -> str:
     """A model of the full base's table by name, on ``base``."""
     return name if base == ms.BASE or name == base else f"{name} on {base}"
-
-
-def model_named(name: str) -> ms.MpfcModel:
-    """A compared model by name: of ``mpfc_series.MODELS`` or ``VARIANTS``,
-    a drop-one model, or a drop-one model on B0 (``"<drop-one> on B0"``).
-
-    Raises
-    ------
-    ValueError
-        If no compared model has the name.
-    """
-    drop = {m.name: m for m in DROP_ONE.values()}
-    if name in drop:
-        return drop[name]
-    for m in drop.values():
-        if name == f"{m.name} on B0":
-            return ms.on_base(m, "B0")
-    return ms.model_of(name)
 
 
 _SOURCES = {
@@ -336,18 +296,8 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
             "Which predicts the cell better: the two kinds' kernels or a kernel on "
             "the LFP's SWRs?",
         )
-        for q in ("Q-content", "Q-length", "Q-reward"):
+        for q in ("Q-content", "Q-reward"):
             add(q, "Q-kinds", "alone", "depends on, alone")
-        for q in ADJUSTED:
-            larger, smaller = sc.adjusted_pair(ms.MODELS, _LEFT_OUT, DROP_ONE, q)
-            add(
-                larger,
-                smaller,
-                "adjusted",
-                "with every other term",
-                ms.MODELS[q].question,
-                q,
-            )
     return tuple(out)
 
 
@@ -357,16 +307,18 @@ _TABLE = _comparisons()
 #: (:data:`BASES`) Q-event alone, the headline rival (Q-event against
 #: Q-lfp), its three sources (Q-control against Q-lfp, Q-lfp-only against
 #: Q-kinds, Q-kinds against Q-lfp-start), Q-kinds against Q-event, Q-kinds
-#: against Q-lfp, each "depends on" term alone and each question of
-#: :data:`ADJUSTED` with every other term. A comparison of two models that
+#: against Q-lfp, and each "depends on" model (Q-content, Q-reward)
+#: against Q-kinds. The joint model is in no comparison: the "joint without
+#: one term" models are gone (the project lead, 2026-12-03 16:40 PST,
+#: "9. Remove").
+#: A comparison of two models that
 #: are not nested in their terms is a ``rival`` (the first model's held-out
 #: log likelihood less the second's).
 COMPARISONS: tuple[Comparison, ...] = tuple(c for c, _, _ in _TABLE)
 
 #: Each comparison's name -> its role in the reading (``"base step"``,
 #: ``"alone"``, ``"headline rival"``, ``"source: ..."``, ``"two kinds against
-#: one kernel"``, ``"second rival"``, ``"depends on, alone"``, ``"with every
-#: other term"``).
+#: one kernel"``, ``"second rival"``, ``"depends on, alone"``).
 ROLES: dict[str, str] = {c.name: role for c, role, _ in _TABLE}
 
 _BASE_OF: dict[str, str] = {c.name: base for c, _, base in _TABLE}
@@ -387,7 +339,7 @@ def models_of(comparisons: Sequence[Comparison]) -> list[ms.MpfcModel]:
     """The models the comparisons read, each once, parents before the models
     that build on them where both are read (the order of a day's fits)."""
     names = list(dict.fromkeys(n for c in comparisons for n in (c.model, c.against)))
-    specs = {n: model_named(n) for n in names}
+    specs = {n: ms.model_of(n) for n in names}
     order: list[str] = []
 
     def visit(name: str) -> None:
@@ -926,7 +878,7 @@ def heldout_scores(
     if outside:
         raise ValueError(f"folds outside 0 .. {heldout.n_folds - 1}: {outside}")
     settings = settings or ms.default_settings()
-    specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
+    specs = [ms.model_of(m) for m in models]
     if fold_starts == "parent":
         specs = _parents_first(specs)
     fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)

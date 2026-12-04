@@ -80,8 +80,7 @@ end and id:
   role is ``other_leaf`` on an arm of another patch than the current well's;
   three arms when the previous well is in another patch, else four). The
   three sum to at most 1: the trunk arms and the current patch's other leaf
-  arm hold the rest. Beside them ``len`` (the content series' ``len``) and
-  ``rew`` (the rate series' ``rew`` at the event's start,
+  arm hold the rest. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
   ``series_form.outcome_columns``), as the content rows hold them
   (:func:`nonlocal_event_sets`). The caller builds the content rows with
   those functions; this package imports neither family.
@@ -101,7 +100,8 @@ end and id:
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+import zlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -137,6 +137,8 @@ __all__ = [
     "KERNEL_HALF_WIDTH_S",
     "LEAD_IN_COLUMNS",
     "LEFT_OUT_REASONS",
+    "MATCHED_EVENT_SETS",
+    "MATCHED_SETS",
     "OWN_HISTORY_REACH_S",
     "day_cells",
     "day_of",
@@ -149,9 +151,11 @@ __all__ = [
     "lead_in_bins",
     "row_centers",
     "lfp_event_sets",
+    "matched_event_sets",
     "nonlocal_event_sets",
     "spike_counts",
     "swr_at_lfp_start",
+    "with_matched_sets",
 ]
 
 #: A cell's id: its place in the day's list of units.
@@ -192,6 +196,17 @@ EVENT_SETS: tuple[str, ...] = (
     "E_lfp_only",
 )
 
+#: The matched-count sets (:func:`matched_event_sets`): each kind's set ->
+#: its events drawn to match the ripple-only count, and the rest.
+MATCHED_SETS: dict[str, tuple[str, str]] = {
+    "E_swr": ("E_swr_matched", "E_swr_rest"),
+    "E_noswr": ("E_noswr_matched", "E_noswr_rest"),
+}
+
+#: The matched-count sets, by name: not built by :func:`day_rows`, added to a
+#: day by :func:`with_matched_sets` with the run's seed.
+MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for n in p)
+
 #: The weights of a non-local event on the classes of arm (module docstring):
 #: the current well's arm, the previous well's arm, the other patches' leaf
 #: arms. Plain labels: "arm of the current well", "arm of the previous well",
@@ -203,7 +218,7 @@ _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
 #: The content rows' columns read (``content_series.content_rows``): the
 #: event, its kind, the arm, its role and share, the event's times, its visit and
-#: label, ``len`` and ``rew``.
+#: label, and ``rew``.
 _CONTENT_COLUMNS = (
     *SESSION_COLUMNS,
     "event_id",
@@ -215,7 +230,6 @@ _CONTENT_COLUMNS = (
     "event_end_s",
     sf.UNIT,
     "visit_context",
-    "len",
     sf.REWARD,
 )
 
@@ -620,7 +634,7 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
         event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
         without one), ``oth`` (summed over its ``other_leaf`` rows on the
-        other patches' arms), ``len`` and ``rew`` (module docstring).
+        other patches' arms) and ``rew`` (module docstring).
 
     Raises
     ------
@@ -634,7 +648,7 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         raise ValueError(f"unknown kinds in the content rows: {sorted(unknown)}")
     keys = [*SESSION_COLUMNS, "event_id"]
     events = content_rows.groupby(keys, sort=False)[
-        [c for c in _EVENT_COLUMNS if c not in keys] + ["len", sf.REWARD]
+        [c for c in _EVENT_COLUMNS if c not in keys] + [sf.REWARD]
     ].first()
     current = content_rows[content_rows["role"] == "current"]
     n_current = current.groupby(keys, sort=False).size().reindex(events.index)
@@ -670,7 +684,7 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         .sort_values([*SESSION_COLUMNS, "event_start_s"], kind="stable")
         .reset_index(drop=True)
     )
-    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "len", "rew"]
+    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "rew"]
     events = events[columns]
     out = {
         name: events[events["kind"] == kind].reset_index(drop=True)
@@ -678,6 +692,68 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     }
     out["E_nonlocal"] = events
     return out
+
+
+def _hash(*parts: object) -> int:
+    return zlib.crc32("/".join(str(p) for p in parts).encode())
+
+
+def matched_event_sets(
+    events: Mapping[str, pd.DataFrame], seed: int, day: tuple[str, str]
+) -> dict[str, pd.DataFrame]:
+    """The matched-count sets of a day (:data:`MATCHED_SETS`; the project
+    lead's decision of 2026-12-03 16:40 PST: the share of cells that respond depends
+    on how many events a kernel rests on, and the ripple-only events are few).
+
+    In each epoch, ``m`` events of ``E_swr`` and ``m`` of ``E_noswr`` are drawn
+    without replacement, ``m`` the epoch's ``E_lfp_only`` events (all of a
+    kind's events when it has fewer than ``m``); the events not drawn are the
+    kind's ``_rest`` set, so a model with both keeps a kernel for every
+    event. The draw of an epoch and set is its own stream, keyed by the run's
+    seed, the day, the epoch and the set, as the family's other draws are; no
+    other set is read or changed but the three named.
+
+    Parameters
+    ----------
+    events : mapping of str to pd.DataFrame
+        The day's event sets (``DayRows.events``): ``E_swr``, ``E_noswr`` and
+        ``E_lfp_only`` with the session columns and ``event_start_s``.
+    seed : int
+        The run's seed.
+    day : tuple of str
+        ``(animal, session_date)``.
+
+    Returns
+    -------
+    dict of str to pd.DataFrame
+        Each of :data:`MATCHED_EVENT_SETS`: rows of its kind's set, in its
+        order.
+    """
+    epoch = SESSION_COLUMNS[-1]
+    m = events["E_lfp_only"][epoch].astype(str).value_counts()
+    out = {}
+    for kind, (matched, rest) in MATCHED_SETS.items():
+        frame = events[kind]
+        drawn = np.zeros(len(frame), dtype=bool)
+        epochs = frame[epoch].astype(str).to_numpy()
+        for name in dict.fromkeys(epochs):
+            at = np.flatnonzero(epochs == name)
+            k = min(int(m.get(name, 0)), at.size)
+            rng = np.random.default_rng(
+                [int(seed), _hash(*day), _hash(name), _hash("matched", kind)]
+            )
+            drawn[rng.choice(at, size=k, replace=False)] = True
+        out[matched] = frame[drawn].reset_index(drop=True)
+        out[rest] = frame[~drawn].reset_index(drop=True)
+    return out
+
+
+def with_matched_sets(day: DayRows, seed: int) -> DayRows:
+    """The day with :func:`matched_event_sets` added to its event sets (every
+    other input unchanged); the cohort stage adds them with the run's seed."""
+    animal, date = (str(v) for v in day.rows[list(SESSION_COLUMNS[:2])].iloc[0])
+    sets = matched_event_sets(day.events, seed, (animal, date))
+    return dataclasses.replace(day, events={**day.events, **sets})
 
 
 def lfp_event_sets(

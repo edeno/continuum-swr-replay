@@ -574,6 +574,14 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     pd.testing.assert_frame_equal(stored["day"].lead_in, day.lead_in)
     np.testing.assert_array_equal(stored["day"].lead_in_counts, day.lead_in_counts)
     assert stored["day"].lead_in_counts.sum() > 0
+    # the matched-count sets are drawn with the plan's seed; every other set
+    # is the day's as read (the lead, 2026-12-03 16:40 PST)
+    plan = rs.read_plan(run_dir)
+    want = mr.matched_event_sets(day.events, plan.seed, ("a1", "20200101"))
+    for name in mr.MATCHED_EVENT_SETS:
+        pd.testing.assert_frame_equal(stored["day"].events[name], want[name])
+    for name in mr.EVENT_SETS:
+        pd.testing.assert_frame_equal(stored["day"].events[name], day.events[name])
 
 
 def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):

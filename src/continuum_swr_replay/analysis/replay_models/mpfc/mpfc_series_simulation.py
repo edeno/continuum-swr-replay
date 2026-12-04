@@ -32,7 +32,7 @@ and :func:`forward_counts`), in log spikes per row::
   events of the row's epoch whose start, or ``E_swr@lfp``'s ripple start,
   lies within 250 ms of the row's center).
 - ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
-  (``cur``, ``len``, ``rew``), the event's ``m`` less the mean of ``m`` over the
+  (``cur``, ``prev``, ``oth``, ``rew``), the event's ``m`` less the mean of ``m`` over the
   day's events of the set with a value that reach a row the fit keeps (the
   model's own centering, ``mpfc_series.centered_weights``), 0 for an event
   without a value. So an unweighted and a weighted response on one set
@@ -251,8 +251,7 @@ class Nuisance:
         the kernel is held at zero.
     weight_median : mapping of str to float
         A weighted response's median size per raw unit of the weight: ``cur``,
-        ``prev`` and ``oth`` (shares, 0 to 1) 0.8, ``len`` (log duration)
-        0.5, ``rew`` (0/1) 0.5.
+        ``prev`` and ``oth`` (shares, 0 to 1) 0.8, ``rew`` (0/1) 0.5.
     visit_sd : mapping of str to float
         The SD over cells of each base amplitude (log rate ratio): the
         arrival shape 0.3, ``rew`` 0.3, the reward-effect shape 0.2, the
@@ -275,7 +274,6 @@ class Nuisance:
             "cur": 0.8,
             "prev": 0.8,
             "oth": 0.8,
-            "len": 0.5,
             "rew": 0.5,
         }
     )
@@ -395,7 +393,7 @@ SCENARIOS: dict[str, Scenario] = {
     "every_effect": Scenario(
         "recovery with every term of the joint model planted: responses to SWR "
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
-        "the five weights on both kinds",
+        "the four weights (the three arms' shares and reward) on both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
         (
@@ -404,7 +402,6 @@ SCENARIOS: dict[str, Scenario] = {
             *_both("cur"),
             *_both("prev"),
             *_both("oth"),
-            *_both("len"),
             *_both("rew"),
         ),
     ),
@@ -428,9 +425,9 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "content_only": Scenario(
         "the response changes with the event's share on the current arm alone "
-        "(zero at the mean share): do the length or reward weights, or the "
-        "shares on the previous well's arm and the other patches' arms, take it?",
-        "a length, reward, previous-arm or other-patches weighted kernel called "
+        "(zero at the mean share): do the reward weights, or the shares on the "
+        "previous well's arm and the other patches' arms, take it?",
+        "a reward, previous-arm or other-patches weighted kernel called "
         "above its false-positive rate, or the content one not recovered",
         _both("cur"),
     ),
@@ -442,17 +439,25 @@ SCENARIOS: dict[str, Scenario] = {
         "false-positive rate, or the previous-arm one not recovered",
         _both("prev"),
     ),
-    "length_only": Scenario(
-        "the response changes with the event's length alone: do the content "
-        "or reward weights take it?",
-        "a content or reward weighted kernel called above its false-positive rate",
-        _both("len"),
-    ),
     "reward_only": Scenario(
         "the response changes with reward on the visit alone: do the content "
-        "or length weights, or the base's reward terms, take it?",
-        "a content or length weighted kernel called above its false-positive rate",
+        "weights, or the base's reward terms, take it?",
+        "a content weighted kernel called above its false-positive rate",
         _both("rew"),
+    ),
+    "equal_kinds": Scenario(
+        "the same response, cell by cell, to SWR events, No SWR events and the "
+        "LFP's SWRs with no non-local event (one draw for the three, "
+        "PlantedResponse.stream): in the matched-count control (Q-lfp-only "
+        "matched) the shares of responding cells of the three matched kernels "
+        "agree within noise, while on every event (Q-lfp-only) the two "
+        "non-local kernels, on more events, call more cells",
+        "the matched shares differ beyond noise, or the matched non-local "
+        "shares are not below the shares on every event",
+        tuple(
+            PlantedResponse(s, stream="E_nonlocal")
+            for s in ("E_swr", "E_noswr", "E_lfp_only")
+        ),
     ),
     "lfp_truth": Scenario(
         "one response on every SWR of the LFP, at the ripple's start, and on "
@@ -1226,7 +1231,32 @@ _ATOMS: dict[str, frozenset[str]] = {
     "E_noswr": frozenset({"noswr"}),
     "E_lfp": frozenset({"swr", "lfp_only"}),
     "E_lfp_only": frozenset({"lfp_only"}),
+    # the matched-count sets are parts of their kind's events
+    **{
+        part: frozenset({atom})
+        for atom, kind in (("swr", "E_swr"), ("noswr", "E_noswr"))
+        for part in mr.MATCHED_SETS[kind]
+    },
 }
+
+#: The sets whose events are the union of other sets' events, at the same
+#: starts: a response planted on the whole is a sum of kernels on its parts.
+_PARTS: dict[str, tuple[str, ...]] = {
+    "E_nonlocal": ("E_swr", "E_noswr"),
+    **mr.MATCHED_SETS,
+}
+
+
+def _parent_sets(event_set: str) -> list[str]:
+    """The sets ``event_set`` is a part of (:data:`_PARTS`), nearest first."""
+    out, here = [], event_set
+    while True:
+        up = [whole for whole, parts in _PARTS.items() if here in parts]
+        if not up:
+            return out
+        here = up[0]
+        out.append(here)
+
 
 #: The column ``truth_of`` of :func:`truth_table`.
 TRUTH_OF = (
@@ -1271,10 +1301,25 @@ def _unweighted_kernels(model: ms.MpfcModel) -> set[str]:
 
 
 def _representable(event_set: str, kernels: set[str]) -> bool:
-    """A response planted on the set is a sum of the model's kernels."""
+    """A response planted on the set is a sum of the model's kernels: a
+    kernel on the set, or on each of its parts (:data:`_PARTS`)."""
     return event_set in kernels or (
-        event_set == "E_nonlocal" and {"E_swr", "E_noswr"} <= kernels
+        event_set in _PARTS
+        and all(_representable(p, kernels) for p in _PARTS[event_set])
     )
+
+
+def _carries(kernel_set: str, planted_set: str, kernels: set[str]) -> bool:
+    """A kernel on ``kernel_set`` reads a response planted (unweighted) on
+    ``planted_set``: the same set, or a set it is a part of with no kernel of
+    the model on that set or on a set between the two."""
+    if planted_set == kernel_set:
+        return True
+    up = _parent_sets(kernel_set)
+    if planted_set not in up:
+        return False
+    between = up[: up.index(planted_set) + 1]
+    return not (set(between) & kernels)
 
 
 def _planted_keys(planted: PlantedDay) -> list[tuple[str, Callable[[set, set], bool]]]:
@@ -1481,10 +1526,7 @@ def truth_table(
                         if r.weight != w:
                             continue
                         if r.event_set == s or (
-                            w is None
-                            and r.event_set == "E_nonlocal"
-                            and s in ("E_swr", "E_noswr")
-                            and "E_nonlocal" not in kernels
+                            w is None and _carries(s, r.event_set, kernels)
                         ):
                             values = values + response_truth(r)
                 kernel_truth[(s, w)] = (values, why)

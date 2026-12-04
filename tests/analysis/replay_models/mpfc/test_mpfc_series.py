@@ -66,30 +66,33 @@ def test_the_table_has_the_plans_models():
         "Q-lfp",
         "Q-control",
         "Q-lfp-only",
+        "Q-lfp-only matched",
         "Q-lfp-start",
         "Q-content",
-        "Q-length",
         "Q-reward",
         "joint",
     ]
     assert ms.MODELS["Q-control"].added(ms.MODELS) == (ms.kernel_key("E_noswr"),)
+    # the event's length is in no model (the lead, 2026-12-03 16:40 PST)
+    assert ms.WEIGHTS == ("cur", "prev", "oth", "rew")
     assert set(ms.MODELS["joint"].terms) - set(ms.MODELS["Q-kinds"].terms) == {
         ms.kernel_key("E_lfp_only"),
         *(ms.kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in ms.WEIGHTS),
     }
-    # every question and the joint model on the session base; Q-kinds on B5
-    questions = [n for n, m in ms.MODELS.items() if m.layer != "base"]
+    # every question and the joint model on the session base but the
+    # matched-count control; Q-kinds on B5
+    questions = [
+        n
+        for n, m in ms.MODELS.items()
+        if m.layer != "base" and n != "Q-lfp-only matched"
+    ]
     assert set(ms.VARIANTS) == {f"{n} on B0" for n in questions} | {"Q-kinds on B5"}
 
 
 def test_q_content_holds_the_three_arm_weights_on_both_kinds():
     """Q-content (and so the joint model) carries the shares on the current
     well's arm, the previous well's arm and the other patches' arms (plan row
-    M36); the joint model without Q-content drops all six kernels."""
-    from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_comparison as mc,
-    )
-
+    M36)."""
     six = tuple(
         ms.kernel_key(s, w)
         for w in ("cur", "prev", "oth")
@@ -98,8 +101,23 @@ def test_q_content_holds_the_three_arm_weights_on_both_kinds():
     assert set(ms.WEIGHTS) >= {"cur", "prev", "oth"}
     assert set(ms.MODELS["Q-content"].added(ms.MODELS)) == set(six)
     assert set(six) <= set(ms.MODELS["joint"].terms)
-    without = mc.DROP_ONE["Q-content"]
-    assert set(ms.MODELS["joint"].terms) - set(without.terms) == set(six)
+
+
+def test_the_matched_count_control_has_a_kernel_for_every_event():
+    """The lead, 2026-12-03 16:40 PST: five kernels on the full base: each kind's matched events and the
+    rest, and the ripple-only events; no kernel on the kinds' whole sets."""
+    model = ms.MODELS["Q-lfp-only matched"]
+    assert model.parent == ms.BASE
+    assert model.added(ms.MODELS) == tuple(
+        ms.kernel_key(s)
+        for s in (
+            "E_swr_matched",
+            "E_swr_rest",
+            "E_noswr_matched",
+            "E_noswr_rest",
+            "E_lfp_only",
+        )
+    )
 
 
 @pytest.mark.parametrize("name", list(ms.VARIANTS))
@@ -327,17 +345,17 @@ def test_a_weighted_kernels_weights_are_centered_over_the_events_reaching_its_ro
 
 def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     """The model review's F3 (2026-12-02, its E6 day: 8 visits per epoch,
-    epoch 2 cut to 4 visits so ``prepare_day`` drops it, its events' ``len``
-    raised by 2): the mean was taken over all 32 events of the set (1.023),
-    while the kernel's columns are built from the 16 that reach a kept row
-    (mean 0.012 over those)."""
+    epoch 2 cut to 4 visits so ``prepare_day`` drops it, its events' weight
+    raised by 2; the review used ``len``, here ``oth``): the mean was taken
+    over all 32 events of the set, while the kernel's columns are built from
+    the 16 that reach a kept row."""
     day = md.day_rows(0, n_visits=8, events_per_visit=4)
     rows = day.rows
     keep = (rows["epoch"] == md.EPOCHS[0]) | (rows[sf.UNIT] < 4)
     events = dict(day.events)
     for name in ("E_swr", "E_noswr", "E_nonlocal"):
         e = events[name].copy()
-        e.loc[e["epoch"] == md.EPOCHS[1], "len"] += 2.0
+        e.loc[e["epoch"] == md.EPOCHS[1], "oth"] += 2.0
         events[name] = e
     day = mr.DayRows(
         cells=day.cells,
@@ -348,7 +366,7 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     )
     prepared = ms.prepare_day(day)
     assert prepared.sessions == [(*md.DAY, md.EPOCHS[0])]
-    kc = prepared.kernel(ms.KernelTerm("E_swr", "len"))
+    kc = prepared.kernel(ms.KernelTerm("E_swr", "oth"))
     e = events["E_swr"]
     _, reaching, _ = ms.kernel_pairs(
         prepared.rows, e, e["event_start_s"].to_numpy(), slices=prepared.slices
@@ -356,20 +374,20 @@ def test_a_weighted_kernel_is_centered_over_the_events_that_reach_a_kept_row():
     reaching = np.unique(reaching)
     assert (kc.counts["n_used"], kc.counts["n_reaching_a_row"]) == (32, 16)
     assert kc.counts["weight_mean"] == pytest.approx(
-        e["len"].to_numpy()[reaching].mean()
+        e["oth"].to_numpy()[reaching].mean()
     )
-    assert kc.counts["weight_mean"] == pytest.approx(0.012, abs=0.001)
+    assert kc.counts["weight_mean"] < e["oth"].mean() - 0.5
 
 
 def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean():
     """The model review's F3 with a planted truth: half the events of
-    ``E_swr`` lie between visits, out of reach of every row, with ``len``
-    3.0 (the others about N(0, 0.5)). Each cell's log rate is
-    ``f(lag) + (len - m) g(lag)`` summed over the events that reach a row,
-    with ``m`` their mean ``len``: the response at the mean of the events the
+    ``E_swr`` lie between visits, out of reach of every row, with ``oth``
+    3.0 (the others shares, 0 to 1). Each cell's log rate is
+    ``f(lag) + (oth - m) g(lag)`` summed over the events that reach a row,
+    with ``m`` their mean ``oth``: the response at the mean of the events the
     kernel is built from. Centered over every event of the set (the earlier
-    rule, mean about 1.5), the unweighted kernel would read ``f + (m_all - m)
-    g``, about 1.25 at the peak, not 0.8."""
+    rule, a mean near 1.7), the unweighted kernel would read ``f + (m_all -
+    m) g``, about 1.2 at the peak, not 0.8."""
     f = md.bump(0.05, 0.04, 0.8)
     g = md.bump(0.05, 0.04, 0.3)
     day = md.day_rows(17, n_visits=30, visit_s=1.0, events_per_visit=4, n_cells=1)
@@ -378,7 +396,7 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     # 1.15 s or more from every row (visits of 1 s, 3 s apart)
     gaps["event_start_s"] = gaps["event_start_s"] + 2.0
     gaps["event_end_s"] = gaps["event_start_s"] + 0.05
-    gaps["len"] = 3.0
+    gaps["oth"] = 3.0
     events = dict(day.events)
     events["E_swr"] = pd.concat([swr, gaps], ignore_index=True)
     day = replace(day, events=events)
@@ -387,21 +405,21 @@ def test_the_unweighted_kernel_beside_a_weighted_one_is_the_response_at_its_mean
     row, event, lag = ms.kernel_pairs(rows, events["E_swr"], start)
     reaching = np.unique(event)
     assert reaching.size == swr.shape[0]  # none of the added events reaches
-    length = events["E_swr"]["len"].to_numpy()
-    m = length[reaching].mean()
+    weight = events["E_swr"]["oth"].to_numpy()
+    m = weight[reaching].mean()
     term = np.bincount(
-        row, weights=f(lag) + (length[event] - m) * g(lag), minlength=len(rows)
+        row, weights=f(lag) + (weight[event] - m) * g(lag), minlength=len(rows)
     )
     rates = np.random.default_rng(3).uniform(15.0, 30.0, 8)
     day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 8, 4)
     prepared = ms.prepare_day(day)
-    kc = prepared.kernel(ms.KernelTerm("E_swr", "len"))
+    kc = prepared.kernel(ms.KernelTerm("E_swr", "oth"))
     assert kc.counts["weight_mean"] == pytest.approx(m)
     model = ms.MpfcModel(
-        "E_swr and its length",
+        "E_swr and its share on the other patches' arms",
         "question",
         "x",
-        (ms.SESSION_KEY, ms.kernel_key("E_swr"), ms.kernel_key("E_swr", "len")),
+        (ms.SESSION_KEY, ms.kernel_key("E_swr"), ms.kernel_key("E_swr", "oth")),
         None,
     )
     curves = ms.kernel_curves(ms.fit_day(model, prepared))

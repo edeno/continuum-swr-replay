@@ -16,6 +16,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_statistics as mss,
+)
 from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 #: Cells with no base, no own history and a known rate.
@@ -586,6 +589,46 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
         same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
         print(kind, "prev: same sign at the planted peak", same_sign.mean())
         assert same_sign.mean() >= 0.8
+
+
+def _shares(fit: ms.DayFit) -> pd.Series:
+    """The share of the fit's cells whose band excludes zero, per kernel."""
+    calls = mss.responding_cells(ms.kernel_curves(fit))
+    return (calls["call"] != "none").groupby(calls["term"]).mean()
+
+
+def test_the_matched_count_control_equals_the_shares_of_an_equal_response():
+    """The lead, 2026-12-03 16:40 PST; one seeded check: 40 cells, half of them with the SAME response
+    (one draw, ``equal_kinds``) to SWR events, No SWR events and the LFP's
+    SWRs with no non-local event; three of each kind of non-local event per
+    visit against one ripple-only event. On every event (Q-lfp-only, session
+    base) the non-local kernels rest on three times the events and call more
+    cells; in the matched-count control (same base) the three matched kernels
+    rest on as many events each and call about as many. With nothing planted
+    the five kernels of the control call few cells."""
+    raw = md.day_rows(31, n_visits=20, visit_s=1.0, events_per_visit=6, n_cells=40)
+    for matched, rest in mr.MATCHED_SETS.values():
+        n_matched, n_only = len(raw.events[matched]), len(raw.events["E_lfp_only"])
+        assert n_matched == n_only and len(raw.events[rest]) == 2 * n_only
+    nuisance = replace(QUIET, share_responding=0.5)
+    drawn = sim.draw_response(raw, "equal_kinds", seed=31, nuisance=nuisance)
+    prepared = ms.prepare_day(drawn.day)
+    full = _shares(ms.fit_day(ms.on_base("Q-lfp-only", "B0"), prepared))
+    control = ms.on_base(ms.MATCHED, "B0")
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[control]).readings
+    assert truth["specified"].all()
+    matched = _shares(ms.fit_day(control, prepared))
+    print("share of cells called, every event:", full.round(3).to_dict())
+    print("share of cells called, matched count:", matched.round(3).to_dict())
+    three = matched[["k(E_swr_matched)", "k(E_noswr_matched)", "k(E_lfp_only)"]]
+    assert three.max() - three.min() <= 0.15
+    non_local = ["k(E_swr)", "k(E_noswr)"]
+    assert full[non_local].mean() > full["k(E_lfp_only)"] + 0.1
+    assert full[non_local].mean() > three.mean() + 0.1
+    nothing = sim.draw_response(raw, "nothing", seed=31, nuisance=nuisance)
+    called = _shares(ms.fit_day(control, ms.prepare_day(nothing.day)))
+    print("share of cells called, nothing planted:", called.round(3).to_dict())
+    assert len(called) == 5 and (called <= 0.1).all()
 
 
 @pytest.mark.slow

@@ -157,7 +157,7 @@ def heldout_full_fit_piece(
     )
     clock = time.perf_counter()
     fit = ms.fit_day(
-        cmp.model_named(piece.model),
+        ms.model_of(piece.model),
         mrun.prepared_day(cohort),
         parent=parent,
         **mrun.fit_settings(plan),

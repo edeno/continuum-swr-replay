@@ -287,13 +287,8 @@ def test_the_event_weights_are_the_content_and_rate_series_values():
     # rew at the start: pump of visit 0 at 10.3, of visit 2 at 30.7
     assert swr["rew"].tolist() == [1.0, 1.0, 0.0]
     assert noswr["rew"].tolist() == [1.0, 0.0]
-    # len: log duration less the median log duration of all six events (0.1 s)
-    np.testing.assert_allclose(
-        swr["len"], np.log(np.array([0.1, 0.15, 0.05]) / 0.1), atol=1e-6
-    )
-    np.testing.assert_allclose(
-        noswr["len"], np.log(np.array([0.1, 0.2]) / 0.1), atol=1e-6
-    )
+    # the event's length is in no model (the lead, 2026-12-03 16:40 PST): not carried
+    assert "len" not in swr
 
 
 def test_the_arm_weights_are_the_content_series_classes():
@@ -596,3 +591,59 @@ def test_a_lead_in_bin_near_excluded_time_is_refused():
     )
     with pytest.raises(ValueError, match="lead-in bin"):
         mr.day_rows(units, [epoch], half_width_s=0.01)
+
+
+# --- the matched-count sets ----------------------------------------------------------
+
+
+def test_the_matched_sets_draw_as_many_events_as_the_ripple_only_set_per_epoch():
+    """The lead, 2026-12-03 16:40 PST: per epoch, ``m`` events of each kind, ``m`` the epoch's
+    ``E_lfp_only`` events (all of a kind's when it has fewer); the rest keep
+    a set of their own, so matched and rest partition the kind's events."""
+    from tests.analysis.replay_models.mpfc import mpfc_days as md
+
+    day = md.day_rows(4, n_visits=6, events_per_visit=6, matched=False)
+    # an epoch with fewer SWR events than ripple-only ones: all of them drawn
+    swr = day.events["E_swr"]
+    second = np.flatnonzero(swr["epoch"].to_numpy() == md.EPOCHS[1])
+    day.events["E_swr"] = swr.drop(index=second[2:]).reset_index(drop=True)
+    sets = mr.matched_event_sets(day.events, seed=7, day=md.DAY)
+    for kind, (matched, rest) in mr.MATCHED_SETS.items():
+        events = day.events[kind]
+        for epoch in md.EPOCHS:
+            m = int((day.events["E_lfp_only"]["epoch"] == epoch).sum())
+            n = int((events["epoch"] == epoch).sum())
+            assert (sets[matched]["epoch"] == epoch).sum() == min(m, n)
+            assert (sets[rest]["epoch"] == epoch).sum() == n - min(m, n)
+        both = pd.concat([sets[matched], sets[rest]]).sort_values(
+            ["epoch", "event_start_s"], kind="stable"
+        )
+        pd.testing.assert_frame_equal(
+            both.reset_index(drop=True),
+            events.sort_values(["epoch", "event_start_s"], kind="stable").reset_index(
+                drop=True
+            ),
+        )
+    assert (sets["E_swr_matched"]["epoch"] == md.EPOCHS[1]).sum() == 2
+    # the draw is the seed's: the same seed the same events, another seed others
+    again = mr.matched_event_sets(day.events, seed=7, day=md.DAY)
+    other = mr.matched_event_sets(day.events, seed=8, day=md.DAY)
+    for name in mr.MATCHED_EVENT_SETS:
+        pd.testing.assert_frame_equal(sets[name], again[name])
+    assert not sets["E_noswr_matched"]["event_id"].equals(
+        other["E_noswr_matched"]["event_id"]
+    )
+
+
+def test_adding_the_matched_sets_changes_no_other_set():
+    from tests.analysis.replay_models.mpfc import mpfc_days as md
+
+    day = md.day_rows(4, n_visits=6, events_per_visit=6, matched=False)
+    before = {k: v.copy() for k, v in day.events.items()}
+    matched = mr.with_matched_sets(day, seed=3)
+    assert set(matched.events) == set(mr.EVENT_SETS) | set(mr.MATCHED_EVENT_SETS)
+    for name, frame in before.items():
+        pd.testing.assert_frame_equal(matched.events[name], frame)
+        pd.testing.assert_frame_equal(day.events[name], frame)
+    np.testing.assert_array_equal(matched.counts, day.counts)
+    pd.testing.assert_frame_equal(matched.rows, day.rows)
