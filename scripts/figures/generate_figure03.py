@@ -402,7 +402,7 @@ TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
 #: (a to d's x labels, b's slanted state names, e to g's titles) and of the
 #: lower row's axes.
-UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.85, 1.08
+UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.76, 1.08
 #: The gap above the model row (in: e's two-line clock labels and g's
 #: two-line title); g's and h's axes are as high as e's and f's.
 MODEL_GAP = 0.75
