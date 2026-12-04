@@ -690,3 +690,53 @@ def test_the_mean_class_arms_is_over_the_events_that_have_the_class():
         assert ps.mean_class_arms(rows, c) == pytest.approx(has[f"arms_{c}"].mean())
     # the arms of wells in the other patches are 3 or 4
     assert 3 <= ps.mean_class_arms(rows, "leaf_other_patches") <= 4
+
+
+def test_the_even_share_is_the_mean_arms_over_nine():
+    rows = ps.observed_shares(_cohort(), "arrival")
+    rows = rows[rows["state"] == "all"]
+    for c in ("current", "leaf_other_patches"):
+        assert ps.even_class_share(rows, c) == pytest.approx(
+            ps.mean_class_arms(rows, c) / 9
+        )
+    assert ps.even_class_share(rows, "current") == pytest.approx(1 / 9)
+
+
+def test_the_drawn_merge_is_the_figures_merge_on_each_clock():
+    table = pd.concat(
+        [ps.observed_shares(_cohort(), axis) for axis in ("arrival", "leaving")]
+    )
+    merged = ps.merge_drawn_first_cells(table, {"arrival": 8.0})
+    assert set(merged["axis"]) == {"arrival"}
+    arrival = table[table["axis"] == "arrival"]
+    expected = ps.merge_first_cells(arrival, ps.first_cell_ends(arrival, 8.0))
+    pd.testing.assert_frame_equal(merged, expected)
+
+
+def test_the_share_in_a_cell_reads_the_merged_cell_that_holds_it():
+    def row(kind, start, end, current):
+        return {
+            "kind": kind, "state": "all", "axis": "arrival",
+            "cell_start_s": start, "cell_end_s": end,
+            "share_current": current, "n_animals": 5, "events": 10,
+        }  # fmt: skip
+
+    stacked = pd.DataFrame(
+        [
+            row("SWR", 0.0, 2.0, 0.1),  # a merged first cell
+            row("SWR", 2.0, 2.5, 0.2),
+            row("No SWR", 0.0, 1.5, 0.3),
+            row("No SWR", 1.5, 2.0, 0.4),
+            row("No SWR", 2.0, 2.5, 0.5),
+        ]
+    )
+    got = ps.class_share_in_cell(stacked, "current", "all", "arrival", (1.5, 2.0))
+    got = got.set_index("kind")
+    assert got.loc["SWR", ["share", "cell_start_s", "cell_end_s"]].tolist() == [
+        0.1,
+        0.0,
+        2.0,
+    ]
+    assert got.loc["No SWR", ["share", "cell_start_s"]].tolist() == [0.4, 1.5]
+    with pytest.raises(ValueError, match="not one"):
+        ps.class_share_in_cell(stacked, "current", "all", "arrival", (1.0, 2.5))

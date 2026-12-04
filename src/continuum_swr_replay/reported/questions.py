@@ -489,6 +489,30 @@ QUESTIONS: tuple[Question, ...] = (
         note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
     ),
     Question(
+        "3.22",
+        "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
+        figures=("4d", "4e", "4f"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
+    ),
+    Question(
+        "3.23",
+        "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
+        figures=("4f", "4g"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's odds on the arm of the previous well (4f); the share by the trials since a well's last visit (4g).",
+    ),
+    Question(
+        "3.24",
+        "Does reward on this visit change what the events of each kind represent?",
+        figures=("4f",),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times).",
+    ),
+    Question(
+        "3.25",
+        "Does an event represent the arm that the event before it represented, and does that depend on the kinds of the two events?",
+        figures=("5c", "5d"),
+        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (5d); the overlap of successive events (5c).",
+    ),
+    Question(
         "4.1",
         "Do non-SWR events modulate mPFC activity, against matched immobile non-event windows, and how does that compare with SWR events?",
         status="partly computed",

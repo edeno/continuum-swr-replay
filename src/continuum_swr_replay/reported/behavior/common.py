@@ -60,6 +60,13 @@ TAGS = {
     "rate_heldout_evidence": Tags(("3.19", "3.21"), ("S4i",)),
     "rate_heldout_variants": Tags(("3.21",), ("S4i",)),
     "rate_heldout_rival": Tags(("3.3", "3.18", "3.21")),
+    "rate_observed": Tags(("3.14",), ("3e",)),
+    "content_series_where": Tags(("3.22",), ("4d",)),
+    "content_series_even": Tags(("3.22",), ("4e",)),
+    "content_series_current": Tags(("3.22",), ("4f",)),
+    "content_series_previous": Tags(("3.23",), ("4f",)),
+    "content_series_reward": Tags(("3.24",), ("4f",)),
+    "content_series_successive": Tags(("3.25",), ("5d",)),
 }
 """Each group of values: the questions it answers and the figures that show it."""
 

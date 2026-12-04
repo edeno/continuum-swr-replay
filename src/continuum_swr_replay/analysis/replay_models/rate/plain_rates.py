@@ -66,11 +66,13 @@ __all__ = [
     "OBSERVED_STATES",
     "OPEN_ENDED_CELL",
     "bin_cells",
+    "cell_rate_ratios",
     "cell_totals",
     "observed_rates",
     "plain_rates",
     "summarize_observed_rates",
     "summarize_plain_rates",
+    "window_rates",
 ]
 
 #: The counts of each unit's rate.
@@ -448,6 +450,144 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
                 "animals_without_rate": ",".join(without),
                 "events": rows["events"].sum(),
                 "at_risk_s": rows["at_risk_s"].sum(),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def _line(rates: pd.DataFrame, kind: str, axis: str, state: str) -> pd.DataFrame:
+    """The rows of one kind, axis and state of :func:`observed_rates`."""
+    rows = rates[
+        (rates["kind"] == kind) & (rates["axis"] == axis) & (rates["state"] == state)
+    ]
+    if rows.empty:
+        raise ValueError(f"No observed rate of {kind}, {axis}, {state}.")
+    return rows
+
+
+def _cells_of(rows: pd.DataFrame, start_s: float, end_s: float) -> pd.DataFrame:
+    """The rows of the cells that tile ``[start_s, end_s)`` exactly; refuse a
+    window whose edges are not cell edges."""
+    inside = rows[
+        (rows["cell_start_s"] >= start_s - 1e-9) & (rows["cell_end_s"] <= end_s + 1e-9)
+    ]
+    edges = sorted(set(inside["cell_start_s"]) | set(inside["cell_end_s"]))
+    if (
+        inside.empty
+        or not np.isclose(edges[0], start_s)
+        or not np.isclose(edges[-1], end_s)
+    ):
+        raise ValueError(
+            f"[{start_s:g}, {end_s:g}) s is not a run of whole cells of the clock."
+        )
+    return inside
+
+
+def window_rates(
+    rates: pd.DataFrame, axis: str, state: str, start_s: float, end_s: float
+) -> pd.DataFrame:
+    """Each kind's observed rate in a window of whole cells of a visit clock:
+    each animal's events in the window's cells over its at-risk seconds there,
+    then the mean over the animals with the t interval over them
+    (``shared_statistics.animal_mean_interval``).
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`observed_rates` (each animal's cells).
+    axis, state : str
+        The clock (:data:`AXES`) and the reward state (:data:`OBSERVED_STATES`
+        or :data:`ALL_VISITS`).
+    start_s, end_s : float
+        The window, ``[start_s, end_s)`` s on the clock: whole cells.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind: ``kind``, ``estimate``, ``low``, ``high``,
+        ``n_animals`` (with at-risk time in the window),
+        ``n_animals_same_sign``, ``events`` and ``at_risk_s`` (summed over the
+        animals).
+
+    Raises
+    ------
+    ValueError
+        If the window is not a run of whole cells, or a line is missing.
+    """
+    out = []
+    for kind in sorted(rates["kind"].unique()):
+        cells = _cells_of(_line(rates, kind, axis, state), start_s, end_s)
+        per_animal = cells.groupby("animal")[["events", "at_risk_s"]].sum()
+        with_time = per_animal[per_animal["at_risk_s"] > 0]
+        summary = animal_mean_interval(with_time["events"] / with_time["at_risk_s"])
+        out.append(
+            {
+                "kind": kind,
+                "estimate": summary["estimate"],
+                "low": summary["low"],
+                "high": summary["high"],
+                "n_animals": summary["n_animals"],
+                "n_animals_same_sign": summary["n_animals_same_sign"],
+                "events": float(per_animal["events"].sum()),
+                "at_risk_s": float(per_animal["at_risk_s"].sum()),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def cell_rate_ratios(
+    rates: pd.DataFrame,
+    axis: str,
+    state: str,
+    cell: tuple[float, float],
+    reference: tuple[float, float],
+) -> pd.DataFrame:
+    """Each animal's observed rate in one cell over its rate in a reference
+    cell of the same clock, and the lowest and highest animal, by kind.
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`observed_rates` (each animal's cells).
+    axis, state : str
+        The clock and the reward state, as :func:`window_rates`.
+    cell, reference : (float, float)
+        Each cell's ``(cell_start_s, cell_end_s)`` on the clock.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind: ``kind``, ``lowest``, ``highest`` (the animals'
+        ratios), ``lowest_animal``, ``highest_animal``, ``n_animals`` (with a
+        rate in both cells and a positive rate in the reference) and
+        ``n_animals_below_one``.
+
+    Raises
+    ------
+    ValueError
+        If a cell is not one cell of the clock, or no animal has a ratio.
+    """
+    out = []
+    for kind in sorted(rates["kind"].unique()):
+        rows = _line(rates, kind, axis, state)
+        by = {}
+        for name, (start, end) in (("cell", cell), ("reference", reference)):
+            one = _cells_of(rows, start, end)
+            if one["cell"].nunique() != 1:
+                raise ValueError(f"[{start:g}, {end:g}) s is not one cell.")
+            by[name] = one.set_index("animal")["rate"]
+        ratio = (by["cell"] / by["reference"].where(by["reference"] > 0)).dropna()
+        if ratio.empty:
+            raise ValueError(f"No animal has a {kind} rate in both cells.")
+        out.append(
+            {
+                "kind": kind,
+                "lowest": float(ratio.min()),
+                "highest": float(ratio.max()),
+                "lowest_animal": ratio.idxmin(),
+                "highest_animal": ratio.idxmax(),
+                "n_animals": len(ratio),
+                "n_animals_below_one": int((ratio < 1).sum()),
             }
         )
     return pd.DataFrame(out)
