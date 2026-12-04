@@ -126,7 +126,9 @@ __all__ = [
     "GROUP",
     "LEFT_OUT",
     "LENGTH_GROUP",
+    "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
+    "NOT_VISITED_RECENTLY_ENTRY",
     "NOT_VISITED_RECENTLY_MODEL",
     "NOT_VISITED_RECENTLY_TERMS",
     "PREVIOUS_EVENT",
@@ -236,6 +238,9 @@ NOT_VISITED_RECENTLY_MODEL: ContentModel = sc.group_models(
 #: The name of the group's comparison: the joint model against it without the
 #: two terms.
 NOT_VISITED_RECENTLY = f"joint against {NOT_VISITED_RECENTLY_MODEL.name}"
+
+#: The group's entry among :data:`HELDOUT_ENTRIES`: its label and comparison.
+NOT_VISITED_RECENTLY_ENTRY = ("Arms not visited recently", NOT_VISITED_RECENTLY)
 
 
 def _comparisons() -> tuple[sc.Comparison, ...]:
@@ -617,3 +622,25 @@ def gain_summary(
     """Each comparison's gain over the animals
     (``series_comparison.gain_summary`` with :data:`COLUMNS`)."""
     return sc.gain_summary(gains, COLUMNS, value=value, n_draws=n_draws, seed=seed)
+
+
+#: The held-out entries of the content series, in order (S5p draws them in
+#: groups, ``content_series_panels.HELDOUT_GROUP_ENDS``; the behavior
+#: summary reports each, ``reported/behavior/content_series.py``): each label
+#: and the stored comparison it reads, one marker per animal and kind. An
+#: entry whose comparison a run's summary does not hold with the series'
+#: question (:data:`COMPARISONS`) is not stored
+#: (``content_series_panels.stored_terms``): the arms not visited recently
+#: (decision C12) in a run made before its group lost the uncertainty slope.
+HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
+    ("Arm role", "C1 against C0"),
+    ("Since arrival", "C2 against C1"),
+    ("Until leaving", "C5 against C4"),
+    ("Reward on this visit", "C4 against C2"),
+    NOT_VISITED_RECENTLY_ENTRY,
+    ("Value", "joint against joint without Q-value"),
+    ("Reward history", "joint against joint without Q-history"),
+    ("Slow changes", "joint against joint without the slow curves"),
+    ("Previous event", "joint:prev against joint"),
+    ("Event length", "joint:len against joint"),
+)

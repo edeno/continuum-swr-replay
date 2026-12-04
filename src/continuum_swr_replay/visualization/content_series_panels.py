@@ -685,7 +685,7 @@ def heldout_files_record(run_dir: Path) -> dict:
 #: curve and the patch-switch curve together; the uncertainty slope, the
 #: group's third term before, left the joint model on 2026-12-03): its label
 #: and its comparison (``content_series_comparison``).
-NOT_VISITED_RECENTLY = ("Arms not visited recently", csc.NOT_VISITED_RECENTLY)
+NOT_VISITED_RECENTLY = csc.NOT_VISITED_RECENTLY_ENTRY
 
 #: The question of each comparison of the content series, by its name.
 _QUESTIONS = {c.name: c.question for c in csc.COMPARISONS}
@@ -1474,24 +1474,11 @@ def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, LEAVING_TITLE)
 
 
-#: S5p's entries (Figure 5h until 2026-12-04), in their groups (:data:`HELDOUT_GROUP_ENDS`): each
-#: label and the stored comparison it reads, one marker per animal and kind;
-#: an entry whose comparison the summary does not hold with the series'
-#: question is drawn empty, with its label
-#: (``content_series_panels.stored_terms``): "Arms not visited recently"
-#: (decision C12) in a run made before its group lost the uncertainty slope.
-HELDOUT_ENTRIES = (
-    ("Arm role", "C1 against C0"),
-    ("Since arrival", "C2 against C1"),
-    ("Until leaving", "C5 against C4"),
-    ("Reward on this visit", "C4 against C2"),
-    NOT_VISITED_RECENTLY,
-    ("Value", "joint against joint without Q-value"),
-    ("Reward history", "joint against joint without Q-history"),
-    ("Slow changes", "joint against joint without the slow curves"),
-    ("Previous event", "joint:prev against joint"),
-    ("Event length", "joint:len against joint"),
-)
+#: S5p's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): declared once,
+#: in the content family's analysis module
+#: (``content_series_comparison.HELDOUT_ENTRIES``), which the behavior summary
+#: reads too.
+HELDOUT_ENTRIES = csc.HELDOUT_ENTRIES
 #: The entries after which a group ends.
 HELDOUT_GROUP_ENDS = (3, 7)
 
