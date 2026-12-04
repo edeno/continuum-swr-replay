@@ -67,10 +67,11 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         times (``peak_times``' ``peak_lag_s``) over the units that respond to
         that kind (band excludes zero somewhere; a unit without a response
         has no peak time), in 20 ms bins (two points of the 10 ms reading
-        grid, :data:`PEAK_EDGES`), computed per animal (its days' units
-        pooled) and averaged over the animals
+        grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
+        its days' shares, then averaged over the animals
         (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
-        animal at its median peak time and a bar at the mean of the medians.
+        animal at its median peak time (the mean of its days' medians) and a
+        bar at the mean of the animals' medians.
         The units counted per kind are in the cell's title and the
         provenance. The kernels are held at zero at -250 and +250 ms, so no
         peak sits at the window's edges. d has its own row; e, f and g the

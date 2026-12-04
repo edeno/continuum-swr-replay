@@ -398,8 +398,8 @@ def draw_peak_times(
     """The responding cells' peak times: each kind's histogram (the mean of
     the animals' shares, ``mpfc_series_statistics.peak_time_histogram``) as
     translucent filled steps on the same axes, and above it a strip with a
-    dot per animal at its median peak time and a bar at the mean of the
-    animals' medians, one line per kind.
+    dot per animal at its median peak time (the mean of its days' medians)
+    and a bar at the mean of the animals' medians, one line per kind.
 
     Parameters
     ----------

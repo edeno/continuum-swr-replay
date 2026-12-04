@@ -30,9 +30,10 @@ The readings:
   the share of the cells responding to both whose peaks have one sign, and
   the rank correlation of the two peaks;
 - the distribution of the responding cells' peak times, balanced over the
-  animals (:func:`peak_time_histogram`);
-- how alike two kernels are over an animal's cells at each lag, raw and
-  corrected for estimation noise (:func:`kernel_resemblance`);
+  days and the animals (:func:`peak_time_histogram`);
+- how alike two kernels are over a day's cells at each lag, raw and
+  corrected for estimation noise, an animal's the mean of its days'
+  (:func:`kernel_resemblance`);
 - the simple values over a day's cells (:func:`cell_values_by_day`);
 - a reading of a model beside the same reading of its variants on the other
   bases (:func:`beside_variants`);
@@ -892,12 +893,14 @@ def peak_time_histogram(
 
     A cell has a peak time for a kernel only when it responds to it (its
     ``call`` is ``above``, ``below`` or ``both``): a cell with no response
-    has a peak that is noise or a flat curve. Per animal, the share of its
-    responding cells (its days' cells pooled) whose peak lag falls in each
-    bin; the histogram is the mean of those shares over the animals, so the
-    animal with the most cells does not set the shape. Beside it, each
-    animal's median peak lag and the mean of those medians. A kernel held at
-    zero at both ends of its window cannot peak at the ends.
+    has a peak that is noise or a flat curve. The reduction is unit -> day
+    -> animal: per day, the share of its responding cells whose peak lag
+    falls in each bin and their median peak lag; an animal's shares and
+    median the mean of its days' (each day once, whatever its cells); the
+    histogram the mean of the animals' shares, so neither the animal nor the
+    day with the most cells sets the shape. Beside it, each animal's median
+    and the mean of those over the animals. A kernel held at zero at both
+    ends of its window cannot peak at the ends.
 
     Parameters
     ----------
@@ -914,12 +917,14 @@ def peak_time_histogram(
     -------
     hist : pd.DataFrame
         One row per term and bin: ``term``, ``lo``, ``hi``, ``share`` (the
-        mean over the animals), ``n_animals``, ``n_cells`` (the responding
-        cells with a peak, summed over the animals).
+        mean over the animals), ``n_animals``, ``n_days``, ``n_cells`` (the
+        days with a responding cell with a peak, and those cells, summed
+        over the animals).
     medians : pd.DataFrame
         One row per term and animal: ``term``, ``animal``,
-        ``median_peak_lag_s``, ``n_cells``, and ``mean_over_animals`` (the
-        mean of the term's animal medians).
+        ``median_peak_lag_s`` (the mean of its days' medians), ``n_cells``,
+        ``n_days``, and ``mean_over_animals`` (the mean of the term's animal
+        medians).
     """
     keys = [
         "animal",
@@ -947,15 +952,19 @@ def peak_time_histogram(
         ]
         shares, rows = [], []
         for animal, part in mine.groupby("animal", sort=True):
-            lags = part["peak_lag_s"].to_numpy(float)
-            counts = np.histogram(lags, bins=edges)[0]
-            shares.append(counts / lags.size)
+            day_shares, day_medians = [], []
+            for _, day in part.groupby("session_date", sort=True):
+                lags = day["peak_lag_s"].to_numpy(float)
+                day_shares.append(np.histogram(lags, bins=edges)[0] / lags.size)
+                day_medians.append(float(np.median(lags)))
+            shares.append(np.mean(day_shares, axis=0))
             rows.append(
                 {
                     "term": term,
                     "animal": animal,
-                    "median_peak_lag_s": float(np.median(lags)),
-                    "n_cells": int(lags.size),
+                    "median_peak_lag_s": float(np.mean(day_medians)),
+                    "n_cells": int(len(part)),
+                    "n_days": len(day_medians),
                 }
             )
         mean = np.mean(shares, axis=0) if shares else np.full(lo.size, np.nan)
@@ -967,6 +976,7 @@ def peak_time_histogram(
                     "hi": hi,
                     "share": mean,
                     "n_animals": len(shares),
+                    "n_days": sum(r["n_days"] for r in rows),
                     "n_cells": int(len(mine)),
                 }
             )
@@ -984,15 +994,17 @@ def peak_time_histogram(
 def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.DataFrame:
     """How alike two kernels of one model are over an animal's cells, at each
     lag: their correlation over the cells, raw and corrected for estimation
-    noise.
+    noise, unit -> day -> animal: each day's correlation over its cells, an
+    animal's the mean of its days' with a value.
 
     The corrected correlation is the covariance over cells over
     ``sqrt((var_a - mean(se_a^2)) (var_b - mean(se_b^2)))``: each kernel's
     variance over cells less its noise floor (``cell_sd_by_day``' floor),
     with sample variances and covariance (ddof 1). It assumes the two
     kernels' estimation errors are independent within a cell; events of the
-    two sets that overlap in time make that only approximate. NaN where a
-    corrected variance is not positive or fewer than three cells have both.
+    two sets that overlap in time make that only approximate. A day's value
+    is NaN where a corrected variance is not positive or fewer than three of
+    its cells have both; an animal's is NaN when none of its days has one.
 
     Parameters
     ----------
@@ -1006,8 +1018,10 @@ def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.Data
     Returns
     -------
     pd.DataFrame
-        One row per animal and lag: ``raw``, ``corrected``, ``n_cells`` (the
-        animal's cells, its days pooled, with both values).
+        One row per animal and lag: ``raw``, ``corrected`` (each the mean of
+        the animal's days' values), ``n_cells`` (the animal's cells with both
+        values, summed over its days), ``n_days`` (its days with such a
+        cell).
     """
     require_columns(
         curves,
@@ -1019,8 +1033,10 @@ def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.Data
     a = ok[ok["term"] == first][[*key, "estimate", "se"]]
     b = ok[ok["term"] == second][[*key, "estimate", "se"]]
     both = a.merge(b, on=key, suffixes=("_a", "_b"), validate="one_to_one")
-    rows = []
-    for (animal, lag), part in both.groupby(["animal", "lag_s"], sort=True):
+    days = []
+    for (animal, _, lag), part in both.groupby(
+        ["animal", "session_date", "lag_s"], sort=True
+    ):
         n = len(part)
         raw = corrected = np.nan
         if n >= 3:
@@ -1031,7 +1047,7 @@ def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.Data
             vb = cov[1, 1] - np.mean(part["se_b"] ** 2)
             if va > 0 and vb > 0:
                 corrected = cov[0, 1] / np.sqrt(va * vb)
-        rows.append(
+        days.append(
             {
                 "animal": animal,
                 "lag_s": lag,
@@ -1040,7 +1056,21 @@ def kernel_resemblance(curves: pd.DataFrame, first: str, second: str) -> pd.Data
                 "n_cells": n,
             }
         )
-    return pd.DataFrame(rows)
+    columns = ["animal", "lag_s", "raw", "corrected", "n_cells", "n_days"]
+    if not days:
+        return pd.DataFrame(columns=columns)
+    # an animal's value the mean of its days' (pandas' mean skips a NaN day)
+    return (
+        pd.DataFrame(days)
+        .groupby(["animal", "lag_s"], sort=True)
+        .agg(
+            raw=("raw", "mean"),
+            corrected=("corrected", "mean"),
+            n_cells=("n_cells", "sum"),
+            n_days=("n_cells", "size"),
+        )
+        .reset_index()[columns]
+    )
 
 
 # --- Simple values ---------------------------------------------------------------------
