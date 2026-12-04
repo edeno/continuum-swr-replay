@@ -71,9 +71,10 @@ that show strong effect, not too low of firing on average";
    strongest (ties by animal, date and unit).
 4. **Columns**: three of each group, increase first; each column is the
    strongest unit of its group among the animals that have the fewest
-   columns so far, an animal at most two, chosen over every eligible unit of
-   the group (:func:`strong_examples`; the gallery's cut to the strongest
-   few does not limit it).
+   columns so far, an animal at most two, chosen among the strongest units of
+   each group (the gallery's cut); only when a group cannot fill its three
+   columns from them is the cut widened, one unit at a time
+   (:func:`strong_examples`).
 
 The order of the images (:func:`image_order`): the cells with a positive SWR
 peak first, then those with a negative one, each by the lag of its SWR peak.
@@ -602,11 +603,19 @@ def strong_examples(
     gallery : pd.DataFrame
         :func:`strong_groups` cut to ``per_group`` units per group.
     columns : pd.DataFrame
-        :func:`strong_columns` over every eligible unit of each group, so a
-        group whose strongest units come from one or two animals still gets
-        its columns from the others.
+        :func:`strong_columns` over the gallery's units: the strongest come
+        first, as the lead asked. When a group cannot fill its columns from
+        them (its strongest units come from one or two animals), the cut is
+        widened one unit at a time until it can or no unit is left.
     """
     ranked = strong_groups(table, per_group=None)
-    return ranked[ranked["rank"] <= per_group].reset_index(drop=True), strong_columns(
-        ranked
-    )
+    largest = int(ranked["rank"].max()) if len(ranked) else 0
+    cut = per_group
+    while True:
+        columns = strong_columns(ranked[ranked["rank"] <= cut])
+        filled = columns.groupby("group").size() if len(columns) else pd.Series()
+        short = any(filled.get(group, 0) < COLUMNS_PER_GROUP for group in STRONG_GROUPS)
+        if not short or cut >= largest:
+            break
+        cut += 1
+    return ranked[ranked["rank"] <= per_group].reset_index(drop=True), columns

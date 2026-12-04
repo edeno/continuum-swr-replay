@@ -279,7 +279,7 @@ def test_the_six_columns_take_at_most_two_a_animal_covering_animals_first():
     assert picked[3:] == [("a", 30), ("b", 31), ("c", 33)]
 
 
-def test_the_columns_are_chosen_over_the_whole_group_not_the_gallerys_cut():
+def test_the_cut_is_widened_when_a_group_cannot_fill_its_columns():
     """The ten strongest increase units all of one animal and one eligible
     unit of another: the group still gives three columns (two of the first
     animal, then the other's, ranked 11th); the gallery keeps the ten."""
@@ -297,6 +297,23 @@ def test_the_columns_are_chosen_over_the_whole_group_not_the_gallerys_cut():
     ]
     assert increase["rank"].tolist() == [1, 11, 2]
     assert (columns["group"] == "decrease for both").sum() == 3
+
+
+def test_the_columns_are_the_strongest_when_the_cut_fills_them():
+    """The ten strongest increase units come from two animals and fill the
+    three columns; a weaker unit of a third animal, beyond the cut, does not
+    replace one of them."""
+    rows = [("w", k, 10.0 - 0.1 * k, 1, 10.0 - 0.1 * k, 1) for k in range(5)]
+    rows += [("j", 50 + k, 9.0 - 0.1 * k, 1, 9.0 - 0.1 * k, 1) for k in range(5)]
+    rows += [("c", 99, 3.0, 1, 3.0, 1)]
+    rows += [(f"d{k}", 200 + k, 4.0, -1, 4.0, -1) for k in range(3)]
+    _, columns = ex.strong_examples(_strong_table(rows), per_group=10)
+    increase = columns[columns["group"] == "increase for both"]
+    assert list(zip(increase["animal"], increase["cell_id"], strict=True)) == [
+        ("w", 0),
+        ("j", 50),
+        ("w", 1),
+    ]
 
 
 def test_a_ripple_example_below_the_rate_is_not_eligible():

@@ -108,9 +108,9 @@ of each kind reach its rows; its strength for a kind is the largest
 the band excludes zero, and its strength is the smaller of its two kinds'.
 Panel a shows three units whose response increases for both kinds and three
 whose response decreases for both, the strongest, at most two from one
-animal, the animals with the fewest columns first, chosen over every eligible
-unit of the group (``example_cells.strong_examples``; the gallery shows the
-strongest ``STRONG_PER_GROUP`` of each), then the top "non-local only" unit (at
+animal, the animals with the fewest columns first, chosen among the group's
+strongest ``STRONG_PER_GROUP`` units, the gallery's (a wider cut only when
+they cannot fill the columns; ``example_cells.strong_examples``), then the top "non-local only" unit (at
 least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
 stay in the gallery.
 

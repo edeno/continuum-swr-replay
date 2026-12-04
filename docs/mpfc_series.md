@@ -819,8 +819,8 @@ eligible with a kept `Q-kinds` fit, a mean rate of at least 2 Hz over the rows o
 events of each kind reaching them; a kernel's strength is its largest |log rate change| over the simultaneous
 band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
-animals with the fewest columns first, chosen over every eligible unit of the group (not only the ten the
-gallery shows). The units, their rate, events and strength are in the provenance and
+animals with the fewest columns first, chosen among the group's ten strongest units (the gallery's; the cut is
+widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance and
 `figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 
