@@ -458,6 +458,11 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
         table = pd.read_parquet(piece / f"{name}.parquet")
         assert set(table["run_id"]) == {"t"}
         assert (piece / f"{name}.provenance.json").exists()
+    influence = pd.read_parquet(
+        run_dir / "checks" / "summary" / "visit_influence.parquet"
+    )
+    assert set(influence["fit_by"]) == {"animal", "day"}
+    assert set(influence["animal"]) == {"chimi", "j16"}
     summary = pd.read_parquet(run_dir / "checks" / "summary" / "units.parquet")
     assert set(summary["animal"]) == {"chimi", "j16"}
     assert set(summary["fit_by"]) == {"animal", "day"}
@@ -707,3 +712,69 @@ def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):
         read_script.main(["summarize", "--run-dir", str(run_dir)])
     status = json.loads((run_dir / "pieces" / "summarize" / "all.json").read_text())
     assert "rates" in status["error"]
+
+
+#: The joint model and every variant of it (content_series.VARIANTS).
+VARIANT_RUN_MODELS = ("joint", *cs.VARIANTS)
+
+
+@pytest.mark.slow
+def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp_path):
+    """Every stage of a run with the joint model and every variant of it
+    planned ends ok at the animal and the day (the variants' fits on the
+    joint model's terms reach every reading)."""
+    run_dir = _plan(
+        tmp_path,
+        "--kinds",
+        "no_swr",
+        "--animals",
+        "chimi",
+        response="simulated:every_effect:5",
+        models=VARIANT_RUN_MODELS,
+    )
+    for stage in ("cohort", "fit"):
+        fit_script.main([stage, "--run-dir", str(run_dir)])
+    for stage in ("read", "rates", "summarize"):
+        read_script.main([stage, "--run-dir", str(run_dir)])
+    common = [
+        "--run-dir",
+        str(run_dir),
+        "--models",
+        *VARIANT_RUN_MODELS,
+        "--block-visits",
+        "2",
+    ]
+    assess_script.main(["heldout", *common])
+    assess_script.main(["heldout_summary", *common])
+    assess_script.main(["checks", "--run-dir", str(run_dir)])
+    assess_script.main(["checks_summary", "--run-dir", str(run_dir)])
+    stages = rs.manifest(run_dir)["stages"]
+    # the held-out stages run under their settings' tag; the untagged entry
+    # is the default settings' plan, not run here
+    stages = {
+        n: r for n, r in stages.items() if not n.startswith("heldout") or "__" in n
+    }
+    assert sum(n.startswith("heldout") for n in stages) == 2
+    for name, record in stages.items():
+        assert record["planned"] > 0, name
+        assert record["ok"] == record["planned"], (name, record)
+    readings = run_dir / "readings"
+    smooth = readings / "chimi__no_swr__joint_value-smooth__animal"
+    assert (smooth / "value_curves.parquet").exists()
+    # the current arm's level plus each clock's curve, read and summarized
+    assert (
+        readings / "chimi__no_swr__joint__day" / "current_arm_clock_curves.parquet"
+    ).exists()
+    summaries = run_dir / "summaries"
+    for name in (
+        "current_arm_clock_curves__over_animals__animal",
+        "current_arm_clock_curves__spread_over_days",
+    ):
+        assert (summaries / f"{name}.parquet").exists(), name
+    evidence = pd.read_parquet(
+        readings / "chimi__no_swr__joint_evidence__animal" / "values.parquet"
+    )
+    assert "evidence_visited_arm" in set(evidence["estimand_id"])
+    (folder,) = (run_dir / "heldout").iterdir()
+    gains = pd.read_parquet(folder / "summary" / "gains.parquet")
+    assert {f"{name} against joint" for name in cs.VARIANTS} <= set(gains["comparison"])

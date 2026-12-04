@@ -22,6 +22,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import (
     content_weighted_rates as cwr,
 )
@@ -65,11 +66,19 @@ def _units() -> pd.DataFrame:
 GAP = ("a1", "unrewarded", 2)
 
 
+#: Each class's arms in the made-up shares (the per-arm share is the share
+#: over them): the arms of wells in the other patches 4, so that a panel
+#: that reads the summed share in place of the per-arm one shows.
+ARMS = {c: 4.0 if c == "leaf_other_patches" else 1.0 for c in ps.ARM_CLASSES}
+ARMS["trunk_other_patches"] = 2.0
+
+
 def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
     """Each animal's observed shares: animal ``i``'s share on class ``c`` in
-    cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``; every cell of every
-    axis has 30 events with every class but the first cell (5 events). With
-    ``width`` (cells of that width), :data:`GAP` has no event."""
+    cell ``j`` is ``0.02 (c + 1) + 0.01 i + 0.01 j``, its share per arm that
+    over :data:`ARMS`; every cell of every axis has 30 events with every
+    class but the first cell (5 events). With ``width`` (cells of that
+    width), :data:`GAP` has no event."""
     rows = []
     for axis in axes:
         points, edges, labels = ps.share_cells(axis, width)
@@ -90,6 +99,17 @@ def _observed_shares(axes=(*ps.AXES, ps.LENGTH), width=None) -> pd.DataFrame:
                                     f"share_{c}": 0.02 * (k + 1) + 0.01 * (i + j)
                                     if n >= ps.MIN_EVENTS else np.nan
                                     for k, c in enumerate(ps.ARM_CLASSES)
+                                },
+                                **{
+                                    f"share_per_arm_{c}":
+                                    (0.02 * (k + 1) + 0.01 * (i + j)) / ARMS[c]
+                                    if n >= ps.MIN_EVENTS else np.nan
+                                    for k, c in enumerate(ps.ARM_CLASSES)
+                                },
+                                **{
+                                    f"arms_{c}": ARMS[c] if n >= ps.MIN_EVENTS
+                                    else np.nan
+                                    for c in ps.ARM_CLASSES
                                 },
                                 **{f"events_with_{c}": n for c in ps.ARM_CLASSES},
                                 **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
@@ -213,6 +233,28 @@ def _recency() -> pd.DataFrame:
     return pd.DataFrame(rows).assign(fit_by="animal")
 
 
+#: The made-up model's fitted share: the observed share times this factor.
+FITTED_FACTOR = 0.8
+
+
+def _fitted(name: str, shares: pd.DataFrame) -> dict[str, pd.DataFrame]:
+    """A made-up fitted-shares table of the observed one's form (the ``read``
+    stage's ``fitted_shares``): each share column times :data:`FITTED_FACTOR`,
+    and its summary over the animals."""
+    columns = [c for c in shares if c.startswith("share_")]
+    fitted = shares.assign(**{c: shares[c] * FITTED_FACTOR for c in columns})
+    return {
+        name: fitted,
+        f"{name}__over_animals__animal": ps.summarize_observed_shares(fitted),
+    }
+
+
+def _fitted_recency(recency: pd.DataFrame) -> pd.DataFrame:
+    """A made-up ``fitted_recency_shares`` of the observed recency shares'
+    form: the share times :data:`FITTED_FACTOR`."""
+    return recency.assign(share=recency["share"] * FITTED_FACTOR)
+
+
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table Figure 5 and the second page of S5 read (the
     ``rates`` stage's among them), each of a run read whole."""
@@ -231,9 +273,20 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
     by_second = _observed_shares(("arrival",), ps.WIDE_ARRIVAL_CELL_S)
     ratio, overlap = _previous_ratio(), _successive()
+    # the current arm's odds by a visit clock (``current_arm_clock_curves``:
+    # the level plus the clock's curve), each clock named in ``axis``, as
+    # ``clock_curves``
+    current = _curve_tables(
+        "current_arm_clock_curves", "point", arrival, kinds(axis=cs.ARRIVAL)
+    )
+    for name, table in _curve_tables(
+        "current_arm_clock_curves", "point", leaving, kinds(axis=cs.LEAVING)
+    ).items():
+        current[name] = pd.concat([current[name], table], ignore_index=True)
     tables = {
         "units": _units(),
         **clocks,
+        **current,
         **_curve_tables(
             "reward_effect_curves", "time_since_arrival_s", arrival, kinds()
         ),
@@ -254,9 +307,12 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 ("rew_at_event_times", "per_raw_unit", "joint"),
                 (cs.PREV_SELF, "per_raw_unit", "joint:prev"),
                 (cs.PREV_OTHER, "per_raw_unit", "joint:prev"),
+                ("leaving_quarter_s_vs_2_s", "per_raw_unit", "joint"),
             ]
         ),
         "observed_shares": shares,
+        **_fitted("fitted_shares", shares),
+        **_fitted("fitted_shares_by_second", by_second),
         "observed_shares__over_animals__animal": ps.summarize_observed_shares(shares),
         "observed_shares_by_second": by_second,
         "previous_arm_ratio": ratio,
@@ -272,6 +328,16 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         "content_weighted_rates": rates,
         "observed_recency_shares": recency,
+        "fitted_recency_shares": (fitted_recency := _fitted_recency(recency)),
+        "fitted_recency_shares__over_animals__animal": (
+            ps.summarize_observed_recency_shares(fitted_recency)
+        ),
+        **_curve_tables(
+            "recency_curves",
+            "point",
+            np.asarray(cs.RECENCY_GRID, dtype=float),
+            kinds(axis="trials_since_last_visit"),
+        ),
         "observed_recency_shares__over_animals__animal": (
             ps.summarize_observed_recency_shares(recency)
         ),
@@ -279,6 +345,24 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
+    # the curve of SWR minus No SWR over the animals, as curve_over_animals
+    # adds it: the difference of the kinds' means (the made-up animals'
+    # differences average to it), the band -0.2 to +0.3 about it
+    for name in ("current_arm_clock_curves", "reward_effect_curves", "recency_curves"):
+        over = tables[f"{name}__over_animals__animal"]
+        joint = over[over["model"] == "joint"]
+        point = "point" if "point" in joint else "time_since_arrival_s"
+        keys = [c for c in ("axis", point) if c in joint]
+        swr = joint[joint["kind"] == "SWR"].set_index(keys)
+        no_swr = joint[joint["kind"] == "No SWR"].set_index(keys)
+        difference = swr.assign(
+            kind=DIFFERENCE, estimate=swr["estimate"] - no_swr["estimate"]
+        ).reset_index()
+        difference["low"] = difference["estimate"] - 0.2
+        difference["high"] = difference["estimate"] + 0.3
+        tables[f"{name}__over_animals__animal"] = pd.concat(
+            [over, difference], ignore_index=True
+        )
     for name, table in tables.items():
         table["partial"] = False
         table["animals_planned"] = table["animals_read"] = ",".join(ANIMALS)
@@ -290,8 +374,14 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 def heldout_tables(terms) -> dict[str, pd.DataFrame]:
     """The held-out gains of each comparison of ``terms`` (label and its
     comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
-    per event, and their summary over the animals; the stage marked
-    partial."""
+    per event, and their summary over the animals with the question the
+    series declares for it (``content_series_comparison.COMPARISONS``); the
+    stage marked partial."""
+    from continuum_swr_replay.analysis.replay_models.content import (
+        content_series_comparison as csc,
+    )
+
+    questions = {c.name: c.question for c in csc.COMPARISONS}
     gains, summary = [], []
     for comparison in [c for _, entry in terms for c, _ in entry]:
         for kind in KINDS:
@@ -306,6 +396,7 @@ def heldout_tables(terms) -> dict[str, pd.DataFrame]:
             summary.append(
                 {
                     "comparison": comparison, "kind": kind, "fit_by": "animal",
+                    "question": questions[comparison],
                     "estimate": values.mean(), "low": values.mean() - 0.001,
                     "high": values.mean() + 0.001, "n_animals": len(ANIMALS),
                     "n_units_without_value": 0,

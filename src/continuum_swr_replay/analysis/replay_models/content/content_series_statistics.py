@@ -72,12 +72,17 @@ from . import content_series as cs
 
 __all__ = [
     "ESTIMANDS",
+    "LEAVING_CONTRAST",
+    "LEAVING_CONTRAST_TIMES_S",
     "RECENCY_GRID",
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "clock_curves",
     "compare_models",
     "count_effect_curves",
+    "CURRENT_ARM_CLOCK_CURVES",
+    "current_arm_clock_curves",
+    "current_arm_clock_rows",
     "curve_over_animals",
     "day_levels",
     "drift_curves",
@@ -104,6 +109,13 @@ def _slope_name(column: str) -> str:
     return f"{column}:{cs.LEAF}=1"
 
 
+#: The leaving contrast (Figure 5f; the lead, 2026-12-03): the current arm's
+#: odds against another well arm in the last 0.25 s before leaving over the
+#: same odds 2 s before leaving, the two times (s before the poke-out) named
+#: here once.
+LEAVING_CONTRAST = "leaving_quarter_s_vs_2_s"
+LEAVING_CONTRAST_TIMES_S: tuple[float, float] = (0.25, 2.0)
+
 #: Each simple coefficient that is read: its estimand id -> its coefficient's
 #: name, the column it is per SD of, and the key of its term.
 ESTIMANDS: dict[str, tuple[str, str, str]] = {
@@ -113,6 +125,9 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
     # read on rew:cur's scales (a 0/1 column: both the coefficient), from the
     # coefficient and the reward-effect curve (:func:`_event_time_estimands`)
     REWARD_AT_EVENT_TIMES: (cs.REW_X_CUR, cs.REW_X_CUR, cs.REWARD_EFFECT_KEY),
+    # the leaving clock's curve at two times (:func:`_leaving_contrast`): a
+    # log odds ratio, the same on both scales
+    LEAVING_CONTRAST: ("", "", cs.LEAVING_KEY),
     "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
     "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
     # joint:unc-visited only: the uncertainty slope on the visited other leaf
@@ -214,6 +229,8 @@ def unit_estimands(
         raise ValueError(f"model {fit.model} has no coefficient of {key}")
     if estimand == REWARD_AT_EVENT_TIMES:
         return _event_time_estimands(fit, scale, cohort)
+    if estimand == LEAVING_CONTRAST:
+        return _leaving_contrast(fit, scale)
     rows = []
     for record in fit.records:
         design = fit.design_of(record)
@@ -257,6 +274,53 @@ def unit_estimands(
                 "se": float(np.sqrt(variance)),
                 "why_no_value": why,
                 "copies_left_out": len(left),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
+    """:func:`unit_estimands` of :data:`LEAVING_CONTRAST` in each unit: the
+    current arm's leaving curve at the first time of
+    :data:`LEAVING_CONTRAST_TIMES_S` less the curve at the second (the rows of
+    :func:`current_arm_clock_rows`: the level and every other term cancel),
+    the log odds ratio of the current arm against another well arm 0.25 s
+    before leaving over 2 s before, with its variance from the fit's
+    covariance; the same on both scales."""
+    rows = []
+    times = np.asarray(LEAVING_CONTRAST_TIMES_S, dtype=float)
+    term = sr.curve_name(cs.TERMS, cs.LEAVING_KEY)
+    for record in fit.records:
+        design = fit.design_of(record)
+        estimate = variance = np.nan
+        if design is None or not record.kept:
+            why = sf.fit_not_kept(record)
+        elif term not in design.by_name:
+            why = sf.term_left_out(record, cs.LEAVING_KEY, term)
+        else:
+            late, early = current_arm_clock_rows(
+                design, cs.LEAVING, times, fit.settings
+            )
+            value = evaluate_contrast(
+                design.contrast_on(late - early, record.coef_names, record.left_out),
+                np.asarray(record.coef, dtype=float),
+                np.asarray(record.vcov, dtype=float),
+            )
+            estimate, variance = value.estimate, value.variance
+            why = "" if np.isfinite(estimate) else sf.no_value(sf.VALUE_NOT_FINITE)
+        rows.append(
+            {
+                **sf.unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": sr.settings_id(fit.settings),
+                "estimand_id": LEAVING_CONTRAST,
+                "scale": scale,
+                "estimate": estimate,
+                "variance": variance,
+                "se": float(np.sqrt(variance)),
+                "why_no_value": why,
+                "copies_left_out": 0,
             }
         )
     return pd.DataFrame(rows)
@@ -449,6 +513,94 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
                 fit, key, fit.settings.axis(grid), grid, "point", clock, seed, clock
             )
         )
+    if not tables:
+        raise ValueError(f"model {fit.model} has no clock curve")
+    return pd.concat(tables, ignore_index=True)
+
+
+#: The name of the current arm's level plus a clock curve
+#: (:func:`current_arm_clock_curves`), the table and the curve.
+CURRENT_ARM_CLOCK_CURVES = "current_arm_clock_curves"
+
+
+def current_arm_clock_rows(
+    design: Design, clock: str, grid_s: np.ndarray, settings: sf.VisitRateSettings
+) -> np.ndarray:
+    """The rows of the coefficient vector that give the current arm's level
+    plus its curve over ``clock`` at each time of ``grid_s`` (s): the current
+    role's level (``role[current]``, an animal's day copies read through
+    ``Design.contrast_on``) plus the clock's curve on the current arm's row
+    there, shape ``(n_points, n_coef)``."""
+    key = {c: k for k, c in cs.CLOCK_CURVES}[clock]
+    level = coefficient_contrast(design.coef_names, (ESTIMANDS["role_current"][0],))
+    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, key), _probe)
+    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+
+
+def current_arm_clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+    """The current arm against another well arm over the visit, in each
+    unit: the current role's level plus the current arm's curve over each
+    clock the model has (the time since arrival, the time until leaving), on
+    the log odds scale of the share, on the rate series' clock grid (s).
+
+    The reading at a time ``t`` of a clock is ``role_current + f(t)``: the
+    log odds ratio of the current arm's share against another leaf arm's
+    (the reference role) at ``t``, with every other term of the current
+    arm's row at the value it has in the design's probe (``_probe``: every
+    column 0, the role the reference): ``rew:cur`` 0 (no reward: before the
+    pump or a visit without one; the reward's addition is
+    :func:`reward_effect_curves`), so the reward-effect curve 0 too; the
+    other clock's curve, the drift and every other curve centered on the
+    unit's rows at 0, which is their mean over the unit's current-arm rows
+    (each curve sums to zero there); the level and the curve after a rule
+    change 0 (the rows where it does not apply); the length terms of a
+    ``:len`` variant at ``len = 0`` (the event of the median length); the
+    previous event's shares of ``joint:prev`` 0. So the reading is the
+    level plus the curve as each is read alone (:func:`unit_estimands`'s
+    ``role_current``, :func:`clock_curves`), and its mean over the unit's
+    current-arm rows (each event once) is the level: the curve sums to zero
+    there.
+
+    Its variance is that of the one contrast of the level and the curve's
+    coefficients together (the fit's covariance, their covariance included),
+    with the band rules of every curve (``series_readings.unit_curve_rows``:
+    the pointwise and the simultaneous band, the seed given). In an animal's
+    fit the level is the plain mean of its day copies the fitter kept, as
+    ``role_current`` is read.
+
+    Returns
+    -------
+    pd.DataFrame
+        As :func:`clock_curves` (``axis`` the clock column, ``point`` in s,
+        the counts of each point's cell on the current arm's rows), with
+        ``term`` :data:`CURRENT_ARM_CLOCK_CURVES`'s clock curve's design name.
+
+    Raises
+    ------
+    ValueError
+        For a model with no role level or no clock curve.
+    """
+    if not _has(fit, cs.ROLE_KEY):
+        raise ValueError(f"model {fit.model} has no {cs.ROLE_KEY}")
+    tables = []
+    for key, clock in cs.CLOCK_CURVES:
+        if not _has(fit, key):
+            continue
+        grid = sf.clock_grid(clock, fit.settings)
+        term = sr.curve_name(cs.TERMS, key)
+        table = sr.unit_curve_rows(
+            fit,
+            lambda design, c=clock, g=grid: current_arm_clock_rows(
+                design, c, g, fit.settings
+            ),
+            grid,
+            "point",
+            seed,
+            (ESTIMANDS["role_current"][0], term),
+            key,
+            active_copies=True,
+        )
+        tables.append(_with_counts(table, fit, clock, "point").assign(axis=clock))
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)

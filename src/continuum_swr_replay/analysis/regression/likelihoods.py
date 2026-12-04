@@ -657,6 +657,68 @@ class GroupedSoftmax(_Family):
             X, aux, weight, total, q, [(q, p), (p, q), (v1, v2), (v2, v1)]
         )
 
+    def _jax_information_traces(self, X, eta, y, aux, weight, M, D, E):
+        """The traces of :meth:`_Family._jax_information_traces`, without
+        making any ``(p, p)`` derivative.
+
+        The trace of a sandwich (:meth:`_sandwich`) against a symmetric ``M``
+        is ``sum_i w_i T_i a_i h_i - sum_(u, v) sum_g T_g U_g' M V_g``, with
+        ``h_i = x_i' M x_i``, ``T`` the group totals and ``U_g`` the per-group
+        sums of ``weight u X``. With ``PM_g`` the per-group sums of
+        ``weight p (X M)`` (``M P_g``), ``z_i = x_i' PM_g(i)`` and ``c = weight
+        T (h - 2 z)``, the pairs that hold ``p`` fold into the diagonal term::
+
+            tr(M dI(d))         = c' v,                    v = G d
+            tr(M d2I(e_j, e_k)) = c' q - 2 sum_g T_g V_j,g' M V_k,g,
+
+        ``q`` as in :meth:`_jax_d2information` with ``d1 = e_j``, ``d2 = e_k``,
+        ``V_j`` the per-group sums of ``weight v_j X`` and ``M V_k,g`` the
+        per-group sums of ``weight v_k (X M)``. One product ``X M`` in all;
+        each direction costs ``O(n p)`` and each pair ``O(n + G p)``. The
+        second traces are computed for ``j <= k`` and mirrored, so that they
+        are exactly symmetric.
+        """
+        _, _, p, total = self._jax_parts(eta, y, aux, weight)
+        XM = X @ M
+        h = jnp.sum(XM * X, axis=1)
+        PM = self._per_group((weight * p)[:, None] * XM, aux)
+        z = jnp.sum(X * PM[aux.index], axis=1)
+        c = weight * total[aux.index] * (h - 2.0 * z)
+
+        def g_times(directions):
+            """``G d`` of each column, shape ``(n_rows, k)``: kept in the
+            rows' layout (a ``vmap`` over the columns compiled to a copy of
+            the transposed directions)."""
+            means = self._per_group((weight * p)[:, None] * directions, aux)
+            return p[:, None] * (directions - means[aux.index])
+
+        def per_group(values):
+            return self._per_group(weight * values, aux)[aux.index]
+
+        first = c @ g_times(D)
+        VE = g_times(E)  # (n_rows, m)
+        m = E.shape[1]
+
+        def sums(j):
+            v = weight * jax.lax.dynamic_index_in_dim(VE, j, axis=1, keepdims=False)
+            return (
+                self._per_group(v[:, None] * X, aux),
+                self._per_group(v[:, None] * XM, aux),
+            )
+
+        V, VM = jax.lax.map(sums, jnp.arange(m))  # each (m, n_groups, p)
+        rows, columns, _ = _upper_pairs(m)
+
+        def second(pair):
+            j, k = pair
+            e_j = jax.lax.dynamic_index_in_dim(E, j, axis=1, keepdims=False)
+            v_k = jax.lax.dynamic_index_in_dim(VE, k, axis=1, keepdims=False)
+            q = v_k * (e_j - per_group(p * e_j)) - p * per_group(v_k * e_j)
+            return c @ q - 2.0 * jnp.sum(total[:, None] * V[j] * VM[k])
+
+        upper = jax.lax.map(second, (rows, columns))
+        return first, _mirrored(upper, rows, columns, m)
+
     def _jax_weighted_design(self, X, eta, y, aux, weight):
         """Per group ``sqrt(n_g) diag(sqrt(p_g)) (X_g - 1 p_g' X_g)``."""
         _, _, p, total = self._jax_parts(eta, y, aux, weight)

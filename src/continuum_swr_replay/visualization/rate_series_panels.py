@@ -38,7 +38,7 @@ name added to a row of its layout.
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
@@ -51,6 +51,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_comparison as rsc,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
@@ -77,6 +80,11 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "BY_ANIMAL",
+    "GAIN_LIMITS",
+    "GAIN_LINEAR",
+    "GAIN_TICKS",
+    "HELDOUT_GAINS",
+    "HELDOUT_SUMMARY",
     "JOINT",
     "KIND_MODEL",
     "KINDS",
@@ -86,6 +94,8 @@ __all__ = [
     "check_same_fits",
     "draw_both_kinds",
     "draw_curve",
+    "draw_difference_curve",
+    "has_difference",
     "draw_kind_legend",
     "draw_term_gains",
     "draw_values",
@@ -94,17 +104,23 @@ __all__ = [
     "events_by_kind",
     "figure_record",
     "grid_figure",
+    "heldout_tables",
     "letter_panels",
     "linear_axis",
     "summaries_record",
     "two_line_groups",
     "visit_time_axis",
+    "animal_lines",
+    "mark_lines_off_axis",
     "mark_off_axis",
+    "observed_axis",
+    "observed_means",
     "mark_support",
     "name_kinds",
     "over_animals",
     "rate_ratio",
     "ratio_axis",
+    "only_heldout_dir",
     "read_heldout_scores",
     "read_summaries",
     "select",
@@ -229,6 +245,24 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     for name, table in tables.items():
         check_complete(table, name)
     return tables
+
+
+def only_heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``), for a
+    figure drawn from a run named on the command line (rate and content).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); the figure reads one."
+        )
+    return folders[0]
 
 
 def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
@@ -538,6 +572,66 @@ def draw_curve(
     )
 
 
+def has_difference(tables: Mapping[str, pd.DataFrame], name: str) -> bool:
+    """Whether the summary over the animals of the curve table ``name`` holds
+    the curve of SWR minus No SWR (``series_readings.curve_over_animals``; a
+    run summarized before it existed has none)."""
+    return (tables[over_animals(name)]["kind"] == DIFFERENCE).any()
+
+
+def draw_difference_curve(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    name: str,
+    point: str,
+    model: str = JOINT,
+    **where: object,
+) -> None:
+    """The curve of SWR over No SWR as a ratio, in the color of the dots'
+    SWR-over-No-SWR group (:data:`VALUE_GROUPS`): each animal's SWR curve
+    less its No SWR curve (the units' stored curves, ``exp`` of the
+    difference), and the stored summary over the animals of that difference
+    (``kind`` ``"SWR minus No SWR"``) with its simultaneous band.
+
+    Raises
+    ------
+    ValueError
+        As :func:`draw_curve`: a curve or a summary row is not finite, or the
+        animals drawn are not the summary's ``n_animals``.
+
+    Notes
+    -----
+    The artists carry ``gid`` ``"<difference>|<animal>"``,
+    ``"<difference>|band"`` and ``"<difference>|over animals"``.
+    """
+    color = VALUE_GROUPS[2][1]
+    swr, no_swr = (
+        select(tables[name], kind, model, fit_by=BY_ANIMAL, **where).set_index(
+            ["animal", point]
+        )["estimate"]
+        for kind in ("SWR", "No SWR")
+    )
+    units = (swr - no_swr).dropna().rename("estimate").reset_index()
+    over = select(tables[over_animals(name)], DIFFERENCE, model, **where)
+    over = over.sort_values(point)
+    check_finite(units, ["estimate"], name)
+    check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
+    for animal, rows in units.groupby("animal"):
+        rows = rows.sort_values(point)
+        ax.plot(
+            rows[point], rate_ratio(rows["estimate"]), color=color, lw=ANIMAL_LW,
+            alpha=ANIMAL_ALPHA, gid=f"{DIFFERENCE}|{animal}",
+        )  # fmt: skip
+    ax.fill_between(
+        over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color=color,
+        alpha=BAND_ALPHA, lw=0, gid=f"{DIFFERENCE}|band",
+    )  # fmt: skip
+    ax.plot(
+        over[point], rate_ratio(over["estimate"]), color=color, lw=MEAN_LW,
+        gid=f"{DIFFERENCE}|over animals",
+    )  # fmt: skip
+
+
 def draw_both_kinds(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -731,45 +825,147 @@ def decade_ratio_axis(
     return low, high
 
 
+def _mark_excursions(
+    ax: Axes,
+    lines: Sequence[Line2D],
+    size: float,
+    alpha: float | None,
+    name: Callable[[Line2D], str],
+    below: bool = True,
+) -> list[Line2D]:
+    """For each stretch of each of ``lines`` below (above) the y axis of
+    ``ax`` within its x limits, a triangle pointing down (up) on the axis'
+    edge at the stretch's lowest (highest) point, in the line's color, of
+    marker size ``size`` and opacity ``alpha``, not clipped; ``gid``
+    ``"<name(line)>|off axis"``. On a log axis a value of 0 or less is not
+    drawn, and not marked. Without ``below``, only the stretches above the
+    axis are marked."""
+    y_low, y_high = sorted(ax.get_ylim())
+    marks = []
+    for line in lines:
+        x, y = _in_x_range(ax, line)
+        if ax.get_yscale() == "log":
+            # a value of 0 or less is not drawn on a log axis: not an excursion
+            y = np.where(y > 0, y, np.nan)
+        sides = [(y_high, y > y_high, "^", np.argmax)]
+        if below:
+            sides.insert(0, (y_low, y < y_low, "v", np.argmin))
+        for edge, outside, marker, extreme in sides:
+            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
+            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
+            for start, end in zip(starts, ends, strict=True):
+                at = start + int(extreme(y[start:end]))
+                (mark,) = ax.plot(
+                    [x[at]], [edge], ls="none", marker=marker, ms=size, mew=0,
+                    color=line.get_color(), alpha=alpha, clip_on=False, zorder=4,
+                    gid=f"{name(line)}|off axis",
+                )  # fmt: skip
+                marks.append(mark)
+    return marks
+
+
 def mark_off_axis(ax: Axes) -> list[Line2D]:
     """Mark where a mean curve of ``ax`` (:data:`MEAN_CURVES`) leaves its y
     axis within its x limits: for each stretch of the curve below (above) the
     axis, a triangle pointing down (up) on the axis' edge, at the stretch's
     lowest (highest) point, in the curve's color and not clipped. A band or
-    an animal's line is not marked.
+    an animal's line is not marked (:func:`mark_lines_off_axis` marks an
+    observed panel's animals' lines).
 
     Returns
     -------
     list[Line2D]
         The marks, ``gid`` ``"<kind>|off axis"``.
     """
-    y_low, y_high = sorted(ax.get_ylim())
-    marks = []
-    for line in _mean_lines(ax):
-        x, y = _in_x_range(ax, line)
-        kind = line.get_gid().split("|")[0]
-        for edge, outside, marker, extreme in (
-            (y_low, y < y_low, "v", np.argmin),
-            (y_high, y > y_high, "^", np.argmax),
-        ):
-            starts = np.flatnonzero(np.diff(np.r_[0, outside.astype(int)]) == 1)
-            ends = np.flatnonzero(np.diff(np.r_[outside.astype(int), 0]) == -1) + 1
-            for start, end in zip(starts, ends, strict=True):
-                at = start + int(extreme(y[start:end]))
-                (mark,) = ax.plot(
-                    [x[at]],
-                    [edge],
-                    ls="none",
-                    marker=marker,
-                    ms=OFF_AXIS_MARKER_SIZE,
-                    mew=0,
-                    color=line.get_color(),
-                    clip_on=False,
-                    zorder=4,
-                    gid=f"{kind}|off axis",
-                )
-                marks.append(mark)
-    return marks
+    return _mark_excursions(
+        ax,
+        _mean_lines(ax),
+        OFF_AXIS_MARKER_SIZE,
+        None,
+        lambda line: line.get_gid().split("|")[0],
+    )
+
+
+#: The marker size of an animal's line where it leaves an observed panel's
+#: axis (:func:`mark_lines_off_axis`): smaller than a mean curve's.
+ANIMAL_OFF_AXIS_MARKER_SIZE = 2.2
+
+
+def observed_means(ax: Axes) -> list[Line2D]:
+    """An observed panel's mean lines over the animals (``gid`` ending in
+    ``"|mean"``)."""
+    return [line for line in ax.lines if (line.get_gid() or "").endswith("|mean")]
+
+
+def animal_lines(ax: Axes) -> list[Line2D]:
+    """An observed panel's thin lines, one per animal (drawn with
+    :data:`ANIMAL_LW` and :data:`ANIMAL_ALPHA`)."""
+    return [
+        line
+        for line in ax.lines
+        if line.get_linewidth() == ANIMAL_LW and line.get_alpha() == ANIMAL_ALPHA
+    ]
+
+
+def mark_lines_off_axis(ax: Axes) -> list[Line2D]:
+    """Mark where an animal's line of an observed panel (:func:`animal_lines`)
+    rises above the y axis within its x limits: one small triangle per
+    excursion on the axis' top edge, in the line's color and opacity (the
+    line itself is clipped by the axis). The axis' lower end is 0, or a log
+    axis' fixed floor below which a line was cut before
+    (:func:`observed_axis`), and is not marked. Call it after both axes'
+    limits are set.
+
+    Returns
+    -------
+    list[Line2D]
+        The marks, ``gid`` ``"<line's gid>|off axis"``.
+    """
+    return _mark_excursions(
+        ax,
+        animal_lines(ax),
+        ANIMAL_OFF_AXIS_MARKER_SIZE,
+        ANIMAL_ALPHA,
+        Line2D.get_gid,
+        below=False,
+    )
+
+
+def observed_axis(
+    cells: Sequence[Axes], headroom: float, low: float = 0.0
+) -> tuple[float, float]:
+    """One y axis for the observed panel's ``cells`` (the lead, 2026-12-03:
+    "set the y axis to the range of the mean lines"): from ``low`` (0, or a
+    log axis' floor) to ``headroom`` times the largest value of the mean
+    lines (:func:`observed_means`) within each cell's x limits; an animal's
+    line that leaves it is marked where it does (:func:`mark_lines_off_axis`).
+    Call it after the lines are drawn and the x limits are set.
+
+    Returns
+    -------
+    low, high : float
+        The axis' limits.
+
+    Raises
+    ------
+    ValueError
+        If no cell has a finite mean value.
+    """
+    values = [
+        y
+        for ax in cells
+        for line in observed_means(ax)
+        for y in _in_x_range(ax, line)[1]
+        if np.isfinite(y)
+    ]
+    if not values:
+        raise ValueError("The observed panel has no mean value to set its axis from.")
+    high = headroom * max(values)
+    for ax in cells:
+        ax.set_ylim(low, high)
+    for ax in cells:
+        mark_lines_off_axis(ax)
+    return low, high
 
 
 #: The two visit clocks' axes: name -> (the axis' end (s), the label, the
@@ -1267,6 +1463,71 @@ def draw_wells(
 #: readings takes ``READING_STEP`` more per kind, its second reading that far
 #: right of its first.
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
+#: The tables of the held-out gains (:func:`heldout_tables`).
+HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
+#: The rate series' held-out axis (Figure 4j, S4i): the symmetric log axis'
+#: linear part (nats per event), its limits and its ticks.
+GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
+GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
+
+
+def heldout_tables(
+    scores: pd.DataFrame,
+    n_draws: int,
+    seed: int,
+    terms: Sequence[tuple[str, str]],
+) -> dict[str, pd.DataFrame]:
+    """The gains of the comparisons of ``terms`` whose two models the scores
+    hold, in each animal
+    unit (``rate_series_comparison.heldout_gains``) and over the animals
+    (``gain_summary``). A comparison of a model the run did not score (a
+    variant of the joint model in a run made before 2026-12-03) has no row:
+    panel j refuses its term, the supplement's held-out panel draws it
+    empty.
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        The held-out scores (``rate_series_panels.read_heldout_scores``); the
+        day units are left out.
+    n_draws, seed : int
+        The held-out run's (``run.json``), for ``gain_summary``.
+    terms : sequence of (str, str)
+        Each term's label and comparison (``rate_series_comparison``'s
+        ``HELDOUT_TERMS``, Figure 4j's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY` (with no row when
+        no comparison's models are scored).
+
+    Raises
+    ------
+    ValueError
+        If a term's comparison is not one of the series'.
+    """
+    declared = {c.name: c for c in rsc.COMPARISONS}
+    unknown = [name for _, name in terms if name not in declared]
+    if unknown:
+        raise ValueError(
+            f"The figure names comparisons the series does not have: {unknown}"
+        )
+    animal = scores[scores["fit_by"] == BY_ANIMAL]
+    scored = set(animal["model"])
+    comparisons = [
+        declared[name]
+        for _, name in terms
+        if {declared[name].model, declared[name].against} <= scored
+    ]
+    if not comparisons:
+        empty = pd.DataFrame(columns=["comparison", "fit_by", "kind"])
+        return {HELDOUT_GAINS: empty, HELDOUT_SUMMARY: empty}
+    gains = rsc.heldout_gains(animal, comparisons)
+    summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
+    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
+
+
 #: The room added after a group of terms (``draw_term_gains``' ``group_ends``).
 GROUP_GAP = 1.0
 

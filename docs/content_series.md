@@ -92,6 +92,12 @@ so far are drafts, and no value from them is a reported number.
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
 
+The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
+(`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `read_content_series.fitted_share_tables`): the tables of the
+observed shares below, made by the same function (`plain_shares.observed_shares` with `share` the row's
+predicted share, `content_series_checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
+so that Figure 5 draws the data and the model in the same cells (the lead, 2026-12-03).
+
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figure 5 draws with nothing
 fitted: the observed shares by class of arm over the two clocks and over the event's length
 (`plain_shares.observed_shares`; over the time since arrival also in cells of 1 s, `observed_shares_by_second`,
@@ -118,7 +124,16 @@ The planned sessions are the epochs the register analyzes (read from the registe
 and each cohort piece lists, per kind, the sessions with no event of that kind (`sessions_without_events`); a
 session without events is not an error.
 
-The observed shares (`plain_shares`) are per event and class of arm. An event has no `previous` class when it
+The current arm against another well arm over the visit (`current_arm_clock_curves`, in the `read` stage for every model with a
+clock curve; S5k and S5l draw it; the leaving curve's contrast at two times, `leaving_quarter_s_vs_2_s` in `values`, is Figure 5f): the current role's level plus the current arm's curve over each clock (column `axis`), one
+contrast with its covariance and the bands of every curve; for a time with no reward (`rew:cur` 0: the reward's addition is
+`reward_effect_curves`), the other clock's curve, the drift and the other centered curves at their mean over the unit's
+current-arm rows, the rule change where it does not apply, `len` 0; in an animal's fit the level is the mean of its kept day
+copies, as `role_current`. Its mean over the unit's events is `role_current`: the role level is the current arm's level
+averaged over the visit, not its value at a reference time. In the simulation its truth is the role level's plus the clock
+curve's (on the length rows).
+
+The observed shares (`plain_shares`) are per event and class of arm; each table also carries the share per arm of the class (`share_per_arm_<class>`: the class's share over the number of the event's arms in it, `arms_<class>`), which Figure 5 draws against the even share 1/9. An event has no `previous` class when it
 has no previous well, and no `other_leaf_current_patch` class when the previous well is the current patch's
 other well: its share there is missing, not zero, and it does not enter that class's mean. Each cell carries the
 events with and without each class (`events_with_<class>`, `events_without_<class>`); a class's mean needs
@@ -211,3 +226,9 @@ observed shares; every standard error treats visits as the independent units and
   positive when they repeat the same arms, negative when they avoid them.
 - Residual correlation between arms within an event against what one draw implies, by the arms' relation
   on the track: positive between adjacent arms when content spreads along a path.
+- The influence of each well visit on the fit (`visit_influence`, `replay_models/visit_influence.py`, shared
+  with the rate series): the visit's leverage, its distance and, for each term, the change of the term in
+  standard-error units when the visit's events are left out, from one Newton step at the stored fit with the
+  penalties held ([design/regression_fitter.md](design/regression_fitter.md), "Influence"). One row per unit,
+  visit and term, with the visit's rows, events and the time since arrival at its end. It is a screen:
+  nothing is judged or left out by it.

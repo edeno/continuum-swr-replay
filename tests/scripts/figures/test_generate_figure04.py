@@ -46,7 +46,9 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables() | figure.heldout_tables(heldout_scores(), 0, 0)
+    return summary_tables() | figure.heldout_tables(
+        heldout_scores(), 0, 0, figure.HELDOUT_TERMS
+    )
 
 
 @pytest.fixture(scope="module")
@@ -206,18 +208,60 @@ def test_the_rate_panels_share_their_y_limits_from_zero(drawn):
     assert len(limits) == 1
     ((low, high),) = limits
     assert low == 0 and high > 0
-    for panel in RATE_PANELS:
-        for line in _ax(drawn, panel).lines:
-            assert max(line.get_ydata()) <= high
+    assert high == pytest.approx(
+        figure.RATE_HEADROOM * max(_means(_ax(drawn, p)) for p in RATE_PANELS)
+    )
+
+
+def _means(ax) -> float:
+    """The largest value of ``ax``'s mean lines within its x limits."""
+    return max(
+        y
+        for line in ax.lines
+        if line.get_gid().endswith("|mean")
+        for x, y in zip(line.get_xdata(), line.get_ydata(), strict=True)
+        if x <= ax.get_xlim()[1]
+    )
+
+
+def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(tables):
+    """a and b: an animal's rate far above the means in one cell does not
+    raise the axis (the means' largest value times the headroom); its line is
+    kept and marked once where it leaves the axis (the lead, 2026-12-03)."""
+    rates = tables["observed_rates"].copy()
+    where = (
+        (rates["animal"] == "a2")
+        & (rates["kind"] == "SWR")
+        & (rates["axis"] == "arrival")
+        & (rates["point"] > 3)
+        & (rates["point"] < 4)
+    )
+    rates.loc[where, "rate"] = 50.0
+    with matplotlib.rc_context():
+        fig = figure.generate_figure({**tables, "observed_rates": rates})
+    try:
+        for panel, state in (("all_rates", "all"), ("swr_rates", "rewarded")):
+            ax = _ax(fig, panel)
+            cells = RATE_PANELS if panel == "swr_rates" else [panel]
+            top = max(_means(_ax(fig, p)) for p in cells)
+            assert ax.get_ylim()[1] == pytest.approx(figure.RATE_HEADROOM * top)
+            marks = [
+                line.get_gid()
+                for line in ax.lines
+                if (line.get_gid() or "").endswith("|off axis")
+            ]
+            assert marks.count(f"SWR|{state}|a2|off axis") == 1, panel
+    finally:
+        plt.close(fig)
 
 
 def test_the_reward_states_are_named_once_off_the_data(drawn):
-    """One legend, in panel b (its upper left is empty): rewarded solid,
+    """One legend, in panel b's No SWR cell (its lower right): rewarded solid,
     unrewarded dashed."""
     legends = [ax.get_legend() for ax in drawn.axes if ax.get_legend()]
     assert len(legends) == 1
     (legend,) = legends
-    assert legend.axes is _ax(drawn, "swr_rates")
+    assert legend.axes is _ax(drawn, "no_swr_rates")
     assert [t.get_text() for t in legend.get_texts()] == ["Rewarded", "Unrewarded"]
     assert [h.get_linestyle() for h in legend.legend_handles] == ["-", "--"]
 
@@ -514,10 +558,9 @@ def test_the_heldout_panel_refuses(tables, change, match):
         _drawn_heldout({**tables, **change(tables)})
 
 
-def test_a_term_whose_comparison_the_series_does_not_have_is_refused(monkeypatch):
-    monkeypatch.setattr(figure, "HELDOUT_TERMS", (("Made up", "B9 against B1"),))
+def test_a_term_whose_comparison_the_series_does_not_have_is_refused():
     with pytest.raises(ValueError, match="B9 against B1"):
-        figure.heldout_tables(heldout_scores(), 0, 0)
+        figure.heldout_tables(heldout_scores(), 0, 0, (("Made up", "B9 against B1"),))
 
 
 def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
@@ -525,7 +568,7 @@ def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
     only (no day fit), from the scores by ``heldout_gains`` and
     ``gain_summary``; the fixture's gain is ``0.01 d (i + 1) (k + 1)`` per
     fold of 10 events, ``d`` the comparison's number of own terms."""
-    held = figure.heldout_tables(heldout_scores(), 0, 0)
+    held = figure.heldout_tables(heldout_scores(), 0, 0, figure.HELDOUT_TERMS)
     gains = held["heldout_gains"]
     assert set(gains["fit_by"]) == {"animal"}
     assert list(gains["comparison"].unique()) == [c for _, c in figure.HELDOUT_TERMS]

@@ -1536,7 +1536,7 @@ Quantify the non-local/SWR overlap sub-cases on real data.
 
 Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
 
-`reading_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
+`reading_tables`, `fitted_share_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
 
 ### `scripts/replay_models/coupling/fit_swr_power_model.py`
 
@@ -1668,7 +1668,7 @@ A simulated response for the content series: each event's nine shares drawn on t
 
 The content series' values and curves, per unit of the fit and over units.
 
-`unit_estimands`, `day_levels`, `clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
+`unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py`
 
@@ -1884,7 +1884,7 @@ The visit rate series' scenario list for the simulation engine: step B2.
 
 The visit rate series' curves and values, per unit of the fit and over units.
 
-`axis_count_table`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 

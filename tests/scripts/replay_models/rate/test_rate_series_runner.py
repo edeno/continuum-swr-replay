@@ -432,6 +432,11 @@ def test_the_heldout_comparison_and_the_checks_run_from_the_stored_fits(
         len(pd.read_parquet(run_dir / "checks" / "summary" / "time_rescaling.parquet"))
         == 4
     )
+    influence = pd.read_parquet(
+        run_dir / "checks" / "summary" / "visit_influence.parquet"
+    )
+    assert set(influence["animal"]) == {"chimi", "j16"}
+    assert set(influence["model"]) == {"B0", "B1"} and not influence["partial"].any()
 
 
 def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(

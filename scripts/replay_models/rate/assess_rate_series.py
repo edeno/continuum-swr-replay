@@ -29,9 +29,10 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   The two held-out stages are the runner's, shared with the content series
   (``_rate_series_run.heldout_piece``, ``heldout_summary_piece``, on
   ``series_comparison``).
-- ``checks``: per animal, rate kind, model and unit, the time-rescaling test
-  and the residual tables (``series_checks.series_checks``) of the stored fit
-  on the stored cohort rows: ``checks/<piece>/{time_rescaling,residuals}.parquet``.
+- ``checks``: per animal, rate kind, model and unit, the time-rescaling test,
+  the residual tables and the influence of each well visit
+  (``series_checks.series_checks``) of the stored fit on the stored cohort
+  rows: ``checks/<piece>/{time_rescaling,residuals,visit_influence}.parquet``.
 - ``checks_summary``: every piece's checks in one table each:
   ``checks/summary/``.
 

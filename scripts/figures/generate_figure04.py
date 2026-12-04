@@ -75,23 +75,29 @@ drawn at its stored points, joined, and the axis' limits cut it.
         axis, linear within 0.01 of zero. The reward on this visit is B3
         against B1 (the reward step and its change with the time since
         arrival together); the slow changes are the three slow curves
-        together, alone; the uncertainty is read adjusted, in the joint
-        model. One animal's negative gain for the reward on this visit
+        together, alone. The uncertainty is not among the terms (the lead's
+        decision of 2026-12-03: it left the joint model); its gain, as the
+        variant ``joint:unc`` against ``joint``, is in the supplement (S4i)
+        with the other variants'. One animal's negative gain for the reward on this visit
         (chimi, SWR) comes from one visit of 18 minutes at one well (the
         lead's decision D52: the long stays are kept).
 
 The run is :data:`paths.RATE_SERIES_RUN`; panel j reads the held-out stage
 :data:`paths.RATE_SERIES_HELDOUT`, a draft of the same fits (refused when its
-run's fits differ, ``rate_series_panels.check_same_fits``). The figure saves
+run's fits differ, ``rate_series_panels.check_same_fits``). With ``--run-dir``
+the figure is drawn from that run and its one held-out stage
+(``rate_series_panels.only_heldout_dir``), as Figure 5's is. The figure saves
 beside itself what it read (``figure04.provenance.json``). The model's reward effect curve and
 time course of a visit, and the change of the rate with value, uncertainty,
-the rule change, the stay in a patch and the well, are the supplement's
+the rule change, the stay in a patch and the well, and the held-out gains of
+the variants of the joint model, are the supplement's
 (``generate_supp_figure04.py``).
 
 Usage
 -----
     python scripts/figures/generate_figure04.py
     python scripts/figures/generate_figure04.py --output-dir paper/figures/figure04
+    python scripts/figures/generate_figure04.py --run-dir <a rate series run>
 """
 
 import argparse
@@ -110,9 +116,6 @@ from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
-from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
-)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
@@ -138,6 +141,11 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
     BY_ANIMAL,
+    GAIN_LIMITS,
+    GAIN_LINEAR,
+    GAIN_TICKS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     JOINT,
     KIND_MODEL,
     KINDS,
@@ -154,8 +162,11 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     events_by_kind,
     figure_record,
     grid_figure,
+    heldout_tables,
     letter_panels,
     name_kinds,
+    observed_axis,
+    only_heldout_dir,
     over_animals,
     rate_ratio,
     ratio_axis,
@@ -225,52 +236,11 @@ HISTORY_END_S = 0.5
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
 
-#: The tables of panel j that :func:`heldout_tables` adds.
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-
-
 def heldout_dir() -> Path:
     """The pinned held-out stage's settings folder
     (:data:`paths.RATE_SERIES_HELDOUT`)."""
     run, settings = paths.RATE_SERIES_HELDOUT
     return paths.rate_series_root() / run / "heldout" / settings
-
-
-def heldout_tables(
-    scores: pd.DataFrame, n_draws: int, seed: int
-) -> dict[str, pd.DataFrame]:
-    """The gains of :data:`HELDOUT_TERMS`' comparisons in each animal unit
-    (``rate_series_comparison.heldout_gains``) and over the animals
-    (``gain_summary``).
-
-    Parameters
-    ----------
-    scores : pd.DataFrame
-        The held-out scores (``rate_series_panels.read_heldout_scores``); the
-        day units are left out.
-    n_draws, seed : int
-        The held-out run's (``run.json``), for ``gain_summary``.
-
-    Returns
-    -------
-    dict[str, pd.DataFrame]
-        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY`.
-
-    Raises
-    ------
-    ValueError
-        If a term's comparison is not one of the series'.
-    """
-    declared = {c.name: c for c in rsc.COMPARISONS}
-    unknown = [name for _, name in HELDOUT_TERMS if name not in declared]
-    if unknown:
-        raise ValueError(
-            f"Panel j names comparisons the series does not have: {unknown}"
-        )
-    comparisons = [declared[name] for _, name in HELDOUT_TERMS]
-    gains = rsc.heldout_gains(scores[scores["fit_by"] == BY_ANIMAL], comparisons)
-    summary = rsc.gain_summary(gains, n_draws=n_draws, seed=seed)
-    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
 
 
 def read_inputs(
@@ -295,14 +265,14 @@ def read_inputs(
     check_same_fits(run_dir, heldout_run)
     plan = json.loads((heldout_run / "run.json").read_text())
     scores = read_heldout_scores(heldout)
-    return tables | heldout_tables(scores, plan["n_draws"], plan["seed"])
+    return tables | heldout_tables(scores, plan["n_draws"], plan["seed"], HELDOUT_TERMS)
 
 
 #: The reward states panels a and b draw and their line styles: rewarded
 #: solid, unrewarded dashed (``plain_rates.OBSERVED_STATES``).
 STATE_STYLES = {"rewarded": "-", "unrewarded": "--"}
 
-#: The room above the highest drawn rate, as a share of it.
+#: The room above the highest mean rate drawn, as a share of it.
 RATE_HEADROOM = 1.08
 
 
@@ -391,12 +361,14 @@ def draw_all_rates(
     """Panel a (``axis`` ``"arrival"``) or d's first cell (``"leaving"``):
     each kind's observed events per second over every visit together, the
     two kinds overlaid, a thin line per animal and the mean thick, on a
-    linear y axis from 0."""
+    linear y axis from 0 to just above the means
+    (``rate_series_panels.observed_axis``: an animal's line that leaves it
+    marked)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for kind in KINDS:
         draw_observed_rates(ax, rates, summary, kind, axis, ALL_STYLE)
-    ax.set_ylim(0, RATE_HEADROOM * max(max(line.get_ydata()) for line in ax.lines))
+    observed_axis([ax], RATE_HEADROOM)
     set_title(ax, title)
 
 
@@ -415,27 +387,25 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel b's two cells (:data:`RATE_PANELS`) from the stored observed
-    rates, close on one y axis from 0 labeled once, the reward states named
-    in its SWR cell, in its empty upper left."""
+    rates, close on one y axis from 0 to just above the means
+    (``rate_series_panels.observed_axis``) labeled once, the reward states
+    named in its No SWR cell's lower right (the axis is the means' range: no
+    corner of the cells is free of lines, and this one holds the fewest)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
         draw_observed_rates(axes[panel], rates, summary, kind)
-    top = RATE_HEADROOM * max(
-        max(line.get_ydata()) for panel in RATE_PANELS for line in axes[panel].lines
-    )
-    for panel in RATE_PANELS:
-        axes[panel].set_ylim(0, top)
+    observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
     axes["swr_rates"].tick_params(labelleft=False)
     axes["swr_rates"].set_ylabel("")
     handles = [
         Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
         for style in STATE_STYLES.values()
     ]
-    axes["swr_rates"].legend(
+    axes["no_swr_rates"].legend(
         handles,
         [state.capitalize() for state in STATE_STYLES],
-        loc="upper left",
+        loc="lower right",
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=2.0,
@@ -567,12 +537,6 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
 
 
-#: Panel j's y axis: the symmetric log axis' linear part (nats per event),
-#: its limits and its ticks.
-GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
-GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
-
-
 def _heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
     """The run's animals: the planned animals of its summaries."""
     (planned,) = tables["plain_rates"]["animals_planned"].unique()
@@ -665,6 +629,13 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--output-dir", type=Path, default=Path("paper/figures/figure04")
     )
     parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=None,
+        help="The rate series run, drawn with its one held-out stage "
+        "(default: paths.RATE_SERIES_RUN and paths.RATE_SERIES_HELDOUT).",
+    )
+    parser.add_argument(
         "--rates-dir",
         type=Path,
         default=None,
@@ -674,8 +645,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    heldout = heldout_dir()
+    run_dir = args.run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_inputs(run_dir, heldout, rates_dir))
     check_journal_limits(fig)

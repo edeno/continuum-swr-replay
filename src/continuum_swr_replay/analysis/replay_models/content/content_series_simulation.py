@@ -204,10 +204,12 @@ ON_THE_LENGTH_ROWS: dict[str, frozenset[str] | None] = {
             "after_rule_change",
             "value_arm",
             "uncert_arm",
+            css.LEAVING_CONTRAST,
         }
     ),
     "clock_curves": None,
     "reward_effect_curves": None,
+    css.CURRENT_ARM_CLOCK_CURVES: None,
     "value_curves": None,
     "drift_curves": None,
     "count_effect_curves": None,
@@ -841,13 +843,11 @@ def _unit_truth(
             d: ROLE_LEVELS[name] + context.day_deviation[d][name] + remainder_of_role
             for d in days
         }
+        unit_level = np.mean([by_day[d] for d in kept])
+        if name == "current":
+            current_level = unit_level
         for scale in css.SCALES:
-            add_on_length_rows(
-                "values",
-                f"role_{name}",
-                np.mean([by_day[d] for d in kept]),
-                scale=scale,
-            )
+            add_on_length_rows("values", f"role_{name}", unit_level, scale=scale)
         if len(days) > 1:
             for d, level in by_day.items():
                 add_on_length_rows("day_levels", f"role_{name}", level, day=d)
@@ -912,6 +912,10 @@ def _unit_truth(
     values[cs.PREV_SELF] = dict.fromkeys(
         css.SCALES, 0.0 if VISIT_SD[context.kind] == 0 else np.nan
     )
+    # the leaving contrast: the planted leaving curve at the two times (its
+    # centering cancels), as the clock curves on the length rows
+    late, early = _leaving(np.asarray(css.LEAVING_CONTRAST_TIMES_S, dtype=float))
+    values[css.LEAVING_CONTRAST] = dict.fromkeys(css.SCALES, float(late - early))
     for estimand in css.ESTIMANDS:
         if estimand in ("role_current", "role_previous"):
             continue
@@ -928,6 +932,13 @@ def _unit_truth(
         grid = sf.clock_grid(clock, settings)
         mean = _mean_where(rows, cs.CUR, curve(_CENTERED[name][1](rows)))
         add_on_length_rows("clock_curves", clock, curve(grid) - mean, grid)
+        # the current arm's level plus the curve (each on the length rows)
+        add_on_length_rows(
+            css.CURRENT_ARM_CLOCK_CURVES,
+            clock,
+            current_level + curve(grid) - mean,
+            grid,
+        )
     grid = sf.clock_grid(cs.ARRIVAL, settings)
     effect = np.full(grid.size, reward_level)
     if cs.REWARD_EFFECT_KEY in planted:
@@ -1040,6 +1051,10 @@ def truth_table(
       the value less 0.5, of the two variants as the value slope.
     - ``evidence_visited_arm`` (a value; ``joint:evidence``): 0, as no
       scenario plants the evidence count.
+    - ``current_arm_clock_curves`` (name the clock column, point s): the
+      ``role_current`` truth plus the ``clock_curves`` truth at each point
+      (the model's reading is the level plus the curve, each centered as
+      read alone), of the two variants as both.
     - ``reward_effect_curves`` (name ``ARRIVAL``, point s): the planted
       ``rew:cur`` level plus the reward-effect curve centered over the
       animal's rows with ``rew:cur`` 1, on the arrival clock's grid (the

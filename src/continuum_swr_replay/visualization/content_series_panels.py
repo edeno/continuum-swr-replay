@@ -21,15 +21,23 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
+import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 
 from continuum_swr_replay.analysis.replay_models.content import (
+    content_series as cs,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
-from continuum_swr_replay.visualization.palettes import readable_text_color
+from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.visualization.palettes import (
+    REFERENCE_COLOR,
+    readable_text_color,
+)
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
@@ -39,9 +47,31 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     check_finite,
+    draw_both_kinds,
+    draw_difference_curve,
+    has_difference,
+    linear_axis,
+    only_heldout_dir,
+    ratio_axis,
+    set_title,
+    visit_time_axis,
 )
 
 __all__ = [
+    "CURRENT_ARM_CURVES",
+    "CLOCK",
+    "CURVE_ODDS",
+    "LEAVING_ODDS",
+    "MODEL_CLOCKS",
+    "ODDS_LABEL",
+    "REWARD_CURVES",
+    "REWARD_ODDS_LABEL",
+    "draw_current_curve",
+    "draw_model_difference",
+    "draw_reward_curve",
+    "name_time_once",
+    "leaves_cue",
+    "center_label",
     "CLASS_LABELS",
     "CLASS_TINTS",
     "CONTENT_RATES",
@@ -51,12 +81,19 @@ __all__ = [
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
+    "EVEN_SHARE",
+    "FITTED_SHARES",
+    "FITTED_RECENCY",
+    "draw_fitted_recency_shares",
+    "MODEL_LW",
     "draw_content_rates",
+    "draw_fitted_shares",
+    "draw_even_share",
     "draw_kinds_over_cells",
-    "heldout_dir",
-    "not_visited_recently",
+    "stored_terms",
     "read_heldout",
     "draw_recency_shares",
+    "draw_reward_pair",
     "draw_stacked_rates",
     "label_points",
     "draw_observed_shares",
@@ -93,6 +130,22 @@ CLASS_TINTS = {
     "trunk_other_patches": 0.15,
     "remote": 0.45,
 }
+
+#: The share per arm of content spread evenly over the nine arms.
+EVEN_SHARE = 1 / len(ALL_ARMS)
+
+
+def draw_even_share(ax: Axes, label: bool = False) -> None:
+    """The dashed line at :data:`EVEN_SHARE` (``gid`` ``"even share"``), and
+    with ``label`` its name, "even", at the axes' right end above it."""
+    ax.axhline(EVEN_SHARE, color=REFERENCE_COLOR, ls="--", lw=0.6, gid="even share")
+    if label:
+        ax.annotate(
+            "even", (1.0, EVEN_SHARE), xycoords=ax.get_yaxis_transform(),
+            xytext=(-1, 1), textcoords="offset points", ha="right", va="bottom",
+            fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="even share|label",
+        )  # fmt: skip
+
 
 #: The reward states drawn and their line styles, as Figure 4a, b: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
@@ -252,6 +305,7 @@ def draw_observed_shares(
     tinted: bool = True,
     banded: Sequence[str] = (),
     table: str = OBSERVED_SHARES,
+    value: str = "share",
 ) -> tuple[float, float]:
     """One kind's observed share of an event's content on classes of arm,
     by the cells of ``axis``: for each (class, state) of ``lines``, each
@@ -283,6 +337,10 @@ def draw_observed_shares(
         The shares' table (:data:`OBSERVED_SHARES` by default; one of the
         same form in other cells, as ``observed_shares_by_second``) and its
         summary over the animals.
+    value : str, optional
+        The columns' stem: ``"share"``, the class's summed share (by
+        default), or ``"share_per_arm"``, its share per arm of the class
+        (``plain_shares.observed_shares``; against :data:`EVEN_SHARE`).
 
     Raises
     ------
@@ -303,7 +361,7 @@ def draw_observed_shares(
     animals, summary = tables[table], tables[over_animals(table)]
     spans = []
     for klass, state in lines:
-        column = f"share_{klass}"
+        column = f"{value}_{klass}"
         where = {"kind": kind, "axis": axis, "state": state}
         over, drawn = _drawn(
             _rows(animals, where), _rows(summary, where), column, column, kind
@@ -336,6 +394,51 @@ def draw_observed_shares(
             gid=f"{kind}|{klass}|{state}|mean",
         )  # fmt: skip
     return min(s[0] for s in spans), max(s[1] for s in spans)
+
+
+#: The ``read`` stage's fitted shares (``read_content_series
+#: .fitted_share_tables``): the model's predicted share in the observed
+#: shares' cells, each animal's and over the animals.
+FITTED_SHARES = "fitted_shares"
+#: The fitted line's width: thin, near the animals' lines', so that the
+#: data (color, thick) reads first; its color and style are the caller's.
+MODEL_LW = 0.7
+
+
+def draw_fitted_shares(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    kind: str,
+    axis: str,
+    lines: Sequence[tuple[str, str]],
+    *,
+    table: str,
+    value: str,
+    color: str,
+    styles: Mapping[str, object],
+) -> None:
+    """The model's fitted share over the animals of each (class, state) of
+    ``lines`` (the summary over the animals of ``table``, the fitted shares
+    made in the observed shares' cells), at the cells with a point and a
+    mean, a thin line in ``color`` and the state's style (``styles``), on
+    top of the data.
+
+    Notes
+    -----
+    The lines carry ``gid`` ``"<kind>|<class>|<state>|model"``.
+    """
+    summary = tables[over_animals(table)]
+    for klass, state in lines:
+        column = f"{value}_{klass}"
+        over = _rows(summary, {"kind": kind, "axis": axis, "state": state})
+        over = over[
+            np.isfinite(over[column].to_numpy(dtype=float))
+            & np.isfinite(over["point"].to_numpy(dtype=float))
+        ].sort_values("point")
+        ax.plot(
+            over["point"], over[column], color=color, ls=styles[state], lw=MODEL_LW,
+            zorder=5, gid=f"{kind}|{klass}|{state}|model",
+        )  # fmt: skip
 
 
 def draw_content_rates(
@@ -469,48 +572,90 @@ def draw_recency_shares(
     return float(over["cell_start"].iloc[0]), float(end)
 
 
+#: The model's fitted share on another well arm in the recency cells (the
+#: ``read`` stage's, ``read_content_series.fitted_share_tables``).
+FITTED_RECENCY = "fitted_recency_shares"
+
+
+def draw_fitted_recency_shares(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], kind: str, color: str
+) -> None:
+    """One kind's fitted share on a visited other well arm, per arm, over the
+    animals (:data:`FITTED_RECENCY`, the model's predicted share made in the
+    observed recency cells), at the cells with a point and a mean, a thin
+    line in ``color`` on top of the data (as :func:`draw_fitted_shares`).
+
+    Notes
+    -----
+    The line carries ``gid`` ``"<kind>|model"``.
+    """
+    summary = tables[over_animals(FITTED_RECENCY)]
+    over = summary[
+        (summary["kind"] == kind)
+        & np.isfinite(summary["share"].to_numpy(dtype=float))
+        & np.isfinite(summary["point"].to_numpy(dtype=float))
+    ].sort_values("point")
+    ax.plot(
+        over["point"], over["share"], color=color, lw=MODEL_LW, zorder=5,
+        gid=f"{kind}|model",
+    )  # fmt: skip
+
+
 #: The tables of the held-out gains (:func:`read_heldout`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
 
-def heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); the figure reads one."
-        )
-    return folders[0]
-
-
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's held-out gains and their summary (:func:`heldout_dir`), as
+    """The run's held-out gains and their summary (``rate_series_panels.only_heldout_dir``), as
     stored; a partial stage is read, and its figures say so."""
-    folder = heldout_dir(run_dir) / "summary"
+    folder = only_heldout_dir(run_dir) / "summary"
     return {
         HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
         HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
     }
 
 
-#: The group comparison of the three overlapping terms (the recency curve,
-#: the uncertainty slope and the patch switch together; decision C12): its
-#: label and its comparison (``content_series_comparison``).
+#: The group comparison of the overlapping terms (decision C12: the recency
+#: curve and the patch-switch curve together; the uncertainty slope, the
+#: group's third term before, left the joint model on 2026-12-03): its label
+#: and its comparison (``content_series_comparison``).
 NOT_VISITED_RECENTLY = ("Arms not visited recently", csc.NOT_VISITED_RECENTLY)
 
+#: The question of each comparison of the content series, by its name.
+_QUESTIONS = {c.name: c.question for c in csc.COMPARISONS}
 
-def not_visited_recently(summary: pd.DataFrame) -> str | None:
-    """The comparison of :data:`NOT_VISITED_RECENTLY` when ``summary`` has
-    it, else None (a run made before the group was stored)."""
-    name = NOT_VISITED_RECENTLY[1]
-    return name if (summary["comparison"] == name).any() else None
+
+def stored_terms(
+    summary: pd.DataFrame,
+    entries: Sequence[tuple[str, Sequence[tuple[str, bool]]]],
+) -> tuple[tuple[str, tuple[tuple[str, bool], ...]], ...]:
+    """``entries`` as ``draw_term_gains`` reads them: each label with those of
+    its comparisons (each with whether its dots are open) that ``summary``
+    holds with the question the series declares for it now
+    (``content_series_comparison.COMPARISONS``). A run made before a
+    comparison existed (a variant of the joint model) or before its terms
+    changed (the group of the arms not visited recently held the
+    uncertainty slope until 2026-12-03) has none of it: an entry left with
+    no comparison is drawn empty, with its label.
+
+    Raises
+    ------
+    ValueError
+        If an entry names a comparison the series does not have.
+    """
+    unknown = [c for _, readings in entries for c, _ in readings if c not in _QUESTIONS]
+    if unknown:
+        raise ValueError(f"Comparisons the content series does not have: {unknown}")
+    stored = set(zip(summary["comparison"], summary["question"], strict=True))
+    return tuple(
+        (
+            label,
+            tuple(
+                (c, hollow) for c, hollow in readings if (c, _QUESTIONS[c]) in stored
+            ),
+        )
+        for label, readings in entries
+    )
 
 
 def draw_kinds_over_cells(
@@ -563,3 +708,178 @@ def draw_kinds_over_cells(
                 alpha=ANIMAL_ALPHA, gid=f"{kind}|{animal}",
             )  # fmt: skip
         ax.plot(over["point"], over[mean], color=color, lw=MEAN_LW, gid=f"{kind}|mean")
+
+
+#: How far (pt) above its cells' tops a reward pair's title sits: above
+#: their titles (:func:`draw_reward_pair`).
+PAIR_TITLE_PT = 16
+
+
+def draw_reward_pair(
+    pair: Sequence[Axes],
+    tables: Mapping[str, pd.DataFrame],
+    klass: str,
+    title: str,
+    stem: str,
+    *,
+    table: str,
+    value: str,
+    styles: Sequence[str],
+    axis: tuple[float, float],
+    cell_title: str = "{kind} events",
+) -> None:
+    """One class's pair of cells (No SWR, SWR) of the observed shares by
+    reward state (Figure 5's reward data; the supplement draws one pair the
+    same way): in each cell the kind's share ``value`` of ``table`` on
+    ``klass`` by the time since arrival, the states ``styles`` overlaid
+    (``draw_observed_shares``), the even share dashed, the linear time axis
+    to ``axis`` (end, tick step), the kind as the cell's title
+    (``cell_title``, formatted with the kind) and the
+    class's ``title`` in bold over the pair (``gid`` ``"<stem>|pair
+    title"``, on the first cell). The y axis is the caller's
+    (``rate_series_panels.observed_axis``)."""
+    fig = pair[0].figure
+    for ax, kind in zip(pair, KINDS, strict=True):
+        draw_observed_shares(
+            ax, tables, kind, "arrival", [(klass, state) for state in styles],
+            tinted=False, table=table, value=value,
+        )  # fmt: skip
+        draw_even_share(ax)
+        linear_axis(ax, *axis, "Time since arrival (s)")
+        set_title(ax, cell_title.format(kind=kind))
+    pair[1].set_xlabel("")
+    left, right = pair[0].get_position(), pair[1].get_position()
+    above = mtransforms.ScaledTranslation(0, PAIR_TITLE_PT / 72, fig.dpi_scale_trans)
+    # on the pair's first cell, so that the title is part of the panel (the
+    # letter sits above it)
+    pair[0].text(
+        (left.x0 + right.x1) / 2, left.y1, title,
+        transform=fig.transFigure + above, ha="center", va="bottom",
+        fontsize=SMALL_SIZE, fontweight="bold", gid=f"{stem}|pair title",
+        clip_on=False,
+    )  # fmt: skip
+
+
+# --- The model's curves of the current arm (Figure 5 b and d's before the
+# lead's move to the supplement, 2026-12-03) ----------------------------------
+
+#: The current arm's curve over the visit (the role's level plus the clock's
+#: curve, ``content_series_statistics.current_arm_clock_curves``) and its
+#: clock column; the reward effect's curve.
+CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
+REWARD_CURVES = "reward_effect_curves"
+#: The curves' odds axis (limits and ticks) and its labels.
+CURVE_ODDS = (0.25, 4, [0.25, 0.5, 1, 2, 4])
+ODDS_LABEL = "Odds ratio vs\nanother well arm"
+REWARD_ODDS_LABEL = "Odds ratio\n(rewarded vs not)"
+#: The odds axis of the current arm's curve by the time until leaving:
+#: wider than :data:`CURVE_ODDS`, since the odds reach about 11 (No SWR)
+#: and 15 (SWR) at the poke-out (draft 5).
+LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
+#: The model's clock column of each visit clock.
+MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
+
+
+def _not_in_run(ax: Axes) -> None:
+    """The note of a cell whose table the run lacks."""
+    ax.text(
+        0.5, 0.8, "Not in\nthis run", transform=ax.transAxes, ha="center",
+        va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="not in this run",
+    )  # fmt: skip
+
+
+def draw_current_curve(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    clock: str = "arrival",
+    odds: tuple = CURVE_ODDS,
+) -> None:
+    """The model's odds that content is on the arm of the current well
+    against another well arm by a visit clock (``clock``, of
+    :data:`MODEL_CLOCKS`; :data:`CURRENT_ARM_CURVES`, the model with every
+    term, animal fits), both kinds overlaid, a thin line per animal, the
+    mean and its simultaneous band (``draw_both_kinds``), on a log axis
+    (``odds``: limits and ticks) with the line at 1, a mean that leaves it
+    marked at its edge; without the table (a run made before it was stored),
+    the axes and the title with a note. By the time until leaving the other
+    clock's curve is at its mean over the unit's current-arm rows
+    (``content_series_statistics.current_arm_clock_curves``)."""
+    if CURRENT_ARM_CURVES in tables:
+        draw_both_kinds(
+            ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
+        )
+    else:
+        _not_in_run(ax)
+    visit_time_axis(ax, clock)
+    ratio_axis(ax, *odds, ODDS_LABEL)
+    set_title(ax, "Model:\ncurrent arm")
+
+
+def draw_reward_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """The model's reward effect on the arm of the current well by the time
+    since arrival (:data:`REWARD_CURVES`), the two kinds overlaid as
+    :func:`draw_current_curve` draws them, on the same odds axis."""
+    draw_both_kinds(ax, tables, REWARD_CURVES, "time_since_arrival_s")
+    visit_time_axis(ax, "arrival")
+    ratio_axis(ax, *CURVE_ODDS, REWARD_ODDS_LABEL)
+    set_title(ax, "Reward, model:\ncurrent arm")
+
+
+def draw_model_difference(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    name: str,
+    point: str,
+    clock: str | None = "arrival",
+    odds: tuple = CURVE_ODDS,
+    **where: object,
+) -> None:
+    """The curve of SWR over No SWR of the curve table ``name``, beside the
+    curve (``rate_series_panels.draw_difference_curve``: each animal's
+    curve, the mean over the animals and its simultaneous band; the lead,
+    2026-12-03) on the curve's odds axis, the dashed line at 1, no y label
+    of its own. A run whose summaries lack the difference (summarized before
+    ``curve_over_animals`` made it) or the table has the cell's axes and
+    title with a note. ``clock`` is the cell's visit clock (None: the caller
+    sets the x axis), ``odds`` the curve's axis."""
+    if name in tables and has_difference(tables, name):
+        draw_difference_curve(ax, tables, name, point, **where)
+    else:
+        _not_in_run(ax)
+    if clock is not None:
+        visit_time_axis(ax, clock)
+    ratio_axis(ax, *odds, "")
+    ax.tick_params(labelleft=False)
+    set_title(ax, "SWR \u00f7\nNo SWR")
+
+
+def name_time_once(first: Axes, second: Axes) -> None:
+    """The time axis of two neighboring cells named once, centered under
+    both (on ``first``)."""
+    second.set_xlabel("")
+    center_label(first, first, second)
+
+
+def center_label(ax: Axes, left_cell: Axes, right_cell: Axes) -> None:
+    """``ax``'s x label centered under the cells from ``left_cell`` to
+    ``right_cell`` (its height left to matplotlib, under the tick labels)."""
+    left, right = left_cell.get_position(), right_cell.get_position()
+    box = ax.get_position()
+    ax.xaxis.label.set_x(((left.x0 + right.x1) / 2 - box.x0) / box.width)
+
+
+#: How far (pt) below the axis the reversed axis' "leaves" cue sits: under
+#: the tick labels.
+LEAVES_BELOW_PT = 14
+
+
+def leaves_cue(ax: Axes) -> None:
+    """The reversed time-until-leaving axis' cue, "leaves", under ``ax``'s
+    right end: the poke-out is at the right."""
+    ax.annotate(
+        "leaves \u2192", (1.0, 0.0), xycoords="axes fraction",
+        xytext=(0, -LEAVES_BELOW_PT), textcoords="offset points",
+        ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        gid="leaves",
+    )  # fmt: skip

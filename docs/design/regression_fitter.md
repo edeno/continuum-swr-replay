@@ -591,6 +591,39 @@ test_copies_by_session_equal_the_sequential_projection`); a copy that its sessio
 explain wholly adds no direction there
 (`::test_a_copy_with_nothing_left_is_skipped_by_session`).
 
+## Influence
+
+`influence.py` measures how much each group of a fit's rows moves the fit, from the stored fit and with no
+refit. The fit minimizes `-l(b) + b' S b / 2`, so with `A` the information plus the summed penalty at the
+solution (the record's covariance is `A^-1`), a group `g` with score `s_g` and information `I_g` gives, with
+the penalties held and one Newton step from the solution, the change of the coefficients without it:
+`-(A - I_g)^-1 s_g` (`group_influence`). It is exact for a Gaussian family
+(`test_influence.py::test_gaussian_one_step_is_the_refit`, 1e-8); for the Poisson and the grouped softmax
+families the test data sets have it within 0.2 (relative) of a refit with the penalties held, and closer than
+the first-order form `-A^-1 s_g` for a group that holds much of the information
+(`::test_poisson_one_step_is_close_to_the_held_refit`, `::test_softmax_one_step_is_close_to_the_held_refit`).
+So it is a screen: for a set of rows that holds much of the data, refit without the set
+(`newton.penalized_newton` on the rows kept, at the same penalty, from the stored coefficients).
+
+Per group it also gives the leverage `tr(A^-1 I_g)`, the group's share of the fit's effective degrees of
+freedom (the leverages of a partition of the rows sum to the fit's `tr(A^-1 I)`,
+`::test_leverages_sum_to_the_fits_edf`), and the distance `d' A d` of the change `d`. Leverage uses the
+group's covariates and fitted values, not its outcomes; the change and the distance also use its outcomes. `term_shifts` gives the change
+of each term in standard-error units, `sqrt(d_T' V_TT^-1 d_T)` on the record's covariance `V`: the largest
+change of any linear reading of the term, in that reading's standard errors.
+
+What is refused or not computed:
+
+- coefficients that are not the solution at the given penalty (the Newton decrement above
+  `NEWTON_DECREMENT_TOL`), and, under the grouped softmax, a partition that splits an event;
+- a group whose removal leaves a direction of the coefficients free (a session's own level with one visit):
+  NaN change and distance, its leverage, and the reason `NOT_IDENTIFIED_WITHOUT_GROUP`.
+
+The penalties are held: the change does not include a new choice of the penalties without the group. Cost
+(measured 2026-12-03, 16 cores): a rate fit of an animal (1.9 million rows, 257 coefficients, 8,887 visits)
+54 s and 28 GB; the memory is a few copies of the design. The loop over groups runs with BLAS at one thread
+(`threadpoolctl`).
+
 ## The support rule
 
 `support.py` decides from the design, before the fit, whether a session can estimate a
@@ -1833,7 +1866,16 @@ then makes `m + 1` products of the size of a Gram (the `A_j` and `X A^-1`) where
 NumPy loops made `m + m (m + 1)` (8 for two penalties, now 3), beside smaller products of
 the design with vectors, `X b_j` and `X b_jk` (`n p m` and `n p m (m + 1) / 2` multiplies).
 For the grouped softmax
-they come from the derivatives made in full, one at a time, as before. The hand-written
+they also come without making the derivatives (`GroupedSoftmax._jax_information_traces`):
+the trace of a sandwich against `A^-1` is a sum over rows of `h_i` and of
+`z_i = x_i' (A^-1 P_g)`, less a sum over groups of products of per-group sums, so one
+product `X A^-1` serves every direction and pair (each direction `O(n p)`, each pair
+`O(n + G p)`, and two arrays of shape `(m, n_groups, p)`). It equals the generic method,
+which makes each `(p, p)` derivative, to 1e-10 of the largest entry
+(`tests/analysis/regression/test_likelihoods.py`). Measured on one real content fold fit
+(43,965 rows, 586 coefficients, 9 curves under REML, CPU, 8 threads): 5,333 s with the
+derivatives made in full, 225 s without; the chosen log penalties moved by 2e-11 and the
+held-out log likelihood by 5e-13. The hand-written
 gradient and Hessian equal `jax.grad` and `jax.hessian` of the score written in JAX
 (the information from `jax.hessian` of the log-likelihood, the fit as four Newton steps
 from the optimum, written in the penalties' eigenbasis) to 7e-12 of their largest entry or

@@ -633,3 +633,54 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     assert end.loc["other_kind", "expected"] > 20
     assert abs(end.loc["other_kind", "standardized"]) < 3
     assert abs(end.loc["same_kind", "standardized"]) < 3
+
+
+def _fit_edf(fit, record) -> float:
+    """The fit's ``tr(A^-1 I)`` from its record: the edf of its terms and its
+    active intercept and baseline copies."""
+    full = fit.design_of(record).for_sessions(record.session_keys)
+    free = [j for j in full.projected_columns if np.isfinite(record.coef[j])]
+    return sum(record.edf[t] for t in full.term_columns) + len(free)
+
+
+def test_the_visit_influence_table_holds_every_visit_and_term():
+    """One row per visit and term of the design; the visits' rows, starts and
+    at-risk seconds are the fit's, and their leverages sum to the fit's edf
+    (the record's)."""
+    cohort = _engine_cohort(n_visits=40)
+    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    (record,) = fit.records
+    table = series_checks(fit, cohort).visit_influence
+    full = fit.design_of(record).for_sessions(record.session_keys)
+    assert set(table["term"]) == set(full.term_columns)
+    visits = table[table["term"] == table["term"].iloc[0]]
+    assert len(visits) == sum(c.rows[vr.UNIT].nunique() for c in cohort.values())
+    assert (visits["reason"] == "").all()
+    assert visits["rows"].sum() == record.n_rows
+    assert visits["events"].sum() == record.n_events
+    exposure = sum(c.rows[vr.EXPOSURE].sum() for c in cohort.values())
+    assert visits["seconds"].sum() == pytest.approx(exposure)
+    assert (visits["time_since_arrival_at_end_s"] > 0).all()
+    assert visits["leverage"].sum() == pytest.approx(_fit_edf(fit, record), rel=1e-6)
+    assert np.isfinite(table["shift_se"]).all() and (table["distance"] > 0).all()
+
+
+def test_a_unit_without_a_kept_fit_has_one_visit_influence_row():
+    cohort = _engine_cohort(n_visits=40)
+    for c in cohort.values():
+        c.rows["count"] = 0.0
+    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    (row,) = series_checks(fit, cohort).visit_influence.to_dict("records")
+    assert row["reason"].startswith("fit not kept")
+    assert np.isnan(row["leverage"]) and row["model"] == "B1"
+
+
+def test_a_model_without_terms_has_one_visit_influence_row_per_visit():
+    """B0 has only the sessions' baselines: one row per visit, its leverage
+    and distance, with no term and no shift."""
+    cohort = _engine_cohort(n_visits=40)
+    fit = vr.fit_visit_rate(cohort, model="B0", kind="SWR", settings=ANIMAL)
+    table = series_checks(fit, cohort).visit_influence
+    assert len(table) == sum(c.rows[vr.UNIT].nunique() for c in cohort.values())
+    assert (table["term"] == "").all() and table["shift_se"].isna().all()
+    assert table["leverage"].sum() == pytest.approx(len(KEYS), rel=1e-6)

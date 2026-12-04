@@ -152,20 +152,24 @@ FIGURES: dict[str, Figure] = {
     "S4": Figure(
         "The covariates of the rate models on real visits; the model's reward "
         "ratio and time course of a visit; the rate against value, uncertainty, "
-        "a rule change, a stay in a patch and the wells; the event rasters of every "
-        "visit and of one session",
+        "a rule change, a stay in a patch and the wells; the held-out gains of the "
+        "variants of the joint model; the event rasters of every visit and of one "
+        "session",
         "scripts/figures/generate_supp_figure04.py",
-        "abcdefghijk",
+        "abcdefghijkl",
     ),
     "S5": Figure(
         "The content models' outcome and covariates over a stretch of one session; "
         "the content-weighted rates by class of arm, the reward history, "
         "familiarity and slow curves, the calibration, the model's clocks on the "
-        "current arm, the share by event length, the held-out gain of every "
-        "term alone and with every other term, and the rates of content about the "
-        "arm classes by reward",
+        "current arm, the share by event length, the share on the previous well's "
+        "arm against another well arm over the visit, the held-out gain of every "
+        "term alone and with every other term, the rates of content about "
+        "the arm classes by reward, and the model's curves of the current arm "
+        "over the visit, of the reward effect and of the recency of another "
+        "well arm, with SWR over no-SWR",
         "scripts/figures/generate_supp_figure05.py",
-        "abcdefghi",
+        "abcdefghijklmn",
     ),
     "content_estimators": Figure(
         "Content models under three estimators",
@@ -458,14 +462,14 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.18",
         "Are events more or less frequent at a well the animal expects to pay?",
-        figures=("S4d", "4j"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39).",
+        figures=("S4d", "4j", "S4i"),
+        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39); the held-out gain of the value as a smooth, joint:value-smooth against joint (S4i, 2026-12-03).",
     ),
     Question(
         "3.19",
         "Are events more frequent when the animal is unsure about this well, beyond time in the patch, time since a rule change, drift, value and recent rewards?",
-        figures=("S4e", "4j"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. Read from the model with every term only (D40 of the plan).",
+        figures=("S4e", "S4i"),
+        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The uncertainty left the joint model (the lead's decision of 2026-12-03, C14 and D53 of the plan): its slope is read from joint:unc, the joint model with the uncertainty slope (S4e), and its held-out gain is joint:unc against joint (S4i); the held-out gain of the slope on the log evidence count, joint:evidence against joint, is with it (S4i).",
     ),
     Question(
         "3.20",
@@ -478,8 +482,8 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
         reason="the held-out gain of the reward on this visit (B3 against B1) is not in the stored held-out summary",
-        figures=("4j",),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
+        figures=("4j", "S4i"),
+        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
     ),
     Question(
         "4.1",

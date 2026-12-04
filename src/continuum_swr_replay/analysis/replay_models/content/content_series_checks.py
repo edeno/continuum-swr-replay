@@ -48,6 +48,9 @@ The checks:
    of events of different visits of the same session at the same well.
 5. :func:`arm_dependence`: the residual correlation between arms against
    the one implied by one draw, by the arms' relation on the track.
+6. The influence of each well visit on the fit (``visit_influence``): its
+   one-step leave-one-visit-out change, leverage and distance, and each
+   term's shift in standard errors.
 """
 
 from __future__ import annotations
@@ -58,7 +61,10 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.regression.likelihoods import softmax_by_group
+from continuum_swr_replay.analysis.regression.likelihoods import (
+    GroupedSoftmax,
+    softmax_by_group,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
@@ -72,6 +78,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
+from .. import visit_influence as vi
 from . import content_series as cs
 
 __all__ = [
@@ -172,9 +179,10 @@ def _unit_frame(
     fit: cs.ContentSeriesFit,
     cohort: Mapping[SessionKey, pd.DataFrame],
     record: FitRecord,
-) -> tuple[pd.DataFrame, dict[str, int]]:
-    """One kept unit's rows as the fit used them, with ``p`` and ``r``, and
-    the sessions skipped for having no row in the fit.
+) -> tuple[pd.DataFrame, dict[str, int], np.ndarray]:
+    """One kept unit's rows as the fit used them, with ``p`` and ``r``, the
+    sessions skipped for having no row in the fit, and the fit's design on
+    the rows.
 
     Returns
     -------
@@ -183,6 +191,9 @@ def _unit_frame(
     skipped : dict
         ``n_sessions_without_fitted_rows`` and ``n_events_without_fitted_rows``
         (the cohort's events of those sessions).
+    X : np.ndarray, shape (n_rows, p)
+        The design of the fit's sessions (``Design.for_sessions``) on
+        ``rows``, in their order.
     """
     keys = record.session_keys
     raw = {key: cohort[key] for key in keys}
@@ -199,7 +210,7 @@ def _unit_frame(
         raise ValueError("the design's coefficients are not the record's")
     beta = np.asarray(record.coef, dtype=float)
     dropped = _dropped_levels(full, record)
-    parts = []
+    parts, designs = [], []
     skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
     for s, (key, entry) in enumerate(zip(keys, record.sessions, strict=True)):
         rows = prepared[key]
@@ -245,9 +256,11 @@ def _unit_frame(
         group = pd.factorize(frame[cs.UNIT].to_numpy())[0]
         p, _ = softmax_by_group(eta[kept], group)
         parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cs.RESPONSE] - p}))
+        designs.append(built.X[kept])
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
-        return pd.DataFrame(columns=list(dict.fromkeys(columns))), skipped
+        empty = pd.DataFrame(columns=list(dict.fromkeys(columns)))
+        return empty, skipped, np.empty((0, beta.size))
     out = pd.concat(parts, ignore_index=True)
     out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cs.UNIT]]).factorize()[
         0
@@ -255,7 +268,35 @@ def _unit_frame(
     out[VISIT_KEY] = pd.MultiIndex.from_frame(
         out[[*SESSION_COLUMNS, cs.VISIT]]
     ).factorize()[0]
-    return out, skipped
+    return out, skipped, np.concatenate(designs)
+
+
+def _visit_influence(
+    fit: cs.ContentSeriesFit,
+    record: FitRecord,
+    rows: pd.DataFrame,
+    X: np.ndarray,
+    key: dict,
+) -> pd.DataFrame:
+    """The visit-influence table of a kept unit (``visit_influence``) on its
+    fitted rows and design (:func:`_unit_frame`), the rows sorted by event
+    as the grouped softmax takes them."""
+    event = rows[EVENT].to_numpy()
+    order = np.argsort(event, kind="stable")
+    rows = rows.iloc[order].reset_index(drop=True)
+    event = event[order]
+    first = np.r_[True, event[1:] != event[:-1]]
+    return vi.visit_influence(
+        GroupedSoftmax(),
+        fit.design_of(record),
+        record,
+        X[order],
+        rows[cs.RESPONSE].to_numpy(dtype=float),
+        np.unique(event, return_inverse=True)[1],
+        rows,
+        first.astype(float),
+        key,
+    )
 
 
 def fitted_rows(
@@ -1290,6 +1331,11 @@ class ContentChecks(NamedTuple):
         :func:`cell_differences` on :func:`residual_axes`, :func:`calibration`,
         :func:`dispersion`, :func:`event_dependence` and :func:`arm_dependence`
         of every checked unit.
+    visit_influence : pd.DataFrame
+        One row per unit, well visit and term (``visit_influence``): the
+        unit's key, ``fit_by``, ``model``, ``kind`` and
+        ``visit_influence.COLUMNS`` (``events`` the visit's events,
+        ``seconds`` NaN); one row with the reason for a unit not checked.
     """
 
     units: pd.DataFrame
@@ -1299,6 +1345,7 @@ class ContentChecks(NamedTuple):
     event_dependence: pd.DataFrame
     arm_pairs: pd.DataFrame
     arm_classes: pd.DataFrame
+    visit_influence: pd.DataFrame
 
 
 #: The tables of :class:`ContentChecks`, in order.
@@ -1329,8 +1376,8 @@ def content_checks(
     ContentChecks
     """
     terms = set(fit.spec.terms)
-    units = []
-    tables: dict[str, list] = {name: [] for name in CHECK_TABLES[1:]}
+    units, influence = [], []
+    tables: dict[str, list] = {name: [] for name in CHECK_TABLES[1:-1]}
     for record in fit.records:
         key = sf.unit_columns(record) | {"model": fit.model, "kind": fit.kind}
         row = key | {
@@ -1347,12 +1394,14 @@ def content_checks(
                 f"fit not kept: status {record.status!r}, no_fit {record.no_fit!r}"
             )
             units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
+            influence.append(vi.not_checked(key, row["why_no_check"]))
             continue
-        rows, skipped = _unit_frame(fit, cohort, record)
+        rows, skipped, X = _unit_frame(fit, cohort, record)
         row |= skipped
         if rows.empty:
             row["why_no_check"] = _NO_FITTED_ROWS
             units.append(row | dict.fromkeys(_SUMMARY_KEYS, np.nan))
+            influence.append(vi.not_checked(key, row["why_no_check"]))
             continue
         made = {
             "cells": cell_differences(rows, residual_axes(rows, terms, fit.settings))
@@ -1366,6 +1415,7 @@ def content_checks(
             for column, value in reversed(key.items()):
                 table.insert(0, column, value)
             tables[name].append(table)
+        influence.append(_visit_influence(fit, record, rows, X, key))
     columns = list(units[0]) if units else ["model", "kind"]
     empty = pd.DataFrame(
         columns=columns[: columns.index("status")] if units else columns
@@ -1376,4 +1426,7 @@ def content_checks(
             pd.concat(parts, ignore_index=True) if parts else empty.copy()
             for parts in tables.values()
         ),
+        pd.concat(influence, ignore_index=True)
+        if influence
+        else pd.DataFrame(columns=[*empty.columns, *vi.COLUMNS]),
     )

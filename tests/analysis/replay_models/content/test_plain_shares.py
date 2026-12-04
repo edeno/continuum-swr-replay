@@ -177,6 +177,8 @@ def test_the_summary_over_animals_is_the_mean_of_the_animals_with_a_value():
                     "events": events,
                     "visits": 3,
                     **{f"share_{c}": share for c in ps.ARM_CLASSES},
+                    **{f"share_per_arm_{c}": share for c in ps.ARM_CLASSES},
+                    **{f"arms_{c}": 1.0 for c in ps.ARM_CLASSES},
                     **{f"events_with_{c}": events for c in ps.ARM_CLASSES},
                     **{f"events_without_{c}": 0 for c in ps.ARM_CLASSES},
                     "why_no_value": "" if events >= 20 else "fewer than 20 events",
@@ -361,6 +363,22 @@ def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
     assert (table["rows_never_visited"] == 1).all()
 
 
+def test_the_recency_shares_read_another_share_column_in_the_same_cells():
+    """``share`` names the rows' column read in place of the observed share
+    (the model's predicted share, ``content_series_checks.PREDICTED``): the
+    same cells and counts, that column's means."""
+    key = ("a1", "20200101", "02_r1")
+    rows = _recency_rows()
+    observed = ps.observed_recency_shares({key: rows}, min_events=2)
+    other = ps.observed_recency_shares(
+        {key: rows.assign(p=rows[cs.RESPONSE] / 2)}, min_events=2, share="p"
+    )
+    pd.testing.assert_frame_equal(
+        other.drop(columns="share"), observed.drop(columns="share")
+    )
+    np.testing.assert_allclose(other["share"], observed["share"] / 2)
+
+
 def test_the_recency_summary_is_given_only_where_every_animal_has_a_value():
     cohort = {
         ("a1", "20200101", "02_r1"): _recency_rows(),
@@ -457,3 +475,67 @@ def test_the_previous_arm_ratio_by_hand():
     cell = summary.set_index("cell").loc["0"]
     assert cell["ratio"] == pytest.approx(np.sqrt(4 / 3 * 0.5))
     assert cell["n_animals_with_value"] == 2
+
+
+def test_each_event_counts_the_arms_of_each_class():
+    """The current and the previous arm 1; the arms of wells in the other
+    patches 4 when the previous well is in the current patch (or there is
+    none) and 3 when it lies there; a class the event lacks 0."""
+    one = np.eye(9)
+    events = ps.event_class_shares(_hand_session())
+    arms = events.set_index(cs.UNIT)[[f"arms_{c}" for c in ps.ARM_CLASSES]]
+    assert arms.loc[0].tolist() == [1, 0, 1, 1, 4, 2]
+    assert arms.loc[1].tolist() == [1, 1, 0, 1, 4, 2]
+    other = ps.event_class_shares(_event(4, 2, 3, 4, one[0], 0.5, 2.0, 0, 0))
+    assert other[[f"arms_{c}" for c in ps.ARM_CLASSES]].iloc[0].tolist() == [
+        1,
+        1,
+        1,
+        1,
+        3,
+        2,
+    ]
+
+
+def test_the_per_arm_share_is_each_events_class_share_over_its_arms():
+    """The per-arm share of a class in a cell is the mean over its events of
+    the class's share divided by the class's arms for that event; the summed
+    share's columns stay."""
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_shares({key: _hand_session()}, "arrival", min_events=2)
+    rewarded = table[(table["state"] == "rewarded") & (table["events"] == 2)]
+    (row,) = rewarded.itertuples()
+    # events 1 and 2: 0 and 0.25 on the four arms of the other patches' wells
+    np.testing.assert_allclose(row.share_per_arm_leaf_other_patches, 0.25 / 4 / 2)
+    np.testing.assert_allclose(row.share_leaf_other_patches, 0.125)
+    np.testing.assert_allclose(row.share_per_arm_trunk_other_patches, 0.75 / 2 / 2)
+    np.testing.assert_allclose(row.share_per_arm_previous, 0.25)
+    assert row.arms_leaf_other_patches == 4.0 and row.arms_previous == 1.0
+    # a class no event of the cell has: no per-arm share, no arms' count
+    assert np.isnan(row.share_per_arm_other_leaf_current_patch)
+    summary = ps.summarize_observed_shares(table)
+    over = summary[(summary["state"] == "rewarded") & (summary["events"] == 2)]
+    np.testing.assert_allclose(over["share_per_arm_leaf_other_patches"], 0.25 / 4 / 2)
+    np.testing.assert_allclose(over["arms_leaf_other_patches"], 4.0)
+
+
+def test_the_shares_of_another_column_are_made_as_the_observed_ones():
+    """``share`` names the rows' column read (the model's predicted share in
+    place of the observed one, ``content_series_checks.PREDICTED``): the same
+    cells and classes; the table equals the observed one when the column
+    equals the response, and a uniform predicted share is 1/9 per arm."""
+    key = ("a1", "20200101", "02_r1")
+    rows = _hand_session()
+    observed = ps.observed_shares({key: rows}, "arrival", min_events=1)
+    same = ps.observed_shares(
+        {key: rows.assign(predicted=rows[cs.RESPONSE])},
+        "arrival",
+        min_events=1,
+        share="predicted",
+    )
+    pd.testing.assert_frame_equal(observed, same)
+    uniform = ps.observed_shares(
+        {key: rows.assign(predicted=1 / 9)}, "arrival", min_events=1, share="predicted"
+    )
+    per_arm = uniform[[f"share_per_arm_{c}" for c in ps.ARM_CLASSES]].to_numpy()
+    np.testing.assert_allclose(per_arm[np.isfinite(per_arm)], 1 / 9)

@@ -699,6 +699,8 @@ def unit_curve_rows(
     seed: int,
     terms: Sequence[str],
     key: str,
+    *,
+    active_copies: bool = False,
 ) -> pd.DataFrame:
     """One row per unit and grid point of the curve ``C @ beta`` (``C`` from
     the unit's design, ``C_of(design)``) with its simultaneous band (``low``,
@@ -717,6 +719,12 @@ def unit_curve_rows(
     form (the content series): any fit with ``records``, ``design_of``,
     ``kind``, ``model`` and ``settings``.
 
+    With ``active_copies``, an entry of ``C`` on a per-day level copied in an
+    animal's fit reads the plain mean of its copies the fitter kept
+    (``terms.Design.contrast_on`` with the record's ``left_out``), as a role
+    level's value is read; by default every copy is read (a copy left out
+    makes the curve NaN).
+
     The bands of a unit are conditional on the penalties REML chose: they
     do not include the uncertainty of the choice of the smoothing parameters
     (no such correction is implemented)."""
@@ -730,8 +738,9 @@ def unit_curve_rows(
             why = term_left_out(record, key, missing[0])
         else:
             beta = np.asarray(record.coef, dtype=float)
+            left = record.left_out if active_copies else ()
             C_fit = np.stack(
-                [design.contrast_on(c, record.coef_names) for c in C_of(design)]
+                [design.contrast_on(c, record.coef_names, left) for c in C_of(design)]
             )
             used = np.any(C_fit != 0.0, axis=0)
             if np.isfinite(beta[used]).all():
@@ -906,7 +915,11 @@ def curve_over_animals(
     reason (the reason of the unit's first point without a value, its
     ``why_no_value``). No unit is left out for few data. With fewer than two
     animals the bands are NaN. Curves of other kinds, models or settings
-    (``settings``, :func:`settings_id`) are read apart.
+    (``settings``, :func:`settings_id`) are read apart. A curve both kinds
+    have on the same grid has a third, ``kind`` :data:`DIFFERENCE` (SWR
+    minus No SWR, taken unit by unit and summarized as a kind's curve, as
+    :func:`summarize_estimands` takes a scalar's difference; a unit one kind
+    lacks counted as :data:`NO_ROW_OF_A_KIND`; no count column summed).
 
     The table must hold the curve tables' columns (:data:`UNIT_KEY_COLUMNS`,
     :data:`CURVE_IDENTITY_COLUMNS`, one of :data:`POINT_COLUMNS`,
@@ -953,6 +966,7 @@ def curve_over_animals(
     identity = [*CURVE_IDENTITY_COLUMNS, *labels]
     curves = curves.assign(_reason=reasons(curves))
     out = []
+    wides: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
     for name, group in curves.groupby(identity, sort=False, dropna=False):
         named = dict(zip(identity, name, strict=True))
         if group.duplicated([*UNIT_KEY_COLUMNS, point]).any():
@@ -965,50 +979,115 @@ def curve_over_animals(
         )
         if (group.groupby(list(UNIT_KEY_COLUMNS)).size() != wide.shape[1]).any():
             raise ValueError(f"a unit lacks a point of the curve {named}")
-        points = wide.columns.to_numpy()
-        values = wide.to_numpy(dtype=float)
-        with_value = np.isfinite(values).all(axis=1)
-        values[~with_value] = np.nan
-        keys = wide.index.to_frame(index=False)
         without = group[group["_reason"] != ""].sort_values(point)
         first = without.groupby(list(UNIT_KEY_COLUMNS))["_reason"].first()
-        missing = first.reindex(wide.index[~with_value]).tolist()
-        summaries = [
-            _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed, missing)
-            for j in range(points.size)
-        ]
-        estimate = np.array([s["estimate"] for s in summaries], dtype=float)
-        sd = np.array([s["sd"] for s in summaries], dtype=float)
-        low, high, critical = _simultaneous(
-            values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
-        )
         sums = group.groupby(point)[counted].sum(min_count=1) if counted else None
-        for j, at in enumerate(points):
-            summary = summaries[j]
-            out.append(
-                {
-                    **named,
-                    point: at,
-                    "estimate": summary["estimate"],
-                    "pointwise_low": summary["low"],
-                    "pointwise_high": summary["high"],
-                    "low": low[j],
-                    "high": high[j],
-                    "critical": critical,
-                    "sd": summary["sd"],
-                    "n_animals": summary["n_animals"],
-                    "n_days": summary["n_days"],
-                    "n_units": summary["n_units"],
-                    "n_units_without_value": summary["n_units_without_value"],
-                    **{c: summary[c] for c in NO_VALUE_COUNT_COLUMNS.values()},
-                    "n_animals_same_sign": summary["n_animals_same_sign"],
-                    "fit_by": fit_by,
-                    "n_draws": n_draws,
-                    "seed": seed,
-                    **({} if sums is None else sums.loc[at].to_dict()),
-                }
-            )
+        out += _curve_summary_rows(
+            named, point, wide, first, fit_by, n_draws, seed, sums
+        )
+        wides[tuple(name)] = (wide, first)
+    out += _difference_curves(wides, identity, point, fit_by, n_draws, seed)
     return pd.DataFrame(out)
+
+
+def _curve_summary_rows(
+    named: Mapping[str, object],
+    point: str,
+    wide: pd.DataFrame,
+    first_reason: pd.Series,
+    fit_by: FitBy,
+    n_draws: int,
+    seed: int,
+    sums: pd.DataFrame | None,
+) -> list[dict]:
+    """The rows of :func:`curve_over_animals` of one curve: ``wide`` its units'
+    estimates (one row per unit, one column per point), ``first_reason`` the
+    reason of each unit's first point without a value, ``sums`` the count
+    columns summed by point (or None)."""
+    points = wide.columns.to_numpy()
+    values = wide.to_numpy(dtype=float)
+    with_value = np.isfinite(values).all(axis=1)
+    values[~with_value] = np.nan
+    keys = wide.index.to_frame(index=False)
+    missing = first_reason.reindex(wide.index[~with_value]).tolist()
+    summaries = [
+        _summary(keys.assign(estimate=values[:, j]), fit_by, n_draws, seed, missing)
+        for j in range(points.size)
+    ]
+    estimate = np.array([s["estimate"] for s in summaries], dtype=float)
+    sd = np.array([s["sd"] for s in summaries], dtype=float)
+    low, high, critical = _simultaneous(
+        values[with_value], keys[with_value], fit_by, estimate, sd, n_draws, seed
+    )
+    out = []
+    for j, at in enumerate(points):
+        summary = summaries[j]
+        out.append(
+            {
+                **named,
+                point: at,
+                "estimate": summary["estimate"],
+                "pointwise_low": summary["low"],
+                "pointwise_high": summary["high"],
+                "low": low[j],
+                "high": high[j],
+                "critical": critical,
+                "sd": summary["sd"],
+                "n_animals": summary["n_animals"],
+                "n_days": summary["n_days"],
+                "n_units": summary["n_units"],
+                "n_units_without_value": summary["n_units_without_value"],
+                **{c: summary[c] for c in NO_VALUE_COUNT_COLUMNS.values()},
+                "n_animals_same_sign": summary["n_animals_same_sign"],
+                "fit_by": fit_by,
+                "n_draws": n_draws,
+                "seed": seed,
+                **({} if sums is None else sums.loc[at].to_dict()),
+            }
+        )
+    return out
+
+
+def _difference_curves(
+    wides: Mapping[tuple, tuple[pd.DataFrame, pd.DataFrame]],
+    identity: Sequence[str],
+    point: str,
+    fit_by: FitBy,
+    n_draws: int,
+    seed: int,
+) -> list[dict]:
+    """The curve SWR minus No SWR (``kind`` :data:`DIFFERENCE`) of every curve
+    both kinds have on the same grid, as :func:`summarize_estimands` takes
+    the scalar difference: unit by unit (each unit's SWR curve less its No
+    SWR curve, over the units where both have a value at every point), then
+    summarized as a kind's curve is (:func:`_curve_summary_rows`). A unit
+    that one kind lacks is counted (:data:`NO_ROW_OF_A_KIND`); a unit
+    without a value of a kind takes that kind's reason (SWR's first). No
+    count column is summed for the difference."""
+    at = identity.index("kind")
+    out = []
+    for name, (swr, swr_reason) in wides.items():
+        if name[at] != KINDS[0]:
+            continue
+        other = (*name[:at], KINDS[1], *name[at + 1 :])
+        if other not in wides:
+            continue
+        no_swr, no_swr_reason = wides[other]
+        if not np.array_equal(swr.columns.to_numpy(), no_swr.columns.to_numpy()):
+            continue
+        units = swr.index.union(no_swr.index)
+        a, b = swr.reindex(units), no_swr.reindex(units)
+        reason = pd.Series("", index=units, dtype=object)
+        lacks = ~units.isin(swr.index) | ~units.isin(no_swr.index)
+        reason[lacks] = NO_ROW_OF_A_KIND
+        for of_kind in (no_swr_reason, swr_reason):
+            given = of_kind.reindex(units).fillna("")
+            reason = reason.where(lacks | (given == ""), given)
+        named = dict(zip(identity, name, strict=True)) | {"kind": DIFFERENCE}
+        out += _curve_summary_rows(
+            named, point, a - b, reason[reason != ""], fit_by, n_draws, seed, None
+        )
+    return out
 
 
 def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:

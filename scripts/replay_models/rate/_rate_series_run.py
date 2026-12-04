@@ -740,7 +740,7 @@ FAMILIES: dict[str, Family] = {
             "continuum_swr_replay.analysis.replay_models.rate.series_checks",
             "series_checks",
         ),
-        check_tables=lambda: ("time_rescaling", "residuals"),
+        check_tables=lambda: ("time_rescaling", "residuals", "visit_influence"),
     ),
     "content": Family(
         "content",
@@ -1065,21 +1065,49 @@ def code_state(repo: Path = REPO) -> dict:
     }
 
 
-def require_code(plan: Plan, code: Mapping) -> None:
-    """Refuse, for a run of the real response, a dirty tree or a commit other
-    than the plan's; for any other response, warn (the status records it).
+#: The stages that only read what a run stored (its cohorts, fits and scores)
+#: and make no fit: a run of the real response may run them at a later clean
+#: commit than its plan's, so that a new reading does not force a refit (the
+#: lead, 2026-12-03). Each piece's provenance records the commit that made it.
+STAGES_OF_STORED_OUTPUTS: tuple[str, ...] = (
+    "read",
+    "rates",
+    "summarize",
+    "checks",
+    "checks_summary",
+    "heldout_summary",
+)
+
+
+def require_code(plan: Plan, code: Mapping, stage: str | None = None) -> None:
+    """Refuse, for a run of the real response, a dirty tree, and a commit
+    other than the plan's in a stage that makes fits; for any other response,
+    warn (the status records it).
+
+    A stage of :data:`STAGES_OF_STORED_OUTPUTS` may run at another clean
+    commit than the plan's (said on stderr; the pieces record their commit).
+    ``stage`` None is a stage that makes fits.
 
     Raises
     ------
     SystemExit
-        For the real response, when the code is not the plan's clean commit.
+        For the real response, when the tree is dirty, or the commit is not
+        the plan's in a stage that makes fits.
     """
     problems = []
     if code["dirty"]:
         problems.append("the tree is dirty (changed or untracked files)")
     planned = plan.code.get("commit")
     if planned and code["commit"] != planned:
-        problems.append(f"the commit is {code['commit']}, the plan's {planned}")
+        other = f"the commit is {code['commit']}, the plan's {planned}"
+        if stage in STAGES_OF_STORED_OUTPUTS and not code["dirty"]:
+            print(
+                f"note: {stage} runs at a commit that is not the plan's ({other}); "
+                "its pieces record it",
+                file=sys.stderr,
+            )
+        else:
+            problems.append(other)
     if not problems:
         return
     if plan.parsed_response.real:
@@ -2852,7 +2880,7 @@ def start_stage(args: argparse.Namespace, family: str) -> Plan:
         )
     require_response_allowed(plan.parsed_response, args.allow_real_response)
     require_planned_models(plan)
-    require_code(plan, code_state())
+    require_code(plan, code_state(), getattr(args, "stage", None))
     setup_device(args.device, args.gpu, args.mem_fraction, args.workers_per_gpu)
     return plan
 
@@ -3194,6 +3222,7 @@ __all__ = [
     "register_analyzed_keys",
     "remove_outputs",
     "require_code",
+    "STAGES_OF_STORED_OUTPUTS",
     "require_collinearity_allowed",
     "require_response_allowed",
     "require_source",
