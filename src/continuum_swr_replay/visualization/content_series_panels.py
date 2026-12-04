@@ -1430,6 +1430,32 @@ RECENCY_MODEL_AXIS = (20.0, 5.0)
 RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
 
 
+def supported_curve(
+    tables: Mapping[str, pd.DataFrame], name: str, point: str, model: str = JOINT
+) -> dict[str, pd.DataFrame]:
+    """``tables`` with the curve ``name`` and its summary over the animals cut
+    to the points at which every animal fit of ``model`` has rows the curve
+    acts on (the units' ``rows``): a model's curve is not drawn where it has
+    no row, since its value there is an extrapolation. The recency grid's
+    first point, 2 trials, holds no row in any unit (a visited other-leaf arm
+    is at least 3 trials since its last visit: ``content_series.RECENCY_GRID``).
+
+    Raises
+    ------
+    KeyError
+        If the curve's table has no ``rows`` column.
+    """
+    units = tables[name]
+    drawn = units[(units["fit_by"] == BY_ANIMAL) & (units["model"] == model)]
+    empty = drawn.loc[drawn["rows"] == 0, point].unique()
+    summary = tables[over_animals(name)]
+    return {
+        **tables,
+        name: units[~units[point].isin(empty)],
+        over_animals(name): summary[~summary[point].isin(empty)],
+    }
+
+
 def draw_recency_model(
     ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_MODEL_AXIS
 ) -> None:
@@ -1440,12 +1466,15 @@ def draw_recency_model(
     (``draw_both_kinds``), on a linear axis (``axis``, 0 to 20 trials) and a
     log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean curves lie within
     0.5 to 1.3 in draft 5); the odds are against the curve's mean over the
-    unit's visited other-leaf rows, where it sums to zero (the stored grid
-    runs from 2 to 200 trials)."""
+    unit's visited other-leaf rows, where it sums to zero. The curve is drawn
+    from 3 trials, the first point with rows (:func:`supported_curve`; the
+    stored grid runs from 2 to 200 trials, and 2 holds no row)."""
     # the x axis first: the lines drawn after keep it, and a mean that
     # leaves the odds axis is marked within it
     linear_axis(ax, *axis, "Trials since the\narm's last visit")
-    draw_both_kinds(ax, tables, RECENCY_CURVES, "point")
+    draw_both_kinds(
+        ax, supported_curve(tables, RECENCY_CURVES, "point"), RECENCY_CURVES, "point"
+    )
     ratio_axis(ax, *RECENCY_MODEL_ODDS, RECENCY_MODEL_LABEL)
     set_title(ax, RECENCY_MODEL_TITLE)
 

@@ -345,6 +345,13 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             cwr.summarize_content_weighted_rates(rates)
         ),
     }
+    # the recency curve's rows per point, as the real table has them: no
+    # visited other-leaf arm is 2 trials since its last visit (the current arm
+    # is 1, the previous arm 2; ``content_series.RECENCY_GRID``)
+    recency_units = tables["recency_curves"]
+    tables["recency_curves"] = recency_units.assign(
+        rows=np.where(recency_units["point"] == 2, 0, 100)
+    )
     # the curve of SWR minus No SWR over the animals, as curve_over_animals
     # adds it: the difference of the kinds' means (the made-up animals'
     # differences average to it), the band -0.2 to +0.3 about it

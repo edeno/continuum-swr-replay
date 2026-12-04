@@ -221,8 +221,20 @@ def test_g_draws_the_models_recency_curve(figure, drawn):
     from tests.support._rate_series_summaries import assert_curve
 
     ax = figure.panel_axes(drawn, "recency")
+    # the curve is drawn only where the model has rows: the grid's first
+    # point, 2 trials, holds none (the made-up table as the real one), and
+    # the model's value there is an extrapolation
+    tables = made_up()
+    units = tables["recency_curves"]
+    assert (units.loc[units["point"] == 2, "rows"] == 0).all()
+    over = tables["recency_curves__over_animals__animal"]
+    supported = {
+        **tables,
+        "recency_curves": units[units["point"] > 2],
+        "recency_curves__over_animals__animal": over[over["point"] > 2],
+    }
     for kind in ("No SWR", "SWR"):
-        assert_curve(ax, made_up(), "recency_curves", "point", kind)
+        assert_curve(ax, supported, "recency_curves", "point", kind)
     assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
     assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
     assert ax.get_title() == "Another well's arm,\nby trials since visit"
