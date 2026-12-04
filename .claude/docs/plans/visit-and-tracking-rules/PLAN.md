@@ -22,6 +22,7 @@ and tables; the workers' reports were returned as text and are summarized here).
 | 2026-12-04 | Position is tracked again with DeepLabCut before the next decode | "I would like to retrack before the next time we redecode. It does affect the encoding model of the decoder (although we could exclude those times there). For chimi, if the experimenter is handling the rat, we should just exclude those times" |
 | 2026-12-04 | Of the tracking mask, the camera-gap test and the long filled-in-gap test are accepted in principle | "1, 2 are easy to justify" |
 | 2026-12-04 | All of it is a future task on a branch | (quoted above) |
+| 2026-12-04 13:13 | No 60 s limit on the mPFC held-out score either, until the rule is chosen. Figure 6's held-out panels keep the day with the 17-minute visit (j16 2021-07-06), which sets their wide intervals | "for the 60 s, we will wait until we choose the masking rule" |
 
 ## What is still open for the lead
 
