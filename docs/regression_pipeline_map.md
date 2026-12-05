@@ -1766,18 +1766,6 @@ The visit rate series: event starts during the well visits, one model for each q
 
 `curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `axis_counts`, `SeriesFamily`, `CohortRows`, `cohort_rows`, `not_at_risk_starts`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
-
-Planted scenarios of the visit rate series' step B2, as pure functions of the rows.
-
-`interpolated_curve`, `PlantedClocks`, `Planted`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `no_effect`, `constant_ratio`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_simulation.py`
-
-The visit rate series' scenario list for the simulation engine: step B2.
-
-`Config`, `synthetic_visit_rows`, `synthetic_cohort_rows`, `spread_sessions`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`, `model_name`, `simulation`, `table`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_statistics.py`
 
 The visit rate series' curves and values, per unit of the fit and over units.
@@ -1788,7 +1776,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The visit rate and content series' input tables under the data root, read once per process (no database).
 
-`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
+`register_analyzed_keys`, `analyzed_without_rows`, `spread_sessions`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 

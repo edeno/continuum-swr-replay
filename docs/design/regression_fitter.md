@@ -1053,18 +1053,16 @@ model needs its own columns, `table(result, simulation)`. The phase adds the mod
 `--output-dir`, `--quick`, and `--config`, a JSON object passed to the module's
 `simulation` as `config` for a list of several runs) and writes `<model>.parquet` (or
 `<model>_<config stem>.parquet`) with the seed, the commit and each model's declared
-penalties in its `attrs`. The visit rate series' list is
-`analysis/replay_models/rate/visit_rate_simulation.py` (`--model visit_rate`): one run
-fits the same draws with step B2 at the session, the day and the animal (one model per unit
-and prior SD, `<fit_by>_sd<SD>`), whose one value is the coefficient of `rew`, each unit
-fitted with its own design built on its own rows (`Model.unit_design`) and the arrival curve's
-penalty set by the real rule (`Model.reml_terms`, `Model.penalties_from_animal`): chosen by
-REML at the animal; at a day or a session, held at the value the animal's fit of the same
-data set chose (`fit_model` fits the animal first), as the real fit does
-(`test_visit_rate_simulation.py::test_the_engine_fits_each_unit_as_the_real_fit_does`). A
-simulation of the other steps' curves is not built yet. The
-truth of the coefficient is a Poisson projection of the planted counts onto B2's form
-(`visit_rate_scenarios`); `planted_unit` covers the rest. The first list is the declared-penalty
+penalties in its `attrs`. A model fitted at a day or an animal can fit each unit with its
+own design built on its own rows (`Model.unit_design`) and set a curve's penalty by the real
+rule (`Model.reml_terms`, `Model.penalties_from_animal`): chosen by REML at the animal; at a
+day or a session, held at the value the animal's fit of the same data set chose
+(`fit_model` fits the animal first), as the real fit does
+(`tests/analysis/replay_models/rate/test_visit_rate.py::test_the_engine_fits_each_unit_as_the_real_fit_does`,
+on the visit rate series' step B2). The visit rate series' older list (`--model visit_rate`,
+step B2 only) is retired (2026-12-05); the rate series is simulated by its own runner
+(`--response simulated:<scenario>:<seed>`, `rate/simulated_response.py`,
+[rate_series.md](../rate_series.md)). The list is the declared-penalty
 check, `scripts/checks/simulate_declared_penalty.py` (a synthetic cohort; one model per
 target edf). Fixed-seed tables are stored in
 `tests/analysis/regression/data/numpy_reference/simulation_*.json`, so that a change of
@@ -1465,7 +1463,7 @@ make the count the number of row buckets.
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
 `terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `visit_rate`, `visit_rate_statistics` and `visit_rate_scenarios`). `folds`,
+rate model's `visit_rate` and `visit_rate_statistics`). `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 
