@@ -85,6 +85,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     planned_animals,
     ratio_axis,
     set_title,
+    share_left_y_axis,
     state_key_handles,
     visit_time_axis,
 )
@@ -1139,9 +1140,7 @@ def clock_cell(ax: Axes, clock: str, joined_left: bool) -> None:
     visit_time_axis(ax, clock)
     ax.set_xlabel(CLOCK_LABELS[clock])
     if joined_left:
-        ax.spines["left"].set_visible(False)
-        ax.tick_params(left=False, labelleft=False)
-        ax.set_ylabel("")
+        share_left_y_axis(ax, hide_spine=True)
 
 
 def shade_few_events(ax: Axes, note: bool = False) -> None:
@@ -1507,8 +1506,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     cells of Figure 5a and b. The reported ``leaving_quarter_s_vs_2_s`` is
     this curve at 0.25 s over its value at 2 s."""
     draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
-    ax.set_ylabel("")
-    ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
+    share_left_y_axis(ax)  # the row's one y axis, labeled at cell 1
     ax.set_xlabel(CLOCK_LABELS["leaving"])
     set_title(ax, SUMMARY_TITLES["leaving_curve"])
 

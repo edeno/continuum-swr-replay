@@ -160,6 +160,7 @@ __all__ = [
     "read_summaries",
     "select",
     "set_title",
+    "share_left_y_axis",
     "summary_value",
     "supported_points",
     "value_group_ticks",
@@ -1150,6 +1151,18 @@ def not_in_run(ax: Axes, what: str | None = None) -> None:
     )  # fmt: skip
 
 
+def share_left_y_axis(ax: Axes, hide_spine: bool = False) -> None:
+    """A cell on the y axis of the cell at its left: no tick labels or y
+    label of its own; with ``hide_spine``, no left spine or ticks either (a
+    cell joined to the one at its left)."""
+    if hide_spine:
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(left=False, labelleft=False)
+    else:
+        ax.tick_params(labelleft=False)
+    ax.set_ylabel("")
+
+
 def set_title(ax: Axes, title: str) -> None:
     """A panel's title, as Figure 2's: the small size, 3 pt above the axes."""
     ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
@@ -2044,10 +2057,7 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
             draw_observed_rates(ax, rates, summary, kind, axis, ALL_STYLE)
         ax.set_title("")
     observed_axis(axes, RATE_HEADROOM)
-    leaving = axes[1]
-    leaving.spines["left"].set_visible(False)
-    leaving.tick_params(left=False, labelleft=False)
-    leaving.set_ylabel("")
+    share_left_y_axis(axes[1], hide_spine=True)
 
 
 #: The reward panel's cells and the kind each draws.
@@ -2075,8 +2085,7 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
             axes[panel], rates, summary, kind, animal_states=REWARDED_ANIMALS
         )
     observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
-    axes["swr_rates"].tick_params(labelleft=False)
-    axes["swr_rates"].set_ylabel("")
+    share_left_y_axis(axes["swr_rates"])
     handles = state_key_handles()
     left, right = (axes[panel].get_position() for panel in RATE_PANELS)
     fig = axes["no_swr_rates"].figure
@@ -2234,8 +2243,7 @@ def draw_after_pair(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) ->
     (:data:`HISTORY_RATIO`), labeled once, at the first cell."""
     for ax, past in zip(axes, KIND_ORDER, strict=True):
         draw_after(ax, tables, past)
-    axes[1].set_ylabel("")
-    axes[1].tick_params(labelleft=False)
+    share_left_y_axis(axes[1])
 
 
 #: The next kind panel's curves: each past kind's color and line style. The

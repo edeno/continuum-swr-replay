@@ -132,6 +132,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     read_rate_heldout,
     read_summaries,
     set_title,
+    share_left_y_axis,
     summaries_record,
     values_over_animals,
 )
@@ -219,8 +220,7 @@ def draw_previous_event(
             axes[name], tables, estimand, PREVIOUS_EVENT, PREVIOUS_ODDS, "content",
             title,
         )  # fmt: skip
-    axes["previous_other"].set_ylabel("")
-    axes["previous_other"].tick_params(labelleft=False)  # one y axis, labeled once
+    share_left_y_axis(axes["previous_other"])  # one y axis, labeled once
 
 
 #: Panel d's odds axis: its limits and ticks.
@@ -297,8 +297,7 @@ def draw_heldout_pair(
     rate_cell, content_cell = cells
     draw_heldout(rate_cell, rate, FIGURE6_HELDOUT_TERMS)
     draw_heldout_entries(content_cell, content, FIGURE6_HELDOUT_ENTRIES, ())
-    content_cell.set_ylabel("")
-    content_cell.tick_params(labelleft=False)
+    share_left_y_axis(content_cell)
 
 
 def generate_figure(
