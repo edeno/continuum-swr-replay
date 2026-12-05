@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from collections.abc import Callable, Mapping, Sequence
+import json
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -53,6 +54,7 @@ from continuum_swr_replay.analysis.regression.units import (
 )
 from continuum_swr_replay.analysis.shared_statistics import draws_sd_scale
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, FitBy
 
 from .declared_tests import DIFFERENCE, KINDS
@@ -107,7 +109,9 @@ __all__ = [
     "spread_over_days",
     "summarize_curve_contrasts",
     "summarize_estimands",
+    "summaries",
     "unit_curve_rows",
+    "units_table",
     "value_curve_rows",
 ]
 
@@ -1347,3 +1351,89 @@ def summarize_curve_contrasts(
             )
         )
     return pd.concat(parts, ignore_index=True)
+
+
+def units_table(fit: object) -> pd.DataFrame:
+    """One row per unit of a fit of any family (with ``records``, ``kind``,
+    ``model`` and ``settings``): its key, the fit's status and counts, and its
+    penalties and edf (JSON)."""
+    rows = []
+    for record in fit.records:
+        rows.append(
+            {
+                **unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "status": record.status,
+                "no_fit": record.no_fit,
+                "n_rows": record.n_rows,
+                "n_units": record.n_units,
+                "n_events": float(record.n_events),
+                "n_sessions": len(record.sessions),
+                "newton_decrement": float(record.newton_decrement),
+                "n_iter": record.n_iter,
+                "left_out": json.dumps(json_ready(record.left_out)),
+                "log_penalty": json.dumps(json_ready(record.log_penalty)),
+                "edf": json.dumps(json_ready(record.edf)),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def summaries(
+    tables: dict[str, pd.DataFrame],
+    curve_tables: Iterable[str],
+    more: Callable[[str, str, pd.DataFrame, pd.DataFrame], Mapping] | None = None,
+    *,
+    n_draws: int,
+    seed: int,
+) -> tuple[dict, dict]:
+    """The readings over units of a run's gathered tables, and the errors by
+    name: every table as it is; each curve table (``curve_tables``) over the
+    animals at each unit (``<name>__over_animals__<unit>``); the values over
+    the animals for each kind and their difference, per model, where a model
+    has both event kinds (``values__over_animals__<unit>__<model>``); at the
+    day, each curve table's and the values' spread over days; and what
+    ``more(name, fit_by, part, table)`` adds (summary name -> a function that
+    makes it). A summary that fails is listed in the errors; the others are
+    made. ``n_draws`` and ``seed`` are the run's bootstrap draws."""
+    curve_tables = set(curve_tables)
+    out, errors = {}, {}
+    draws = {"n_draws": n_draws, "seed": seed}
+
+    def attempt(name, make):
+        try:
+            out[name] = make()
+        except Exception as error:  # listed; the other summaries are made
+            errors[name] = f"{type(error).__name__}: {error}"
+
+    for name, table in tables.items():
+        out[name] = table
+        if not len(table) or "fit_by" not in table:
+            continue
+        for fit_by, part in table.groupby("fit_by"):
+            if name in curve_tables:
+                attempt(
+                    f"{name}__over_animals__{fit_by}",
+                    lambda p=part: curve_over_animals(p, **draws),
+                )
+            elif name == "values":
+                rate = part[part["kind"].isin(KINDS)]
+                for model, values in rate.groupby("model"):
+                    if set(values["kind"]) != {"SWR", "No SWR"}:
+                        continue  # the summary is of both kinds and their difference
+                    attempt(
+                        f"values__over_animals__{fit_by}__{model}",
+                        lambda v=values: summarize_estimands(v, **draws),
+                    )
+            for summary, make in (
+                more(name, fit_by, part, table) if more else {}
+            ).items():
+                attempt(summary, make)
+            if fit_by == "day" and (name in curve_tables or name == "values"):
+                attempt(
+                    f"{name}__spread_over_days",
+                    lambda p=part: spread_over_days(p),
+                )
+    return out, errors

@@ -43,7 +43,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   by the time between them (``successive_overlap``). Every table carries
   ``fit_by`` ``"animal"``.
 - ``summarize``: the whole run (``summaries/``), as the rate series' summary
-  (``_rate_series_run.summaries``): every unit table of every piece in one
+  (``series_readings.summaries``): every unit table of every piece in one
   table; each curve over the animals and its spread over days; the values
   over the animals for each kind and their difference, per model; and, when
   the run has ``joint`` and ``joint:prev``, every reading of the one beside
@@ -76,6 +76,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import series_readings  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
@@ -146,7 +147,7 @@ def reading_tables(
     """Every unit table of one fit (module docstring), by name; ``cohort``:
     the rows of the fit's kind it was made from (session key -> rows)."""
     terms = set(fit.spec.terms)
-    out = {"units": rs.units_table(fit)}
+    out = {"units": series_readings.units_table(fit)}
     values = [
         css.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
         for estimand, (_, _, key) in css.ESTIMANDS.items()
@@ -329,7 +330,7 @@ RATE_SUMMARIES = {
 
 
 def rate_summaries(name: str, fit_by: str, part: pd.DataFrame, table) -> dict:
-    """The ``rates`` stage's tables over the animals (``_rate_series_run.summaries``'
+    """The ``rates`` stage's tables over the animals (``series_readings.summaries``'
     ``more``)."""
     if name not in RATE_SUMMARIES:
         return {}
@@ -338,9 +339,11 @@ def rate_summaries(name: str, fit_by: str, part: pd.DataFrame, table) -> dict:
 
 def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dict]:
     """The readings over units (module docstring), and the errors by name
-    (``_rate_series_run.summaries`` with the content series' curve tables and
+    (``series_readings.summaries`` with the content series' curve tables and
     the ``rates`` stage's summaries, then :func:`model_comparisons`)."""
-    made, errors = rs.summaries(tables, plan, CURVE_TABLES, rate_summaries)
+    made, errors = series_readings.summaries(
+        tables, CURVE_TABLES, rate_summaries, n_draws=plan.n_draws, seed=plan.seed
+    )
     made.update(model_comparisons(made, errors))
     return made, errors
 
