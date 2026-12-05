@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure02.py",
-  "git_commit": "21a63644e067",
+  "git_commit": "0030516ce5a9",
   "example_session": {
     "nwb_file_name": "wilbur20210329_.nwb",
     "epoch_name": "02_r1"
