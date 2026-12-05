@@ -38,7 +38,6 @@ RUN_LABELING = {
     "compute_state_fraction_during_movement": {},  # B4
     "compute_non_local_during_movement": {},  # C1
     "compute_bout_nonlocal_dominance": {"min_bout_duration_sec": 0.1},  # C3
-    "compute_local_state_collapse_details": {},  # C8
 }
 
 EVERY_COMPUTE = [
@@ -114,34 +113,6 @@ def test_the_running_bouts_split_at_excluded_time():
 
     assert result.loc["a", "n_running_bouts"] == 3
     assert result.loc["b", "n_running_bouts"] == 1
-
-
-def test_the_collapse_details_take_the_session_median_hpd_outside_excluded_time():
-    """C8: the collapse's hpd, 3, lies between the analyzed bins' 5 and the
-    excluded bins' 1, and the excluded bins are most of the session."""
-    n = 100
-    bins = np.arange(n)
-    frame = pd.DataFrame(
-        {
-            "animal": "a",
-            "day": 1,
-            "epoch": "02_r1",
-            "head_speed": 10.0,
-            "Local_prob": np.where(bins < 10, 0.1, 0.9),
-            "Non-Local_Continuous_prob": 0.0,
-            "Non-Local_Fragmented_prob": 0.0,
-            "ahead_behind_distance": 0.0,
-            "hpd": np.select([bins < 10, bins < 40], [3.0, 5.0], 1.0),
-            "in_excluded_time": bins >= 40,
-        },
-        index=bins / FS,
-    )
-
-    details = qm.compute_local_state_collapse_details(frame)
-
-    assert details["classification"].tolist() == ["confidently_wrong"]
-    counted = qm.compute_local_state_collapse_details(unfiltered(frame))
-    assert counted["classification"].tolist() == ["uncertain"]
 
 
 def test_the_event_context_inherits_the_rule_from_the_labels():

@@ -46,10 +46,10 @@ __all__ = [
 class DecodeRunner:
     """What one decode runner sets; everything else the two runners share.
 
-    Two per-run arguments are the NonLocal runner's alone and are not here:
+    One per-run argument is the NonLocal runner's alone and is not here:
     ``non_local_threshold`` (``None`` for a runner without one, whose
     aggregation takes no threshold and whose ``data_over_time`` file name has
-    no threshold part) and ``create_figurl`` (which calls ``figurl``).
+    no threshold part).
     """
 
     detector_classes: Mapping[str, tuple[type, str]]
@@ -67,8 +67,6 @@ class DecodeRunner:
     hpc_log_likelihood: bool
     """Whether an HPC decode keeps its per-bin log-likelihood in ``results.nc``
     (``return_outputs="log_likelihood"``). The NonLocal runner does."""
-    figurl: Callable[..., None] | None
-    """Draws the interactive view when ``create_figurl`` is set (NonLocal only)."""
     start_banner: str
     """The text centered in the log's ``START`` line."""
     decoding_label: str

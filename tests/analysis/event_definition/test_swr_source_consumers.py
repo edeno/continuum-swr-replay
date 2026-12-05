@@ -476,11 +476,9 @@ STORED_RIPPLE_READERS = {
     "src/continuum_swr_replay/analysis/event_definition/classified_table.py": (
         "assert_drawn_class_matches_ripples, a parameter of Figure 2's check"
     ),
-    "src/continuum_swr_replay/visualization/figurl.py": "the decode's figurl view",
     "src/continuum_swr_replay/visualization/plots.py": "decode-session plots",
     "src/continuum_swr_replay/visualization/animation.py": "docstring example",
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
-    "scripts/decoding/run_decoding_bandit.py": "the decode's figurl view",
     "scripts/detection/run_swr_detection.py": "the Kay version check against it",
     "scripts/checks/check_data_availability.py": "which decode inputs load",
     # The figures set ``data["ripple_times"]`` from the source before drawing

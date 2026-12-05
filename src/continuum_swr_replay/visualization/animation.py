@@ -53,7 +53,6 @@ Movie generation can be slow for long time segments:
 
 See Also
 --------
-continuum_swr_replay.visualization.interactive : Real-time playback in notebooks
 matplotlib.animation : Animation framework
 ffmpeg : Video encoding (external dependency)
 

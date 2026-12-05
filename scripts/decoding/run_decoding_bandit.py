@@ -13,9 +13,6 @@ python run_decoding_bandit.py --animal chimi --brain_area HPC
 # Decode specific session
 python run_decoding_bandit.py --animal chimi --date 20200212 --epoch 02_r1
 
-# With interactive visualization
-python run_decoding_bandit.py --animal chimi --create_figurl
-
 # Overwrite existing results
 python run_decoding_bandit.py --animal chimi --overwrite
 
@@ -36,20 +33,15 @@ Saved to ``--save_dir`` (default ``paths.processed_data_dir()``):
     Aggregated time-series data (decoding + behavioral variables)
 """
 
-import logging
 import sys
 import warnings
 from argparse import ArgumentParser
 from collections.abc import Sequence
 from pathlib import Path
 
-import pandas as pd
-import xarray as xr
-
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     get_data_over_time,
 )
-from continuum_swr_replay.data_types import SessionData
 from continuum_swr_replay.decoding.config import (
     NonLocalDecodingConfig,
     nonlocal_detector_classes,
@@ -66,9 +58,6 @@ from continuum_swr_replay.parameters import (
 )
 from continuum_swr_replay.runs.batch import run_batch
 from continuum_swr_replay.runs.cli import add_common_args
-from continuum_swr_replay.visualization.figurl import (
-    create_interactive_1D_decoding_figurl,
-)
 
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
@@ -76,37 +65,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.decoding import _decode_runner  # noqa: E402
 
 warnings.filterwarnings("ignore")
-
-
-def generate_figurl(
-    logger: logging.Logger,
-    data: SessionData,
-    results: xr.Dataset,
-    data_over_time: pd.DataFrame,
-    posterior: xr.DataArray,
-    epoch_identifier: str,
-    brain_area: str = "HPC",
-) -> None:
-    """Generate interactive figurl visualization."""
-    logger.info("Creating figurl...")
-    url = create_interactive_1D_decoding_figurl(
-        linear_position=data["position_info"]["linear_position"],
-        speed=data["position_info"]["head_speed"],
-        head_direction=data["position_info"]["head_orientation"],
-        results=results,
-        MUA_times=data["hse_times"][brain_area],
-        MUA_zscore=data["multiunit_rate_zscore"][brain_area],
-        SWR_times=data["ripple_times"],
-        SWR_zscore=data["zscored_ripple_consensus_trace"],
-        ahead_behind_distance=data_over_time["ahead_behind_distance"],
-        hpd=data_over_time["hpd"],
-        theta_filtered_lfp=data["theta_filtered_lfp"].iloc[:, 0],
-        posterior=posterior,
-        view_height=800,
-        label=epoch_identifier,
-    )
-    logger.info(f"Figurl URL: {url}")
-    results.attrs["figurl"] = url
 
 
 RUNNER = DecodeRunner(
@@ -119,7 +77,6 @@ RUNNER = DecodeRunner(
     # Persist the per-timebin log-likelihood: the spike-evidence reality
     # analysis reads it. The ContFrag runner does not.
     hpc_log_likelihood=True,
-    figurl=generate_figurl,
     start_banner=" START ",
     decoding_label="Decoding",
 )
@@ -131,7 +88,6 @@ def run_decode(
     epoch_name: str,
     log_directory: str = "",
     overwrite: bool = False,
-    create_figurl: bool = False,
     training_type: str = DEFAULT_TRAINING_TYPE,
     non_stationary: bool = False,
     non_local_threshold: float = DEFAULT_NON_LOCAL_THRESHOLD,
@@ -166,7 +122,6 @@ def run_decode(
         save_dir=save_dir,
         release_nwb=release_nwb,
         non_local_threshold=non_local_threshold,
-        create_figurl=create_figurl,
     )
 
 
@@ -176,7 +131,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--non_local_threshold", type=float, default=DEFAULT_NON_LOCAL_THRESHOLD
     )
-    parser.add_argument("--create_figurl", action="store_true")
     args = _decode_runner.parse_decode_args(parser, argv)
 
     run_batch(
@@ -184,7 +138,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         args,
         extra_kwargs={
             "non_local_threshold": args.non_local_threshold,
-            "create_figurl": args.create_figurl,
         },
     )
 

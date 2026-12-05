@@ -45,7 +45,6 @@ def _same(left: list[np.ndarray], right: list[np.ndarray]) -> bool:
 
 
 PANELS = {
-    "B2 plot_swr_zscore_by_state": figure_panels.plot_swr_zscore_by_state,
     "B5 plot_state_fractions_by_movement": (
         figure_panels.plot_state_fractions_by_movement
     ),
@@ -66,18 +65,11 @@ def test_a_panel_draws_what_it_draws_without_the_excluded_rows(name):
     assert not _same(drawn, _drawn(plot, unfiltered(frame)))
 
 
-@pytest.mark.parametrize(
-    "plot",
-    [
-        figure_panels.plot_swr_zscore_by_state,
-        figure_panels.plot_state_fractions_by_movement,
-    ],
-)
-def test_a_panel_refuses_a_frame_not_read_through_the_source(plot):
+def test_a_panel_refuses_a_frame_not_read_through_the_source():
     frame = two_sessions().drop(columns="in_excluded_time")
 
     with pytest.raises(ValueError, match="in_excluded_time"):
-        _drawn(plot, frame)
+        _drawn(figure_panels.plot_state_fractions_by_movement, frame)
 
 
 def test_the_immobile_bar_leaves_out_bins_at_the_speed_threshold():

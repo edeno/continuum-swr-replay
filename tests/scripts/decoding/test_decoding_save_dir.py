@@ -125,8 +125,6 @@ class Decoder:
     data_over_time_name: str
     save_kwargs: dict[str, Any] = field(default_factory=dict)
     """Arguments ``save_results_and_model`` takes beyond the shared ones."""
-    run_kwargs: dict[str, Any] = field(default_factory=dict)
-    """Arguments that keep ``run_decode`` off the network (no figurl)."""
 
 
 DECODERS = {
@@ -135,7 +133,6 @@ DECODERS = {
         epoch_identifier="testrat20990101_02_r1_HPC",
         data_over_time_name="testrat20990101_02_r1_HPC_80_data_over_time.pkl",
         save_kwargs={"non_local_threshold": 0.8},
-        run_kwargs={"create_figurl": False},
     ),
 }
 
@@ -387,7 +384,6 @@ def _run_decode(module: types.ModuleType, decoder: Decoder, tmp_path: Path, **kw
         NWB_FILE_NAME,
         EPOCH_NAME,
         log_directory=tmp_path / "logs",
-        **decoder.run_kwargs,
         **kwargs,
     )
 
