@@ -301,6 +301,8 @@ def _inputs(figure02) -> dict:
     )
     session = _session(figure02)
     return {
+        "events_by_kind": figure02.events_in_table(events),
+        "record": {"inputs": {}},
         "session": session,
         "overview": pd.DataFrame(
             {
@@ -352,6 +354,7 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
     assert list(figure02.read_inputs.__annotations__) == [
         "nwb_file_name",
         "epoch_name",
+        "draft",
         "return",
     ]
     letters = {t.get_text(): t.get_position() for t in drawn.texts}
@@ -367,15 +370,112 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
     assert figure02.LETTER_ROWS == ("a", "b", "cdef", "ghi", "jk")
     assert figure02.LETTER_COLUMNS == ("abcgj", "d", "ehk", "fi")
     figure02.check_journal_limits(drawn)
+    # saved at the journal's full width, 17.2 to 17.4 cm
+    figure02.check_full_width(drawn)
 
 
 def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(figure02):
     """The figure settles and passes ``check_placement`` (in
     :func:`generate_figure`) in DejaVu Sans too, the font matplotlib falls back
-    to (the continuous-integration machine's), whose glyphs are wider."""
+    to (the continuous-integration machine's), whose glyphs are wider, and is
+    saved at the journal's full width."""
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure02.generate_figure(_inputs(figure02))
+        figure02.check_full_width(fig)
+        figure02.check_journal_limits(fig)
     plt.close(fig)
+
+
+def test_the_kinds_are_named_once_above_the_panels_with_their_counts(figure02, drawn):
+    """One legend above the panels names No SWR and SWR with their numbers of
+    selected events; no panel names the two kinds (panel g keeps the name of
+    its dashed line, panel j none)."""
+    (legend,) = drawn.legends
+    counts = figure02.events_in_table(figure02_events())
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n:,} events)" for kind, n in counts.items()
+    ]
+    named = [
+        text.get_text()
+        for ax in drawn.axes
+        for text in [
+            *ax.texts,
+            *(ax.get_legend().get_texts() if ax.get_legend() else []),
+        ]
+    ]
+    assert "No SWR" not in named and "SWR" not in named
+    assert "between events" in named
+    renderer = drawn.canvas.get_renderer()
+    panels_top = max(ax.get_tightbbox(renderer).y1 for ax in drawn.axes)
+    assert legend.get_window_extent(renderer).y0 > panels_top
+
+
+def test_main_refuses_inputs_outside_the_cohort_without_draft(
+    figure02, monkeypatch, tmp_path
+):
+    """Without ``--draft`` the inputs are read in full (and refused when they
+    hold other epochs than the cohort); with it the draft reading is asked
+    for, and the figure carries the mark under its panels and records it."""
+    asked = []
+
+    def read(nwb_file_name, epoch_name, draft=False):
+        asked.append(draft)
+        if not draft:
+            raise ValueError("holds 242 epochs, not the 238 analyzed ones")
+        inputs = _inputs(figure02)
+        inputs["draft"] = {
+            "draft": "Draft: a sentence",
+            "epochs_read": ["e_HPC"],
+            "stale": ["a reason"],
+        }
+        return inputs
+
+    saved = []
+
+    def save(fig, name, base_dir):
+        # the draft's mark under everything the figure draws
+        renderer = fig.canvas.get_renderer()
+        (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
+        lowest = min(ax.get_tightbbox(renderer).y0 for ax in fig.axes)
+        assert mark.get_window_extent(renderer).y1 < lowest
+        saved.append(mark.get_text())
+
+    monkeypatch.setattr(figure02, "read_inputs", read)
+    monkeypatch.setattr(figure02, "save_figure", save)
+    with pytest.raises(ValueError, match="not the 238 analyzed"):
+        figure02.main(["--output-dir", str(tmp_path / "out")])
+    figure02.main(["--output-dir", str(tmp_path / "out"), "--draft"])
+    assert asked == [False, True] and saved == ["Draft: a sentence"]
+    record = json.loads((tmp_path / "out" / "figure02.provenance.json").read_text())
+    assert record["produced_by"] == "scripts/figures/generate_figure02.py"
+    assert "git_commit" in record and "inputs" in record
+    assert record["draft"] == "Draft: a sentence"
+    assert record["epochs_read"] == ["e_HPC"] and record["stale"] == ["a reason"]
+
+
+def test_the_record_names_each_input_with_its_digest(figure02, processed_data_root):
+    """The record holds the example session and every input the figure reads,
+    a file with its sha256 and a folder with its manifest's."""
+    from continuum_swr_replay.runs.io import sha256_file
+
+    inputs = stored_inputs.default_inputs()
+    inputs.event_table.parent.mkdir(parents=True, exist_ok=True)
+    inputs.event_table.write_bytes(b"a table")
+    inputs.trigger_windows.mkdir(parents=True)
+    (inputs.trigger_windows / "manifest.json").write_text("{}")
+    record = figure02.input_record("x_.nwb", "02_r1")
+    assert record["example_session"] == {
+        "nwb_file_name": "x_.nwb",
+        "epoch_name": "02_r1",
+    }
+    assert set(record["inputs"]) == set(figure02.FIGURE_INPUTS)
+    assert record["inputs"]["event_table"] == {
+        "path": "replay_content/event_table.parquet",
+        "sha256": sha256_file(inputs.event_table),
+    }
+    assert record["inputs"]["trigger_windows"]["manifest_sha256"] == sha256_file(
+        inputs.trigger_windows / "manifest.json"
+    )
 
 
 def test_each_panels_values_carry_its_letter(figure02):
@@ -606,8 +706,8 @@ def test_the_left_out_panel_draws_both_comparisons_on_one_axis(figure02):
     the fit to the decoded place over 1, the animal's place and 2, another
     event's place, each for no-SWR then SWR events (a dot per animal in the
     group's color, the mean with its interval beside them), the comparisons
-    named under the axis, the groups named in their colors, a dashed zero line
-    named "equal fit" and the y label."""
+    named under the axis, a dashed zero line named "equal fit" and the y
+    label; the groups are named above the figure, not in the panel."""
     from continuum_swr_replay.visualization import evidence_drawings
 
     fig, (ax_drawing, ax) = plt.subplots(1, 2)
@@ -629,7 +729,8 @@ def test_the_left_out_panel_draws_both_comparisons_on_one_axis(figure02):
     assert [t.get_text() for t in ax.get_xticklabels()] == list(
         figure02.FIT_GROUPS.values()
     )
-    assert {"equal fit", "No SWR", "SWR"} <= set(texts(ax))
+    assert "equal fit" in texts(ax)
+    assert not {"No SWR", "SWR"} & set(texts(ax))
     assert ax.get_ylabel() == figure02.FIT_YLABEL
     drawn = texts(ax_drawing)
     assert figure02.LEFT_OUT_HEADING in drawn
@@ -727,7 +828,9 @@ def _stored_inputs(figure02, monkeypatch, frames: dict) -> None:
             "n_events": [frames["total"]],
         }
     )
-    monkeypatch.setattr(figure02, "read_windows", lambda folder: (None, epochs))
+    monkeypatch.setattr(
+        figure02, "read_windows", lambda folder, draft=False: (None, epochs)
+    )
     data = {"ripple_times": pd.DataFrame(columns=["start_time", "end_time"])}
     monkeypatch.setattr(
         figure02, "read_session", lambda *args: {"data": data, "results": None}
@@ -735,7 +838,7 @@ def _stored_inputs(figure02, monkeypatch, frames: dict) -> None:
     monkeypatch.setattr(
         figure02,
         "detector_comparison",
-        lambda events: dict.fromkeys(
+        lambda events, draft=False: dict.fromkeys(
             ("kay", "kay_content_animals", "overlap", "with_nonlocal")
         ),
     )
@@ -837,24 +940,24 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     monkeypatch.setattr(
         stored_inputs,
         "read_complete_run",
-        lambda *args: rows.assign(starts_in_well_visit=1),
+        lambda *args, **kwargs: rows.assign(starts_in_well_visit=1),
     )
     monkeypatch.setattr(
         heldout_runs,
         "read_complete_run",
-        lambda *args: run_table(event_id=[*range(8), 99]),
+        lambda *args, **kwargs: run_table(event_id=[*range(8), 99]),
     )
     for name, value in {
         "parse_nwb_filename": lambda name: ("a", "d1"),
         "example_windows": lambda *args: {},
-        "read_checked": lambda folder, name, file="counts.parquet": None,
+        "read_checked": lambda folder, name, file="counts.parquet", **kwargs: None,
         "reference_medians": lambda *args: None,
         "animal_nonlocal_shares": lambda *args: None,
         "state_distribution": lambda *args: None,
         "event_table_epochs": lambda *args: ["e"],
         "window_scores": lambda table: table.assign(kind="event"),
         "holdout_statistics": lambda windows, kind, column: None,
-        "read_participation": lambda inputs, epochs, event_ids: None,
+        "read_participation": lambda inputs, epochs, event_ids, draft: (None, []),
         "well_visit_times": lambda identifier: None,
         "check_visit_context_starts": lambda table, visits: None,
     }.items():
@@ -1011,7 +1114,9 @@ def test_the_heldout_events_that_start_inside_a_visit_are_read(
     ).astype({"starts_in_well_visit": bool})
     read = {"heldout_events": heldout, "heldout_time_sums": pd.DataFrame(range(9))}
     monkeypatch.setattr(
-        stored_inputs, "read_complete_run", lambda folder, name, epochs: read[name]
+        stored_inputs,
+        "read_complete_run",
+        lambda folder, name, epochs, draft=False: read[name],
     )
     seen = []
 

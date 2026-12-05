@@ -60,6 +60,9 @@ FIGURE_SCRIPTS = {
     "figure02": {
         "script": "scripts/figures/generate_figure02.py",
         "output_dir": "paper/figures/figure02",
+        # its event inputs were made before the table rebuild: without the
+        # option the script refuses them
+        "args": ["--draft"],
     },
     "figure03": {
         "script": "scripts/figures/generate_figure03.py",

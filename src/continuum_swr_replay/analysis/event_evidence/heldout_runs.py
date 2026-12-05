@@ -11,6 +11,7 @@ runner writes (``tetrode_holdout.RUN_COLUMNS``).
 from __future__ import annotations
 
 from collections.abc import Iterable
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -67,18 +68,26 @@ def require_tetrode_holdout_folds(manifest: dict, what: str) -> None:
 
 
 def read_tetrode_holdout(
-    folder: Path, epoch_ids: Iterable[str], selected: object, what: str
+    folder: Path,
+    epoch_ids: Iterable[str],
+    selected: object,
+    what: str,
+    *,
+    draft: bool = False,
 ) -> pd.DataFrame:
     """The held-out tetrode run's per-event table over the selected events: the
     run refused when its folds are not whole trials
     (:func:`require_tetrode_holdout_folds`), read over ``epoch_ids``
-    (``read_complete_run``) and selected by ``cohort_selection.select_events_in``
-    with ``selected``; refused without every column of the run
+    (``read_complete_run``; with ``draft``, its other epochs left out) and
+    selected by ``cohort_selection.select_events_in`` with ``selected``;
+    refused without every column of the run
     (``tetrode_holdout.require_run_columns``). ``what`` names the folder in the
     messages."""
     require_tetrode_holdout_folds(read_output_manifest(folder), what)
+    # the draft's reading of the run (the call without it is the summary's)
+    read_run = partial(read_complete_run, draft=True) if draft else read_complete_run
     table = select_events_in(
-        read_complete_run(folder, TETRODE_HOLDOUT_NAME, epoch_ids), selected
+        read_run(folder, TETRODE_HOLDOUT_NAME, epoch_ids), selected
     )
     require_run_columns(table, what)
     return table

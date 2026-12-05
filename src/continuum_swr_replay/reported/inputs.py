@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -302,7 +303,12 @@ def restriction_inputs_note(
 
 
 def checked_reference(
-    reference: pd.DataFrame, folder: Path, name: str, *, draft: bool = False
+    reference: pd.DataFrame,
+    folder: Path,
+    name: str,
+    *,
+    one_each: bool = True,
+    draft: bool = False,
 ) -> pd.DataFrame:
     """A per-epoch measurement (the brain-state reference, the counts by signal
     of Figure 2i and its supplement), if it was made over the time inside the well visits, from the
@@ -318,6 +324,9 @@ def checked_reference(
         the session-cache entries it read the visits from.
     name : str
         What it is, for the error.
+    one_each : bool, optional
+        It holds one row of each epoch (a reference); a counts table holds
+        many (False).
     draft : bool, optional
         The draft reading: the rows of epochs outside the cohort are left out
         instead of refused (a figure's ``--draft``).
@@ -332,8 +341,8 @@ def checked_reference(
     ValueError
         If it was not made over the analyses' subset or from the current
         session cache (``prepare_data.time_mask_staleness``), it does not hold
-        one row of each analyzed epoch and no other
-        (``epoch_register.require_analyzed_epochs``), or its decode hash
+        each analyzed epoch and no other (one row of each, with ``one_each``;
+        ``epoch_register.require_analyzed_epochs``), or its decode hash
         differs.
     """
     what = f"the {name} ({folder})"
@@ -346,7 +355,7 @@ def checked_reference(
     analyzed = analyzed_epoch_ids()
     if draft:
         reference = reference[reference["epoch_id"].isin(analyzed)]
-    require_analyzed_epochs(reference["epoch_id"], what, one_each=True)
+    require_analyzed_epochs(reference["epoch_id"], what, one_each=one_each)
     manifest = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
     expected = {
         epoch_id: manifest["epochs"][epoch_id]["decode"]["sha256"]
@@ -367,10 +376,21 @@ def checked_reference(
     return reference
 
 
-def read_checked(folder: Path, name: str, file: str = "counts.parquet") -> pd.DataFrame:
+def read_checked(
+    folder: Path,
+    name: str,
+    file: str = "counts.parquet",
+    *,
+    one_each: bool = False,
+    draft: bool = False,
+) -> pd.DataFrame:
     """A per-epoch measurement's table (``file`` in ``folder``), refused as
-    :func:`checked_reference` refuses it (``name`` says what it is)."""
-    return checked_reference(pd.read_parquet(folder / file), folder, name)
+    :func:`checked_reference` refuses it (``name`` says what it is): a counts
+    table of many rows per epoch, or with ``one_each`` a reference of one; with
+    ``draft``, its analyzed epochs' rows only."""
+    return checked_reference(
+        pd.read_parquet(folder / file), folder, name, one_each=one_each, draft=draft
+    )
 
 
 def restriction_input_staleness(
@@ -488,6 +508,8 @@ def read_heldout_restriction(
     bin_facts_dir: Path,
     epoch_ids: Iterable[str],
     event_table_sha256: str,
+    *,
+    draft: bool = False,
 ) -> HeldoutRestriction:
     """The held-out event run's events, time sums and time steps, with the
     reasons a value read from them is pending.
@@ -500,6 +522,9 @@ def read_heldout_restriction(
         The epochs read (every analyzed epoch with an event).
     event_table_sha256 : str
         The current event table's SHA-256.
+    draft : bool, optional
+        The draft reading (a figure's ``--draft``): the run's epochs outside
+        ``epoch_ids`` are left out instead of refused (``read_complete_run``).
 
     Raises
     ------
@@ -510,11 +535,13 @@ def read_heldout_restriction(
     require_fold_fit(read_output_manifest(restriction_dir), rel(restriction_dir))
     epoch_ids = list(epoch_ids)
     manifest = read_output_manifest(heldout_dir)
-    events = read_complete_run(heldout_dir, HELDOUT_EVENTS_NAME, epoch_ids)
+    # the draft's reading of the run (the call without it is the summary's)
+    read_run = partial(read_complete_run, draft=True) if draft else read_complete_run
+    events = read_run(heldout_dir, HELDOUT_EVENTS_NAME, epoch_ids)
     facts_manifest = read_output_manifest(bin_facts_dir)
     return HeldoutRestriction(
         events=events[events["starts_in_well_visit"].astype(bool)],
-        time_sums=read_complete_run(heldout_dir, HELDOUT_TIME_SUMS_NAME, epoch_ids),
+        time_sums=read_run(heldout_dir, HELDOUT_TIME_SUMS_NAME, epoch_ids),
         bin_s=pd.Series(
             {
                 epoch_id: record["bin_s"]
@@ -603,7 +630,7 @@ def participation_staleness(
 
 
 def read_figure_restriction(
-    inputs: EventsInputs, epoch_ids: Iterable[str]
+    inputs: EventsInputs, epoch_ids: Iterable[str], *, draft: bool = False
 ) -> tuple[HeldoutRestriction, tuple[str, str] | None]:
     """The held-out event run as a figure reads it, with why the figure
     refuses it (:func:`heldout_restriction_refusal`), or None.
@@ -613,9 +640,17 @@ def read_figure_restriction(
     inputs : EventsInputs
     epoch_ids : iterable of str
         The epochs read (every analyzed epoch with an event).
+    draft : bool, optional
+        The draft reading (a figure's ``--draft``,
+        :func:`read_heldout_restriction`).
     """
     epoch_ids = list(epoch_ids)
-    heldout = read_heldout_restriction(
+    read = (
+        partial(read_heldout_restriction, draft=True)
+        if draft
+        else read_heldout_restriction
+    )
+    heldout = read(
         inputs.nonlocal_restriction_heldout_events,
         inputs.nonlocal_restriction,
         inputs.bin_facts,
@@ -633,7 +668,9 @@ def panel_refusal(figure: str, letter: str, cause: str, rerun: str) -> str:
     return f"{figure}: panel {letter} is not drawn: {cause}. Rerun {rerun}."
 
 
-def read_trigger_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_trigger_windows(
+    folder: Path, *, draft: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stored windows around event starts and No-Spike starts
     (``scripts/event_properties/measure_trigger_windows.py``), and one row per
     epoch of its record.
@@ -642,6 +679,10 @@ def read_trigger_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     ----------
     folder : Path
         The run's folder, with ``windows.parquet`` and ``manifest.json``.
+    draft : bool, optional
+        The draft reading (a figure's ``--draft``): the analyzed epochs'
+        windows and rows only, an epoch outside the cohort left out instead of
+        refused.
 
     Returns
     -------
@@ -659,7 +700,8 @@ def read_trigger_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     ValueError
         As :func:`checked_reference` refuses a per-epoch measurement: not made
         over the analyses' subset from the current well visits, an analyzed
-        epoch missing or extra, or another decode than the event features run's.
+        epoch missing or (unless ``draft``) extra, or another decode than the
+        event features run's.
     """
     windows = pd.read_parquet(folder / "windows.parquet")
     records = read_output_manifest(folder)["epochs"]
@@ -674,7 +716,10 @@ def read_trigger_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         n_non_swr=[records[e]["n_events"]["non_swr"] for e in epochs["epoch_id"]],
         n_events=[records[e]["n_events"]["total"] for e in epochs["epoch_id"]],
     )
-    return windows, checked_reference(epochs, folder, "trigger windows")
+    epochs = checked_reference(epochs, folder, "trigger windows", draft=draft)
+    if draft:
+        windows = windows[windows["epoch_id"].isin(epochs["epoch_id"])]
+    return windows, epochs
 
 
 def read_gamma_trigger_windows(folder: Path, *, draft: bool = False) -> pd.DataFrame:

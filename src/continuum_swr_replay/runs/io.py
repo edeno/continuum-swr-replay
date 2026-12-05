@@ -358,7 +358,11 @@ def ok_table_paths(run_dir: Path, name: str) -> list[Path]:
 
 
 def read_complete_run(
-    run_dir: Path, name: str, expected: Iterable[str] | None = None
+    run_dir: Path,
+    name: str,
+    expected: Iterable[str] | None = None,
+    *,
+    draft: bool = False,
 ) -> pd.DataFrame:
     """Table ``name`` of every epoch of a run whose manifest marks each one ok.
 
@@ -369,6 +373,10 @@ def read_complete_run(
     expected : iterable of str, optional
         The epochs the run must hold, no more and no fewer (the analyzed
         epochs, for a reader that reports on the cohort).
+    draft : bool, optional
+        The draft reading (a figure's ``--draft``): the run's epochs outside
+        ``expected`` are left out instead of refused; each of ``expected``
+        must still be held and ok.
 
     Raises
     ------
@@ -378,14 +386,27 @@ def read_complete_run(
         (``epoch_register.coverage_refusal``'s message).
     """
     manifest = read_manifest(run_dir)
-    failed = sorted(set(manifest["epochs"]) - set(ok_epochs(manifest)))
+    read = [
+        epoch_id
+        for epoch_id in manifest["epochs"]
+        if not draft or epoch_id in set(expected)
+    ]
+    failed = sorted(set(read) - set(ok_epochs(manifest)))
     if failed:
         raise ValueError(f"{len(failed)} epochs of {run_dir} are not ok: {failed[:3]}")
     if expected is not None:
-        reason = coverage_refusal(manifest["epochs"], str(run_dir), expected)
+        reason = coverage_refusal(
+            manifest["epochs"], str(run_dir), expected, draft=draft
+        )
         if reason is not None:
             raise ValueError(reason)
     paths = ok_table_paths(run_dir, name)
+    if draft:
+        paths = [
+            output_path(epoch_id, run_dir, name)
+            for epoch_id in ok_epochs(manifest)
+            if epoch_id in set(read)
+        ]
     if not paths:
         raise ValueError(f"the manifest of {run_dir} marks no epoch")
     return pd.concat(map(pd.read_parquet, paths), ignore_index=True)

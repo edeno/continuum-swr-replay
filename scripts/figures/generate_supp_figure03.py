@@ -99,8 +99,15 @@ the stored per-epoch event inputs were made before the canonical tables'
 rebuild and hold epochs outside the cohort, which the script refuses without
 it. A draft reads the events of the analyzed epochs and those epochs' part of
 each input only (``scripts/figures/_draft_inputs.py``), carries the draft's
-mark, and records the mark's sentence and the epochs read in
-``supp_figure03.provenance.json``, beside the commit that drew it.
+mark, and records the mark's sentence, the epochs read and why an input is
+stale in ``supp_figure03.provenance.json``, beside the commit that drew it and
+each input read with its sha256 or its manifest's (:data:`FIGURE_INPUTS`).
+
+The figure follows the standards of Figures 3 to 6 (``docs/figure-pipeline.md``):
+it is saved at the journal's full width (``panel_layout.fit_full_width``,
+``publication_style.check_full_width``), and the two kinds are named once, in
+the strip above the panels, with their numbers of events in the event table
+(``series_figure_standards.draw_kind_legend``, ``events_in_table``).
 """
 
 import argparse
@@ -167,20 +174,28 @@ from continuum_swr_replay.visualization.example_event_panels import draw_example
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_cumulative_by_animal,
-    name_groups,
 )
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     EVENT_KINDS,
     REFERENCE_COLOR,
 )
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     draw_draft_mark,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
+    draw_kind_legend,
+    events_in_table,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -189,6 +204,7 @@ from scripts.figures._draft_inputs import (  # noqa: E402
     draft_record,
     figure_events,
     refuse_stale,
+    stored_input,
 )
 
 logging.basicConfig(
@@ -198,10 +214,22 @@ figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 warnings.filterwarnings("ignore")
 
-# Inches: the full page width.
-WIDTH = 6.5
-# The journal's page is 20 cm tall with the saving margin.
+# Inches. The figure is made ``FULL_WIDTH_IN`` wide and its saved width fitted
+# to the journal's full width; the journal's page is 20 cm tall with the saving
+# margin, and the kinds' legend takes the room above the panels.
 HEIGHT = 7.6
+KIND_LEGEND_ROOM_IN = 0.26
+
+FIGURE_INPUTS = (
+    "event_table",
+    "event_speed",
+    "content_mass_along_arms",
+    "content_along_arms",
+    "event_gamma",
+    "gamma_trigger_windows",
+)
+"""The inputs of ``reported.inputs.EventsInputs`` the figure reads, beside
+the example session (``parameters.EXAMPLE_NWB_FILE``, ``EXAMPLE_EPOCH``)."""
 
 # Each gamma panel: (band, title).
 SIGNALS = tuple(
@@ -291,6 +319,16 @@ def read_inputs(draft: bool = False) -> dict:
         else {}
     )
     return drafted | {
+        "record": {
+            "example_session": {
+                "nwb_file_name": EXAMPLE_NWB_FILE,
+                "epoch_name": EXAMPLE_EPOCH,
+            },
+            "inputs": {
+                name: stored_input(getattr(inputs, name)) for name in FIGURE_INPUTS
+            },
+        },
+        "events_by_kind": events_in_table(events),
         "gamma": stored_triggered_curves(
             stored_windows_of(
                 read_gamma_trigger_windows(inputs.gamma_trigger_windows, draft=draft),
@@ -355,7 +393,6 @@ def draw_transport_speed(ax: Axes, distribution: pd.DataFrame) -> None:
     speed, a thin line per animal and their mean in bold in the class's color
     (``distribution``: :func:`read_inputs`' ``speed``)."""
     draw_cumulative_by_animal(ax, distribution)
-    name_groups(ax, 0.98, 0.3, 0.1, "right")
     ax.set_xlim(TRANSPORT_SPEED_BIN_EDGES_CM_S[0], TRANSPORT_SPEED_BIN_EDGES_CM_S[-1])
     ax.set_xticks(SPEED_TICKS_CM_S)
     ax.set_ylim(0, 100)
@@ -404,7 +441,6 @@ def draw_well_shares(
     ax.set_ylim(bottom=0)
     ax.set_ylabel("Content time (%)")
     ax.set_title("At a well", fontsize=SMALL_SIZE)
-    name_groups(ax, 0.98, 1.0, 0.1, "right")
 
 
 def draw_remote_well_by_extent(ax: Axes, by_extent: pd.DataFrame) -> None:
@@ -525,11 +561,16 @@ def example_windows(events: pd.DataFrame) -> dict[str, tuple[float, float]]:
 
 
 def generate_figure(inputs: dict):
-    """Build the figure from :func:`read_inputs`."""
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
+    """Build the figure from :func:`read_inputs`: the panels, the saved width
+    fitted to the journal's full width (``panel_layout.fit_full_width``), the
+    letters, the kinds named above the panels with their numbers of events
+    (``series_figure_standards.draw_kind_legend``) and, for a draft, the
+    draft's mark under everything."""
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, HEIGHT))
     outer = fig.add_gridspec(
         4, 1, height_ratios=[1.5, 1.0, 1.0, 1.0], hspace=0.62,
-        left=0.09, right=0.99, top=0.975, bottom=0.055,
+        left=0.09, right=0.99, top=0.975 - KIND_LEGEND_ROOM_IN / HEIGHT,
+        bottom=0.055,
     )  # fmt: skip
     session = inputs["session"]
     max_pos = float(np.ceil(session["data"]["position_info"].linear_position.max()))
@@ -556,7 +597,8 @@ def generate_figure(inputs: dict):
             textcoords="offset points", ha="left", va="bottom", color=color,
             fontsize=SMALL_SIZE,
         )  # fmt: skip
-    fig.draw_without_rendering()
+    # the saved width is the journal's full width: the panels take the room
+    fit_full_width(fig)
     panels = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c], "d": [ax_d], "e": [ax_e],
         "f": [ax_f], "g": [ax_g], "h": [ax_h], "i": [ax_i], "j": [ax_j],
@@ -565,6 +607,7 @@ def generate_figure(inputs: dict):
         fig, panels, rows=["a", "bcd", "efg", "hij"], columns=["abeh", "cfi", "dgj"]
     )
     check_placement(fig, panels)
+    draw_kind_legend(fig, inputs["events_by_kind"])
     if "draft" in inputs:
         draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
@@ -585,10 +628,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
+        **inputs["record"],
         **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure03", base_dir=args.output_dir)
     write_json(
