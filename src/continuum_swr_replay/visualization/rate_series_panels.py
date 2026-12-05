@@ -150,6 +150,7 @@ __all__ = [
     "observed_means",
     "mark_support",
     "name_kinds",
+    "not_in_run",
     "over_animals",
     "planned_animals",
     "rate_ratio",
@@ -1136,6 +1137,17 @@ def linear_axis(
     ax.set_xlim((end, 0) if invert else (0, end))
     fixed_ticks(ax.xaxis, np.arange(0, end + 1e-9, step))
     ax.set_xlabel(label)
+
+
+def not_in_run(ax: Axes, what: str | None = None) -> None:
+    """The note of a panel or cell whose model or table the run does not
+    hold, above its reference line (``gid`` ``"not in this run"``), with
+    ``what`` it lacks in parentheses when given."""
+    text = "Not in\nthis run" if what is None else f"Not in this run\n({what})"
+    ax.text(
+        0.5, 0.8, text, transform=ax.transAxes, ha="center", va="center",
+        fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="not in this run",
+    )  # fmt: skip
 
 
 def set_title(ax: Axes, title: str) -> None:

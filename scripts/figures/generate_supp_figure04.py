@@ -168,7 +168,6 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -201,6 +200,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     heldout_record,
     letter_panels,
     mark_support,
+    not_in_run,
     only_heldout_dir,
     over_animals,
     pinned_heldout_dir,
@@ -452,16 +452,6 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_wells(ax, tables, JOINT)
     ratio_axis(ax, 0.7, 1.5, [0.75, 1, 1.25], "Rate ratio\nvs mean of the wells")
     set_title(ax, "Wells")
-
-
-def not_in_run(ax: Axes, what: str) -> None:
-    """The note of a panel whose model the run does not hold, above its
-    reference line (``gid`` ``"not in this run"``)."""
-    ax.text(
-        0.5, 0.8, f"Not in this run\n({what})", transform=ax.transAxes,
-        ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        gid="not in this run",
-    )  # fmt: skip
 
 
 #: The rotation of panel i's term labels (deg): three labels side by side do

@@ -78,6 +78,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_value_cell,
     has_difference,
     linear_axis,
+    not_in_run,
     observed_axis,
     only_heldout_dir,
     over_animals,
@@ -854,15 +855,6 @@ LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
 MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
 
-def _not_in_run(ax: Axes) -> None:
-    """The note of a cell whose table the run lacks."""
-    ax.text(
-        0.5, 0.8, "Not in\nthis run", transform=ax.transAxes, ha="center",
-        va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        gid="not in this run",
-    )  # fmt: skip
-
-
 def draw_current_curve(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -884,7 +876,7 @@ def draw_current_curve(
             ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
         )
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, ODDS_LABEL)
     set_title(ax, "Model:\ncurrent arm")
@@ -920,7 +912,7 @@ def draw_model_difference(
     if name in tables and has_difference(tables, name):
         draw_difference_curve(ax, tables, name, point, **where)
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     if clock is not None:
         visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
