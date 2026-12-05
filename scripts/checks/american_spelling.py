@@ -329,9 +329,7 @@ BRITISH_TO_AMERICAN: dict[str, str] = _word_map()
 #: matplotlib's ``table`` keywords and its ColorBrewer colormap (the ``Grays``
 #: alias needs matplotlib 3.9, above this package's floor), XLA's ``CANCELLED``
 #: status in the JAX errors quoted, and the key the PFC cohort records already
-#: on disk carry (``run_pfc_analysis_bandit.py`` writes it and
-#: ``reported/mpfc/population.py`` reads it; renaming it means migrating those
-#: records).
+#: on disk carry (renaming it means migrating those records).
 KEPT = (
     "colColours",
     "rowColours",

@@ -8,8 +8,7 @@ pending.
 The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
 and ``figure07.provenance.json``); a gallery of candidate example units and
 the table of the chosen units go to ``--gallery-dir`` (a research folder,
-not committed). This script replaced the older mPFC figure (the ``analysis/pfc``
-analysis) on 2026-12-03 (the lead).
+not committed).
 
 Nothing is fitted here. The script reads the run's summaries, its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
@@ -1342,7 +1341,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     root = paths.mpfc_series_root()
-    parser.add_argument("--run-dir", type=Path, default=root / paths.MPFC_SERIES_RUN)
+    parser.add_argument("--run-dir", type=Path, default=paths.mpfc_series_run_dir())
     run, settings = paths.MPFC_SERIES_HELDOUT
     parser.add_argument(
         "--heldout-dir", type=Path, default=root / run / "heldout" / settings,

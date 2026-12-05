@@ -4,9 +4,6 @@ Excluded time is not analyzed, so it is no one's exposure:
 
 - a stop's immobility exposure (the ContFrag stop table's too) falls by exactly the excluded seconds inside the stop, and nothing else
   about the stop changes;
-- a PFC fit bin that touches excluded time is dropped, and so is one whose
-  peri-event window reaches it, and a matched control never lands on a
-  dropped event;
 - with no artifact run configured, every one of these is what it was.
 
 Offline: the artifact run is written under ``tmp_path`` and the source pointed
@@ -27,7 +24,6 @@ import pytest
 from continuum_swr_replay.analysis.contfrag.tables import build_contfrag_stop_table
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
-from continuum_swr_replay.analysis.pfc.event_sets import build_session_fit_mask
 from continuum_swr_replay.tables.io import SWR_SOURCE_TABLES
 from tests.support._port_experience_fixtures import port_experiences_from_trials
 from tests.support._swr_inventory_fixtures import use_artifact_run, write_artifact_run
@@ -170,60 +166,6 @@ class TestStopExposure:
             stops["immobility_duration_s"].to_numpy(),
             (stops["stop_end"] - stops["stop_start"]).to_numpy(),
         )
-
-
-class TestPfcFitBins:
-    def _position(self) -> pd.DataFrame:
-        return pd.DataFrame({"head_speed": _speed()}, index=pd.Index(TIME, name="time"))
-
-    def test_bins_whose_basis_window_reaches_excluded_time_are_not_fit(self):
-        excluded = pd.DataFrame({"start_time": [2.0], "end_time": [5.0]})
-
-        is_immobile, fit_mask, counts = build_session_fit_mask(
-            self._position(),
-            stop_cohort="all_stops",
-            excluded_intervals=excluded,
-        )
-
-        reach = (TIME >= 1.75) & (TIME <= 5.25)
-        np.testing.assert_array_equal(
-            fit_mask.to_numpy(), is_immobile.to_numpy() & ~reach
-        )
-        # immobility itself is not redefined by the mask
-        np.testing.assert_array_equal(is_immobile.to_numpy(), _speed() < 4.0)
-        assert counts["n_bins_fit"] == int(fit_mask.sum())
-        assert counts["n_bins_excluded"] == int(reach.sum())
-
-    def test_the_excluded_count_is_of_bins_that_would_be_fit(self):
-        """A running bin near excluded time was never going to be fit, so the
-        count (and the run's log line) leaves it out."""
-        excluded = pd.DataFrame({"start_time": [2.0, 12.0], "end_time": [5.0, 12.5]})
-
-        is_immobile, fit_mask, counts = build_session_fit_mask(
-            self._position(),
-            stop_cohort="all_stops",
-            excluded_intervals=excluded,
-        )
-
-        reach = ((TIME >= 1.75) & (TIME <= 5.25)) | ((TIME >= 11.75) & (TIME <= 12.75))
-        assert counts["n_bins_excluded"] == int((is_immobile.to_numpy() & reach).sum())
-        assert 0 < counts["n_bins_excluded"] < int(reach.sum())
-        assert counts["n_bins_excluded"] == int(is_immobile.sum() - fit_mask.sum())
-
-    def test_no_intervals_change_nothing(self):
-        before = build_session_fit_mask(self._position(), stop_cohort="all_stops")
-        after = build_session_fit_mask(
-            self._position(),
-            stop_cohort="all_stops",
-            excluded_intervals=pd.DataFrame(
-                {"start_time": [], "end_time": []}, dtype=float
-            ),
-            basis_half_window_s=0.25,
-        )
-
-        pd.testing.assert_series_equal(after[1], before[1])
-        assert after[2] == before[2]
-        assert after[2]["n_bins_excluded"] == 0
 
 
 class TestPeriEventWindows:

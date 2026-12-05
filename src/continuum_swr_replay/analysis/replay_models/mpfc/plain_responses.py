@@ -31,19 +31,12 @@ on the order or the number of the other events drawn. An event with no legal
 window is counted and listed with its reason (:data:`NO_WINDOW_REASONS`). The
 control's rate is read around each window's start as around an event's.
 
-What differs from the older rule (``analysis.pfc.matched_control``):
+Also part of the rule:
 
-- the window lies in the event's VISIT, inside one piece of the series' rows,
-  not in the contiguous run of the older fit mask that holds the event's
-  onset;
-- it keeps clear of every event's span and of its kernel window (250 ms each
-  side of its start), not only of the events' spans;
-- each event's draw is its own seeded stream; two events may draw the same
-  onset (the older rule matched the events jointly to distinct onset bins
-  over 50 attempts, with one seed per session);
-- the window must end by its piece's last row's right edge (the older rule:
-  by the last sample's time);
-- windows are drawn for every event set, not for the non-local events only.
+- each event's draw is its own seeded stream, so two events may draw the
+  same onset;
+- the window must end by its piece's last row's right edge;
+- windows are drawn for every event set.
 
 The reading (:func:`plain_differences`): per cell, set, reward state and lag,
 the event rate less the control rate and the log ratio of the two, on all the
@@ -63,10 +56,9 @@ that of the row of its visit nearest its start (by the row's center); the
 two kinds are the sets ``E_swr`` and ``E_noswr`` themselves.
 
 **Theta-phase modulation** (:func:`theta_phase_modulation`): per cell of a
-day and epoch, the theta-phase modulation of its spikes during running, by
-the older analysis' own computation (``analysis.pfc.fit.test_theta_modulation``,
-as ``analysis.pfc.session.process_neuron`` calls it), keyed by the cell's day
-identity.
+day and epoch, the theta-phase modulation of its spikes during running
+(:func:`fit_theta_modulation`: a Poisson GLM of the running bins' counts on
+the cosine and sine of the theta phase), keyed by the cell's day identity.
 
 Choices that set what a number means (each the simplest reading; the
 alternative named):
@@ -77,27 +69,30 @@ alternative named):
   +/-250 ms clear of every event too, which few dense visits allow);
 - an event's reward state is that of its visit's row nearest its start
   (alternative: the state at the start from the visit's pump time);
-- theta-phase modulation is computed per epoch, as the older analysis does
-  (alternative: one fit per cell over the day's epochs).
+- theta-phase modulation is computed per epoch (alternative: one fit per
+  cell over the day's epochs).
 """
 
 from __future__ import annotations
 
+import warnings
 import zlib
 from collections.abc import Sequence
 from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
+import statsmodels.api as sm
+from numpy.typing import NDArray
+from patsy import dmatrix
 from scipy import sparse
 from scipy.stats import norm
 
-from continuum_swr_replay.analysis.pfc.design import build_theta_design
-from continuum_swr_replay.analysis.pfc.fit import (
-    test_theta_modulation as _theta_modulation,
-)
 from continuum_swr_replay.intervals import get_spikecount_per_time_bin, interval_mask
-from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
+from continuum_swr_replay.parameters import (
+    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
+    SAMPLING_FREQUENCY,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
@@ -598,6 +593,175 @@ def plain_curves(
 # --- Theta-phase modulation ----------------------------------------------------------
 
 
+def reindex_by(
+    df: pd.Series | pd.DataFrame,
+    index: pd.Index,
+    tolerance: float | None = None,
+) -> pd.Series | pd.DataFrame:
+    """Reindex pandas object to new index using nearest neighbor.
+
+    Uses pd.merge_asof for efficient O(n log n) nearest-neighbor matching.
+    The original pd.reindex(method='nearest') can use O(n*m) memory when
+    source and target indices have different sampling rates.
+
+    Parameters
+    ----------
+    df : pd.Series | pd.DataFrame
+        Data to reindex. Index must be sorted.
+    index : pd.Index
+        Target index to align to. Must be sorted.
+    tolerance : float | None, optional
+        Maximum distance for nearest neighbor match (in index units, typically
+        seconds for time indices). If None, uses unlimited matching which may
+        match to distant points. Recommended to set this to the sampling period
+        (e.g., 0.002 seconds for 500 Hz data) to prevent spurious matches.
+
+    Returns
+    -------
+    pd.Series | pd.DataFrame
+        Reindexed data with values from nearest time point within tolerance.
+        Values outside tolerance will be NaN.
+
+    """
+    if tolerance is None:
+        warnings.warn(
+            "reindex_by called with tolerance=None; nearest neighbor matching will "
+            "match to arbitrarily distant points. Consider setting tolerance to the "
+            "sampling period (e.g., 0.002 for 500 Hz data) to prevent spurious matches.",
+            UserWarning,
+            stacklevel=2,
+        )
+
+    target_df = pd.DataFrame(index=index)
+    source_df = df.copy() if isinstance(df, pd.DataFrame) else df.to_frame()
+
+    # Ensure index dtypes match for merge_asof (empty Series may have int index)
+    if len(source_df) == 0:
+        source_df.index = source_df.index.astype(target_df.index.dtype)
+
+    merged = pd.merge_asof(
+        target_df,
+        source_df,
+        left_index=True,
+        right_index=True,
+        direction="nearest",
+        tolerance=tolerance,
+    )
+
+    if isinstance(df, pd.Series):
+        return merged.iloc[:, 0].rename(df.name)
+    return merged
+
+
+#: The three-column theta design, as a patsy formula.
+THETA_FORMULA = "1 + np.cos(theta_phase) + np.sin(theta_phase)"
+
+
+def build_theta_design(
+    theta_phase: pd.Series,
+    is_immobile: pd.Series,
+    sampling_frequency: float = SAMPLING_FREQUENCY,
+) -> tuple[NDArray, NDArray]:
+    """The running-bin mask and theta design the theta fit reads.
+
+    Split out of :func:`fit_theta_modulation` so an epoch can build the one
+    design every unit shares once, and fit every unit against it.
+
+    Parameters
+    ----------
+    theta_phase : pd.Series, shape (n_lfp_samples,)
+        Theta phase timeseries (radians), on its own clock.
+    is_immobile : pd.Series, shape (n_time,)
+        Boolean series indicating immobility at each time bin.
+    sampling_frequency : float
+        Sampling frequency in Hz, used to set the reindex tolerance.
+
+    Returns
+    -------
+    joint_mask : NDArray of bool, shape (n_time,)
+        Running AND theta phase available.
+    design_matrix : NDArray, shape (n_joint, 3)
+        Intercept, cosine and sine of theta phase on those bins.
+    """
+    reindexed_theta = reindex_by(
+        theta_phase,
+        is_immobile.index,
+        tolerance=1.0 / sampling_frequency,
+    )
+    # Joint mask: running AND theta phase available
+    valid = reindexed_theta.notna().to_numpy().ravel()
+    joint_mask = (~is_immobile).to_numpy() & valid
+
+    design_matrix = dmatrix(
+        THETA_FORMULA,
+        {"theta_phase": reindexed_theta[joint_mask]},
+        return_type="dataframe",
+    )
+    return joint_mask, design_matrix.values
+
+
+def fit_theta_modulation(
+    theta_phase: pd.Series,
+    is_immobile: pd.Series,
+    neuron_spike_count: NDArray,
+    sampling_frequency: float = SAMPLING_FREQUENCY,
+    *,
+    design: tuple[NDArray, NDArray] | None = None,
+) -> tuple[float, float]:
+    """Theta modulation depth and preferred phase of a unit's running bins.
+
+    A ridge-regularized fit (``alpha=1e-20``, ``L1_wt=0``) supplies both:
+    statsmodels' coordinate descent lands ~1e-4 from the unregularized MLE, so
+    ``theta_mod`` and ``theta_preferred_phase`` are that estimator's, and
+    swapping in another IRLS must not quietly change them. No hypothesis test
+    is read off the fit.
+
+    Parameters
+    ----------
+    theta_phase : pd.Series, shape (n_lfp_samples,)
+        Theta phase timeseries (radians). May have different sampling
+        rate from ``is_immobile``; reindexed internally.
+    is_immobile : pd.Series, shape (n_time,)
+        Boolean series indicating immobility at each time bin.
+    neuron_spike_count : NDArray, shape (n_time,)
+        Binned spike counts aligned to ``is_immobile.index``.
+    sampling_frequency : float
+        Sampling frequency in Hz, used to set reindex tolerance.
+    design : tuple, optional
+        ``(joint_mask, design_matrix)`` from :func:`build_theta_design`. The
+        design is the same for every unit of an epoch and reindexing the theta
+        phase onto the time axis is not free, so an epoch builds it once and
+        passes it here; omitted, it is built from ``theta_phase``.
+
+    Returns
+    -------
+    modulation : float
+        Theta modulation strength (sqrt of sum of squared cos/sin coefficients).
+    preferred_phase : float
+        Preferred theta phase in radians (-pi to pi).
+    """
+    if design is None:
+        design = build_theta_design(
+            theta_phase, is_immobile, sampling_frequency=sampling_frequency
+        )
+    joint_mask, design_matrix = design
+
+    theta_glm_results = sm.GLM(
+        neuron_spike_count[joint_mask],
+        design_matrix,
+        family=sm.families.Poisson(),
+    ).fit_regularized(alpha=1e-20, L1_wt=0.0)
+
+    modulation = np.sqrt(
+        theta_glm_results.params[1] ** 2 + theta_glm_results.params[2] ** 2
+    )
+    preferred_phase = np.arctan2(
+        theta_glm_results.params[2], theta_glm_results.params[1]
+    )
+
+    return modulation, preferred_phase
+
+
 def theta_phase_modulation(
     cells: pd.DataFrame,
     spike_times: Sequence[np.ndarray],
@@ -609,18 +773,16 @@ def theta_phase_modulation(
     *,
     immobility_threshold: float = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
 ) -> pd.DataFrame:
-    """Each cell's theta-phase modulation during running in one epoch, as the
-    older analysis computes it.
+    """Each cell's theta-phase modulation during running in one epoch.
 
-    The computation is ``analysis.pfc.fit.test_theta_modulation``, as
-    ``analysis.pfc.session.process_neuron`` calls it: the cell's spikes
+    The computation is :func:`fit_theta_modulation`: the cell's spikes
     binned on the epoch's time axis
     (``intervals.get_spikecount_per_time_bin``), a Poisson GLM of the counts
     on ``1 + cos(phase) + sin(phase)`` over the running bins with a theta
     phase (``head_speed`` not below the immobility threshold; the phase
     reindexed onto the time axis within one sample), its modulation the
     length of the cos and sin coefficients and its preferred phase their
-    angle. As the older session does, the theta phase is set to NaN inside
+    angle. The theta phase is set to NaN inside
     excluded time first, so no running bin there is read.
 
     Parameters
@@ -675,7 +837,7 @@ def theta_phase_modulation(
         mod = preferred = np.nan
         why = sf.no_value(sf.VALUE_NOT_FINITE, "no spike in the running bins")
         if n_spikes:
-            mod, preferred = _theta_modulation(
+            mod, preferred = fit_theta_modulation(
                 phase, is_immobile, counts, sampling_frequency, design=design
             )
             why = ""
