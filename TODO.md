@@ -87,29 +87,13 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Scripts and figures that compute a reported statistic themselves.** Each
   summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them, and the
-  `scripts/pfc/` reports take the summary's statistics from them (the
-  marked-family summary's are `analysis/pfc/marked_family_statistics.py`'s); their
-  audit-only tables are still computed in the scripts.
+  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them.
   These still hold their own copy; make each call the function, comparing its
   output before and after on the cluster:
   - events: `scripts/event_evidence/analyze_event_spike_evidence.py` (per-epoch and
     per-animal medians written to CSVs nothing reads).
 
   *When:* at each figure's or report's next regeneration.
-
-- [x] **The older mPFC figure's panel c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
-  to match how the paper summarizes its other statistics. Panel c
-  (that figure's `plot_population_average`; the figure was replaced on 2026-12-03) took each
-  unit's curve less its own value at -200 ms and reduces it unit -> session ->
-  animal, the mean over animals with the SEM over animals
-  (`analysis/pfc/population_statistics.animal_balanced_unit_curve`, the reduction the
-  marked-family population curves use). It drew the mean over all units with the SEM
-  over units before; over half the units are one animal's (wilbur), and the
-  animal-balanced curve peaks elsewhere. The mpfc summary reports no value for this
-  curve (its only 5c value is the unit count), so the figure copies no reported
-  number. The choice is open to a different method later: the panel's reduction is
-  that one call, so changing it means swapping the function.
 
 - [ ] **Refit the content models at the next regeneration.** Two stored content
   outputs predate today's rules. (1) The six `models_validation/` staging bundles
@@ -128,11 +112,7 @@ Work that is deferred on purpose. Each item says when it should be done.
   user decided (2026-11-12) to refit once `one-owner` is on master. With the
   content refit above, land the code changes that can only be proven by a refit
   (`.claude/research/one-owner/scope.md`, section D and the d2 line): one seed
-  module (a changed key format changes the draws); one update loop in
-  `analysis/pfc/batched_glm.py` (`_sweep` and `_sweep_prediction_batch`, and the
-  held-out and full-fit loops, are bit-identical on CPU but contract differently,
-  so GPU results can move in the last bits). (The second ridge-Poisson fitter of
-  this item was removed with the old rate models on 2026-11-29.) Show every reported
+  module (a changed key format changes the draws). Show every reported
   value that moves before merging. *When:* after `one-owner` is merged into master.
 
 - [ ] **Decide the open choices in the reported statistics.**
