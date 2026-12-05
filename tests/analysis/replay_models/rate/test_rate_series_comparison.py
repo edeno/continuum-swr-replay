@@ -1030,7 +1030,9 @@ def test_the_summary_counts_the_units_without_a_gain_by_reason():
     )
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert row.n_units_without_value == 2
-    assert {r: getattr(row, without_value_column(r)) for r in rc.NO_GAIN_REASONS} == {
+    assert {
+        r: getattr(row, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    } == {
         rc.NOT_SCORED: 0,
         rc.TERM_NOT_FITTED: 1,
         rc.SHARED_TERM_DIFFERS: 0,
@@ -1360,7 +1362,9 @@ def test_the_rival_gain_by_hand():
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert summary.reading == "rival" and summary.n_session_folds_without_gain == 4
     assert summary.n_animals == 1 and summary.n_animals_positive == 1
-    assert {r: getattr(summary, without_value_column(r)) for r in rc.NO_GAIN_REASONS}
+    assert {
+        r: getattr(summary, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    }
     (spread,) = rc.day_spread(gains.assign(fit_by="day")).itertuples()
     assert spread.reading == "rival" and spread.n_days == 1
 

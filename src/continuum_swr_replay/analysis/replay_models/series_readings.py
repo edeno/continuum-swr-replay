@@ -604,7 +604,8 @@ def reasons(table: pd.DataFrame) -> np.ndarray:
     """
     finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
     why = table["why_no_value"].fillna("").astype(str)
-    out = np.array([no_value_reason(w) for w in why], dtype=object)
+    # each distinct entry read once
+    out = why.map({w: no_value_reason(w) for w in why.unique()}).to_numpy(dtype=object)
     if (~finite & (out == "")).any():
         raise ValueError(
             f"{int((~finite & (out == '')).sum())} row(s) without a value have "
