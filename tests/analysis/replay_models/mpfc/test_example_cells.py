@@ -104,7 +104,7 @@ def test_candidates_go_round_the_animals_by_score_and_take_each_cell_once():
     assert (chosen["why"].str.len() > 0).all()
 
 
-def test_the_figure_takes_one_cell_a_pattern_spread_over_animals():
+def test_the_candidates_of_two_patterns_are_taken_round_the_animals():
     table = _table(
         [
             ("a", 0, 0.9, "above", 1.0, "above", "none"),
@@ -113,11 +113,16 @@ def test_the_figure_takes_one_cell_a_pattern_spread_over_animals():
             ("b", 1, -0.3, "below", -0.4, "below", "none"),
         ]
     )
-    figure = ex.figure_examples(ex.candidates(table, per_pattern=2))
-    assert figure["pattern"].tolist() == ["increase for both", "decrease for both"]
-    # decrease's best is animal a's, which the first pattern took: b's instead
-    assert list(zip(figure["animal"], figure["cell_id"], strict=True)) == [
+    chosen = ex.candidates(table, per_pattern=2)
+    assert (
+        chosen["pattern"].tolist()
+        == ["increase for both"] * 2 + ["decrease for both"] * 2
+    )
+    assert chosen["rank"].tolist() == [1, 2, 1, 2]
+    assert list(zip(chosen["animal"], chosen["cell_id"], strict=True)) == [
         ("a", 0),
+        ("b", 0),
+        ("a", 1),
         ("b", 1),
     ]
 
@@ -248,7 +253,7 @@ def test_strong_groups_rank_by_the_weaker_kind_and_need_both():
     )
     slow = table.iloc[0].to_dict() | {"cell_id": 9, "rate_hz": ex.MIN_RATE_HZ - 0.1}
     table = pd.concat([table, pd.DataFrame([slow])], ignore_index=True)
-    groups = ex.strong_groups(table, per_group=10)
+    groups = ex.strong_groups(table)
     got = {(r.group, r.animal, r.cell_id): r.strength for r in groups.itertuples()}
     assert got == {
         ("increase for both", "a", 0): 3.0,
@@ -266,7 +271,7 @@ def test_the_six_columns_take_at_most_two_a_animal_covering_animals_first():
     # decrease: a strongest again, then b
     rows += [("a", 30, 9.0, -1, 9.0, -1), ("b", 31, 8.0, -1, 8.0, -1)]
     rows += [("b", 32, 7.0, -1, 7.0, -1), ("c", 33, 1.0, -1, 1.0, -1)]
-    columns = ex.strong_columns(ex.strong_groups(_strong_table(rows), per_group=10))
+    columns = ex.strong_columns(ex.strong_groups(_strong_table(rows)))
     assert (
         columns["group"].tolist()
         == ["increase for both"] * 3 + ["decrease for both"] * 3

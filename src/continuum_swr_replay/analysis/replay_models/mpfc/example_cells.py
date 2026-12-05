@@ -3,8 +3,8 @@
 panel a and the gallery of candidates, and the order of the cells in the
 images of panel b.
 
-The rule, on the readings of the model with one kernel per kind of event
-(``Q-kinds``), per cell:
+The gallery's rule, on the readings of the model with one kernel per kind of
+event (``Q-kinds``), per cell:
 
 1. **Eligible**: its fit is kept, it has at least :data:`MIN_SPIKES` spikes on
    the rows of its fit, and at least :data:`MIN_EVENTS` events of each kind
@@ -35,9 +35,6 @@ The rule, on the readings of the model with one kernel per kind of event
    cell id), then taken round the animals: every animal's best (in the order
    of those cells' scores), then every animal's second best, and so on, up to
    ``per_pattern``. Nothing is random.
-4. **The figure** (:func:`figure_examples`): per pattern, the first candidate
-   whose animal no earlier pattern's figure cell has, else the first
-   candidate.
 
 The ripple-only examples (:func:`ripple_candidates`), on the readings of
 the model with every term (``joint``, which has the three kernels and their
@@ -53,7 +50,7 @@ somewhere; score: the ripple-only absolute peak. Taken round the animals as
 above (:func:`ripple_pattern_counts` counts the eligible cells per pattern
 and animal).
 
-The figure's six example units (the lead, 2026-12-03 16:40: "good ones
+The figure's examples, its six units (the lead, 2026-12-03 16:40: "good ones
 that show strong effect, not too low of firing on average";
 :func:`strong_eligibility`, :func:`strong_groups`, :func:`strong_columns`):
 
@@ -101,7 +98,6 @@ __all__ = [
     "SIMILAR_RATIO",
     "candidates",
     "cell_patterns",
-    "figure_examples",
     "image_order",
     "ripple_candidates",
     "ripple_pattern_counts",
@@ -239,7 +235,8 @@ def _why(pattern: str, row: pd.Series) -> str:
 
 
 def candidates(table: pd.DataFrame, per_pattern: int = 5) -> pd.DataFrame:
-    """The candidate cells of each pattern (module docstring, step 3).
+    """The candidate cells of each pattern (module docstring, the gallery's
+    rule, step 3).
 
     Parameters
     ----------
@@ -285,32 +282,6 @@ def _round_animals(match: pd.DataFrame, n: int) -> pd.DataFrame:
         ascending=[True, False, True, True, True],
     ).head(n)
     return match.assign(rank=np.arange(1, len(match) + 1)).drop(columns="_within")
-
-
-def figure_examples(chosen: pd.DataFrame) -> pd.DataFrame:
-    """One candidate per pattern for the figure (module docstring, step 4).
-
-    Parameters
-    ----------
-    chosen : pd.DataFrame
-        :func:`candidates`.
-
-    Returns
-    -------
-    pd.DataFrame
-        One row per pattern that has a candidate, in :data:`PATTERNS`' order.
-    """
-    used: set[str] = set()
-    out = []
-    for pattern in PATTERNS:
-        rows = chosen[chosen["pattern"] == pattern].sort_values("rank")
-        if rows.empty:
-            continue
-        fresh = rows[~rows["animal"].isin(used)]
-        row = (fresh if len(fresh) else rows).iloc[0]
-        used.add(row["animal"])
-        out.append(row)
-    return pd.DataFrame(out).reset_index(drop=True)
 
 
 def image_order(peaks: pd.DataFrame) -> pd.DataFrame:
@@ -526,15 +497,14 @@ def strong_eligibility(table: pd.DataFrame) -> pd.DataFrame:
     return table.assign(eligible=[w == "" for w in why], why_not_eligible=why)
 
 
-def strong_groups(table: pd.DataFrame, per_group: int | None = 10) -> pd.DataFrame:
-    """The strongest eligible units of each group, ranked (module docstring).
+def strong_groups(table: pd.DataFrame) -> pd.DataFrame:
+    """Every eligible unit of each group, ranked from the strongest (module
+    docstring).
 
     Parameters
     ----------
     table : pd.DataFrame
         The units (:data:`_STRONG_COLUMNS`).
-    per_group : int or None
-        The units kept per group, the strongest; None keeps every one.
 
     Returns
     -------
@@ -554,15 +524,14 @@ def strong_groups(table: pd.DataFrame, per_group: int | None = 10) -> pd.DataFra
             ["strength", "animal", "session_date", "cell_id"],
             ascending=[False, True, True, True],
         )
-        if per_group is not None:
-            mine = mine.head(per_group)
         out.append(mine.assign(group=group, rank=np.arange(1, len(mine) + 1)))
     columns = ["group", "rank", *_STRONG_COLUMNS, "strength"]
     return pd.concat(out, ignore_index=True)[columns]
 
 
 def strong_columns(groups: pd.DataFrame) -> pd.DataFrame:
-    """The figure's six columns (module docstring, step 4), in order."""
+    """The figure's six columns (module docstring, the figure's examples,
+    step 4), in order."""
     counts: dict[str, int] = {}
     out = []
     for group in STRONG_GROUPS:
@@ -608,7 +577,7 @@ def strong_examples(
         them (its strongest units come from one or two animals), the cut is
         widened one unit at a time until it can or no unit is left.
     """
-    ranked = strong_groups(table, per_group=None)
+    ranked = strong_groups(table)
     largest = int(ranked["rank"].max()) if len(ranked) else 0
     cut = per_group
     while True:
