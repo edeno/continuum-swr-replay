@@ -233,7 +233,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_reward_curve,
     draw_reward_shares,
     draw_stacked_rates,
-    events_in_fits,
     label_points,
     leaves_cue,
     merged_share_tables,
@@ -261,6 +260,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ANIMAL_ALPHA,
     ANIMAL_LW,
     BY_ANIMAL,
+    CLOCK_LABELS,
     JOINT,
     KINDS,
     MEAN_LW,
@@ -492,7 +492,7 @@ REWARD_CELLS = ("reward_curve", "reward_difference")
 #: Panel n, below k: the observed recency share with the model's fitted
 #: share (Figure 4g until the lead made 4g the model's recency curve,
 #: 2026-12-04), and the model curve's SWR over No SWR (too wide to sit with
-#: the curve in Figure 4g's cell).
+#: the curve in Figure 5d's cell).
 RECENCY_CELLS = ("recency_data", "recency_difference")
 #: Appended after n when the lead regrouped the figures by subject
 #: (2026-12-04): o, reward, the data, by class of arm (Figure 5c before;
@@ -519,7 +519,7 @@ CURVES_JOINED = (
 #: between the pairs, as Figure 5c had them.
 CURVES_ROW_GAPS = {1: 1.0, 2: 0.75}
 REWARD_PAIR_INNER_GAP, REWARD_PAIRS_GAP = 0.22, 0.6
-#: Panel n's x axis (trials: the end, as Figure 4g's, and the tick step,
+#: Panel n's x axis (trials: the end, as Figure 5d's, and the tick step,
 #: wider for the narrow cells).
 RECENCY_AXIS = (50.0, 25.0)
 #: The gap (in) between the third page's rows: room for k's x label above
@@ -650,9 +650,11 @@ FIRST_ROW_WIDTHS = (1.0, 1.0, 0.95, 1.0, 1.0)
 SPLIT_LABELS_IN = 0.5
 SPLIT_LABEL_ROTATION = 40
 #: The summary rows' axes height (in).
-SUMMARY_AXES_HEIGHT = 0.74
-#: The gap (in) between the summary rows.
+SUMMARY_AXES_HEIGHT = 0.72
+#: The gap (in) between the summary rows, and what the rows of b and of e
+#: add for their clocks' two-line x labels (``rate_series_panels.CLOCK_LABELS``).
 SUMMARY_ROW_GAP = 0.6
+CLOCK_LABEL_IN = 0.12
 
 
 def read_summary_inputs(
@@ -938,10 +940,6 @@ SPLIT_TERMS = (
     ("Value as a smooth", (("joint:value-smooth against joint", False),)),
     ("Evidence count", (("joint:evidence against joint", False),)),
 )
-#: Panel i's axis: linear within 0.001 nats per event of zero (tick labels
-#: at -0.001, 0 and 0.001, the linear range's edges), log beyond.
-GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
-GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
 
 
 def split_terms(summary: pd.DataFrame) -> tuple:
@@ -963,7 +961,6 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     (planned,) = gains["animals_planned"].unique()
     draw_term_gains(
         ax, gains, summary, split_terms(summary), planned.split(","),
-        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
     )  # fmt: skip
     # eighteen entries: each label on one line, slanted, so that none runs
     # into the next
@@ -971,7 +968,6 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         [label for label, _ in SPLIT_TERMS], rotation=SPLIT_LABEL_ROTATION,
         ha="right", rotation_mode="anchor",
     )  # fmt: skip
-    ax.set_ylabel("Held-out gain\n(nats per event)")
     handles = [
         Line2D([], [], ls="none", marker="o", ms=3, mfc="none", mec=REFERENCE_COLOR),
         Line2D([], [], ls="none", marker="o", ms=3, mfc=REFERENCE_COLOR, mew=0),
@@ -1032,7 +1028,7 @@ def draw_previous_ratio(
     ax.yaxis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3]))
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
     ax.yaxis.set_minor_locator(mticker.NullLocator())
-    linear_axis(ax, *RATIO_AXIS, "Time since arrival (s)")
+    linear_axis(ax, *RATIO_AXIS, CLOCK_LABELS["arrival"])
     ax.set_ylabel("Share relative to\nanother well arm")
     set_title(ax, "Arm of the previous well,\nover the visit")
 
@@ -1077,7 +1073,7 @@ def draw_recency_panel(
     axis (the curve's odds are against its mean over the unit's visited
     other-leaf rows, where it sums to zero), drawn from 3 trials, the first
     point with rows (``content_series_panels.supported_curve``), the model's
-    curve itself being Figure 4g."""
+    curve itself being Figure 5d."""
     data, difference = (axes[name] for name in RECENCY_CELLS)
     draw_recency(data, tables, RECENCY_AXIS)
     linear_axis(difference, *RECENCY_AXIS, "Trials since the\narm's last visit")
@@ -1119,8 +1115,8 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_curves(axes, tables)
     draw_reward_shares(axes, merged_share_tables(tables))
     draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
-    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
+    draw_kind_legend(fig)
     return fig
 
 
@@ -1154,14 +1150,18 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes_height=SUMMARY_AXES_HEIGHT,
         row_gap=SUMMARY_ROW_GAP,
         column_gaps={2: WIDE_GAP},
-        row_gaps={3: SUMMARY_ROW_GAP + SPLIT_LABELS_IN},
+        row_gaps={
+            0: SUMMARY_ROW_GAP + CLOCK_LABEL_IN,
+            1: SUMMARY_ROW_GAP + CLOCK_LABEL_IN,
+            3: SUMMARY_ROW_GAP + SPLIT_LABELS_IN,
+        },
         cell_widths={0: FIRST_ROW_WIDTHS},
         joined=CLOSE,
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
-    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
+    draw_kind_legend(fig)
     return fig
 
 

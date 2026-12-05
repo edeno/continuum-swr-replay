@@ -619,7 +619,7 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert got["rate_ratio_next_kind_after_swr_first"] == pytest.approx(3.0)
     assert got["rate_ratio_next_kind_after_swr_first_high"] == pytest.approx(6.0)
     assert got["rate_ratio_next_kind_after_swr_first_lag"] == pytest.approx(10.0)
-    assert values["rate_ratio_next_kind_after_swr_first"].figures == ("5b",)
+    assert values["rate_ratio_next_kind_after_swr_first"].figures == ("6b",)
     assert values["rate_observed_peak_swr"].figures == ("3e",)
 
 

@@ -478,14 +478,14 @@ def test_the_uncertainty_annotation_refuses_a_metric_without_an_overall_row():
         figure._positive_animals_note(contrasts, "absolute_rate")
 
 
-def test_figure06_draws_the_no_swr_events_in_the_palettes_color(offline):
-    """Figure 6 colors its bars by name, not from ``palettes.EVENT_KINDS``: its
+def test_figure07_draws_the_no_swr_events_in_the_palettes_color(offline):
+    """Figure 7 colors its bars by name, not from ``palettes.EVENT_KINDS``: its
     no-SWR events are in the table's no-SWR color, not in the Non-Local
     state's green, which every non-local event is drawn in."""
     from continuum_swr_replay.visualization.palettes import COLORS
 
-    figure06 = offline("scripts.figures.generate_figure06")
-    bars = {label: COLORS[color] for label, _, color in figure06.SIGNIFICANCE_BARS}
+    figure07 = offline("scripts.figures.generate_figure07")
+    bars = {label: COLORS[color] for label, _, color in figure07.SIGNIFICANCE_BARS}
     assert bars["No SWR"] == EVENT_KINDS[False][1]
     assert bars["Non-local"] == COLORS["Non-Local"]  # every non-local event
 
@@ -621,17 +621,13 @@ def test_figure03_cumulative_is_the_share_of_events_at_or_below(offline):
     plt.close(fig)
 
 
-def test_figure03_legend_counts_every_event_of_each_kind(offline):
-    """The legend's n is each kind's number of events, and a histogram is not
-    drawn from fewer: an event without a value raises."""
+def test_figure03_histograms_refuse_an_event_without_a_value(offline):
+    """A histogram is not drawn from fewer events than the caption counts:
+    an event without a value raises."""
     import matplotlib.pyplot as plt
 
     figure03 = offline("scripts.figures.generate_figure03")
     events = _figure03_events(n=2400)
-    assert figure03.kind_labels(events) == [
-        "No SWR (n = 1,200 events)",
-        "SWR (n = 1,200 events)",
-    ]
     fig, ax = plt.subplots()
     missing = events.assign(
         spatial_extent_cm=events["spatial_extent_cm"].where(events.index > 0)

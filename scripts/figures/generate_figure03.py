@@ -8,7 +8,8 @@ once, where the table is read, by ``cohort_selection.select_visit_context``),
 split by whether they overlap an SWR (Kay's detector, the SWR source). The
 starting hypothesis is that the two are different kinds of event, so every
 panel draws them separately and none pools them; the legend above the panels
-gives each kind's number of events in the event table. The lead regrouped
+names the kinds (``rate_series_panels.draw_kind_legend``; their numbers in the
+event table and in the rate series' rows differ, and are the caption's). The lead regrouped
 Figures 3 to 5 by subject (2026-12-04): this figure holds the single event
 (Figure 3a to d before) and when the events occur in a visit (Figure 4a to d
 before); where the content lies is Figure 4 now (``generate_figure04.py``).
@@ -32,13 +33,19 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
         e — the rate over a visit: each kind's observed events per second over
             every visit together (``plain_rates.ALL_VISITS``), the two kinds
             overlaid, a thin line per animal and the mean thick, in two joined
-            cells on one y axis labeled once: by the time since arrival (cells
-            of 0.5 s, 0 to 8 s) and by the time until leaving (cells of
-            0.25 s, 3 s to 0) (``rate_series_panels.draw_visit_rates``).
+            cells on one y axis labeled once, without titles (the x labels
+            name the clocks): by the time since arrival (cells of 0.5 s, 0 to
+            8 s) and by the time until leaving (cells of 0.25 s, 3 s to 0)
+            (``rate_series_panels.draw_visit_rates``); the marks of an
+            animal's line above the axis keyed once, above e
+            (``rate_series_panels.off_axis_key``).
         f — reward, the data: two cells close on one y axis (No SWR, SWR),
             rewarded (a rewarded visit from its pump onset on) solid and
-            unrewarded (an omission) dashed, a thin line per animal and the
-            mean over the animals that have a rate; the time of a rewarded
+            unrewarded (an omission) dashed, a thin line per animal of the
+            rewarded state (the unrewarded state's mean alone: its animals'
+            dashed lines hid the comparison, and a line thinner than an
+            animal's is under the journal's thinnest), and the mean over the
+            animals that have a rate; the time of a rewarded
             visit before its pump onset is not drawn. After about 2 s the
             unrewarded lines rest on the few unrewarded visits that last that
             long (an unrewarded visit's median length is under about 1 s;
@@ -48,8 +55,9 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             (``rew_at_event_times``, the model with every term, animal fits:
             the rows of the reported ``rate_reward_at_events_joint_animal_*``
             values), a dot per animal and the mean with its 95 % interval, for
-            No SWR, SWR and their ratio, SWR over No SWR (labeled "Ratio"), as
-            a rate ratio on a log axis.
+            No SWR, SWR and their ratio, SWR over No SWR, as a rate ratio on a
+            log axis, drawn as every value cell
+            (``rate_series_panels.draw_value_cell``).
         h — prediction of held-out visits, beside g (the two model summaries
             in one row, the data's e and f in the row above): the
             gain of the terms e to g test (the lead, 2026-12-04), in the order
@@ -72,7 +80,7 @@ events are those of the series' rows (at risk, in a well visit), so their
 numbers are not the legend's. The model's leaving curve, the reward on earlier
 visits, the drift over the session and the held-out gains, Figure 4d's second
 cell and 4h to j before, are the supplement's (``generate_supp_figure04.py``);
-the rate after a past event and the kind of the next event are Figure 5's.
+the rate after a past event and the kind of the next event are Figure 6's.
 
 The panels follow the text (the lead, 2026-12-04): duration, extent and
 speed, then the state probabilities, which explain the far mode of b and the
@@ -95,7 +103,8 @@ Panels a, b and c mark each class's median (triangle;
 distributions are the mean over animals of each animal's), the events summary's
 ``<property>_median_*`` values (``paper/reported/events.json``), and under it
 each animal's median (ticks; ``event_statistics.animal_class_medians``), the
-medians the summary's ``<property>_animals_in_direction`` counts compare.
+medians the summary's ``<property>_animals_in_direction`` counts compare; the
+two marks keyed once, in the legend strip at the right (:data:`MEDIAN_KEY`).
 
 The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
 ``rates`` stage's tables from ``--rates-dir``, by default the run's; h's
@@ -123,6 +132,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
@@ -149,30 +159,35 @@ from continuum_swr_replay.reported.inputs import default_inputs
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
-    CLOCK_LABELS,
     name_time_once,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
-from continuum_swr_replay.visualization.palettes import EVENT_KINDS
+from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
+    SMALL_SIZE,
     check_journal_limits,
     check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     JOINT,
+    KEY_ABOVE_PT,
     LEFT,
     OBSERVED_TABLES,
     RIGHT,
+    ROW_WIDTH_IN,
+    VALUE_CELL_WIDTH_IN,
     draw_heldout,
+    draw_kind_legend,
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
     figure_record,
     grid_figure,
     heldout_record,
+    off_axis_key,
     only_heldout_dir,
     pinned_heldout_dir,
     read_rate_heldout,
@@ -256,14 +271,6 @@ def read_rate_inputs(
 # ---------------------------------------------------------------------------
 
 
-def kind_labels(events: pd.DataFrame) -> list[str]:
-    """Each kind's name with its number of events, for the figure's legend."""
-    return [
-        f"{name} (n = {int((events['is_swr'] == is_swr).sum()):,} events)"
-        for is_swr, (name, _) in EVENT_KINDS.items()
-    ]
-
-
 def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
     """A property's distribution for each kind, % of the kind's events per bin
     (the mean over animals of each animal's percent, itself the mean over its
@@ -273,7 +280,7 @@ def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
 
     The events beyond an end of the axis are counted in its end bin, whose tick
     then says so (≤ or ≥). An event beyond an end that is not marked raises, and
-    so does an event without a value: the legend's n is every event.
+    so does an event without a value: the caption's n is every event.
     """
     column, label, scale, edges, ticks = HISTOGRAMS[key]
     if events[column].isna().any():
@@ -305,6 +312,32 @@ def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
     ax.set_ylim(0, top * 1.26)
     ax.set_xlabel(label)
     ax.set_xticks(list(ticks), list(ticks.values()))
+
+
+#: The key of the marks above a, b and c's histograms (``draw_histogram``:
+#: the triangle is the mean over the animals of each animal's median, the
+#: ticks each animal's median), written once, in the strip of the kinds'
+#: legend at the figure's right, where it covers no data.
+MEDIAN_KEY = (("v", "mean of the animals' medians"), ("|", "each animal's median"))
+
+
+def median_key(fig, kinds) -> None:
+    """:data:`MEDIAN_KEY` in the reference gray, right aligned at the
+    panels' right edge, centered on the height of the kinds' legend
+    ``kinds``."""
+    handles = [
+        Line2D([], [], ls="none", marker=marker, ms=3.5, mew=0.8 if marker == "|" else 0,
+               color=REFERENCE_COLOR)
+        for marker, _ in MEDIAN_KEY
+    ]  # fmt: skip
+    fig.draw_without_rendering()
+    box = kinds.get_window_extent().transformed(fig.transFigure.inverted())
+    fig.legend(
+        handles, [label for _, label in MEDIAN_KEY], loc="center right",
+        bbox_to_anchor=(RIGHT, (box.y0 + box.y1) / 2), ncol=2, frameon=False,
+        fontsize=SMALL_SIZE, handlelength=0.8, handletextpad=0.4,
+        columnspacing=1.0, borderaxespad=0.0, borderpad=0.0,
+    )  # fmt: skip
 
 
 def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
@@ -385,21 +418,21 @@ MODEL_ROW = ("reward_events", "heldout")
 #: f: the two kinds on one y axis, rate_series_panels.JOINED_GAP).
 JOINED = (("arrival_rates", "leaving_rates"), ("no_swr_rates", "swr_rates"))
 #: The data row's cells' widths: a clock since arrival (8 s) wider than
-#: until leaving (3 s), as Figure 4d's pairs; f's two cells. The model row's:
-#: g about its width in the row of e to g before, h the rest.
+#: until leaving (3 s), as Figure 5a's pairs; f's two cells. The model row's
+#: widths and its gap are in inches: g the value cells' width
+#: (``rate_series_panels.VALUE_CELL_WIDTH_IN``), the gap room for h's
+#: two-line y label, h the rest of the row.
 DATA_WIDTHS = (1.3, 0.85, 1.15, 1.15)
-MODEL_WIDTHS = (1.0, 3.0)
-#: The gap between g and h (in the model row's width units):
-#: room for h's two-line y label.
-G_H_GAP = 0.6
+G_H_GAP = 0.75
+MODEL_WIDTHS = (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - G_H_GAP)
 #: The gap between e's two cells (a share of a cell's width): room between
-#: one cell's last tick label and the next's first, as Figure 4d's pairs.
+#: one cell's last tick label and the next's first, as Figure 5a's pairs.
 CLOCK_PAIR_GAP = 0.15
 #: The gap between f's two cells: room between the last tick label of one
 #: and the first of the next.
 KIND_PAIR_GAP = 0.18
-#: The room (in) above the upper row: the kinds' legend, titles and letters,
-#: the legend as near the panels as in Figure 4.
+#: The room (in) above the upper row: titles and letters, and the kinds'
+#: legend above them (``rate_series_panels.draw_kind_legend``).
 TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
 #: (a to d's x labels, d's slanted state names, e and f's titles) and of the
@@ -455,17 +488,11 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     for ax in (ax_a, ax_b, ax_c):
         ax.set_ylabel("% events")
     ax_c_cumulative.set_ylabel("% events\nat or below")
-    handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, c in EVENT_KINDS.values()]
-    fig.legend(
-        handles, kind_labels(events), frameon=False, loc="upper center",
-        bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
-    )  # fmt: skip
 
     visit = [axes[name] for name in JOINED[0]]
     draw_visit_rates(visit, rates)
-    # e's clocks on two lines, as Figure 4d's pairs; f's time named once
-    for ax, clock in zip(visit, CLOCK_LABELS, strict=True):
-        ax.set_xlabel(CLOCK_LABELS[clock])
+    # the off-axis marks' key once, above e, at the height of f's key
+    off_axis_key(visit[0], KEY_ABOVE_PT)
     draw_rates(axes, rates)
     name_time_once(*(axes[name] for name in JOINED[1]))
     draw_reward_events(axes["reward_events"], rates)
@@ -479,6 +506,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     }  # fmt: skip
     place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, panels_by_letter)
+    median_key(fig, draw_kind_legend(fig))
     return fig
 
 

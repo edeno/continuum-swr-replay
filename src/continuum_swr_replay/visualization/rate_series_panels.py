@@ -1,6 +1,7 @@
-"""What Figures 3 and 5 and the supplement S4 draw from the stored summaries
+"""What Figures 3 and 6 and the supplement S4 draw from the stored summaries
 of a rate series run (``docs/rate_series.md``); Figure 4 drew them until the
-lead regrouped the figures by subject (2026-12-04). The panels Figure 4 drew
+lead regrouped the figures by subject (2026-12-04; Figure 6 was Figure 5 until
+the lead split the content figure in two, the same day). The panels Figure 4 drew
 that no main figure draws now (the model's leaving curve, the reward on
 earlier visits, the drift over the session, the held-out gains:
 :func:`draw_leaving`, :func:`draw_reward_history`, :func:`draw_drift`,
@@ -18,8 +19,14 @@ A coefficient panel draws, for No SWR, SWR and their difference, a dot per
 animal and, beside them, the summary over the animals with its interval in
 black (``heldout_gain_panels.draw_animal_gain``, Figure 2j's mark)
 (:func:`draw_values`). The two kinds are named once, in a strip above the
-panels with each kind's number of events (:func:`draw_kind_legend`), as in
-Figures 2, 3 and 5.
+panels, the same distance above them in every figure, without the events'
+numbers, which differ by source and go to the captions
+(:func:`draw_kind_legend`). The standards Figures 3 to 6 share are kept here
+in one place each: the legend (:func:`draw_kind_legend`), the held-out axis,
+label and titles (:data:`HELDOUT_AXIS`, :data:`HELDOUT_YLABEL`,
+:data:`HELDOUT_TITLES`), the value cell (:func:`draw_value_cell`), the visit
+clocks' labels (:data:`CLOCK_LABELS`) and the model curve's band
+(:func:`draw_band`).
 
 Only a run read whole is drawn: :func:`read_summaries` refuses a table marked
 partial or missing a planned animal (:func:`check_complete`), and a panel
@@ -53,6 +60,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay import paths
@@ -100,9 +108,9 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "BY_ANIMAL",
-    "GAIN_LIMITS",
-    "GAIN_LINEAR",
-    "GAIN_TICKS",
+    "HELDOUT_AXIS",
+    "HELDOUT_TITLES",
+    "HELDOUT_YLABEL",
     "HELDOUT_GAINS",
     "HELDOUT_SUMMARY",
     "JOINT",
@@ -118,6 +126,7 @@ __all__ = [
     "has_difference",
     "draw_kind_legend",
     "draw_term_gains",
+    "draw_value_cell",
     "draw_values",
     "draw_wells",
     "decade_ratio_axis",
@@ -173,7 +182,7 @@ was read whole (``_rate_series_run.completeness``): ``partial`` is True when a
 planned piece was not read, and ``animals_read`` lists the animals all of
 whose planned pieces were read, beside ``animals_planned``."""
 
-#: The figure's width (in), as Figures 2, 3 and 5; each row's axes height, the
+#: The figure's width (in), as every paper figure's; each row's axes height, the
 #: gap between rows (room for two-line labels and titles), the room above the
 #: first row (the kinds' strip, titles, letters) and below the last (in); the
 #: layout's left and right edges (figure width) and the gap between a row's
@@ -184,15 +193,50 @@ ROW_GAP = 0.75
 TOP = 0.58
 BOTTOM = 0.5
 LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
+#: A row's width (in), from the layout's left to its right edge: a row whose
+#: cells' widths and gaps are given in inches sums to it.
+ROW_WIDTH_IN = (RIGHT - LEFT) * WIDTH
 #: The gap between the cells of one lettered panel (a share of a cell's
 #: width; :func:`grid_figure`'s ``joined``): they sit close, sharing a y
 #: axis, so that the gap between panels reads as larger.
 JOINED_GAP = 0.12
 
 #: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
-#: draws an animal's line and the mean (Figure 3g), and the band's alpha, as
-#: Figure 6c's.
-ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.2
+#: draws an animal's line and the mean, and the band's fill (:func:`draw_band`).
+ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.12
+#: A band's edges (:func:`draw_band`): dotted, the thinnest line the journal
+#: allows, in the band's color, so that two overlaid bands stay apart where
+#: their fills overlap (the lead, 2026-12-04: Figure 6a's two bands merged
+#: into one area at the fill's former 0.2).
+BAND_EDGE_LW, BAND_EDGE_STYLE, BAND_EDGE_ALPHA = 0.5, (0, (1, 1.5)), 0.8
+
+
+def draw_band(
+    ax: Axes,
+    x: np.ndarray | pd.Series,
+    low: np.ndarray | pd.Series,
+    high: np.ndarray | pd.Series,
+    color: str,
+    gid: str,
+    where: np.ndarray | None = None,
+) -> None:
+    """A model curve's simultaneous band, the one way every band of the
+    figures is drawn: a light fill (:data:`BAND_ALPHA`) and dotted edges
+    (:data:`BAND_EDGE_LW`, :data:`BAND_EDGE_STYLE`) in ``color``. The fill
+    carries ``gid``; the edges ``"<gid> edge"``. ``where`` (as
+    ``fill_between``'s) leaves out the points where it is False, the edges
+    too."""
+    x, low, high = (np.asarray(v, dtype=float) for v in (x, low, high))
+    ax.fill_between(
+        x, low, high, where=where, color=color, alpha=BAND_ALPHA, lw=0, gid=gid
+    )
+    keep = np.ones(x.shape, bool) if where is None else np.asarray(where, bool)
+    for edge in (low, high):
+        ax.plot(
+            x, np.where(keep, edge, np.nan), color=color, lw=BAND_EDGE_LW,
+            ls=BAND_EDGE_STYLE, alpha=BAND_EDGE_ALPHA, gid=f"{gid} edge",
+        )  # fmt: skip
+
 
 #: The ends of the ``gid`` of a panel's mean curves: the curve over the animals
 #: (:func:`draw_curve`, and a coefficient's summary, :func:`draw_values`) and
@@ -510,10 +554,11 @@ def draw_curve(
     kind: str,
     color: str,
     model: str = JOINT,
+    ls: str = "-",
     **where: object,
 ) -> None:
     """One kind's curve as a rate ratio: each animal's fit, the curve over the
-    animals and its band.
+    animals and its band (:func:`draw_band`), the lines in the style ``ls``.
 
     Parameters
     ----------
@@ -554,22 +599,19 @@ def draw_curve(
             color=color,
             lw=ANIMAL_LW,
             alpha=ANIMAL_ALPHA,
+            ls=ls,
             gid=f"{kind}|{animal}",
         )
-    ax.fill_between(
-        over[point],
-        rate_ratio(over["low"]),
-        rate_ratio(over["high"]),
-        color=color,
-        alpha=BAND_ALPHA,
-        lw=0,
-        gid=f"{kind}|band",
-    )
+    draw_band(
+        ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
+        f"{kind}|band",
+    )  # fmt: skip
     ax.plot(
         over[point],
         rate_ratio(over["estimate"]),
         color=color,
         lw=MEAN_LW,
+        ls=ls,
         gid=f"{kind}|over animals",
     )
 
@@ -624,9 +666,9 @@ def draw_difference_curve(
             rows[point], rate_ratio(rows["estimate"]), color=color, lw=ANIMAL_LW,
             alpha=ANIMAL_ALPHA, gid=f"{DIFFERENCE}|{animal}",
         )  # fmt: skip
-    ax.fill_between(
-        over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color=color,
-        alpha=BAND_ALPHA, lw=0, gid=f"{DIFFERENCE}|band",
+    draw_band(
+        ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
+        f"{DIFFERENCE}|band",
     )  # fmt: skip
     ax.plot(
         over[point], rate_ratio(over["estimate"]), color=color, lw=MEAN_LW,
@@ -752,6 +794,38 @@ def draw_values(
         ha="right",
     )
     ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
+
+
+#: Every value cell's axes width (in), so that its three groups (No SWR,
+#: SWR and their ratio) are as wide in every figure: Figures 3, 5 and 6 lay
+#: their value cells out at this width (their model rows' widths in inches).
+VALUE_CELL_WIDTH_IN = 1.1
+#: Every value cell's y label, by the family whose model it reads: the
+#: quantity, its contrast in the cell's title (the lead, 2026-12-04: one
+#: pattern in every figure).
+VALUE_YLABELS = {"rate": "Rate ratio\nof events", "content": "Odds ratio\nof content"}
+
+
+def draw_value_cell(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    estimand: str,
+    model: str,
+    axis: tuple[float, float, Sequence[float]],
+    family: str,
+    title: str,
+) -> None:
+    """A value cell, the one way the figures draw one: a coefficient's dots
+    per animal and its summary over the animals for No SWR, SWR and their
+    ratio (:func:`draw_values`, per raw unit), the groups unrotated
+    (:func:`two_line_groups`), on the log ratio axis ``axis`` (its limits and
+    ticks) with the reference line at 1 (:func:`ratio_axis`), labeled by the
+    family's quantity (:data:`VALUE_YLABELS`), the contrast in ``title``. A
+    figure lays the cell out :data:`VALUE_CELL_WIDTH_IN` wide."""
+    draw_values(ax, tables, estimand, "per_raw_unit", model)
+    two_line_groups(ax)
+    ratio_axis(ax, *axis, VALUE_YLABELS[family])
+    set_title(ax, title)
 
 
 def ratio_axis(
@@ -979,9 +1053,13 @@ def observed_axis(
 #: the observed cells, ``series_form.OBSERVED_CELLS``, run to 10 s) and 3 s
 #: to 0 before leaving (the model's leaving curve ends near 2.8 s; the
 #: observed cells run to 5 s).
+#: Every cell drawn on a visit clock is labeled with its clock's words, on
+#: two lines (:data:`CLOCK_LABELS`; the lead, 2026-12-04: one wording in
+#: every figure).
+CLOCK_LABELS = {"arrival": "Since\narrival (s)", "leaving": "Until\nleaving (s)"}
 VISIT_AXES: dict[str, tuple[float, str, float]] = {
-    "arrival": (8.0, "Time since arrival (s)", 2.0),
-    "leaving": (3.0, "Time until leaving (s)", 1.0),
+    "arrival": (8.0, CLOCK_LABELS["arrival"], 2.0),
+    "leaving": (3.0, CLOCK_LABELS["leaving"], 1.0),
 }
 
 
@@ -1071,15 +1149,47 @@ def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
     }
 
 
-def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> None:
-    """The kinds, No SWR then SWR, in one strip above the panels with each
-    kind's number of events, as Figure 3's legend."""
+#: The gap (pt) between the top of everything a figure draws under the kinds'
+#: legend (its first row's titles and letters) and the legend's bottom: the
+#: same in every figure (:func:`draw_kind_legend`).
+KIND_LEGEND_GAP_PT = 6.0
+
+
+def draw_kind_legend(fig: Figure) -> Legend:
+    """The kinds, No SWR then SWR, named once in one strip at the top of the
+    figure, centered, its bottom :data:`KIND_LEGEND_GAP_PT` above the highest
+    point the figure draws (its first row's titles and letters, a key above
+    them), the same
+    distance in every figure. The names only: a figure's panels read the
+    events of different sources (the event table, a model's fits), whose
+    numbers differ, so the numbers go to the captions (the lead, 2026-12-04).
+    Call it last, after the letters are placed. Returns the legend.
+
+    Raises
+    ------
+    ValueError
+        If the figure has no room above its panels for the legend.
+    """
+    fig.draw_without_rendering()
+    to_figure = fig.transFigure.inverted()
+    renderer = fig.canvas.get_renderer()
+    boxes = [ax.get_tightbbox(renderer) for ax in fig.axes if ax.get_visible()]
+    boxes += [t.get_window_extent(renderer) for t in fig.texts if t.get_text()]
+    boxes += [legend.get_window_extent(renderer) for legend in fig.legends]
+    top = max(box.transformed(to_figure).y1 for box in boxes if box is not None)
     handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in KINDS.values()]
-    labels = [f"{kind} (n = {events[kind]:,} events)" for kind in KINDS]
-    fig.legend(
-        handles, labels, frameon=False, loc="upper center",
-        bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
+    legend = fig.legend(
+        handles, list(KINDS), frameon=False, loc="lower center",
+        bbox_to_anchor=(0.5, top + KIND_LEGEND_GAP_PT / 72 / fig.get_figheight()),
+        ncol=2, handlelength=0.8, columnspacing=1.5, borderpad=0,
+        borderaxespad=0,
     )  # fmt: skip
+    fig.draw_without_rendering()
+    if legend.get_window_extent(renderer).transformed(to_figure).y1 > 1:
+        raise ValueError(
+            "The figure has no room above its panels for the kinds' legend."
+        )
+    return legend
 
 
 def grid_figure(
@@ -1480,10 +1590,23 @@ def draw_wells(
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 #: The tables of the held-out gains (:func:`heldout_tables`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-#: The rate series' held-out axis (S4p, S4i): the symmetric log axis'
-#: linear part (nats per event), its limits and its ticks.
-GAIN_LINEAR, GAIN_LIMITS = 0.01, (-0.04, 0.5)
-GAIN_TICKS = (-0.03, -0.01, 0, 0.01, 0.03, 0.1, 0.3)
+#: Every held-out panel's axis (Figures 3h, 5f, 6e, S4i, S4p, S5p; the lead,
+#: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
+#: held-out event: linear within 0.001 of zero (the content gains near zero
+#: are not flattened onto the zero line), log beyond; the limits hold every
+#: gain and interval of both series (the rate series' lowest is about -0.016,
+#: its highest about 0.4); the ticks at the linear range's edges and the
+#: decades.
+HELDOUT_AXIS = (0.001, (-0.04, 0.5), (-0.01, -0.001, 0, 0.001, 0.01, 0.1))
+#: Every held-out panel's y label.
+HELDOUT_YLABEL = "Held-out gain\n(nats per event)"
+#: Every held-out panel's title, by the family it scores: a rate model
+#: predicts the held-out visits' events, a content model the held-out
+#: events' content.
+HELDOUT_TITLES = {
+    "rate": "Prediction of held-out visits",
+    "content": "Prediction of held-out events",
+}
 
 
 def heldout_tables(
@@ -1554,16 +1677,14 @@ def draw_term_gains(
     terms: Sequence[tuple[str, str | Sequence[tuple[str, bool]]]],
     animals: Sequence[str],
     *,
-    linear: float,
-    limits: tuple[float, float],
-    ticks: Sequence[float],
     group_ends: Sequence[int] = (),
 ) -> None:
     """The held-out gain of each term, No SWR then SWR: a dot per animal at
     its gain per held-out event in the kind's color and the mean over the
     animals with its interval in black
-    (``heldout_gain_panels.draw_animal_gain``), on a symmetric log axis,
-    linear within ``linear`` of zero, the terms named under the axis.
+    (``heldout_gain_panels.draw_animal_gain``), on the held-out axis every
+    figure shares (:data:`HELDOUT_AXIS`), labeled :data:`HELDOUT_YLABEL`, the
+    terms named under the axis.
 
     Parameters
     ----------
@@ -1578,8 +1699,6 @@ def draw_term_gains(
         place and label with nothing drawn (a reading not stored yet).
     animals : sequence of str
         The run's animals, each of which must have a gain.
-    linear, limits, ticks
-        The axis' linear part, limits and ticks (nats per event).
     group_ends : sequence of int, optional
         The terms after which a group ends: :data:`GROUP_GAP` more room.
 
@@ -1596,7 +1715,7 @@ def draw_term_gains(
         finite (``check_drawn_summary``), or a value is outside the axis.
     """
     animals = sorted(animals)
-    low, high = limits
+    linear, limits, ticks = HELDOUT_AXIS
     centers, start, end = [], 0.0, 0.0
     for label, entry in terms:
         readings = [(entry, False)] if isinstance(entry, str) else list(entry)
@@ -1629,7 +1748,7 @@ def draw_term_gains(
     ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
     ax.tick_params(axis="x", length=0)
     ax.set_xlim(-0.6, end + 0.6)
-    ax.set_ylabel("Gain in held-out prediction\n(nats per event)")
+    ax.set_ylabel(HELDOUT_YLABEL)
 
 
 def _draw_term_gain(
@@ -1695,7 +1814,7 @@ def _two_lines(label: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# The rate series' panels of Figures 3 and 5 and of the supplement S4 (Figure
+# The rate series' panels of Figures 3 and 6 and of the supplement S4 (Figure
 # 4's until the lead regrouped the figures by subject, 2026-12-04)
 # ---------------------------------------------------------------------------
 
@@ -1729,12 +1848,14 @@ def draw_observed_rates(
     kind: str,
     axis: str = "arrival",
     styles: Mapping[str, str] = STATE_STYLES,
+    animal_states: Sequence[str] | None = None,
 ) -> None:
     """One kind's observed events per second by a visit clock (the rows of
     ``axis``; each point its cell's middle), each state of ``styles`` in its
     style and the kind's color: each animal's rate thin over its cells with
-    a rate and the mean over the animals that have one thick, at every cell
-    where one does; the clock's linear axis.
+    a rate (of the states ``animal_states`` only, by default every state)
+    and the mean over the animals that have one thick, at every cell where
+    one does; the clock's linear axis.
 
     Parameters
     ----------
@@ -1773,6 +1894,8 @@ def draw_observed_rates(
             & np.isfinite(rates["rate"].to_numpy(dtype=float))
         ]
         check_finite(drawn, ["rate"], "observed rates")
+        if animal_states is not None and state not in animal_states:
+            drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
             rows = rows.sort_values("cell")
             ax.plot(
@@ -1801,8 +1924,33 @@ def draw_observed_rates(
 #: (``plain_rates.ALL_VISITS``).
 ALL_STYLE = {ALL_VISITS: "-"}
 
-#: The visit rate panel's cells: each clock and its title.
-VISIT_RATE_CELLS = (("arrival", "Every visit"), ("leaving", "Before leaving"))
+#: The visit rate panel's cells' clocks: no titles, the x labels name the
+#: clocks (the lead, 2026-12-04).
+VISIT_RATE_CELLS = ("arrival", "leaving")
+
+#: The key of the marks of an animal's line that leaves an observed panel's
+#: axis (:func:`mark_lines_off_axis`), written once in a figure
+#: (:func:`off_axis_key`).
+OFF_AXIS_KEY = "an animal's line above the axis"
+
+
+def off_axis_key(ax: Axes, above_pt: float) -> None:
+    """The one-line key of the marks of an animal's line that leaves an
+    observed panel's axis (:data:`OFF_AXIS_KEY`, its triangle in the
+    reference gray), left aligned at ``ax``'s left edge, ``above_pt`` points
+    above its top."""
+    handle = Line2D(
+        [], [], ls="none", marker="^", ms=ANIMAL_OFF_AXIS_MARKER_SIZE + 0.8,
+        mew=0, color=REFERENCE_COLOR,
+    )  # fmt: skip
+    fig = ax.figure
+    above = mtransforms.ScaledTranslation(0, above_pt / 72, fig.dpi_scale_trans)
+    key = ax.legend(
+        [handle], [OFF_AXIS_KEY], loc="lower left", bbox_to_anchor=(0, 1),
+        bbox_transform=ax.transAxes + above, frameon=False, fontsize=SMALL_SIZE,
+        handlelength=0.8, handletextpad=0.4, borderaxespad=0.0, borderpad=0.0,
+    )  # fmt: skip
+    key.set_gid("off axis key")
 
 
 def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1812,13 +1960,13 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
     arrival, then by the time until leaving, on one linear y axis from 0 to
     just above the means of both (``observed_axis``: an animal's line that
     leaves it marked), labeled once; the leaving cell has no y axis of its
-    own, as Figure 4d's pairs of clocks."""
+    own, as Figure 5a's pairs of clocks."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
-    for ax, (axis, title) in zip(axes, VISIT_RATE_CELLS, strict=True):
+    for ax, axis in zip(axes, VISIT_RATE_CELLS, strict=True):
         for kind in KINDS:
             draw_observed_rates(ax, rates, summary, kind, axis, ALL_STYLE)
-        set_title(ax, title)
+        ax.set_title("")
     observed_axis(axes, RATE_HEADROOM)
     leaving = axes[1]
     leaving.spines["left"].set_visible(False)
@@ -1828,6 +1976,11 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
 
 #: The reward panel's cells and the kind each draws.
 RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
+#: The reward panel's states drawn with each animal's line; the unrewarded
+#: state is drawn as its mean only. A thinner line than an animal's is under
+#: the journal's thinnest (0.5 pt), so the unrewarded lines could not be
+#: drawn thinner, and lighter dashed lines still hid the No SWR means.
+REWARDED_ANIMALS = ("rewarded",)
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1835,11 +1988,16 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     observed rates, close on one y axis from 0 to just above the means
     (``rate_series_panels.observed_axis``) labeled once, the reward states
     named in one row centered above the two cells' titles (the axis is the
-    means' range: no corner of the cells is free of lines)."""
+    means' range: no corner of the cells is free of lines). The animals'
+    lines are the rewarded state's only (:data:`REWARDED_ANIMALS`): the two
+    means stay readable over them (the lead, 2026-12-04: the unrewarded
+    animals' dashed lines hid the comparison)."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
-        draw_observed_rates(axes[panel], rates, summary, kind)
+        draw_observed_rates(
+            axes[panel], rates, summary, kind, animal_states=REWARDED_ANIMALS
+        )
     observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
     axes["swr_rates"].tick_params(labelleft=False)
     axes["swr_rates"].set_ylabel("")
@@ -1870,17 +2028,21 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
 KEY_ABOVE_PT = 13
 
 
+#: The reward cell's rate ratio axis: its limits and ticks.
+REWARD_RATE_RATIO = (0.5, 4, [0.5, 1, 2, 4])
+
+
 def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The model's reward effect at the events' times
     (``rew_at_event_times``, the model with every term, animal fits; the rows
     the reported ``rate_reward_at_events_joint_animal_*`` values are read
     from): a dot per animal, the mean and its 95 % interval, for No SWR, SWR
     and SWR over No SWR, as a rate ratio on a log axis
-    (``rate_series_panels.draw_values``, as Figure 4f's level panels)."""
-    draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
-    two_line_groups(ax)
-    ratio_axis(ax, 0.5, 4, [0.5, 1, 2, 4], "Rate ratio\n(rewarded vs not)")
-    set_title(ax, "Reward, model:\nat the events' times")
+    (``rate_series_panels.draw_values``, as Figure 5c's level panels)."""
+    draw_value_cell(
+        ax, tables, REWARD_AT_EVENT_TIMES, JOINT, REWARD_RATE_RATIO, "rate",
+        "Rewarded vs not,\nat the events' times",
+    )  # fmt: skip
 
 
 def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1984,7 +2146,7 @@ def draw_after(ax: Axes, tables: Mapping[str, pd.DataFrame], past: str) -> None:
 
 
 def draw_after_pair(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 5a: :func:`draw_after` after a SWR event, then after a No SWR
+    """Figure 6a: :func:`draw_after` after a SWR event, then after a No SWR
     event (:data:`KIND_ORDER`), two close cells on the one ratio axis
     (:data:`HISTORY_RATIO`), labeled once, at the first cell."""
     for ax, past in zip(axes, KIND_ORDER, strict=True):
@@ -1993,26 +2155,42 @@ def draw_after_pair(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) ->
     axes[1].tick_params(labelleft=False)
 
 
+#: The next kind panel's curves: each past kind's color and line style. The
+#: figures' colors name the kind of the event whose rate (or odds) a curve
+#: draws (Figure 6a); this panel's two curves are both the odds of a SWR
+#: event, after a past event of each kind, so they are drawn in neutral
+#: grays, the past kind told by the line style and named at each curve (the
+#: lead, 2026-12-04: color must not mean the past event's kind in one panel
+#: and the drawn event's kind in the next).
+PAST_KIND_STYLES = {"SWR": ("#222222", "-"), "No SWR": ("#7a7a7a", "--")}
+
+
 def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The kind model's odds of a SWR event after a SWR event and after a No
-    SWR event, against no past event, in the past event's color, named in the
-    panel in that order. The kind model is a separate fit, so its curves
-    estimate the ratio of the two curves of each :func:`draw_after` cell and
-    agree with it within their bands, not exactly."""
+    SWR event, against no past event, in :data:`PAST_KIND_STYLES` (neutral
+    grays, two line styles), each curve named at its start ("after a SWR
+    event", "after a No SWR event"). The kind model is a separate fit, so
+    its curves estimate the ratio of the two curves of each
+    :func:`draw_after` cell and agree with it within their bands, not
+    exactly."""
     for past in KIND_ORDER:
+        color, style = PAST_KIND_STYLES[past]
         draw_curve(
-            ax,
-            tables,
-            "history_curves",
-            "lag_s",
-            KIND_MODEL,
-            KINDS[past],
+            ax, tables, "history_curves", "lag_s", KIND_MODEL, color, ls=style,
             past_kind=past,
-        )
+        )  # fmt: skip
     history_time_axis(ax)
     ratio_axis(ax, *HISTORY_RATIO, NEXT_KIND_LABEL)
     set_title(ax, "Kind of the next event")
-    name_kinds(ax, {past: f"After {past}" for past in KIND_ORDER}, 0.42, 0.98)
+    handles = [
+        Line2D([], [], color=color, ls=style, lw=MEAN_LW)
+        for color, style in PAST_KIND_STYLES.values()
+    ]
+    ax.legend(
+        handles, [f"after a {past} event" for past in PAST_KIND_STYLES],
+        loc="upper right", frameon=False, fontsize=SMALL_SIZE, handlelength=2.0,
+        borderaxespad=0.2,
+    )  # fmt: skip
 
 
 def heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
@@ -2059,15 +2237,14 @@ def draw_heldout(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
     terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
-    axis: tuple = (GAIN_LINEAR, GAIN_LIMITS, GAIN_TICKS),
-    title: str = "Prediction of held-out visits",
 ) -> None:
     """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
     figure's subset, ``rate_series_comparison.FIGURE3_HELDOUT_TERMS``,
-    ``FIGURE5_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
+    ``FIGURE6_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
     gain per held-out event in the kind's color and the mean over the
     animals with its interval in black (:func:`draw_term_gains`), on the
-    symmetric log axis ``axis`` (its linear part, limits and ticks).
+    held-out axis every figure shares, under the rate family's title
+    (:data:`HELDOUT_TITLES`).
 
     Raises
     ------
@@ -2076,15 +2253,11 @@ def draw_heldout(
     """
     gains = tables[HELDOUT_GAINS]
     summary = tables[HELDOUT_SUMMARY]
-    linear, limits, ticks = axis
     draw_term_gains(
         ax,
         gains[gains["fit_by"] == BY_ANIMAL],
         summary[summary["fit_by"] == BY_ANIMAL],
         terms,
         heldout_animals(tables),
-        linear=linear,
-        limits=limits,
-        ticks=ticks,
     )
-    set_title(ax, title)
+    set_title(ax, HELDOUT_TITLES["rate"])

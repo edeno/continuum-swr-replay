@@ -182,7 +182,7 @@ from .visit_rate import (
 __all__ = [
     "COLUMNS",
     "FIGURE3_HELDOUT_TERMS",
-    "FIGURE5_HELDOUT_TERMS",
+    "FIGURE6_HELDOUT_TERMS",
     "select_terms",
     "COMPARISONS",
     "DROP_ONE",
@@ -345,10 +345,10 @@ those its paragraphs test, in the order the text makes its claims (the
 timing over the visit, then reward; the lead, 2026-12-04). The supplement
 (S4p) draws the full list."""
 
-FIGURE5_HELDOUT_TERMS = select_terms(
+FIGURE6_HELDOUT_TERMS = select_terms(
     HELDOUT_TERMS, ("Clustering, same kind", "Other kind's events")
 )
-"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 5e draws
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 6e draws
 beside the content model's previous event (the events that follow a past
 event; the lead, 2026-12-04). The supplement (S4p) draws the full list."""
 

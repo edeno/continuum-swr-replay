@@ -163,7 +163,7 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
             assert got[f"{key}_high"] == pytest.approx(np.exp(0.3))
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
-    assert values["content_series_previous_event_same_kind_swr"].figures == ("5d",)
+    assert values["content_series_previous_event_same_kind_swr"].figures == ("6d",)
 
 
 def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
@@ -234,7 +234,7 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
     words = [k for k in got if k.startswith("content_series_heldout_")]
     assert len(words) == 1 + len(csc.HELDOUT_ENTRIES) * 2 * 5
     assert values["content_series_heldout_previous_event_swr"].figures == (
-        "5e",
+        "6e",
         "S5p",
     )
     assert values["content_series_heldout_value_swr"].questions == ("3.26",)

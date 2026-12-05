@@ -1,7 +1,5 @@
 #!/usr/bin/env python
-"""Generate the main manuscript figures: Figures 1-4 and 6.
-
-Figure 5, the content models, is not drawn yet.
+"""Generate the main manuscript figures: Figures 1 to 7.
 
 Runs each script in ``FIGURE_SCRIPTS`` in turn, each in its own subprocess
 with this Python interpreter, so no matplotlib state carries from one figure
@@ -15,10 +13,13 @@ Figures it covers (``FIGURE_SCRIPTS``):
   distributions + triggered avg)
 - figure03 (``generate_figure03.py``): what SWR and no-SWR events are, and
   when they occur in a visit (the rate series run ``paths.RATE_SERIES_RUN``)
-- figure04 (``generate_figure04.py``): what the events represent, where the
-  content lies and what it is at the wells (the content series run
-  ``paths.CONTENT_SERIES_RUN``)
-- figure06 (``generate_figure06.py``): PFC responds regardless (GLM +
+- figure04 (``generate_figure04.py``): where the content of SWR and no-SWR
+  events lies on the track
+- figure05 (``generate_figure05.py``): how the content changes over a visit
+  and with experience (the content series run ``paths.CONTENT_SERIES_RUN``)
+- figure06 (``generate_figure06.py``): from one event to the next (the rate
+  and the content series runs)
+- figure07 (``generate_figure07.py``): PFC responds regardless (GLM +
   population heatmaps + significance)
 
 It does not draw the other figure scripts in ``scripts/figures/`` (the
@@ -28,7 +29,7 @@ supplementary, gallery and diagnostic figures, such as
 
 Usage:
     uv run python scripts/figures/generate_all_figures.py
-    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure06
+    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure07
     uv run python scripts/figures/generate_all_figures.py --only figure02 figure03
 """
 
@@ -68,9 +69,17 @@ FIGURE_SCRIPTS = {
         "script": "scripts/figures/generate_figure04.py",
         "output_dir": "paper/figures/figure04",
     },
+    "figure05": {
+        "script": "scripts/figures/generate_figure05.py",
+        "output_dir": "paper/figures/figure05",
+    },
     "figure06": {
         "script": "scripts/figures/generate_figure06.py",
         "output_dir": "paper/figures/figure06",
+    },
+    "figure07": {
+        "script": "scripts/figures/generate_figure07.py",
+        "output_dir": "paper/figures/figure07",
     },
 }
 
@@ -141,7 +150,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--skip",
         nargs="*",
         default=[],
-        help="Figure(s) to skip (e.g., --skip figure01 figure06)",
+        help="Figure(s) to skip (e.g., --skip figure01 figure07)",
     )
     parser.add_argument(
         "--only",

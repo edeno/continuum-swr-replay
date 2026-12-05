@@ -24,6 +24,9 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
+from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    HELDOUT_AXIS,
+)
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
 from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
@@ -113,10 +116,7 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     assert letters["b"][0] < letters["c"][0] < letters["d"][0] < letters["e"][0]
     assert drawn.get_figwidth() == 6.5
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == [
-        "No SWR (n = 60 events)",
-        "SWR (n = 600 events)",
-    ]
+    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
     check_journal_limits(drawn)
 
 
@@ -143,7 +143,7 @@ def test_the_reward_panel_draws_the_models_reward_effect_curve(drawn, tables):
     for kind in ("SWR", "No SWR"):
         assert_curve(ax, tables, "reward_effect_curves", "time_since_arrival_s", kind)
     assert ax.get_title() == "Reward on this visit, model\n(rewarded over unrewarded)"
-    assert ax.get_xlabel() == "Time since arrival (s)"
+    assert ax.get_xlabel() == "Since\narrival (s)"
     # a linear time axis, 0 to 10 s (the lead, 2026-12-02); the ratio on log
     assert ax.get_xscale() == "linear" and ax.get_xlim() == (0, 8)
     assert ax.get_yscale() == "log"
@@ -247,7 +247,7 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
                 (row.estimate, row.low, row.high)
             )
     assert ax.get_yscale() == "symlog"
-    assert list(ax.get_yticks()) == list(figure.GAIN_TICKS)
+    assert list(ax.get_yticks()) == list(HELDOUT_AXIS[2])
 
 
 def test_a_run_without_the_variants_draws_their_places_empty(

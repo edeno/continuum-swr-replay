@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S4, the supplement to Figure 4: the other
 effects on the rate of SWR and No SWR events at the wells, from the stored
-summaries of the rate series run Figures 3 and 5 read.
+summaries of the rate series run Figures 3 and 6 read.
 
-Drawn as the rate panels of Figures 3 and 5 are: rate ratios on log axes, No
+Drawn as the rate panels of Figures 3 and 6 are: rate ratios on log axes, No
 SWR and SWR events overlaid, a thin line for each animal, the mean over the
 animals and its simultaneous 95 % band over the animals (simultaneous over the
 curve's points, not pointwise); for a coefficient, a dot per animal (No SWR,
@@ -131,7 +131,7 @@ Figure 4d's model cell and 4h to j before), drawn by
 
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
-run and its one held-out stage, as Figures 3 and 5 are.
+run and its one held-out stage, as Figures 3 and 6 are.
 
 Usage
 -----
@@ -178,9 +178,6 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     BY_ANIMAL,
-    GAIN_LIMITS,
-    GAIN_LINEAR,
-    GAIN_TICKS,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     JOINT,
@@ -200,7 +197,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_term_gains,
     draw_values,
     draw_wells,
-    events_by_kind,
     figure_record,
     grid_figure,
     heldout_tables,
@@ -503,7 +499,6 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         summary[summary["fit_by"] == BY_ANIMAL],
         tuple((label, c if c in stored else ()) for label, c in SUPPLEMENT_HELDOUT_TERMS),
         sorted(planned.split(",")),
-        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
     )  # fmt: skip
     # each label on one line, slanted from its tick, so that none runs into
     # the next (as the content supplement's panel of every term)
@@ -513,7 +508,6 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     )  # fmt: skip
     if not stored:
         not_in_run(ax, "no variant scored")
-    ax.set_ylabel("Held-out gain\n(nats per event)")
     set_title(ax, "Variants against\nthe joint model")
 
 
@@ -565,8 +559,8 @@ def generate_figure(
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
     first = draw_diagram(fig, stretch, behavior)
-    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     letter_panels(fig, axes, LAYOUT, first=[first])
+    draw_kind_legend(fig)
     return fig
 
 
@@ -723,8 +717,8 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_history(axes["reward_history"], tables)
     draw_drift(axes["drift"], tables)
     draw_terms_heldout(axes["heldout_terms"], tables)
-    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     letter_panels(fig, axes, PAGE3_LAYOUT, start="m")
+    draw_kind_legend(fig)
     return fig
 
 

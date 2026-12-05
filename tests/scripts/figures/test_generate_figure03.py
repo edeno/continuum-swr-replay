@@ -162,8 +162,40 @@ def test_e_names_its_clocks_and_f_its_time_once(figure, drawn):
     arrival, leaving = (figure.panel_axes(drawn, n) for n in figure.JOINED[0])
     assert arrival.get_xlabel() == "Since\narrival (s)"
     assert leaving.get_xlabel() == "Until\nleaving (s)"
+    assert not arrival.get_title() and not leaving.get_title()
     no_swr, swr = (figure.panel_axes(drawn, n) for n in figure.JOINED[1])
-    assert no_swr.get_xlabel() == "Time since arrival (s)" and swr.get_xlabel() == ""
+    assert no_swr.get_xlabel() == "Since\narrival (s)" and swr.get_xlabel() == ""
+
+
+def test_the_off_axis_marks_and_the_median_marks_are_keyed_once(figure, drawn):
+    """The review's fixes (2026-12-04): the marks of an animal's line above
+    an observed panel's axis keyed once, above e; the histograms' triangle
+    and ticks keyed once, in the legend strip, not over a panel."""
+    from continuum_swr_replay.visualization.rate_series_panels import OFF_AXIS_KEY
+
+    keys = [
+        ax.get_legend() for ax in drawn.axes
+        if ax.get_legend() is not None and ax.get_legend().get_gid() == "off axis key"
+    ]  # fmt: skip
+    assert len(keys) == 1 and keys[0].axes is figure.panel_axes(drawn, "arrival_rates")
+    assert [t.get_text() for t in keys[0].get_texts()] == [OFF_AXIS_KEY]
+    kinds, medians = drawn.legends
+    assert [t.get_text() for t in medians.get_texts()] == [
+        label for _, label in figure.MEDIAN_KEY
+    ]
+
+
+def test_f_draws_the_unrewarded_state_as_its_mean_only(figure, drawn):
+    """f: every animal's line is the rewarded state's; the unrewarded state
+    is its mean (the review, 2026-12-04: the dashed animal lines hid the
+    comparison)."""
+    for name in figure.JOINED[1]:
+        gids = [line.get_gid() or "" for line in figure.panel_axes(drawn, name).lines]
+        unrewarded = [
+            g for g in gids if "|unrewarded|" in g and not g.endswith("off axis")
+        ]
+        assert unrewarded and all(g.endswith("|unrewarded|mean") for g in unrewarded)
+        assert any("|rewarded|" in g and not g.endswith("|mean") for g in gids)
 
 
 def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
@@ -190,13 +222,9 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     assert ax.get_title() == "Prediction of held-out visits"
 
 
-def test_the_kinds_are_named_with_the_event_tables_events(drawn):
-    (legend,) = drawn.legends
-    events = _events()
-    assert [t.get_text() for t in legend.get_texts()] == [
-        f"No SWR (n = {int((~events['is_swr']).sum()):,} events)",
-        f"SWR (n = {int(events['is_swr'].sum()):,} events)",
-    ]
+def test_the_kinds_are_named_without_numbers(drawn):
+    legend = drawn.legends[0]
+    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
 
 
 def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):

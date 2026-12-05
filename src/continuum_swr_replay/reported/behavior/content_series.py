@@ -12,15 +12,15 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 ``class_share_in_cell``, ``even_class_share``) and ``series_readings``
 (``as_ratio``). This module selects rows and names the values.
 
-- :func:`observed_share_values`: Figure 4d's shares of content by class of
+- :func:`observed_share_values`: Figure 5a's shares of content by class of
   arm at the cells the text reads, every event, the first cells merged as the
   figure merges them; the even share of the arms of wells in the other
-  patches (Figure 4e);
+  patches (Figure 5b);
 - :func:`model_values`: the joint model's odds ratios, animal fits, per raw
-  unit (the scale Figures 4f and 5d draw), for SWR, No SWR and SWR over No
+  unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
   SWR;
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 4i and 5e),
+  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
   (``series_comparison.only_heldout_dir``).
 
@@ -87,10 +87,10 @@ VALUE_TABLES = {
     for model in (JOINT, PREVIOUS_EVENT)
 }
 SCALE = "per_raw_unit"
-"""The scale Figures 4f and 5d draw (``draw_values(..., "per_raw_unit")``)."""
+"""The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
 
 DRAWN_RANGES = {"arrival": 8.0, "leaving": 3.0}
-"""The end (s) of each clock Figure 4d draws
+"""The end (s) of each clock Figure 5a draws
 (``visualization.content_series_panels.SHARE_RANGES``; a test holds the two
 equal): the first cells are merged over it."""
 STATE = "all"
@@ -323,13 +323,13 @@ def read_content_run(run_dir: Path) -> ContentRun:
 
 
 def observed_share_values(run: ContentRun) -> list[Value]:
-    """The observed shares the text reads off Figure 4d, every event: each
+    """The observed shares the text reads off Figure 5a, every event: each
     kind's share of content on the arms of wells in the other patches and on
     the arm of the current well in the cell :data:`EARLY_CELL`, and on the arm
     of the current well in :data:`LATER_CELL`, each read in the cell that
     holds it once the first cells are merged as the figure merges them (the
     cell read is a value too); and the even share of the arms of wells in the
-    other patches (Figure 4e's dashed line)."""
+    other patches (Figure 5b's dashed line)."""
     make = value_factory(
         observed_share_values, run.source, TAGS["content_series_where"]
     )
@@ -351,7 +351,7 @@ def observed_share_values(run: ContentRun) -> list[Value]:
                 f"{kind} events: the share of content on {_CLASS_TEXT[klass]} "
                 f"(the mean over the animals of each animal's mean share over the "
                 f"cell's events; every event) in the cell after arrival that holds "
-                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 4d "
+                f"{cell[0]:g} to {cell[1]:g} s, the first cells merged as Figure 5a "
                 f"merges them (until they hold "
                 f"{ps.FIRST_CELL_SHARE:.0%} of the events drawn)"
             )

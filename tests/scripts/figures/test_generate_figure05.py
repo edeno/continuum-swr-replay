@@ -1,61 +1,72 @@
-"""Figure 5 (from one event to the next) draws the rate series' history panels
-and the content series' panels of successive events on made-up tables
-(``tests/support/_rate_series_summaries.py``,
-``_content_series_summaries.py``), in the paper style and the font of a
-machine without Arial."""
+"""Figure 5 (how the content changes over a visit and with experience) lays
+out the content series' panels on made-up content tables
+(``tests/support/_content_series_summaries.py``), in the paper style and the
+font of a machine without Arial. The panels' drawings are tested where they
+live (``tests/visualization/test_content_series_panel_drawings.py``)."""
 
 from __future__ import annotations
 
+import importlib
 import json
+import sys
+import types
 
 import matplotlib
 
 matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
 from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
-    content_series as cs,
-)
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
-from scripts.figures import generate_figure05 as figure  # noqa: E402
-from tests.support import _content_series_summaries as content_support  # noqa: E402
-from tests.support._rate_series_summaries import (  # noqa: E402
-    HELDOUT_SETTINGS,
-    artist,
-    assert_curve,
-    assert_values,
-    heldout_scores,
+from tests.support._content_series_summaries import (  # noqa: E402
+    heldout_tables,
     summary_tables,
-    write_heldout,
-    write_plan,
-    write_run,
 )
+from tests.support._rate_series_summaries import write_run  # noqa: E402
 
 
 @pytest.fixture(scope="module")
-def tables():
-    from continuum_swr_replay.visualization.rate_series_panels import heldout_tables
+def figure():
+    stubbed = {
+        "spyglass": types.ModuleType("spyglass"),
+        "spyglass.common": types.ModuleType("spyglass.common"),
+    }
+    stubbed["spyglass.common"].PositionIntervalMap = type("PositionIntervalMap", (), {})
+    saved = {name: sys.modules.get(name) for name in stubbed}
+    sys.modules.update(stubbed)
+    try:
+        yield importlib.import_module("scripts.figures.generate_figure05")
+    finally:
+        for name, module in saved.items():
+            if module is None:
+                sys.modules.pop(name, None)
+            else:
+                sys.modules[name] = module
 
-    rate = summary_tables() | heldout_tables(
-        heldout_scores(), 0, 0, figure.FIGURE5_HELDOUT_TERMS
-    )
-    content = content_support.summary_tables() | content_support.heldout_tables(
+
+def _content(figure):
+    """The made-up content tables Figure 5 reads."""
+    tables = summary_tables()
+    names = (*figure.TABLES, *figure.RATE_TABLES)
+    return {name: tables[name] for name in names} | _heldout(figure)
+
+
+def _heldout(figure):
+    """The made-up held-out gains of f's entries (as stored)."""
+    return heldout_tables(
         tuple((label, ((c, False),)) for label, c in figure.FIGURE5_HELDOUT_ENTRIES)
     )
-    return rate, content
 
 
-def _write_content_heldout(run_dir, tables):
-    """The content tables' held-out gains as the run's one held-out stage."""
+def _write_heldout(run_dir, tables):
+    """``tables``' held-out gains as the run's one held-out stage."""
     folder = run_dir / "heldout" / "settings" / "summary"
     folder.mkdir(parents=True)
     tables["heldout_gains"].to_parquet(folder / "gains.parquet")
@@ -64,14 +75,14 @@ def _write_content_heldout(run_dir, tables):
 
 
 @pytest.fixture(scope="module")
-def drawn(tables):
-    """The figure drawn once in the paper style with DejaVu Sans;
-    ``generate_figure`` runs ``check_placement``."""
+def drawn(figure):
+    """The figure drawn once, in the paper style with DejaVu Sans;
+    ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(*tables)
+        fig = figure.generate_figure(_content(figure))
         yield fig
     plt.close(fig)
 
@@ -84,188 +95,149 @@ def _letters(fig):
     }
 
 
-def test_five_letters_in_three_rows_inside_the_limits(drawn):
-    """a (two cells) and b; c and d (two cells), the lead's order of
-    2026-12-04; e, the held-out gains of the terms the text tests (two
-    cells): a row's letters at one height, the rows' first letters in one
-    column; every row fills the width."""
+def test_six_letters_in_four_rows_inside_the_limits(figure, drawn):
+    """a, the stack; b, the classes; c, the current well's arm, d, the arms
+    visited recently; e, reward, f, the held-out gains of the terms the text
+    tests (the lead's split of 2026-12-04): a row's letters at one height,
+    the rows' first letters in one column; the model rows fill the width;
+    every row's axes 0.95 in tall; within the journal's height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcde") == list(FIGURES["5"].panels)
-    assert letters["a"][1] == letters["b"][1] > letters["c"][1] == letters["d"][1]
-    assert letters["d"][1] > letters["e"][1]
-    assert letters["a"][0] == letters["c"][0] == letters["e"][0]
-    for row in figure.LAYOUT:
+    assert sorted(letters) == list("abcdef") == list(FIGURES["5"].panels)
+    assert letters["c"][1] == letters["d"][1] and letters["e"][1] == letters["f"][1]
+    tops = [letters[k][1] for k in "abce"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 4
+    assert len({letters[k][0] for k in "abce"}) == 1
+    for row in figure.LAYOUT[2:]:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(
-            figure.panel_axes(drawn, "after_swr").get_position().x0
-        )
-        assert last.x1 == pytest.approx(
-            figure.panel_axes(drawn, "next_kind").get_position().x1
-        )
-    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() < 6.5
+        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+    for name in (figure.STACK_CELLS[0], *figure.SUMMARY_CELLS, "heldout"):
+        height = figure.panel_axes(drawn, name).get_position().height
+        assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
+    assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
 
 
-def test_the_cells_of_a_panel_sit_closer_than_the_panels(drawn):
-    for left, right, after in (
-        ("after_swr", "after_no_swr", "next_kind"),
-        ("previous_same", "previous_other", None),
-    ):
-        a, b = (figure.panel_axes(drawn, n).get_position() for n in (left, right))
-        inner = b.x0 - a.x1
-        if after:
-            assert (
-                inner < (figure.panel_axes(drawn, after).get_position().x0 - b.x1) / 2
-            )
-        else:
-            c = figure.panel_axes(drawn, "successive").get_position()
-            assert inner < (a.x0 - c.x1) / 2
+def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
+    """f: the subset of the content series' entries, in the text's order,
+    one dot per animal and kind, as S5p draws them."""
+    ax = figure.panel_axes(drawn, "heldout")
+    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
+    assert labels == [
+        "Arm role",
+        "Since arrival",
+        "Until leaving",
+        "Arms not visited recently",
+        "Reward on this visit",
+    ]
+    for label, comparison in figure.FIGURE5_HELDOUT_ENTRIES:
+        for kind in ("No SWR", "SWR"):
+            (dots,) = [
+                c for c in ax.collections
+                if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
+            ]  # fmt: skip
+            assert len(dots.get_offsets()) == 3
+    assert ax.get_title() == "Prediction of held-out events"
 
 
-@pytest.mark.parametrize(
-    ("panel", "past", "curves"),
-    [
-        ("after_swr", "SWR", {"SWR": "same", "No SWR": "other"}),
-        ("after_no_swr", "No SWR", {"No SWR": "same", "SWR": "other"}),
-    ],
-)
-def test_a_draws_the_rate_after_each_past_kind(drawn, tables, panel, past, curves):
-    ax = figure.panel_axes(drawn, panel)
-    for kind, past_kind in curves.items():
-        assert_curve(
-            ax, tables[0], "history_curves", "lag_s", kind, past_kind=past_kind
-        )
-    assert ax.get_title() == f"After a {past} event"
+def test_c_is_the_current_arm_d_the_arms_visited_recently_e_reward(figure, drawn):
+    """c: the current well's arm, two close cells on one y axis; d: the
+    previous well's arm's level (on c's limits, no y label: the same
+    quantity against the same reference arms), then the recency curve on
+    its own labeled axis; e: the reward cell on its own labeled odds axis,
+    0.25 to 4; the value cells all ``VALUE_CELL_WIDTH_IN`` wide."""
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        VALUE_CELL_WIDTH_IN,
+        VALUE_YLABELS,
+    )
+
+    c = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
+    d = [figure.panel_axes(drawn, n) for n in figure.RECENT_CELLS]
+    e = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
+    inner_c = c[1].get_position().x0 - c[0].get_position().x1
+    assert d[0].get_position().x0 - c[-1].get_position().x1 > 2 * inner_c
+    assert c[0].get_ylabel() == e.get_ylabel() == VALUE_YLABELS["content"]
+    assert not c[1].get_ylabel() and not d[0].get_ylabel() and d[1].get_ylabel()
+    assert d[0].get_ylim() == c[0].get_ylim()
+    assert d[0].yaxis.get_tick_params()["labelleft"]
+    assert e.get_ylim() == (0.25, 4)
+    assert e.get_title() == "Current well's arm:\nreward vs no reward"
+    for ax in (c[0], d[0], e):
+        width = ax.get_position().width * drawn.get_figwidth()
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN)
 
 
-def test_a_shares_one_y_axis_labeled_once_and_names_its_time_once(drawn):
-    first, second = (figure.panel_axes(drawn, n) for n in ("after_swr", "after_no_swr"))
-    assert first.get_ylim() == second.get_ylim()
-    assert first.get_ylabel() == "Rate ratio" and second.get_ylabel() == ""
-    assert first.get_xlabel() and not second.get_xlabel()
+def test_d_draws_the_models_recency_curve(figure, drawn):
+    """d: the model's recency curve (``recency_curves``, ``joint``), each
+    kind's animals, mean and band, odds against the visited arms' mean, 0 to
+    20 trials, on its own log axis 0.4 to 2.5 (the lead, 2026-12-04: f and g
+    the model's results, g to 20 trials); the data are S5n."""
+    from tests.support._content_series_summaries import summary_tables as made_up
+    from tests.support._rate_series_summaries import assert_curve
 
-
-def test_b_draws_the_kind_model(drawn, tables):
-    ax = figure.panel_axes(drawn, "next_kind")
-    assert ax.get_title() == "Kind of the next event"
-    assert [t.get_text() for t in ax.texts] == ["After SWR", "After No SWR"]
-
-
-def test_c_draws_successive_events_against_chance(drawn, tables):
-    """c: each kind's stored overlap less chance, 0 to 2 s, the dashed line at
-    0."""
-    ax = figure.panel_axes(drawn, "successive")
-    over = tables[1]["successive_overlap__over_animals__animal"]
+    ax = figure.panel_axes(drawn, "recency")
+    # the curve is drawn only where the model has rows: the grid's first
+    # point, 2 trials, holds none (the made-up table as the real one), and
+    # the model's value there is an extrapolation
+    tables = made_up()
+    units = tables["recency_curves"]
+    assert (units.loc[units["point"] == 2, "rows"] == 0).all()
+    over = tables["recency_curves__over_animals__animal"]
+    supported = {
+        **tables,
+        "recency_curves": units[units["point"] > 2],
+        "recency_curves__over_animals__animal": over[over["point"] > 2],
+    }
     for kind in ("No SWR", "SWR"):
-        rows = over[(over["kind"] == kind) & np.isfinite(over["point"])].sort_values(
-            "point"
-        )
-        np.testing.assert_allclose(
-            artist(ax, f"{kind}|mean").get_ydata(), rows["difference"]
-        )
-    assert ax.get_xlim() == (0, 2)
-    assert ax.get_ylabel() == "Overlap with the\nprevious event,\nless chance"
+        assert_curve(ax, supported, "recency_curves", "point", kind)
+    assert ax.get_xlim() == (0, 20) and ax.get_ylim() == (0.4, 2.5)
+    assert ax.get_ylabel() == "Odds ratio vs the\nvisited arms' mean"
+    assert ax.get_title() == "Another well's arm,\nby trials since visit"
+    assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 
 
-def test_d_draws_the_previous_events_model(drawn, tables):
-    """d: ``joint:prev``'s odds for the previous event's arm, same kind and
-    other kind, on one odds axis labeled once."""
-    for name, estimand in (
-        ("previous_same", cs.PREV_SELF),
-        ("previous_other", cs.PREV_OTHER),
-    ):
-        ax = figure.panel_axes(drawn, name)
-        assert_values(ax, tables[1], estimand, "per_raw_unit", figure.PREVIOUS_EVENT)
-    assert figure.panel_axes(drawn, "previous_other").get_ylabel() == ""
-
-
-def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
-    """e: the rate models' clustering and other kind's events (held-out
-    visits) and the content model's previous event (held-out events), two
-    close cells on one symmetric log axis, labeled once, each family named in
-    its cell's title; a dot per animal and kind."""
-    rate, content = (figure.panel_axes(drawn, n) for n in figure.LAYOUT[2])
-    assert [t.get_text().replace("\n", " ") for t in rate.get_xticklabels()] == [
-        "Clustering, same kind",
-        "Other kind's events",
-    ]
-    assert [t.get_text().replace("\n", " ") for t in content.get_xticklabels()] == [
-        "Previous event"
-    ]
-    assert rate.get_ylim() == content.get_ylim() == figure.HELDOUT_AXIS[1]
-    assert rate.get_yscale() == content.get_yscale() == "symlog"
-    assert rate.get_ylabel() and not content.get_ylabel()
-    assert rate.get_title().startswith("Rate of events")
-    assert content.get_title().startswith("Content")
-    for ax, terms in (
-        (
-            rate,
-            [
-                (label, f"{label}|{{kind}}|animals")
-                for label, _ in figure.FIGURE5_HELDOUT_TERMS
-            ],
-        ),
-        (
-            content,
-            [
-                (label, f"{label}|{{kind}}|{c}|animals")
-                for label, c in figure.FIGURE5_HELDOUT_ENTRIES
-            ],
-        ),
-    ):
-        for _, gid in terms:
-            for kind in ("No SWR", "SWR"):
-                (dots,) = [
-                    c for c in ax.collections if c.get_gid() == gid.format(kind=kind)
-                ]
-                assert len(dots.get_offsets()) == 3
-    gap = content.get_position().x0 - rate.get_position().x1
-    assert 0 < gap < 0.3 * content.get_position().width
-
-
-def test_the_kinds_are_named_with_the_rate_series_events(drawn):
+def test_the_kinds_are_named_without_numbers(drawn):
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == [
-        "No SWR (n = 60 events)",
-        "SWR (n = 600 events)",
-    ]
+    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
 
 
-def test_a_missing_table_is_refused_by_name(tmp_path, tables):
-    rate = write_run(
-        tmp_path / "rate",
-        {k: v for k, v in tables[0].items() if k != "history_curves"},
+def test_the_rows_are_the_content_figures_panels(figure):
+    assert figure.LAYOUT == (
+        (*figure.STACK_CELLS, None),
+        figure.CLASS_CELLS,
+        (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
+        (figure.REWARD_MODEL_CELL, "heldout"),
     )
-    content = write_run(tmp_path / "content", tables[1])
-    with pytest.raises(FileNotFoundError, match="'history_curves'"):
-        figure.read_inputs(rate, content)
+    assert "successive" not in {c for row in figure.LAYOUT for c in row}
 
 
-def test_main_reads_both_runs_and_records_what_it_read(
-    processed_data_root, monkeypatch, tmp_path, tables
+def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
+    tables = _content(figure)
+    run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
+    read = figure.read_content_inputs(run_dir)
+    assert set(read) == set(tables)
+    rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
+    rates["observed_shares"]["partial"] = True
+    with pytest.raises(ValueError, match="partial"):
+        figure.read_content_inputs(run_dir, write_run(tmp_path / "rates", rates))
+
+
+def test_main_records_the_content_run_it_read(
+    figure, processed_data_root, monkeypatch, tmp_path
 ):
-    rate = write_plan(
-        write_run(paths.rate_series_root() / "trial__response-real", tables[0])
+    run = _write_heldout(
+        write_run(
+            paths.content_series_root() / "trial__response-real", _content(figure)
+        ),
+        _content(figure),
     )
-    content = _write_content_heldout(
-        write_run(paths.content_series_root() / "trial__response-real", tables[1]),
-        tables[1],
-    )
-    heldout = paths.rate_series_root() / "trial-heldout__response-real"
-    write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", rate.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", content.name)
+    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", run.name)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure05.png").is_file()
     record = json.loads((tmp_path / "out" / "figure05.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure05.py"
-    assert record["rate_series_run"] == rate.name
-    assert set(record["tables"]) == set(figure.RATE_TABLES)
-    assert record["content_series_run"] == content.name
-    assert set(record["content_tables"]) == set(figure.CONTENT_TABLES)
-    assert set(record["content_rates"]["tables"]) == set(figure.CONTENT_RATE_TABLES)
-    assert record["heldout"]["run"] == heldout.name
-    assert record["content_heldout"]["settings"] == "settings"
+    assert record["content_series_run"] == run.name
+    assert set(record["tables"]) == set(figure.TABLES)
+    assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)
+    assert record["heldout"]["settings"] == "settings"
