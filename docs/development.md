@@ -567,7 +567,15 @@ still compute a reported statistic themselves are listed in `TODO.md`.
   other tables than the current ones (a stale fit, a stale per-event measure) is kept and marked pending
   with the reason, and `make release-check` fails when the manuscript cites a pending value. A builder
   refuses to build when an input cannot give the value at all: it does not cover the cohort (an epoch,
-  an event or a unit has no row), it is an older design, or its record cannot be read. Not every input
+  an event or a unit has no row), it is an older design, or its record cannot be read. Coverage is
+  checked one way, with one message that names the epochs: a folder of per-epoch files through
+  `epoch_register.analyzed_epoch_files`, a table's rows through `require_analyzed_epochs`, a run with
+  a manifest through `runs.io.read_complete_run`. Each refuses an analyzed epoch that is missing and an
+  epoch outside the cohort; only a figure's `--draft` reads the analyzed epochs' part of an input that
+  holds more (`docs/figure-pipeline.md`). The writers of per-epoch outputs take their epochs from the
+  register, list them in their manifest and, at the end of a complete run, remove the files of epochs
+  outside the cohort. Staleness is one composition, `reported.inputs.output_staleness`, which the
+  events summary and the figures share. Not every input
   records the tables it was made from; those have no staleness check
   (`docs/known_issues/reported_statistics_choices.md`, entry A3).
 - A number quoted from a cited paper (for example, another study's share of replays) is not a result

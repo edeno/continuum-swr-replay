@@ -177,16 +177,20 @@ has one owner in `visualization/rate_series_panels.py` (the width's are in
 - Draft renders: a figure whose event inputs were made before the canonical
   tables' rebuild (`event_speed/`, `content_mass_along_arms/`: 242 epochs,
   while the register analyzes 238) refuses them, unless its script is run
-  with `--draft` (Figures 3 and 4; the lead, 2026-12-05: the renders are
+  with `--draft` (Figures 3, 4 and S3; the lead, 2026-12-05: the renders are
   committed as marked drafts until the rebuild). A draft reads the register's
   analyzed epochs only: the event table's events of those epochs and those
-  epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py`).
-  It carries a mark, small and gray, under everything it draws, inside the
-  saved page: "Draft: event inputs made before the table rebuild (the 238
-  analyzed epochs)" (`publication_style.draw_draft_mark`, `draft_note`); its
-  provenance file records the sentence (`"draft"`) and the epochs read
-  (`"epochs_read"`). Without the option nothing falls back: the script
-  refuses as before. S4 and S5 read no such input and are real renders.
+  epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py`,
+  `epoch_register.analyzed_epoch_files` with `draft`). The figures check the
+  manifests of the per-epoch runs they read as the events summary checks them
+  (`reported.inputs.output_staleness`): a stale run is refused without the
+  option and read with it. A draft carries a mark, small and gray, under
+  everything it draws, inside the saved page: "Draft: event inputs made
+  before the table rebuild (the 238 analyzed epochs)"
+  (`publication_style.draw_draft_mark`, `draft_note`); its provenance file
+  records the sentence (`"draft"`), the epochs read (`"epochs_read"`) and why
+  a run it read is stale (`"stale"`, empty when none is). Without the option
+  nothing falls back: the script refuses. S4 and S5 read no such input and are real renders.
 
 Text sizes and line widths come from `publication_style.set_publication_style`
 and are checked by `check_journal_limits`; the letters follow convention 10 of
