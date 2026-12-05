@@ -122,7 +122,7 @@ BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
 """The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
-"""The kind model's ``kind`` in the curve tables (``visit_rate.KIND_GIVEN_AN_EVENT``)."""
+"""The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
 #: What each line of a curve is, by its key word (:attr:`Curve.lines`).
 LINE_TEXT = {

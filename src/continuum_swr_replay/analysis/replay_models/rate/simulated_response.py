@@ -99,7 +99,7 @@ from ..visit_covariates import (
     UNCERTAINTY,
     VALUE,
 )
-from ..visit_design import TIME_TOLERANCE_S
+from ..visit_design import KIND_GIVEN_AN_EVENT, TIME_TOLERANCE_S
 from . import event_history as eh
 from . import visit_rate as vr
 from .forward_draw import (
@@ -940,7 +940,7 @@ def truth_table(
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set, on the scale and axis of
     each reading (``visit_rate_statistics``), per unit of the fit and kind
-    (the two rates, and the kind given an event, ``visit_rate.
+    (the two rates, and the kind given an event, ``visit_design.
     KIND_GIVEN_AN_EVENT``).
 
     Every truth is that of the planted hazard of drawn starts BEFORE the event
@@ -1022,7 +1022,7 @@ def truth_table(
             )
             for kind in KINDS
         }
-        by_kind[vr.KIND_GIVEN_AN_EVENT] = _kind_model_truth(*by_kind.values())
+        by_kind[KIND_GIVEN_AN_EVENT] = _kind_model_truth(*by_kind.values())
         for kind, table in by_kind.items():
             parts.append(table.assign(**fields, fit_by=fit_by, kind=kind))
     columns = [*SESSION_COLUMNS, "fit_by", "kind", "reading", "name", "past_kind"]
