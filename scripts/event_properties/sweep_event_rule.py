@@ -64,7 +64,7 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.runs.io import (
-    ok_epochs,
+    analyzed_run_epochs,
     read_manifest,
     sha256_file,
     write_json,
@@ -129,11 +129,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         help=f"default: Processed-Data/{EVENT_RULE_SWEEP_DIR}",
     )
     args = parser.parse_args(argv)
-    manifest = read_manifest(event_features_root() / args.event_features_run)
+    run = event_features_root() / args.event_features_run
+    manifest = read_manifest(run)
     jobs = [
         (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in ok_epochs(manifest)
-        if args.epochs is None or identifier in args.epochs
+        for identifier in analyzed_run_epochs(manifest, str(run), args.epochs)
     ]
     event_table = table_path("event_table", replay_content_dir())
     events = select_visit_context(read_swr_table(event_table))
@@ -160,6 +160,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 }
             },
             "n_epochs": len(jobs),
+            "epochs": [identifier for identifier, _ in jobs],
             "settings": {name: list(values) for name, values in SETTINGS.items()},
             "rule": RULE,
             "checks": {"rule_counts_equal_event_table": True},

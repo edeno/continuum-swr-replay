@@ -6,7 +6,7 @@ bootstrap intervals of the property contrasts. The statistics are computed in
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -17,6 +17,7 @@ from continuum_swr_replay.analysis.event_properties.event_speed import with_even
 from continuum_swr_replay.analysis.event_properties.property_contrast import (
     MAX_NAN_REPLICATE_SHARE,
 )
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
     _RUN_GROUPS,
@@ -25,7 +26,6 @@ from continuum_swr_replay.reported.events.common import (
     TIME_SUBSET,
     SummaryReads,
     _animal_range_values,
-    _epoch_files,
     _share_interval,
 )
 from continuum_swr_replay.reported.formatting import MS_PER_S, format_number
@@ -546,17 +546,18 @@ def rest_theta_values(events: pd.DataFrame, source: str) -> list[Value]:
 
 
 def with_start_and_rest_theta(
-    events: pd.DataFrame, folder: Path, n_epochs: int
-) -> tuple[pd.DataFrame, list[Path]]:
-    """``events`` with each one's start distance and rest-theta columns
-    (``Processed-Data/event_start_rest_theta``), and the files read.
+    events: pd.DataFrame, paths: Sequence[Path]
+) -> pd.DataFrame:
+    """``events`` with each one's start distance and rest-theta columns, read
+    from ``paths``, the analyzed epochs' files of
+    ``Processed-Data/event_start_rest_theta``
+    (``epoch_register.analyzed_epoch_files``).
 
     Raises
     ------
     ValueError
-        If ``folder`` does not hold ``n_epochs`` epochs, or an event has no row.
+        If an event has no row.
     """
-    paths = _epoch_files(folder, n_epochs)
     extras = pd.concat(map(pd.read_parquet, paths), ignore_index=True)
     joined = events.merge(
         extras.drop(columns=["epoch_id", "decode_sha256"]),
@@ -566,7 +567,7 @@ def with_start_and_rest_theta(
     )
     if joined.n_bins.isna().any():
         raise ValueError("an event has no start-distance and rest-theta row")
-    return joined, paths
+    return joined
 
 
 def add_properties(reads: SummaryReads) -> None:
@@ -575,7 +576,6 @@ def add_properties(reads: SummaryReads) -> None:
     inputs = reads.inputs
     events = reads.events
     event_table_record = reads.event_table_record
-    n_epochs = reads.n_epochs
     source = reads.source
     stale = reads.stale
     off_subset = reads.off_subset
@@ -584,9 +584,8 @@ def add_properties(reads: SummaryReads) -> None:
     summary.add(*over(content_distance_values(events, source), EVENTS_SUBSET))
     summary.add(*over(state_composition_values(events, source), EVENTS_SUBSET))
     summary.inputs.append(event_table_record)
-    events_with_extras, extra_paths = with_start_and_rest_theta(
-        events, inputs.event_start_rest_theta, n_epochs
-    )
+    extra_paths = list(analyzed_epoch_files(inputs.event_start_rest_theta).values())
+    events_with_extras = with_start_and_rest_theta(events, extra_paths)
     extras_source = (
         f"{source} and {rel(inputs.event_start_rest_theta)} "
         "(scripts/event_properties/measure_event_start_and_rest_theta.py)"
@@ -620,9 +619,8 @@ def add_properties(reads: SummaryReads) -> None:
         files_record("*.parquet", extra_paths, ROOT_DIR),
         file_record(inputs.event_start_rest_theta / "manifest.json", ROOT_DIR),
     ]
-    events_with_speed, speed_paths = with_event_speed(
-        events, inputs.event_speed, n_epochs
-    )
+    speed_paths = list(analyzed_epoch_files(inputs.event_speed).values())
+    events_with_speed = with_event_speed(events, speed_paths)
     summary.add(
         *over(
             pend(

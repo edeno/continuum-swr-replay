@@ -48,7 +48,9 @@ All scripts are in `scripts/`. Steps 1–8 are the full rebuild. After a change 
 after a change to fitting code only, start at step 6.
 
 1. **Cohort.** The analyzed epochs are the register's (`data_loaders/epoch_register.csv`;
-   [epoch_register.md](epoch_register.md)).
+   [epoch_register.md](epoch_register.md)). Every writer of a per-epoch output makes those epochs and
+   refuses one it cannot make; a complete run removes from its folder the files of epochs outside the
+   cohort and names them in its log.
 2. **Artifacts and SWRs.**
    - Run `detection/run_artifact_detection.py` (the artifact mask), then `detection/run_swr_detection.py` (the
      four SWR inventories).

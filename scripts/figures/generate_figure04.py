@@ -89,9 +89,6 @@ import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
-)
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     content_density_along_arms,
     content_place_shares,
@@ -104,11 +101,11 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     content_distance_distribution,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported.events.content import content_mass_along_arms
-from continuum_swr_replay.reported.inputs import default_inputs
+from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
@@ -144,8 +141,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     draft_record,
-    epoch_files,
-    events_in_epochs,
+    figure_events,
+    refuse_stale,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -162,23 +159,32 @@ def read_event_inputs(draft: bool = False) -> dict:
     kind's number of events in the event table (the legend's), and what was
     read (``"record"``).
 
-    With ``draft``, the events of the epoch register's analyzed epochs and
-    those epochs' content-mass files only (``_draft_inputs``), and the
-    draft's record in ``"draft"``; without it, the content-mass reader
-    refuses a folder that does not hold the register's epochs.
+    Without ``draft``, the event table and the content-mass folder must hold
+    the epoch register's analyzed epochs (``_draft_inputs.figure_events``,
+    ``epoch_register.analyzed_epoch_files``) and the content-mass run must
+    be made from the current event table (``reported.inputs.output_staleness``,
+    as the events summary checks it); with it, the events of those epochs and
+    their content-mass files only, and the draft's record in ``"draft"``.
     """
     inputs = default_inputs()
-    events = select_visit_context(read_swr_table(inputs.event_table))
-    epoch_ids = list(analyzed_epoch_ids())
+    events = figure_events(
+        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    )
     folder = inputs.content_mass_along_arms
-    draft_inputs = {}
-    if draft:
-        events = events_in_epochs(events, epoch_ids)
-        with epoch_files(folder, epoch_ids) as linked:
-            along, _ = content_mass_along_arms(events, linked, len(epoch_ids))
-        draft_inputs = {"draft": draft_record(epoch_ids)}
-    else:
-        along, _ = content_mass_along_arms(events, folder, len(epoch_ids))
+    mass_paths = analyzed_epoch_files(folder, draft=draft)
+    # the content-mass run's manifest, as the events summary checks it
+    stale = refuse_stale(
+        [
+            output_staleness(
+                folder,
+                event_table_sha256=sha256_file(inputs.event_table),
+                subset=False,
+            )
+        ],
+        draft,
+    )
+    along = content_mass_along_arms(events, list(mass_paths.values()))
+    draft_inputs = {"draft": draft_record(list(mass_paths), stale)} if draft else {}
     # panel c: the selected events, as the events summary reads them
     distance = content_distance_distribution(events)
     density = content_density_along_arms(along, N_SEGMENTS)

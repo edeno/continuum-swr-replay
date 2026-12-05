@@ -31,6 +31,7 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import files_sha256
 from tests.analysis.event_properties.test_start_and_rest_theta import EVENTS, frame
+from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
 
 _SCRIPT = (
@@ -159,15 +160,24 @@ def test_main_writes_every_epoch_and_the_manifest(
     )
     monkeypatch.setattr(script, "ProcessPoolExecutor", ThreadPoolExecutor)
     entries = write_session_cache_entries([IDENTIFIER])
+    analyze(monkeypatch, [IDENTIFIER])
+    # a file of an epoch that left the cohort, from an earlier run
+    folder = processed_data_root / EVENT_START_REST_THETA_DIR
+    folder.mkdir(parents=True)
+    (folder / "j1620210706_04_r2_HPC.parquet").write_bytes(b"old")
 
     script.main(["--n-windows", "4"])
 
-    folder = processed_data_root / EVENT_START_REST_THETA_DIR
+    assert sorted(p.name for p in folder.iterdir()) == [
+        f"{IDENTIFIER}.parquet",
+        "manifest.json",
+    ]
     measured = pd.read_parquet(folder / f"{IDENTIFIER}.parquet")
     assert measured.event_id.tolist() == ["e1", "e2"]
     manifest = json.loads((folder / "manifest.json").read_text())
     assert manifest["subset"] == ANALYZED_SUBSET
     assert manifest["n_epochs"] == 1
+    assert manifest["epochs"] == [IDENTIFIER]
     assert manifest["n_windows"] == 4
     assert manifest["visit_context_counts"]["track_center"] == 1
     assert manifest["visit_context_counts"]["in_visit"] == 1

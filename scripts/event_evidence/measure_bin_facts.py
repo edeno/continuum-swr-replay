@@ -56,6 +56,7 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
     session_cache_record,
     well_visit_times,
 )
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
@@ -64,12 +65,10 @@ from continuum_swr_replay.paths import (
     NONLOCAL_RESTRICTION_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest, record_path
+from continuum_swr_replay.runs.epoch_records import record_path
 from continuum_swr_replay.runs.io import (
     json_ready,
-    ok_epochs,
     output_path,
-    read_manifest,
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -83,6 +82,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     cpu_pool,
     epoch_inputs,
     file_input,
+    gather,
     run,
     select_epochs,
 )
@@ -144,7 +144,7 @@ def main(argv: list[str] | None = None) -> None:
     data_dir = args.data_dir or processed_data_dir()
     output = args.output_dir or data_dir / EVENT_BIN_FACTS_DIR
     restriction_dir = data_dir / EVENT_NONLOCAL_RESTRICTION_DIR
-    every_epoch = sorted(ok_epochs(read_manifest(restriction_dir)))
+    every_epoch = analyzed_epoch_ids()
     header = {
         "produced_by": PRODUCED_BY,
         "provenance": provenance_record(ROOT_DIR),
@@ -157,11 +157,11 @@ def main(argv: list[str] | None = None) -> None:
         "inputs": {"session_cache": session_cache_record(every_epoch)},
     }
     if args.gather:
-        gather_manifest(output, BIN_FACTS_NAME, header)
+        gather(output, BIN_FACTS_NAME, header)
         return
     max_workers, pool_options = cpu_pool(args)
     run(
-        epochs=select_epochs(args.epochs or every_epoch, args.shards, args.n_shards),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(data_dir, restriction_dir, output),
         output=output,

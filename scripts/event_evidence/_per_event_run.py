@@ -24,6 +24,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.files import DecodePaths, decode_paths
 from continuum_swr_replay.paths import (
     EVENT_BIN_FACTS_DIR,
@@ -41,7 +42,12 @@ from continuum_swr_replay.runs.epoch_records import (
     gather_manifest,
     write_record,
 )
-from continuum_swr_replay.runs.io import files_sha256, ok_table_paths, sha256_file
+from continuum_swr_replay.runs.io import (
+    files_sha256,
+    ok_table_paths,
+    remove_unanalyzed_epoch_files,
+    sha256_file,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
@@ -160,14 +166,34 @@ def add_run_arguments(parser: argparse.ArgumentParser) -> None:
 
 
 def select_epochs(
-    epochs: Sequence[str], shards: Sequence[int] | None, n_shards: int
+    requested: Sequence[str] | None, shards: Sequence[int] | None, n_shards: int
 ) -> list[str]:
-    """The epochs of ``shards`` (all when None), in sorted order."""
+    """The epochs a run makes: the epoch register's analyzed epochs (or the
+    ``requested`` ones of them, ``--epochs``), those of ``shards`` (all when
+    None), in sorted order.
+
+    Raises
+    ------
+    ValueError
+        If a requested epoch is not analyzed.
+    """
+    analyzed = analyzed_epoch_ids()
+    if requested and (other := sorted(set(requested) - set(analyzed))):
+        raise ValueError(f"not analyzed epochs: {other}")
     return [
         epoch_id
-        for i, epoch_id in enumerate(sorted(epochs))
+        for i, epoch_id in enumerate(sorted(requested or analyzed))
         if shards is None or i % n_shards in shards
     ]
+
+
+def gather(output: Path, name: str, header: Mapping[str, Any]) -> dict[str, Any]:
+    """The end of a complete run: remove the files of epochs outside the
+    cohort (``runs.io.remove_unanalyzed_epoch_files``, named in the log), then
+    gather the manifest from the analyzed epochs' records
+    (``runs.epoch_records.gather_manifest``)."""
+    remove_unanalyzed_epoch_files(output, f"*_{name}.json")
+    return gather_manifest(output, name, header)
 
 
 def add_cpu_arguments(parser: argparse.ArgumentParser, workers: int) -> None:
@@ -318,7 +344,8 @@ def run(
 ) -> None:
     """Run ``task(epoch_id, *task_args)`` for each epoch without an ``ok``
     record of this run, write each record as it arrives, then gather the
-    manifest; exit with an error if an epoch failed.
+    manifest (after a run of every analyzed epoch, :func:`gather`); exit with
+    an error if an epoch failed.
     """
     output.mkdir(parents=True, exist_ok=True)
     to_run = epochs_to_run(output, name, epochs, header, overwrite)
@@ -339,6 +366,9 @@ def run(
                 failed.append(epoch_id)
             shown = {k: v for k, v in record.items() if k != "traceback"}
             logging.info(f"[{k}/{len(to_run)}] {epoch_id}: {shown}")
-    gather_manifest(output, name, header)
+    if set(epochs) == set(analyzed_epoch_ids()):
+        gather(output, name, header)
+    else:
+        gather_manifest(output, name, header)
     if failed:
         raise SystemExit(f"{len(failed)} epochs failed: {failed[:5]}")

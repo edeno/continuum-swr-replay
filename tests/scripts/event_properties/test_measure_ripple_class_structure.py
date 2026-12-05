@@ -24,6 +24,7 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import files_sha256, output_path
 from continuum_swr_replay.tables.io import write_table
+from tests.support._analyzed_epochs import analyze
 
 
 def _features(event_id: int, ripple_z_max: float) -> pd.DataFrame:
@@ -115,10 +116,17 @@ def test_load_events_reads_the_features_of_the_ok_epochs_only(processed_data_roo
     assert counts["in_visit"] == 1 and counts["track_center"] == 1
 
 
-def test_measure_refuses_a_features_run_without_an_epochs_record(processed_data_root):
+def test_measure_refuses_a_features_run_without_an_epochs_record(
+    processed_data_root, monkeypatch
+):
     run = event_features_root() / STATE_SPACE_FEATURES_RUN
     run.mkdir(parents=True)
     (run / "manifest.json").write_text(json.dumps({"settings": {}}))
+    events = pd.DataFrame(
+        {"animal": ["j16"], "session_date": [20210706], "epoch": ["02_r1"]}
+    )
+    monkeypatch.setattr(structure, "read_swr_table", lambda path: events)
+    analyze(monkeypatch, ["j1620210706_02_r1_HPC"])
 
     with pytest.raises(ValueError, match="no readable run manifest"):
         structure.run_measure(argparse.Namespace(epochs=None, n_workers=1))

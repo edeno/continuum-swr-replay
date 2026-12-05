@@ -122,9 +122,6 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
     well_visit_times,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_epoch_ids,
-)
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
@@ -453,8 +450,8 @@ def read_inputs(
         & (events["session_date"] == day)
         & (events["epoch"] == epoch_name)
     ]
-    # every analyzed epoch with an event: an epoch with none has no table
-    epochs = event_table_epochs(table, analyzed_epoch_ids())
+    # the event table's epochs, the analyzed ones: every per-event run holds them
+    epochs = event_table_epochs(table, rel(inputs.event_table))
     # the time masks read the visits themselves: they and the labels must agree
     check_visit_context_starts(
         table, {identifier: well_visit_times(identifier) for identifier in epochs}

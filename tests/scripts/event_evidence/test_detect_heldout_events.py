@@ -27,6 +27,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import output_path
 from scripts.event_evidence import _per_event_run
 from scripts.event_evidence import detect_heldout_events as runner
+from tests.support._analyzed_epochs import analyze
 from tests.support._restriction_tables import bin_facts_table, restriction_bins
 from tests.support._swr_inventory_fixtures import use_swr_source, write_swr_inventory
 
@@ -275,16 +276,13 @@ def test_an_event_tables_group_or_visit_start_the_rule_does_not_give_fails_the_e
     assert f"{message} for 1 of the epoch's events" in record["error"]
 
 
-def test_main_runs_the_restriction_runs_ok_epochs_and_records_its_inputs(
-    tmp_path, monkeypatch
-):
+def test_main_runs_the_analyzed_epochs_and_records_its_inputs(tmp_path, monkeypatch):
     ran = {}
-    manifest = {"epochs": {EPOCH: {"status": "ok"}, "x": {"status": "failed"}}}
+    analyze(monkeypatch, [EPOCH])
     monkeypatch.setattr(runner, "event_table_path", lambda data_dir: tmp_path / "e")
     monkeypatch.setattr(runner, "file_input", lambda path: {"sha256": "a", "path": "e"})
     monkeypatch.setattr(runner, "run_input", lambda run_dir: {"sha256": run_dir.name})
     monkeypatch.setattr(runner, "provenance_record", lambda root: {})
-    monkeypatch.setattr(runner, "read_manifest", lambda folder: manifest)
     monkeypatch.setattr(runner, "run", lambda **kwargs: ran.update(kwargs))
     runner.main(["--data-dir", str(tmp_path), "--restriction-dir", "fold_fit"])
     assert ran["epochs"] == [EPOCH]

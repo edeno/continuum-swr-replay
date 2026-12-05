@@ -915,6 +915,22 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
 
     monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
     monkeypatch.setattr(figure, reader, stop)
+    # the register analyzes the table's epochs, and each holds a file
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+
+    epochs = sorted(set(event_epoch_ids(table)))
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
+    monkeypatch.setattr(
+        figure,
+        "analyzed_epoch_files",
+        lambda folder, pattern="*.parquet", draft=False: dict.fromkeys(epochs, folder),
+    )
+    # (the stored runs' staleness is tested with each figure)
+    monkeypatch.setattr(figure, "output_staleness", lambda *args, **kwargs: None)
+    monkeypatch.setattr(figure, "sha256_file", lambda path: "0" * 64)
     with pytest.raises(Read):
         getattr(figure, read)()
     assert len(seen[0]) == len(table) - 1
@@ -934,8 +950,10 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
         ANALYZED_SUBSET,
     )
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from tests.support._analyzed_epochs import analyze
 
     figure = offline("scripts.figures.generate_supp_figure03")
+    analyze(monkeypatch, ["e"])
     monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", tmp_path / "cache")
     entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
@@ -955,8 +973,13 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     note = "was not made over" if problem == "subset" else "records no session-cache"
     with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
         figure.read_gamma_levels(inputs)
+    # a draft accepts it and says why it is stale
+    levels, stale = figure.read_gamma_levels(inputs, draft=True)
+    assert levels["epoch_id"].tolist() == ["e"]
+    assert len(stale) == 1 and note in stale[0]
     record(**manifest)
-    assert figure.read_gamma_levels(inputs)["epoch_id"].tolist() == ["e"]
+    levels, stale = figure.read_gamma_levels(inputs)
+    assert levels["epoch_id"].tolist() == ["e"] and stale == []
     # a cache refreshed since the reference was made is refused too
     entry.write_bytes(b"other visits")
     with pytest.raises(ValueError, match="other well visits than the current"):

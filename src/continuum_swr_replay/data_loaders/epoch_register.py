@@ -503,8 +503,26 @@ def analyzed_epoch_ids(register: pd.DataFrame | None = None) -> list[str]:
     )
 
 
-def require_analyzed_epochs(epoch_ids: Iterable[str], source: str) -> None:
-    """Refuse an input that does not hold the analyzed epochs, no more and no fewer.
+SHOWN_EPOCHS = 3
+"""How many epochs a coverage message names, of each kind."""
+
+
+def _some(epoch_ids: list[str]) -> str:
+    """The first :data:`SHOWN_EPOCHS` of ``epoch_ids``, joined, with ``...``
+    when there are more."""
+    more = ", ..." if len(epoch_ids) > SHOWN_EPOCHS else ""
+    return ", ".join(epoch_ids[:SHOWN_EPOCHS]) + more
+
+
+def coverage_refusal(
+    epoch_ids: Iterable[str],
+    source: str,
+    expected: Iterable[str] | None = None,
+    *,
+    draft: bool = False,
+) -> str | None:
+    """Why an input does not hold the analyzed epochs, or None: the one message
+    every coverage check gives.
 
     Parameters
     ----------
@@ -512,18 +530,119 @@ def require_analyzed_epochs(epoch_ids: Iterable[str], source: str) -> None:
         The epochs the input holds (``{stem}_{epoch}_HPC``), repeats allowed.
     source : str
         The input, for the message.
+    expected : iterable of str, optional
+        The analyzed epochs (:func:`analyzed_epoch_ids` by default).
+    draft : bool, optional
+        The draft reading: an epoch outside the cohort is not a reason (the
+        reader takes the analyzed epochs' part only); a missing one still is.
+
+    Returns
+    -------
+    str or None
+        ``"<source> holds <n> epochs, not the <m> analyzed ones: <k> analyzed
+        epochs missing (<a few>); <j> epochs outside the cohort (<a few>)"``,
+        with only the parts that apply.
+    """
+    held = set(epoch_ids)
+    expected = set(analyzed_epoch_ids() if expected is None else expected)
+    missing = sorted(expected - held)
+    outside = [] if draft else sorted(held - expected)
+    gaps = []
+    if missing:
+        gaps.append(f"{len(missing)} analyzed epochs missing ({_some(missing)})")
+    if outside:
+        gaps.append(f"{len(outside)} epochs outside the cohort ({_some(outside)})")
+    if not gaps:
+        return None
+    return (
+        f"{source} holds {len(held)} epochs, not the {len(expected)} analyzed ones: "
+        + "; ".join(gaps)
+    )
+
+
+def require_analyzed_epochs(
+    epoch_ids: Iterable[str], source: str, *, one_each: bool = False
+) -> None:
+    """Refuse an input that does not hold the analyzed epochs, no more and no fewer.
+
+    The check of a table's rows; a folder of per-epoch files is checked by
+    :func:`analyzed_epoch_files`, a run with a manifest by
+    ``runs.io.read_complete_run``, all with :func:`coverage_refusal`'s message.
+
+    Parameters
+    ----------
+    epoch_ids : iterable of str
+        The epochs the input holds (``{stem}_{epoch}_HPC``), repeats allowed
+        unless `one_each`.
+    source : str
+        The input, for the message.
+    one_each : bool, optional
+        The input has one row per epoch: an epoch held twice is refused too.
 
     Raises
     ------
     ValueError
-        If the epochs are not :func:`analyzed_epoch_ids`' ones.
+        If the epochs are not :func:`analyzed_epoch_ids`' ones, or, with
+        `one_each`, an epoch is held more than once.
     """
-    held = set(epoch_ids)
-    analyzed = analyzed_epoch_ids()
-    if held != set(analyzed):
-        raise ValueError(
-            f"{source} holds {len(held)} epochs, not the {len(analyzed)} analyzed ones"
-        )
+    epoch_ids = list(epoch_ids)
+    reason = coverage_refusal(epoch_ids, source)
+    if reason is not None:
+        raise ValueError(reason)
+    if one_each:
+        counts = pd.Series(epoch_ids).value_counts()
+        twice = sorted(counts.index[counts > 1])
+        if twice:
+            raise ValueError(f"{source} holds {_some(twice)} twice")
+
+
+def files_by_epoch(folder: Path, pattern: str) -> dict[str, Path]:
+    """Every file of `folder` that `pattern` matches, by the epoch id its name
+    holds where the pattern's one ``*`` is, sorted; nothing checked
+    (:func:`analyzed_epoch_files` checks)."""
+    prefix, suffix = pattern.split("*")
+    found = {}
+    for path in sorted(folder.glob(pattern)):
+        name = path.relative_to(folder).as_posix()
+        found[name[len(prefix) : len(name) - len(suffix)]] = path
+    return found
+
+
+def analyzed_epoch_files(
+    folder: Path, pattern: str = "*.parquet", *, draft: bool = False
+) -> dict[str, Path]:
+    """The analyzed epochs' files of a per-epoch output, by epoch: the one way
+    a reader takes a folder of per-epoch files.
+
+    Parameters
+    ----------
+    folder : Path
+        The output's folder.
+    pattern : str, optional
+        The files' glob under `folder`, whose one ``*`` is the epoch id:
+        ``"*.parquet"`` (``<epoch id>.parquet``), ``"*_events.parquet"``,
+        ``"*/metrics.parquet"`` (a folder per epoch).
+    draft : bool, optional
+        The draft reading: the files of epochs outside the cohort are left out
+        instead of refused (a figure's ``--draft``, which marks what it makes).
+
+    Returns
+    -------
+    dict of str to Path
+        Each analyzed epoch's file, in sorted epoch order.
+
+    Raises
+    ------
+    ValueError
+        If an analyzed epoch has no file, or, unless `draft`, a file the
+        pattern matches is of an epoch outside the cohort (or of no epoch)
+        (:func:`coverage_refusal`).
+    """
+    found = files_by_epoch(folder, pattern)
+    reason = coverage_refusal(found, f"{folder}/{pattern}", draft=draft)
+    if reason is not None:
+        raise ValueError(reason)
+    return {epoch_id: found[epoch_id] for epoch_id in analyzed_epoch_ids()}
 
 
 def analyzed_animals(register: pd.DataFrame | None = None) -> tuple[str, ...]:
@@ -594,13 +713,17 @@ def analyzed_decode_files(
     FileNotFoundError
         With `require_all`, if an analyzed epoch's file is not in `directory`.
     """
-    paths = [directory / f"{epoch_id}{suffix}" for epoch_id in analyzed_epoch_ids()]
-    present = [path for path in paths if path.exists()]
-    if require_all and len(present) < len(paths):
-        missing = [path.name for path in paths if not path.exists()]
-        raise FileNotFoundError(
-            f"{len(missing)} of the {len(paths)} analyzed epochs have no "
-            f"*{suffix} in {directory}: {', '.join(missing[:10])}"
-            + (", ..." if len(missing) > 10 else "")
+    analyzed = analyzed_epoch_ids()
+    present = [
+        epoch_id
+        for epoch_id in analyzed
+        if (directory / f"{epoch_id}{suffix}").exists()
+    ]
+    if require_all:
+        # a decode folder may hold other epochs' decodes: only a missing one counts
+        reason = coverage_refusal(
+            present, f"{directory}/*{suffix}", analyzed, draft=True
         )
-    return present
+        if reason is not None:
+            raise FileNotFoundError(reason)
+    return [directory / f"{epoch_id}{suffix}" for epoch_id in present]

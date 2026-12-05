@@ -1,8 +1,9 @@
 """The skeleton the per-epoch counts runners share.
 
 ``measure_nonlocal_by_signal.py``, ``measure_state_by_signal.py`` (here) and
-``scripts/decoding/measure_nonlocal_probability.py`` each count every ``ok``
-epoch of an event features run from its decode (each decode's sha256 must be
+``scripts/decoding/measure_nonlocal_probability.py`` each count every analyzed
+epoch of the epoch register, which the event features run must mark ``ok``
+(``runs.io.analyzed_run_epochs``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
 session cache (``event_tables.prepare_data.well_visit_times``), and write one
 ``counts.parquet`` with a ``manifest.json`` beside it. :func:`run` does that;
@@ -34,7 +35,7 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
 )
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import event_features_root, processed_data_dir
-from continuum_swr_replay.runs.io import ok_epochs, read_manifest, write_json
+from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest, write_json
 from continuum_swr_replay.runs.provenance import described_commit
 from continuum_swr_replay.tables.io import write_atomically
 
@@ -119,11 +120,11 @@ def run(
         "--output-dir", type=Path, help=f"default: Processed-Data/{output_name}"
     )
     args = parser.parse_args(argv)
-    manifest = read_manifest(event_features_root() / args.event_features_run)
+    run = event_features_root() / args.event_features_run
+    manifest = read_manifest(run)
     jobs = [
         (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in ok_epochs(manifest)
-        if args.epochs is None or identifier in args.epochs
+        for identifier in analyzed_run_epochs(manifest, str(run), args.epochs)
     ]
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         tables, records = zip(

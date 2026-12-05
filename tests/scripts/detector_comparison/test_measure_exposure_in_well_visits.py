@@ -25,6 +25,7 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import files_sha256, output_path
 from scripts.detector_comparison import measure_exposure_in_well_visits as script
+from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
 
 EPOCH = "j1620210706_02_r1_HPC"
@@ -96,6 +97,7 @@ def stubbed(processed_data_root, monkeypatch):
         lambda identifier: (np.array([20.0]), np.array([70.0])),
     )
     monkeypatch.setattr(script, "ProcessPoolExecutor", ThreadPoolExecutor)
+    analyze(monkeypatch, [EPOCH])
     return processed_data_root
 
 
