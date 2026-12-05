@@ -34,9 +34,7 @@ dependencies = [
     # Spyglass lists it only under an extra.
     "kachery-cloud>=0.4.0",
 
-    # Visualization
-    "holoviews>=1.17.0",
-    "panel>=1.2.0",
+    # Progress bars
     "tqdm>=4.65.0",
 
     # High-performance computing
