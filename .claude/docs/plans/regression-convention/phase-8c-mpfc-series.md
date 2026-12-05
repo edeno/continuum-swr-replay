@@ -251,6 +251,24 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   `origin/master` fast-forwarded 012ef5c8f -> e68b34815 (this branch's tip) after telling the regression
   session. The main checkout's local master was not touched. Work after this (the next run's branch
   `mpfc-arm-weights`, the parked `visit-and-tracking-rules`) is again outside master until a new yes.
+- Retiring the older mPFC analysis (asked of the lead 2026-12-05, no answer yet; nothing removed). The
+  regression session relayed the lead's words to it (02:36): "review the old code and see if there's
+  anything worth porting for the new code but otherwise we want a paper repo that is readable by an outside
+  scientist who won't get confused by old code". That would reverse M7's "kept in code, unread" for the
+  deferred pieces, so it needs the lead's word in this session. Inventory (read-only, checked by me on the
+  points marked *): the manuscript cites 55 mPFC values, all of the series*; 604 of the summary's 668 values
+  are the older analysis's*, and the builder reads the older bundles before the series*. The series imports
+  five functions of `analysis/pfc`* (`build_theta_design`, `test_theta_modulation`, `swr_without_non_local`,
+  `session_data_over_time_path`, `artifact_dropped_events`; with `reindex_by` and two constants about 280
+  lines to move). `reported/mpfc/{__init__,inputs,common}.py` are shared with the series and are trimmed,
+  not removed. Only in the older code: the marks event strength, ripple power and MUA rate, and the next
+  patch switch (M7's deferred pieces); the represented arm's recent reward and uncertainty as marks; an OFC
+  option on the runners (no OFC value was ever reported; the series is mPFC only*); a matched-window null on
+  real data; the collinearity of the marks; the firing-rate cutoff check; the count of excluded events whose
+  kernel covers fitted rows; the paired peak lag between kinds. Gaps in the series this showed, whatever is
+  decided: `plain_responses.py` (matched windows, theta-phase modulation) is tested but no stage calls it*,
+  so M7's "theta is computed" is not yet true in any run; the fit record's `collinearity` is empty*; the
+  summary has no firing-rate setting*, though the table above promises one.
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and
