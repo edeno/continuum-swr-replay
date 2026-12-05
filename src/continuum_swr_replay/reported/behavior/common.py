@@ -70,6 +70,7 @@ TAGS = {
     "content_series_previous": Tags(("3.23",), ("4g",)),
     "content_series_reward": Tags(("3.24",), ("4h",)),
     "content_series_successive": Tags(("3.25",), ("5d",)),
+    "content_series_value": Tags(("3.26",), ("S5q",)),
     "content_series_heldout": Tags(("3.26",), ("S5p",)),
     "content_series_heldout_arm_role": Tags(("3.22", "3.23", "3.26"), ("4i", "S5p")),
     "content_series_heldout_visit_time": Tags(("3.22", "3.26"), ("4i", "S5p")),

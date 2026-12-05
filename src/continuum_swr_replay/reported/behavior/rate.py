@@ -1396,17 +1396,96 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
 
 # --- the text's numbers on the ratio scale ------------------------------------------
 
-RATIO_COEFFICIENTS: tuple[tuple[str, str, str], ...] = (
-    ("reward_at_events_joint", "rew_at_event_times", _REWARD_TEXT),
-    (
+
+@dataclass(frozen=True)
+class RatioCoefficient:
+    """One coefficient read as a rate ratio (:func:`ratio_values`).
+
+    Attributes
+    ----------
+    word : str
+        Its key word.
+    model : str
+        The model of the series it is read from (its values over the animals
+        of the animal fits).
+    estimand : str
+        Its ``estimand_id``.
+    scale : str
+        Its ``scale``.
+    tags : Tags
+    text : str
+        What it is and what its scale means, for the description.
+    ratio_text : str
+        What the ratio is, for the description.
+    """
+
+    word: str
+    model: str
+    estimand: str
+    scale: str
+    tags: Tags
+    text: str
+    ratio_text: str = "as a rate ratio"
+
+
+_PER_VISIT_SD = (
+    "per SD of value over the visits (the rate ratio for a value one SD of the "
+    "unit's visits' values higher)"
+)
+
+RATIO_COEFFICIENTS: tuple[RatioCoefficient, ...] = (
+    RatioCoefficient(
+        "reward_at_events_joint",
+        JOINT,
+        "rew_at_event_times",
+        "per_raw_unit",
+        TAGS["rate_reward"],
+        f"{_REWARD_TEXT}, in the model with every term (joint)",
+        "as a rate ratio (rewarded over unrewarded)",
+    ),
+    RatioCoefficient(
         "reward_plain_joint",
+        JOINT,
         "rew",
+        "per_raw_unit",
+        TAGS["rate_reward"],
         "the reward on this visit's coefficient (rew, at the reward-effect "
-        "curve's zero; not averaged over the events' times)",
+        "curve's zero; not averaged over the events' times), in the model with "
+        "every term (joint)",
+        "as a rate ratio (rewarded over unrewarded)",
+    ),
+    RatioCoefficient(
+        "value_only",
+        VALUE_ONLY,
+        "reward_belief_mean_chosen_arm_preoutcome",
+        "per_visit_sd",
+        TAGS["rate_value_only"],
+        "the value slope (the value of the visited well: the behavior model's "
+        "estimate that it pays) in the value-only model (Q-value, value alone on "
+        f"the base model), one slope for all time, {_PER_VISIT_SD}",
+    ),
+    RatioCoefficient(
+        "value_unrewarded_time_joint",
+        JOINT,
+        "value_in_unrewarded_time",
+        "per_visit_sd",
+        TAGS["rate_value_joint"],
+        "the value slope in unrewarded time (the value coefficient) in the model "
+        f"with every term (joint), {_PER_VISIT_SD}",
+    ),
+    RatioCoefficient(
+        "value_rewarded_time_joint",
+        JOINT,
+        "value_in_rewarded_time",
+        "per_visit_sd",
+        TAGS["rate_value_joint"],
+        "the value slope in rewarded time (value plus reward x value) in the "
+        f"model with every term (joint), {_PER_VISIT_SD}",
     ),
 )
-"""The coefficients of the model with every term (joint), animal fits, read
-as rate ratios: key word, ``estimand_id``, what it is."""
+"""The coefficients read as rate ratios, of the animal fits. The model with
+every term has no single value coefficient: value enters it with a reward x
+value term, so its value is read in unrewarded and in rewarded time."""
 
 _HISTORY_PEAKS = ("after_swr", "after_no_swr")
 """The curves (:data:`CURVES`) whose highest point the text reads."""
@@ -1438,13 +1517,13 @@ def ratio_values(run: RateRun) -> list[Value]:
     band; the kind model's odds ratio at the first lag of its curves."""
     make = value_factory(ratio_values, run.source, TAGS["rate_reward"])
     values = []
-    name = f"values__over_animals__{BY_ANIMAL}__{JOINT}"
-    table = run.tables[name]
     interval = f"the 95 % interval ({FIT_BY_TEXT[BY_ANIMAL]})"
-    for word, estimand, text in RATIO_COEFFICIENTS:
+    for c in RATIO_COEFFICIENTS:
+        name = f"values__over_animals__{BY_ANIMAL}__{c.model}"
+        table = run.tables[name]
         for kind_word, tested in TESTED.items():
             row = _one_row(
-                table, name, estimand_id=estimand, scale="per_raw_unit", tested=tested
+                table, name, estimand_id=c.estimand, scale=c.scale, tested=tested
             )
             which = (
                 "SWR over No SWR (each animal's log difference, then summarized)"
@@ -1452,19 +1531,12 @@ def ratio_values(run: RateRun) -> list[Value]:
                 else TESTED_TEXT[kind_word]
             )
             what = (
-                f"{text}, in the model with every term (joint), as a rate ratio "
-                f"(rewarded over unrewarded); {which}; {ESTIMATE_TEXT[BY_ANIMAL]}, "
+                f"{c.text}, {c.ratio_text}; {which}; {ESTIMATE_TEXT[BY_ANIMAL]}, "
                 "exponentiated"
             )
-            key = f"rate_ratio_{word}_{kind_word}"
+            key = f"rate_ratio_{c.word}_{kind_word}"
             values += _bounded(
-                make,
-                key,
-                as_ratio(row),
-                what,
-                interval,
-                "rate ratio",
-                TAGS["rate_reward"],
+                make, key, as_ratio(row), what, interval, "rate ratio", c.tags
             )
             values.append(
                 make(
@@ -1473,6 +1545,7 @@ def ratio_values(run: RateRun) -> list[Value]:
                     "count",
                     "count",
                     f"{what}: animals whose own value is on the estimate's side of 1",
+                    tags=c.tags,
                 )
             )
     curves = {c.word: c for c in CURVES}

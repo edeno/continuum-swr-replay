@@ -736,3 +736,26 @@ def test_the_clock_contrasts_are_each_animal_fit_s_then_the_mean(tmp_path):
     # the visits still at risk from 3 s: 100 of 160 in each animal; from 7 s 20
     assert got["rate_observed_visits_at_risk_three"] == pytest.approx(100 / 160)
     assert got["rate_observed_visits_at_risk_seven"] == pytest.approx(20 / 160)
+
+
+def test_the_value_slopes_are_read_as_rate_ratios(tmp_path):
+    found = tables()
+    _set(
+        found["values__over_animals__animal__Q-value"],
+        {"estimate": np.log(0.9), "low": np.log(0.8), "high": 0.0},
+        estimand_id="reward_belief_mean_chosen_arm_preoutcome",
+        scale="per_visit_sd",
+        tested="SWR",
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    assert got["rate_ratio_value_only_swr"] == pytest.approx(0.9)
+    assert got["rate_ratio_value_only_swr_low"] == pytest.approx(0.8)
+    assert got["rate_ratio_value_only_swr_high"] == pytest.approx(1.0)
+    # the joint model's value in unrewarded time, per SD of value over visits
+    assert got["rate_ratio_value_unrewarded_time_joint_no_swr"] == pytest.approx(
+        np.exp(SCALE_FILLER["per_visit_sd"])
+    )
+    assert values["rate_ratio_value_only_swr"].figures == ("S4d",)
+    assert values["rate_ratio_value_only_swr"].questions == ("3.18",)
+    assert values["rate_ratio_value_rewarded_time_joint_swr"].figures == ()
