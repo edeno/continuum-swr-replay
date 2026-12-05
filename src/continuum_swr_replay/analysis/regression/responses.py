@@ -1785,9 +1785,10 @@ def _weighted_diagonals(o: _Responses) -> np.ndarray:
     given (not rotated), ``W_b`` its weights at its intercept-only fit
     (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
     chunk of responses at a time, its sums over the rows a row chunk at a
-    time: ``X``'s squares go to the device ``r`` rows at a time (no second
-    copy of the design), and the own blocks' weighted Gram is summed over
-    ``(c, r, q)`` slices (no weighted copy of the chunk's own blocks)."""
+    time: ``X`` goes to the device ``r`` rows at a time and is squared there
+    (no second copy of the design), and the own blocks' weighted Gram is
+    summed over ``(c, r, q)`` slices (no weighted copy of the chunk's own
+    blocks)."""
     B, n, r = o.n_responses, o.n_rows, o.rows
     out = np.zeros((B, o.n_columns))
     groups, size = o.chunks(np.arange(B))
@@ -1797,8 +1798,8 @@ def _weighted_diagonals(o: _Responses) -> np.ndarray:
         k = group.size
         shared = jnp.zeros((size, o.p))
         for start in range(0, n, r):
-            squares = jax.device_put(o.X_given[start : start + r] ** 2)
-            shared = shared + w[:, start : start + squares.shape[0]] @ squares
+            rows = jax.device_put(o.X_given[start : start + r])
+            shared = shared + w[:, start : start + rows.shape[0]] @ jnp.square(rows)
         out[group, : o.p] = np.asarray(shared)[:k]
         if o.q:
             # in row chunks: no weighted copy of the chunk's own blocks

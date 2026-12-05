@@ -2239,13 +2239,21 @@ class DayFit:
         fit)."""
         if self.status[b] == newton.CONVERGED:
             return ""
-        detail = self.status[b]
+        return sf.no_value(sf.FIT_NOT_KEPT, self.why_not_kept(b))
+
+    def why_not_kept(self, b: int) -> str:
+        """Why cell position ``b``'s fit is not kept: its status and its
+        cause (``"<status>; <cause>"``), the cause the reason it was not
+        fitted, else why it was set aside, else, for a smoothness search that
+        did not converge, the search's reason; the status alone without a
+        cause."""
+        cell = int(self.cell_ids[b])
         cause = (
-            self.why_not_fitted.get(int(self.cell_ids[b]))
-            or self.set_aside.get(int(self.cell_ids[b]))
-            or (self.search.reason[b] if detail == SEARCH_NOT_CONVERGED else "")
+            self.why_not_fitted.get(cell)
+            or self.set_aside.get(cell)
+            or (self.search.reason[b] if self.status[b] == SEARCH_NOT_CONVERGED else "")
         )
-        return sf.no_value(sf.FIT_NOT_KEPT, detail + (f"; {cause}" if cause else ""))
+        return self.status[b] + (f"; {cause}" if cause else "")
 
     def penalties_of(self, b: int) -> dict[str, dict]:
         """Cell position ``b``'s penalty entries by block name, in the shared

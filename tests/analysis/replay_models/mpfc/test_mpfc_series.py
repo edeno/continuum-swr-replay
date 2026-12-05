@@ -825,6 +825,46 @@ def test_a_silent_cell_is_kept_with_its_status_and_does_not_break_the_day():
     assert ms.OWN_ZERO in fit.why_no_value(3)
 
 
+def test_why_a_fit_is_not_kept_is_one_text_for_the_fit_and_the_held_out_score():
+    """``DayFit.why_not_kept``: the status and its cause, the reason a cell
+    was not fitted before why it was set aside, the search's reason only for
+    a search that did not converge; ``why_no_value`` and the held-out score's
+    reason are that text with their own prefixes."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_comparison as mc,
+    )
+
+    prepared = _small_day(seed=22, n_cells=4)
+    prepared.counts[:, 3] = 0
+    fit = ms.fit_day("B0", prepared)
+    assert fit.why_not_fitted == {3: ms.NO_SPIKE}
+    fit = replace(
+        fit,
+        status=[
+            newton.CONVERGED,
+            ms.SEARCH_NOT_CONVERGED,
+            newton.STEP_LIMIT,
+            fit.status[3],
+        ],
+        set_aside={2: "set aside: no search", 3: "never read"},
+        search=replace(
+            fit.search, reason=("not read", "iteration limit", "not read", "not read")
+        ),
+    )
+    assert [fit.why_not_kept(b) for b in range(4)] == [
+        newton.CONVERGED,
+        f"{ms.SEARCH_NOT_CONVERGED}; iteration limit",
+        f"{newton.STEP_LIMIT}; set aside: no search",
+        f"{newton.NO_FINITE_MAXIMUM}; {ms.NO_SPIKE}",
+    ]
+    assert fit.why_no_value(0) == ""
+    for b in (1, 2, 3):
+        assert fit.why_no_value(b) == sf.no_value(sf.FIT_NOT_KEPT, fit.why_not_kept(b))
+        assert mc._cell_reason(fit, b) == (
+            f"{mc.TRAINING_FIT_FAILED}: {fit.why_not_kept(b)}"
+        )
+
+
 def test_a_cell_silent_in_one_epoch_is_fitted_without_that_epoch():
     f = md.bump(0.05, 0.04, 0.8)
     day = _planted_day(23, lambda d: md.summed_kernel(d, "E_nonlocal", f), n_cells=6)

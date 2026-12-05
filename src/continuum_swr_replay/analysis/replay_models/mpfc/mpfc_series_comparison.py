@@ -153,9 +153,9 @@ from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression import newton
-from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -183,9 +183,9 @@ __all__ = [
     "ADJUSTED",
     "BASES",
     "COMPARISONS",
-    "DAY_COLUMNS",
     "DROP_ONE",
     "FOLD_STARTS",
+    "GAIN_COLUMNS",
     "HELDOUT_DEPENDENCE_ENTRIES",
     "HELDOUT_KIND_ENTRIES",
     "NO_GAIN_KINDS",
@@ -688,20 +688,16 @@ def _fold_fit(
     return ms.fit_day(spec, train, log_penalties=held, **settings)
 
 
-_LIK = Poisson()
-
-
 def _cell_reason(fit: ms.DayFit, b: int) -> str:
-    """Why a cell's training fit is not kept: its status and cause (a cell
-    whose smoothness search did not converge is never scored at the log
-    penalties where its search stopped)."""
-    cell = int(fit.cell_ids[b])
-    cause = (
-        fit.why_not_fitted.get(cell)
-        or fit.set_aside.get(cell)
-        or (fit.search.reason[b] if fit.status[b] == ms.SEARCH_NOT_CONVERGED else "")
-    )
-    return f"{TRAINING_FIT_FAILED}: {fit.status[b]}" + (f"; {cause}" if cause else "")
+    """Why a cell's training fit is not kept: its status and cause
+    (``DayFit.why_not_kept``; a cell whose smoothness search did not converge
+    is never scored at the log penalties where its search stopped)."""
+    return f"{TRAINING_FIT_FAILED}: {fit.why_not_kept(b)}"
+
+
+#: The most bytes of own-history columns a fold's scores make on the device
+#: at once (``_HeldOut.own_columns``: a chunk of cells at a time).
+_OWN_CHUNK_BYTES = 2**28
 
 
 class _HeldOut:
@@ -710,7 +706,10 @@ class _HeldOut:
     rows and visits, the rows scored (those of an epoch in the training
     fit), the shared columns' rows (``mpfc_series.RowsAt``) and each cell's
     own-history columns there (the day's, ``prepared.own_history()`` at those
-    rows: they depend neither on the model nor on the fold)."""
+    rows: they depend neither on the model nor on the fold); and what does not
+    depend on the model: each epoch's rows in and out of the event window,
+    each cell's counts of rows, spikes and seconds there (``entries``) and
+    the likelihood's ``log y!`` by count (``log_factorial``)."""
 
     def __init__(
         self,
@@ -751,6 +750,49 @@ class _HeldOut:
         self.scored_index = np.flatnonzero(held)[self.scored_rows]
         self._at: ms.RowsAt | None = None
         self._own_columns: dict[int, np.ndarray] = {}
+        self.inside = {e: self.window[w] for e, w in self.where.items()}
+        self.outside = {e: ~inside for e, inside in self.inside.items()}
+        self.offsets = {e: self.offset[w] for e, w in self.where.items()}
+        self.entries = {e: self._entries(e) for e in self.epochs}
+        # ``Poisson.log_likelihood``'s ``gammaln(y + 1.0)`` of every count
+        # 0 .. the largest, read by the counts: the same values
+        self.log_factorial = gammaln(
+            np.arange(int(self.counts.max(initial=0)) + 1, dtype=float) + 1.0
+        )
+
+    def _entries(self, e: int) -> list[dict]:
+        """Each cell's score row of epoch ``e`` before its score: the epoch,
+        the cell, and the cell's held-out rows, spikes and seconds, over all
+        the epoch's held-out rows and in and out of the event window."""
+        where = self.where[e]
+        key = self.sessions[e]
+        n_rows = int(where.sum())
+        window = self.inside[e]
+        n_window = int(window.sum())
+        seconds = self.length[where]
+        out = []
+        for b, cell in enumerate(self.cells.tolist()):
+            y = self.counts[where, b].astype(float)
+            in_window = float(y[window].sum())
+            out.append(
+                {
+                    "animal": key[0],
+                    "session_date": key[1],
+                    "epoch": key[2],
+                    mr.CELL: cell,
+                    "n_rows": n_rows,
+                    "n_spikes": float(y.sum()),
+                    "held_out_s": float(seconds.sum()),
+                    "n_visits": self.n_visits[e],
+                    "n_rows_event_window": n_window,
+                    "n_rows_outside_event_window": n_rows - n_window,
+                    "n_spikes_event_window": in_window,
+                    "n_spikes_outside_event_window": float(y.sum()) - in_window,
+                    "held_out_s_event_window": float(seconds[window].sum()),
+                    "held_out_s_outside_event_window": float(seconds[~window].sum()),
+                }
+            )
+        return out
 
     def rows_at(self) -> ms.RowsAt:
         """The scored rows as the training designs read them, made once."""
@@ -760,11 +802,20 @@ class _HeldOut:
 
     def own_columns(self, b: int) -> np.ndarray:
         """Cell position ``b``'s own-history columns on the scored rows: the
-        day's (``OwnHistory`` of the day at those rows), made once per fold."""
-        if b not in self._own_columns:
-            self._own_columns[b] = self.prepared.own_history().columns(
-                b, self.scored_index
+        day's (``OwnHistory`` of the day at those rows), made once per fold
+        for every cell, on the device a chunk of cells at a time (at most
+        :data:`_OWN_CHUNK_BYTES` of columns each)."""
+        if not self._own_columns:
+            own = self.prepared.own_history()
+            n = self.cells.size
+            size = max(
+                1, _OWN_CHUNK_BYTES // (8 * own.q * max(1, self.scored_index.size))
             )
+            for start in range(0, n, size):
+                indices = np.arange(start, min(start + size, n))
+                block = np.asarray(own(indices, self.scored_index))
+                for i, c in enumerate(indices.tolist()):
+                    self._own_columns[c] = block[i]
         return self._own_columns[b]
 
 
@@ -783,29 +834,8 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
     for e in held.epochs:
         where = held.where[e]
         key = held.sessions[e]
-        n_rows = int(where.sum())
-        window = held.window[where]
-        n_window = int(window.sum())
-        seconds = held.length[where]
-        for b, cell in enumerate(held.cells.tolist()):
-            y = held.counts[where, b].astype(float)
-            in_window = float(y[window].sum())
-            entry = {
-                "animal": key[0],
-                "session_date": key[1],
-                "epoch": key[2],
-                mr.CELL: cell,
-                "n_rows": n_rows,
-                "n_spikes": float(y.sum()),
-                "held_out_s": float(held.length[where].sum()),
-                "n_visits": held.n_visits[e],
-                "n_rows_event_window": n_window,
-                "n_rows_outside_event_window": n_rows - n_window,
-                "n_spikes_event_window": in_window,
-                "n_spikes_outside_event_window": float(y.sum()) - in_window,
-                "held_out_s_event_window": float(seconds[window].sum()),
-                "held_out_s_outside_event_window": float(seconds[~window].sum()),
-            }
+        window, outside = held.inside[e], held.outside[e]
+        for b, entry in enumerate(held.entries[e]):
             reason, ll = "", np.nan
             ll_window = ll_outside = np.nan
             if fit is None:
@@ -827,10 +857,15 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
                         + held.own_columns(b)[held.local[e]]
                         @ fit.beta[b, fit.design.n_shared :]
                     )
-                each = _LIK.log_likelihood(y, values, held.offset[where])
+                counts = held.counts[where, b]
+                y = counts.astype(float)
+                # Poisson.log_likelihood, ``y log mu - mu - log y!`` in its
+                # order, its ``log y!`` read from the fold's table
+                log_mu = values + held.offsets[e]
+                each = y * log_mu - np.exp(log_mu) - held.log_factorial[counts]
                 ll = float(each.sum())
                 ll_window = float(each[window].sum())
-                ll_outside = float(each[~window].sum())
+                ll_outside = float(each[outside].sum())
             out.append(
                 entry
                 | {
@@ -1279,26 +1314,25 @@ _REGION_SCORES: tuple[str, ...] = tuple(
 )
 
 
-def _region_gains(row: pd.Series, with_gain: int) -> dict:
-    """A cell's gain in each region (:data:`REGIONS`) from its summed score
-    columns, beside its gain over all its held-out rows."""
-    out = {}
-    for r in REGIONS:
-        gain = (
-            float(row[f"_log_likelihood{r}"] - row[f"_log_likelihood{r}_against"])
-            if with_gain
-            else np.nan
-        )
-        spikes, seconds = float(row[f"_n_spikes{r}"]), float(row[f"_held_out_s{r}"])
-        out |= {
-            f"gain_nats{r}": gain,
-            f"gain_per_spike{r}": gain / spikes if spikes > 0 else np.nan,
-            f"gain_per_second{r}": gain / seconds if seconds > 0 else np.nan,
-            f"n_events{r}": spikes,
-            f"held_out_s{r}": seconds,
-            f"n_rows{r}": int(row[f"_n_rows{r}"]),
-        }
-    return out
+def _gains(row: pd.Series, with_gain: int, region: str) -> dict:
+    """A cell's gain over its held-out rows (``region`` ``""``) or over one
+    region's (:data:`REGIONS`) from its summed score columns: in nats, per
+    held-out spike, per held-out second, and the spikes, seconds and rows."""
+    gain = (
+        float(row[f"_log_likelihood{region}"] - row[f"_log_likelihood{region}_against"])
+        if with_gain
+        else np.nan
+    )
+    spikes = float(row[f"_n_spikes{region}"])
+    seconds = float(row[f"_held_out_s{region}"])
+    return {
+        f"gain_nats{region}": gain,
+        f"gain_per_spike{region}": gain / spikes if spikes > 0 else np.nan,
+        f"gain_per_second{region}": gain / seconds if seconds > 0 else np.nan,
+        f"n_events{region}": spikes,
+        f"held_out_s{region}": seconds,
+        f"n_rows{region}": int(row[f"_n_rows{region}"]),
+    }
 
 
 def heldout_gains(
@@ -1475,12 +1509,6 @@ def heldout_gains(
         for key, row in sums.iterrows():
             fields = dict(zip(_CELL, key, strict=True))
             with_gain = int(row["_has"])
-            gain = (
-                float(row["_log_likelihood"] - row["_log_likelihood_against"])
-                if with_gain
-                else np.nan
-            )
-            spikes, seconds = float(row["_n_spikes"]), float(row["_held_out_s"])
             by_reason, kinds_of = why[key]
             out.append(
                 {
@@ -1490,12 +1518,7 @@ def heldout_gains(
                     "base": _BASE_OF.get(comparison.name, ""),
                     **fields,
                     "epoch": "",
-                    "gain_nats": gain,
-                    "gain_per_spike": gain / spikes if spikes > 0 else np.nan,
-                    "gain_per_second": gain / seconds if seconds > 0 else np.nan,
-                    "n_events": spikes,
-                    "held_out_s": seconds,
-                    "n_rows": int(row["_n_rows"]),
+                    **_gains(row, with_gain, ""),
                     "n_visits": int(row["_n_visits"]),
                     "log_likelihood": float(row["_log_likelihood"]),
                     "log_likelihood_against": float(row["_log_likelihood_against"]),
@@ -1508,7 +1531,11 @@ def heldout_gains(
                     "why_no_gain": "" if with_gain else "; ".join(kinds_of),
                     "n_rows_not_common": int(row["n_rows_not_common"]),
                     "n_train_rows_not_common": int(row["n_train_rows_not_common"]),
-                    **_region_gains(row, with_gain),
+                    **{
+                        k: v
+                        for r in REGIONS
+                        for k, v in _gains(row, with_gain, r).items()
+                    },
                 }
             )
     frame = pd.DataFrame(out)
@@ -1517,10 +1544,10 @@ def heldout_gains(
 
 # --- From the cells to the days and the animals ------------------------------------------
 
-#: The day table's columns for the shared summary
+#: The day and animal tables' columns for the shared summary
 #: (``series_comparison.GainColumns``): ``n_events`` are the held-out spikes
 #: of the cells with a value.
-DAY_COLUMNS = sc.GainColumns(
+GAIN_COLUMNS = sc.GainColumns(
     same=("n_rows", "n_spikes", "held_out_s"),
     gain=(
         ("n_events", float),
@@ -1616,22 +1643,18 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         (the cells in the sum), ``n_events_event_window`` (their spikes in
         the window), and the same ``..._outside_event_window``.
     """
-    if value not in VALUES:
-        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
-    gains = gains.assign(_reason=_cell_reasons(gains, value))
-    out = []
-    for key, day in gains.groupby([*_GROUP, "animal", "session_date"], sort=False):
-        fields = dict(zip([*_GROUP, "animal", "session_date"], key, strict=True))
-        out.append(
-            {
-                **fields,
-                "unit": f"{fields['animal']}/{fields['session_date']}",
-                "epoch": "",
-                # the day's not-common rows are those of one cell
-                **_pooled(day, value, {c: int(day[c].max()) for c in _NOT_COMMON}),
-            }
-        )
-    return pd.DataFrame(out)
+    return _unit_gains(
+        gains,
+        value,
+        ["animal", "session_date"],
+        lambda fields, cells, summed: {
+            **fields,
+            "unit": f"{fields['animal']}/{fields['session_date']}",
+            "epoch": "",
+        },
+        # the day's not-common rows are those of one cell
+        lambda cells: {c: int(cells[c].max()) for c in _NOT_COMMON},
+    )
 
 
 def animal_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFrame:
@@ -1662,49 +1685,74 @@ def animal_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataF
         day's, summed over the days; the two regions pooled the same way),
         and ``n_days`` (the days with a cell in the pooled sum).
     """
-    if value not in VALUES:
-        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
-    gains = gains.assign(_reason=_cell_reasons(gains, value))
-    out = []
-    for key, cells in gains.groupby([*_GROUP, "animal"], sort=False):
-        fields = dict(zip([*_GROUP, "animal"], key, strict=True))
-        summed = (
-            np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
-            & (cells["why_no_gain"] == "").to_numpy()
-        )
-        by_day = cells.groupby("session_date", sort=False)
-        out.append(
-            {
-                **fields,
-                "fit_by": "animal",
-                "unit": fields["animal"],
-                "session_date": "",
-                "epoch": "",
-                "n_days": int(cells.loc[summed, "session_date"].nunique()),
-                # each day's not-common rows (those of one cell), summed
-                **_pooled(
-                    cells, value, {c: int(by_day[c].max().sum()) for c in _NOT_COMMON}
-                ),
-            }
-        )
-    return pd.DataFrame(out)
+    return _unit_gains(
+        gains,
+        value,
+        ["animal"],
+        lambda fields, cells, summed: {
+            **fields,
+            "fit_by": "animal",
+            "unit": fields["animal"],
+            "session_date": "",
+            "epoch": "",
+            "n_days": int(cells.loc[summed, "session_date"].nunique()),
+        },
+        # each day's not-common rows (those of one cell), summed
+        lambda cells: {
+            c: int(cells.groupby("session_date", sort=False)[c].max().sum())
+            for c in _NOT_COMMON
+        },
+    )
 
 
 _NOT_COMMON = ("n_rows_not_common", "n_train_rows_not_common")
 
 
-def _pooled(cells: pd.DataFrame, value: str, not_common: Mapping[str, int]) -> dict:
+def _unit_gains(
+    gains: pd.DataFrame,
+    value: str,
+    by: Sequence[str],
+    head: Callable[[dict, pd.DataFrame, np.ndarray], dict],
+    not_common: Callable[[pd.DataFrame], dict[str, int]],
+) -> pd.DataFrame:
+    """The pooled gain (:func:`_pooled`) of the cells of each comparison,
+    settings and group of ``by`` (a day, an animal): each row ``head(fields,
+    cells, summed)`` (the group's key columns ``fields``, its cells, the cells
+    in the pooled sum) followed by the pooled columns, with the not-common
+    counts ``not_common(cells)``."""
+    if value not in VALUES:
+        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
+    gains = gains.assign(_reason=_cell_reasons(gains, value))
+    out = []
+    for key, cells in gains.groupby([*_GROUP, *by], sort=False):
+        fields = dict(zip([*_GROUP, *by], key, strict=True))
+        summed = (
+            np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
+            & (cells["why_no_gain"] == "").to_numpy()
+        )
+        out.append(
+            {
+                **head(fields, cells, summed),
+                **_pooled(cells, value, not_common(cells), summed),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def _pooled(
+    cells: pd.DataFrame,
+    value: str,
+    not_common: Mapping[str, int],
+    summed: np.ndarray,
+) -> dict:
     """The pooled gain of a set of cells, a day's (:func:`day_gains`) or an
     animal's (:func:`animal_gains`), with ``_reason`` from
-    :func:`_cell_reasons`: the columns of :func:`day_gains` from ``value`` on,
-    the not-common counts ``not_common``."""
+    :func:`_cell_reasons` and ``summed`` the cells in the pooled sum (a finite
+    ``gain_nats`` and no ``why_no_gain``): the columns of :func:`day_gains`
+    from ``value`` on, the not-common counts ``not_common``."""
     has = cells["_reason"] == ""
     reasons = cells.loc[~has, "_reason"].tolist()
     x = cells.loc[has, value].to_numpy(dtype=float)
-    summed = (
-        np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
-        & (cells["why_no_gain"] == "").to_numpy()
-    )
     nats = float(cells.loc[summed, "gain_nats"].sum())
     if value == "gain_nats":
         pooled = nats
@@ -1813,13 +1861,12 @@ def gain_summary(
         ``..._n_animals_positive``, ``..._n_units`` (the animals with a value
         there), and the same ``gain_per_spike_outside_event_window_...``.
     """
-    # the animal table has the day table's columns (DAY_COLUMNS)
     animals = animal_gains(gains, value)
     found = sc.gain_summary(
-        animals, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed
+        animals, GAIN_COLUMNS, value=value, n_draws=n_draws, seed=seed
     )
     share = sc.gain_summary(
-        animals, DAY_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
+        animals, GAIN_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
     )
     keys = [c for c in _GROUP if c in found and c in share]
     share = share[[*keys, "estimate", "low", "high"]].rename(
@@ -1828,7 +1875,11 @@ def gain_summary(
     found = found.merge(share, on=keys, how="left", validate="one_to_one")
     for r in REGIONS:
         region = sc.gain_summary(
-            animals, DAY_COLUMNS, value=f"gain_per_spike{r}", n_draws=n_draws, seed=seed
+            animals,
+            GAIN_COLUMNS,
+            value=f"gain_per_spike{r}",
+            n_draws=n_draws,
+            seed=seed,
         )
         parts = ("estimate", "low", "high", "n_animals_positive", "n_units")
         region = region[[*keys, *parts]].rename(
