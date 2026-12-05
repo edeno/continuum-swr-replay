@@ -189,9 +189,9 @@ def read_inputs(
     from the content run's), as two mappings: both runs hold a table named
     ``values``."""
     if rate_run_dir is None:
-        rate_run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        rate_run_dir = paths.rate_series_run_dir()
     if content_run_dir is None:
-        content_run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+        content_run_dir = paths.content_series_run_dir()
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(
         rate_run_dir, rate_heldout or pinned_heldout_dir(), FIGURE6_HELDOUT_TERMS
     )
@@ -364,10 +364,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    rate_run = args.rate_run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
-    content_run = args.content_run_dir or (
-        paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    )
+    rate_run = args.rate_run_dir or paths.rate_series_run_dir()
+    content_run = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
     rate_heldout = (
         only_heldout_dir(rate_run) if args.rate_run_dir else pinned_heldout_dir()

@@ -256,7 +256,7 @@ def read_rate_inputs(
     stage ``heldout`` (by default :func:`pinned_heldout_dir`), whose run must
     have the same fits as ``run_dir``."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     return (
         read_summaries(run_dir, RATE_TABLES)
         | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
@@ -541,7 +541,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.rate_run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    run_dir = args.rate_run_dir or paths.rate_series_run_dir()
     rates_dir = args.rates_dir or run_dir
     heldout = only_heldout_dir(run_dir) if args.rate_run_dir else pinned_heldout_dir()
     fig = generate_figure(read_inputs(), read_rate_inputs(run_dir, rates_dir, heldout))

@@ -196,11 +196,11 @@ def read_content_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
-    default ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``),
+    default ``paths.content_series_run_dir()``),
     :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
     same run) and the run's held-out gains."""
     if run_dir is None:
-        run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+        run_dir = paths.content_series_run_dir()
     return (
         read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
@@ -359,9 +359,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.content_run_dir or (
-        paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    )
+    run_dir = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_content_inputs(run_dir, rates_dir))
     check_journal_limits(fig)

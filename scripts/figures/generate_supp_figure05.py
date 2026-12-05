@@ -709,7 +709,7 @@ def read_summary_inputs(
     (refused when partial) and the held-out gains and their summary
     (``content_series_panels.read_heldout``)."""
     if run_dir is None:
-        run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+        run_dir = paths.content_series_run_dir()
     current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
     optional = [
         name
@@ -1262,7 +1262,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    content_run = args.run_dir or paths.content_series_root() / paths.CONTENT_SERIES_RUN
+    content_run = args.run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
     summary_tables = read_summary_inputs(content_run, rates_dir)
     summary = generate_summary_figure(summary_tables)
@@ -1270,7 +1270,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     curves = generate_curves_figure(summary_tables)
     check_journal_limits(curves)
 
-    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    run_dir = paths.rate_series_run_dir()
     near, _ = read_stretch(run_dir)
     content = ContentRows()
     stretch, rows, cohorts, choice = read_content_stretch(

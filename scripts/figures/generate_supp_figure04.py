@@ -286,14 +286,14 @@ def read_inputs(
     run_dir: Path | None = None, heldout: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``),
+    the pinned run, ``paths.rate_series_run_dir()``),
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
     default the pinned one, :func:`heldout_dir`), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     if heldout is None:
         heldout = heldout_dir()
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
@@ -685,7 +685,7 @@ def read_page3_inputs(
     ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
     :func:`heldout_dir`), whose run must have the same fits as ``run_dir``."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     if heldout is None:
         heldout = heldout_dir()
     heldout_run = Path(heldout).parents[1]
@@ -747,7 +747,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = args.run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    run_dir = args.run_dir or paths.rate_series_run_dir()
     heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)

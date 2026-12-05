@@ -276,7 +276,7 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     Parameters
     ----------
     run_dir : Path
-        The run's folder (``paths.rate_series_root() / paths.RATE_SERIES_RUN``).
+        The run's folder (``paths.rate_series_run_dir()``).
     names : iterable of str
         The tables, by the stem of their file in ``summaries/``.
 

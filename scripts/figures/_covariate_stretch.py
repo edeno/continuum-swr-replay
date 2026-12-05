@@ -65,7 +65,7 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
         If no animal has a qualifying stretch.
     """
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     animals = sorted(
         p.name.removesuffix("__swr.pkl")
         for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
