@@ -149,7 +149,13 @@ from continuum_swr_replay.reported.inputs import (
     read_trigger_windows,
 )
 from continuum_swr_replay.reported.values import rel
-from continuum_swr_replay.runs.io import ok_epochs, read_manifest
+from continuum_swr_replay.runs.io import (
+    ok_epochs,
+    read_manifest,
+    sha256_file,
+    write_json,
+)
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -169,7 +175,6 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_split_gain,
     gain_range,
     label_gain_axis,
-    name_groups,
     name_zero_line,
 )
 from continuum_swr_replay.visualization.palettes import (
@@ -180,16 +185,23 @@ from continuum_swr_replay.visualization.palettes import (
     readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
     fit_panel,
     letter_layout,
     panel_spans,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    draw_kind_legend,
+    events_in_table,
 )
 from continuum_swr_replay.visualization.signal_share_panels import draw_share_by_signal
 from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
@@ -238,8 +250,24 @@ minimum run length in samples is drawn as the shortest event it keeps, in ms
 # ---------------------------------------------------------------------------
 
 # Inches: the full page width, six rows (the module's docstring).
-WIDTH = 6.5
 HEIGHT = 7.7
+
+#: The input folders and runs named in the figure's provenance file, by their
+#: field of ``reported.inputs.EventsInputs`` (the event table is recorded
+#: with its sha256).
+RECORDED_INPUTS = (
+    "state_calibration_in_visits",
+    "nonlocal_probability",
+    "decoder_quality",
+    "event_rule_sweep",
+    "nonlocal_by_signal",
+    "state_by_signal",
+    "tetrode_holdout",
+    "nonlocal_restriction",
+    "nonlocal_restriction_heldout_events",
+    "trigger_windows",
+    "event_features_run",
+)
 COLUMNS = {"a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774}
 """Where the drawings of the panels of each letter column start (figure width;
 convention 10), named for the first row's panel that starts there: the rows'
@@ -247,7 +275,7 @@ first panels (at the figure's edge: it is saved cropped to its ink), then
 three columns set by the first row's panels b, c and d."""
 LAYOUT = (
     (
-        (0.8827, 0.9578),
+        (0.8525, 0.925),
         (
             ("state_calibration", "a", 0.2746),
             ("no_spike_mua", "b", 0.545),
@@ -256,14 +284,14 @@ LAYOUT = (
         ),
     ),
     (
-        (0.691, 0.7966),
+        (0.6673, 0.7693),
         (
             ("rule_sweep", "a", 0.53),
             ("boundary_timing", "c", 0.9871),
         ),
     ),
     (
-        (0.4927, 0.5855),
+        (0.4758, 0.5654),
         (
             ("nonlocal_mua", "a", 0.2971),
             ("left_out_split", "b", 0.545),
@@ -271,18 +299,18 @@ LAYOUT = (
         ),
     ),
     (
-        (0.35, 0.4066),
+        (0.338, 0.3927),
         (
             ("event_traces", "a", 0.7226),
             ("hpd", "d", 0.9878),
         ),
     ),
     (
-        (0.2014, 0.2631),
+        (0.1945, 0.2541),
         (("four_decoders", "a", 0.98),),
     ),
     (
-        (0.012, 0.117),
+        (0.0116, 0.113),
         (("detector_agreement", "a", 0.98),),
     ),
 )
@@ -501,7 +529,19 @@ def read_inputs() -> dict:
     read["detector_agreement"] = read_detector_agreement(
         inputs.event_features_run, events
     )
-    return {panel: read[panel] for panel in PANELS}
+    # the kinds' legend counts the events the panels read; the record is
+    # saved beside the figure
+    record = {
+        "event_table": {
+            "path": Path(inputs.event_table).name,
+            "sha256": sha256_file(inputs.event_table),
+        },
+        **{name: Path(getattr(inputs, name)).name for name in RECORDED_INPUTS},
+    }
+    return {panel: read[panel] for panel in PANELS} | {
+        "events_by_kind": events_in_table(events),
+        "record": record,
+    }
 
 
 def _refuse_stale(
@@ -1057,11 +1097,8 @@ def draw_hpd(ax: Axes, distribution: pd.DataFrame) -> None:
         transform=ax.get_xaxis_transform(), ha="right", va="top",
         fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
     )  # fmt: skip
-    # the cut's label ends left of its line and the names start right of it,
-    # so that they cannot run into each other in a wider font
+    # the kinds are named once, in the legend at the top of the figure
     low, high = HPD_BIN_EDGES_CM[0], HPD_BIN_EDGES_CM[-1]
-    right_of_cut = np.log(1.08 * HPD_TIGHT_CM / low) / np.log(high / low)
-    name_groups(ax, right_of_cut, 0.98, 0.17, "left")
     ax.set_xscale("log")
     ax.set_xlim(low, high)
     ax.set_xticks(HPD_TICKS_CM, [f"{t:g}" for t in HPD_TICKS_CM])
@@ -1185,7 +1222,7 @@ def generate_figure(inputs: dict) -> Figure:
     order and laid out by :data:`LAYOUT`."""
     heights = {panel: span for span, row in LAYOUT for panel, _, _ in row}
     spans = panel_spans([row for _, row in LAYOUT], COLUMNS)
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, HEIGHT))
     axes = {}
     columns = {}
     for panel in PANELS:  # the axes in the panels' order (panel_axes)
@@ -1219,9 +1256,14 @@ def generate_figure(inputs: dict) -> Figure:
         )
 
     # placed once before they are drawn, so that a panel that places a text
-    # by its axes' positions sees their proportions, then again on what they draw
+    # by its axes' positions sees their proportions, then again on what they
+    # draw. An empty frame's default tick labels need not settle (a label at
+    # the frame's edge comes and goes with its width); the second fit must.
     for panel in PANELS:
-        fit(panel)
+        try:
+            fit(panel)
+        except ValueError:
+            pass
     draw_state_calibration(axes["state_calibration"][0], inputs["state_calibration"])
     draw_no_spike_mua(axes["no_spike_mua"][0], inputs["no_spike_mua"])
     draw_nonlocal_probability(
@@ -1237,8 +1279,15 @@ def generate_figure(inputs: dict) -> Figure:
     draw_hpd(axes["hpd"][0], inputs["hpd"])
     draw_four_decoders(axes["four_decoders"], inputs["four_decoders"])
     draw_detector_agreement(axes["detector_agreement"][0], inputs["detector_agreement"])
-    for panel in PANELS:
-        fit(panel)
+
+    def fit_panels() -> None:
+        for panel in PANELS:
+            fit(panel)
+
+    fit_panels()
+    # the saved width is the journal's full width: the panels are fitted
+    # again at each width, before the letters are placed
+    fit_full_width(fig, relayout=fit_panels)
     fig.draw_without_rendering()
     panels = {LETTERS[panel]: panel_list for panel, panel_list in axes.items()}
     letter_rows, letter_columns = letter_layout([row for _, row in LAYOUT], LETTERS)
@@ -1249,6 +1298,7 @@ def generate_figure(inputs: dict) -> Figure:
         columns=list(letter_columns.values()),
     )
     check_placement(fig, panels)
+    draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 
 
@@ -1262,10 +1312,24 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    fig = generate_figure(read_inputs())
+    inputs = read_inputs()
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        **inputs["record"],
+    }
+    fig = generate_figure(inputs)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure02", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "supp_figure02.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     plt.close("all")
 
 

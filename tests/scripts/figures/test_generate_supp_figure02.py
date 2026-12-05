@@ -17,7 +17,11 @@ import pytest  # noqa: E402
 from continuum_swr_replay.analysis.event_evidence import heldout_runs  # noqa: E402
 from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import drawn_extent
+from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
+    check_journal_limits,
+    drawn_extent,
+)
 from scripts.figures import generate_supp_figure02 as figure  # noqa: E402
 from tests.support._figure02_tables import (  # noqa: E402
     GAIN_SPLIT,
@@ -254,6 +258,7 @@ def _statistics() -> dict:
         "hpd": _hpd(),
         "four_decoders": _four_decoders(),
         "detector_agreement": _agreement(),
+        "events_by_kind": {"No SWR": 37735, "SWR": 31465},
     }
 
 
@@ -273,6 +278,18 @@ def drawn():
     fig = figure.generate_figure(_statistics())
     yield fig
     plt.close(fig)
+
+
+def test_the_figure_is_saved_at_the_full_width_with_the_kinds_named_once(drawn):
+    """The standards of Figures 3 to 6: the journal's full width, and the
+    kinds in one legend at the top with their numbers of events."""
+    check_full_width(drawn)
+    check_journal_limits(drawn)
+    (legend,) = drawn.legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "No SWR (n = 37,735 events)",
+        "SWR (n = 31,465 events)",
+    ]
 
 
 def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
@@ -411,7 +428,8 @@ def test_the_hpd_panel_draws_the_distribution_of_each_class(drawn):
     ]  # fmt: skip
     (cut,) = [line for line in ax.lines if line.get_linestyle() == ":"]
     np.testing.assert_allclose(cut.get_xdata(), figure.HPD_TIGHT_CM)
-    assert {"No SWR", "SWR", "50 cm"} <= {t.get_text() for t in ax.texts}
+    # the kinds are named in the figure's legend, not in the panel
+    assert {t.get_text() for t in ax.texts} == {"50 cm"}
     assert ax.get_ylim()[0] == 0
     assert ax.get_title() == "Posterior spread"
 
@@ -814,6 +832,8 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
     for name, value in {
         "read_output_manifest": lambda folder: {"settings": TRIAL_FOLD_SETTINGS},
         "read_swr_table": lambda path: stored["table"],
+        "sha256_file": lambda path: "sha",
+        "events_in_table": lambda events: {"No SWR": len(events), "SWR": 0},
         "event_table_epochs": lambda table, analyzed: ["e"],
         "analyzed_epoch_ids": lambda: ["e"],
         "window_scores": lambda table: seen.setdefault("tetrode", []).append(table)
@@ -901,7 +921,10 @@ def test_the_figure_reads_the_held_out_runs_over_the_events_that_start_in_a_visi
     assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
     assert seen["hpd"]["event_id"].tolist() == list(range(8))
     assert seen["agreement"]["event_id"].tolist() == list(range(8))
-    assert list(inputs) == list(figure.PANELS)
+    assert list(inputs) == [*figure.PANELS, "events_by_kind", "record"]
+    # the legend's counts are of the selected events
+    assert sum(inputs["events_by_kind"].values()) == 8
+    assert set(inputs["record"]) == {"event_table", *figure.RECORDED_INPUTS}
     events, sums, bin_s = seen["four_decoders"]
     assert len(sums) == 3 and bin_s.to_dict() == {"e": 0.002} and len(events) == 2
 
