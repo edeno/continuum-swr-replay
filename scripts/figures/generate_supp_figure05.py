@@ -190,7 +190,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -285,6 +284,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     draw_kind_legend,
     draw_term_gains,
     draw_value_cell,
+    fixed_ticks,
     grid_figure,
     letter_panels,
     linear_axis,
@@ -891,9 +891,7 @@ def draw_weighted_rates(
     for ax in cells:
         visit_time_axis(ax, "arrival")
         ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
-        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
-        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_locator(mticker.NullLocator())
+        fixed_ticks(ax.yaxis, [0.01, 0.1, 1])
     # from the floor to the means (a factor above them: room for the key)
     observed_axis(cells, RATE_HEADROOM, low=RATE_FLOOR)
     for ax in cells[1:]:
@@ -1066,9 +1064,7 @@ def draw_previous_ratio(
                 gid=f"{line.get_gid()}|below the floor",
             )  # fmt: skip
     ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
-    ax.yaxis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3]))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, [0.1, 0.3, 1, 3])
     linear_axis(ax, *RATIO_AXIS, CLOCK_LABELS["arrival"])
     ax.set_ylabel("Share relative to\nanother well arm")
     set_title(ax, "Arm of the previous well,\nover the visit")

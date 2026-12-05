@@ -59,6 +59,7 @@ import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.axis import Axis
 from matplotlib.figure import Figure
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
@@ -133,6 +134,7 @@ __all__ = [
     "decade_ratio_axis",
     "events_by_kind",
     "figure_record",
+    "fixed_ticks",
     "grid_figure",
     "heldout_tables",
     "letter_panels",
@@ -833,6 +835,13 @@ def draw_value_cell(
     set_title(ax, title)
 
 
+def fixed_ticks(axis: Axis, ticks: Sequence[float]) -> None:
+    """Major ticks at ``ticks``, labeled ``%g``, and no minor ticks."""
+    axis.set_major_locator(mticker.FixedLocator(ticks))
+    axis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    axis.set_minor_locator(mticker.NullLocator())
+
+
 def ratio_axis(
     ax: Axes,
     low: float,
@@ -848,9 +857,7 @@ def ratio_axis(
     the x axis is set."""
     ax.set_yscale("log")
     ax.set_ylim(low, high)
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, ticks)
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     ax.set_ylabel(label)
     mark_off_axis(ax)
@@ -1127,9 +1134,7 @@ def linear_axis(
     ticks; ``invert`` puts 0 at the right (a clock counting down)."""
     ax.set_xscale("linear")
     ax.set_xlim((end, 0) if invert else (0, end))
-    ax.xaxis.set_major_locator(mticker.FixedLocator(np.arange(0, end + 1e-9, step)))
-    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.xaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.xaxis, np.arange(0, end + 1e-9, step))
     ax.set_xlabel(label)
 
 
@@ -1771,9 +1776,7 @@ def draw_term_gains(
     draw_zero_line(ax)
     ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
     ax.set_ylim(*limits)
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, ticks)
     ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
     ax.tick_params(axis="x", length=0)
     ax.set_xlim(-0.6, end + 0.6)
