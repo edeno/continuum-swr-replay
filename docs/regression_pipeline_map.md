@@ -1300,90 +1300,6 @@ Count the non-local events, and those with no SWR, at other settings of the even
 
 `check_rule_counts`, `main`
 
-### `scripts/pfc/calibrate_pfc_kernel_timing.py`
-
-What the mPFC kernel estimator does to the timing and size of a known response.
-
-`parse_arguments`, `main`
-
-### `scripts/pfc/check_pfc_ridge_lambda0.py`
-
-Check that the penalized solver reproduces maximum likelihood at lambda = 0.
-
-`audited_basis`, `audited_designs`, `rebuild_session`, `compare_session`, `build_report`, `main`
-
-### `scripts/pfc/compare_pfc_cohorts.py`
-
-Write the before/after audit of the mPFC unit-GLM stop cohort.
-
-`read_sidecars`, `runner_code`, `provenance_table`, `bundle_sessions`, `session_cohort_table`, `coverage_summary`, `alignment_prose`, `gate_counts`, `significance_table`, `population_comparison`, `try_read_sidecars`, `same_events_precondition`, `event_count_agreement`, `shared_statistic_differences`, `matched_control_arrays`, `matched_control_significance`, `fitter_table`, `session_fit_counts_table`, `worker_time_table`, `curves_lacking_shrinkage_columns`, `peak_shrinkage`, `shrinkage_table`, `implied_prior_per_lag`, `empirical_bayes_sigma`, `heldout_fraction_table`, `restrict_to_sessions`, `legacy_fdr_table`, `separated_column_table`, `engagement_overlap_table`, `null_window_table`, `fold_spread_table`, `sigma_sensitivity_table`, `estimator_provenance_table`, `rerun_sections`, `build_report`, `geometry_section`, `build_estimator_report`, `main`
-
-### `scripts/pfc/compare_pfc_event_set_bundles.py`
-
-Does an extended-event-set mPFC bundle reproduce the canonical bundle where they overlap?
-
-`compare_session`, `main`
-
-### `scripts/pfc/compare_pfc_fitters.py`
-
-Write the equivalence audit of the batched JAX fitter against statsmodels.
-
-`bundle_stems`, `load_bundle`, `compare_statistics`, `compare_modulations`, `compare_diagnostics`, `parse_time_file`, `build_report`, `main`
-
-### `scripts/pfc/compare_pfc_marked_family_trees.py`
-
-How much do two marked-family bundle trees differ for the same sessions and models?
-
-`compare_pair`, `main`
-
-### `scripts/pfc/diagnose_pfc_event_definition.py`
-
-Compare the PFC path's old, run-time event definition against the canonical one.
-
-`build_old_event_sets`, `total_overlap_seconds`, `match_by_overlap`, `build_comparison`, `get_command_line_arguments`, `main`
-
-### `scripts/pfc/measure_pfc_mark_context.py`
-
-What the marked-kernel content mark is entangled with, session by session.
-
-`load_current_arm_marks`, `group_context_table`, `summarize`, `build_report`, `main`
-
-### `scripts/pfc/measure_pfc_null_geometry.py`
-
-What the mPFC held-out null's windows look like, beside the real events.
-
-`read_sidecar`, `spacing_summary`, `draw_spacing_summary`, `session_window_sets`, `spacing_section`, `overlap_section`, `non_positive_section`, `excluded_section`, `main`
-
-### `scripts/pfc/part4_rate_threshold_sensitivity.py`
-
-How much do Part 4's mPFC values depend on the firing-rate gate?
-
-`gate_values`, `spikes_on_fitted_bins`, `raw_units`, `funnel`, `band_rows`, `main`
-
-### `scripts/pfc/run_pfc_marked_kernels.py`
-
-Fit content-marked mPFC replay kernels on the canonical at-well cohort.
-
-`marked_artifact_path`, `marked_companion_paths`, `build_fit_contract`, `run_analysis`, `get_command_line_arguments`, `main`
-
-### `scripts/pfc/run_pfc_marked_model_family.py`
-
-Fit the recommended descriptive mPFC marked-kernel model family.
-
-`available_marked_classes`, `model_slope_seed`, `resolve_model_names`, `family_artifact_path`, `family_companion_paths`, `build_fit_contract`, `run_analysis`, `get_command_line_arguments`, `main`
-
-### `scripts/pfc/run_pfc_stop_context.py`
-
-Stop-level context of the mPFC replay response, pooled across sessions (Part 4).
-
-`default_output_dir`, `bundle_path`, `pfc_left_out`, `selected_sessions`, `current_table_hashes`, `cached_is_current`, `assemble`, `unit_table`, `fit`, `get_command_line_arguments`, `main`
-
-### `scripts/pfc/summarize_pfc_marked_family.py`
-
-Population summary of the mPFC marked-model family bundles.
-
-`MixedContractError`, `load_bundles`, `joint_versus_marginal`, `plot_model`, `build_report`, `main`
-
 ### `scripts/workflows/run_refits.py`
 
 Rerun the CPU model fits and the figures that read them, in dependency order.
@@ -1740,7 +1656,7 @@ Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/
 
 The rows, the cells and the event sets of the mPFC series, for one recording day.
 
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
+`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `artifact_dropped_events`, `swr_without_non_local`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py`
 
@@ -1782,7 +1698,7 @@ The readings of the mPFC series over cells, recording days and animals.
 
 Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
 
-`MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `theta_phase_modulation`
+`MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `reindex_by`, `build_theta_design`, `fit_theta_modulation`, `theta_phase_modulation`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 

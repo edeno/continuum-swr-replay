@@ -4,9 +4,9 @@ Each consumer's own entry point is run on a decode frame whose stored
 ``SWR_event`` (the decode's ``RippleTimesV1`` labels) marks a ripple the source
 does not have, and the source's inventory marks three the frame does not, one
 of which the configured artifact run masks. What reaches the consumer must be
-the source's two kept SWRs: the frame a builder gets, the intervals the PFC
-path fits, the labels a loader returns. No consumer passes the artifacts; the
-source resolves them, so every consumer gets the same ones. Where a consumer
+the source's two kept SWRs: the frame a builder gets, the labels a loader
+returns. No consumer passes the artifacts; the source resolves them, so every
+consumer gets the same ones. Where a consumer
 reads the frame and then needs Spyglass or a decode the test cannot supply,
 the next call it makes is replaced by a recorder that keeps the frame and stops
 it there.
@@ -46,11 +46,8 @@ from continuum_swr_replay.analysis.event_definition.classified_table import (
 from continuum_swr_replay.analysis.event_definition.swr_source import SwrSourceError
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.intervals import interval_mask
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.tables.io import read_table, write_table
 from tests.support._swr_inventory_fixtures import (
-    ARTIFACT_RUN_ID,
-    RUN_ID,
     use_swr_source,
     write_artifact_run,
     write_swr_inventory,
@@ -411,65 +408,6 @@ def test_the_overlap_geometry_count_reads_the_event_tables_classes(
 
 
 # --------------------------------------------------------------------------
-# The PFC path (the older mPFC figure, Stage 5B, Stage 6, the PFC QA)
-# --------------------------------------------------------------------------
-
-
-def test_the_pfc_swr_intervals_are_the_sources(source, tmp_path):
-    from continuum_swr_replay.analysis.pfc.canonical_events import (
-        load_session_swr_intervals,
-    )
-
-    path = tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl"
-    decode_frame().to_pickle(path)
-
-    intervals, sha = load_session_swr_intervals(NWB, EPOCH, dot_path=path)
-
-    np.testing.assert_allclose(intervals.to_numpy(), np.array(KEPT_SWRS))
-    assert sha == sha256_file(path)
-
-
-def test_the_pfc_provenance_names_the_source_and_hashes_its_events(
-    source, tmp_path, monkeypatch
-):
-    import continuum_swr_replay.analysis.pfc.canonical_events as canonical
-
-    provenance = canonical.canonical_event_input_hashes(
-        NWB, EPOCH, event_table_path=tmp_path / "absent.parquet"
-    )
-
-    assert provenance["swr_interval_source"] == (
-        f"kay@{RUN_ID}+artifacts@{ARTIFACT_RUN_ID}"
-    )
-    assert provenance["swr_events_sha256"] == sha256_file(
-        source / f"{EPOCH_ID}_kay_events.parquet"
-    )
-
-
-def test_a_pfc_epoch_the_source_cannot_serve_hashes_to_none(tmp_path, monkeypatch):
-    import continuum_swr_replay.analysis.pfc.canonical_events as canonical
-
-    inventory = write_swr_inventory(
-        tmp_path, {}, records={EPOCH_ID: {"status": "failed"}}
-    )
-    use_swr_source(monkeypatch, inventory)
-
-    provenance = canonical.canonical_event_input_hashes(NWB, EPOCH)
-
-    assert provenance["swr_events_sha256"] is None
-    with pytest.raises(SwrSourceError):
-        canonical.load_session_swr_intervals(
-            NWB, EPOCH, dot_path=_saved(tmp_path, decode_frame())
-        )
-
-
-def _saved(folder: Path, frame: pd.DataFrame) -> Path:
-    path = folder / "dot.pkl"
-    frame.to_pickle(path)
-    return path
-
-
-# --------------------------------------------------------------------------
 # Every table built from the source carries its stamp; mixers refuse others
 # --------------------------------------------------------------------------
 
@@ -733,9 +671,6 @@ STORED_RIPPLE_READERS = {
     "scripts/decoding/run_decoding_bandit.py": "the decode's figurl view",
     "scripts/detection/run_swr_detection.py": "the Kay version check against it",
     "scripts/checks/check_data_availability.py": "which decode inputs load",
-    "scripts/pfc/diagnose_pfc_event_definition.py": (
-        "reproduces the retired PFC event definition on purpose"
-    ),
     # The figures set ``data["ripple_times"]`` from the source before drawing
     # (test_the_figures_draw_the_sources_intervals pins that).
     "scripts/figures/generate_figure02.py": "replaced by swr_intervals",
@@ -759,7 +694,6 @@ DECODE_FRAME_READERS = {
         "apply to the held-out events"
     ),
     "scripts/checks/diagnose_trial_detection.py": "position and trials",
-    "scripts/pfc/compare_pfc_cohorts.py": "PFC bundles; names data_over_time_sha256",
     "scripts/figures/generate_supp_pipeline_data_flow.py": (
         "reads its decode frame through read_dot_with_swr_source; read_pickle "
         "reads the M3 fit"

@@ -38,9 +38,7 @@ class TestParseNwbFilename:
     The ``j16`` case is the historical-bug anchor: the legacy
     ``str.split("2")`` parser returned ``"j1"`` because the date
     20210706 contains a ``"2"`` early on. ``parse_nwb_filename`` is
-    the canonical parser; ``analysis.pfc.load_population._extract_animal``
-    is a thin wrapper around it (covered separately in
-    ``tests/analysis/pfc/test_load_population.py``).
+    the canonical parser.
     """
 
     @pytest.mark.parametrize(
