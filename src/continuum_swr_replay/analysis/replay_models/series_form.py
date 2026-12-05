@@ -78,12 +78,14 @@ __all__ = [
     "curve_terms",
     "DRIFT_BASIS",
     "drift_grid",
+    "drift_smooth",
     "DRIFT_GRID_STEP",
     "FIT_NOT_KEPT",
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
+    "lag_functional",
     "LAG_N_BASIS",
     "LAGS",
     "LAYERS",
@@ -449,6 +451,29 @@ def value_smooth(column: str, settings: VisitRateSettings, **by: Any) -> Smooth:
     build)."""
     lo, hi, n_basis = VALUE_BASIS
     return Smooth(column, lo, hi, n_basis, START_LOG_PENALTY, **by)
+
+
+def lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
+    """A curve over ``log k`` read at the lags :data:`LAGS` of ``columns``
+    (one column per lag, lag 1 the most recent), :data:`LAG_N_BASIS` basis
+    functions, at :data:`START_LOG_PENALTY`: the reward-history curves (and
+    the content series' familiarity curve)."""
+    return LinearFunctional(
+        columns,
+        LAGS,
+        0.0,
+        float(np.log(LAGS[-1])),
+        LAG_N_BASIS,
+        START_LOG_PENALTY,
+    )
+
+
+def drift_smooth(**by: Any) -> Smooth:
+    """The drift over the session: a curve over the visit's place among the
+    session's port experiences (:data:`TRIAL`, :data:`DRIFT_BASIS`), at
+    :data:`START_LOG_PENALTY`; ``by`` (a ``by`` and its ``levels``) passed to
+    ``terms.Smooth``."""
+    return Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], START_LOG_PENALTY, **by)
 
 
 def value_cells() -> tuple[np.ndarray, np.ndarray]:

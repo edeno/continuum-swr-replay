@@ -177,7 +177,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     LinearFunctional,
     Offset,
     Slope,
-    Smooth,
     Term,
     build_design,
     term_reads,
@@ -547,16 +546,7 @@ TERMS: dict[str, TermDefinition] = {
             REWARD_HISTORY_KEY,
             "a curve over the outcomes of the last ten visits, lag 1 the visit before",
             reads=PAST_OUTCOME_COLUMNS,
-            build=lambda settings: [
-                LinearFunctional(
-                    PAST_OUTCOME_COLUMNS,
-                    LAGS,
-                    0.0,
-                    float(np.log(LAGS[-1])),
-                    LAG_N_BASIS,
-                    sf.START_LOG_PENALTY,
-                )
-            ],
+            build=lambda settings: [sf.lag_functional(PAST_OUTCOME_COLUMNS)],
         ),
         TermDefinition(
             VALUE_KEY,
@@ -578,9 +568,7 @@ TERMS: dict[str, TermDefinition] = {
             "a drift over the session: a curve over the visit's place among the "
             "session's port experiences",
             reads=(TRIAL,),
-            build=lambda settings: [
-                Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], sf.START_LOG_PENALTY)
-            ],
+            build=lambda settings: [sf.drift_smooth()],
         ),
         TermDefinition(
             UNCERTAINTY_KEY,

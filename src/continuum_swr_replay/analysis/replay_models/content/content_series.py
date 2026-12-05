@@ -202,7 +202,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Design,
     DesignCache,
-    LinearFunctional,
     Slope,
     Smooth,
     Term,
@@ -489,19 +488,6 @@ def _indicator(column: str) -> Category:
     return Category(column, (0, 1), 0, "none")
 
 
-def _lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
-    """A curve over ``log k`` read at the ten lags of ``columns`` (lag 1 the
-    most recent): the reward-history and the familiarity curves."""
-    return LinearFunctional(
-        columns,
-        sf.LAGS,
-        0.0,
-        float(np.log(sf.LAGS[-1])),
-        sf.LAG_N_BASIS,
-        sf.START_LOG_PENALTY,
-    )
-
-
 def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
     """One slope fitted on the leaf rows (the trunk rows carry no value), on
     the column's deviation within the event (:func:`unit_rows`), per SD of
@@ -578,14 +564,14 @@ TERMS: dict[str, sf.TermDefinition] = {
             "other-leaf rows: whether the visit k back exists, lag 1 the most "
             "recent (the familiarity curve)",
             reads=ARM_VISIT_LAGS,
-            build=lambda settings: [_lag_functional(ARM_VISIT_LAGS)],
+            build=lambda settings: [sf.lag_functional(ARM_VISIT_LAGS)],
         ),
         sf.TermDefinition(
             HISTORY_KEY,
             "a curve over the outcomes of the arm's own last ten earlier visits, "
             "lag 1 the most recent",
             reads=ARM_REWARD_LAGS,
-            build=lambda settings: [_lag_functional(ARM_REWARD_LAGS)],
+            build=lambda settings: [sf.lag_functional(ARM_REWARD_LAGS)],
         ),
         sf.TermDefinition(
             VALUE_KEY,
@@ -614,16 +600,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             "a drift over the session on the current arm's row: a curve over "
             "the visit's place among the session's port experiences",
             reads=(TRIAL, CUR),
-            build=lambda settings: [
-                Smooth(
-                    TRIAL,
-                    *sf.DRIFT_BASIS[:2],
-                    sf.DRIFT_BASIS[2],
-                    sf.START_LOG_PENALTY,
-                    by=_indicator(CUR),
-                    levels=(1,),
-                )
-            ],
+            build=lambda settings: [sf.drift_smooth(by=_indicator(CUR), levels=(1,))],
         ),
         sf.TermDefinition(
             UNCERTAINTY_KEY,
