@@ -153,9 +153,9 @@ from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
+from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression import newton
-from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -688,9 +688,6 @@ def _fold_fit(
     return ms.fit_day(spec, train, log_penalties=held, **settings)
 
 
-_LIK = Poisson()
-
-
 def _cell_reason(fit: ms.DayFit, b: int) -> str:
     """Why a cell's training fit is not kept: its status and cause
     (``DayFit.why_not_kept``; a cell whose smoothness search did not converge
@@ -704,7 +701,10 @@ class _HeldOut:
     rows and visits, the rows scored (those of an epoch in the training
     fit), the shared columns' rows (``mpfc_series.RowsAt``) and each cell's
     own-history columns there (the day's, ``prepared.own_history()`` at those
-    rows: they depend neither on the model nor on the fold)."""
+    rows: they depend neither on the model nor on the fold); and what does not
+    depend on the model: each epoch's rows in and out of the event window,
+    each cell's counts of rows, spikes and seconds there (``entries``) and
+    the likelihood's ``log y!`` by count (``log_factorial``)."""
 
     def __init__(
         self,
@@ -745,6 +745,49 @@ class _HeldOut:
         self.scored_index = np.flatnonzero(held)[self.scored_rows]
         self._at: ms.RowsAt | None = None
         self._own_columns: dict[int, np.ndarray] = {}
+        self.inside = {e: self.window[w] for e, w in self.where.items()}
+        self.outside = {e: ~inside for e, inside in self.inside.items()}
+        self.offsets = {e: self.offset[w] for e, w in self.where.items()}
+        self.entries = {e: self._entries(e) for e in self.epochs}
+        # ``Poisson.log_likelihood``'s ``gammaln(y + 1.0)`` of every count
+        # 0 .. the largest, read by the counts: the same values
+        self.log_factorial = gammaln(
+            np.arange(int(self.counts.max(initial=0)) + 1, dtype=float) + 1.0
+        )
+
+    def _entries(self, e: int) -> list[dict]:
+        """Each cell's score row of epoch ``e`` before its score: the epoch,
+        the cell, and the cell's held-out rows, spikes and seconds, over all
+        the epoch's held-out rows and in and out of the event window."""
+        where = self.where[e]
+        key = self.sessions[e]
+        n_rows = int(where.sum())
+        window = self.inside[e]
+        n_window = int(window.sum())
+        seconds = self.length[where]
+        out = []
+        for b, cell in enumerate(self.cells.tolist()):
+            y = self.counts[where, b].astype(float)
+            in_window = float(y[window].sum())
+            out.append(
+                {
+                    "animal": key[0],
+                    "session_date": key[1],
+                    "epoch": key[2],
+                    mr.CELL: cell,
+                    "n_rows": n_rows,
+                    "n_spikes": float(y.sum()),
+                    "held_out_s": float(seconds.sum()),
+                    "n_visits": self.n_visits[e],
+                    "n_rows_event_window": n_window,
+                    "n_rows_outside_event_window": n_rows - n_window,
+                    "n_spikes_event_window": in_window,
+                    "n_spikes_outside_event_window": float(y.sum()) - in_window,
+                    "held_out_s_event_window": float(seconds[window].sum()),
+                    "held_out_s_outside_event_window": float(seconds[~window].sum()),
+                }
+            )
+        return out
 
     def rows_at(self) -> ms.RowsAt:
         """The scored rows as the training designs read them, made once."""
@@ -777,29 +820,8 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
     for e in held.epochs:
         where = held.where[e]
         key = held.sessions[e]
-        n_rows = int(where.sum())
-        window = held.window[where]
-        n_window = int(window.sum())
-        seconds = held.length[where]
-        for b, cell in enumerate(held.cells.tolist()):
-            y = held.counts[where, b].astype(float)
-            in_window = float(y[window].sum())
-            entry = {
-                "animal": key[0],
-                "session_date": key[1],
-                "epoch": key[2],
-                mr.CELL: cell,
-                "n_rows": n_rows,
-                "n_spikes": float(y.sum()),
-                "held_out_s": float(held.length[where].sum()),
-                "n_visits": held.n_visits[e],
-                "n_rows_event_window": n_window,
-                "n_rows_outside_event_window": n_rows - n_window,
-                "n_spikes_event_window": in_window,
-                "n_spikes_outside_event_window": float(y.sum()) - in_window,
-                "held_out_s_event_window": float(seconds[window].sum()),
-                "held_out_s_outside_event_window": float(seconds[~window].sum()),
-            }
+        window, outside = held.inside[e], held.outside[e]
+        for b, entry in enumerate(held.entries[e]):
             reason, ll = "", np.nan
             ll_window = ll_outside = np.nan
             if fit is None:
@@ -821,10 +843,15 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
                         + held.own_columns(b)[held.local[e]]
                         @ fit.beta[b, fit.design.n_shared :]
                     )
-                each = _LIK.log_likelihood(y, values, held.offset[where])
+                counts = held.counts[where, b]
+                y = counts.astype(float)
+                # Poisson.log_likelihood, ``y log mu - mu - log y!`` in its
+                # order, its ``log y!`` read from the fold's table
+                log_mu = values + held.offsets[e]
+                each = y * log_mu - np.exp(log_mu) - held.log_factorial[counts]
                 ll = float(each.sum())
                 ll_window = float(each[window].sum())
-                ll_outside = float(each[~window].sum())
+                ll_outside = float(each[outside].sum())
             out.append(
                 entry
                 | {
