@@ -292,17 +292,12 @@ GAMMA_EVENTS = "*_events.parquet"
 """The gamma run's per-epoch event files (``<epoch id>_events.parquet``)."""
 
 
-def gamma_event_paths(folder: Path) -> list[Path]:
-    """The analyzed epochs' event files of the gamma run in ``folder``
-    (``epoch_register.analyzed_epoch_files``)."""
-    return list(analyzed_epoch_files(folder, GAMMA_EVENTS).values())
-
-
 def with_brain_state(
     events: pd.DataFrame, inputs: EventsInputs
-) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[Path]]:
     """``events`` with their slow and fast gamma, and the brain-state reference
-    with the gamma reference's columns joined; also the gamma reference itself.
+    with the gamma reference's columns joined; also the gamma reference itself
+    and the gamma run's event files read (the analyzed epochs').
 
     Raises
     ------
@@ -328,14 +323,15 @@ def with_brain_state(
         how="inner",
         validate="1:1",
     )
+    gamma_paths = analyzed_epoch_files(inputs.event_gamma, GAMMA_EVENTS)
     gamma_events = pd.concat(
         pd.read_parquet(path, columns=["event_id", "slow_gamma_z", "fast_gamma_z"])
-        for path in gamma_event_paths(inputs.event_gamma)
+        for path in gamma_paths
     )
     joined = events.merge(gamma_events, on="event_id", how="left", validate="1:1")
     if joined[["slow_gamma_z", "fast_gamma_z"]].isna().all(axis=1).any():
         raise ValueError("an event has no gamma value")
-    return joined, reference, gamma_reference
+    return joined, reference, gamma_reference, gamma_paths
 
 
 def add_signals(reads: SummaryReads) -> None:
@@ -347,7 +343,9 @@ def add_signals(reads: SummaryReads) -> None:
     off_subset = reads.off_subset
     off_visits = reads.off_visits
     off_time_mask = reads.off_time_mask
-    events_with_gamma, reference, gamma_reference = with_brain_state(events, inputs)
+    events_with_gamma, reference, gamma_reference, gamma_paths = with_brain_state(
+        events, inputs
+    )
     signal_source = (
         f"{rel(inputs.event_table)} (event theta_z, ripple_power_z, mua_rate_z) "
         f"and {rel(inputs.brain_state_reference)} (scripts/event_properties/"
@@ -400,6 +398,4 @@ def add_signals(reads: SummaryReads) -> None:
     summary.inputs.append(
         file_record(inputs.event_gamma / "reference.parquet", ROOT_DIR)
     )
-    summary.inputs.append(
-        files_record(GAMMA_EVENTS, gamma_event_paths(inputs.event_gamma), ROOT_DIR)
-    )
+    summary.inputs.append(files_record(GAMMA_EVENTS, gamma_paths, ROOT_DIR))

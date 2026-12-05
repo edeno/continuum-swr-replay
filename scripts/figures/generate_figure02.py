@@ -180,7 +180,6 @@ from continuum_swr_replay.runs.io import (
     read_complete_run,
     read_manifest,
     sha256_file,
-    write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
@@ -194,7 +193,7 @@ from continuum_swr_replay.visualization.example_event_panels import (
     draw_posterior,
     draw_state_stack,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     DIFFERENCE_LABELS,
     EQUAL_FIT,
@@ -230,10 +229,7 @@ from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     LINE_WIDTH_LIMITS_PT,
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     check_placement,
-    draw_draft_mark,
     drawn_extent,
     set_publication_style,
 )
@@ -249,8 +245,7 @@ from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_C
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
-    draft_record,
-    events_in_epochs,
+    DraftReading,
     stored_input,
 )
 
@@ -436,7 +431,7 @@ DECODER_YLABEL = "Better fit with non-local\nat any time (nats/spike)"
 def read_inputs(
     nwb_file_name: str = EXAMPLE_NWB_FILE,
     epoch_name: str = EXAMPLE_EPOCH,
-    draft: bool = False,
+    reading: DraftReading | None = None,
 ) -> dict:
     """The figure's inputs: the example session and each panel's statistics,
     read and checked as the events summary reads them.
@@ -445,14 +440,15 @@ def read_inputs(
     ----------
     nwb_file_name, epoch_name : str
         The example session (panels a and b).
-    draft : bool, optional
-        The draft reading (``--draft``): the event table's events of the epoch
-        register's analyzed epochs and those epochs' part of each per-epoch
-        input (``_draft_inputs.events_in_epochs``, the ``draft`` readers of
-        ``reported.inputs`` and ``runs.io.read_complete_run``), an epoch
-        outside the cohort left out instead of refused, and a stale run read
-        with its reason in the draft's record (``"draft"``). Without it, an
-        input that does not hold the analyzed epochs, or is stale, is refused.
+    reading : DraftReading, optional
+        How the inputs are read (``_draft_inputs.DraftReading``; in full by
+        default). A draft (``--draft``) reads the event table's events of the
+        epoch register's analyzed epochs and those epochs' part of each
+        per-epoch input (the ``draft`` readers of ``reported.inputs`` and
+        ``runs.io.read_complete_run``), an epoch outside the cohort left out
+        instead of refused, and a stale run read with its reason kept for the
+        draft's record. In full, an input that does not hold the analyzed
+        epochs, or is stale, is refused.
 
     Returns
     -------
@@ -483,12 +479,12 @@ def read_inputs(
         (the stored windows' records) or a stored output is not current (each
         refusal names its panel and what to rerun).
     """
+    reading = reading or DraftReading()
+    draft = reading.draft
     inputs = default_inputs()
-    table = read_swr_table(inputs.event_table)
-    # a draft reads the analyzed epochs' events; without it the table must
-    # hold those epochs (``event_table_epochs`` below)
-    if draft:
-        table = events_in_epochs(table, analyzed_epoch_ids())
+    # a draft reads the analyzed epochs' events; in full the table must hold
+    # those epochs (``event_table_epochs`` below)
+    table = reading.rows(read_swr_table(inputs.event_table))
     # the one selection: the events that start inside a well visit
     events = select_visit_context(table)
     windows, frames = read_windows(inputs.trigger_windows, draft)
@@ -529,18 +525,15 @@ def read_inputs(
     # the held-out event run as the events summary reads it, refused when it or
     # what it was made from is not current (a draft records why)
     heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
-    stale = []
     if refusal is not None and not draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS["decoder_comparison"], *refusal))
     if refusal is not None:
-        stale.append(refusal[0])
+        reading.stale(refusal[0])
     participation, participation_stale = read_participation(
         inputs, epochs, events["event_id"], draft
     )
-    drafted = (
-        {"draft": draft_record(epochs, [*stale, *participation_stale])} if draft else {}
-    )
-    return drafted | {
+    reading.stale(*participation_stale)
+    return {
         "record": input_record(nwb_file_name, epoch_name),
         "events_by_kind": events_in_table(events),
         "session": session,
@@ -1421,9 +1414,7 @@ def generate_figure(inputs: dict) -> Figure:
     the journal's full width (``panel_layout.fit_full_width``, the panels
     placed again at each width), the letters placed by its rows and columns,
     the kinds named above the panels with their numbers of events
-    (``series_figure_standards.draw_kind_legend``) and, for a draft
-    (``inputs["draft"]``), the draft's mark under everything
-    (``publication_style.draw_draft_mark``)."""
+    (``series_figure_standards.draw_kind_legend``)."""
     session = inputs["session"]
     # the panels as tall as without the legend, the legend's room above them
     height = HEIGHT + KIND_LEGEND_ROOM_IN
@@ -1588,8 +1579,6 @@ def generate_figure(inputs: dict) -> Figure:
     )
     check_placement(fig, lettered)
     draw_kind_legend(fig, inputs["events_by_kind"])
-    if "draft" in inputs:
-        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -1608,25 +1597,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    inputs = read_inputs(args.nwb_file_name, args.epoch_name, args.draft)
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(args.nwb_file_name, args.epoch_name, reading)
     # the commit is read before the figure's own files are overwritten
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
         **inputs["record"],
-        **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure02", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "figure02.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    reading.finish(fig, record)
+    save_checked(fig, "figure02", args.output_dir, record)
     if args.show:
         plt.show()
     else:

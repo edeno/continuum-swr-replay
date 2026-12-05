@@ -80,7 +80,7 @@ def test_summary_reads_the_selected_events(monkeypatch):
         builder, "file_record", lambda path, root: {"path": "p", "sha256": "0"}
     )
     monkeypatch.setattr(properties, "with_start_and_rest_theta", stop)
-    monkeypatch.setattr(properties, "analyzed_epoch_files", lambda folder: {})
+    monkeypatch.setattr(properties, "analyzed_epoch_files", lambda folder: [])
     # (the label check against the visits is tested in cohort_selection)
     monkeypatch.setattr(builder, "read_manifest", lambda run: {"epochs": {}})
     monkeypatch.setattr(builder, "check_visit_context_starts", lambda t, v: None)

@@ -74,7 +74,6 @@ and epochs).
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -89,6 +88,9 @@ import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_visit_context,
+)
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     content_density_along_arms,
     content_place_shares,
@@ -101,12 +103,11 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     content_distance_distribution,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported.events.content import content_mass_along_arms
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
@@ -115,16 +116,13 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
     draw_profiles,
     label_track,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
-    check_full_width,
-    check_journal_limits,
     check_placement,
-    draw_draft_mark,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
@@ -138,12 +136,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    draft_record,
-    figure_events,
-    refuse_stale,
-)
+from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -153,38 +146,32 @@ set_publication_style()
 TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
 
 
-def read_event_inputs(draft: bool = False) -> dict:
-    """The panels' inputs: the events' content time at each place, their
-    content's distance from the animal and the track drawn in a, each
-    kind's number of events in the event table (the legend's), and what was
-    read (``"record"``).
+def read_event_inputs(reading: DraftReading | None = None) -> dict:
+    """The panels' inputs, over the events that start inside a well visit:
+    the events' content time at each place, their content's distance from the
+    animal and the track drawn in a, each kind's number of events in the event
+    table (the legend's), and what was read (``"record"``); read by
+    ``reading`` (``_draft_inputs.DraftReading``; in full by default).
 
-    Without ``draft``, the event table and the content-mass folder must hold
-    the epoch register's analyzed epochs (``_draft_inputs.figure_events``,
-    ``epoch_register.analyzed_epoch_files``) and the content-mass run must
-    be made from the current event table (``reported.inputs.output_staleness``,
-    as the events summary checks it); with it, the events of those epochs and
-    their content-mass files only, and the draft's record in ``"draft"``.
+    In full, the event table and the content-mass folder must hold the epoch
+    register's analyzed epochs and the content-mass run must be made from the
+    current event table (``reported.inputs.output_staleness``, as the events
+    summary checks it); a draft reads the events of those epochs and their
+    content-mass files only, and keeps why the run is stale, if it is.
     """
+    reading = reading or DraftReading()
     inputs = default_inputs()
-    events = figure_events(
-        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
     folder = inputs.content_mass_along_arms
-    mass_paths = analyzed_epoch_files(folder, draft=draft)
+    mass_paths = reading.files(folder)
+    event_table_sha256 = sha256_file(inputs.event_table)
     # the content-mass run's manifest, as the events summary checks it
-    stale = refuse_stale(
-        [
-            output_staleness(
-                folder,
-                event_table_sha256=sha256_file(inputs.event_table),
-                subset=False,
-            )
-        ],
-        draft,
+    reading.stale(
+        output_staleness(folder, event_table_sha256=event_table_sha256, subset=False)
     )
-    along = content_mass_along_arms(events, list(mass_paths.values()))
-    draft_inputs = {"draft": draft_record(list(mass_paths), stale)} if draft else {}
+    along = content_mass_along_arms(events, mass_paths)
     # panel c: the selected events, as the events summary reads them
     distance = content_distance_distribution(events)
     density = content_density_along_arms(along, N_SEGMENTS)
@@ -193,12 +180,12 @@ def read_event_inputs(draft: bool = False) -> dict:
     record = {
         "event_table": {
             "path": Path(inputs.event_table).name,
-            "sha256": sha256_file(inputs.event_table),
+            "sha256": event_table_sha256,
         },
         "content_mass_along_arms": Path(folder).name,
         "track_epoch": TRACK_EPOCH,
     }
-    return draft_inputs | {
+    return {
         "record": record,
         "events_by_kind": events_in_table(events),
         "distance": distance,
@@ -318,9 +305,8 @@ def generate_figure(events: Mapping) -> Figure:
     """Draw the figure from :func:`read_event_inputs`: the one row, a's
     content from :data:`A_LEFT_IN`, its saved width fitted to the journal's
     full width (``panel_layout.fit_full_width``, a's content placed again
-    at each width), its letters placed, its placement checked, the kinds
-    named above it and, for a draft (``events["draft"]``), the draft's mark
-    under everything (``publication_style.draw_draft_mark``).
+    at each width), its letters placed, its placement checked and the kinds
+    named above it.
 
     Raises
     ------
@@ -340,8 +326,6 @@ def generate_figure(events: Mapping) -> Figure:
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
     draw_kind_legend(fig, events["events_by_kind"])
-    if "draft" in events:
-        draw_draft_mark(fig, events["draft"]["draft"])
     return fig
 
 
@@ -356,25 +340,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    inputs = read_event_inputs(args.draft)
+    reading = DraftReading(args.draft)
+    inputs = read_event_inputs(reading)
     # the commit is read before the figure's own files are overwritten
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
         **inputs["record"],
-        **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure04", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "figure04.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    reading.finish(fig, record)
+    save_checked(fig, "figure04", args.output_dir, record)
     plt.close(fig)
 
 

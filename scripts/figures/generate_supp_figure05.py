@@ -184,7 +184,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -219,7 +218,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # n
     read_summaries,
     summaries_record,
 )
-from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
+from continuum_swr_replay.runs.io import sha256_file  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
     described_commit,
     produced_by,
@@ -267,6 +266,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     supported_curve,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
+    save_checked,
     save_figure,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
@@ -1276,12 +1276,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     # the commit is read before the figure's own files are overwritten
     commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "supp_figure05", base_dir=args.output_dir)
-    save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
-    save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": commit,
@@ -1323,12 +1317,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             ),
         },
     }
-    write_json(
-        args.output_dir / "supp_figure05.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "supp_figure05", args.output_dir, record)
+    save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
+    save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
     plt.close(fig)
     plt.close(summary)
     plt.close(curves)

@@ -512,7 +512,7 @@ class _Run:
         def brain_state(events, inputs):
             seen["with_brain_state"] = (events,)
             levels = pd.DataFrame({"epoch_id": EPOCHS})
-            return events, levels, levels
+            return events, levels, levels, []
 
         def along(events, paths):
             seen["content_mass_along_arms"] = (events,)
@@ -562,9 +562,9 @@ class _Run:
             "read_output_manifest": lambda folder: self.manifests[folder.name],
             "spike_evidence_metrics": lambda paths: _metrics(),
             # every per-epoch folder holds the analyzed epochs' files
-            "analyzed_epoch_files": lambda folder, pattern="*.parquet", draft=False: {
-                epoch: Path(f"{epoch}.parquet") for epoch in EPOCHS
-            },
+            "analyzed_epoch_files": lambda folder, pattern="*.parquet", draft=False: [
+                Path(f"{epoch}.parquet") for epoch in EPOCHS
+            ],
             "with_event_ids": lambda metrics, table: metrics,
             "read_complete_run": _read_complete_run,
         }.items():

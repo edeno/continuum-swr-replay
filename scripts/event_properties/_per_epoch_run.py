@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import STATE_SPACE_FEATURES_RUN, event_features_root
-from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest
+from continuum_swr_replay.runs.io import analyzed_decodes
 
 
 def epochs_to_measure(
@@ -42,12 +42,7 @@ def epochs_to_measure(
         If the rows do not hold the analyzed epochs, no more and no fewer
         (``epoch_register.require_analyzed_epochs``); a requested epoch is not
         analyzed; or the event features run does not mark an epoch ok
-        (``runs.io.analyzed_run_epochs``).
+        (``runs.io.analyzed_decodes``).
     """
     require_analyzed_epochs(held, source)
-    run = event_features_root() / STATE_SPACE_FEATURES_RUN
-    records = read_manifest(run)["epochs"]
-    return [
-        (epoch_id, records[epoch_id]["decode"]["sha256"])
-        for epoch_id in analyzed_run_epochs({"epochs": records}, str(run), requested)
-    ]
+    return analyzed_decodes(event_features_root() / STATE_SPACE_FEATURES_RUN, requested)

@@ -77,7 +77,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -110,20 +109,17 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_summaries,
     summaries_record,
 )
-from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     draw_heldout_entries,
     draw_kinds_over_cells,
     name_time_once,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -406,10 +402,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(
         *read_inputs(rate_run, content_run, rates_dir, rate_heldout, content_heldout)
     )
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure06", base_dir=args.output_dir)
     record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))
     record["content_series_run"] = content_run.name
     record["content_tables"] = summaries_record(content_run, CONTENT_TABLES)
@@ -418,12 +410,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     record["heldout"] = heldout_record(rate_heldout)
     record["content_heldout"] = heldout_files_record(content_heldout)
-    write_json(
-        args.output_dir / "figure06.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "figure06", args.output_dir, record)
     plt.close(fig)
 
 

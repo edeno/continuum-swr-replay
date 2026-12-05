@@ -28,6 +28,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (  # noqa
     LEFT,
     RIGHT,
 )
+from scripts.figures._draft_inputs import DraftReading  # noqa: E402
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _figure03_events,
 )
@@ -277,7 +278,7 @@ def test_main_records_the_rate_run_it_read(
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
     monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(figure, "read_inputs", lambda draft: {"events": _events()})
+    monkeypatch.setattr(figure, "read_inputs", lambda reading: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure03.png").is_file()
@@ -336,16 +337,17 @@ def _speed_inputs(figure, monkeypatch, tmp_path):
         ),
     )
     monkeypatch.setattr(figure, "read_swr_table", lambda path: speeds)
+    # every event starts in a visit
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
     _analyze(monkeypatch, analyzed)
     return events, analyzed
 
 
 def _analyze(monkeypatch, analyzed):
-    """The register analyzes ``analyzed``; every event starts in a visit."""
+    """The register analyzes ``analyzed``."""
     from continuum_swr_replay.data_loaders import epoch_register
     from scripts.figures import _draft_inputs
 
-    monkeypatch.setattr(_draft_inputs, "select_visit_context", lambda table: table)
     for module in (epoch_register, _draft_inputs):
         monkeypatch.setattr(module, "analyzed_epoch_ids", lambda: analyzed)
 
@@ -368,16 +370,20 @@ def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
     )
 
     events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
-    inputs = figure.read_inputs(draft=True)
+    reading = DraftReading(True)
+    inputs = figure.read_inputs(reading)
     kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
     assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
     assert len(kept) < len(events)
-    assert inputs["draft"] == {
+    record = {}
+    reading.finish(plt.figure(), record)
+    assert record == {
         "draft": "Draft: event inputs made before the table rebuild "
         "(the 7 analyzed epochs)",
         "epochs_read": analyzed,
         "stale": [],
     }
+    plt.close("all")
 
 
 def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
@@ -395,7 +401,9 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     )
     with pytest.raises(ValueError, match="made from another event table.*--draft"):
         figure.read_inputs()
-    stale = figure.read_inputs(draft=True)["draft"]["stale"]
+    reading = DraftReading(True)
+    figure.read_inputs(reading)
+    stale = reading.stale_reasons
     assert len(stale) == 1 and "made from another event table" in stale[0]
 
 
@@ -408,7 +416,9 @@ def test_a_draft_carries_its_mark_and_records_it(
     from continuum_swr_replay.visualization.publication_style import (
         DRAFT_MARK_COLOR,
         SMALL_SIZE,
+        draft_note,
     )
+    from scripts.figures import _draft_inputs
 
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
@@ -417,24 +427,26 @@ def test_a_draft_carries_its_mark_and_records_it(
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
     monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    draft = {"draft": "Draft: a sentence", "epochs_read": ["x_HPC"]}
     seen = []
 
-    def read_inputs(asked):
-        seen.append(asked)
-        return {"events": _events(), "draft": draft}
+    def read_inputs(reading):
+        seen.append(reading.draft)
+        return {"events": _events()}
 
     monkeypatch.setattr(figure, "read_inputs", read_inputs)
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     saved = {}
     monkeypatch.setattr(
-        figure, "save_figure", lambda fig, name, base_dir: saved.update(fig=fig)
+        figure_utilities,
+        "save_figure",
+        lambda fig, name, base_dir: saved.update(fig=fig),
     )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
     assert seen == [True]
     fig = saved["fig"]
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
-    assert mark.get_text() == "Draft: a sentence"
+    assert mark.get_text() == draft_note(1)
     assert mark.get_fontsize() == SMALL_SIZE and mark.get_color() == DRAFT_MARK_COLOR
     fig.draw_without_rendering()
     box = mark.get_window_extent()
@@ -442,7 +454,7 @@ def test_a_draft_carries_its_mark_and_records_it(
         assert ax.get_tightbbox().y0 > box.y1
     assert fig.get_tightbbox().y0 * fig.dpi <= box.y0 + 1
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
-    assert record["draft"] == "Draft: a sentence"
+    assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["x_HPC"]
     plt.close(fig)
 

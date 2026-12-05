@@ -584,7 +584,7 @@ def add_properties(reads: SummaryReads) -> None:
     summary.add(*over(content_distance_values(events, source), EVENTS_SUBSET))
     summary.add(*over(state_composition_values(events, source), EVENTS_SUBSET))
     summary.inputs.append(event_table_record)
-    extra_paths = list(analyzed_epoch_files(inputs.event_start_rest_theta).values())
+    extra_paths = analyzed_epoch_files(inputs.event_start_rest_theta)
     events_with_extras = with_start_and_rest_theta(events, extra_paths)
     extras_source = (
         f"{source} and {rel(inputs.event_start_rest_theta)} "
@@ -619,7 +619,7 @@ def add_properties(reads: SummaryReads) -> None:
         files_record("*.parquet", extra_paths, ROOT_DIR),
         file_record(inputs.event_start_rest_theta / "manifest.json", ROOT_DIR),
     ]
-    speed_paths = list(analyzed_epoch_files(inputs.event_speed).values())
+    speed_paths = analyzed_epoch_files(inputs.event_speed)
     events_with_speed = with_event_speed(events, speed_paths)
     summary.add(
         *over(

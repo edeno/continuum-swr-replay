@@ -46,7 +46,16 @@ from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
 from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.tables.io import write_table  # noqa: E402
-from continuum_swr_replay.visualization import heldout_gain_panels  # noqa: E402
+from continuum_swr_replay.visualization import (  # noqa: E402
+    figure_utilities,
+    heldout_gain_panels,
+)
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
+    check_journal_limits,
+    draft_note,
+)
+from scripts.figures import _draft_inputs  # noqa: E402
 from tests.support._figure02_tables import (  # noqa: E402
     GAIN_SPLIT,
     IN_EVENTS,
@@ -354,7 +363,7 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
     assert list(figure02.read_inputs.__annotations__) == [
         "nwb_file_name",
         "epoch_name",
-        "draft",
+        "reading",
         "return",
     ]
     letters = {t.get_text(): t.get_position() for t in drawn.texts}
@@ -369,9 +378,9 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
         assert len({letters[k][0] for k in column}) == 1, column
     assert figure02.LETTER_ROWS == ("a", "b", "cdef", "ghi", "jk")
     assert figure02.LETTER_COLUMNS == ("abcgj", "d", "ehk", "fi")
-    figure02.check_journal_limits(drawn)
+    check_journal_limits(drawn)
     # saved at the journal's full width, 17.2 to 17.4 cm
-    figure02.check_full_width(drawn)
+    check_full_width(drawn)
 
 
 def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(figure02):
@@ -381,8 +390,8 @@ def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(figure02):
     saved at the journal's full width."""
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure02.generate_figure(_inputs(figure02))
-        figure02.check_full_width(fig)
-        figure02.check_journal_limits(fig)
+        check_full_width(fig)
+        check_journal_limits(fig)
     plt.close(fig)
 
 
@@ -418,17 +427,12 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
     for, and the figure carries the mark under its panels and records it."""
     asked = []
 
-    def read(nwb_file_name, epoch_name, draft=False):
-        asked.append(draft)
-        if not draft:
+    def read(nwb_file_name, epoch_name, reading):
+        asked.append(reading.draft)
+        if not reading.draft:
             raise ValueError("holds 242 epochs, not the 238 analyzed ones")
-        inputs = _inputs(figure02)
-        inputs["draft"] = {
-            "draft": "Draft: a sentence",
-            "epochs_read": ["e_HPC"],
-            "stale": ["a reason"],
-        }
-        return inputs
+        reading.stale("a reason")
+        return _inputs(figure02)
 
     saved = []
 
@@ -441,15 +445,17 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
         saved.append(mark.get_text())
 
     monkeypatch.setattr(figure02, "read_inputs", read)
-    monkeypatch.setattr(figure02, "save_figure", save)
+    monkeypatch.setattr(figure_utilities, "save_figure", save)
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     with pytest.raises(ValueError, match="not the 238 analyzed"):
         figure02.main(["--output-dir", str(tmp_path / "out")])
     figure02.main(["--output-dir", str(tmp_path / "out"), "--draft"])
-    assert asked == [False, True] and saved == ["Draft: a sentence"]
+    sentence = draft_note(1)
+    assert asked == [False, True] and saved == [sentence]
     record = json.loads((tmp_path / "out" / "figure02.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure02.py"
     assert "git_commit" in record and "inputs" in record
-    assert record["draft"] == "Draft: a sentence"
+    assert record["draft"] == sentence
     assert record["epochs_read"] == ["e_HPC"] and record["stale"] == ["a reason"]
 
 

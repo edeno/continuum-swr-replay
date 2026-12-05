@@ -109,7 +109,7 @@ from continuum_swr_replay.runs.series_pieces import (
     without_labels,
     write_pickle,
 )
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 # --- The response ----------------------------------------------------------------
 
@@ -726,7 +726,7 @@ def write_parquet(path: Path, table: pd.DataFrame, plan: Plan | None = None) -> 
     if plan is not None:
         table = table.assign(response=plan.response, run_id=plan.run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+    write_parquet_atomically(table, path)
 
 
 # --- The input tables -----------------------------------------------------------------
