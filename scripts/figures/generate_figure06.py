@@ -102,7 +102,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_kinds_over_cells,
     heldout_files_record,
     name_time_once,
-    over_animals,
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -127,6 +126,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     letter_panels,
     linear_axis,
     only_heldout_dir,
+    over_animals,
     pinned_heldout_dir,
     rates_record,
     read_rate_heldout,

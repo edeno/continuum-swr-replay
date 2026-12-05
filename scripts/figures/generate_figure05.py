@@ -149,7 +149,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_where,
     heldout_files_record,
     merged_share_tables,
-    over_animals,
     pairs,
     read_heldout,
 )
@@ -167,6 +166,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     figure_record,
     grid_figure,
+    over_animals,
     rates_record,
     read_summaries,
     values_over_animals,

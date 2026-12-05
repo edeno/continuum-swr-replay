@@ -62,6 +62,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_LW,
     BY_ANIMAL,
     CLOCK_LABELS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     HELDOUT_TITLES,
     JOINT,
     KINDS,
@@ -77,6 +79,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     linear_axis,
     observed_axis,
     only_heldout_dir,
+    over_animals,
     ratio_axis,
     set_title,
     visit_time_axis,
@@ -103,8 +106,6 @@ __all__ = [
     "OBSERVED_SHARES",
     "RECENCY_SHARES",
     "STATE_STYLES",
-    "HELDOUT_GAINS",
-    "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "EVEN_SHARE",
     "FITTED_SHARES",
@@ -125,7 +126,6 @@ __all__ = [
     "label_points",
     "draw_observed_shares",
     "events_in_fits",
-    "over_animals",
     "tint",
 ]
 
@@ -231,11 +231,6 @@ def draw_stacked_rates(
     for area, klass in zip(areas, classes, strict=True):
         area.set_gid(f"{kind}|{klass}|{state}|stacked")
     return means
-
-
-def over_animals(name: str) -> str:
-    """The summary over the animals of a ``rates`` stage table."""
-    return f"{name}__over_animals__{BY_ANIMAL}"
 
 
 def tint(color: str, amount: float) -> str:
@@ -651,10 +646,6 @@ def draw_fitted_recency_shares(
         over["point"], over["share"], color=color, lw=MODEL_LW, zorder=5,
         gid=f"{kind}|model",
     )  # fmt: skip
-
-
-#: The tables of the held-out gains (:func:`read_heldout`).
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 
 
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:

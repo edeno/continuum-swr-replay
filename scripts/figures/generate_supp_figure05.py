@@ -225,8 +225,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CURRENT_ARM_CURVES,
     FITTED_BY_SECOND,
     FITTED_RECENCY_TABLES,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
     LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
@@ -248,7 +246,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     leaves_cue,
     merged_share_tables,
     name_time_once,
-    over_animals,
     pair_title,
     pairs,
     read_heldout,
@@ -273,6 +270,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ANIMAL_LW,
     BY_ANIMAL,
     CLOCK_LABELS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     JOINT,
     KINDS,
     MEAN_LW,
@@ -289,6 +288,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     letter_panels,
     linear_axis,
     observed_axis,
+    over_animals,
     rates_record,
     ratio_axis,
     read_summaries,
@@ -296,9 +296,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     summaries_record,
     values_over_animals,
     visit_time_axis,
-)
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
-    over_animals as curve_over_animals,
 )
 from scripts.figures._covariate_stretch import (  # noqa: E402
     read_content_stretch,
@@ -634,7 +631,7 @@ TABLES = (
             REWARD_CURVES,
             RECENCY_CURVES,
         )
-        for name in (curve, curve_over_animals(curve))
+        for name in (curve, over_animals(curve))
     ),
 )
 """The summary tables of the run the second page reads."""
@@ -711,7 +708,7 @@ def read_summary_inputs(
     (``content_series_panels.read_heldout``)."""
     if run_dir is None:
         run_dir = paths.content_series_run_dir()
-    current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
+    current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
     optional = [
         name
         for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
@@ -1322,7 +1319,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                         FITTED_BY_SECOND,
                         FITTED_RECENCY_TABLES[0],
                     )
-                    for name in (curve, curve_over_animals(curve))
+                    for name in (curve, over_animals(curve))
                     if name in summary_tables
                 ),
             ),
