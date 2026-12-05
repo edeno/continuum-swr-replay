@@ -1348,8 +1348,7 @@ def _clock_counts(
 
 def _drift_counts(sessions: Sequence[pd.DataFrame]) -> dict:
     """The counts along the visit index (:func:`drift_grid`), by state."""
-    grid = drift_grid()
-    edges = np.append(grid, np.inf)
+    grid, edges = sf.drift_cells()
     return {
         "grid": grid.tolist(),
         "edges": edges[:-1].tolist(),

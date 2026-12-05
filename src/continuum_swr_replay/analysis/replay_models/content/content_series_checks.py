@@ -508,16 +508,14 @@ def residual_axes(
             sf.grid_cells(rows[cs.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
         )
     )
-    grid = sf.drift_grid()
+    grid, drift_edges = sf.drift_cells()
     out.append(
         _axis(
             on,
             cs.TRIAL,
             "current",
             cs.DRIFT_KEY in terms,
-            sf.grid_cells(
-                rows[cs.TRIAL].to_numpy(dtype=float), np.append(grid, np.inf), grid, {}
-            ),
+            sf.grid_cells(rows[cs.TRIAL].to_numpy(dtype=float), drift_edges, grid, {}),
         )
     )
     count = rows[cs.SINCE_RULE_CHANGE].to_numpy(dtype=float)
@@ -565,8 +563,7 @@ def residual_axes(
                 ),
             )
         )
-    points = np.asarray(cs.RECENCY_GRID, dtype=float)
-    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    points, recency_edges = cs.recency_grid_cells()
     visited = on["other_leaf_visited"]
     trials = np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float))
     out.append(
@@ -575,12 +572,7 @@ def residual_axes(
             "trials_since_last_visit",
             "other_leaf_visited",
             cs.RECENCY_KEY in terms,
-            sf.grid_cells(
-                np.where(visited, trials, np.nan),
-                np.r_[1.0, middle, np.inf],
-                points,
-                {},
-            ),
+            sf.grid_cells(np.where(visited, trials, np.nan), recency_edges, points, {}),
         )
     )
     visits = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)

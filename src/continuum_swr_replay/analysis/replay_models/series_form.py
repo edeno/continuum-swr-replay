@@ -77,6 +77,7 @@ __all__ = [
     "COUNT_GRID",
     "curve_terms",
     "DRIFT_BASIS",
+    "drift_cells",
     "drift_grid",
     "drift_smooth",
     "DRIFT_GRID_STEP",
@@ -848,6 +849,19 @@ def drift_grid() -> np.ndarray:
     ``j + 1``, the last also holds the visits beyond."""
     lo, hi, _ = DRIFT_BASIS
     return np.arange(lo, hi + 1e-9, DRIFT_GRID_STEP)
+
+
+def drift_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The drift's grid (:func:`drift_grid`) and its cells' edges: the grid
+    and ``inf`` (the last cell holds the visits beyond).
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    grid = drift_grid()
+    return grid, np.append(grid, np.inf)
 
 
 def cell_index(

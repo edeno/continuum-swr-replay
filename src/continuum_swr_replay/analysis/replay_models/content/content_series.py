@@ -242,6 +242,7 @@ __all__ = [
     "arm_visit_lags",
     "AXIS_COUNTS",
     "RECENCY_GRID",
+    "recency_grid_cells",
     "axis_counts",
     "BASE",
     "BASELINE",
@@ -2130,6 +2131,21 @@ _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
 #: curve acts on (only a never-visited arm's stand-in can be 2; decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
+
+def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The recency grid's points (:data:`RECENCY_GRID`, trials) and its cells'
+    edges: from 1, half way between the points on the log axis, to ``inf``.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    points = np.asarray(RECENCY_GRID, dtype=float)
+    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    return points, np.r_[1.0, middle, np.inf]
+
+
 #: The key of the counts along the curves' axes in a record's
 #: ``cohort_counts``.
 AXIS_COUNTS = "axis_counts"
@@ -2267,13 +2283,13 @@ def axis_counts(
         points, edges = sf.clock_cells(ARRIVAL, settings)
         out[REWARD_AXIS] = _state_cells(sessions, points, edges)
     if DRIFT_KEY in terms:
-        grid = sf.drift_grid()
+        grid, edges = sf.drift_cells()
         out[TRIAL] = _cells(
             sessions,
             CUR,
             lambda r: r[TRIAL].to_numpy(dtype=float),
             grid,
-            np.append(grid, np.inf),
+            edges,
             TRIAL,
         )
     if HISTORY_KEY in terms:
@@ -2281,9 +2297,7 @@ def axis_counts(
     if FAMILIARITY_KEY in terms:
         out["familiarity_lag"] = _lag_cells(sessions, ARM_VISIT_LAGS)
     if RECENCY_KEY in terms:
-        points = np.asarray(RECENCY_GRID, dtype=float)
-        middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
-        edges = np.r_[1.0, middle, np.inf]
+        points, edges = recency_grid_cells()
         out["trials_since_last_visit"] = _cells(
             sessions,
             OTH_VISITED,
