@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "93c467ea6663",
+ "commit": "efe514337198",
  "code": {
-  "head": "93c467ea66637b09bfd5783e55e016c9784d6239",
+  "head": "efe514337198ce8fece056d3a738c376eb102384",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -463,16 +463,16 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "6f2acf95f8f5f0f88a92227bf573ba9a7c10de83efcccccddc6470d0654895ea",
-    "code_sha256": "59d840e464ce51944d99c571e1299c1cbdf4c63e0698242bdb5a3314ca095b0a"
+    "sha256": "0be94628a26f7bb9c458e48e67825f3ad019fe23de3369f363344ba413a19df9",
+    "code_sha256": "a8bf8ded8f1034a765c94c528f9eea97a4fe438780d4dce80656dc57370d1a58"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
     "code_sha256": "c430789d292e2474444dfa8b031492192588b163e1a34107c3a741e957a210f3"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "4fe65bd6966b0e04e3c711e1d26336d9a95058d0cd341d17bba96b6cbfa60c0e",
-    "code_sha256": "f0cbe5104715c48581d7dcb9d589fdb617bceb28c223d908058fe7248dd891ed"
+    "sha256": "7fd4b23245c1db1a8918cc71ea43070ede2b5d5a35e2e48e7d9043e1b9e6d95d",
+    "code_sha256": "1c37d66cb07350241f1ea4d2041f740d9d03ac4a477b74e7b095b1720c738a95"
    },
    "src/continuum_swr_replay/reported/behavior/coupling.py": {
     "sha256": "be1046c2b4ac44c1792692ab3428b6980d3aba7f400c804e5b8fd9b7a29cd90f",
@@ -483,8 +483,8 @@
     "code_sha256": "7f7deb56a01567a6b210bc0b7ead3ae42676939cec9ee24c180aa407cbeb55b9"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "e6b3c9c651551a57bd554681db02d673ff72251028b8f0ddc06a891624af32bd",
-    "code_sha256": "908e7ea9258a4f9f79ab09551e5a190e73e3b0c9b9c9f726b6dea8ca55df01d2"
+    "sha256": "e06cbe06c1d892acc2bbb04a69b0943c70551812c7da12770a7d609623d44888",
+    "code_sha256": "200c3fac126a1a9f4c423be5639ed709cae3c6a58ca829fbf31d1fe1ca174f15"
    },
    "src/continuum_swr_replay/reported/behavior/stops.py": {
     "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
@@ -772,6 +772,10 @@
   {
    "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries/values__over_animals__animal__joint:prev.parquet",
    "sha256": "000f97e4116fe9b61f8e0011a73ec587aa6f7de0cd91764045aa6a26ff2f85b7"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries/values__over_animals__animal__Q-value.parquet",
+   "sha256": "9562ac5276b53af013bcef58fab70b58b06a48455899c3c416bfcec79f6ad6c2"
   },
   {
    "path": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/heldout/folds5_block5_reml_models41d0fcb1/summary/gains.parquet",
@@ -5779,6 +5783,966 @@
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "observed_share_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_difference": {
+   "value": 0.9252397893184688,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_difference_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_difference_high": {
+   "value": 1.5543695280392653,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_difference_low": {
+   "value": 0.5507497749379833,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_no_swr": {
+   "value": 1.7426125863012276,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_no_swr_high": {
+   "value": 2.105862698207121,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_no_swr_low": {
+   "value": 1.4420211861489465,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_difference": {
+   "value": 0.9892771912376261,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_difference_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_difference_high": {
+   "value": 1.0401998081688693,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_difference_low": {
+   "value": 0.9408474731655849,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_no_swr": {
+   "value": 1.055630151495021,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_no_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_no_swr_high": {
+   "value": 1.0754331979323297,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_no_swr_low": {
+   "value": 1.0361917587144454,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_swr": {
+   "value": 1.0443108312567442,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_swr_high": {
+   "value": 1.089488619948994,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_per_sd_swr_low": {
+   "value": 1.0010064284390685,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_swr": {
+   "value": 1.61233450221306,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_swr_high": {
+   "value": 2.635917016369958,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_alone_swr_low": {
+   "value": 0.9862307997110985,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with value alone on the base (Q-value), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_difference": {
+   "value": 2.1609535816222514,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_difference_high": {
+   "value": 4.087281419475567,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_difference_low": {
+   "value": 1.1425003327823708,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_no_swr": {
+   "value": 1.0285031001337623,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_no_swr_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_no_swr_high": {
+   "value": 1.4024513951298796,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_no_swr_low": {
+   "value": 0.7542640198855495,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; No SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_difference": {
+   "value": 1.0754663535896205,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_difference_high": {
+   "value": 1.1320878099674025,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_difference_low": {
+   "value": 1.0216768235819613,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_no_swr": {
+   "value": 1.002456108303119,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_no_swr_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_no_swr_high": {
+   "value": 1.0337476161481587,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_no_swr_low": {
+   "value": 0.9721117934169029,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; No SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_swr": {
+   "value": 1.0781078154303971,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_swr_high": {
+   "value": 1.1314861684071746,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_per_sd_swr_low": {
+   "value": 1.0272476095119478,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per SD: value one SD higher; SWR events; the mean over the animals of the animal fits' values, per SD (content_series_statistics.SCALES: per SD of its column over the unit's rows where it is read), exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_swr": {
+   "value": 2.2225474579436435,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals with a value",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_swr_high": {
+   "value": 3.9059938315983724,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
+   "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
+  },
+  "content_series_value_joint_swr_low": {
+   "value": 1.2646505385776219,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the odds that content is on an arm, by the value of the arm's well (value_arm: the behavior model's estimate that the well pays) in the model with every term (joint), per raw unit: an arm whose well has value 1 against value 0; SWR events; the mean over the animals of the animal fits' values, per raw unit, exponentiated: an odds ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.26"
+   ],
+   "figures": [
+    "S5q"
+   ],
+   "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
+   "function": "model_values",
    "pending": "a draft: the content series run predates the planned rebuild of the tables (paths.CONTENT_SERIES_RUN, a draft run)"
   },
   "current_arm_paired_difference": {
@@ -17575,6 +18539,534 @@
    "figures": [
     "3g"
    ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_difference": {
+   "value": 0.9425842722396751,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_difference_high": {
+   "value": 0.9831898038655643,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_difference_low": {
+   "value": 0.9036557405095726,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_no_swr": {
+   "value": 1.009028891133745,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_no_swr_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_no_swr_high": {
+   "value": 1.0454155576615065,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_no_swr_low": {
+   "value": 0.9739086965761963,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_swr": {
+   "value": 0.9510947630181075,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_swr_high": {
+   "value": 0.986842491022808,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_only_swr_low": {
+   "value": 0.916641973232143,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope (the value of the visited well: the behavior model's estimate that it pays) in the value-only model (Q-value, value alone on the base model), one slope for all time, per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [
+    "S4d"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_difference": {
+   "value": 0.9633235141636587,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_difference_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_difference_high": {
+   "value": 1.0220463608020929,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_difference_low": {
+   "value": 0.9079746560736645,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_no_swr": {
+   "value": 1.041170499065095,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_no_swr_high": {
+   "value": 1.0967950490990839,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_no_swr_low": {
+   "value": 0.9883669779635625,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_swr": {
+   "value": 1.0029840240029175,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_swr_animals_same_sign": {
+   "value": 3,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_swr_high": {
+   "value": 1.0507759270663533,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_rewarded_time_joint_swr_low": {
+   "value": 0.9573658155775019,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in rewarded time (value plus reward x value) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_difference": {
+   "value": 1.0018879965097622,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_difference_animals_same_sign": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_difference_high": {
+   "value": 1.1616088451984687,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_difference_low": {
+   "value": 0.8641287139810325,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR over No SWR (each animal's log difference, then summarized); the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_no_swr": {
+   "value": 1.10655898186211,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_no_swr_high": {
+   "value": 1.3644136768828818,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_no_swr_low": {
+   "value": 0.8974351408856593,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; No SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_swr": {
+   "value": 1.1086481613577117,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: animals whose own value is on the estimate's side of 1",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_swr_high": {
+   "value": 1.4187963220243014,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "ratio_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_ratio_value_unrewarded_time_joint_swr_low": {
+   "value": 0.8662982322425152,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the value slope in unrewarded time (the value coefficient) in the model with every term (joint), per SD of value over the visits (the rate ratio for a value one SD of the unit's visits' values higher), as a rate ratio; SWR events; the mean over the animals of the animal fits' values, exponentiated: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.18"
+   ],
+   "figures": [],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "ratio_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
