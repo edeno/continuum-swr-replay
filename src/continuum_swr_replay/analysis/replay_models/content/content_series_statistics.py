@@ -262,19 +262,16 @@ def unit_estimands(
             else:
                 why = ""
         rows.append(
-            {
-                **sf.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": sr.settings_id(fit.settings),
-                "estimand_id": estimand,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-                "copies_left_out": len(left),
-            }
+            sr.estimand_row(
+                fit,
+                record,
+                estimand,
+                scale,
+                estimate,
+                variance,
+                why,
+                copies_left_out=len(left),
+            )
         )
     return pd.DataFrame(rows)
 
@@ -309,19 +306,16 @@ def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
             estimate, variance = value.estimate, value.variance
             why = "" if np.isfinite(estimate) else sf.no_value(sf.VALUE_NOT_FINITE)
         rows.append(
-            {
-                **sf.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": sr.settings_id(fit.settings),
-                "estimand_id": LEAVING_CONTRAST,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-                "copies_left_out": 0,
-            }
+            sr.estimand_row(
+                fit,
+                record,
+                LEAVING_CONTRAST,
+                scale,
+                estimate,
+                variance,
+                why,
+                copies_left_out=0,
+            )
         )
     return pd.DataFrame(rows)
 

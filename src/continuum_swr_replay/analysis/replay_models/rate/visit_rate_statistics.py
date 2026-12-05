@@ -113,6 +113,7 @@ from ..series_readings import (
     VALUE_IDENTITY_COLUMNS,
     curve_over_animals,
     curve_rows,
+    estimand_row,
     event_time_estimands,
     fit_records,
     lag_curve_rows,
@@ -663,20 +664,7 @@ def unit_estimands(
                 why = no_value(VALUE_NOT_FINITE)
             else:
                 why = ""
-        rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": estimand,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-            }
-        )
+        rows.append(estimand_row(fit, record, estimand, scale, estimate, variance, why))
     return pd.DataFrame(rows)
 
 

@@ -97,6 +97,7 @@ __all__ = [
     "curve_over_animals",
     "curve_rows",
     "event_averaged_value",
+    "estimand_row",
     "event_time_estimands",
     "fit_records",
     "lag_curve_rows",
@@ -384,21 +385,48 @@ def event_time_estimands(
                 elif not np.isfinite(estimate):
                     why = no_value(VALUE_NOT_FINITE)
         rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": REWARD_AT_EVENT_TIMES,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
+            estimand_row(
+                fit,
+                record,
+                REWARD_AT_EVENT_TIMES,
+                scale,
+                estimate,
+                variance,
+                why,
                 **dict(extra or {}),
-            }
+            )
         )
     return pd.DataFrame(rows)
+
+
+def estimand_row(
+    fit: FitOfASeries,
+    record: FitRecord,
+    estimand: str,
+    scale: str,
+    estimate: float,
+    variance: float,
+    why: str,
+    **extra: Any,
+) -> dict[str, Any]:
+    """One unit's row of a family's ``unit_estimands``: the unit's key
+    (``series_form.unit_columns``), ``kind``, ``model``, ``settings``,
+    ``estimand_id``, ``scale``, ``estimate``, ``variance``, ``se`` (its
+    square root) and ``why_no_value``, then the columns ``extra``, in that
+    order."""
+    return {
+        **unit_columns(record),
+        "kind": fit.kind,
+        "model": fit.model,
+        "settings": settings_id(fit.settings),
+        "estimand_id": estimand,
+        "scale": scale,
+        "estimate": estimate,
+        "variance": variance,
+        "se": float(np.sqrt(variance)),
+        "why_no_value": why,
+        **extra,
+    }
 
 
 # --- The curves on a design's own terms ------------------------------------------
