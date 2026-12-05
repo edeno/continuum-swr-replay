@@ -153,10 +153,8 @@ from continuum_swr_replay.visualization.content_series_panels import (
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     check_journal_limits,
-    check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -166,6 +164,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     figure_record,
     grid_figure,
+    letter_panels,
     over_animals,
     rates_record,
     read_summaries,
@@ -268,11 +267,6 @@ ROW_WIDTHS = {
 #: first.
 PAIR_INNER_GAP = 0.22
 
-# The panel letters as they sit in the figure: the letters of a row share a
-# height, the letters of a column a left edge.
-LETTER_ROWS = ("a", "b", "cd", "ef")
-LETTER_COLUMNS = ("abce",)
-
 
 def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """Draw the figure from :func:`read_content_inputs`' tables (the shares
@@ -313,17 +307,12 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
     )
-    fig.draw_without_rendering()
-    letters = {
-        "a": [axes[name] for name in STACK_CELLS],
-        "b": [axes[name] for name in CLASS_CELLS],
-        "c": [axes[name] for name in SUMMARY_CELLS],
-        "d": [axes[name] for name in RECENT_CELLS],
-        "e": [axes[REWARD_MODEL_CELL]],
-        "f": [axes["heldout"]],
-    }
-    place_letters(fig, letters, LETTER_ROWS, LETTER_COLUMNS)
-    check_placement(fig, letters)
+    letter_panels(
+        fig,
+        axes,
+        LAYOUT,
+        joined=(STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS),
+    )
     draw_kind_legend(fig)
     return fig
 
