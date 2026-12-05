@@ -1728,13 +1728,13 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 One mPFC cell's spikes around the events of a set, event by event: what Figure 6's example rasters draw (``scripts/figures/generate_figure06.py``).
 
-`EventRaster`, `silent_epochs`, `rows_in_cell_fit`, `event_raster`, `events_reaching_by_epoch`, `lag_rates`, `fitted_lag_rate`, `joined_lag_rates`
+`EventRaster`, `silent_epochs`, `rows_in_cell_fit`, `cell_fit_slices`, `event_raster`, `events_reaching_by_epoch`, `lag_rates`, `fitted_lag_rate`, `joined_lag_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/example_cells.py`
 
 Which mPFC cells Figure 6 shows, by a stated rule (the draft, ``scripts/figures/generate_figure06.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
 
-`cell_patterns`, `candidates`, `figure_examples`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
+`cell_patterns`, `candidates`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py`
 
@@ -1752,7 +1752,7 @@ The mPFC series: one Poisson model per cell and recording day, one model for eac
 
 The goodness of fit of a day fit of the mPFC series.
 
-`nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
+`nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `cell_rows`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py`
 
@@ -1762,9 +1762,9 @@ The held-out comparison of the mPFC series' models: per cell, on blocks of visit
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
 
-What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth.
+What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth, and the held-out summary of a cross-validation run.
 
-`CellChoice`, `cell_rates_hz`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `summary_tables`, `cell_truth`, `population_truth`, `response_truth`
+`CellChoice`, `cell_rates_hz`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
 
@@ -1776,7 +1776,7 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 
 The readings of the mPFC series over cells, recording days and animals.
 
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `kind_similarity_by_day`, `peak_time_histogram`, `kernel_resemblance`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `kernel_resemblance`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
