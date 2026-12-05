@@ -79,6 +79,9 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series as ms,
 )
@@ -94,8 +97,8 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = mrun.NAME
 #: Where each fold's REML search starts (``--fold-starts``, read by

@@ -8,7 +8,7 @@ import dataclasses
 
 import pytest
 
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from tests.scripts.replay_models.rate.conftest import _plan
 
 

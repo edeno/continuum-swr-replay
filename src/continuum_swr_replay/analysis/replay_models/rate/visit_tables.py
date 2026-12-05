@@ -6,8 +6,7 @@ session's excluded time and its port experiences from the session cache only
 (:class:`Tables`); :func:`load_content_tables` adds the event-arm table by
 session for the content series' rows (:class:`ContentTables`). The rate and
 content series runners, the covariate gate and Figure S5a read their rows from
-here; :func:`spread_sessions` picks a few sessions of each animal for a
-smaller run.
+here.
 """
 
 from __future__ import annotations
@@ -18,7 +17,6 @@ from dataclasses import dataclass, field
 from functools import partial
 from pathlib import Path
 
-import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.data_loaders.epoch_register import Status, read_register
@@ -27,14 +25,11 @@ from continuum_swr_replay.decoding.identifiers import (
     nwb_file_name,
     parse_nwb_filename,
 )
+from continuum_swr_replay.runs.series_pieces import WITHOUT_ROWS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from . import visit_rate as vr
 
-#: The start of the keys, in a family's tables' ``source`` (and so in its
-#: plans'), of the epochs the register analyzes that have no row in one of
-#: its tables (:func:`analyzed_without_rows`); a plan prints each.
-WITHOUT_ROWS = "analyzed_epochs_without_"
 #: The rate series' key: the analyzed epochs with no row of the stop table.
 WITHOUT_STOP_ROWS = f"{WITHOUT_ROWS}stop_rows"
 
@@ -59,22 +54,6 @@ def analyzed_without_rows(keys: Iterable[tuple]) -> dict:
     present = {tuple(k) for k in keys}
     absent = ["/".join(k) for k in register_analyzed_keys() if k not in present]
     return {"sessions": absent, "n": len(absent)}
-
-
-def spread_sessions(
-    keys: Sequence[tuple[str, str, str]], per_animal: int
-) -> list[tuple[str, str, str]]:
-    """``per_animal`` sessions of each animal, spread evenly over its
-    sessions in sorted order (all of an animal with fewer)."""
-    out = []
-    for animal in sorted({key[0] for key in keys}):
-        own = sorted(key for key in keys if key[0] == animal)
-        if len(own) <= per_animal:
-            out += own
-            continue
-        picks = np.unique(np.round(np.linspace(0, len(own) - 1, per_animal)))
-        out += [own[int(i)] for i in picks]
-    return out
 
 
 def epoch_id(key: Sequence[str]) -> str:

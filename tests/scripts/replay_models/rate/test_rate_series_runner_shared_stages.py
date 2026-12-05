@@ -1,4 +1,4 @@
-"""The runner's shared stage functions (``_rate_series_run.fit_piece``,
+"""The runner's shared stage functions (``series_runner.fit_piece``,
 ``read_piece``, ``summarize_piece``, ``checks_piece``) write the same tables
 as the rate series scripts' own functions did before they were shared: the
 old functions are kept here, as they were, and a run folder made with them
@@ -13,14 +13,18 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_family as rate_family,
+)
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
     series_checks,
 )
+from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import write_json
-from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import read_rate_series as read_script
@@ -53,8 +57,8 @@ def _old_fit_one(cohort, kind, model, settings, table_sha256, animal_fit):
 
 
 def _old_fit_piece(plan, piece, run_dir):
-    cohort_file = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), cohort_file)
+    cohort_file = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
     cohort = pd.read_pickle(cohort_file)["cohort"]
     if piece.kind != "kind":
         if _OLD_DESIGNS.get("animal") != piece.animal:
@@ -73,7 +77,7 @@ def _old_fit_piece(plan, piece, run_dir):
             animal_fit if fit_by != "animal" else None,
         )
         seconds = time.perf_counter() - clock
-        path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
+        path = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         path.parent.mkdir(parents=True, exist_ok=True)
         series_io.save_fit(fit, path)
         rs.provenance(
@@ -95,17 +99,17 @@ def _old_fit_piece(plan, piece, run_dir):
 
 
 def _old_read_piece(plan, piece, run_dir):
-    path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
-    rs.require_source(
-        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
+    path = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    sp.require_source(
+        run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
     fit = series_io.load_fit(path)
-    rows = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), rows)
+    rows = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), rows)
     cohort = pd.read_pickle(rows)["cohort"]
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
-    for name, table in read_script.reading_tables(fit, plan.seed, cohort).items():
+    for name, table in rate_family.reading_tables(fit, plan.seed, cohort).items():
         path = folder / f"{name}.parquet"
         rs.write_parquet(path, table, plan)
         rs.provenance(plan, piece, path)
@@ -130,7 +134,7 @@ def old_write_summaries(plan, piece, folder, made, errors, complete):
         )
         outputs.append(path)
     write_json(folder / "errors.json", errors, indent=2)
-    rs.record_output(folder / "errors.json")
+    sp.record_output(folder / "errors.json")
     if errors:
         raise RuntimeError(f"{len(errors)} summaries failed: {sorted(errors)}")
     return outputs
@@ -138,18 +142,18 @@ def old_write_summaries(plan, piece, folder, made, errors, complete):
 
 def _old_summarize_piece(plan, piece, run_dir):
     read, complete = rs.completeness(run_dir, plan, ("read", "rates"), False)
-    made, errors = read_script.summaries(rs.gathered(run_dir, read), plan)
+    made, errors = rate_family.summaries(rs.gathered(run_dir, read), plan)
     folder = Path(run_dir) / "summaries"
     return old_write_summaries(plan, piece, folder, made, errors, complete)
 
 
 def _old_checks_piece(plan, piece, run_dir):
-    fit_file = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
-    cohort_file = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(
-        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
+    fit_file = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    cohort_file = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(
+        run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), cohort_file)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
     fit = series_io.load_fit(fit_file)
     cohort = pd.read_pickle(cohort_file)["cohort"]
     checks = series_checks(fit, cohort)
@@ -218,8 +222,8 @@ def test_the_shared_stages_write_the_rate_scripts_tables(simulated, tmp_path):
     for which in ("old", "new"):
         run_dir = _plan(tmp_path / which, "--kinds", "swr", "kind", models=("B0", "B2"))
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
-        rs._COHORT.clear()
-        rs._DESIGNS.clear()
+        sp._COHORT.clear()
+        rate_family._DESIGNS.clear()
         _OLD_DESIGNS.clear()
         for stage in ("fit", "read", "rates", "summarize", "checks", "checks_summary"):
             if which == "new" or stage == "rates":

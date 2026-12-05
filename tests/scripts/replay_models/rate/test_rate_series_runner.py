@@ -12,13 +12,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_family as rate_family,
+)
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import launch_rate_series as launch
@@ -46,24 +50,28 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
     # each piece's readings equal those of a fit made in memory from the
     # stored cohort rows, at the same settings
     for kind in ("swr", "kind"):
-        cohort = pd.read_pickle(rs.cohort_path(run_dir, "j16", kind))["cohort"]
-        piece = rs.Piece("fit", "j16", kind, "B2")
-        animal = rs.rate_fit(cohort, piece, plan.visit_settings("animal"), {}, None)
-        day = rs.rate_fit(cohort, piece, plan.visit_settings("day"), {}, animal)
+        cohort = pd.read_pickle(sp.cohort_path(run_dir, "j16", kind))["cohort"]
+        piece = sp.Piece("fit", "j16", kind, "B2")
+        animal = rate_family.rate_fit(
+            cohort, piece, plan.visit_settings("animal"), {}, None
+        )
+        day = rate_family.rate_fit(
+            cohort, piece, plan.visit_settings("day"), {}, animal
+        )
         for fit_by, fit in (("animal", animal), ("day", day)):
-            piece = rs.Piece("read", "j16", kind, "B2", fit_by)
-            tables = read_script.reading_tables(fit, plan.seed, cohort)
+            piece = sp.Piece("read", "j16", kind, "B2", fit_by)
+            tables = rate_family.reading_tables(fit, plan.seed, cohort)
             for name, table in tables.items():
                 stored = pd.read_parquet(
                     run_dir / "readings" / piece.name / f"{name}.parquet"
                 )
                 pd.testing.assert_frame_equal(
-                    rs.without_labels(stored),
+                    sp.without_labels(stored),
                     table.reset_index(drop=True),
                     check_dtype=False,
                 )
             stored_fit = series_io.load_fit(
-                rs.fit_path(run_dir, "j16", kind, "B2", fit_by)
+                sp.fit_path(run_dir, "j16", kind, "B2", fit_by)
             )
             np.testing.assert_array_equal(
                 [r.coef for r in stored_fit.records], [r.coef for r in fit.records]
@@ -80,7 +88,7 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
         "plain_rates__over_animals__animal",
         "event_rule_drop",
     } <= summaries
-    record = fit_script.rs.manifest(run_dir)
+    record = rs.manifest(run_dir)
     assert record["stages"]["fit"]["ok"] == record["stages"]["fit"]["planned"] == 12
 
 
@@ -94,12 +102,14 @@ def test_a_worker_keeps_one_design_cache_for_the_animal_it_fits(
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
 
     def prepared(animal, kind):
-        return rs.design_cohort(animal, rs.read_cohort(run_dir, animal, kind)["cohort"])
+        return rate_family.design_cohort(
+            animal, sp.read_cohort(run_dir, animal, kind)["cohort"]
+        )
 
     swr = prepared("chimi", "swr")
     no_swr = prepared("chimi", "no_swr")
     assert isinstance(swr, vr.PreparedCohort) and swr.cache is no_swr.cache
-    stored = pd.read_pickle(rs.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
+    stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
     assert list(no_swr) == list(stored)
     assert prepared("j16", "swr").cache is not swr.cache
 
@@ -119,13 +129,13 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
     failed = {n: s for n, s in status.items() if s["status"] == "failed"}
     assert set(failed) == {"chimi__swr__Q-value", "j16__swr__Q-value"}
     assert all(s["error"] and s["traceback"] for s in failed.values())
-    before = rs.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns
+    before = sp.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns
     again = rs.run_stage(
         run_dir, "fit", lambda plan, piece: rs.fit_piece(plan, piece, run_dir, MEASURE)
     )
     assert again == {"ok": 0, "failed": 2, "skipped": 2, "held": 0}
     assert (
-        rs.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns
+        sp.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns
         == before
     )
     # --overwrite runs a finished piece again once: a second worker of the
@@ -145,7 +155,7 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
     assert once()["ok"] == 1
     assert once() == {"ok": 0, "failed": 0, "skipped": 1, "held": 0}
     assert (
-        rs.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns > before
+        sp.fit_path(run_dir, "chimi", "swr", "B0", "animal").stat().st_mtime_ns > before
     )
     manifest = rs.manifest(run_dir)["stages"]["fit"]
     assert manifest["failed"] == 2 and set(manifest["errors"]) == set(failed)
@@ -153,16 +163,16 @@ def test_a_finished_piece_is_skipped_and_a_failed_one_is_recorded(simulated, tmp
 
 def test_a_piece_another_worker_holds_is_left_to_it(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--kinds", "swr", "--fit-by", "animal", models=("B0",))
-    held = rs.claim_path(run_dir, rs.Piece("cohort", "chimi"))
+    held = sp.claim_path(run_dir, sp.Piece("cohort", "chimi"))
     held.parent.mkdir(parents=True)
     held.write_text("other 1\n")
     counts = rs.run_stage(
         run_dir,
         "cohort",
-        lambda plan, piece: fit_script.cohort_piece(plan, piece, run_dir),
+        lambda plan, piece: rate_family.cohort_piece(plan, piece, run_dir),
     )
     assert counts == {"ok": 1, "failed": 0, "skipped": 0, "held": 1}
-    rs.clear_claims(run_dir, "cohort")
+    sp.clear_claims(run_dir, "cohort")
     assert not held.exists()
 
 
@@ -177,7 +187,7 @@ def test_a_plan_leaves_out_a_session_the_epoch_register_does_not_analyze(
     register = write_register(tmp_path / "register.csv", first_exposure=first)
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
 
-    run_dir = _plan(tmp_path, rs.ALLOW_REAL, response=response)
+    run_dir = _plan(tmp_path, sp.ALLOW_REAL, response=response)
     plan = rs.read_plan(run_dir)
 
     assert plan.sessions == {
@@ -209,13 +219,13 @@ def test_a_plan_reports_the_analyzed_epochs_absent_from_the_tables(
         "n": 1,
     }
     # the tables as load_tables gives them: with the register's gap
-    tables = rs.Tables(
+    tables = vt.Tables(
         **{
             **simulated.__dict__,
             "source": {vt.WITHOUT_STOP_ROWS: vt.analyzed_without_rows(simulated.stops)},
         }
     )
-    monkeypatch.setattr(rs, "load_tables", lambda: tables)
+    monkeypatch.setattr(vt, "load_tables", lambda: tables)
     plan = rs.read_plan(_plan(tmp_path))
     assert plan.source[vt.WITHOUT_STOP_ROWS] == {"sessions": ["/".join(absent)], "n": 1}
     assert plan.sessions == {
@@ -230,11 +240,11 @@ def test_a_plan_reports_the_analyzed_epochs_absent_from_the_tables(
 def test_the_real_response_needs_the_second_flag(simulated, tmp_path):
     with pytest.raises(SystemExit, match="allow-real-response"):
         _plan(tmp_path, response="real")
-    run_dir = _plan(tmp_path, rs.ALLOW_REAL, response="real")
+    run_dir = _plan(tmp_path, sp.ALLOW_REAL, response="real")
     assert run_dir.name == "t__response-real"
-    assert _plan(tmp_path, rs.ALLOW_REAL, response="real") == run_dir  # the same plan
+    assert _plan(tmp_path, sp.ALLOW_REAL, response="real") == run_dir  # the same plan
     with pytest.raises(SystemExit, match="another plan"):
-        _plan(tmp_path, rs.ALLOW_REAL, response="real", models=("B0",))
+        _plan(tmp_path, sp.ALLOW_REAL, response="real", models=("B0",))
     with pytest.raises(SystemExit, match="allow-real-response"):
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     with pytest.raises(SystemExit, match="allow-real-response"):
@@ -255,7 +265,7 @@ def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp
         assert record["response"] == "simulated:nothing_planted:3"
         assert record["response_is_real"] is False
         assert record["simulated"]["scenario"] == "nothing_planted"
-    truth = pd.read_parquet(rs.truth_path(run_dir, "j16"))
+    truth = pd.read_parquet(sp.truth_path(run_dir, "j16"))
     assert set(truth["response"]) == {"simulated:nothing_planted:3"}
     # a folder whose name is not the plan's response is refused
     moved = run_dir.with_name("t__response-real")
@@ -275,11 +285,11 @@ def test_a_simulated_output_is_labeled_and_cannot_be_read_as_real(simulated, tmp
 def test_every_count_of_a_simulated_run_is_of_the_drawn_events(simulated, tmp_path):
     run_dir = _plan(tmp_path, "--fit-by", "animal", models=("B0",))
     fit_script.main(["cohort", "--run-dir", str(run_dir)])
-    events = pd.read_pickle(rs.truth_path(run_dir, "j16").with_suffix(".events.pkl"))
-    kind_rows = pd.read_pickle(rs.cohort_path(run_dir, "j16", "kind"))["cohort"]
+    events = pd.read_pickle(sp.truth_path(run_dir, "j16").with_suffix(".events.pkl"))
+    kind_rows = pd.read_pickle(sp.cohort_path(run_dir, "j16", "kind"))["cohort"]
     drawn_starts = {}
     for kind, flag in (("swr", True), ("no_swr", False)):
-        stored = pd.read_pickle(rs.cohort_path(run_dir, "j16", kind))
+        stored = pd.read_pickle(sp.cohort_path(run_dir, "j16", kind))
         for key, rows in stored["cohort"].items():
             table = sr.table_events(events[key])
             drawn = table[table["is_swr"] == flag]
@@ -323,7 +333,7 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
     truths = {}
     for scenario, run_dir in runs.items():
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
-        truth = pd.read_parquet(rs.truth_path(run_dir, "j16"))
+        truth = pd.read_parquet(sp.truth_path(run_dir, "j16"))
         truths[scenario] = truth[truth["reading"] == "drift_curves"]["truth"]
     assert (truths["nothing_planted"] == 0).all()
     assert truths["alone_drift"].abs().max() > 0.1
@@ -332,7 +342,7 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
     counts = [
         sum(
             c.counts["events_selected"]
-            for c in pd.read_pickle(rs.cohort_path(r, "j16", "swr"))["cohort"].values()
+            for c in pd.read_pickle(sp.cohort_path(r, "j16", "swr"))["cohort"].values()
         )
         for r in runs.values()
     ]
@@ -340,13 +350,13 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
     # the truth is built on the at-risk bins rebuilt from the draw, not on the
     # bins before any event: the drift is centered on the stored rows
     run_dir = runs["alone_drift"]
-    truth = pd.read_parquet(rs.truth_path(run_dir, "j16"))
+    truth = pd.read_parquet(sp.truth_path(run_dir, "j16"))
     drift = truth[
         (truth["reading"] == "drift_curves")
         & (truth["kind"] == "SWR")
         & (truth["fit_by"] == "animal")
     ]
-    stored = pd.read_pickle(rs.cohort_path(run_dir, "j16", "swr"))["cohort"]
+    stored = pd.read_pickle(sp.cohort_path(run_dir, "j16", "swr"))["cohort"]
     effect = sr.EFFECTS[vr.DRIFT_KEY]
 
     def centered(trials):
@@ -384,9 +394,9 @@ def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
     for kind in ("swr", "kind"):
         for animal in ("chimi", "j16"):
             stored = series_io.load_fit(
-                rs.fit_path(run_dir, animal, kind, "B2", "animal")
+                sp.fit_path(run_dir, animal, kind, "B2", "animal")
             )
-            day = series_io.load_fit(rs.fit_path(run_dir, animal, kind, "B2", "day"))
+            day = series_io.load_fit(sp.fit_path(run_dir, animal, kind, "B2", "day"))
             (record,) = stored.records
             chosen = {
                 curve: entry["log_penalty"]
@@ -631,13 +641,13 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
         root = tmp_path / choice
         run_dir = _plan(root, "--kinds", "swr", "--models", "B2")
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
-        rs._COHORT.clear()
-        rs._DESIGNS.clear()
+        sp._COHORT.clear()
+        rate_family._DESIGNS.clear()
         fit_script.main(["fit", "--run-dir", str(run_dir), "--collinearity", choice])
         status = _status(run_dir, "fit")
         assert all(s["options"] == {"collinearity": choice} for s in status.values())
         for fit_by in ("animal", "day"):
-            path = rs.fit_path(run_dir, "chimi", "swr", "B2", fit_by)
+            path = sp.fit_path(run_dir, "chimi", "swr", "B2", fit_by)
             sidecar = json.loads(path.with_suffix(".provenance.json").read_text())
             assert sidecar["collinearity"] == choice
             stored[choice, fit_by] = series_io.load_fit(path)
@@ -651,10 +661,10 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
             assert pickle.dumps([getattr(a, f) for f in rest]) == pickle.dumps(
                 [getattr(b, f) for f in rest]
             )
-    real = _plan(tmp_path / "real", rs.ALLOW_REAL, response="real", models=("B0",))
+    real = _plan(tmp_path / "real", sp.ALLOW_REAL, response="real", models=("B0",))
     with pytest.raises(SystemExit, match="collinearity skip is for synthetic"):
         fit_script.main(
-            ["fit", "--run-dir", str(real), rs.ALLOW_REAL, "--collinearity", "skip"]
+            ["fit", "--run-dir", str(real), sp.ALLOW_REAL, "--collinearity", "skip"]
         )
 
 
@@ -703,7 +713,7 @@ def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
         ("Q-surprise", (vr.REWARD, vr.VALUE, vr.REW_X_VALUE)),
     ):
         fit = fits[model]
-        values = read_script.reading_tables(fit, 0, cohort)["values"]
+        values = rate_family.reading_tables(fit, 0, cohort)["values"]
         old = values[
             ~values["estimand_id"].isin([*ON_VALUE_SCALES, vst.REWARD_AT_EVENT_TIMES])
         ]
@@ -742,7 +752,7 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
 
     fits, cohort = value_fits
     stored = {
-        model: read_script.reading_tables(fit, 0, cohort)["values"]
+        model: rate_family.reading_tables(fit, 0, cohort)["values"]
         for model, fit in fits.items()
     }
     assert not set(ON_VALUE_SCALES) & set(stored["Q-value"]["estimand_id"])
@@ -755,7 +765,7 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
     assert np.isfinite(new["estimate"]).all() and (new["why_no_value"] == "").all()
     values = stored["Q-surprise"]
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
-    made, errors = read_script.summaries(
+    made, errors = rate_family.summaries(
         {"values": both}, SimpleNamespace(n_draws=20, seed=0)
     )
     assert not errors
@@ -777,7 +787,7 @@ def test_the_reward_at_the_events_times_is_stored_and_summarized(value_fits):
     )
 
     fits, cohort = value_fits
-    values = read_script.reading_tables(fits["Q-value"], 0, cohort)["values"]
+    values = rate_family.reading_tables(fits["Q-value"], 0, cohort)["values"]
     read = values[values["estimand_id"] == vst.REWARD_AT_EVENT_TIMES]
     assert list(read["scale"]) == list(vst.SCALES)
     on_bins = read[read["scale"] != "per_visit_sd"]
@@ -787,7 +797,7 @@ def test_the_reward_at_the_events_times_is_stored_and_summarized(value_fits):
     per_visit = read[read["scale"] == "per_visit_sd"]
     assert per_visit["why_no_value"].str.startswith(vr.NO_VISIT_SD).all()
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
-    made, errors = read_script.summaries(
+    made, errors = rate_family.summaries(
         {"values": both}, SimpleNamespace(n_draws=20, seed=0)
     )
     assert not errors
@@ -820,7 +830,7 @@ def test_the_well_readings_are_stored_and_summarized():
         "B4",
     )
     fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
-    values = read_script.reading_tables(fit, 0, cohort)["values"]
+    values = rate_family.reading_tables(fit, 0, cohort)["values"]
     ids = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR]
     wells = values[values["estimand_id"].isin(ids)]
     assert list(zip(wells["estimand_id"], wells["scale"], strict=True)) == [
@@ -833,7 +843,7 @@ def test_the_well_readings_are_stored_and_summarized():
     per_visit = wells[wells["scale"] == "per_visit_sd"]
     assert per_visit["why_no_value"].str.startswith(vr.NO_VISIT_SD).all()
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
-    made, errors = read_script.summaries(
+    made, errors = rate_family.summaries(
         {"values": both}, SimpleNamespace(n_draws=20, seed=0)
     )
     assert not errors

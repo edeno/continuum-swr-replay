@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -33,7 +34,6 @@ from scripts.replay_models.mpfc import _mpfc_run as mrun
 from scripts.replay_models.mpfc import assess_mpfc_series as assess_script
 from scripts.replay_models.mpfc import fit_mpfc_series as fit_script
 from scripts.replay_models.mpfc import read_mpfc_series as read_script
-from scripts.replay_models.rate import _rate_series_run as rs
 from tests.analysis.replay_models.mpfc import mpfc_days
 
 COMMIT = "c0ffee" + "0" * 34

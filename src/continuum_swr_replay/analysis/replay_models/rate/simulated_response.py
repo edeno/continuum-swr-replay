@@ -2,7 +2,7 @@
 in time on the real visits, with a planted truth.
 
 The rate series runner's response ``simulated:<scenario>:<seed>``
-(``scripts/replay_models/rate/_rate_series_run.py``) fits events drawn here in
+(``analysis/replay_models/series_runner.py``) fits events drawn here in
 place of the real ones. Only the events are drawn. The real rows give the
 time: each session's in-visit bins of the cohort step with no event
 (``visit_rate.cohort_rows`` on an empty event table, with ``qvals_table``),

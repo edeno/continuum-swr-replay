@@ -27,7 +27,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   (``gain_summary``) and their spread over days (``day_spread``):
   ``heldout/<settings>/summary/``.
   The two held-out stages are the runner's, shared with the content series
-  (``_rate_series_run.heldout_piece``, ``heldout_summary_piece``, on
+  (``series_runner.heldout_piece``, ``heldout_summary_piece``, on
   ``series_comparison``).
 - ``checks``: per animal, rate kind, model and unit, the time-rescaling test,
   the residual tables and the influence of each well visit
@@ -38,7 +38,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 
 Each piece reads only source pieces (the cohort, the stored fits) that are
 ok, finished before it started and unchanged
-(``_rate_series_run.require_source``); each summary reads every planned
+(``series_pieces.require_source``); each summary reads every planned
 piece of its stage and refuses when one is not ok, unless
 ``--allow-partial`` (its tables then say ``partial``). Every table carries
 ``response`` and ``run_id``.
@@ -63,7 +63,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
+from scripts.replay_models import _series_families  # noqa: E402, F401
 
 STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")
 

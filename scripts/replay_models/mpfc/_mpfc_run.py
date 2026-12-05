@@ -1,5 +1,5 @@
 """Not a script: what the mPFC series' family in the shared series runner
-(``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``)
+(``analysis/replay_models/series_runner.py``, ``FAMILIES["mpfc"]``)
 needs beside its entry: its pieces, where its outputs are, its real inputs and
 the prepared day a worker keeps; imported by the entry (its pieces) and by
 ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
@@ -40,13 +40,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as cmp,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
-from scripts.replay_models.rate import _rate_series_run as rs
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"

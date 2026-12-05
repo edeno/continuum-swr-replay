@@ -90,6 +90,9 @@ from continuum_swr_replay.analysis.regression.responses import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_readings as srd,
 )
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series as ms,
 )
@@ -108,8 +111,8 @@ from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
 )
 from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
 from continuum_swr_replay.runs.fit_provenance import record_inputs  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = mrun.NAME
 #: The stages this script runs.

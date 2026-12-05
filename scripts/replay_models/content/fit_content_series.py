@@ -4,8 +4,9 @@
 The series is ``content_series.MODELS`` and its length-adjusted variants
 (``content_series.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
 their claims and status, the code state, the manifest and the launcher are the
-rate series runner's (``scripts/replay_models/rate/_rate_series_run.py``, the
-family ``content``); this script makes the content rows and the fits, and
+series' runner's (``analysis/replay_models/series_runner.py``, the family
+``content`` of ``scripts/replay_models/_series_families.py``); this script makes
+the content rows and the fits, and
 ``read_content_series.py`` the readings.
 
 Commands:
@@ -48,13 +49,13 @@ Commands:
   ``sessions_without_events`` (the animal's planned sessions with no event of
   the kind, those with no row of the event-arm table among them; not an
   error), the last also, with its count, in the provenance.
-- ``fit``: the runner's shared stage (``_rate_series_run.fit_piece``): per
+- ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the curves' penalties of the animal fit of the same run
   (``content_series.fit_content_series`` with ``animal_fit``,
-  ``_rate_series_run.content_fit``). Stored as
+  ``_series_families.content_fit``). Stored as
   ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (the ``ContentSeriesFit``
-  whole after ``series_io``'s header, ``_rate_series_run.save_content_fit``)
+  whole after ``series_io``'s header, ``_series_families.save_content_fit``)
   and its records as JSON lines beside it.
 - ``manifest``, ``clear-claims``: as the rate series runner's.
 
@@ -78,6 +79,9 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
@@ -87,7 +91,8 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_tables as vt,
 )
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 
 FAMILY = "content"
 #: The stages this script runs.
@@ -99,7 +104,7 @@ def make_plan(argv: Sequence[str]) -> Path:
     return rs.make_plan(argv, FAMILY, vt.load_content_tables)
 
 
-def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
+def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     """One animal's rows of every kind of the run (module docstring)."""
     tables = vt.load_content_tables()
     rs.check_inputs(plan, tables)
@@ -179,7 +184,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
         )
         outputs.append(path)
     if truths:
-        path = rs.truth_path(run_dir, piece.animal)
+        path = sp.truth_path(run_dir, piece.animal)
         rs.write_parquet(
             path,
             pd.concat(truths, ignore_index=True).assign(

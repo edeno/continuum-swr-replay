@@ -1,5 +1,5 @@
 """The ``read`` stage's fitted shares: the model's predicted share of each
-row made into the observed shares' cells (``read_content_series
+row made into the observed shares' cells (``content_series_readings
 .fitted_share_tables``)."""
 
 from __future__ import annotations
@@ -10,8 +10,10 @@ import pandas as pd
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as checks,
 )
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_readings as read,
+)
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from scripts.replay_models.content import read_content_series as read
 from tests.analysis.replay_models.content.test_plain_shares import _hand_session
 
 
