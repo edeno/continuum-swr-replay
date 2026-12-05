@@ -100,7 +100,16 @@ from . import mpfc_series as ms
 
 __all__ = [
     "CELL_COUNT_COLUMNS",
+    "CONTENT_WEIGHT",
+    "JOINT",
+    "KINDS_MODEL",
+    "KIND_DIFFERENCE",
     "KIND_KERNELS",
+    "LFP_ONLY_KERNEL",
+    "LFP_ONLY_MODEL",
+    "NO_SWR_KERNEL",
+    "REWARD_WEIGHT",
+    "SWR_KERNEL",
     "PEAK_DRAWS",
     "SIMILARITY_DRAWS",
     "SIMILARITY_SEED",
@@ -120,6 +129,7 @@ __all__ = [
     "responding_share_by_day",
     "spread_of_days",
     "values_over_animals",
+    "weighted_term",
 ]
 
 #: The cells of a day without a value for each reason: reason
@@ -741,8 +751,29 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
 
 # --- How alike the two kinds' responses are -------------------------------------------
 
+#: The models Figure 6 and the mpfc summary read: the model of the two kinds
+#: (Figure 6 a to e), the model with the SWRs without a non-local event (e)
+#: and the model of every term, with the weighted kernels (g).
+KINDS_MODEL, LFP_ONLY_MODEL, JOINT = "Q-kinds", "Q-lfp-only", "joint"
+#: The kernels of SWR events, of No SWR events and of the SWRs without a
+#: non-local event (``mpfc_series.KernelTerm.name``), and the difference of
+#: the two kinds' kernels (``mpfc_series.kernel_difference_curves``' term).
+SWR_KERNEL, NO_SWR_KERNEL, LFP_ONLY_KERNEL = (
+    ms.KernelTerm(event_set).name for event_set in ("E_swr", "E_noswr", "E_lfp_only")
+)
+KIND_DIFFERENCE = f"{SWR_KERNEL} - {NO_SWR_KERNEL}"
 #: The kernels :func:`kind_similarity_by_day` compares by default.
-KIND_KERNELS = ("k(E_swr)", "k(E_noswr)")
+KIND_KERNELS = (SWR_KERNEL, NO_SWR_KERNEL)
+#: The weights of what a kind's response depends on (Figure 6g; of
+#: ``mpfc_series.WEIGHTS``): the content on the arm of the current well and
+#: reward on this visit.
+CONTENT_WEIGHT, REWARD_WEIGHT = "cur", "rew"
+
+
+def weighted_term(kernel: str, weight: str) -> str:
+    """A kernel's term weighted by ``weight``: ``k(E_swr)`` and ``cur`` give
+    ``k(E_swr:cur)`` (``mpfc_series.KernelTerm.name``)."""
+    return f"{kernel[:-1]}:{weight})"
 
 
 def kind_similarity_by_day(

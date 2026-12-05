@@ -40,6 +40,7 @@ __all__ = [
     "KIND_COLORS",
     "RIPPLE_ONLY",
     "LAG_TICKS_MS",
+    "animal_mark",
     "draw_animal_shares",
     "draw_kernel_image",
     "draw_kernels",
@@ -296,6 +297,21 @@ def draw_peak_scatter(
         )  # fmt: skip
 
 
+def animal_mark(animals: pd.Series, summary: pd.Series) -> pd.Series:
+    """The animal mark ``heldout_gain_panels.draw_animal_gain`` draws: a dot
+    per animal (``animals``, each animal's value by animal) and the summary
+    over the animals (``summary``' ``estimate``, ``low``, ``high``)."""
+    return pd.Series(
+        {
+            "animals": animals.to_numpy(dtype=float),
+            "animal_names": list(animals.index),
+            "estimate": float(summary["estimate"]),
+            "ci_low": float(summary["low"]),
+            "ci_high": float(summary["high"]),
+        }
+    )
+
+
 def draw_animal_shares(
     ax: Axes,
     groups: Sequence[tuple[str, pd.Series, pd.Series, str]],
@@ -311,16 +327,7 @@ def draw_animal_shares(
         summary over the animals' ``estimate``, ``low``, ``high``.
     """
     for x, (_, animals, summary, color) in enumerate(groups):
-        row = pd.Series(
-            {
-                "animals": animals.to_numpy(dtype=float),
-                "animal_names": list(animals.index),
-                "estimate": float(summary["estimate"]),
-                "ci_low": float(summary["low"]),
-                "ci_high": float(summary["high"]),
-            }
-        )
-        draw_animal_gain(ax, x, row, color, spread=True)
+        draw_animal_gain(ax, x, animal_mark(animals, summary), color, spread=True)
     ax.set_xticks(range(len(groups)), [label for label, *_ in groups])
     ax.set_xlim(-0.5, len(groups) - 0.4)
 

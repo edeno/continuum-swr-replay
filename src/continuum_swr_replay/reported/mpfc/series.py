@@ -48,7 +48,16 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_io as msio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics import (
+    JOINT,
+    KINDS_MODEL,
+    LFP_ONLY_KERNEL,
+    LFP_ONLY_MODEL,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.behavior.rate import (
@@ -74,15 +83,10 @@ DRAFT_NOTE = (
 """The pending note every series value carries until the rebuilt tables are
 fitted."""
 
-KINDS_MODEL, LFP_ONLY_MODEL, JOINT = "Q-kinds", "Q-lfp-only", "joint"
-"""The model of the kinds (Figure 6 a to e), the model with the SWRs without
-a non-local event (e) and the model of what the response depends on (g)."""
-KERNELS = {"swr": "k(E_swr)", "no_swr": "k(E_noswr)"}
-DIFFERENCE = "k(E_swr) - k(E_noswr)"
-LFP_ONLY_KERNEL = "k(E_lfp_only)"
+KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
+"""Each kind's kernel by its key word (the models and terms are declared in
+``mpfc_series_statistics``, as Figure 6 reads them)."""
 RESPONDING = "share_responding"
-BASE = "B6"
-"""The full base, on which the held-out entries are read."""
 
 KERNEL_CURVES, PEAK_TIMES = "kernel_curves", "peak_times"
 SHARES_OVER_ANIMALS = "responding_share__over_animals"
@@ -94,17 +98,16 @@ TABLE_MODELS: dict[str, list[str] | None] = {
     SHARES_OVER_ANIMALS: None,
     SHARES_SPREAD: None,
 }
-HELDOUT_TABLES = ("gain_summary", "animal_gains")
 #: What the response of ``joint`` may depend on (Figure 6g): key word, the
 #: weight of the weighted kernels ``k(E_swr:<weight>)``, ``k(E_noswr:<weight>)``,
 #: and what it is.
 DEPENDENCE_WEIGHTS = (
     (
         "content",
-        "cur",
+        mss.CONTENT_WEIGHT,
         "the share of the event's content on the arm of the current well",
     ),
-    ("reward", "rew", "reward on this visit"),
+    ("reward", mss.REWARD_WEIGHT, "reward on this visit"),
 )
 
 _KIND_TEXT = {"swr": "SWR events", "no_swr": "No SWR events"}
@@ -165,7 +168,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     folder, summary = run_dir / "summaries", heldout_dir / "summary"
     heldout_run = heldout_dir.parents[1]
     files = {name: folder / f"{name}.parquet" for name in TABLE_MODELS}
-    heldout_files = {name: summary / f"{name}.parquet" for name in HELDOUT_TABLES}
+    heldout_files = {name: summary / f"{name}.parquet" for name in msio.HELDOUT_TABLES}
     needed = [
         run_dir / "run.json",
         heldout_run / "run.json",
@@ -200,7 +203,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
         )
         for name, path in files.items()
     }
-    heldout = {name: pd.read_parquet(path) for name, path in heldout_files.items()}
+    heldout = msio.heldout_summary(heldout_dir)
     for name, table in [*tables.items(), *heldout.items()]:
         _require_whole(table, name)
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
@@ -257,7 +260,7 @@ def share_values(run: SeriesRun) -> list[Value]:
         ),
         (
             "responding_share_kind_difference",
-            DIFFERENCE,
+            mss.KIND_DIFFERENCE,
             "whose responses to SWR and No SWR events differ (the difference of "
             "the two kernels)",
         ),
@@ -330,7 +333,7 @@ def share_values(run: SeriesRun) -> list[Value]:
     ]  # fmt: skip
     for word, weight, what in DEPENDENCE_WEIGHTS:
         for kind_word, term in KERNELS.items():
-            weighted = f"{term[:-1]}:{weight})"
+            weighted = mss.weighted_term(term, weight)
             r = row(JOINT, weighted)
             described = text(
                 JOINT,
@@ -425,9 +428,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
             ],
             _without_value_note(r, described),
         )  # fmt: skip
-    _, medians = mss.peak_time_histogram(
-        peaks, calls, _ONE_BIN, terms=tuple(KERNELS.values())
-    )
+    _, medians = mss.peak_time_histogram(peaks, calls, _ONE_BIN)
     for kind_word, term in KERNELS.items():
         rows = medians[medians["term"] == term]
         described = (
@@ -483,25 +484,14 @@ def heldout_values(run: SeriesRun) -> list[Value]:
     make = value_factory(
         heldout_values, run.heldout_source, TAGS["series_heldout_kinds"]
     )
-    summary, animals = run.heldout["gain_summary"], run.heldout["animal_gains"]
     values = []
     for label, model, against in (
         *msc.HELDOUT_KIND_ENTRIES,
         *msc.HELDOUT_DEPENDENCE_ENTRIES,
     ):
         word, tags = HELDOUT_WORDS[(model, against)]
-        row = _one_row(summary, "gain_summary", model=model, against=against, base=BASE)
-        if row["value"] != "gain_per_spike":
-            raise ValueError(
-                f"The held-out gain of {model} against {against} is {row['value']}, "
-                "not the gain per held-out spike."
-            )
-        mine = animals[
-            (animals["model"] == model)
-            & (animals["against"] == against)
-            & (animals["base"] == BASE)
-        ]
-        gains = mine.set_index("animal")["gain_per_spike"].astype(float)
+        rows, gains = msio.heldout_comparison(run.heldout, model, against)
+        row = rows.iloc[0]
         if sorted(gains.index) != sorted(run.planned) or not np.isfinite(gains).all():
             raise ValueError(
                 f"The held-out gains of {model} against {against} are of the "
@@ -513,7 +503,7 @@ def heldout_values(run: SeriesRun) -> list[Value]:
             f"series_heldout_{word}",
             row,
             f"held-out gain of {label!r} ({model} against {against}, on the full "
-            f"base {BASE}: the first model's held-out log likelihood less the "
+            f"base {msio.HELDOUT_BASE}: the first model's held-out log likelihood less the "
             "second's, per held-out spike); the mean over the animals of each "
             "animal's gain (its units' summed gain over their summed held-out "
             f"spikes, every day), {row['n_folds']} folds of blocks of "
