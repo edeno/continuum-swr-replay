@@ -52,6 +52,7 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 
 MANIFEST_NAME = "state_shares_manifest.json"
 KEY_COLUMNS = ("animal", "day", "epoch", "detector", "event_key")
@@ -112,9 +113,7 @@ def _run_epoch(args: tuple[Path, str, dict[str, Any]]) -> tuple[str, dict[str, A
             "error": f"{type(error).__name__}: {error}",
         }
     path = shares_path(run_dir, identifier)
-    tmp = path.with_suffix(".parquet.tmp")
-    table.to_parquet(tmp, index=False)
-    tmp.replace(path)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
     known = table[list(STATE_SHARE_COLUMNS)].notna().all(axis=1)
     return identifier, {
         "status": "ok",

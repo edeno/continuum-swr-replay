@@ -49,6 +49,7 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 
 
 def _epoch(job: tuple[str, str]) -> dict[str, Any]:
@@ -84,9 +85,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     out_dir = processed_data_dir() / BRAIN_STATE_REFERENCE_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
-    tmp = out_dir / "reference.parquet.tmp"
-    table.to_parquet(tmp, index=False)
-    tmp.replace(out_dir / "reference.parquet")
+    write_atomically(
+        out_dir / "reference.parquet", lambda path: table.to_parquet(path, index=False)
+    )
     write_json(
         out_dir / "manifest.json",
         {

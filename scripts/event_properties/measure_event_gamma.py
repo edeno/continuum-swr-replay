@@ -89,6 +89,7 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 KEYS = list(SESSION_COLUMNS)
@@ -230,8 +231,10 @@ def _run(
             "status": "failed",
             "error": f"{type(error).__name__}: {error}",
         }
-    table.to_parquet(path, index=False)
-    per_bin.to_parquet(per_bin_path, index=False)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+    write_atomically(
+        per_bin_path, lambda temporary: per_bin.to_parquet(temporary, index=False)
+    )
     reference["event_table_sha256"] = event_table_sha256
     reference["subset"] = ANALYZED_SUBSET
     reference["session_cache_sha256"] = cache_sha256
@@ -297,8 +300,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         for i, r in sorted(epochs.items())
         if r["status"] == "ok"
     ]
-    pd.DataFrame(references).to_parquet(
-        out_dir(args.out_name) / "reference.parquet", index=False
+    write_atomically(
+        out_dir(args.out_name) / "reference.parquet",
+        lambda path: pd.DataFrame(references).to_parquet(path, index=False),
     )
     write_json(
         out_dir(args.out_name) / "manifest.json",
