@@ -3,8 +3,9 @@ once per process (no database).
 
 :func:`load_tables` reads the canonical stop, event and qvals tables, with each
 session's excluded time and its port experiences from the session cache only
-(:class:`Tables`); :func:`read_event_arms` the event-arm table by session. The
-rate and content series runners, the simulation's real cohort
+(:class:`Tables`); :func:`load_content_tables` adds the event-arm table by
+session for the content series' rows (:class:`ContentTables`). The rate and
+content series runners, the simulation's real cohort
 (``visit_rate_simulation.real_cohort``), the covariate gate and Figure S5a read
 their rows from here.
 """
@@ -14,6 +15,7 @@ from __future__ import annotations
 import functools
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -191,3 +193,81 @@ def read_event_arms() -> tuple[Path, dict]:
     path = table_path("event_arm_table")
     table = read_session_table(path)
     return path, dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
+
+
+#: The key, in the tables' ``source`` (and so in the plan's), of the
+#: register's analyzed epochs that have no row of the event-arm table.
+WITHOUT_EVENT_ARM_ROWS = f"{WITHOUT_ROWS}event_arm_rows"
+
+
+@dataclass
+class ContentTables:
+    """The content rows' inputs, by session.
+
+    Attributes
+    ----------
+    event_arms : dict of (animal, session_date, epoch) to DataFrame
+        Each session's rows of the event-arm table.
+    experiences_of : callable
+        Session key -> its port experiences (the session cache).
+    visits_of : callable
+        Session key -> the rate series' visit covariates of the session
+        (``visit_covariates.visit_covariates``).
+    not_at_risk_of : callable
+        (session key, kind) -> the event starts of the kind that the rate
+        design does not count, with the design's reason
+        (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
+    inputs : dict of str to Path
+        The table files read (hashed into the plan).
+    rate_source : dict
+        What else the rows were read from (the rate series' tables' record).
+    """
+
+    event_arms: dict
+    experiences_of: Callable
+    visits_of: Callable
+    not_at_risk_of: Callable
+    inputs: dict
+    rate_source: dict = field(default_factory=dict)
+
+    def session_keys(self) -> list[tuple]:
+        """The register's analyzed epochs and the table's sessions (the plan
+        keeps those the register analyzes)."""
+        return sorted(set(self.event_arms) | set(register_analyzed_keys()))
+
+    @property
+    def source(self) -> dict:
+        """The record the plan keeps and the stages check: the rate series'
+        tables' and the register's analyzed epochs with no row of the
+        event-arm table (:data:`WITHOUT_EVENT_ARM_ROWS`, names and count)."""
+        return {
+            **self.rate_source,
+            WITHOUT_EVENT_ARM_ROWS: analyzed_without_rows(self.event_arms),
+        }
+
+
+def session_not_at_risk(tables: Tables, key: tuple, kind: str) -> pd.DataFrame:
+    """A session's event starts of ``kind`` that the rate design does not
+    count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
+    session, as its cohort step reads them)."""
+    stops, events, experiences, excluded = tables.session(key)
+    return vr.not_at_risk_starts(
+        stops, events, experiences, kind=kind, excluded_intervals=excluded
+    )
+
+
+@functools.cache
+def load_content_tables() -> ContentTables:
+    """The event-arm table, the rate series' tables (for the visits) and the
+    session cache's port experiences under the data root (no database); read
+    once per process."""
+    rate = load_tables()
+    path, event_arms = read_event_arms()
+    return ContentTables(
+        event_arms=event_arms,
+        experiences_of=rate.experiences_of,
+        visits_of=rate.visits,
+        not_at_risk_of=partial(session_not_at_risk, rate),
+        inputs={**rate.inputs, "event_arm_table": path},
+        rate_source=rate.source,
+    )

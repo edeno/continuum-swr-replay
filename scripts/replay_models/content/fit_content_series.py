@@ -16,7 +16,7 @@ Commands:
   input tables' hashes, the code), with ``family`` "content". The planned
   sessions are the register's analyzed epochs (read from the register, no
   database), whether or not the event-arm table has a row of them; those
-  without a row are listed in the plan's ``source`` (:data:`WITHOUT_TABLE_ROWS`).
+  without a row are listed in the plan's ``source`` (``visit_tables.WITHOUT_EVENT_ARM_ROWS``).
   The run folder
   is ``<data root>/replay_content/models_content_series/<run id>__response-<...>``
   (``paths.content_series_root``).
@@ -71,11 +71,8 @@ Usage (from the repository root, with the data root set)::
 
 from __future__ import annotations
 
-import functools
 import sys
-from collections.abc import Callable, Sequence
-from dataclasses import dataclass, field
-from functools import partial
+from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -88,9 +85,6 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series_simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    visit_rate as vr,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_tables as vt,
 )
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
@@ -98,92 +92,16 @@ from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 FAMILY = "content"
 #: The stages this script runs.
 STAGES = ("cohort", "fit")
-#: The key, in the tables' ``source`` (and so in the plan's), of the
-#: register's analyzed epochs that have no row of the event-arm table.
-WITHOUT_TABLE_ROWS = f"{vt.WITHOUT_ROWS}event_arm_rows"
-
-
-@dataclass
-class ContentTables:
-    """The content rows' inputs, by session.
-
-    Attributes
-    ----------
-    event_arms : dict of (animal, session_date, epoch) to DataFrame
-        Each session's rows of the event-arm table.
-    experiences_of : callable
-        Session key -> its port experiences (the session cache).
-    visits_of : callable
-        Session key -> the rate series' visit covariates of the session
-        (``visit_covariates.visit_covariates``).
-    not_at_risk_of : callable
-        (session key, kind) -> the event starts of the kind that the rate
-        design does not count, with the design's reason
-        (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
-    inputs : dict of str to Path
-        The table files read (hashed into the plan).
-    rate_source : dict
-        What else the rows were read from (the rate series' tables' record).
-    """
-
-    event_arms: dict
-    experiences_of: Callable
-    visits_of: Callable
-    not_at_risk_of: Callable
-    inputs: dict
-    rate_source: dict = field(default_factory=dict)
-
-    def session_keys(self) -> list[tuple]:
-        """The register's analyzed epochs and the table's sessions (the plan
-        keeps those the register analyzes)."""
-        return sorted(set(self.event_arms) | set(vt.register_analyzed_keys()))
-
-    @property
-    def source(self) -> dict:
-        """The record the plan keeps and the stages check: the rate series'
-        tables' and the register's analyzed epochs with no row of the
-        event-arm table (:data:`WITHOUT_TABLE_ROWS`, names and count)."""
-        return {
-            **self.rate_source,
-            WITHOUT_TABLE_ROWS: vt.analyzed_without_rows(self.event_arms),
-        }
-
-
-def session_not_at_risk(tables: vt.Tables, key: tuple, kind: str) -> pd.DataFrame:
-    """A session's event starts of ``kind`` that the rate design does not
-    count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
-    session, as its cohort step reads them)."""
-    stops, events, experiences, excluded = tables.session(key)
-    return vr.not_at_risk_starts(
-        stops, events, experiences, kind=kind, excluded_intervals=excluded
-    )
-
-
-@functools.cache
-def load_tables() -> ContentTables:
-    """The event-arm table, the rate series' tables (for the visits) and the
-    session cache's port experiences under the data root (no database); read
-    once per process."""
-    rate = vt.load_tables()
-    path, event_arms = vt.read_event_arms()
-    return ContentTables(
-        event_arms=event_arms,
-        experiences_of=rate.experiences_of,
-        visits_of=rate.visits,
-        not_at_risk_of=partial(session_not_at_risk, rate),
-        inputs={**rate.inputs, "event_arm_table": path},
-        rate_source=rate.source,
-    )
 
 
 def make_plan(argv: Sequence[str]) -> Path:
     """Write a content series run's plan; returns the run folder."""
-    return rs.make_plan(argv, FAMILY, load_tables)
+    return rs.make_plan(argv, FAMILY, vt.load_content_tables)
 
 
 def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """One animal's rows of every kind of the run (module docstring)."""
-    tables = load_tables()
+    tables = vt.load_content_tables()
     rs.check_inputs(plan, tables)
     planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
     present = [k for k in planned if k in tables.event_arms]

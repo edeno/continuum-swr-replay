@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.content import assess_content_series as assess_script
 from scripts.replay_models.content import fit_content_series as fit_script
@@ -28,7 +29,7 @@ from tests.support._content_series_tables import synthetic_sessions
 
 
 @pytest.fixture(scope="module")
-def tables() -> tuple[fit_script.ContentTables, Callable]:
+def tables() -> tuple[vt.ContentTables, Callable]:
     table, experiences, visits = synthetic_sessions(
         tuple(KEYS), n_visits=50, seed=8, no_overlap=True
     )
@@ -40,7 +41,7 @@ def tables() -> tuple[fit_script.ContentTables, Callable]:
         tuple(key): part
         for key, part in visits.groupby(["animal", "session_date", "epoch"])
     }
-    return fit_script.ContentTables(
+    return vt.ContentTables(
         event_arms=event_arms,
         experiences_of=lambda key: experiences[key],
         visits_of=lambda key: by_session[key],
@@ -136,7 +137,7 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
         inputs={},
     )
     for kind in ("SWR", "No SWR"):
-        listed = fit_script.session_not_at_risk(tables, tuple(KEYS[0]), kind)
+        listed = vt.session_not_at_risk(tables, tuple(KEYS[0]), kind)
         counts = vr.cohort_rows(
             s.stop_table,
             s.events,
@@ -153,7 +154,7 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     tables, bins = tables
-    monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
+    monkeypatch.setattr(vt, "load_content_tables", lambda: tables)
     monkeypatch.setattr(read_script, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     return tables

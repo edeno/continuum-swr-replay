@@ -30,7 +30,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   second of the rate design's bins, on both clocks
   (``rate.content_weighted_rates.content_weighted_rates``). The bins are the
   rate series' cohort rows of the session and kind, made again from the
-  rate series' tables (``_rate_series_run.load_tables``), refused when a
+  rate series' tables (``visit_tables.load_tables``), refused when a
   table is not the bytes the plan recorded (:func:`bins_source`); every
   event of the
   cohort must match a start the bins count. And ``observed_recency_shares``,
@@ -102,7 +102,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noq
     CohortRows,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
-from scripts.replay_models.content import fit_content_series as fc  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -298,7 +297,7 @@ def bins_source(plan: rs.Plan):
         session cache's, the register's analyzed epochs without rows) is not
         the plan's.
     """
-    rs.check_inputs(plan, fc.load_tables())
+    rs.check_inputs(plan, vt.load_content_tables())
     tables = vt.load_tables()
     return lambda key, kind: session_bins(tables, key, kind)
 
