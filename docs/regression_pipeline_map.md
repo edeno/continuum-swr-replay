@@ -74,7 +74,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The paper's non-local event detector applied to a decode, on one time-indexed frame.
 
-`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `align_results_to_position`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`, `compute_swr_nl_event_counts`
+`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`, `compute_swr_nl_event_counts`
 
 ### `src/continuum_swr_replay/analysis/detection/ripple_tetrodes.py`
 
@@ -116,7 +116,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`stop_cohort_suffix`, `select_stop_cohort`, `select_event_cohort`, `stop_interval_mask`, `events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`stop_interval_mask`, `events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -974,7 +974,7 @@ Does each detector's content reproduce in cells it never saw?
 
 What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
 
-`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
 
 ### `scripts/event_evidence/analyze_event_spike_evidence.py`
 
@@ -1048,6 +1048,12 @@ The skeleton the per-epoch counts runners share.
 
 `run`
 
+### `scripts/event_properties/_per_epoch_run.py`
+
+The epochs a per-epoch measurement makes, and the end of a complete run.
+
+`epochs_to_measure`
+
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
 Bootstrap the SWR against non-SWR property contrasts: class medians, their difference, and the duration-matched difference.
@@ -1112,7 +1118,7 @@ Count each epoch's immobile time bins by ripple power, by MUA and by non-local p
 
 One class or two: do SWR-coupled and non-SWR non-local events differ by kind or by degree of ripple power?
 
-`out_dir`, `measure_epoch`, `epoch_identifier`, `run_measure`, `load_events`, `distribution_simulation`, `plot_distributions`, `step_simulation`, `plot_property`, `spot_check_events`, `plot_spot_checks`, `run_analyze`, `main`
+`out_dir`, `measure_epoch`, `run_measure`, `load_events`, `distribution_simulation`, `plot_distributions`, `step_simulation`, `plot_property`, `spot_check_events`, `plot_spot_checks`, `run_analyze`, `main`
 
 ### `scripts/event_properties/measure_state_by_signal.py`
 
@@ -1303,12 +1309,6 @@ Read the stored fits of a rate series run: the unit tables and the readings over
 Where an event or a stop lies relative to the well visits.
 
 `window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
-
-### `src/continuum_swr_replay/analysis/replay_models/coefficient_statistics.py`
-
-The lowest and highest of one number over groups (:func:`group_range`).
-
-`group_range`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series.py`
 

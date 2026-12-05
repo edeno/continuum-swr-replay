@@ -22,8 +22,6 @@ Modules shared by the subpackages (none of them imports a subpackage):
 - ``declared_tests``: the kinds of event a reading is tested for (SWR, No SWR)
   and the name of their difference.
 - ``fit_by``: the units every model is fitted at.
-- ``coefficient_statistics``: ``group_range``, which the older mPFC summary
-  reads.
 
 The older behavior model families (content ladders and contrasts, choice,
 stay/leave, coupling, the stop statistics) and their shared machinery were

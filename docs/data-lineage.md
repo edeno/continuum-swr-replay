@@ -47,7 +47,7 @@ event ids, and the qvals table joins to them, so they are rebuilt together; a
 partial rebuild mis-joins silently
 ([development.md](development.md#canonical-per-event-classification-table)).
 
-The stop, event, event × arm and event × patch tables (non-local and ContFrag)
+The stop, event, event × arm and event × patch tables
 carry the well-visit columns, built from the port experiences of the behavioral
 cache: the stop table's `well_visit_id`, `overlapping_visit_id`,
 `visit_first_poke_in_s`, `visit_last_poke_out_s`, `in_visit_immobile_s`,

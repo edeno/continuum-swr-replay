@@ -349,7 +349,7 @@ of their date.
   was not a like-for-like comparison.
 - [2026-09-12-rate-cohort-atwell.md](../../.claude/docs/reviews/2026-09-12-rate-cohort-atwell.md)
   — the rate ladders on the three stop cohorts (218 sessions), when the well-anchored
-  cohort became the canonical one ([../design/cohort_and_timing_rules.md](../design/cohort_and_timing_rules.md)).
+  cohort became the canonical one (`docs/design/cohort_and_timing_rules.md`, removed on 2026-12-05 with that cohort).
 - [2026-09-13-stage5b-stage6-atwell.md](../../.claude/docs/reviews/2026-09-13-stage5b-stage6-atwell.md)
   — the retrospective alignment and the stay/leave analysis moved onto that cohort.
 - [2026-09-14-pfc-atwell-cohort.md](../../.claude/docs/reviews/2026-09-14-pfc-atwell-cohort.md)

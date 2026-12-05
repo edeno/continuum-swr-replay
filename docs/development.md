@@ -247,7 +247,7 @@ timing, per-event speed summaries, peak non-local probability, the 3-way
 (`analysis/event_definition/artifact_masks.py`) widened by 0.3 s on each side
 (`analysis/event_definition/analyzed_time.py:excluded_intervals`; the rule is in
 `analysis/event_definition/eligibility.py`). Nothing inside it is analyzed.
-An event of any kind (non-local, SWR, MUA, ContFrag label, Widloski), an
+An event of any kind (non-local, SWR, MUA, Widloski), an
 exposure second, a time bin with its history window, and a peri-event window
 are used only when they lie wholly outside excluded time. An event must also
 be immobile as a whole: every sampled speed finite and below 4 cm/s
@@ -304,8 +304,7 @@ stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the valu
 and the two 10 cm radii are in `analysis/constants.py`): `in_visit` exactly when
 `occupancy_state == "at_well"`, and otherwise where the window lies (across a visit
 boundary, still next to the well just left, on the track, before the first visit).
-The event, event × arm, event × patch and stop tables carry it (as the ContFrag tables
-of SWR and MUA events did until they were retired on 2026-12-05), with the visit's id and the times
+The event, event × arm, event × patch and stop tables carry it, with the visit's id and the times
 since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
 is dropped for its label: the analyses read the events and stops that start inside a well
