@@ -208,29 +208,11 @@ def _unit_frame(
     full = design.for_sessions(keys)
     if tuple(full.coef_names) != tuple(record.coef_names):
         raise ValueError("the design's coefficients are not the record's")
-    beta = np.asarray(record.coef, dtype=float)
     dropped = _dropped_levels(full, record)
     parts, designs = [], []
     skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
-    for s, (key, entry) in enumerate(zip(keys, record.sessions, strict=True)):
-        rows = prepared[key]
-        # the rows built once, read as ``Design.linear_predictor`` reads them
-        built = full.build(rows, np.full(len(rows), s))
-        not_left_out = [
-            name
-            for name, value, t in zip(
-                full.coef_names, beta, full.column_terms, strict=True
-            )
-            if (not t.is_copy or t.group == key[: len(t.group)])
-            and not np.isfinite(value)
-            and name not in record.left_out
-        ]
-        if not_left_out:
-            raise ValueError(
-                f"session {'/'.join(key)}: the coefficients {not_left_out} are "
-                "not finite and not left out by the fit"
-            )
-        eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+    for key, entry in zip(keys, record.sessions, strict=True):
+        eta, _, _, built = design.linear_predictor(record, prepared[key], key)
         levels = built.level_rows
         kept = ~built.missing
         for term in dropped:
@@ -260,7 +242,7 @@ def _unit_frame(
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
         empty = pd.DataFrame(columns=list(dict.fromkeys(columns)))
-        return empty, skipped, np.empty((0, beta.size))
+        return empty, skipped, np.empty((0, len(record.coef)))
     out = pd.concat(parts, ignore_index=True)
     out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cs.UNIT]]).factorize()[
         0

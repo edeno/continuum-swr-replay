@@ -452,8 +452,8 @@ def score_events(
         return None, none, "session not in the fit"
     design = fit.design_of(record)
     prepared = cs.event_columns(rows, fit.spec, fit.settings)
+    eta, _, _, built = design.linear_predictor(record, prepared, session)
     full = design.for_sessions(record.session_keys)
-    built = full.build(prepared, np.full(len(rows), record.session_keys.index(session)))
     why = np.full(len(rows), "", dtype=object)
     own = np.array(
         [not t.is_copy or t.group == session[: len(t.group)] for t in full.column_terms]
@@ -469,23 +469,8 @@ def score_events(
     scored = (reasons == "").reindex(events).to_numpy()
     if not scored.any():
         return None, reasons, "no event scored"
-    # the rows built above, read as ``Design.linear_predictor`` reads them
-    if tuple(full.coef_names) != tuple(record.coef_names):
-        raise ValueError("the design's coefficients are not the record's")
-    beta = np.asarray(record.coef, dtype=float)
-    not_left_out = [
-        name
-        for name, value, reads in zip(full.coef_names, beta, own, strict=True)
-        if reads and not np.isfinite(value) and name not in record.left_out
-    ]
-    if not_left_out:
-        raise ValueError(
-            f"session {'/'.join(session)}: the coefficients {not_left_out} are "
-            "not finite and not left out by the fit"
-        )
-    eta = built.X[scored] @ np.where(np.isfinite(beta), beta, 0.0)
     y = prepared.loc[scored, cs.RESPONSE].to_numpy(dtype=float)
-    per_row = GroupedSoftmax().log_likelihood(y, eta, events[scored])
+    per_row = GroupedSoftmax().log_likelihood(y, eta[scored], events[scored])
     scores = pd.Series(per_row).groupby(events[scored], sort=False).sum()
     return scores, reasons, ""
 
