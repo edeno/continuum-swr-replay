@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "4905cf7b9c5a",
+ "commit": "c80e16babcbc",
  "code": {
-  "head": "4905cf7b9c5a37b8161e2a20c1e7c20e72e3aa18",
+  "head": "c80e16babcbc3ca9726385a47b575ac35fab5a3a",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -43,8 +43,8 @@
     "code_sha256": "4fea831c1daf6e1708f9cf5416892817f34c0a287fb9d130de9e826271a82477"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/definitions.py": {
-    "sha256": "6e56067aa0395474995feac87876a8c496b207d3030025c4b4f31ada132061e0",
-    "code_sha256": "3b95a8e1caf06f2018fa316d6b2d75ecf7090171db1ed723c39ca7f2cbc5cfe6"
+    "sha256": "6e16f5b4156e8429199286eb9f305bb1cc6a7cebe6876444e1126e5aaa5d7104",
+    "code_sha256": "636a31e71a836232c67694c903091711a34d33fd3998fec92b6897c92ee69d8b"
    },
    "src/continuum_swr_replay/analysis/behavior/covariates/history/__init__.py": {
     "sha256": "6ac43d52bc2996a4324383ef3bb29084fd9124a999184e494f18bd865f8c137a",
@@ -171,11 +171,11 @@
     "code_sha256": "4aad33a20c48b03e56dde69ce9bff7c2552a2705aaabc2f2604ee927d8496793"
    },
    "src/continuum_swr_replay/analysis/event_tables/visit_context.py": {
-    "sha256": "b7b75ad5e6a40059e097a1f0921e2680793b9be92667a77e6863777c28681420",
-    "code_sha256": "ece8677b128bd6f3631b6e5a284a32377310866599eb8493015a4baad1e8c5bd"
+    "sha256": "b15e169613b788adddd26a4b3c1de35e18d852d66ca1a1176e4d338419b3525f",
+    "code_sha256": "13e4047c54752032e502cb48331ef1b7af18b32a849fddb4c35577612b932b4a"
    },
    "src/continuum_swr_replay/analysis/pfc/__init__.py": {
-    "sha256": "30a53335fa93a04fba05cdfbc89c7a3f9261e5a5800fcd116b5091770e4586f2",
+    "sha256": "0757c79646a9df151ffce4a2d114fbed30a1fa05957cea4b099ced6970b9f9a2",
     "code_sha256": "2fb1f0a634ceb0b9c1da6a45ea32becbca4a45d9b9dafd3fe97b4a01ff0ccfea"
    },
    "src/continuum_swr_replay/analysis/pfc/batched_glm.py": {
@@ -187,11 +187,11 @@
     "code_sha256": "c6823a79a3c235857897f38bc5b4564cb642c95331808c5f7ac8f3ebb1de07ec"
    },
    "src/continuum_swr_replay/analysis/pfc/design.py": {
-    "sha256": "cadc831b46504b049f608e1806f466387ea6ad2726364e6a8a91e17e3469bffc",
+    "sha256": "326575887c71855f297ae4c82773c4654c81819b81d9a83600610e26e58620c8",
     "code_sha256": "8f2b40060bd87d3a8b426a41d3a9e28e1dacc222048a2ff76d9c074eb82dc1f2"
    },
    "src/continuum_swr_replay/analysis/pfc/event_sets.py": {
-    "sha256": "91a462444127e3f6e804950216ba4aeb5d514ff10ba87f8fdf3d50c13d052554",
+    "sha256": "e9e48b9db12e0a3d8cc897d60e8d985968da1b67d41373f52a8fb6f52f77b723",
     "code_sha256": "bb2843ebb9e8083fa36d780231889e2969eef957c75c99ca78ad172a0e4bc186"
    },
    "src/continuum_swr_replay/analysis/pfc/heldout.py": {
@@ -199,11 +199,11 @@
     "code_sha256": "13f07042304cc88cfc4ee105da9001b5f75db9c544b705d25ee9e29a3a01f603"
    },
    "src/continuum_swr_replay/analysis/pfc/load_population.py": {
-    "sha256": "2cdb134fb1522a744bc25cc70d8f4ccaf518e004b29ea71c9d0265beded1dd20",
+    "sha256": "4f9b692fe6b3e87dec18f72b570e4235bd177f92d97e77c1540499ce202b586d",
     "code_sha256": "7c99b82bf91aa4e12d8fba7887ec60cc05c43463f4133d1e4db02349035a6fbf"
    },
    "src/continuum_swr_replay/analysis/pfc/marked_family_statistics.py": {
-    "sha256": "487531249ab037d965c839cee05d9942ee1914ae7ffb5140c0ec42e3539f4cef",
+    "sha256": "0ca2ed0e87fff71335c3bee649d0fd0e9b323851fb2a6f6c167ba57a55423a6f",
     "code_sha256": "e9fc7d7e05f8f395222eb0a578366ff994dabcf02beb7c563ef011a7c0de48ec"
    },
    "src/continuum_swr_replay/analysis/pfc/matched_control.py": {
@@ -215,7 +215,7 @@
     "code_sha256": "27758d1725ef25078dc44f13c5e2c9443fbe4d3b055b61532a163a3cb7701d64"
    },
    "src/continuum_swr_replay/analysis/pfc/population_statistics.py": {
-    "sha256": "8a594d043b9ae2b9e5854153b5286a6dd65152c7e1f8664343cc6b02e34789b6",
+    "sha256": "cbb18e0a5278ac99fedcab37f93476444ef3bfc21edb4582f6245e4e208afb31",
     "code_sha256": "84f8a55f4cada9bf2050244590235a06abc394703a0b5da3b2884366f046e2eb"
    },
    "src/continuum_swr_replay/analysis/pfc/timing.py": {
@@ -243,7 +243,7 @@
     "code_sha256": "32fcafc82e59d9414f4891408be336a1e983a97d7a0bb065fc91bf013a9b1980"
    },
    "src/continuum_swr_replay/analysis/regression/folds.py": {
-    "sha256": "2502ba2f801a3e5e09ec9b6afb6403109d120be4dff11b24fa51df18f6915937",
+    "sha256": "d6f5a77c0e984fcfa234fcd6f6842e0949f5c59cc89f85323c92326df950047d",
     "code_sha256": "1cda453d2563101b3c15514efa89bebb621b0fd4900ef7dfbea7ba32aba25925"
    },
    "src/continuum_swr_replay/analysis/regression/interleaved.py": {
@@ -295,8 +295,8 @@
     "code_sha256": "15bcc3470d643c856365c7a35787cf7bdd882601e314db8ef4b4c5c25b5eb187"
    },
    "src/continuum_swr_replay/analysis/regression/terms.py": {
-    "sha256": "0617a0be4ffa7f74174061979351b323f6620a38871d21cbb4f56d8ffcd31f9f",
-    "code_sha256": "852dd9e7afd27da454e104880da5ea999ec7ea7827d2d5df0fae4e24c3131e25"
+    "sha256": "dc981d85639745e959cd7fceb214db7de359992e01fa7e43ebad9fb5e8be871a",
+    "code_sha256": "aefcab2f715ba1dd0d3fb435a589a1bf747ee8075d61aa562b4f86c6d0894b30"
    },
    "src/continuum_swr_replay/analysis/regression/units.py": {
     "sha256": "b6a8b6d46e41ec4366e0d7f63e06ad13c893ea1a697f5d47ce7c3d5d2658f1dc",
@@ -331,12 +331,16 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/content_series.py": {
-    "sha256": "0864a55dca0bcbc932d1b3b56f2be35fe7281615d80aa2ab9f608847c727b969",
-    "code_sha256": "04aa34a7ae11d6422140056603f01d9594c3f58cf00601828576017bf4d53708"
+    "sha256": "b33c8c5ce4267e34fab7491af81b82a91a0fc2dab09dfb7999d8fa6e5cec9e3e",
+    "code_sha256": "e065ab24e7e72d4e62b4886f2cd6c38d9af7ac9807fdbc64ce1636ac4c078561"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/content_series_comparison.py": {
-    "sha256": "905865aac51e81d8939b12cd90c1c7f2ca4f6d59943b10d4578bfeac39ef40b4",
-    "code_sha256": "5f1918beb5468f3676da2a6c059a37591422379030cc9a767f79eb16340b69e6"
+    "sha256": "c71964729caa8c374dd29ff2cb176ef809792ce4a85d2ddcd14f884afbbb6c41",
+    "code_sha256": "06715bfa8dacf3e3b54f88dd5402bec86aa2cc099954dc33940aa064e9594cbe"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_series_statistics.py": {
+    "sha256": "b106332113dcf28b0b698efefb0fe076c49abdd1d75109dd8f53fbf006261a9a",
+    "code_sha256": "5adb762fb811bf5f7926ecb191be5289c7b939f5a486c1614c96febeb9d9c530"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py": {
     "sha256": "775eadda780a81c3180a646da25650c22a467581a7f333a7fcf5f74f3f66c920",
@@ -359,8 +363,8 @@
     "code_sha256": "3206452b4236af7a344add4212cab260ec799ea292bb6b40f087a5d43b46242a"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py": {
-    "sha256": "72af9527422cd67c35b470b493e7eb89c713e032f36c7ed4cfbb6ff947036058",
-    "code_sha256": "81e57342ed3336f6689822ab4fe494908c3b8ad0a2c9ea23715635b9798d3b1c"
+    "sha256": "b880e77006ac404a167da41f7af71c59f51a4a865599cf3057e4e655dd792c93",
+    "code_sha256": "8d8cd3413d8e8726a29a9b946801878b19c9dc4efa397a0ec0d874685cd7470a"
    },
    "src/continuum_swr_replay/analysis/replay_models/content/uncertainty_content.py": {
     "sha256": "7146af83306363c4d21fe0dd80149ae2c24419aa6ae9f016ffe6156f3f39eebb",
@@ -391,8 +395,8 @@
     "code_sha256": "15bb02b9b688a0658a95d9498c82996bc2d69fcb3baf5d35ca25727cd2ed3cb2"
    },
    "src/continuum_swr_replay/analysis/replay_models/model_specs.py": {
-    "sha256": "e959630d62d4e61d6f9515e980d649183858d9dd86878b61f62a3337f8661aa6",
-    "code_sha256": "472010fb41549d4bb7f28f95555eb2aa3916bb39bc92270acdaa8038cd0bed7a"
+    "sha256": "1d0df164a0e064725f26b8e0567b5ba4ad533f20ed6bdc3a2ee8330a1e85664e",
+    "code_sha256": "b5a7edc9d664eb6e595a32dcf14e97430dbd90816586fe8cf2ef64f070d62be7"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/__init__.py": {
     "sha256": "1d1728d417f2a406b056f2d3f86a2a6a3badc0bf908d4ec93e0b2a664b116bfc",
@@ -423,44 +427,48 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/event_history.py": {
-    "sha256": "a931a6ed73969b9c639c4cd747ec5f4e16cff9cbf46f290b92f60cb9437e019c",
-    "code_sha256": "090046389904857885649e8cf5c7594040e782c821cecf1fb1bd1b8075270963"
+    "sha256": "d2328f347dc8b27e879c75db88afa7f42f917a07b78a035f80b892c91361a1b7",
+    "code_sha256": "51e7b22498d37d2647930d36ba88f6eaa945f0896c3c1e2d402ba139d147a7df"
+   },
+   "src/continuum_swr_replay/analysis/replay_models/rate/event_rule_drop.py": {
+    "sha256": "6e058e968c09141e52964585ef954c54f270d6b269a26c3aed2996affbb01a7c",
+    "code_sha256": "4155e8d4db89520e6a2d4574e3a4f8989c65fe7a19091bd855e9054d3e7dfa75"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
-    "sha256": "3badeb794dafb32ac9be5be681f67ae100d44eb44c4c228331acabca2327e182",
-    "code_sha256": "6c75b3fc7f09c3e32b02a60000af263fef530be88dc32ebccbe9e9939297a779"
+    "sha256": "cd56ed7d578efdbd6bf4180e377443a40758a1abb231cdf30b06a9620f263dd1",
+    "code_sha256": "fe1c5d51966b868f7326ca5e5deec97b5f0cdd12878bf3e0e3ee20b60514f363"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
-    "sha256": "b867a832afc8e101bcc79957138cf848a83e738e8d7bcce47f074ca4ba4299c8",
-    "code_sha256": "5fe92bea2713635f7491dfac5ab9f0f37b703eb726545b96f7f604a651b78da3"
+    "sha256": "8bab2621454bf16d9866b448db5dc28620ec330329583347e24f7de3b9a4a5fb",
+    "code_sha256": "c55916e61895315422b42c5f558b3917c16b94f7d201841ba43a7ba54491188f"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py": {
     "sha256": "509b50a2b93b8ffddfef0e029381e76d8f99735b672285f1dbbe5edd690da27c",
     "code_sha256": "0a48236120438829efec2850c291c7d7dbfd32c6c79564f11bdff841e0446df5"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py": {
-    "sha256": "2c7cf81660167f520c87d0c22d71f4d8d537d4dbb8ebac1f8cc426125d72e73f",
-    "code_sha256": "ffd4fe9ea62a8cd44427d5e2275b9a50ef7f5eb5ac5f430a04e05101ee991fea"
+    "sha256": "a7aa05dbab68955d0a1fba86e864b9ac5abad6d7b87cc916fff19c740ad04335",
+    "code_sha256": "445aac4f48fa90a31bbdaddc80994e22e034f0468ee6905964266b864273eaed"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_comparison.py": {
-    "sha256": "d329168ebb72057a278dde2959895e79b0486873eb990f7bf8440b5c8acbac19",
-    "code_sha256": "7da3de87ddee592343392744059b961c9aa4d3dd8746f1db3aa7e310385de48d"
+    "sha256": "d23332436032a6803b27c2e91358b51c19cf81a4b0f2351c245090e84296dcd7",
+    "code_sha256": "a8eb00690b10da46b59609dbefbd4a5a461b595878dfae6af02726eefad1318c"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_form.py": {
-    "sha256": "b3119707cfa9aabc2d334eff271c0b4381baffc24f41d91a38da059d46bb5c49",
-    "code_sha256": "cdbcdee21c32e3c4dfc548f760cb922bddb96bf221cd52195994d33e3bc021d2"
+    "sha256": "a8d725ceebb65e32661349d322a1b44905ebadf59bfff5a3ff3679df32d8e770",
+    "code_sha256": "64c5540d65409fa5811960b83331d8f810765c8e2ffe7337031ace29f016ccf7"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_readings.py": {
-    "sha256": "8958698010a7fe208c2dffa015315223d37faaa6225276d107eb43048f3ec666",
-    "code_sha256": "fb3f03a7bce443a7b8550aee0b2f09de9c027f77bfc91712f77080adce5b3917"
+    "sha256": "8cd9bcd57b679f0cbaf2859860ae78b7760a8d290af68d1aa3b1c0dbe368a579",
+    "code_sha256": "aac85b2550b56df13fa99774f871c75bfefac951466324172229ccab97679bfb"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_covariates.py": {
-    "sha256": "f004eca606f32f05694ddf3a719cfde5612c73f3be2460a6b236acecf7c5cedd",
-    "code_sha256": "59a16b95eacfdff25ed364984962a69e32ad19cb016827fc872b3bae271efd13"
+    "sha256": "ef749e3428860e94410e75959bff142da307d158112e459052638f04cceefe9f",
+    "code_sha256": "de48595dc1fa0234b65f6dca77d2ff4689380b1230e94ac9a3dc3d6960317d8e"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_design.py": {
-    "sha256": "54e9ba2a8ac4ecf4492299ab72d45c610628078198399714e94413a07d833ba3",
-    "code_sha256": "7a58128c018dca7cb0628674655e7aec528d8182d6a58d9f6a1a9c1e5ae63ed9"
+    "sha256": "c497f12cd2fe0088a45bf620db4a73d3e91c048b115cfd51eb9c706e026c14bd",
+    "code_sha256": "1ccb2fa9962c186d374a448be89616f6df3f6cc994b00ea7f7ff56e936bb5615"
    },
    "src/continuum_swr_replay/analysis/shared_statistics.py": {
     "sha256": "383161a9051b59e431011208f42d92921f9bec4a91e9ce36595d273d1964e857",
@@ -523,8 +531,8 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "31bc27af3f4b49b01783b64efaa36f24df8cff495f2777d933f5ee588304387b",
-    "code_sha256": "5eeaad7f170c596d31deaaf1ed1ad8f95cd3dabda186285f80990e027f94a9b2"
+    "sha256": "5c9fc7a24fc8cc5d5e8218776e04f097b9cdc288b81b925f379e2b96e38ac1fd",
+    "code_sha256": "6859117cb35b1a03c6312ddc8f2b03bd9eb790fcfc4e622411b0cad201552e7f"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -539,16 +547,16 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "8cc8b96ff6d126b275a8000cdb905b9fa1743f9115a536cee0ac544f0176e25e",
-    "code_sha256": "086c15eea52762a7fcedffe5baa97b1155163bf33eb4ae423249b968d95bbb72"
+    "sha256": "0ea53fcf45ac74e0285e06b2ce9e75a9507224dcfc4050bdac7c96dfa3d65a73",
+    "code_sha256": "40862cd9dec9a84c882f3afbe531bfef34eec306456bced3b571385e0740482e"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
     "code_sha256": "c430789d292e2474444dfa8b031492192588b163e1a34107c3a741e957a210f3"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "440aa4d761886c744655cde0dcc891df4616088688b76c5d1b8f60de3ec10040",
-    "code_sha256": "f0cbe5104715c48581d7dcb9d589fdb617bceb28c223d908058fe7248dd891ed"
+    "sha256": "1920a5aa33789c465ee24f561b3c343c844f0f85e2bd6b6416d9bf10606119ca",
+    "code_sha256": "42e9922e3702202dc5dd9e4bf7f744dd55025755ad32f2375e348ae2f6e7d5fd"
    },
    "src/continuum_swr_replay/reported/behavior/coupling.py": {
     "sha256": "be1046c2b4ac44c1792692ab3428b6980d3aba7f400c804e5b8fd9b7a29cd90f",
@@ -559,8 +567,8 @@
     "code_sha256": "7f7deb56a01567a6b210bc0b7ead3ae42676939cec9ee24c180aa407cbeb55b9"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "f84bf1f0412e97cd9a12334eee2abc3528255e92d17e172aa08dacbe622c8b9b",
-    "code_sha256": "7ae61bb92a7f17e5eacd2f66c5dfb9cb7e430876e543826620eee3a84f11b0bb"
+    "sha256": "3e49d2172071e0d2c050f772b7cb27f6950b6800b02872efd149d199384fe96d",
+    "code_sha256": "dd21d551834c098b88b15cd935075a9383d75e58391f9cc60b1f2b3f555f4aa3"
    },
    "src/continuum_swr_replay/reported/behavior/stops.py": {
     "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
@@ -595,8 +603,8 @@
     "code_sha256": "00c57db7ad79deec94d516ff953652b10627ff601313ee0545c9ad41d664e110"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "5002dcc02a510a2c780273769836a5c7aec8a4f3271759409fee019bbf7653fb",
-    "code_sha256": "0b9c48fc31259fd8ff83a0ce5c8a12b27baf34967b593c01ef40a39bda5278e9"
+    "sha256": "354cd7259d9c3ad605b763d96be93ef3823ca4c50c76cfbf5f1fad40a34daa15",
+    "code_sha256": "832f62e78808217e79f2e2a42f52675a377d11af51ba40379ad45bdeda043d6a"
    },
    "src/continuum_swr_replay/reported/mpfc/swr_without_replay.py": {
     "sha256": "9222667c1dd901ea61995b2f0d08c611730aec9922f1911de667bc28331788d1",
@@ -615,8 +623,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/runs/device.py": {
-    "sha256": "989591514048efe5ab019592487dd594626d3de7db8cb046b91d2c2c9482f45e",
-    "code_sha256": "063063d1b2ba38eb6f5d60fad0d4c5af4ed9993479d3820402e12689475eb234"
+    "sha256": "6c915488ba6ca4ff31721c8e522aa6f21a810c1114fede8f5fe0601a2a8dc272",
+    "code_sha256": "332d87ce2969d75148f4c7f7220f56d9b5ba35d25144eaab691eae67b88c27fd"
    },
    "src/continuum_swr_replay/runs/fit_provenance.py": {
     "sha256": "18c362cbd0c533b5de172c9961b9cd30689724953904b68165c7a71dfea21eef",
@@ -651,8 +659,8 @@
     "code_sha256": "9e6eb70d246270d9b19dabc72d897675b01e8a7a8d15035fc999249803900cb6"
    },
    "src/continuum_swr_replay/tables/session_keys.py": {
-    "sha256": "66107e460466400bd492d3cb0a7aae628b63670bf56150fd10a0a9973d17ce72",
-    "code_sha256": "1a810f520daf639c4b926bb48cec5a3467e31ca2fb5ef1963c320d6388d6f7eb"
+    "sha256": "99e9733b52f61fd0468bfd24e216ca53f69ca16e78baf6da253d7e58b57dbf04",
+    "code_sha256": "2dd678a6fdc7c1adced951d5821221688a351d943cf7e2226dca32d21c6b45f7"
    },
    "src/continuum_swr_replay/tables/standardization.py": {
     "sha256": "0a0198e263112ecba79b170f6d42acaa272bc3b2380c151cfd84622fb9b2766a",
