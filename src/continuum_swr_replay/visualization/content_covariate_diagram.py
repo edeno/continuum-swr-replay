@@ -45,6 +45,7 @@ from continuum_swr_replay.analysis.replay_models.content import content_series a
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
@@ -375,7 +376,7 @@ def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
     ``kind``, ``well_visit_id``, time since arrival, its largest share
     (``max_share``) and whether its content is spread (``spread``: the
     largest share below :data:`SPREAD_BELOW`)."""
-    keys = [*diagram.SESSION_KEY, cs.UNIT]
+    keys = [*SESSION_COLUMNS, cs.UNIT]
     events = (
         rows.groupby(keys, sort=False)
         .agg(
@@ -412,7 +413,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
         cs.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
         cs.LEFT_PATCH,
     )  # fmt: skip
-    for key, part in rows.groupby(list(diagram.SESSION_KEY), sort=False):
+    for key, part in rows.groupby(list(SESSION_COLUMNS), sort=False):
         agree = (
             (
                 part.groupby([cs.VISIT, cs.ARM])[list(_VISIT_COLUMNS)].nunique(
@@ -436,7 +437,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
             o = v[other.loc[v.index]]
             out.append(
                 {
-                    **dict(zip(diagram.SESSION_KEY, key, strict=True)),
+                    **dict(zip(SESSION_COLUMNS, key, strict=True)),
                     vr.UNIT: int(visit),
                     "all_leaf_visited": not bool(v["_unvisited"].any()),
                     "familiarity": tuple(sorted(o["_fam"].astype(int))),
@@ -544,7 +545,7 @@ def choose_content_stretch(
         If no candidate meets the criteria.
     """
     settings = settings or StretchSettings()
-    keys = list(diagram.SESSION_KEY)
+    keys = list(SESSION_COLUMNS)
 
     def by_session(table):
         return {

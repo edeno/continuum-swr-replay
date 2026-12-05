@@ -17,6 +17,7 @@ import pandas as pd
 
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 
@@ -103,7 +104,7 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
             window = diagram.choose_stretch(visits)
         except ValueError:
             continue
-        key = tuple(window.iloc[0][list(diagram.SESSION_KEY)])
+        key = tuple(window.iloc[0][list(SESSION_COLUMNS)])
         stretch = diagram.stretch_of(swr[key].rows, no_swr[key].rows, window)
         if diagram.one_rule_change(window):
             return stretch, read
@@ -195,7 +196,7 @@ def read_content_stretch(
                 )
             except NoStretchError:
                 continue
-            key = tuple(str(window.iloc[0][k]) for k in diagram.SESSION_KEY)
+            key = tuple(str(window.iloc[0][k]) for k in SESSION_COLUMNS)
             swr, no_swr = cohort(key[0])
             stretch = diagram.stretch_of(swr[key].rows, no_swr[key].rows, window)
             rows = inputs[key][0]
@@ -232,7 +233,7 @@ def read_decode_frame(stretch: diagram.Stretch) -> tuple:
     from continuum_swr_replay.runs.io import sha256_file
 
     first = stretch.visits.iloc[0]
-    animal, date, epoch = (str(first[k]) for k in diagram.SESSION_KEY)
+    animal, date, epoch = (str(first[k]) for k in SESSION_COLUMNS)
     nwb_file_name = f"{animal}{date}_.nwb"
     identifier = format_epoch_identifier(nwb_file_name, epoch, "HPC")
     files = decode_paths(identifier, paths.processed_data_dir())

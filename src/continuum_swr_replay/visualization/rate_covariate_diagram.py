@@ -58,6 +58,7 @@ from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.plots import (
     plot_linear_track_graph_strip,
@@ -75,7 +76,6 @@ __all__ = [
     "N_VISITS",
     "PATCH_COLORS",
     "POSITION_STEP_S",
-    "SESSION_KEY",
     "Stretch",
     "TRACKS",
     "TRACK_COLUMNS",
@@ -93,9 +93,6 @@ __all__ = [
     "time_window",
     "visit_table",
 ]
-
-#: The columns that name a session, in the order the stretches are searched.
-SESSION_KEY: tuple[str, ...] = ("animal", "session_date", "epoch")
 
 #: The stretch's number of consecutive visits, the longest visit it may hold
 #: (s), and the fewest visits on each side of its patch move and of its rule
@@ -200,7 +197,7 @@ MAP_LEFT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN = 0.02, 0.5, 0.5
 WELL_NUMBER_PT = 5.0
 
 _ROW_COLUMNS = (
-    *SESSION_KEY,
+    *SESSION_COLUMNS,
     vr.UNIT,
     "bin_start_s",
     "bin_end_s",
@@ -248,7 +245,7 @@ def visit_table(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFra
     Returns
     -------
     pd.DataFrame
-        By :data:`SESSION_KEY` and visit (``well_visit_id``): ``visit_index``,
+        By :data:`SESSION_COLUMNS` and visit (``well_visit_id``): ``visit_index``,
         ``well``, ``patch``, ``start_s`` (the first poke-in, the first bin's
         middle less its time since arrival), ``end_s`` (the final poke-out),
         ``duration_s``, ``rewarded``, ``pump_s`` (the left edge of the first
@@ -264,7 +261,7 @@ def visit_table(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFra
     """
     rows = _with_no_swr(swr_rows, no_swr_rows)
     rows["_pump"] = rows["bin_start_s"].where(rows[vr.REWARD] == 1)
-    keys = [*SESSION_KEY, vr.UNIT]
+    keys = [*SESSION_COLUMNS, vr.UNIT]
     visits = (
         rows.sort_values([*keys, "bin_start_s"])
         .groupby(keys, sort=True)
@@ -371,10 +368,10 @@ def choose_stretch(visits: pd.DataFrame, n_visits: int = N_VISITS) -> pd.DataFra
     ValueError
         If no stretch qualifies.
     """
-    order = [*SESSION_KEY, "visit_index"]
+    order = [*SESSION_COLUMNS, "visit_index"]
     visits = visits.sort_values(order).reset_index(drop=True)
     first_without_change = None
-    for _, session in visits.groupby(list(SESSION_KEY), sort=True):
+    for _, session in visits.groupby(list(SESSION_COLUMNS), sort=True):
         for start in range(len(session) - n_visits + 1):
             window = session.iloc[start : start + n_visits]
             qualifies, one_rule_change = _qualifies(window, n_visits)
@@ -411,7 +408,7 @@ class Stretch:
         """The stretch, JSON-ready, for the figure's provenance."""
         first = self.visits.iloc[0]
         return {
-            **{key: str(first[key]) for key in SESSION_KEY},
+            **{key: str(first[key]) for key in SESSION_COLUMNS},
             "well_visit_ids": [int(v) for v in self.visits[vr.UNIT]],
             "visit_indices": [int(v) for v in self.visits["visit_index"]],
             "start_s": float(self.visits["start_s"].iloc[0]),
@@ -431,7 +428,7 @@ def stretch_of(
     rows = _with_no_swr(swr_rows, no_swr_rows)
     first = visits.iloc[0]
     same_session = np.logical_and.reduce(
-        [rows[key].astype(str) == str(first[key]) for key in SESSION_KEY]
+        [rows[key].astype(str) == str(first[key]) for key in SESSION_COLUMNS]
     )
     rows = rows[same_session & rows[vr.UNIT].isin(visits[vr.UNIT])]
     rows = rows.sort_values("bin_start_s").reset_index(drop=True)

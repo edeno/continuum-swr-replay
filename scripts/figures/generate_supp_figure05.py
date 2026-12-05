@@ -210,6 +210,7 @@ from continuum_swr_replay.runs.provenance import (  # noqa: E402
     described_commit,
     produced_by,
 )
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
 from continuum_swr_replay.visualization import (  # noqa: E402
     content_covariate_diagram as ccd,
 )
@@ -332,7 +333,7 @@ START_TOLERANCE_S = 1e-3
 
 def _session_key(stretch: diagram.Stretch) -> tuple[str, str, str]:
     first = stretch.visits.iloc[0]
-    return tuple(str(first[k]) for k in diagram.SESSION_KEY)  # type: ignore[return-value]
+    return tuple(str(first[k]) for k in SESSION_COLUMNS)  # type: ignore[return-value]
 
 
 class ContentRows:
