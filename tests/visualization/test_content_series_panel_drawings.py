@@ -21,8 +21,8 @@ import pytest  # noqa: E402
 
 from continuum_swr_replay.visualization import (
     content_series_panels,  # noqa: E402
-    rate_series_panels,  # noqa: E402
     figure_utilities,  # noqa: E402
+    rate_series_panels,  # noqa: E402
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
