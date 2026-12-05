@@ -302,6 +302,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
 )
 from scripts.figures._covariate_stretch import (  # noqa: E402
     read_content_stretch,
+    read_decode_frame,
     read_stretch,
 )
 
@@ -419,22 +420,13 @@ def read_decode(
     the states with a position, ``example_event_panels.summed_posterior``, as
     Figure 2a). No database is read.
     """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
-    )
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.decoding.results import open_results
     from continuum_swr_replay.visualization.example_event_panels import (
         summed_posterior,
     )
 
-    animal, date, epoch = _session_key(stretch)
-    identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
-    lo, hi = diagram.time_window(stretch)
-    frame = read_dot_with_swr_source(files.data_over_time)
-    environment = pd.read_pickle(files.environment)
+    files, _, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
     behavior = diagram.Behavior(
         position=frame.loc[lo:hi, ["linear_position", "head_speed"]],
         pokes=pd.DataFrame(columns=["start_time", "end_time", "well"]),
@@ -453,19 +445,11 @@ def read_decode(
         probability=summed_posterior(window, environment),
     )
     results.close()
-    record = {
-        "window_s": [lo, hi],
-        **{
-            name: {"path": path.name, "sha256": sha256_file(path)}
-            for name, path in (
-                ("decode_frame", files.data_over_time),
-                ("decode_environment", files.environment),
-            )
-        },
-        "decode_results": {"path": files.results.name},
-        "posterior": "acausal_posterior summed over Local, Non-Local Continuous "
-        "and Non-Local Fragmented",
-    }
+    record["decode_results"] = {"path": files.results.name}
+    record["posterior"] = (
+        "acausal_posterior summed over Local, Non-Local Continuous "
+        "and Non-Local Fragmented"
+    )
     return behavior, posterior, record
 
 

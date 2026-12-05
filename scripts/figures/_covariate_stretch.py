@@ -210,3 +210,43 @@ def read_content_stretch(
             }
             return stretch, rows.reset_index(drop=True), read, record
     raise ValueError(f"no stretch qualifies for the content diagram in {run_dir}")
+
+
+def read_decode_frame(stretch: diagram.Stretch) -> tuple:
+    """The epoch's decode over the stretch's session: its files
+    (``decode_paths``, under ``paths.processed_data_dir()``), the session's
+    NWB file name, its decode frame (read through the SWR source: the SWRs
+    drawn are the analyses', not the decode's stored ripple labels), its
+    decode environment, and a record of the window and the two files read.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch's decode frame or environment is missing.
+    """
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_dot_with_swr_source,
+    )
+    from continuum_swr_replay.decoding.files import decode_paths
+    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    from continuum_swr_replay.runs.io import sha256_file
+
+    first = stretch.visits.iloc[0]
+    animal, date, epoch = (str(first[k]) for k in diagram.SESSION_KEY)
+    nwb_file_name = f"{animal}{date}_.nwb"
+    identifier = format_epoch_identifier(nwb_file_name, epoch, "HPC")
+    files = decode_paths(identifier, paths.processed_data_dir())
+    lo, hi = diagram.time_window(stretch)
+    frame = read_dot_with_swr_source(files.data_over_time)
+    environment = pd.read_pickle(files.environment)
+    record = {
+        "window_s": [lo, hi],
+        **{
+            name: {"path": path.name, "sha256": sha256_file(path)}
+            for name, path in (
+                ("decode_frame", files.data_over_time),
+                ("decode_environment", files.environment),
+            )
+        },
+    }
+    return files, nwb_file_name, frame, environment, record

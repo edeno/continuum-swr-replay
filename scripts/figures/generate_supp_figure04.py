@@ -218,7 +218,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     draw_heldout as draw_terms_heldout,
 )
-from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
+from scripts.figures._covariate_stretch import (  # noqa: E402
+    read_decode_frame,
+    read_stretch,
+)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -316,31 +319,19 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     FileNotFoundError
         If the epoch's decode frame or environment is missing.
     """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
-    )
     from continuum_swr_replay.data_loaders.constants import (
         POKE_EVENT_TO_WELL,
         PUMP_EVENT_TO_WELL,
     )
     from continuum_swr_replay.data_loaders.events import load_dios
     from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
-    first = stretch.visits.iloc[0]
-    nwb_file_name = f"{first['animal']}{first['session_date']}_.nwb"
-    identifier = format_epoch_identifier(nwb_file_name, str(first["epoch"]), "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
-    lo, hi = diagram.time_window(stretch)
-    # through the SWR source: the SWRs drawn are the analyses', not the
-    # decode's stored ripple labels
-    frame = read_dot_with_swr_source(files.data_over_time)
+    _, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
     decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
     decode = frame.loc[lo:hi, decode_columns]
     head_position = frame[["head_position_x", "head_position_y"]]
-    environment = pd.read_pickle(files.environment)
     dios = load_dios(nwb_file_name, (lo, hi))
     pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
     pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
@@ -356,21 +347,10 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
         head_position=head_position,
         decode=decode,
     )
-    record = {
-        "window_s": [lo, hi],
-        "decode_frame": {
-            "path": files.data_over_time.name,
-            "sha256": sha256_file(files.data_over_time),
-        },
-        "decode_environment": {
-            "path": files.environment.name,
-            "sha256": sha256_file(files.environment),
-        },
-        "dio": {
-            "nwb_file_name": nwb_file_name,
-            "n_pokes": len(behavior.pokes),
-            "n_pumps": len(behavior.pumps),
-        },
+    record["dio"] = {
+        "nwb_file_name": nwb_file_name,
+        "n_pokes": len(behavior.pokes),
+        "n_pumps": len(behavior.pumps),
     }
     return behavior, record
 
