@@ -22,7 +22,7 @@ b — How fast the position distribution moves, no-SWR against SWR events: each
     event-speed run, ``scripts/event_properties/measure_event_speed.py``), the
     slope, at least 0, of the earth mover's distance on the track between the
     Continuous-state position distributions of two of its time bins against
-    their lag, over lags of 10 to 20 ms. Figure 3d draws the speed of the MAP
+    their lag, over lags of 10 to 20 ms. Figure 3c draws the speed of the MAP
     position; this one reads the whole distribution and sets aside the
     bin-to-bin difference that does not grow with the lag. The percent of a
     class's events at or below each speed (the bins of
@@ -34,7 +34,7 @@ b — How fast the position distribution moves, no-SWR against SWR events: each
 
 c — The share of each kind's content time at a well, apart for the wells far
     from the animal (remote) and the animal's own: every one of these events
-    happens with the animal at a well, so content at "a well" (Figure 3f) could
+    happens with the animal at a well, so content at "a well" (Figure 4b) could
     be content at the animal's. Each animal's share for no-SWR and for SWR
     events, joined by a line, and the animals' mean (a bar)
     (``content_along_arms.content_place_shares`` of the content-mass run, the
@@ -69,7 +69,7 @@ g — Where content starts and where it ends: the share of each kind's events
 h — Whether the events whose content stays in one place are the ones at a
     remote well: the mean share of an event's content time at a remote well, by
     the event's spatial extent (the classes of
-    ``content_along_arms.EXTENT_BIN_EDGES_CM``; Figure 3c draws the extent), a
+    ``content_along_arms.EXTENT_BIN_EDGES_CM``; Figure 3b draws the extent), a
     thin line per animal and their mean in bold
     (``content_along_arms.remote_well_share_by_extent``: event, then epoch,
     then animal).

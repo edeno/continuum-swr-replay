@@ -339,12 +339,12 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2d.2",
         "How does replay speed differ between SWR and non-SWR events?",
-        figures=("3d", "S3b"),
+        figures=("3c", "S3b"),
     ),
     Question(
         "2d.3",
         "How does spatial extent differ between SWR and non-SWR events?",
-        figures=("3c",),
+        figures=("3b",),
     ),
     Question(
         "2d.4",
@@ -376,7 +376,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2d.10",
         "On average, how much of an SWR or non-SWR event is Continuous, and how much Fragmented?",
-        figures=("3b",),
+        figures=("3d",),
     ),
     Question(
         "3.1",

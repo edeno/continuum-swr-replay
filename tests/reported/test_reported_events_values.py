@@ -1129,12 +1129,12 @@ def test_rest_theta_values_name_each_class():
 
 
 def test_figure_3_values_are_tagged_to_the_panel_that_shows_them():
-    """Spatial extent is panel c. The arm count answers the same question and is
+    """Spatial extent is panel b. The arm count answers the same question and is
     in no panel. The share of content at a well is quoted on Figure 4b; the
     shares that depend on where the animal is (own and remote wells, remote
     paths, near the animal) are in no panel."""
     values = _by_key(property_values(_property_events(), "s"))
-    assert values["extent_median_swr"].figures == ("3c",)
+    assert values["extent_median_swr"].figures == ("3b",)
     assert values["arms_median_swr"].figures == ()
     assert values["arms_median_swr"].questions == values["extent_median_swr"].questions
     assert common.TAGS["content_occupancy"].figures == ("4b",)
@@ -1344,7 +1344,7 @@ def test_state_composition_values_name_each_group_and_state():
     values = _by_key(state_composition_values(events, "s"))
     assert values["non_swr_continuous_share"].value == pytest.approx(0.8)
     assert values["swr_fragmented_share"].value == pytest.approx(0.2)
-    assert values["swr_fragmented_share"].figures == ("3b",)
+    assert values["swr_fragmented_share"].figures == ("3d",)
     assert len(values) == 4
 
 

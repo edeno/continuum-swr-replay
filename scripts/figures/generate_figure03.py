@@ -15,18 +15,18 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
 
     The single event
         a — Duration.
-        b — The mean probability of the Non-Local Continuous and of the Non-Local
-            Fragmented state over an event's time bins (each event weighted
-            alike); bars the animals' mean, dots the animals
-            (``event_statistics.state_composition_statistics``).
-        c — Spatial extent of the decoded content.
-        d — Replay speed, twice on one axis: the distribution, and under it
+        b — Spatial extent of the decoded content.
+        c — Replay speed, twice on one axis: the distribution, and under it
             the share of events at or below each speed. An event's speed is
             the MAP line-fit speed: the slope, at least 0, of the track
             distance from its first decoded position against time
             (``event_speed.map_line_fit_speed``; the event-speed run,
             ``scripts/event_properties/measure_event_speed.py``). A position
             that stays put has a speed of 0, the first bin.
+        d — The mean probability of the Non-Local Continuous and of the Non-Local
+            Fragmented state over an event's time bins (each event weighted
+            alike); bars the animals' mean, dots the animals
+            (``event_statistics.state_composition_statistics``).
     When they occur in a visit (the rate series run, ``docs/rate_series.md``;
     a draft run, none of its values reported)
         e — the rate over a visit: each kind's observed events per second over
@@ -74,8 +74,10 @@ visits, the drift over the session and the held-out gains, Figure 4d's second
 cell and 4h to j before, are the supplement's (``generate_supp_figure04.py``);
 the rate after a past event and the kind of the next event are Figure 5's.
 
-b comes before c and d because the far mode of c and the fastest events of d
-(its end bin) are the events with Fragmented time. d's speed is not the median
+The panels follow the text (the lead, 2026-12-04): duration, extent and
+speed, then the state probabilities, which explain the far mode of b and the
+fastest events of c (its end bin): the events with Fragmented time. c's
+speed is not the median
 of the smoothed MAP speed over the event's bins (``replay_speed_median_cm_s``
 of the event table): a position that moves one 2 cm place bin in one 2 ms time
 bin has a speed of 1,000 cm/s, which the smoothing spreads over the bins around
@@ -83,12 +85,12 @@ it as 319, 232 and 89 cm/s, and an event's median took those values; on
 simulated replays it returned about 0 for ones drawn at 20 to 150 cm/s. The
 speed of the position distribution, the transport-slope speed, is the
 supplement's (``generate_supp_figure03.py``). The number of arms the decoded
-position touches is not drawn: it restates c in arms, and an arm counts when
+position touches is not drawn: it restates b in arms, and an arm counts when
 one time bin's position is on it. Its values stay in the events summary.
 Ripple power, MUA, theta and head speed around the events are Figure 2's, and
 slow and fast gamma during them are the supplement's.
 
-Panels a, c and d mark each class's median (triangle;
+Panels a, b and c mark each class's median (triangle;
 ``event_statistics.class_medians``, the mean of the animals' medians; the
 distributions are the mean over animals of each animal's), the events summary's
 ``<property>_median_*`` values (``paper/reported/events.json``), and under it
@@ -186,7 +188,7 @@ figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 warnings.filterwarnings("ignore")
 
-# Panels a, c, d: (column, x label, scale, bin edges, x ticks). A tick at an
+# Panels a, b, c: (column, x label, scale, bin edges, x ticks). A tick at an
 # end of the axis that starts with ≤ or ≥ says its bin also holds the events
 # beyond the axis; an end without one holds none (``draw_histogram`` checks).
 HISTOGRAMS = {
@@ -400,15 +402,15 @@ KIND_PAIR_GAP = 0.18
 #: the legend as near the panels as in Figure 4.
 TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
-#: (a to d's x labels, b's slanted state names, e to g's titles) and of the
+#: (a to d's x labels, d's slanted state names, e and f's titles) and of the
 #: lower row's axes.
 UPPER_HEIGHT, ROW_GAP, LOWER_HEIGHT = 1.2, 0.76, 1.08
 #: The gap above the model row (in: e's two-line clock labels and g's
 #: two-line title); g's and h's axes are as high as e's and f's.
 MODEL_GAP = 0.75
-#: The upper row's panels' widths (four bars in b, two stacked axes in d) and
+#: The upper row's panels' widths (two stacked axes in c, four bars in d) and
 #: their gap (a share of a panel's width).
-UPPER_WIDTHS, UPPER_GAP = (1.1, 0.72, 1.0, 1.3), 0.72
+UPPER_WIDTHS, UPPER_GAP = (1.1, 1.0, 1.3, 0.72), 0.72
 
 # The panel letters as they sit in the figure: the letters of a row share a
 # height, the letters of a column a left edge.
@@ -439,19 +441,20 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
         1, 4, left=LEFT, right=RIGHT, top=top, bottom=top - UPPER_HEIGHT / height,
         width_ratios=UPPER_WIDTHS, wspace=UPPER_GAP,
     )  # fmt: skip
-    ax_a, ax_b, ax_c = (fig.add_subplot(upper[0, i]) for i in range(3))
-    d_grid = upper[0, 3].subgridspec(2, 1, hspace=0.25)
-    ax_d = fig.add_subplot(d_grid[0])
-    ax_d_cumulative = fig.add_subplot(d_grid[1], sharex=ax_d)
-    draw_state_composition(ax_b, state_composition_statistics(events))
-    for ax, key in ((ax_a, "duration"), (ax_c, "extent"), (ax_d, "speed")):
+    ax_a, ax_b = (fig.add_subplot(upper[0, i]) for i in range(2))
+    c_grid = upper[0, 2].subgridspec(2, 1, hspace=0.25)
+    ax_c = fig.add_subplot(c_grid[0])
+    ax_c_cumulative = fig.add_subplot(c_grid[1], sharex=ax_c)
+    ax_d = fig.add_subplot(upper[0, 3])
+    draw_state_composition(ax_d, state_composition_statistics(events))
+    for ax, key in ((ax_a, "duration"), (ax_b, "extent"), (ax_c, "speed")):
         draw_histogram(ax, events, key)
-    draw_cumulative(ax_d_cumulative, events, "speed")
-    ax_d.set_xlabel("")
-    ax_d.tick_params(labelbottom=False)
-    for ax in (ax_a, ax_c, ax_d):
+    draw_cumulative(ax_c_cumulative, events, "speed")
+    ax_c.set_xlabel("")
+    ax_c.tick_params(labelbottom=False)
+    for ax in (ax_a, ax_b, ax_c):
         ax.set_ylabel("% events")
-    ax_d_cumulative.set_ylabel("% events\nat or below")
+    ax_c_cumulative.set_ylabel("% events\nat or below")
     handles = [plt.Rectangle((0, 0), 1, 1, color=c) for _, c in EVENT_KINDS.values()]
     fig.legend(
         handles, kind_labels(events), frameon=False, loc="upper center",
@@ -470,7 +473,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
 
     fig.draw_without_rendering()
     panels_by_letter = {
-        "a": [ax_a], "b": [ax_b], "c": [ax_c], "d": [ax_d, ax_d_cumulative],
+        "a": [ax_a], "b": [ax_b], "c": [ax_c, ax_c_cumulative], "d": [ax_d],
         "e": visit, "f": [axes[name] for name in JOINED[1]],
         "g": [axes["reward_events"]], "h": [axes["heldout"]],
     }  # fmt: skip
