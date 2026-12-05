@@ -153,17 +153,18 @@ def test_the_fit_figure_parser_holds_only_the_stale_opt_out():
 
 
 def test_every_run_id_option_is_checked():
-    """Every ``--…run-id`` option of a supported script names one run folder:
-    its argparse ``type`` is ``parse_run_id``, so ``../x`` cannot reach a path."""
+    """Every ``--…run-id`` option of a supported script, and of the series'
+    runner in ``src`` (the series scripts' command line is
+    ``series_runner.make_plan``'s), names one run folder: its argparse ``type``
+    is ``parse_run_id``, so ``../x`` cannot reach a path."""
     import ast
     from pathlib import Path
 
-    scripts = Path(__file__).resolve().parents[2] / "scripts"
-    skipped = scripts / "exploratory"
+    repo = Path(__file__).resolve().parents[2]
+    scripts = repo / "scripts"
+    files = [*scripts.rglob("*.py"), *(repo / "src").rglob("*.py")]
     options, unchecked = [], []
-    for path in sorted(scripts.rglob("*.py")):
-        if path.is_relative_to(skipped):
-            continue
+    for path in sorted(files):
         for node in ast.walk(ast.parse(path.read_text())):
             if not (
                 isinstance(node, ast.Call)
@@ -173,7 +174,7 @@ def test_every_run_id_option_is_checked():
                 and str(node.args[0].value).endswith("run-id")
             ):
                 continue
-            where = f"{path.relative_to(scripts)}:{node.lineno}"
+            where = f"{path.relative_to(repo)}:{node.lineno}"
             options.append(where)
             kind = {k.arg: k.value for k in node.keywords}.get("type")
             if getattr(kind, "id", None) != "parse_run_id":
