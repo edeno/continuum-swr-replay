@@ -68,7 +68,7 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.threads import pool_context
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
@@ -185,10 +185,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     ) as pool:
         for table in pool.map(measure_epoch, jobs):
             identifier = table.epoch_id.iloc[0]
-            write_atomically(
-                folder / f"{identifier}.parquet",
-                lambda path, table=table: table.to_parquet(path, index=False),
-            )
+            write_parquet_atomically(table, folder / f"{identifier}.parquet")
             print(f"{identifier}: {table.event_id.nunique()} events", flush=True)
     if not args.epochs:
         remove_unanalyzed_epoch_files(folder, "*.parquet")

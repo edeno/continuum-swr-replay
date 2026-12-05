@@ -16,7 +16,11 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.runs import io as runs_io
-from continuum_swr_replay.runs.cli import fit_figure_parser, parse_run_id
+from continuum_swr_replay.runs.cli import (
+    add_run_id_argument,
+    fit_figure_parser,
+    parse_run_id,
+)
 from continuum_swr_replay.runs.io import replace_outputs, sha256_file
 from continuum_swr_replay.tables.io import read_table
 
@@ -129,7 +133,7 @@ def test_anything_else_is_refused(run_id):
 
 def test_argparse_reports_a_bad_run_id_as_a_usage_error(capsys):
     parser = argparse.ArgumentParser()
-    parser.add_argument("--run-id", type=parse_run_id)
+    add_run_id_argument(parser)
 
     with pytest.raises(SystemExit) as stopped:
         parser.parse_args(["--run-id", "../escape"])
@@ -152,33 +156,24 @@ def test_the_fit_figure_parser_holds_only_the_stale_opt_out():
     assert stopped.value.code == 2
 
 
-def test_every_run_id_option_is_checked():
-    """Every ``--…run-id`` option of a supported script, and of the series'
-    runner in ``src`` (the series scripts' command line is
-    ``series_runner.make_plan``'s), names one run folder: its argparse ``type``
-    is ``parse_run_id``, so ``../x`` cannot reach a path."""
+def test_every_run_id_option_is_added_by_the_one_function():
+    """No script, nor the series' runner in ``src`` (the series scripts'
+    command line is ``series_runner.make_plan``'s), adds a ``--…run-id``
+    option itself: ``runs.cli.add_run_id_argument`` adds each one, checked by
+    ``parse_run_id``, so ``../x`` cannot reach a path."""
     import ast
     from pathlib import Path
 
     repo = Path(__file__).resolve().parents[2]
-    scripts = repo / "scripts"
-    files = [*scripts.rglob("*.py"), *(repo / "src").rglob("*.py")]
-    options, unchecked = [], []
-    for path in sorted(files):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if not (
-                isinstance(node, ast.Call)
-                and getattr(node.func, "attr", None) == "add_argument"
-                and node.args
-                and isinstance(node.args[0], ast.Constant)
-                and str(node.args[0].value).endswith("run-id")
-            ):
-                continue
-            where = f"{path.relative_to(repo)}:{node.lineno}"
-            options.append(where)
-            kind = {k.arg: k.value for k in node.keywords}.get("type")
-            if getattr(kind, "id", None) != "parse_run_id":
-                unchecked.append(where)
-
-    assert len(options) >= 12
-    assert unchecked == []
+    files = [*(repo / "scripts").rglob("*.py"), *(repo / "src").rglob("*.py")]
+    raw = [
+        f"{path.relative_to(repo)}:{node.lineno}"
+        for path in sorted(files)
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.Call)
+        and getattr(node.func, "attr", None) == "add_argument"
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and str(node.args[0].value).endswith("run-id")
+    ]
+    assert raw == []

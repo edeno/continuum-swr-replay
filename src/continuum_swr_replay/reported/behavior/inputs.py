@@ -8,10 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from continuum_swr_replay.paths import (
-    CONTENT_SERIES_RUN,
-    RATE_SERIES_RUN,
-    content_series_root,
-    rate_series_root,
+    content_series_run_dir,
+    rate_series_run_dir,
     series_heldout_dir,
 )
 from continuum_swr_replay.reported.values import (
@@ -37,9 +35,9 @@ class BehaviorInputs:
 
 def default_inputs() -> BehaviorInputs:
     return BehaviorInputs(
-        rate_run=rate_series_root() / RATE_SERIES_RUN,
+        rate_run=rate_series_run_dir(),
         rate_heldout=series_heldout_dir("rate"),
-        content_run=content_series_root() / CONTENT_SERIES_RUN,
+        content_run=content_series_run_dir(),
         content_heldout=series_heldout_dir("content"),
     )
 

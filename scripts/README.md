@@ -122,7 +122,7 @@ rate and content families (`analysis/replay_models/rate/rate_series_family.py`,
 - `generate_supp_figure02.py` — Figure 2's supplement (S2), twelve panels in five rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal (reads every analyzed epoch's decode frame with `--workers` processes, 4 by default).
 
 ## `workflows/` — runners that run other scripts
-- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--with-tables --dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
+- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
 
 ## `checks/` — parity, audits, checks and doc writers
 - `_report.py` — not a script: the command line and markdown table several reports share, imported as `scripts.checks._report`.

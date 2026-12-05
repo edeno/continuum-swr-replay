@@ -8,6 +8,11 @@
   non-local events' kinds (no-SWR and SWR) and of their three classes by SWR
   overlap, as every figure names and colors them; :data:`SIGNAL_LABELS`, the
   per-time-bin signals' names.
+- :func:`detector_color`, :data:`MEMORYLESS_COLOR` and
+  :data:`ANIMAL_POSITION_COLOR` — the detection comparison's colors: a
+  detector's events by its family (Figure 2 and the event features report,
+  ``scripts/detector_comparison/report_event_features.py``) and the animal's
+  position in the evidence drawings.
 
 Two arm palettes live here too:
 
@@ -36,11 +41,13 @@ import numpy as np
 from matplotlib.colors import to_hex, to_rgb
 from numpy.typing import NDArray
 
+from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
     TRACK_SEGMENT_TO_PATCH,
 )
+from continuum_swr_replay.visualization.figure_utilities import WONG
 
 _LEAF_ARMS = set(LEAF_ARMS)  # arms touching a well: 0-5
 
@@ -251,3 +258,25 @@ def patch_grouped_arm_palette(
     for arm in ALL_ARMS:
         palette.setdefault(arm, (0.5, 0.5, 0.5, 1.0))
     return palette
+
+
+ANIMAL_POSITION_COLOR = "magenta"
+"""The animal's position over a posterior, as in Figure 1."""
+MEMORYLESS_COLOR = WONG[5]
+"""The memoryless inventories: Wong blue, which no ``COLORS`` entry uses."""
+
+
+def detector_color(detector: str) -> str:
+    """The paper's color for a detector's events: ``COLORS`` by family.
+
+    Every SWR definition takes ``COLORS["SWR"]``, ``mua`` ``COLORS["MUA"]`` and
+    ``state_space`` ``COLORS["Non-Local"]``; both memoryless inventories take
+    :data:`MEMORYLESS_COLOR`. The bars' rows name the detector.
+    """
+    if detector in inventory_run.SWR_DEFINITIONS:
+        return str(COLORS["SWR"])
+    if detector == "mua":
+        return str(COLORS["MUA"])
+    if detector == "state_space":
+        return str(COLORS["Non-Local"])
+    return str(MEMORYLESS_COLOR)

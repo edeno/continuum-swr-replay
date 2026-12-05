@@ -26,9 +26,10 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (  # no
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
+    draft_note,
     set_publication_style,
 )
+from scripts.figures import _draft_inputs  # noqa: E402
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _distance,
     _spider_track,
@@ -117,7 +118,6 @@ def test_three_letters_in_one_row_inside_the_limits(drawn):
     letters = _letters(drawn)
     assert sorted(letters) == list("abc") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 
@@ -187,13 +187,9 @@ def test_the_inputs_count_each_kind_in_the_event_table():
     assert events_in_table(events) == {"No SWR": 3, "SWR": 2}
 
 
-def _read(draft=False):
-    """Made-up inputs as ``read_event_inputs`` returns them, a draft's
-    record with ``draft``."""
-    record = {"record": {"event_table": {"path": "event_table.parquet"}}}
-    if draft:
-        record["draft"] = {"draft": "Draft: a sentence", "epochs_read": ["x_HPC"]}
-    return _events() | record
+def _read(reading=None):
+    """Made-up inputs as ``read_event_inputs`` returns them."""
+    return _events() | {"record": {"event_table": {"path": "event_table.parquet"}}}
 
 
 def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
@@ -209,23 +205,25 @@ def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
 
 def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
     monkeypatch.setattr(figure, "read_event_inputs", _read)
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
     record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
-    assert record["draft"] == "Draft: a sentence"
+    assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["x_HPC"]
 
 
-def test_the_draft_mark_is_drawn_under_the_panels(figure):
+def test_the_draft_mark_is_drawn_under_the_panels(figure, monkeypatch):
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     with matplotlib.rc_context():
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
-        fig = figure.generate_figure(_read(draft=True))
+        fig = figure.generate_figure(_read())
+        _draft_inputs.DraftReading(True).finish(fig, {})
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
-    assert mark.get_text() == "Draft: a sentence"
+    assert mark.get_text() == draft_note(1)
     fig.draw_without_rendering()
     assert all(ax.get_tightbbox().y0 > mark.get_window_extent().y1 for ax in fig.axes)
-    check_journal_limits(fig)
     check_full_width(fig)
     plt.close(fig)
 
@@ -262,9 +260,8 @@ def test_without_draft_other_epochs_content_files_are_refused(
         json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
     )
     from continuum_swr_replay.data_loaders import epoch_register
-    from scripts.figures import _draft_inputs
 
-    monkeypatch.setattr(_draft_inputs, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
     for module in (epoch_register, _draft_inputs):
         monkeypatch.setattr(
             module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
@@ -287,7 +284,7 @@ def test_without_draft_other_epochs_content_files_are_refused(
 
     monkeypatch.setattr(figure, "content_mass_along_arms", reader)
     with pytest.raises(Read) as read:
-        figure.read_event_inputs(draft=True)
+        figure.read_event_inputs(_draft_inputs.DraftReading(True))
     assert read.value.args == (
         ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
         ["a", "a"],

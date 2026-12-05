@@ -1190,7 +1190,7 @@ The one reader of a decode's ``{epoch_identifier}_results.nc``, and of the clust
 
 On-disk format for the canonical analysis tables.
 
-`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `read_table`, `read_attrs`, `table_exists`
+`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `write_parquet_atomically`, `read_table`, `read_attrs`, `table_exists`
 
 ### `src/continuum_swr_replay/tables/parity.py`
 
@@ -1518,7 +1518,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`, `select_terms`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`, `series_run`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 

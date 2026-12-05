@@ -23,7 +23,6 @@ from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
@@ -119,7 +118,6 @@ def test_six_letters_in_four_rows_inside_the_limits(figure, drawn):
     for name in (figure.STACK_CELLS[0], *figure.SUMMARY_CELLS, "heldout"):
         height = figure.panel_axes(drawn, name).get_position().height
         assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 
@@ -230,7 +228,7 @@ def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
     tables = _content(figure)
     run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
     heldout = run_dir / "heldout" / "settings"
-    read = figure.read_content_inputs(run_dir, heldout=heldout)
+    read = figure.read_content_inputs(run_dir, None, heldout)
     assert set(read) == set(tables)
     rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
     rates["observed_shares"]["partial"] = True

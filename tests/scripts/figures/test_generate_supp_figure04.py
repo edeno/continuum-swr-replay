@@ -25,7 +25,6 @@ from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
@@ -123,7 +122,6 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     assert [t.get_text() for t in legend.get_texts()] == [
         f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
     ]
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 
@@ -445,7 +443,6 @@ def test_the_second_page_draws_the_stored_rasters(second_page, tables):
         if c.get_gid() == "SWR|starts"
     ]  # fmt: skip
     assert len(starts.get_segments()) == len(mine)
-    check_journal_limits(second_page)
     check_full_width(second_page)
 
 
@@ -501,5 +498,4 @@ def test_the_third_page_draws_the_rate_panels_no_main_figure_draws(third_page):
         t.get_text().replace("\n", " ") for t in axes["heldout_terms"].get_xticklabels()
     ]
     assert labels == [label for label, _ in figure.HELDOUT_TERMS]
-    check_journal_limits(fig)
     check_full_width(fig)

@@ -217,8 +217,8 @@ from continuum_swr_replay.runs.batch import (
 )
 from continuum_swr_replay.runs.cli import (
     add_epoch_filters,
+    add_run_id_argument,
     filter_epoch_info,
-    parse_run_id,
 )
 from continuum_swr_replay.runs.io import (
     array_sha256,
@@ -1059,9 +1059,8 @@ def build_parser() -> argparse.ArgumentParser:
         default=8,
         help="Dask worker processes, each running one epoch at a time (default 8).",
     )
-    parser.add_argument(
-        "--run-id",
-        type=parse_run_id,
+    add_run_id_argument(
+        parser,
         help="The run's folder under --output-root: letters, digits, '.', '_' "
         "and '-'. Defaults to the first 12 characters of git rev-parse HEAD, "
         "with -dirty when tracked files have uncommitted changes.",

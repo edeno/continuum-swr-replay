@@ -1267,7 +1267,7 @@ def test_spike_evidence_metrics_read_every_epoch_and_refuse_a_missing_one(
         )
     pattern = f"*/{SPIKE_EVIDENCE_METRICS}"
     monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ["a1", "b1"])
-    paths = list(epoch_register.analyzed_epoch_files(tmp_path, pattern).values())
+    paths = epoch_register.analyzed_epoch_files(tmp_path, pattern)
     metrics = spike_evidence.spike_evidence_metrics(paths)
     assert list(metrics["epoch_id"]) == ["a1", "a1", "b1", "b1"]
     monkeypatch.setattr(

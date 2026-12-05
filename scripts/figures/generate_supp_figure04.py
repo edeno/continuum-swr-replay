@@ -141,7 +141,6 @@ Usage
 
 import argparse
 import json
-import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -153,7 +152,6 @@ from matplotlib.figure import Figure
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
     choose_example_session,
@@ -164,12 +162,11 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    SUMMARIES,
     figure_record,
     heldout_record,
     rates_record,
@@ -181,15 +178,13 @@ from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -293,23 +288,14 @@ DIAGRAM_WIDTH = WIDTH - DIAGRAM_LEFT - DIAGRAM_NOTES
 SUMMARY_AXES_HEIGHT = 1.05
 
 
-def read_inputs(
-    run_dir: Path | None = None, heldout: Path | None = None
-) -> dict[str, pd.DataFrame]:
-    """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_run_dir()``),
-    the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
-    made before 2026-12-03 has not), and panel i's gains of
-    ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default the pinned one, ``paths.series_heldout_dir("rate")``), whose run must
-    have the same fits as ``run_dir`` (``check_same_fits``)."""
-    if run_dir is None:
-        run_dir = paths.rate_series_run_dir()
-    if heldout is None:
-        heldout = paths.series_heldout_dir("rate")
-    uncertainty = values_over_animals(UNCERTAINTY_MODEL)
-    stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
-    tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
+def read_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
+    """The summary tables :data:`TABLES` of the run ``run_dir``
+    (``series_comparison.series_run``), the values of
+    :data:`UNCERTAINTY_MODEL` when the run has them (a run made before
+    2026-12-03 has not), and panel i's gains of ``SUPPLEMENT_HELDOUT_TERMS``
+    from the held-out stage ``heldout``, whose run must have the same fits as
+    ``run_dir`` (``check_same_fits``)."""
+    tables = read_summaries(run_dir, TABLES, [values_over_animals(UNCERTAINTY_MODEL)])
     return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 
@@ -614,7 +600,6 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
     panels["l"] = axes
     fit_full_width(fig)
-    fig.draw_without_rendering()
     place_letters(fig, panels, ["jk", "l"], ["jl"])
     check_placement(fig, panels)
     return fig
@@ -644,17 +629,10 @@ PAGE3_TABLES = (
 PAGE3_AXES_HEIGHT, PAGE3_ROW_GAP = 1.05, 0.85
 
 
-def read_page3_inputs(
-    run_dir: Path | None = None, heldout: Path | None = None
-) -> dict[str, pd.DataFrame]:
+def read_page3_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
     """The third page's tables: :data:`PAGE3_TABLES` of the run ``run_dir``
-    (by default ``paths.RATE_SERIES_RUN``) and the held-out gains of
-    ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
-    ``paths.series_heldout_dir("rate")``), whose run must have the same fits as ``run_dir``."""
-    if run_dir is None:
-        run_dir = paths.rate_series_run_dir()
-    if heldout is None:
-        heldout = paths.series_heldout_dir("rate")
+    and the held-out gains of ``HELDOUT_TERMS`` from the held-out stage
+    ``heldout``, whose run must have the same fits as ``run_dir``."""
     return read_summaries(run_dir, PAGE3_TABLES) | read_rate_heldout(
         run_dir, heldout, HELDOUT_TERMS
     )
@@ -711,18 +689,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = args.run_dir or paths.rate_series_run_dir()
-    heldout = (
-        only_heldout_dir(run_dir) if args.run_dir else paths.series_heldout_dir("rate")
-    )
+    run_dir, heldout = series_run("rate", args.run_dir)
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
     fig = generate_figure(tables, stretch, behavior)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "supp_figure04", base_dir=args.output_dir)
+    save_checked(fig, "supp_figure04", args.output_dir)
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
     record = figure_record(run_dir, read, produced_by(__file__))
@@ -740,19 +712,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     page3_tables = read_page3_inputs(run_dir, heldout)
     page3 = generate_page3_figure(page3_tables)
-    check_journal_limits(page3)
-    check_full_width(page3)
-    save_figure(page3, "supp_figure04_page3", base_dir=args.output_dir)
+    save_checked(page3, "supp_figure04_page3", args.output_dir)
     plt.close(page3)
+    # each table hashed once: the first page's record holds some of the third's
+    hashed = record["tables"]
+    unhashed = summaries_record(run_dir, [n for n in PAGE3_TABLES if n not in hashed])
     record["page3"] = {
-        "tables": summaries_record(run_dir, PAGE3_TABLES),
+        "tables": {name: hashed.get(name) or unhashed[name] for name in PAGE3_TABLES},
         "comparisons": sorted(set(page3_tables[HELDOUT_GAINS]["comparison"])),
     }
     rates_dir = args.rates_dir or run_dir
     page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
-    check_journal_limits(page2)
-    check_full_width(page2)
-    save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
+    save_checked(page2, "supp_figure04_page2", args.output_dir)
     plt.close(page2)
     record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)
     write_json(

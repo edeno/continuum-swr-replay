@@ -77,7 +77,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -87,7 +86,6 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
@@ -99,7 +97,7 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
@@ -110,20 +108,17 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_summaries,
     summaries_record,
 )
-from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     draw_heldout_entries,
     draw_kinds_over_cells,
     name_time_once,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -185,36 +180,28 @@ CONTENT_RATE_TABLES = (SUCCESSIVE, over_animals(SUCCESSIVE))
 
 
 def read_inputs(
-    rate_run_dir: Path | None = None,
-    content_run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    rate_heldout: Path | None = None,
-    content_heldout: Path | None = None,
+    rate_run_dir: Path,
+    content_run_dir: Path,
+    rates_dir: Path | None,
+    rate_heldout: Path,
+    content_heldout: Path,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
-    """The rate run's tables :data:`RATE_TABLES` (by default
-    ``paths.RATE_SERIES_RUN``'s) and the content run's :data:`CONTENT_TABLES`
-    (by default ``paths.CONTENT_SERIES_RUN``'s) with
-    :data:`CONTENT_RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by
-    default the content run's), and each run's held-out gains of panel e
+    """The rate run's tables :data:`RATE_TABLES` and the content run's
+    :data:`CONTENT_TABLES` (``series_comparison.series_run``) with
+    :data:`CONTENT_RATE_TABLES` from ``rates_dir``'s ``summaries/`` (None:
+    the content run's), and each run's held-out gains of panel e
     (``rate_series_comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
-    held-out stage ``rate_heldout``, by default the pinned one, whose run
-    must have the same fits; ``content_series_comparison.FIGURE6_HELDOUT_ENTRIES``
-    from the content run's held-out stage ``content_heldout``, by default the
-    pinned one), as two mappings: both runs hold a table named
-    ``values``."""
-    if rate_run_dir is None:
-        rate_run_dir = paths.rate_series_run_dir()
-    if content_run_dir is None:
-        content_run_dir = paths.content_series_run_dir()
+    held-out stage ``rate_heldout``, whose run must have the same fits;
+    ``content_series_comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
+    run's held-out stage ``content_heldout``), as two mappings: both runs
+    hold a table named ``values``."""
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(
-        rate_run_dir,
-        rate_heldout or paths.series_heldout_dir("rate"),
-        FIGURE6_HELDOUT_TERMS,
+        rate_run_dir, rate_heldout, FIGURE6_HELDOUT_TERMS
     )
     content = (
         read_summaries(content_run_dir, CONTENT_TABLES)
         | read_summaries(rates_dir or content_run_dir, CONTENT_RATE_TABLES)
-        | read_heldout(content_heldout or paths.series_heldout_dir("content"))
+        | read_heldout(content_heldout)
     )
     return rate, content
 
@@ -390,26 +377,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    rate_run = args.rate_run_dir or paths.rate_series_run_dir()
-    content_run = args.content_run_dir or paths.content_series_run_dir()
+    rate_run, rate_heldout = series_run("rate", args.rate_run_dir)
+    content_run, content_heldout = series_run("content", args.content_run_dir)
     rates_dir = args.rates_dir or content_run
-    rate_heldout = (
-        only_heldout_dir(rate_run)
-        if args.rate_run_dir
-        else paths.series_heldout_dir("rate")
-    )
-    content_heldout = (
-        only_heldout_dir(content_run)
-        if args.content_run_dir
-        else paths.series_heldout_dir("content")
-    )
     fig = generate_figure(
         *read_inputs(rate_run, content_run, rates_dir, rate_heldout, content_heldout)
     )
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure06", base_dir=args.output_dir)
     record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))
     record["content_series_run"] = content_run.name
     record["content_tables"] = summaries_record(content_run, CONTENT_TABLES)
@@ -418,12 +391,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     record["heldout"] = heldout_record(rate_heldout)
     record["content_heldout"] = heldout_files_record(content_heldout)
-    write_json(
-        args.output_dir / "figure06.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "figure06", args.output_dir, record)
     plt.close(fig)
 
 

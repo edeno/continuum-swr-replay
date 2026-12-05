@@ -40,7 +40,7 @@ def figure(offline, monkeypatch):
     def examples(fig, spec, session, windows, max_pos):
         ax = fig.add_subplot(spec)
         _label(ax)
-        return ax
+        return [(ax,)]
 
     monkeypatch.setattr(module, "draw_examples", examples)
     for name in (
@@ -56,7 +56,7 @@ def figure(offline, monkeypatch):
     return module
 
 
-def _inputs(figure, draft: bool = False) -> dict:
+def _inputs(figure) -> dict:
     """What ``read_inputs`` gives, with the stubbed panels' inputs empty."""
     levels = pd.DataFrame(
         {"rest": [0.3, 0.35], "running": [0.7, 0.75]}, index=list(figure.GAMMA_BANDS)
@@ -71,26 +71,22 @@ def _inputs(figure, draft: bool = False) -> dict:
         "events_by_kind": COUNTS,
         "record": {"inputs": {"event_table": {"path": "t", "sha256": "s"}}},
     }
-    if draft:
-        inputs["draft"] = {
-            "draft": "Draft: a sentence",
-            "epochs_read": ["e_HPC"],
-            "stale": [],
-        }
     return inputs
 
 
 def test_the_figure_is_saved_at_the_journals_full_width(figure):
     """The saved width is 17.2 to 17.4 cm, in DejaVu Sans too, and the page at
     most 20 cm tall."""
-    from continuum_swr_replay.visualization.publication_style import saved_size_cm
+    from continuum_swr_replay.visualization.publication_style import (
+        check_full_width,
+        saved_size_cm,
+    )
 
     for font in ("sans-serif", "DejaVu Sans"):
         with matplotlib.rc_context({"font.family": font}):
             fig = figure.generate_figure(_inputs(figure))
             width, height = saved_size_cm(fig)
-            figure.check_full_width(fig)
-            figure.check_journal_limits(fig)
+            check_full_width(fig)
         assert 17.2 <= width <= 17.4 and height <= 20.0
         plt.close(fig)
 
@@ -140,16 +136,19 @@ def test_the_speed_and_well_panels_do_not_name_the_kinds(offline):
 def test_main_saves_the_record_and_a_draft_its_mark(figure, monkeypatch, tmp_path):
     """The record holds the commit and every input read; a draft carries its
     mark under the panels and records its sentence, epochs and stale inputs."""
-    monkeypatch.setattr(
-        figure, "read_inputs", lambda draft=False: _inputs(figure, draft)
-    )
+    from continuum_swr_replay.visualization.publication_style import draft_note
+    from scripts.figures import _draft_inputs
+
+    monkeypatch.setattr(figure, "read_inputs", lambda reading: _inputs(figure))
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     figure.main(["--output-dir", str(tmp_path), "--draft"])
     record = json.loads((tmp_path / "supp_figure03.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_supp_figure03.py"
     assert record["git_commit"] and record["inputs"]["event_table"]["sha256"] == "s"
-    assert record["draft"] == "Draft: a sentence"
+    assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["e_HPC"] and record["stale"] == []
-    fig = figure.generate_figure(_inputs(figure, draft=True))
+    fig = figure.generate_figure(_inputs(figure))
+    _draft_inputs.DraftReading(True).finish(fig, {})
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     renderer = fig.canvas.get_renderer()
     lowest = min(ax.get_tightbbox(renderer).y0 for ax in fig.axes)

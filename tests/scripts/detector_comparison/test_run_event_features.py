@@ -3,6 +3,7 @@
 The runner end to end is in ``tests/integration/test_run_event_features.py``.
 """
 
+import os
 import subprocess
 import sys
 
@@ -45,7 +46,13 @@ def test_importing_the_runner_installs_no_ignore_filter_for_a_warning_class():
         [sys.executable, "-c", code],
         cwd=ROOT_DIR,
         check=True,
-        env={"JAX_PLATFORMS": "cpu", "PATH": ""},
+        # the package this test run imports (a side worktree's, by PYTHONPATH),
+        # not whichever one is installed in the environment
+        env={
+            "JAX_PLATFORMS": "cpu",
+            "PATH": "",
+            "PYTHONPATH": os.environ.get("PYTHONPATH", ""),
+        },
     )
 
 

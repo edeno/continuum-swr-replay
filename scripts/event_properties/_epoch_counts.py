@@ -3,7 +3,7 @@
 ``measure_nonlocal_by_signal.py``, ``measure_state_by_signal.py`` (here) and
 ``scripts/decoding/measure_nonlocal_probability.py`` each count every analyzed
 epoch of the epoch register, which the event features run must mark ``ok``
-(``runs.io.analyzed_run_epochs``), from its decode (each decode's sha256 must be
+(``runs.io.analyzed_decodes``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
 session cache (``event_tables.prepare_data.well_visit_times``), and write one
 ``counts.parquet`` with a ``manifest.json`` beside it. :func:`run` does that;
@@ -35,9 +35,9 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
 )
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import event_features_root, processed_data_dir
-from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest, write_json
+from continuum_swr_replay.runs.io import analyzed_decodes, write_json
 from continuum_swr_replay.runs.provenance import described_commit
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 Measure = Callable[..., tuple[pd.DataFrame, dict]]
 """One epoch's measurement: given its decode frame and whether each bin is
@@ -120,12 +120,9 @@ def run(
         "--output-dir", type=Path, help=f"default: Processed-Data/{output_name}"
     )
     args = parser.parse_args(argv)
-    run = event_features_root() / args.event_features_run
-    manifest = read_manifest(run)
-    jobs = [
-        (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in analyzed_run_epochs(manifest, str(run), args.epochs)
-    ]
+    jobs = analyzed_decodes(
+        event_features_root() / args.event_features_run, args.epochs
+    )
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         tables, records = zip(
             *pool.map(partial(_epoch, measure=measure, with_visits=with_visits), jobs),
@@ -134,9 +131,7 @@ def run(
     out_dir = args.output_dir or processed_data_dir() / output_name
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.concat(tables, ignore_index=True)
-    write_atomically(
-        out_dir / output_file, lambda path: table.to_parquet(path, index=False)
-    )
+    write_parquet_atomically(table, out_dir / output_file)
     write_json(
         out_dir / "manifest.json",
         {

@@ -138,20 +138,21 @@ def add_track_strip(ax: Axes, data: dict, max_pos: float) -> Axes:
 
 def draw_examples(
     fig: Figure, spec: SubplotSpec, session: dict, windows: dict, max_pos: float
-) -> Axes:
-    """One column per example (ripple, raster, decode, states); returns the
-    first column's ripple axis. ``windows``: each example's title and its
-    (start, end) in seconds."""
+) -> list[tuple[Axes, Axes, Axes, Axes]]:
+    """One column per example (ripple, raster, decode, states); returns each
+    column's four axes, top to bottom. ``windows``: each example's title and
+    its (start, end) in seconds."""
     data, results, detector, env = (session[name] for name in SESSION_INPUTS)
     n = len(windows)
     gs = spec.subgridspec(
         4, n, hspace=0.08, wspace=0.14, height_ratios=[0.5, 0.85, 1.1, 0.5]
     )
-    first = None
+    columns = []
     for j, (title, (start, end)) in enumerate(windows.items()):
-        ax_rip, ax_raster, ax_post, ax_states = (
+        ax_rip, ax_raster, ax_post, ax_states = column = tuple(
             fig.add_subplot(gs[r, j]) for r in range(4)
         )
+        columns.append(column)
         center = (start + end) / 2
         sl = slice(center - EXAMPLE_HALF_WINDOW_S, center + EXAMPLE_HALF_WINDOW_S)
         plot_ripple_consensus_trace_zscore(data, sl, ax_rip)
@@ -173,9 +174,8 @@ def draw_examples(
         ax_states.set_xticks([-0.1, 0, 0.1], ["-0.1", "0", "0.1"])
         ax_states.set_xlabel("Time from event center (s)" if j == n // 2 else "")
         if j == 0:
-            first = (ax_rip, ax_raster, ax_post, ax_states)
             for ax, label in zip(
-                first,
+                column,
                 ("Ripple\n(z)", "Tetrode", "Decoded\npos. (cm)", "State\nprob."),
                 strict=True,
             ):
@@ -184,7 +184,7 @@ def draw_examples(
             for ax in (ax_rip, ax_raster, ax_states):
                 ax.set_ylabel("")
                 ax.tick_params(labelleft=False)
-    add_track_strip(first[2], data, max_pos)
-    for ax in first:
+    add_track_strip(columns[0][2], data, max_pos)
+    for ax in columns[0]:
         ax.yaxis.set_label_coords(-0.42, 0.5)
-    return first[0]
+    return columns

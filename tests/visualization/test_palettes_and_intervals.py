@@ -12,13 +12,16 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.data_loaders.constants import (
     TRACK_SEGMENT_TO_PATCH,
     WELL_PATCH_MAPPING,
 )
 from continuum_swr_replay.visualization.palettes import (
     ALL_ARMS,
+    COLORS,
     build_arm_color_map,
+    detector_color,
     patch_grouped_arm_palette,
 )
 from continuum_swr_replay.visualization.plots import (
@@ -299,3 +302,14 @@ def test_the_arm_class_colors_name_every_class_once_apart_from_the_kinds():
     colors = list(ARM_CLASS_COLORS.values())
     assert len(set(colors)) == len(colors)
     assert not {COLORS["No SWR"], COLORS["SWR"]} & set(colors)
+
+
+def test_detector_colors_follow_the_paper_families():
+    """Every SWR definition shares COLORS["SWR"]; MUA, state-space and the two
+    memoryless inventories each take their own family color."""
+    colors = {d: detector_color(d) for d in inventory_run.DETECTORS}
+    assert {colors[d] for d in inventory_run.SWR_DEFINITIONS} == {COLORS["SWR"]}
+    assert colors["mua"] == COLORS["MUA"]
+    assert colors["state_space"] == COLORS["Non-Local"]
+    assert colors["memoryless"] == colors["memoryless_criteria"]
+    assert colors["memoryless"] not in COLORS.values()

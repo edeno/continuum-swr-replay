@@ -61,6 +61,7 @@ __all__ = [
     "table_exists",
     "umask_file_mode",
     "write_atomically",
+    "write_parquet_atomically",
 ]
 
 
@@ -253,6 +254,12 @@ def write_atomically(path: Path, write: Callable[[Path], object]) -> None:
         os.replace(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def write_parquet_atomically(table: pd.DataFrame, path: Path) -> None:
+    """Write ``table`` to the parquet file ``path`` without its index, through
+    :func:`write_atomically`."""
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
 
 
 def read_table(

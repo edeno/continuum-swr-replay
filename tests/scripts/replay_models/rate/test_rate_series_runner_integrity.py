@@ -318,7 +318,7 @@ def test_a_piece_finished_by_another_worker_just_before_the_claim_is_skipped(
         path.write_text(json.dumps({"status": "ok", "finished": "9999"}))
         return claim(run_dir_, piece, tag)
 
-    monkeypatch.setattr(rs, "_claim", finished_meanwhile)
+    monkeypatch.setattr(sp, "_claim", finished_meanwhile)
     ran = []
     counts = rs.run_stage(
         run_dir, "cohort", lambda plan, piece: ran.append(piece) or []

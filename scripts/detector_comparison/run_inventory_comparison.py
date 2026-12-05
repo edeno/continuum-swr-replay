@@ -133,7 +133,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.batch import RunManifest, run_lock
 from continuum_swr_replay.runs.cli import (
     add_epoch_filters,
-    parse_run_id,
+    add_run_id_argument,
     select_analyzed_epochs,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
@@ -337,25 +337,21 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--carey-run-id",
-        required=True,
-        type=parse_run_id,
-        help="The Carey run folder's name.",
+    add_run_id_argument(
+        parser, "--carey-run-id", required=True, help="The Carey run folder's name."
     )
-    parser.add_argument(
+    add_run_id_argument(
+        parser,
         "--memoryless-run-id",
         required=True,
-        type=parse_run_id,
         help="The memoryless run folder's name.",
     )
     add_epoch_filters(parser, epoch_id=True)
     parser.add_argument(
         "--overwrite", action="store_true", help="Redo epochs already written."
     )
-    parser.add_argument(
-        "--run-id",
-        type=parse_run_id,
+    add_run_id_argument(
+        parser,
         help="The run's folder: letters, digits, '.', '_' and '-'. Defaults to the "
         "first 12 characters of git rev-parse HEAD, with -dirty when tracked "
         "files have uncommitted changes.",

@@ -47,9 +47,9 @@ from continuum_swr_replay.paths import (
     event_features_root,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest, write_json
+from continuum_swr_replay.runs.io import analyzed_decodes, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 
 def _epoch(job: tuple[str, str]) -> dict[str, Any]:
@@ -74,20 +74,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--event-features-run", required=True)
     parser.add_argument("--n-workers", type=int, default=1)
     args = parser.parse_args(argv)
-    run = event_features_root() / args.event_features_run
-    manifest = read_manifest(run)
-    jobs = [
-        (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in analyzed_run_epochs(manifest, str(run))
-    ]
+    jobs = analyzed_decodes(event_features_root() / args.event_features_run)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         rows = list(pool.map(_epoch, jobs))
     out_dir = processed_data_dir() / BRAIN_STATE_REFERENCE_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
-    write_atomically(
-        out_dir / "reference.parquet", lambda path: table.to_parquet(path, index=False)
-    )
+    write_parquet_atomically(table, out_dir / "reference.parquet")
     write_json(
         out_dir / "manifest.json",
         {

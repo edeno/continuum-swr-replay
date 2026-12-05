@@ -73,7 +73,6 @@ class TestFigure:
         fig = figure.make_figure(summary, decoded)
         assert "".join(text.get_text() for text in fig.texts) == FIGURES["S1"].panels
         assert FIGURES["S1"].script == "scripts/figures/generate_supp_figure01.py"
-        figure.check_journal_limits(fig)
         figure.check_full_width(fig)
         plt.close(fig)
 
@@ -85,7 +84,6 @@ class TestFigure:
         still placed and no wider than the journal's page."""
         with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
             fig = figure.make_figure(summary, decoded)
-            figure.check_journal_limits(fig)
             figure.check_full_width(fig)
         plt.close(fig)
 

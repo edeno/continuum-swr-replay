@@ -80,6 +80,11 @@ from continuum_swr_replay.analysis.regression.terms import (
     design_names,
 )
 from continuum_swr_replay.analysis.regression.units import summarize_units
+from continuum_swr_replay.paths import (
+    content_series_run_dir,
+    rate_series_run_dir,
+    series_heldout_dir,
+)
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     SessionKey,
@@ -91,6 +96,7 @@ from . import series_form as sf
 
 __all__ = [
     "only_heldout_dir",
+    "series_run",
     "select_terms",
     "BLOCK_VISITS",
     "FIT_PLAN",
@@ -1812,6 +1818,19 @@ def only_heldout_dir(run_dir: Path) -> Path:
             f"({[p.name for p in folders]}); one is read."
         )
     return folders[0]
+
+
+def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
+    """A figure's run folder of a family (``"rate"`` or ``"content"``) and the
+    held-out stage it reads: a run named on the command line (``run_dir``)
+    with its one stage (:func:`only_heldout_dir`), or, when ``run_dir`` is
+    None, the pinned run (``paths.rate_series_run_dir()``,
+    ``paths.content_series_run_dir()``) with the pinned stage
+    (``paths.series_heldout_dir(family)``)."""
+    if run_dir is not None:
+        return run_dir, only_heldout_dir(run_dir)
+    pinned = {"rate": rate_series_run_dir, "content": content_series_run_dir}
+    return pinned[family](), series_heldout_dir(family)
 
 
 def select_terms(

@@ -23,10 +23,8 @@ from matplotlib.axes import Axes
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import blended_transform_factory
 
-from continuum_swr_replay.visualization.inventory_examples import (
-    ANIMAL_POSITION_COLOR,
-)
 from continuum_swr_replay.visualization.palettes import (
+    ANIMAL_POSITION_COLOR,
     COLORS,
     REFERENCE_COLOR,
     readable_text_color,

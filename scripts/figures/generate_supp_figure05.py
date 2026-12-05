@@ -184,7 +184,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -206,20 +205,19 @@ from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  
     LENGTH_CELLS,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (  # noqa: E402
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    SUMMARIES,
     check_complete,
     rates_record,
     read_heldout,
     read_summaries,
     summaries_record,
 )
-from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
+from continuum_swr_replay.runs.io import sha256_file  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
     described_commit,
     produced_by,
@@ -267,6 +265,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     supported_curve,
 )
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
+    save_checked,
     save_figure,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
@@ -277,7 +276,6 @@ from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -478,7 +476,6 @@ def generate_figure(
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
     panels = {"a": list(axes.values())}
     fit_full_width(fig)
-    fig.draw_without_rendering()
     place_letters(fig, panels, ["a"], ["a"])
     check_placement(fig, panels)
     return fig
@@ -689,39 +686,29 @@ CLOCK_LABEL_IN = 0.12
 
 
 def read_summary_inputs(
-    run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    heldout: Path | None = None,
+    run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
-    """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
-    default ``paths.CONTENT_SERIES_RUN``), the current arm's curves
+    """The second page's tables: :data:`TABLES` of the run ``run_dir``
+    (``series_comparison.series_run``), the current arm's curves
     (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
-    :data:`RATE_TABLES` from
-    ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial) and the held-out gains and their summary of the
-    stage ``heldout``, by default the pinned one
-    (``series_run_reader.read_heldout``, ``paths.series_heldout_dir``)."""
-    if run_dir is None:
-        run_dir = paths.content_series_run_dir()
-    current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
-    optional = [
-        name
-        for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
-        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
-        for name in names
-    ]
-    tables = read_summaries(run_dir, (*TABLES, *optional)) | read_summaries(
+    :data:`RATE_TABLES` from ``rates_dir`` (None: the run), the checks
+    summary's calibration (refused when partial) and the held-out gains and
+    their summary of the stage ``heldout``
+    (``series_run_reader.read_heldout``)."""
+    optional = (
+        CURRENT_ARM_CURVES,
+        over_animals(CURRENT_ARM_CURVES),
+        *FITTED_BY_SECOND_TABLES,
+        *FITTED_RECENCY_TABLES,
+    )
+    tables = read_summaries(run_dir, TABLES, optional) | read_summaries(
         rates_dir or run_dir, RATE_TABLES
     )
     calibration = pd.read_parquet(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
     check_complete(calibration, CALIBRATION)
-    return (
-        tables
-        | {CALIBRATION: calibration}
-        | read_heldout(heldout or paths.series_heldout_dir("content"))
-    )
+    return tables | {CALIBRATION: calibration} | read_heldout(heldout)
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1250,19 +1237,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    content_run = args.run_dir or paths.content_series_run_dir()
+    content_run, heldout = series_run("content", args.run_dir)
     rates_dir = args.rates_dir or content_run
-    heldout = (
-        only_heldout_dir(content_run)
-        if args.run_dir
-        else paths.series_heldout_dir("content")
-    )
     summary_tables = read_summary_inputs(content_run, rates_dir, heldout)
     summary = generate_summary_figure(summary_tables)
-    check_journal_limits(summary)
     check_full_width(summary)
     curves = generate_curves_figure(summary_tables)
-    check_journal_limits(curves)
     check_full_width(curves)
 
     run_dir = paths.rate_series_run_dir()
@@ -1276,12 +1256,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     # the commit is read before the figure's own files are overwritten
     commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "supp_figure05", base_dir=args.output_dir)
-    save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
-    save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": commit,
@@ -1323,12 +1297,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             ),
         },
     }
-    write_json(
-        args.output_dir / "supp_figure05.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "supp_figure05", args.output_dir, record)
+    save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)
+    save_figure(curves, "supp_figure05_page3", base_dir=args.output_dir)
     plt.close(fig)
     plt.close(summary)
     plt.close(curves)

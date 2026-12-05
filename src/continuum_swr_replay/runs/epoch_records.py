@@ -18,6 +18,7 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
+from continuum_swr_replay.data_loaders.epoch_register import files_by_epoch
 from continuum_swr_replay.runs.io import write_json
 
 MANIFEST = "manifest.json"
@@ -105,10 +106,9 @@ def gather_manifest(
     ValueError
         If a record was made under other settings or inputs than ``header``'s.
     """
-    suffix = f"_{name}.json"
     records = {
-        path.name[: -len(suffix)]: json.loads(path.read_text())
-        for path in sorted(output_dir.glob(f"*{suffix}"))
+        epoch_id: json.loads(path.read_text())
+        for epoch_id, path in files_by_epoch(output_dir, f"*_{name}.json").items()
     }
     other = sorted(e for e, record in records.items() if not same_run(record, header))
     if other:

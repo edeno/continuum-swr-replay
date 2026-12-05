@@ -75,8 +75,9 @@ import xarray as xr
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec, SubplotSpec
-from matplotlib.text import Annotation
+from matplotlib.text import Annotation, Text
 from matplotlib.ticker import NullLocator
+from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.detector_comparison import (
@@ -180,7 +181,6 @@ from continuum_swr_replay.runs.io import (
     read_complete_run,
     read_manifest,
     sha256_file,
-    write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
@@ -194,7 +194,7 @@ from continuum_swr_replay.visualization.example_event_panels import (
     draw_posterior,
     draw_state_stack,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     DIFFERENCE_LABELS,
     EQUAL_FIT,
@@ -207,13 +207,13 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_zero_line,
     name_zero_line,
 )
-from continuum_swr_replay.visualization.inventory_examples import detector_color
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     COLORS,
     EVENT_KINDS,
     OVERLAP_CLASSES,
     SIGNAL_LABELS,
+    detector_color,
     readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import (
@@ -230,10 +230,7 @@ from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     LINE_WIDTH_LIMITS_PT,
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     check_placement,
-    draw_draft_mark,
     drawn_extent,
     set_publication_style,
 )
@@ -249,8 +246,7 @@ from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_C
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
-    draft_record,
-    events_in_epochs,
+    DraftReading,
     stored_input,
 )
 
@@ -290,6 +286,19 @@ SWR."""
 LOCAL_SWR_START_S = 1617036373.982971
 """Panel b's SWR with Local content: its start in the SWR source (s). No
 non-local event overlaps it and the decode is Local through it."""
+EXAMPLE_TITLE_SHIFT_PT = {"No SWR, trajectory": -3.0, "No SWR, stationary": -1.0}
+"""Panel b's titles wider than their columns, moved sideways (pt) so that no
+two touch."""
+EXAMPLE_LABEL_PLACES = (
+    (0.0, "left"),
+    (0.41, "center"),
+    (0.31, "center"),
+    (0.44, "right"),
+)
+"""Panel b's row labels, ripple to states, longer than their short rows: each
+at a height of its row (axes fraction), the label's start there (``"left"``,
+the label rising from it), its middle or its end (``"right"``, the label
+hanging from it), so that the four stack down the column apart."""
 
 # ---------------------------------------------------------------------------
 # Layout
@@ -425,7 +434,17 @@ FIT_GROUPS = {
     "other": "2  another\nevent's place",
 }
 """Panel j's x groups: what the decoded place's fit is compared with."""
-DECODER_YLABEL = "Better fit with non-local\nat any time (nats/spike)"
+DECODER_YLABEL = "Better fit with\nnon-local at any time\n(nats/spike)"
+"""Panel k's y label, on three lines to stay under the panel's heading."""
+DECODER_YLABEL_Y = 0.46
+"""Where panel k's y label is centered on its axis (axes fraction): low enough
+to clear the heading, high enough to stay above the figure's lowest text."""
+BELOW_NOTE_GAP_PT = 2.0
+"""Panel i: the gap (pt) between the threshold's line and the note of the
+non-local time below it."""
+TICK_LABEL_SHIFT_PT = 1.5
+"""How far apart (pt, each) panels h and k move the tick labels of a pair
+whose labels would nearly touch."""
 
 
 # ---------------------------------------------------------------------------
@@ -436,7 +455,7 @@ DECODER_YLABEL = "Better fit with non-local\nat any time (nats/spike)"
 def read_inputs(
     nwb_file_name: str = EXAMPLE_NWB_FILE,
     epoch_name: str = EXAMPLE_EPOCH,
-    draft: bool = False,
+    reading: DraftReading | None = None,
 ) -> dict:
     """The figure's inputs: the example session and each panel's statistics,
     read and checked as the events summary reads them.
@@ -445,14 +464,15 @@ def read_inputs(
     ----------
     nwb_file_name, epoch_name : str
         The example session (panels a and b).
-    draft : bool, optional
-        The draft reading (``--draft``): the event table's events of the epoch
-        register's analyzed epochs and those epochs' part of each per-epoch
-        input (``_draft_inputs.events_in_epochs``, the ``draft`` readers of
-        ``reported.inputs`` and ``runs.io.read_complete_run``), an epoch
-        outside the cohort left out instead of refused, and a stale run read
-        with its reason in the draft's record (``"draft"``). Without it, an
-        input that does not hold the analyzed epochs, or is stale, is refused.
+    reading : DraftReading, optional
+        How the inputs are read (``_draft_inputs.DraftReading``; in full by
+        default). A draft (``--draft``) reads the event table's events of the
+        epoch register's analyzed epochs and those epochs' part of each
+        per-epoch input (the ``draft`` readers of ``reported.inputs`` and
+        ``runs.io.read_complete_run``), an epoch outside the cohort left out
+        instead of refused, and a stale run read with its reason kept for the
+        draft's record. In full, an input that does not hold the analyzed
+        epochs, or is stale, is refused.
 
     Returns
     -------
@@ -483,12 +503,12 @@ def read_inputs(
         (the stored windows' records) or a stored output is not current (each
         refusal names its panel and what to rerun).
     """
+    reading = reading or DraftReading()
+    draft = reading.draft
     inputs = default_inputs()
-    table = read_swr_table(inputs.event_table)
-    # a draft reads the analyzed epochs' events; without it the table must
-    # hold those epochs (``event_table_epochs`` below)
-    if draft:
-        table = events_in_epochs(table, analyzed_epoch_ids())
+    # a draft reads the analyzed epochs' events; in full the table must hold
+    # those epochs (``event_table_epochs`` below)
+    table = reading.rows(read_swr_table(inputs.event_table))
     # the one selection: the events that start inside a well visit
     events = select_visit_context(table)
     windows, frames = read_windows(inputs.trigger_windows, draft)
@@ -529,18 +549,15 @@ def read_inputs(
     # the held-out event run as the events summary reads it, refused when it or
     # what it was made from is not current (a draft records why)
     heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
-    stale = []
     if refusal is not None and not draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS["decoder_comparison"], *refusal))
     if refusal is not None:
-        stale.append(refusal[0])
+        reading.stale(refusal[0])
     participation, participation_stale = read_participation(
         inputs, epochs, events["event_id"], draft
     )
-    drafted = (
-        {"draft": draft_record(epochs, [*stale, *participation_stale])} if draft else {}
-    )
-    return drafted | {
+    reading.stale(*participation_stale)
+    return {
         "record": input_record(nwb_file_name, epoch_name),
         "events_by_kind": events_in_table(events),
         "session": session,
@@ -1114,6 +1131,9 @@ def draw_detector_overlap(
     )
     draw_detector_bars(ax_caught, overlap, n_rows, "% of non-local\nevents", False)
     ax_caught.set_title("Non-local\nevents found", fontsize=SMALL_SIZE, pad=3)
+    # the two headings, wider than their axes, apart
+    shift_text(ax_content.title, -2.5)
+    shift_text(ax_caught.title, 2.5)
     ax_caught.spines["left"].set_visible(False)
 
 
@@ -1259,6 +1279,8 @@ def draw_participation(ax: Axes, statistics: pd.DataFrame) -> None:
     # columns differ as the two kinds of event differ in duration
     rest = "Matched\nlocal\nrest"
     ax.set_xticks(ticks, [rest, "No\nSWR", rest, "SWR"])
+    for k, label in enumerate(ax.get_xticklabels()):
+        shift_text(label, TICK_LABEL_SHIFT_PT * (1 if k % 2 else -1))
     ax.set_title("Participation", fontsize=SMALL_SIZE, pad=3)
 
 
@@ -1281,13 +1303,38 @@ def draw_share_by_power(
     """
     level = DETECTION_LEVELS["ripple_power"]
     below = nonlocal_below_threshold_statistics(shares, level)
-    draw_share_by_signal(
+    note = draw_share_by_signal(
         ax_spread, ax_share, shares, threshold=level,
         threshold_label="SWR threshold", threshold_color=C_SWR,
         xlabel="Ripple power (z)",
         below_note=f"{format_number(below['fraction_animal_mean'], 'pctnum')}% "
         "below\nthreshold", states=states,
     )  # fmt: skip
+    # the note starts just right of the threshold's line, where the curves are
+    # low, not over them
+    note.set(
+        x=level, ha="left",
+        transform=blended_transform_factory(ax_spread.transData, ax_spread.transAxes),
+    )  # fmt: skip
+    shift_text(note, BELOW_NOTE_GAP_PT)
+
+
+def shift_text(text: Text, dx_pt: float) -> None:
+    """Move ``text`` ``dx_pt`` points sideways (negative: left), at any width
+    of its axes."""
+    offset = ScaledTranslation(dx_pt / 72, 0, text.figure.dpi_scale_trans)
+    text.set_transform(text.get_transform() + offset)
+
+
+def space_examples(columns: Sequence[Sequence[Axes]]) -> None:
+    """Panel b's titles and row labels apart (:data:`EXAMPLE_TITLE_SHIFT_PT`,
+    :data:`EXAMPLE_LABEL_PLACES`); ``columns``:
+    ``example_event_panels.draw_examples``'s."""
+    for column in columns:
+        title = column[0].title
+        shift_text(title, EXAMPLE_TITLE_SHIFT_PT.get(title.get_text(), 0.0))
+    for ax, (y, end) in zip(columns[0], EXAMPLE_LABEL_PLACES, strict=True):
+        ax.yaxis.label.set(y=y, ha=end, multialignment="center")
 
 
 def draw_heading(ax: Axes, text: str) -> Annotation:
@@ -1406,7 +1453,12 @@ def draw_decoder_need(
         ax.set_xlim(-0.45, xs[-1] + 0.6)
         ax.set_xticks(xs, [labels[name] for name in rows])
         ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
-    ax_time.set_ylabel(DECODER_YLABEL)
+    # off the top tick label of its axis, which the title overhangs
+    shift_text(ax_time.title, 2.5)
+    ax_time.set_ylabel(DECODER_YLABEL, y=DECODER_YLABEL_Y)
+    inside, outside = ax_time.get_xticklabels()
+    shift_text(inside, -TICK_LABEL_SHIFT_PT)
+    shift_text(outside, TICK_LABEL_SHIFT_PT)
     return heading
 
 
@@ -1421,9 +1473,7 @@ def generate_figure(inputs: dict) -> Figure:
     the journal's full width (``panel_layout.fit_full_width``, the panels
     placed again at each width), the letters placed by its rows and columns,
     the kinds named above the panels with their numbers of events
-    (``series_figure_standards.draw_kind_legend``) and, for a draft
-    (``inputs["draft"]``), the draft's mark under everything
-    (``publication_style.draw_draft_mark``)."""
+    (``series_figure_standards.draw_kind_legend``)."""
     session = inputs["session"]
     # the panels as tall as without the legend, the legend's room above them
     height = HEIGHT + KIND_LEGEND_ROOM_IN
@@ -1443,7 +1493,9 @@ def generate_figure(inputs: dict) -> Figure:
     ax_a, decode_axes = draw_overview(
         fig, outer[0], session, inputs["overview"], max_pos
     )
-    ax_b = draw_examples(fig, outer[1], session, inputs["examples"], max_pos)
+    examples = draw_examples(fig, outer[1], session, inputs["examples"], max_pos)
+    space_examples(examples)
+    ax_b = examples[0][0]
     row3 = outer[2].subgridspec(1, 4, width_ratios=[1.1, 1.1, 1.4, 1.15], wspace=0.7)
     ax_c = fig.add_subplot(row3[0])
     draw_swr_bars(ax_c, *inputs["swr_content"])
@@ -1570,7 +1622,6 @@ def generate_figure(inputs: dict) -> Figure:
     # the saved width is the journal's full width: the panels take the room,
     # placed again at each width
     fit_full_width(fig, relayout=place_panels)
-    fig.draw_without_rendering()
     lettered = {LETTERS[panel]: panels[panel] for panel in PANELS}
     place_letters(
         fig,
@@ -1588,8 +1639,6 @@ def generate_figure(inputs: dict) -> Figure:
     )
     check_placement(fig, lettered)
     draw_kind_legend(fig, inputs["events_by_kind"])
-    if "draft" in inputs:
-        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -1608,25 +1657,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    inputs = read_inputs(args.nwb_file_name, args.epoch_name, args.draft)
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(args.nwb_file_name, args.epoch_name, reading)
     # the commit is read before the figure's own files are overwritten
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
         **inputs["record"],
-        **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure02", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "figure02.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    reading.finish(fig, record)
+    save_checked(fig, "figure02", args.output_dir, record)
     if args.show:
         plt.show()
     else:

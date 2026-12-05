@@ -64,13 +64,12 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.runs.io import (
-    analyzed_run_epochs,
-    read_manifest,
+    analyzed_decodes,
     sha256_file,
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 
 def _epoch(job: tuple[str, str]) -> pd.DataFrame:
@@ -129,12 +128,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         help=f"default: Processed-Data/{EVENT_RULE_SWEEP_DIR}",
     )
     args = parser.parse_args(argv)
-    run = event_features_root() / args.event_features_run
-    manifest = read_manifest(run)
-    jobs = [
-        (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in analyzed_run_epochs(manifest, str(run), args.epochs)
-    ]
+    jobs = analyzed_decodes(
+        event_features_root() / args.event_features_run, args.epochs
+    )
     event_table = table_path("event_table", replay_content_dir())
     events = select_visit_context(read_swr_table(event_table))
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
@@ -142,9 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_rule_counts(table, events)
     out_dir = args.output_dir or processed_data_dir() / EVENT_RULE_SWEEP_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-    write_atomically(
-        out_dir / "counts.parquet", lambda path: table.to_parquet(path, index=False)
-    )
+    write_parquet_atomically(table, out_dir / "counts.parquet")
     write_json(
         out_dir / "manifest.json",
         {
