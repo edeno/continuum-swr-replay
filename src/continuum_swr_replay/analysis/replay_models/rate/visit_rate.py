@@ -1220,11 +1220,23 @@ def _counts_on(
             }
         )
         grouped = frame.groupby(["state", "cell"])
-        for (k, j), group in grouped:
-            name = names[int(k)]
-            measures["visits"][name][int(j)] += int(group["visit"].nunique())
-            measures["bins"][name][int(j)] += len(group)
-            measures["at_risk_s"][name][int(j)] += float(group["exposure"].sum())
+        bins = grouped.size()
+        exposure = frame["exposure"].to_numpy()
+        per = {
+            "visits": grouped["visit"].nunique().reindex(bins.index).to_numpy(),
+            "bins": bins.to_numpy(),
+            # each cell's own sum over its rows in order, as Series.sum adds
+            # them (a groupby sum adds in another order: the last bit moves)
+            "at_risk_s": np.array(
+                [np.nansum(exposure[i]) for i in map(grouped.indices.get, bins.index)]
+            ),
+        }
+        codes = bins.index.get_level_values("state").to_numpy(dtype=int)
+        at = bins.index.get_level_values("cell").to_numpy(dtype=int)
+        for k in np.unique(codes):
+            name, of = names[int(k)], codes == k
+            for measure, values in per.items():
+                measures[measure][name][at[of]] += values[of]
     return {
         m: {name: values.tolist() for name, values in by.items()}
         for m, by in measures.items()
