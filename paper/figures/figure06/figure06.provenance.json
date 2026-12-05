@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure06.py",
-  "git_commit": "b05542834743-dirty",
+  "git_commit": "ec8f8badad9a-dirty",
   "rate_series_run": "real-draft6__response-real",
   "tables": {
     "plain_rates": {
