@@ -81,10 +81,10 @@ DRAFT_NOTE = (
 tables are fitted."""
 
 OBSERVED_SHARES = "observed_shares"
-JOINT, PREVIOUS_EVENT = "joint", "joint:prev"
+JOINT, PREVIOUS_EVENT, VALUE_ALONE = "joint", "joint:prev", "Q-value"
 VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
-    for model in (JOINT, PREVIOUS_EVENT)
+    for model in (JOINT, PREVIOUS_EVENT, VALUE_ALONE)
 }
 SCALE = "per_raw_unit"
 """The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
@@ -123,6 +123,8 @@ class Estimand:
     tags : Tags
     text : str
         What it is, for the description.
+    scale : str
+        Its ``scale`` (:data:`SCALE_TEXT`).
     """
 
     word: str
@@ -130,6 +132,26 @@ class Estimand:
     estimand: str
     tags: Tags
     text: str
+    scale: str = "per_raw_unit"
+
+
+SCALE_TEXT = {
+    "per_raw_unit": "per raw unit",
+    "per_row_sd": (
+        "per SD (content_series_statistics.SCALES: per SD of its column over the "
+        "unit's rows where it is read)"
+    ),
+}
+"""How each stored scale is named in a description."""
+
+_VALUE_TEXT = (
+    "the odds that content is on an arm, by the value of the arm's well "
+    "(value_arm: the behavior model's estimate that the well pays)"
+)
+_VALUE_SCALE_TEXT = {
+    "per_raw_unit": "per raw unit: an arm whose well has value 1 against value 0",
+    "per_row_sd": "per SD: value one SD higher",
+}
 
 
 ESTIMANDS: tuple[Estimand, ...] = (
@@ -182,6 +204,38 @@ ESTIMANDS: tuple[Estimand, ...] = (
         "the odds that content is on the arm the previous event of the other kind "
         "represented (prev_other_arm, in the model with the previous event's arm, "
         "joint:prev)",
+    ),
+    Estimand(
+        "value_alone",
+        VALUE_ALONE,
+        "value_arm",
+        TAGS["content_series_value"],
+        f"{_VALUE_TEXT} in the model with value alone on the base (Q-value), {_VALUE_SCALE_TEXT['per_raw_unit']}",
+        "per_raw_unit",
+    ),
+    Estimand(
+        "value_alone_per_sd",
+        VALUE_ALONE,
+        "value_arm",
+        TAGS["content_series_value"],
+        f"{_VALUE_TEXT} in the model with value alone on the base (Q-value), {_VALUE_SCALE_TEXT['per_row_sd']}",
+        "per_row_sd",
+    ),
+    Estimand(
+        "value_joint",
+        JOINT,
+        "value_arm",
+        TAGS["content_series_value"],
+        f"{_VALUE_TEXT} in the model with every term (joint), {_VALUE_SCALE_TEXT['per_raw_unit']}",
+        "per_raw_unit",
+    ),
+    Estimand(
+        "value_joint_per_sd",
+        JOINT,
+        "value_arm",
+        TAGS["content_series_value"],
+        f"{_VALUE_TEXT} in the model with every term (joint), {_VALUE_SCALE_TEXT['per_row_sd']}",
+        "per_row_sd",
     ),
 )
 """The estimands read, each per raw unit, of the animal fits."""
@@ -412,7 +466,7 @@ def model_values(run: ContentRun) -> list[Value]:
                 run.tables[name],
                 name,
                 estimand_id=e.estimand,
-                scale=SCALE,
+                scale=e.scale,
                 tested=tested,
             )
             which = (
@@ -421,7 +475,8 @@ def model_values(run: ContentRun) -> list[Value]:
                 else TESTED_TEXT[kind_word]
             )
             what = (
-                f"{e.text}; {which}; {ESTIMATE_TEXT[BY_ANIMAL]}, per raw unit, "
+                f"{e.text}; {which}; {ESTIMATE_TEXT[BY_ANIMAL]}, "
+                f"{SCALE_TEXT[e.scale]}, "
                 "exponentiated: an odds ratio"
             )
             key = f"content_series_{e.word}_{kind_word}"

@@ -26,6 +26,9 @@ from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.ticker import NullLocator
 
 from continuum_swr_replay.analysis.constants import REMOTE_CM
+from continuum_swr_replay.analysis.event_properties.content_along_arms import (
+    N_SEGMENTS,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     DISTANCE_BIN_EDGES_CM,
@@ -42,8 +45,6 @@ from continuum_swr_replay.visualization.rate_series_panels import set_title
 
 # Half the width of an arm drawn in the track panel, track units (cm).
 ARM_HALF_WIDTH_CM = 9.0
-# The track and the arms panels: segments per arm, about 4 cm (two 2-cm place bins) each.
-N_SEGMENTS = 13
 # The track panel: the color scale's limit, log2 of a kind's density over even content's,
 # and its tick labels: a segment beyond an end is drawn in the end's color.
 DENSITY_LIMIT_LOG2 = 2

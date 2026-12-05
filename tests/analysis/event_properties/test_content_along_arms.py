@@ -601,3 +601,44 @@ def test_event_start_end_read_the_first_and_the_last_time_bin():
     events = places.reset_index().assign(animal="a", epoch_id="e", is_swr=True)
     shares = start_end_shares(events).loc[(True, "a")]
     assert shares["starts_near_animal"] == 0.5 and shares["ends_at_remote_well"] == 0.5
+
+
+def test_zone_density_is_the_zone_s_share_of_content_over_its_share_of_track():
+    from scipy.stats import t as student_t
+
+    from continuum_swr_replay.analysis.event_properties.content_along_arms import (
+        zone_density_statistics,
+    )
+
+    # Arm 0 (leaf) and arm 6 (trunk), 10 cm each, 2 segments of 5 cm: each
+    # zone is a quarter of the 20 cm track. Animal a, SWR: all at the well
+    # end (4x even); No SWR: half at the center, half at the well end (2x
+    # each). Animal b, SWR: half and half; No SWR: all at the center.
+    bins = pd.concat(
+        [
+            _bins("a", True, [0, 0], [8, 9]),
+            _bins("a", False, [6, 0], [1, 9]),
+            _bins("b", True, [6, 0], [2, 9]),
+            _bins("b", False, [6, 6], [1, 2]),
+        ],
+        ignore_index=True,
+    )
+    zones = {"center": (("trunk", (0,)),), "well_end": (("leaf", (1,)),)}
+    got = zone_density_statistics(bins, n_segments=2, zones=zones, n_draws=4000)
+    center, well = got.loc["center"], got.loc["well_end"]
+    assert center.loc["swr", "estimate"] == pytest.approx(1.0)
+    assert center.loc["non_swr", "estimate"] == pytest.approx(3.0)
+    assert center.loc["ratio", "estimate"] == pytest.approx(1 / 3)
+    assert well.loc["swr", "estimate"] == pytest.approx(3.0)
+    assert well.loc["ratio", "estimate"] == pytest.approx(3.0)
+    # above even: SWR at the center only b (2); every ratio on the side of
+    # the estimate (b's well-end ratio 2 / 0 included)
+    assert center.loc["swr", "n_animals_in_direction"] == 1
+    assert center.loc["ratio", "n_animals_in_direction"] == 2
+    assert well.loc["ratio", "n_animals_in_direction"] == 2
+    # one epoch per animal: the interval is about the t interval over the
+    # animals (the bootstrap SD restores it in expectation)
+    half = student_t.ppf(0.975, 1) * np.std([0.0, 2.0], ddof=1) / np.sqrt(2)
+    assert center.loc["swr", "ci_high"] == pytest.approx(1.0 + half, rel=0.1)
+    with pytest.raises(ValueError, match="beyond 2"):
+        zone_density_statistics(bins, 2, {"far": (("leaf", (2,)),)}, n_draws=10)

@@ -387,3 +387,24 @@ def test_the_drop_over_animals_refuses_an_animal_missing_at_a_point() -> None:
     )
     with pytest.raises(ValueError, match=r"'b'.*1\.0|1\.0.*'b'"):
         drop_over_animals(drops[~missing], "SWR")
+
+
+def test_the_drop_contrast_is_each_animal_s_difference_then_the_mean():
+    from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
+        drop_contrast,
+    )
+
+    drop = pd.DataFrame(
+        [
+            {"animal": a, "fit_by": "animal", "kind": "SWR", "centered": True,
+             "point": x, "log_rate_drop": value}
+            for a, (late, early) in (("rat0", (-0.5, 0.1)), ("rat1", (-0.3, 0.1)))
+            for x, value in ((0.2, late), (2.0, early))
+        ]
+    )  # fmt: skip
+    got = drop_contrast(drop, "SWR", 0.2, 2.0)
+    assert got["estimate"] == pytest.approx(-0.5)
+    assert (got["lowest"], got["highest"]) == pytest.approx((-0.6, -0.4))
+    assert got["n_animals"] == 2
+    with pytest.raises(ValueError, match="0 rows at 1"):
+        drop_contrast(drop, "SWR", 1.0, 2.0)

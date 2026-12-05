@@ -2394,3 +2394,52 @@ def test_resolved_content_values_name_the_share_with_no_swr_by_width():
     assert {v.questions for v in values.values()} == {("2b.2",)}
     assert {v.figures for v in values.values()} == {()}
     assert "200 cm" in values["non_swr_fraction_animal_mean_resolved"].description
+
+
+def test_content_zone_values_read_each_zone_against_even():
+    # Nine arms of 13 1-cm place bins (13 segments of 1 cm): a 117 cm track.
+    # Both kinds, every epoch: one bin at segments 0, 6 and 12 of arms 0 (a
+    # leaf) and 6 (a trunk), so every zone has content. Then SWR: one bin at
+    # the center end of each trunk arm (9 bins); non-SWR: one at the well end
+    # of each leaf arm (12 bins).
+    def rows(animal, epoch, is_swr, arms, place_bin):
+        return pd.DataFrame(
+            {
+                "event_id": 0, "animal": animal, "epoch_id": epoch,
+                "is_swr": is_swr, "arm": arms, "place_bin": place_bin,
+                "n_place_bins": 13, "arm_length_cm": 12.0,
+            }
+        )  # fmt: skip
+
+    background = ([0, 0, 0, 6, 6, 6], [0, 6, 12, 0, 6, 12])
+    bins = pd.concat(
+        [
+            part
+            for animal, epoch in (("a", "e1"), ("a", "e2"), ("b", "e3"))
+            for part in (
+                rows(animal, epoch, True, *background),
+                rows(animal, epoch, False, *background),
+                rows(animal, epoch, True, [6, 7, 8], 0),
+                rows(animal, epoch, False, [0, 1, 2, 3, 4, 5], 12),
+            )
+        ],
+        ignore_index=True,
+    )
+    values = _by_key(content.content_zone_values(bins, "s"))
+    # the center zone: 2 segments of the 3 trunk arms, 6 of 117 cm; SWR 4 of
+    # its 9 bins there, non-SWR 1 of 12
+    assert values["content_zone_center_swr"].value == pytest.approx(4 / 9 * 117 / 6)
+    assert values["content_zone_center_non_swr"].value == pytest.approx(
+        1 / 12 * 117 / 6
+    )
+    assert values["content_zone_center_ratio"].value == pytest.approx(16 / 3)
+    assert values["content_zone_center_ratio_animals_in_direction"].value == 2
+    # the well ends: 2 segments of the 6 leaf arms, 12 of 117 cm
+    assert values["content_zone_well_end_non_swr"].value == pytest.approx(
+        7 / 12 * 117 / 12
+    )
+    assert values["content_zone_well_end_swr"].value == pytest.approx(1 / 9 * 117 / 12)
+    assert values["content_zone_well_end_non_swr_animals_in_direction"].value == 2
+    assert values["content_zone_junction_swr"].figures == ("4a", "4b")
+    assert values["content_zone_junction_swr"].questions == ("2d.1",)
+    assert len(values) == 7 * 3 * 5

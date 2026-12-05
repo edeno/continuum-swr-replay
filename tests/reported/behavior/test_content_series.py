@@ -47,7 +47,10 @@ def _value_tables() -> dict[str, pd.DataFrame]:
             for scale, value in (("per_raw_unit", 0.1), ("per_row_sd", 7.0))
             for tested in ("SWR", "No SWR", "SWR minus No SWR")
         ]
-        out[name] = pd.DataFrame(rows)
+        # an estimand read at both scales (value_arm) is one row per scale
+        out[name] = pd.DataFrame(rows).drop_duplicates(
+            ["estimand_id", "scale", "tested"]
+        )
     return out
 
 
@@ -156,11 +159,12 @@ def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
     values = build(tmp_path)
     got = {k: v.value for k, v in values.items()}
     for e in c.ESTIMANDS:
+        stored = 0.1 if e.scale == "per_raw_unit" else 7.0
         for word in ("swr", "no_swr", "difference"):
             key = f"content_series_{e.word}_{word}"
-            assert got[key] == pytest.approx(np.exp(0.1))
-            assert got[f"{key}_low"] == pytest.approx(np.exp(0.0))
-            assert got[f"{key}_high"] == pytest.approx(np.exp(0.3))
+            assert got[key] == pytest.approx(np.exp(stored))
+            assert got[f"{key}_low"] == pytest.approx(np.exp(stored - 0.1))
+            assert got[f"{key}_high"] == pytest.approx(np.exp(stored + 0.2))
             assert got[f"{key}_animals_same_sign"] == 2
             assert values[key].figures == e.tags.figures
     assert values["content_series_previous_event_same_kind_swr"].figures == ("6d",)
@@ -278,3 +282,18 @@ def test_a_whole_stage_over_fewer_animals_refuses(tmp_path):
     summary["animals_read"] = "a1"
     with pytest.raises(ValueError, match="'gain_summary' is over the animals a1"):
         build(tmp_path, heldout=(gains, summary))
+
+
+def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
+    values = build(tmp_path)
+    alone, joint_sd = (
+        values["content_series_value_alone_swr"],
+        values["content_series_value_joint_per_sd_difference"],
+    )
+    assert alone.value == pytest.approx(np.exp(0.1))
+    assert joint_sd.value == pytest.approx(np.exp(7.0))
+    assert "Q-value" in alone.description and "value 1 against value 0" in (
+        alone.description
+    )
+    assert "per SD of its column over the unit's rows" in joint_sd.description
+    assert alone.figures == ("S5q",) and alone.questions == ("3.26",)
