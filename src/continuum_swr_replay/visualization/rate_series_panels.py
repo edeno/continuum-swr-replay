@@ -729,7 +729,8 @@ def summary_value(
     over: pd.DataFrame, estimand: str, scale: str, tested: str
 ) -> pd.Series:
     """The value over the animals of one coefficient (log scale): the
-    summary's ``estimate``, ``low``, ``high`` and ``n_animals``.
+    summary's row (``estimate``, ``low``, ``high``, ``n_animals`` and
+    ``n_units_without_value`` among its columns).
 
     Raises
     ------
@@ -746,7 +747,7 @@ def summary_value(
             f"{len(rows)} summary rows of {estimand!r} ({scale}, {tested!r}); "
             "expected one."
         )
-    return rows.iloc[0][["estimate", "low", "high", "n_animals"]].astype(float)
+    return rows.iloc[0]
 
 
 def draw_values(
@@ -776,26 +777,13 @@ def draw_values(
     over = tables[name]
     for group, (tested, color, _) in enumerate(VALUE_GROUPS):
         animals = animal_values(tables["values"], estimand, scale, model, tested)
-        rows = over[
-            (over["estimand_id"] == estimand)
-            & (over["scale"] == scale)
-            & (over["tested"] == tested)
-        ]
-        check_drawn_summary(rows, len(animals), name, "values")
         summary = summary_value(over, estimand, scale, tested)
-        row = pd.Series(
-            {
-                "animals": rate_ratio(animals),
-                "animal_names": list(animals.index),
-                "estimate": float(rate_ratio(summary["estimate"])),
-                "ci_low": float(rate_ratio(summary["low"])),
-                "ci_high": float(rate_ratio(summary["high"])),
-            }
-        )
-        n_collections = len(ax.collections)
-        draw_animal_gain(ax, group, row, color, spread=True)
-        ax.collections[n_collections].set_gid(f"{tested}|animals")
-        ax.containers[-1].lines[0].set_gid(f"{tested}|over animals")
+        check_drawn_summary(summary.to_frame().T, len(animals), name, "values")
+        _draw_mark(
+            ax, group, rate_ratio(animals), list(animals.index),
+            *(float(rate_ratio(float(summary[c]))) for c in ("estimate", "low", "high")),
+            color, tested,
+        )  # fmt: skip
     ax.set_xticks(
         range(len(VALUE_GROUPS)),
         [label for *_, label in VALUE_GROUPS],
@@ -1821,17 +1809,40 @@ def _draw_term_gain(
             f"{limits}: {min(values):.3g} to {max(values):.3g}."
         )
     rows = rows.sort_values("animal")
+    _draw_mark(
+        ax, x, rows["gain_per_event"].to_numpy(dtype=float), list(rows["animal"]),
+        float(row["estimate"]), float(row["low"]), float(row["high"]), KINDS[kind],
+        gid, hollow,
+    )  # fmt: skip
+
+
+def _draw_mark(
+    ax: Axes,
+    x: float,
+    animals: np.ndarray,
+    names: list[str],
+    estimate: float,
+    low: float,
+    high: float,
+    color: str,
+    gid: str,
+    hollow: bool = False,
+) -> None:
+    """A dot per animal at ``x`` and the summary over the animals with its
+    interval beside them (``heldout_gain_panels.draw_animal_gain``), the dots'
+    ``gid`` ``"<gid>|animals"`` and the error bar's ``"<gid>|over animals"``
+    (:func:`draw_values`, :func:`_draw_term_gain`)."""
     mark = pd.Series(
         {
-            "animals": rows["gain_per_event"].to_numpy(dtype=float),
-            "animal_names": list(rows["animal"]),
-            "estimate": float(row["estimate"]),
-            "ci_low": float(row["low"]),
-            "ci_high": float(row["high"]),
+            "animals": animals,
+            "animal_names": names,
+            "estimate": estimate,
+            "ci_low": low,
+            "ci_high": high,
         }
     )
     n_collections = len(ax.collections)
-    draw_animal_gain(ax, x, mark, KINDS[kind], spread=True, hollow=hollow)
+    draw_animal_gain(ax, x, mark, color, spread=True, hollow=hollow)
     ax.collections[n_collections].set_gid(f"{gid}|animals")
     ax.containers[-1].lines[0].set_gid(f"{gid}|over animals")
 
