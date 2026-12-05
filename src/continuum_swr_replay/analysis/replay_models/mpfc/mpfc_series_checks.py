@@ -150,6 +150,7 @@ __all__ = [
     "OUT_OF_REACH",
     "RESCALED_ACF_LAGS",
     "RESIDUAL_ACF_LAGS",
+    "cell_rows",
     "check_values",
     "day_axes",
     "day_checks",
@@ -387,7 +388,7 @@ def own_lag_axis(own: ms.OwnHistory, b: int, in_model: bool) -> Axis:
 # --- The expected counts -----------------------------------------------------------
 
 
-def _cell_rows(fit: ms.DayFit, prepared: ms.PreparedDay, b: int) -> np.ndarray:
+def cell_rows(fit: ms.DayFit, prepared: ms.PreparedDay, b: int) -> np.ndarray:
     """True for the rows of cell position ``b``'s fit (not in a silent epoch)."""
     silent = fit.silent_epochs.get(int(fit.cell_ids[b]), {})
     names = ["/".join(s) for s in prepared.sessions]
@@ -436,7 +437,7 @@ def expected_counts(
         (``DayFit.cell_terms_left_out``) is not finite.
     """
     _check_match(fit, prepared)
-    in_fit = _cell_rows(fit, prepared, b)
+    in_fit = cell_rows(fit, prepared, b)
     mu = np.full(len(prepared.rows), np.nan)
     if not fit.kept[b]:
         return mu, in_fit

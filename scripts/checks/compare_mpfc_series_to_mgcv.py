@@ -80,6 +80,9 @@ from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    mpfc_series_checks as mc,
+)
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -273,12 +276,10 @@ def linear_predictor(fit: ms.DayFit, prepared: ms.PreparedDay) -> np.ndarray:
         for b in range(fit.cell_ids.size):
             out[:, b] += own.columns(b) @ beta[b, d.n_shared :]
     out = (out + prepared.offset[:, None]).T
-    labels = ["/".join(key) for key in prepared.sessions]
-    for b, cell in enumerate(fit.cell_ids.tolist()):
+    for b in range(fit.cell_ids.size):
         if not fit.kept[b]:
             out[b] = np.nan
-        for epoch in fit.silent_epochs.get(int(cell), {}):
-            out[b, prepared.session_index == labels.index(epoch)] = np.nan
+        out[b, ~mc.cell_rows(fit, prepared, b)] = np.nan
     return out
 
 
