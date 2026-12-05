@@ -140,6 +140,8 @@ def _gains() -> pd.DataFrame:
                 "fit_by": fit_by,
                 "comparison": comparison,
                 "kind": kind,
+                "n_folds": 5,
+                "block_visits": 5,
                 "n_animals_positive": 1,
                 **_summary_row(0.01 if fit_by == "animal" else 5.0),
             }

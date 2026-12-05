@@ -567,9 +567,9 @@ CLOCK_UNIT_TABLES = ("clock_curves", "event_rule_drop")
 """The per-unit clock curves (each animal fit's, for the clock contrasts)
 and the drop the event rule alone gives (``event_rule_drop.expected_drop``)."""
 
-VISITS_AT_RISK_S: tuple[float, ...] = (3.0, 5.0, 7.0)
+VISITS_AT_RISK_S: dict[str, float] = {"three": 3.0, "five": 5.0, "seven": 7.0}
 """The starts (s after arrival) of the cells whose share of visits still at
-risk is read (fixed settings)."""
+risk is read (fixed settings), by their key word."""
 
 ARRIVAL_DRAWN_END_S = 8.0
 """The end (s) of the time since arrival Figure 3e draws
@@ -1100,7 +1100,10 @@ def observed_values(run: RateRun) -> list[Value]:
                 f"{what}: animals with a rate in both cells",
             ),
         ]
-    shares = visits_at_risk_shares(rates, "arrival", ALL_VISITS, VISITS_AT_RISK_S)
+    shares = visits_at_risk_shares(
+        rates, "arrival", ALL_VISITS, tuple(VISITS_AT_RISK_S.values())
+    )
+    words = {start: word for word, start in VISITS_AT_RISK_S.items()}
     by_kind = [g["share"].to_numpy() for _, g in shares.groupby("kind")]
     if any(not np.array_equal(by_kind[0], other) for other in by_kind[1:]):
         raise ValueError(
@@ -1108,7 +1111,7 @@ def observed_values(run: RateRun) -> list[Value]:
             "same bins."
         )
     for row in shares[shares["kind"] == shares["kind"].iloc[0]].itertuples():
-        word = {3.0: "three", 5.0: "five", 7.0: "seven"}[row.cell_start_s]
+        word = words[row.cell_start_s]
         values.append(
             make(
                 f"rate_observed_visits_at_risk_{word}",
@@ -1439,7 +1442,6 @@ def heldout_values(run: RateRun) -> list[Value]:
     ``rate_heldout_variants_not_stored``."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
-    settings = "5 folds of blocks of 5 visits in a row, every held-out visit scored"
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
     unit = "nats per held-out event"
     stored = set(gains["comparison"])
@@ -1492,7 +1494,8 @@ def heldout_values(run: RateRun) -> list[Value]:
                 row,
                 f"held-out gain of {label.lower()} ({comparison}; {reading}); "
                 f"{TESTED_TEXT[kind_word]}; the mean over the animals of the "
-                f"animal fits' gains, {settings}",
+                f"animal fits' gains, {row['n_folds']} folds of blocks of "
+                f"{row['block_visits']} visits in a row, every held-out visit scored",
                 interval,
                 unit,
                 tags,
