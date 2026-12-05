@@ -9,7 +9,11 @@ heldout_summary``). Those were computed at the run's stages by the tested
 functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
 ``summarize_plain_rates``; ``rate_series_comparison``: ``gain_summary``). This
-module only selects rows and counts its inputs; it computes no statistic.
+module selects rows and counts its inputs; what it reads that no stored table
+holds whole is computed at the build by the functions of ``analysis``: the
+observed rates' windows and ratios (``plain_rates``), the highest point of a
+curve (``series_readings.curve_peak``) and the clock contrasts with their
+bootstrap (``series_readings.summarize_curve_contrasts``).
 
 - :func:`cohort_values`: the cohort of the fits, their health and the plain
   rates;
