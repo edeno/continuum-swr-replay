@@ -107,7 +107,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
 from . import content_series as cs
@@ -1131,20 +1131,14 @@ def truth_table(
     ):
         raise ValueError("the context is of another animal or kind")
     parts = []
-    for fit_by in fit_bys:
-        units: dict[tuple, list] = {}
-        for key in sorted(sessions):
-            units.setdefault(unit_key(key, fit_by), []).append(key)
-        for unit, keys in units.items():
-            pooled = pd.concat([sessions[k] for k in keys], ignore_index=True)
-            days = sorted({k[1] for k in keys})
-            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
-            table = pd.DataFrame(_unit_truth(pooled, days, scenario, context, settings))
-            table = table.assign(**fields, fit_by=fit_by, kind=context.kind)
-            if "day" in table:
-                of_day = table["day"].notna().to_numpy()
-                table.loc[of_day, "session_date"] = table.loc[of_day, "day"]
-            parts.append(table)
+    for fit_by, keys, pooled, fields in sf.pooled_units(sessions, fit_bys):
+        days = sorted({k[1] for k in keys})
+        table = pd.DataFrame(_unit_truth(pooled, days, scenario, context, settings))
+        table = table.assign(**fields, fit_by=fit_by, kind=context.kind)
+        if "day" in table:
+            of_day = table["day"].notna().to_numpy()
+            table.loc[of_day, "session_date"] = table.loc[of_day, "day"]
+        parts.append(table)
     columns = [*SESSION_COLUMNS, "fit_by", "kind", "variant", "reading", "name"]
     out = pd.concat(parts, ignore_index=True)[[*columns, "scale", "point", "truth"]]
     return out.assign(truth_of=TRUTH_OF)

@@ -92,7 +92,7 @@ import pandas as pd
 from scipy.interpolate import CubicSpline
 
 from continuum_swr_replay.intervals import subtract
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
 from ..visit_covariates import (
@@ -1032,22 +1032,16 @@ def truth_table(
         value), ``truth``, ``event_rule`` and ``truth_of``.
     """
     parts = []
-    for fit_by in fit_bys:
-        units: dict[tuple, list] = {}
-        for key in sorted(rows):
-            units.setdefault(unit_key(key, fit_by), []).append(key)
-        for unit, keys in units.items():
-            pooled = pd.concat([rows[k] for k in keys], ignore_index=True)
-            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
-            by_kind = {
-                kind: pd.DataFrame(
-                    _truth_rows(pooled, scenario, scales, animal, kind, settings)
-                )
-                for kind in KINDS
-            }
-            by_kind[vr.KIND_GIVEN_AN_EVENT] = _kind_model_truth(*by_kind.values())
-            for kind, table in by_kind.items():
-                parts.append(table.assign(**fields, fit_by=fit_by, kind=kind))
+    for fit_by, _, pooled, fields in sf.pooled_units(rows, fit_bys):
+        by_kind = {
+            kind: pd.DataFrame(
+                _truth_rows(pooled, scenario, scales, animal, kind, settings)
+            )
+            for kind in KINDS
+        }
+        by_kind[vr.KIND_GIVEN_AN_EVENT] = _kind_model_truth(*by_kind.values())
+        for kind, table in by_kind.items():
+            parts.append(table.assign(**fields, fit_by=fit_by, kind=kind))
     columns = [*SESSION_COLUMNS, "fit_by", "kind", "reading", "name", "past_kind"]
     out = pd.concat(parts, ignore_index=True)[[*columns, "point", "truth"]]
     return out.assign(event_rule=scenario.event_rule, truth_of=TRUTH_OF)

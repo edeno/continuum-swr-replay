@@ -13,7 +13,7 @@ each other.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -47,7 +47,12 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
+from continuum_swr_replay.tables.session_keys import (
+    SESSION_COLUMNS,
+    FitBy,
+    fit_by_columns,
+    unit_key,
+)
 
 from .fit_by import BEHAVIOR_FIT_BY
 from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
@@ -106,6 +111,7 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "pooled_units",
     "quantile_cells",
     "resolve_animal_fit",
     "RESIDUAL_BAND",
@@ -1170,6 +1176,24 @@ def unit_columns(record: FitRecord) -> dict[str, str]:
         "epoch": record.epoch,
         "fit_by": record.fit_by,
     }
+
+
+def pooled_units(
+    sessions: Mapping[tuple[str, str, str], pd.DataFrame], fit_bys: Sequence[FitBy]
+) -> Iterator[tuple[FitBy, list[tuple[str, str, str]], pd.DataFrame, dict[str, str]]]:
+    """Each unit of each ``fit_by`` over the sessions (in ``fit_bys`` order,
+    the units in the order of their sorted sessions): its ``fit_by``, its
+    sessions' keys (sorted), their rows pooled (``pd.concat``, a new index)
+    and the unit as table columns (``animal``, ``session_date``, ``epoch``;
+    ``""`` for a part the unit lacks)."""
+    for fit_by in fit_bys:
+        units: dict[tuple, list] = {}
+        for key in sorted(sessions):
+            units.setdefault(unit_key(key, fit_by), []).append(key)
+        for unit, keys in units.items():
+            pooled = pd.concat([sessions[k] for k in keys], ignore_index=True)
+            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
+            yield fit_by, keys, pooled, fields
 
 
 # --- The fit -------------------------------------------------------------------
