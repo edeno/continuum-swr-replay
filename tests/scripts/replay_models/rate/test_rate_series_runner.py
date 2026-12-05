@@ -473,7 +473,7 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
     args = launch.parser().parse_args(
         ["--run-dir", str(run_dir), "--stages", "fit", "--gpus", "2", "5"]
     )
-    commands = launch.worker_commands(args, "fit", "")
+    commands = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
     assert len(commands) == 2
     assert "--gpu 2" in commands[0] and "--gpu 5" in commands[1]
     assert all("XLA_PYTHON_CLIENT_PREALLOCATE=false" in c for c in commands)
@@ -484,10 +484,12 @@ def test_the_launcher_prints_its_workers_and_starts_nothing_without_go(
         ["--run-dir", str(run_dir), "--stages", "fit", "--collinearity", "skip"]
     )
     assert all(
-        "--collinearity skip" in c for c in launch.worker_commands(args, "fit", "")
+        "--collinearity skip" in c
+        for c in launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
     )
     assert all(
-        "--collinearity" not in c for c in launch.worker_commands(args, "read", "")
+        "--collinearity" not in c
+        for c in launch.worker_commands(args, rs.read_plan(run_dir), "read", "")
     )
 
 
@@ -504,7 +506,7 @@ def test_the_launcher_passes_a_held_out_setting_only_when_given(simulated, tmp_p
         )
         args.started = "2026-01-01T00:00:00+00:00"
         tag = launch.stage_tag(args, "rate", "heldout")
-        command = launch.worker_commands(args, "heldout", tag)[0]
+        command = launch.worker_commands(args, rs.read_plan(run_dir), "heldout", tag)[0]
         words = command.split(" > ")[0].split()
         parser = rs.command_parser("t", assess.STAGES)
         parsed = parser.parse_args(words[words.index("heldout") :])
@@ -561,7 +563,7 @@ def test_the_launcher_shares_a_card_among_its_workers(
     _cards(monkeypatch, {2: 1300, 5: 1300})
     args = launch.parser().parse_args(_launch(run_dir, "--gpus", "2", "5"))
     args.workers_per_gpu = 4
-    commands = launch.worker_commands(args, "fit", "")
+    commands = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
     assert len(commands) == 8
     assert [c.count("--gpu 2 ") for c in commands] == [1] * 4 + [0] * 4
     assert all("--gpu 5 " in c for c in commands[4:])
@@ -570,7 +572,7 @@ def test_the_launcher_shares_a_card_among_its_workers(
     assert all("--workers-per-gpu 4" in c for c in commands)
     assert all("XLA_PYTHON_CLIENT_ALLOCATOR=platform" in c for c in commands)
     args.workers_per_gpu = 2
-    two = launch.worker_commands(args, "fit", "")
+    two = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
     assert len(two) == 4 and all("--workers-per-gpu 2" in c for c in two)
     assert all("ALLOCATOR" not in c for c in two)
     assert launch.room_needed(args) == 2 * launch.GIB_PER_WORKER["default"]

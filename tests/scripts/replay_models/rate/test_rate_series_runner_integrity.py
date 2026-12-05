@@ -405,7 +405,7 @@ def test_the_launcher_passes_the_real_flag_only_when_given(simulated, tmp_path):
             ["--run-dir", str(run_dir), "--stages", "fit", *given]
         )
         args.started = "2026-01-01T00:00:00+00:00"
-        (command, *_) = launch.worker_commands(args, "fit", "")
+        (command, *_) = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
         assert (rs.ALLOW_REAL in command) == bool(given)
 
 
