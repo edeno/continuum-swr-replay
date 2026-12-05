@@ -170,7 +170,7 @@ each asked and what answers it now, are in
   Scripts spell the directory as `continuum_swr_replay.paths.figure_dir(topic)`, which sits
   beside the data root, so a run on another root (`CSR_PROCESSED_DATA_DIR`, e.g. a
   `run_refits` staging run) writes its figures there, not over the paper's.
-- **`.claude/research/*_outputs/`** — exploratory / scratch figures (from `scripts/exploratory/_*.py`),
+- **`.claude/research/*_outputs/`** — exploratory / scratch figures,
   not results-of-record.
 
 ## Where results live

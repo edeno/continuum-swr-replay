@@ -98,8 +98,7 @@ src/continuum_swr_replay/
 └── data_types.py          # shared type definitions
 
 scripts/                   # Analysis scripts, grouped by domain — see scripts/README.md
-├── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,mpfc}/  figures/  workflows/  checks/  pfc/  reported/
-└── exploratory/           #   unsupported one-offs (_*.py)
+└── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,mpfc}/  figures/  workflows/  checks/  pfc/  reported/
 paper/                     # The manuscript — see paper/README.md
 ├── main.tex  main.pdf     #   LaTeX source and the built PDF (make manuscript)
 ├── reported/              #   <summary>.json summaries every reported number is read from

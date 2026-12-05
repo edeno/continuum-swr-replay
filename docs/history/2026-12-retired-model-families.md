@@ -222,3 +222,10 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
 - **Now.** The rate series builds its own in-visit time bins (`replay_models/visit_design.py`,
   `visit_timebins`). The stored table was left on disk. The code is in the repository's history at
   `e68b34815`.
+
+## The exploratory scripts (added to the retirement by the lead, 2026-12-05)
+
+- **What they were.** `scripts/exploratory/`: unsupported one-off scripts (diagnostics, ad hoc plots,
+  verification checks, one-time table edits), with a few tests that pinned some of them.
+- **Questions.** None.
+- **Now.** Not part of the paper's path. The folder is in the repository's history at `e68b34815`.

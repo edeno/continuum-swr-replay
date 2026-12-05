@@ -67,8 +67,8 @@ path. Fitted-model artifacts (`all_models.pkl` and the others) hold live
 statsmodels objects and stay pickled. Superseded table pickles are kept under
 `_pickle_archive/`; nothing reads them. No library module or supported script binds
 a root at import. The old upper-case names (`parameters.PROCESSED_DATA_DIR`,
-`paths.REPLAY_CONTENT_DIR` and the rest) still resolve for notebooks and
-`scripts/exploratory/`, but assigning one moves nothing: to redirect a run, set
+`paths.REPLAY_CONTENT_DIR` and the rest) still resolve for notebooks,
+but assigning one moves nothing: to redirect a run, set
 `$CSR_PROCESSED_DATA_DIR`. A run folder's `manifest.json` names its inputs and
 settings.
 

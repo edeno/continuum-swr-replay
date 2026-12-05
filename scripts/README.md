@@ -19,12 +19,6 @@ is empty.
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
 
-The exploratory scripts that unit tests pin (`_verify_harmonization_parity.py`,
-`_augment_data_over_time.py`,
-`_trunk_zscore_extract.py`) stay in `exploratory/` as
-documented exceptions to "unsupported one-off": their leading underscore already makes
-them importable.
-
 ## `decoding/` — the decoders
 - `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).
 - `_decode_runner.py` — not a script: the flow both decode runners share, imported as `scripts.decoding._decode_runner`.
@@ -183,12 +177,6 @@ Every number the project reports is read from a summary file, named for what it 
 - `emit_reported_values.py` — writes `paper/reported_values.tex` (one LaTeX macro per value) and rewrites the
   number inside every `<!--v:<summary>.key-->…<!--/v-->` marker in the markdown under `paper/` and `docs/`
   (markers in code are left alone). Every number it changes is listed in `paper/reported/changes.md`.
-
-## `exploratory/` — unsupported one-offs
-Scratch scripts (`_*.py`): diagnostics, ad-hoc plots, verification checks. Not part of the
-audited pipeline; outputs go to `.claude/research/*_outputs/`. May be stale. The
-exceptions are the five that unit tests pin (listed at the top of this file), which
-must keep passing their tests.
 
 ## Moved scripts
 
