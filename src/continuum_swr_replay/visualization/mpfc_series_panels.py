@@ -286,7 +286,7 @@ def draw_peak_scatter(
         axis.set_major_formatter(times_formatter())
         axis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel("Largest change in firing rate\naround No SWR events")
-    ax.set_ylabel("Largest change in firing rate\naround SWR events")
+    ax.set_ylabel("Largest change in firing\nrate around SWR events")
     ax.set_aspect("equal", adjustable="box", anchor="E")
     if note:
         ax.text(

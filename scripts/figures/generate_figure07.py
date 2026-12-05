@@ -265,7 +265,7 @@ SHARE_GROUPS = (
     ("SWR", KINDS_MODEL, KERNELS["SWR"], KINDS["SWR"]),
     ("SWR \u2260\nNo SWR", KINDS_MODEL, DIFFERENCE, NEUTRAL_DOTS),
     (
-        "SWR\nwithout a\nnon-local\nevent",
+        "SWR without\na non-local\nevent",
         LFP_ONLY_MODEL,
         mss.LFP_ONLY_KERNEL,
         REFERENCE_COLOR,
@@ -276,8 +276,8 @@ SHARE_GROUPS = (
 #: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
 #: the previous well, the arms of the other patches) is one more line.
 DEPENDENCE_PAIRS = (
-    ("Content on\nthe current\narm", mss.CONTENT_WEIGHT),
-    ("Reward\non this\nvisit", mss.REWARD_WEIGHT),
+    ("Content on the\ncurrent arm", mss.CONTENT_WEIGHT),
+    ("Reward on\nthis visit", mss.REWARD_WEIGHT),
 )
 #: The held-out panels' comparisons when the held-out summary exists:
 #: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
@@ -833,10 +833,10 @@ FIGURE_TITLE_IN = 0.05
 #: Panel a's rows, top to bottom, and each one's height (in): any one can be
 #: left out of :data:`EXAMPLE_ROWS` and the column is laid out without it.
 EXAMPLE_ROWS = ("raster", "rate", "kernel")
-ROW_HEIGHTS = {"raster": 0.88, "rate": 0.39, "kernel": 0.39}
+ROW_HEIGHTS = {"raster": 0.76, "rate": 0.39, "kernel": 0.39}
 STACK_GAP = 0.05
-ROW_B_IN, ROW_C_IN, ROW_D_IN, ROW_E_IN = 1.02, 0.74, 0.7, 0.7
-GAP_AB, GAP_BC, GAP_CD, GAP_DE = 0.8, 0.74, 0.74, 0.74
+ROW_B_IN, ROW_C_IN, ROW_D_IN, ROW_E_IN = 0.9, 0.66, 0.62, 0.62
+GAP_AB, GAP_BC, GAP_CD, GAP_DE = 0.72, 0.74, 0.61, 0.49
 #: The two lower rows' columns (shares of the width): panels e and g; the
 #: held-out panels' row labels (and the gap from e and g); the held-out axes
 #: of f and h.
@@ -848,6 +848,8 @@ PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
 EXAMPLE_GAP = 0.5
 #: The y label of every rate change, and its ticks' unit (``times_formatter``).
 RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
+#: The same words along panel b's color bar, in two lines.
+BAR_LABEL = "Firing rate relative\nto baseline"
 
 
 def _stack_height() -> float:
@@ -949,7 +951,7 @@ def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
     bar = axes[0].figure.colorbar(image, cax=axes[2])
     ticks = np.log([0.5, 0.71, 1, 1.41, 2])
     bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
-    bar.ax.set_title(RELATIVE_LABEL, fontsize=SMALL_SIZE, pad=7, loc="left")
+    bar.set_label(BAR_LABEL, fontsize=SMALL_SIZE)
     bar.ax.tick_params(labelsize=SMALL_SIZE)
     _label_below(axes[0], 1.14)
 
@@ -1108,7 +1110,7 @@ def draw_heldout(
         animals drawn (``check_drawn_summary``), or a dot or a bound of an
         interval is outside the axis.
     """
-    set_title(ax, "Prediction of\nheld-out spikes")
+    set_title(ax, "Prediction of held-out spikes")
     # right-aligned to the axis, under its rows' labels
     ax.set_xlabel("Held-out gain (nats per spike)", loc="right")
     if inputs.heldout is None:
@@ -1279,20 +1281,13 @@ def save(
     output_dir: Path,
     run_dir: Path,
     gallery_dir: Path,
-    over_limit: bool = False,
 ) -> None:
     """The figure (``save_figure``, as Figure 5's) and its provenance in
     ``output_dir``; the gallery and the examples table in ``gallery_dir``."""
     output_dir.mkdir(parents=True, exist_ok=True)
     gallery_dir.mkdir(parents=True, exist_ok=True)
     fig, _ = generate_figure(inputs)
-    if over_limit:
-        try:
-            check_journal_limits(fig)
-        except ValueError as error:
-            logging.warning(f"Drawn over the journal's limits (draft): {error}")
-    else:
-        check_journal_limits(fig)
+    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, FIGURE, base_dir=output_dir)
@@ -1362,17 +1357,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=Path(".claude/research/2026-12-03-mpfc-series/figure07_draft"),
         help="Where the gallery of candidate example units and the examples table go.",
     )
-    parser.add_argument(
-        "--draft-over-limit",
-        action="store_true",
-        help="Save a figure that fails the journal's limits "
-        "(publication_style.check_journal_limits), with a warning; by default "
-        "such a figure is refused.",
-    )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
     inputs = read_inputs(args.run_dir, args.heldout_dir)
-    save(inputs, args.output_dir, args.run_dir, args.gallery_dir, args.draft_over_limit)
+    save(inputs, args.output_dir, args.run_dir, args.gallery_dir)
 
 
 if __name__ == "__main__":
