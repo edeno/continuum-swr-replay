@@ -564,3 +564,76 @@ def test_a_lead_in_bin_near_excluded_time_is_refused():
     )
     with pytest.raises(ValueError, match="lead-in bin"):
         mr.day_rows(units, [epoch], half_width_s=0.01)
+
+
+# --- SWRs without a non-local event, and the dropped windows ------------------------
+
+
+def _frame(pairs):
+    return pd.DataFrame(pairs, columns=["start_time", "end_time"], dtype=float)
+
+
+def test_swr_without_non_local_partitions_swrs():
+    swrs = _frame([(1.0, 1.1), (2.0, 2.1), (3.0, 3.1), (4.0, 4.1)])
+    non_local = _frame(
+        [(1.05, 1.3), (2.1, 2.4)]
+    )  # overlaps the first; abuts the second
+    dropped = _frame([(3.05, 3.2)])
+
+    kept, counts = mr.swr_without_non_local(swrs, non_local, dropped)
+
+    np.testing.assert_array_equal(kept["start_time"], [2.0, 4.0])
+    assert counts == {
+        "n_swr_with_non_local": 1,
+        "n_swr_no_non_local": 2,
+        "n_swr_no_non_local_unknown": 1,
+    }
+    assert sum(counts.values()) == len(swrs)
+
+
+def test_replay_outside_the_cohort_still_counts():
+    # The SWR is in the cohort; the non-local event it overlaps starts before
+    # the stop (so it is not a cohort event), but it is still replay.
+    swrs = _frame([(10.0, 10.1)])
+    non_local_all_session = _frame([(9.9, 10.05)])
+
+    kept, counts = mr.swr_without_non_local(swrs, non_local_all_session, _frame([]))
+
+    assert kept.empty and counts["n_swr_with_non_local"] == 1
+
+
+def test_swr_without_non_local_of_empty_inputs():
+    kept, counts = mr.swr_without_non_local(_frame([]), _frame([]), _frame([]))
+
+    assert kept.empty and counts["n_swr_no_non_local"] == 0
+
+
+def test_the_dropped_events_are_the_non_local_events_and_swrs():
+    drops = pd.DataFrame(
+        {
+            "event_col": [
+                "SWR_event",
+                "SWR_event",
+                "MUA_event",
+                "non_local_event",
+                "non_local_event",
+                "non_local_event",
+            ],
+            "label": [1, 2, 1, 1, 2, 3],
+            "start_time": [5.0, 1.0, 2.0, 3.0, 4.0, 0.5],
+            "end_time": [5.1, 1.1, 2.1, 3.1, 4.1, 0.6],
+            "speed_eligible": True,
+            "drop_reason": [
+                "near_artifact",
+                "moving",
+                "artifact",
+                None,
+                "overlaps_dropped_event",
+                "artifact",
+            ],
+        }
+    )
+
+    dropped = mr.artifact_dropped_events(drops)
+
+    np.testing.assert_allclose(dropped.to_numpy(), [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]])

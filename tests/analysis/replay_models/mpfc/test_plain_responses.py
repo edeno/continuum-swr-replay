@@ -4,6 +4,7 @@ theta-phase modulation, on synthetic days."""
 from __future__ import annotations
 
 import dataclasses
+import warnings
 
 import numpy as np
 import pandas as pd
@@ -321,3 +322,282 @@ def test_theta_phase_modulation_of_phase_locked_spikes():
     assert out.loc[1, "theta_mod"] < 0.1
     assert np.isnan(out.loc[2, "theta_mod"]) and out.loc[2, "why_no_value"]
     assert (out["n_running_bins"] == running.sum()).all()
+
+
+# --- Theta-phase modulation: the fit -----------------------------------------------
+
+_THETA_FS = 500.0
+
+
+@pytest.fixture
+def theta_time_axis():
+    """10-second epoch at 500 Hz."""
+    return np.arange(0, 10, 1.0 / _THETA_FS)
+
+
+@pytest.fixture
+def theta_is_immobile(theta_time_axis):
+    """Immobile most of the time, running from 4 s to 5 s."""
+    speed = np.ones(len(theta_time_axis)) * 2.0
+    speed[2000:2500] = 10.0
+    return pd.Series(speed, index=theta_time_axis) < 4.0
+
+
+@pytest.fixture
+def theta_phase(theta_time_axis):
+    """Synthetic theta phase: 8 Hz oscillation."""
+    phase = np.mod(2 * np.pi * 8 * theta_time_axis, 2 * np.pi) - np.pi
+    return pd.Series(phase, index=theta_time_axis)
+
+
+@pytest.fixture
+def theta_spike_count(theta_time_axis):
+    """A Poisson spike train at ~5 Hz, binned on the time axis."""
+    from continuum_swr_replay.intervals import get_spikecount_per_time_bin
+
+    rng = np.random.default_rng(42)
+    dt = np.median(np.diff(theta_time_axis))
+    spikes = theta_time_axis[rng.random(len(theta_time_axis)) < 5.0 * dt]
+    return get_spikecount_per_time_bin(spikes, theta_time_axis)
+
+
+class TestFitThetaModulation:
+    def test_returns_a_depth_and_a_phase(
+        self, theta_phase, theta_is_immobile, theta_spike_count
+    ):
+        mod, phase = pr.fit_theta_modulation(
+            theta_phase,
+            theta_is_immobile,
+            theta_spike_count,
+        )
+        assert mod >= 0
+        assert -np.pi <= phase <= np.pi
+
+    def test_unmodulated_neuron_has_low_modulation(
+        self, theta_is_immobile, theta_time_axis
+    ):
+        """A neuron with uniform firing should show weak theta modulation."""
+        rng = np.random.default_rng(123)
+        # Constant rate, no theta modulation
+        spike_count = rng.poisson(0.01, len(theta_time_axis))
+        theta_phase = pd.Series(
+            np.mod(2 * np.pi * 8 * theta_time_axis, 2 * np.pi) - np.pi,
+            index=theta_time_axis,
+        )
+
+        mod, phase = pr.fit_theta_modulation(
+            theta_phase,
+            theta_is_immobile,
+            spike_count,
+        )
+        # A function returning a constant 0 would pass ``mod < 0.5`` on its
+        # own, so require a usable preferred phase beside the modest depth.
+        assert mod < 0.5, f"mod={mod:.3f}"
+        assert np.isfinite(phase)
+
+    def test_the_regularized_theta_fit_is_statsmodels(
+        self, theta_phase, theta_is_immobile, theta_spike_count
+    ):
+        """``theta_mod`` comes from the elastic net.
+
+        statsmodels' ``fit_regularized(alpha=1e-20, L1_wt=0)`` lands ~1e-4 from
+        the unregularized MLE, so substituting one for the other would move a
+        shipped column. No hypothesis test is taken off it, so the depth and
+        phase come from this estimator alone.
+        """
+        import statsmodels.api as sm
+
+        modulation, preferred_phase = pr.fit_theta_modulation(
+            theta_phase, theta_is_immobile, theta_spike_count
+        )
+        joint_mask, design = pr.build_theta_design(theta_phase, theta_is_immobile)
+        regularized = sm.GLM(
+            theta_spike_count[joint_mask], design, family=sm.families.Poisson()
+        ).fit_regularized(alpha=1e-20, L1_wt=0.0)
+
+        assert modulation == pytest.approx(
+            np.hypot(regularized.params[1], regularized.params[2])
+        )
+        assert preferred_phase == pytest.approx(
+            np.arctan2(regularized.params[2], regularized.params[1])
+        )
+
+
+# --- Theta-phase modulation: the nearest-sample reindex ----------------------------
+
+
+class TestReindexByTolerance:
+    """Test tolerance parameter in reindex_by."""
+
+    def test_reindex_without_tolerance_matches_distant_points(self):
+        """Without tolerance, nearest neighbor matches even distant points."""
+        data = pd.Series([1.0, 2.0, 3.0], index=[0.0, 1.0, 2.0])
+        new_index = pd.Index([0.5, 1.5, 5.0])  # 5.0 is far from any point
+
+        # Suppress expected warning for this test
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", UserWarning)
+            result = pr.reindex_by(data, new_index, tolerance=None)
+
+        assert len(result) == 3
+        # All values should be present (5.0 matches to 2.0)
+        assert not np.isnan(result.iloc[2]), (
+            "Without tolerance, distant point should match"
+        )
+
+    def test_reindex_with_tolerance_rejects_distant_points(self):
+        """With tolerance, distant points should become NaN."""
+        data = pd.Series([1.0, 2.0, 3.0], index=[0.0, 1.0, 2.0])
+        # Use unambiguous distances: 0.1 from 0.0, 1.1 from 1.0, 5.0 is far from all
+        new_index = pd.Index([0.1, 1.1, 5.0])
+
+        result = pr.reindex_by(data, new_index, tolerance=0.5)
+
+        assert len(result) == 3
+        # Close points should match (0.1 -> 0.0, 1.1 -> 1.0)
+        assert result.iloc[0] == 1.0, "0.1 should match to 0.0 (distance 0.1)"
+        assert result.iloc[1] == 2.0, "1.1 should match to 1.0 (distance 0.1)"
+        # Distant point should be NaN
+        assert np.isnan(result.iloc[2]), (
+            "5.0 should be NaN (distance 3.0 > tolerance 0.5)"
+        )
+
+    def test_reindex_tolerance_exact_match(self):
+        """Exact matches should always work regardless of tolerance."""
+        data = pd.Series([10.0, 20.0, 30.0], index=[0.0, 1.0, 2.0])
+        new_index = pd.Index([0.0, 1.0, 2.0])  # Exact matches
+
+        result = pr.reindex_by(data, new_index, tolerance=0.001)
+
+        np.testing.assert_array_equal(result.values, [10.0, 20.0, 30.0])
+
+    def test_reindex_tolerance_with_dataframe(self):
+        """Tolerance should work with DataFrames too."""
+        data = pd.DataFrame(
+            {
+                "a": [1.0, 2.0, 3.0],
+                "b": [10.0, 20.0, 30.0],
+            },
+            index=[0.0, 1.0, 2.0],
+        )
+        new_index = pd.Index([0.1, 0.9, 5.0])
+
+        result = pr.reindex_by(data, new_index, tolerance=0.2)
+
+        assert result.shape == (3, 2)
+        # Close points match
+        assert result.iloc[0]["a"] == 1.0
+        assert result.iloc[1]["a"] == 2.0
+        # Distant point is NaN
+        assert np.isnan(result.iloc[2]["a"])
+        assert np.isnan(result.iloc[2]["b"])
+
+    def test_reindex_tolerance_zero_rejects_all_non_exact(self):
+        """Zero tolerance should only allow exact matches."""
+        data = pd.Series([1.0, 2.0, 3.0], index=[0.0, 1.0, 2.0])
+        new_index = pd.Index([0.0001, 1.0, 2.0001])
+
+        result = pr.reindex_by(data, new_index, tolerance=0.0)
+
+        assert np.isnan(result.iloc[0]), "0.0001 should be NaN (not exact match)"
+        assert result.iloc[1] == 2.0, "1.0 should match exactly"
+        assert np.isnan(result.iloc[2]), "2.0001 should be NaN (not exact match)"
+
+    def test_reindex_preserves_column_order(self):
+        """DataFrame columns should be preserved after reindexing."""
+        data = pd.DataFrame(
+            {
+                "col_z": [1.0, 2.0],
+                "col_a": [3.0, 4.0],
+                "col_m": [5.0, 6.0],
+            },
+            index=[0.0, 1.0],
+        )
+        new_index = pd.Index([0.5])
+
+        result = pr.reindex_by(data, new_index, tolerance=0.6)
+
+        assert list(result.columns) == ["col_z", "col_a", "col_m"]
+
+    def test_reindex_empty_input(self):
+        """Empty input should return empty output."""
+        data = pd.Series([], dtype=float)
+        new_index = pd.Index([0.0, 1.0])
+
+        result = pr.reindex_by(data, new_index, tolerance=0.1)
+
+        assert len(result) == 2
+        assert np.all(np.isnan(result))
+
+    def test_reindex_typical_neuroscience_use_case(self):
+        """Test typical use case: resampling spike counts to position time.
+
+        Spike counts live at well-separated times; the position grid
+        samples some bins close to a spike, others far from any
+        spike. Tolerance ``0.5`` s. The fixture is chosen so all
+        nearest-neighbor distances are unambiguously above or below
+        tolerance — the close→match, far→NaN contract holds without
+        depending on float roundoff at the tolerance boundary.
+
+            position_time | nearest spike (dist) | value
+            ------------- | --------------------- | -----
+            0.0           | 0.0 (exact)           | 1.0
+            1.0           | 1.2 (0.2 ≤ tol)       | 4.0
+            2.0           | 2.3 (0.3 ≤ tol)       | 9.0
+            3.0           | 2.3 (0.7 > tol)       | NaN
+            4.0           | 4.4 (0.4 ≤ tol)       | 16.0
+            5.0           | 4.4 (0.6 > tol)       | NaN
+            6.0           | 6.1 (0.1 ≤ tol)       | 36.0
+
+        Pinning the full expected vector catches:
+        - A regression that drops the ``<=`` boundary (tolerance
+          becomes strict ``<``): row at distance exactly ``tol``
+          would flip to NaN, but no row here sits at the boundary,
+          so the test stays robust to that detail.
+        - A regression that loosens the comparator (``<=`` ->
+          ``<= 1.5*tol``): distant rows (3.0, 5.0) would stop being
+          NaN.
+        - A regression that swaps tie-break direction in
+          ``method='nearest'`` for asymmetric-distance bins: would
+          shift values across rows.
+        """
+        spike_counts = pd.Series(
+            [1.0, 4.0, 9.0, 16.0, 36.0],
+            index=[0.0, 1.2, 2.3, 4.4, 6.1],
+        )
+        position_time = pd.Index(np.arange(0.0, 7.0, 1.0))
+
+        result = pr.reindex_by(spike_counts, position_time, tolerance=0.5)
+
+        assert len(result) == len(position_time)
+        expected = np.array([1.0, 4.0, 9.0, np.nan, 16.0, np.nan, 36.0])
+        np.testing.assert_array_equal(result.to_numpy(), expected)
+
+    def test_reindex_without_tolerance_raises_warning(self):
+        """Calling with tolerance=None should raise a UserWarning."""
+        data = pd.Series([1.0, 2.0, 3.0], index=[0.0, 1.0, 2.0])
+        new_index = pd.Index([0.5, 1.5, 2.5])
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            pr.reindex_by(data, new_index, tolerance=None)
+
+            assert len(w) == 1
+            assert issubclass(w[0].category, UserWarning)
+            assert "tolerance=None" in str(w[0].message)
+            assert "arbitrarily distant" in str(w[0].message)
+
+    def test_reindex_with_tolerance_no_warning(self):
+        """Calling with explicit tolerance should not raise a warning."""
+        data = pd.Series([1.0, 2.0, 3.0], index=[0.0, 1.0, 2.0])
+        new_index = pd.Index([0.5, 1.5, 2.5])
+
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter("always")
+            pr.reindex_by(data, new_index, tolerance=0.5)
+
+            # Filter out any unrelated warnings
+            tolerance_warnings = [
+                warning for warning in w if "tolerance=None" in str(warning.message)
+            ]
+            assert len(tolerance_warnings) == 0
