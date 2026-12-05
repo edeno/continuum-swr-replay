@@ -692,16 +692,10 @@ _LIK = Poisson()
 
 
 def _cell_reason(fit: ms.DayFit, b: int) -> str:
-    """Why a cell's training fit is not kept: its status and cause (a cell
-    whose smoothness search did not converge is never scored at the log
-    penalties where its search stopped)."""
-    cell = int(fit.cell_ids[b])
-    cause = (
-        fit.why_not_fitted.get(cell)
-        or fit.set_aside.get(cell)
-        or (fit.search.reason[b] if fit.status[b] == ms.SEARCH_NOT_CONVERGED else "")
-    )
-    return f"{TRAINING_FIT_FAILED}: {fit.status[b]}" + (f"; {cause}" if cause else "")
+    """Why a cell's training fit is not kept: its status and cause
+    (``DayFit.why_not_kept``; a cell whose smoothness search did not converge
+    is never scored at the log penalties where its search stopped)."""
+    return f"{TRAINING_FIT_FAILED}: {fit.why_not_kept(b)}"
 
 
 class _HeldOut:
