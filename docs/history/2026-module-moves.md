@@ -1340,3 +1340,13 @@ rate cohorts name there.
 | `scripts/replay_models/content/fit_content_series.py`: `make_plan`, `cohort_piece` | `content/content_series_family.py` (with `FAMILY`) | 3fe606599 |
 | `scripts/replay_models/content/read_content_series.py`: `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `RATE_SUMMARIES`, `rate_summaries`, `summaries` | `content/content_series_family.py` | 3fe606599 |
 | `tests/analysis/replay_models/rate/test_content_weighted_rates.py` | `tests/analysis/replay_models/content/test_content_weighted_rates.py` | 3fe606599 |
+
+## The detection comparison's colors join the palettes, 2026-12-05
+
+`visualization/inventory_examples.py` held only two colors and `detector_color`; they moved into
+`visualization/palettes.py` with the other colors. Branch `simplify-figures`.
+
+| Old place | New place |
+|---|---|
+| `visualization/inventory_examples.py`: `ANIMAL_POSITION_COLOR`, `MEMORYLESS_COLOR`, `detector_color` | `visualization/palettes.py`, the same names |
+| `tests/visualization/test_inventory_examples.py` | `tests/visualization/test_palettes_and_intervals.py` (`test_detector_colors_follow_the_paper_families`) |

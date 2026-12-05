@@ -141,7 +141,8 @@ on the command line has its one stage (`series_comparison.only_heldout_dir`).
   wide (`panel_layout.fit_full_width`): the axes keep their shares of the
   width, so the added width goes to the panels, the text keeps its size and
   the height does not change. The script refuses to save a figure outside the
-  range (`publication_style.check_full_width`). The saved width was not the
+  range (`publication_style.check_full_width`, which checks the journal's
+  limits of `check_journal_limits` from the same measurement). The saved width was not the
   nominal 6.5 in before: `save_figure` crops to what the figure draws, so a
   label past the right edge widened it and an empty left margin narrowed it.
   A figure that places panels by what they draw places them again at each
@@ -221,7 +222,8 @@ on the command line has its one stage (`series_comparison.only_heldout_dir`).
   as are Figure 1 and S1 (a simulation, and S1 a tracked CSV).
 
 Text sizes and line widths come from `publication_style.set_publication_style`
-and are checked by `check_journal_limits`; the letters follow convention 10 of
+and are checked by `check_journal_limits` (by `check_full_width` for a
+full-width figure); the letters follow convention 10 of
 [development.md](development.md).
 
 ## Supplementary figures

@@ -24,7 +24,6 @@ from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from scripts.figures import generate_figure06 as figure  # noqa: E402
@@ -107,7 +106,6 @@ def test_five_letters_in_three_rows_inside_the_limits(drawn):
             figure.panel_axes(drawn, "next_kind").get_position().x1
         )
     assert drawn.get_figheight() < 6.5
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 

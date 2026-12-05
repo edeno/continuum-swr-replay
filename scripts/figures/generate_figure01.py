@@ -80,7 +80,6 @@ from continuum_swr_replay.visualization.publication_style import (
     LABEL_SIZE,
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     drawn_extent,
     set_publication_style,
@@ -1033,7 +1032,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = generate_figure(simulate_and_decode(**SIMULATION))
 
     print(f"Saving to {args.output_dir}...")
-    check_journal_limits(fig)
     check_full_width(fig)
     save_figure(fig, "figure01", base_dir=args.output_dir, dpi=args.dpi)
     write_json(

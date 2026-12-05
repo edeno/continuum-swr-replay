@@ -611,7 +611,6 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
     panels["l"] = axes
     fit_full_width(fig)
-    fig.draw_without_rendering()
     place_letters(fig, panels, ["jk", "l"], ["jl"])
     check_placement(fig, panels)
     return fig

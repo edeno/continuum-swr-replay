@@ -322,7 +322,6 @@ def generate_figure(events: Mapping) -> Figure:
         fig,
         relayout=lambda: align_track_panel(fig, track, A_LEFT_IN / fig.get_figwidth()),
     )
-    fig.draw_without_rendering()
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
     draw_kind_legend(fig, events["events_by_kind"])

@@ -94,7 +94,6 @@ from continuum_swr_replay.parameters import FIGURE_DIR
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
-    check_journal_limits,
 )
 
 # ==============================================================================
@@ -721,11 +720,10 @@ def save_checked(
     fig: Figure, name: str, output_dir: Path, record: dict | None = None
 ) -> None:
     """Save a publication figure: check ``fig`` against the journal's limits
-    and full width (``publication_style.check_journal_limits``,
-    ``check_full_width``), save it as ``name`` in ``output_dir``
+    and full width (``publication_style.check_full_width``, one measurement
+    for both), save it as ``name`` in ``output_dir``
     (:func:`save_figure`) and, with ``record``, write the record of what it
     read beside it (``<name>.provenance.json``)."""
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, name, base_dir=output_dir)

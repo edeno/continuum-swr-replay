@@ -13,10 +13,10 @@ from matplotlib.colors import to_rgba  # noqa: E402
 from matplotlib.patches import Rectangle  # noqa: E402
 
 from continuum_swr_replay.visualization import evidence_drawings  # noqa: E402
-from continuum_swr_replay.visualization.inventory_examples import (  # noqa: E402
+from continuum_swr_replay.visualization.palettes import (  # noqa: E402
     ANIMAL_POSITION_COLOR,
+    COLORS,
 )
-from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 
 
 def _drawn(draw):

@@ -26,7 +26,6 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (  # no
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     draft_note,
     set_publication_style,
 )
@@ -119,7 +118,6 @@ def test_three_letters_in_one_row_inside_the_limits(drawn):
     letters = _letters(drawn)
     assert sorted(letters) == list("abc") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 
@@ -226,7 +224,6 @@ def test_the_draft_mark_is_drawn_under_the_panels(figure, monkeypatch):
     assert mark.get_text() == draft_note(1)
     fig.draw_without_rendering()
     assert all(ax.get_tightbbox().y0 > mark.get_window_extent().y1 for ax in fig.axes)
-    check_journal_limits(fig)
     check_full_width(fig)
     plt.close(fig)
 

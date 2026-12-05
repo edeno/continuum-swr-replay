@@ -27,6 +27,7 @@ from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     PANEL_LETTER_SIZE,
     drawn_extent,
+    saved_extent_in,
 )
 
 __all__ = [
@@ -328,9 +329,8 @@ def _saved_width_in(fig: Figure) -> float:
     """The width (in) ``fig`` will be saved at once its letters are placed:
     from the leftmost point it draws, less the letters' distance
     (:data:`LETTER_LEFT_PT`; a letter stays on the page), to the rightmost,
-    with the saving margin."""
-    fig.draw_without_rendering()
-    box = fig.get_tightbbox()
+    with the saving margin (``publication_style.saved_extent_in``)."""
+    box = saved_extent_in(fig)
     left = min(box.x0, max(box.x0 - LETTER_LEFT_PT / 72, 0.0))
     return box.x1 - left + 2 * float(plt.rcParams["savefig.pad_inches"])
 
@@ -348,7 +348,8 @@ def fit_full_width(
     and the text keeps its size. Call it after the panels are drawn and
     before the letters are placed (:func:`place_letters`), whose distance it
     counts, and before anything else is placed by the figure's drawn extent
-    (the kinds' legend, a draft mark). The height does not change.
+    (the kinds' legend, a draft mark). The height does not change. The figure
+    is left drawn at its new width.
 
     Parameters
     ----------

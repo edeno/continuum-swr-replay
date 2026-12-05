@@ -559,7 +559,7 @@ def generate_figure(inputs: dict):
     )  # fmt: skip
     session = inputs["session"]
     max_pos = float(np.ceil(session["data"]["position_info"].linear_position.max()))
-    ax_a = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)
+    ax_a = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)[0][0]
     rows = [outer[k].subgridspec(1, 3, wspace=0.5) for k in (1, 2, 3)]
     ax_b, ax_c, ax_d, ax_e, ax_f, ax_g, ax_h, ax_i, ax_j = (
         fig.add_subplot(row[k]) for row in rows for k in range(3)

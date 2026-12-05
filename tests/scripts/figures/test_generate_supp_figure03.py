@@ -40,7 +40,7 @@ def figure(offline, monkeypatch):
     def examples(fig, spec, session, windows, max_pos):
         ax = fig.add_subplot(spec)
         _label(ax)
-        return ax
+        return [(ax,)]
 
     monkeypatch.setattr(module, "draw_examples", examples)
     for name in (
@@ -79,7 +79,6 @@ def test_the_figure_is_saved_at_the_journals_full_width(figure):
     most 20 cm tall."""
     from continuum_swr_replay.visualization.publication_style import (
         check_full_width,
-        check_journal_limits,
         saved_size_cm,
     )
 
@@ -88,7 +87,6 @@ def test_the_figure_is_saved_at_the_journals_full_width(figure):
             fig = figure.generate_figure(_inputs(figure))
             width, height = saved_size_cm(fig)
             check_full_width(fig)
-            check_journal_limits(fig)
         assert 17.2 <= width <= 17.4 and height <= 20.0
         plt.close(fig)
 

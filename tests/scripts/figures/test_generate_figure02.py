@@ -52,7 +52,6 @@ from continuum_swr_replay.visualization import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     draft_note,
 )
 from scripts.figures import _draft_inputs  # noqa: E402
@@ -378,7 +377,6 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
         assert len({letters[k][0] for k in column}) == 1, column
     assert figure02.LETTER_ROWS == ("a", "b", "cdef", "ghi", "jk")
     assert figure02.LETTER_COLUMNS == ("abcgj", "d", "ehk", "fi")
-    check_journal_limits(drawn)
     # saved at the journal's full width, 17.2 to 17.4 cm
     check_full_width(drawn)
 
@@ -391,7 +389,6 @@ def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(figure02):
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure02.generate_figure(_inputs(figure02))
         check_full_width(fig)
-        check_journal_limits(fig)
     plt.close(fig)
 
 

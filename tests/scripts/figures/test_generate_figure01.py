@@ -33,7 +33,6 @@ class TestFigure:
         fig = figure.generate_figure(sim)
         assert "".join(text.get_text() for text in fig.texts) == FIGURES["1"].panels
         assert FIGURES["1"].script == "scripts/figures/generate_figure01.py"
-        figure.check_journal_limits(fig)
         figure.check_full_width(fig)
         plt.close(fig)
 
@@ -43,7 +42,6 @@ class TestFigure:
         still placed and saved at the journal's full width."""
         with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
             fig = figure.generate_figure(sim)
-            figure.check_journal_limits(fig)
             figure.check_full_width(fig)
         plt.close(fig)
 

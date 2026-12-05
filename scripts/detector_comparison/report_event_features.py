@@ -109,9 +109,7 @@ from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
 from continuum_swr_replay.runs.io import ok_epochs  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
-from continuum_swr_replay.visualization.inventory_examples import (  # noqa: E402
-    detector_color,
-)
+from continuum_swr_replay.visualization.palettes import detector_color  # noqa: E402
 from scripts.detector_comparison._report import (  # noqa: E402
     PENDING,
     PENDING_DETECTORS,
