@@ -1,0 +1,8 @@
+{
+  "produced_by": "scripts/figures/generate_figure01.py",
+  "git_commit": "2dbb55d3f227",
+  "simulation": {
+    "n_neurons": 30,
+    "seed": 0
+  }
+}
