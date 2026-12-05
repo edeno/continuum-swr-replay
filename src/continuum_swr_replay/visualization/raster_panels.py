@@ -19,6 +19,7 @@ from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
+    STATE_STYLES,
     visit_time_axis,
 )
 
@@ -107,7 +108,7 @@ def draw_observed_rate(ax: Axes, summary: pd.DataFrame, kind: str, clock: str) -
     """The stored observed rate over the animals of ``kind`` on ``clock``
     (``plain_rates.summarize_observed_rates``), rewarded solid and
     unrewarded dashed, from 0."""
-    for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+    for state, style in STATE_STYLES.items():
         rows = summary[
             (summary["kind"] == kind)
             & (summary["state"] == state)

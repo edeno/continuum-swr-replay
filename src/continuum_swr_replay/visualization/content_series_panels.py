@@ -62,11 +62,14 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_LW,
     BY_ANIMAL,
     CLOCK_LABELS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     HELDOUT_TITLES,
     JOINT,
     KINDS,
     MEAN_LW,
     VISIT_AXES,
+    animal_fits,
     check_finite,
     draw_band,
     draw_both_kinds,
@@ -75,11 +78,19 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_value_cell,
     has_difference,
     linear_axis,
+    not_in_run,
     observed_axis,
     only_heldout_dir,
+    over_animals,
+    planned_animals,
     ratio_axis,
     set_title,
+    share_left_y_axis,
+    state_key_handles,
     visit_time_axis,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    STATE_STYLES as REWARD_STYLES,
 )
 
 __all__ = [
@@ -103,8 +114,6 @@ __all__ = [
     "OBSERVED_SHARES",
     "RECENCY_SHARES",
     "STATE_STYLES",
-    "HELDOUT_GAINS",
-    "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "EVEN_SHARE",
     "FITTED_SHARES",
@@ -125,7 +134,6 @@ __all__ = [
     "label_points",
     "draw_observed_shares",
     "events_in_fits",
-    "over_animals",
     "tint",
 ]
 
@@ -178,7 +186,7 @@ def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) ->
 
 #: The reward states drawn and their line styles, as Figure 3e, f: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
-STATE_STYLES = {"rewarded": "-", "unrewarded": "--", "all": "-"}
+STATE_STYLES = {**REWARD_STYLES, "all": "-"}
 
 
 def draw_stacked_rates(
@@ -231,11 +239,6 @@ def draw_stacked_rates(
     for area, klass in zip(areas, classes, strict=True):
         area.set_gid(f"{kind}|{klass}|{state}|stacked")
     return means
-
-
-def over_animals(name: str) -> str:
-    """The summary over the animals of a ``rates`` stage table."""
-    return f"{name}__over_animals__{BY_ANIMAL}"
 
 
 def tint(color: str, amount: float) -> str:
@@ -653,10 +656,6 @@ def draw_fitted_recency_shares(
     )  # fmt: skip
 
 
-#: The tables of the held-out gains (:func:`read_heldout`).
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-
-
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
     """The run's held-out gains and their summary
     (``series_comparison.only_heldout_dir``), as stored; a partial stage is read, and its figures say so."""
@@ -861,15 +860,6 @@ LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
 MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
 
-def _not_in_run(ax: Axes) -> None:
-    """The note of a cell whose table the run lacks."""
-    ax.text(
-        0.5, 0.8, "Not in\nthis run", transform=ax.transAxes, ha="center",
-        va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        gid="not in this run",
-    )  # fmt: skip
-
-
 def draw_current_curve(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -891,7 +881,7 @@ def draw_current_curve(
             ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
         )
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, ODDS_LABEL)
     set_title(ax, "Model:\ncurrent arm")
@@ -927,7 +917,7 @@ def draw_model_difference(
     if name in tables and has_difference(tables, name):
         draw_difference_curve(ax, tables, name, point, **where)
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     if clock is not None:
         visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
@@ -1049,8 +1039,6 @@ MODEL_SHADE = 0.6
 
 def model_shade(color: str) -> str:
     """The kind's ``color`` darkened for its model line (:data:`MODEL_SHADE`)."""
-    from matplotlib.colors import to_hex, to_rgb
-
     return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
 
 
@@ -1143,9 +1131,7 @@ def clock_cell(ax: Axes, clock: str, joined_left: bool) -> None:
     visit_time_axis(ax, clock)
     ax.set_xlabel(CLOCK_LABELS[clock])
     if joined_left:
-        ax.spines["left"].set_visible(False)
-        ax.tick_params(left=False, labelleft=False)
-        ax.set_ylabel("")
+        share_left_y_axis(ax, hide_spine=True)
 
 
 def shade_few_events(ax: Axes, note: bool = False) -> None:
@@ -1260,9 +1246,6 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     every[0].set_ylabel(SHARE_LABEL)
 
 
-#: S5o's reward states and their line styles (``plain_shares.STATES``:
-#: rewarded from the pump onset on, an omission): the same axes for both.
-REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
 #: S5o's pairs of cells: the class of arm, its cells' stem and its title.
 REWARD_PAIRS = (
     ("current", "current", SHARE_CLASSES["current"]),
@@ -1325,10 +1308,7 @@ def draw_reward_shares(
     cells[0].set_xlabel(CLOCK_LABELS["arrival"])
     center_label(cells[0], cells[0], cells[1])
     right = cells[-1].get_position()
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in REWARD_STYLES.values()
-    ]
+    handles = state_key_handles()
     labels = ["Rewarded", "Unrewarded"]
     if fitted:
         handles.append(Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW))
@@ -1517,8 +1497,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     cells of Figure 5a and b. The reported ``leaving_quarter_s_vs_2_s`` is
     this curve at 0.25 s over its value at 2 s."""
     draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
-    ax.set_ylabel("")
-    ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
+    share_left_y_axis(ax)  # the row's one y axis, labeled at cell 1
     ax.set_xlabel(CLOCK_LABELS["leaving"])
     set_title(ax, SUMMARY_TITLES["leaving_curve"])
 
@@ -1572,12 +1551,12 @@ def draw_heldout_entries(
     (``rate_series_panels.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
     shares, under the content family's title (``HELDOUT_TITLES``)."""
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
+    gains, summary = (
+        animal_fits(tables[HELDOUT_GAINS]),
+        animal_fits(tables[HELDOUT_SUMMARY]),
+    )
     draw_term_gains(
-        ax, gains, summary, heldout_terms(summary, entries), planned.split(","),
+        ax, gains, summary, heldout_terms(summary, entries), planned_animals(gains),
         group_ends=group_ends,
     )  # fmt: skip
     set_title(ax, HELDOUT_TITLES["content"])

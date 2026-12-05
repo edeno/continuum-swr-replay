@@ -23,6 +23,9 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.visualization import (  # noqa: E402
     content_covariate_diagram as ccd,
 )
+from continuum_swr_replay.visualization import (  # noqa: E402
+    rate_covariate_diagram as diagram,
+)
 from tests.support._content_rows import (  # noqa: E402
     EVENT_ARMS,
     content_rows,
@@ -48,7 +51,7 @@ def made_up():
 def draw(made_up, rows=None):
     the_stretch, made_rows, behavior, the_posterior = made_up
     fig = plt.figure(figsize=(WIDTH, HEIGHT))
-    axes = ccd.figure_axes(fig, 0.2, 1.3, 4.3)
+    axes = diagram.figure_axes(fig, 0.2, 1.3, 4.3, 0.03, tracks=ccd.TRACKS)
     ccd.draw_content_stretch(
         axes, the_stretch, made_rows if rows is None else rows, behavior, the_posterior
     )

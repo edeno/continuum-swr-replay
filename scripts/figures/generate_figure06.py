@@ -102,7 +102,6 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_kinds_over_cells,
     heldout_files_record,
     name_time_once,
-    over_animals,
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -127,10 +126,13 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     letter_panels,
     linear_axis,
     only_heldout_dir,
+    over_animals,
     pinned_heldout_dir,
+    rates_record,
     read_rate_heldout,
     read_summaries,
     set_title,
+    share_left_y_axis,
     summaries_record,
     values_over_animals,
 )
@@ -189,9 +191,9 @@ def read_inputs(
     from the content run's), as two mappings: both runs hold a table named
     ``values``."""
     if rate_run_dir is None:
-        rate_run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        rate_run_dir = paths.rate_series_run_dir()
     if content_run_dir is None:
-        content_run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+        content_run_dir = paths.content_series_run_dir()
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(
         rate_run_dir, rate_heldout or pinned_heldout_dir(), FIGURE6_HELDOUT_TERMS
     )
@@ -218,8 +220,7 @@ def draw_previous_event(
             axes[name], tables, estimand, PREVIOUS_EVENT, PREVIOUS_ODDS, "content",
             title,
         )  # fmt: skip
-    axes["previous_other"].set_ylabel("")
-    axes["previous_other"].tick_params(labelleft=False)  # one y axis, labeled once
+    share_left_y_axis(axes["previous_other"])  # one y axis, labeled once
 
 
 #: Panel d's odds axis: its limits and ticks.
@@ -296,8 +297,7 @@ def draw_heldout_pair(
     rate_cell, content_cell = cells
     draw_heldout(rate_cell, rate, FIGURE6_HELDOUT_TERMS)
     draw_heldout_entries(content_cell, content, FIGURE6_HELDOUT_ENTRIES, ())
-    content_cell.set_ylabel("")
-    content_cell.tick_params(labelleft=False)
+    share_left_y_axis(content_cell)
 
 
 def generate_figure(
@@ -364,10 +364,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    rate_run = args.rate_run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
-    content_run = args.content_run_dir or (
-        paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    )
+    rate_run = args.rate_run_dir or paths.rate_series_run_dir()
+    content_run = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
     rate_heldout = (
         only_heldout_dir(rate_run) if args.rate_run_dir else pinned_heldout_dir()
@@ -377,13 +375,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure06", base_dir=args.output_dir)
     record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))
-    content = figure_record(content_run, CONTENT_TABLES, produced_by(__file__))
-    record["content_series_run"] = content["rate_series_run"]
-    record["content_tables"] = content["tables"]
-    record["content_rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else content_run.name,
-        "tables": summaries_record(rates_dir, CONTENT_RATE_TABLES),
-    }
+    record["content_series_run"] = content_run.name
+    record["content_tables"] = summaries_record(content_run, CONTENT_TABLES)
+    record["content_rates"] = rates_record(
+        args.rates_dir, content_run, CONTENT_RATE_TABLES
+    )
     record["heldout"] = heldout_record(rate_heldout)
     record["content_heldout"] = heldout_files_record(content_run)
     write_json(

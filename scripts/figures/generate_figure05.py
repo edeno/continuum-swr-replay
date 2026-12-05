@@ -149,15 +149,12 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_where,
     heldout_files_record,
     merged_share_tables,
-    over_animals,
     pairs,
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     check_journal_limits,
-    check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -167,8 +164,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     figure_record,
     grid_figure,
+    letter_panels,
+    over_animals,
+    rates_record,
     read_summaries,
-    summaries_record,
     values_over_animals,
 )
 
@@ -196,11 +195,11 @@ def read_content_inputs(
     run_dir: Path | None = None, rates_dir: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
-    default ``paths.content_series_root() / paths.CONTENT_SERIES_RUN``),
+    default ``paths.content_series_run_dir()``),
     :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
     same run) and the run's held-out gains."""
     if run_dir is None:
-        run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
+        run_dir = paths.content_series_run_dir()
     return (
         read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
@@ -268,11 +267,6 @@ ROW_WIDTHS = {
 #: first.
 PAIR_INNER_GAP = 0.22
 
-# The panel letters as they sit in the figure: the letters of a row share a
-# height, the letters of a column a left edge.
-LETTER_ROWS = ("a", "b", "cd", "ef")
-LETTER_COLUMNS = ("abce",)
-
 
 def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """Draw the figure from :func:`read_content_inputs`' tables (the shares
@@ -313,17 +307,12 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
     )
-    fig.draw_without_rendering()
-    letters = {
-        "a": [axes[name] for name in STACK_CELLS],
-        "b": [axes[name] for name in CLASS_CELLS],
-        "c": [axes[name] for name in SUMMARY_CELLS],
-        "d": [axes[name] for name in RECENT_CELLS],
-        "e": [axes[REWARD_MODEL_CELL]],
-        "f": [axes["heldout"]],
-    }
-    place_letters(fig, letters, LETTER_ROWS, LETTER_COLUMNS)
-    check_placement(fig, letters)
+    letter_panels(
+        fig,
+        axes,
+        LAYOUT,
+        joined=(STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS),
+    )
     draw_kind_legend(fig)
     return fig
 
@@ -359,20 +348,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.content_run_dir or (
-        paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    )
+    run_dir = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_content_inputs(run_dir, rates_dir))
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)
-    record = figure_record(run_dir, TABLES, produced_by(__file__))
-    record["content_series_run"] = record.pop("rate_series_run")
-    record["rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
-        "tables": summaries_record(rates_dir, RATE_TABLES),
-    }
+    record = figure_record(
+        run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
+    )
+    record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
     record["heldout"] = heldout_files_record(run_dir)
     write_json(
         args.output_dir / "figure05.provenance.json",

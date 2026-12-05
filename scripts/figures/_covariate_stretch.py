@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import replace
+from functools import cache
 from pathlib import Path
 
 import pandas as pd
@@ -47,6 +48,26 @@ def _cohort(run_dir: Path, animal: str, kind: str) -> Path:
     return Path(run_dir) / COHORTS / f"{animal}__{kind}.pkl"
 
 
+def _animals(run_dir: Path) -> list[str]:
+    """The animals of the run's cohort rows, in name order."""
+    return sorted(
+        p.name.removesuffix("__swr.pkl")
+        for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
+    )
+
+
+@cache
+def _read_cohort_file(path: Path, mtime_ns: int) -> dict:
+    return pd.read_pickle(path)["cohort"]
+
+
+def _read_cohort(path: Path) -> dict:
+    """A cohort file's rows (its ``cohort``), read once per process while the
+    file is unchanged: Figure S5 reads the cohorts of S4a's search and then
+    of its own."""
+    return _read_cohort_file(Path(path), Path(path).stat().st_mtime_ns)
+
+
 def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Path]]:
     """The stretch panel a draws, from the run's cohort rows, and the
     cohort files read.
@@ -65,11 +86,8 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
         If no animal has a qualifying stretch.
     """
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
-    animals = sorted(
-        p.name.removesuffix("__swr.pkl")
-        for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
-    )
+        run_dir = paths.rate_series_run_dir()
+    animals = _animals(run_dir)
     if not animals:
         raise FileNotFoundError(f"no cohort rows in {Path(run_dir) / COHORTS}")
     read: list[Path] = []
@@ -77,7 +95,7 @@ def read_stretch(run_dir: Path | None = None) -> tuple[diagram.Stretch, list[Pat
     for animal in animals:
         files = [_cohort(run_dir, animal, kind) for kind in ("swr", "no_swr")]
         read += files
-        swr, no_swr = (pd.read_pickle(f)["cohort"] for f in files)
+        swr, no_swr = (_read_cohort(f) for f in files)
         visits = pd.concat(
             [diagram.visit_table(swr[k].rows, no_swr[k].rows) for k in swr]
         )
@@ -120,10 +138,7 @@ def read_content_stretch(
     ValueError
         If no stretch qualifies even with every relaxation.
     """
-    animals = sorted(
-        p.name.removesuffix("__swr.pkl")
-        for p in (Path(run_dir) / COHORTS).glob("*__swr.pkl")
-    )
+    animals = _animals(run_dir)
     if animal not in animals:
         raise FileNotFoundError(f"no cohort rows of {animal} in {run_dir}")
     scopes = [
@@ -138,7 +153,7 @@ def read_content_stretch(
         if name not in cohorts:
             files = [_cohort(run_dir, name, kind) for kind in ("swr", "no_swr")]
             read.extend(files)
-            cohorts[name] = tuple(pd.read_pickle(f)["cohort"] for f in files)
+            cohorts[name] = tuple(_read_cohort(f) for f in files)
         return cohorts[name]
 
     def scope_inputs(names):
@@ -195,3 +210,43 @@ def read_content_stretch(
             }
             return stretch, rows.reset_index(drop=True), read, record
     raise ValueError(f"no stretch qualifies for the content diagram in {run_dir}")
+
+
+def read_decode_frame(stretch: diagram.Stretch) -> tuple:
+    """The epoch's decode over the stretch's session: its files
+    (``decode_paths``, under ``paths.processed_data_dir()``), the session's
+    NWB file name, its decode frame (read through the SWR source: the SWRs
+    drawn are the analyses', not the decode's stored ripple labels), its
+    decode environment, and a record of the window and the two files read.
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch's decode frame or environment is missing.
+    """
+    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+        read_dot_with_swr_source,
+    )
+    from continuum_swr_replay.decoding.files import decode_paths
+    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    from continuum_swr_replay.runs.io import sha256_file
+
+    first = stretch.visits.iloc[0]
+    animal, date, epoch = (str(first[k]) for k in diagram.SESSION_KEY)
+    nwb_file_name = f"{animal}{date}_.nwb"
+    identifier = format_epoch_identifier(nwb_file_name, epoch, "HPC")
+    files = decode_paths(identifier, paths.processed_data_dir())
+    lo, hi = diagram.time_window(stretch)
+    frame = read_dot_with_swr_source(files.data_over_time)
+    environment = pd.read_pickle(files.environment)
+    record = {
+        "window_s": [lo, hi],
+        **{
+            name: {"path": path.name, "sha256": sha256_file(path)}
+            for name, path in (
+                ("decode_frame", files.data_over_time),
+                ("decode_environment", files.environment),
+            )
+        },
+    }
+    return files, nwb_file_name, frame, environment, record

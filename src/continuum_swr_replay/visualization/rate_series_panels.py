@@ -59,6 +59,7 @@ import matplotlib.transforms as mtransforms
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.axis import Axis
 from matplotlib.figure import Figure
 from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
@@ -121,6 +122,7 @@ __all__ = [
     "KIND_MODEL",
     "KINDS",
     "SUMMARIES",
+    "animal_fits",
     "animal_values",
     "cell_axes",
     "check_same_fits",
@@ -136,10 +138,12 @@ __all__ = [
     "decade_ratio_axis",
     "events_by_kind",
     "figure_record",
+    "fixed_ticks",
     "grid_figure",
     "heldout_tables",
     "letter_panels",
     "linear_axis",
+    "rates_record",
     "summaries_record",
     "two_line_groups",
     "visit_time_axis",
@@ -150,7 +154,9 @@ __all__ = [
     "observed_means",
     "mark_support",
     "name_kinds",
+    "not_in_run",
     "over_animals",
+    "planned_animals",
     "rate_ratio",
     "ratio_axis",
     "only_heldout_dir",
@@ -158,8 +164,10 @@ __all__ = [
     "read_summaries",
     "select",
     "set_title",
+    "share_left_y_axis",
     "summary_value",
     "supported_points",
+    "value_group_ticks",
     "values_over_animals",
 ]
 
@@ -280,7 +288,7 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     Parameters
     ----------
     run_dir : Path
-        The run's folder (``paths.rate_series_root() / paths.RATE_SERIES_RUN``).
+        The run's folder (``paths.rate_series_run_dir()``).
     names : iterable of str
         The tables, by the stem of their file in ``summaries/``.
 
@@ -421,10 +429,15 @@ def check_complete(table: pd.DataFrame, name: str) -> None:
             )
 
 
-def figure_record(run_dir: Path, names: Iterable[str], produced_by: str) -> dict:
+def figure_record(
+    run_dir: Path,
+    names: Iterable[str],
+    produced_by: str,
+    run_key: str = "rate_series_run",
+) -> dict:
     """What a figure read, to save beside it: the script, the commit it ran
     at, the run and, for each summary table, its sha256 and the commit its
-    summary step ran at (its provenance sidecar's ``git_hash``).
+    summary step ran at (:func:`summaries_record`).
 
     Parameters
     ----------
@@ -433,24 +446,21 @@ def figure_record(run_dir: Path, names: Iterable[str], produced_by: str) -> dict
         The tables :func:`read_summaries` read.
     produced_by : str
         The script (``runs.provenance.produced_by``).
+    run_key : str
+        The key of the run folder's name (``content_series_run`` for a
+        content series run).
 
     Returns
     -------
     dict
-        ``produced_by``, ``git_commit``, ``rate_series_run`` (the run
-        folder's name) and ``tables``.
+        ``produced_by``, ``git_commit``, ``run_key`` (the run folder's name)
+        and ``tables``.
     """
-    folder = Path(run_dir) / SUMMARIES
-    tables = {}
-    for name in names:
-        path = folder / f"{name}.parquet"
-        sidecar = json.loads(fit_provenance_path(path).read_text())
-        tables[name] = {"sha256": sha256_file(path), "git_hash": sidecar["git_hash"]}
     return {
         "produced_by": produced_by,
         "git_commit": described_commit(),
-        "rate_series_run": Path(run_dir).name,
-        "tables": tables,
+        run_key: Path(run_dir).name,
+        "tables": summaries_record(run_dir, tuple(names)),
     }
 
 
@@ -586,6 +596,23 @@ def draw_curve(
     """
     units = select(tables[name], kind, model, fit_by=BY_ANIMAL, **where)
     over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
+    _draw_units_and_summary(ax, units, over, name, point, kind, color, ls)
+
+
+def _draw_units_and_summary(
+    ax: Axes,
+    units: pd.DataFrame,
+    over: pd.DataFrame,
+    name: str,
+    point: str,
+    label: str,
+    color: str,
+    ls: str = "-",
+) -> None:
+    """Each animal's curve, the summary over the animals (sorted by
+    ``point``) and its band, as rate ratios, after checking them
+    (:func:`draw_curve`, :func:`draw_difference_curve`); the artists' ``gid``
+    start with ``label``."""
     check_finite(units, ["estimate"], name)
     check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
     for animal, rows in units.groupby("animal"):
@@ -597,11 +624,11 @@ def draw_curve(
             lw=ANIMAL_LW,
             alpha=ANIMAL_ALPHA,
             ls=ls,
-            gid=f"{kind}|{animal}",
+            gid=f"{label}|{animal}",
         )
     draw_band(
         ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
-        f"{kind}|band",
+        f"{label}|band",
     )  # fmt: skip
     ax.plot(
         over[point],
@@ -609,7 +636,7 @@ def draw_curve(
         color=color,
         lw=MEAN_LW,
         ls=ls,
-        gid=f"{kind}|over animals",
+        gid=f"{label}|over animals",
     )
 
 
@@ -655,22 +682,7 @@ def draw_difference_curve(
     units = (swr - no_swr).dropna().rename("estimate").reset_index()
     over = select(tables[over_animals(name)], DIFFERENCE, model, **where)
     over = over.sort_values(point)
-    check_finite(units, ["estimate"], name)
-    check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
-    for animal, rows in units.groupby("animal"):
-        rows = rows.sort_values(point)
-        ax.plot(
-            rows[point], rate_ratio(rows["estimate"]), color=color, lw=ANIMAL_LW,
-            alpha=ANIMAL_ALPHA, gid=f"{DIFFERENCE}|{animal}",
-        )  # fmt: skip
-    draw_band(
-        ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
-        f"{DIFFERENCE}|band",
-    )  # fmt: skip
-    ax.plot(
-        over[point], rate_ratio(over["estimate"]), color=color, lw=MEAN_LW,
-        gid=f"{DIFFERENCE}|over animals",
-    )  # fmt: skip
+    _draw_units_and_summary(ax, units, over, name, point, DIFFERENCE, color)
 
 
 def draw_both_kinds(
@@ -717,7 +729,8 @@ def summary_value(
     over: pd.DataFrame, estimand: str, scale: str, tested: str
 ) -> pd.Series:
     """The value over the animals of one coefficient (log scale): the
-    summary's ``estimate``, ``low``, ``high`` and ``n_animals``.
+    summary's row (``estimate``, ``low``, ``high``, ``n_animals`` and
+    ``n_units_without_value`` among its columns).
 
     Raises
     ------
@@ -734,7 +747,7 @@ def summary_value(
             f"{len(rows)} summary rows of {estimand!r} ({scale}, {tested!r}); "
             "expected one."
         )
-    return rows.iloc[0][["estimate", "low", "high", "n_animals"]].astype(float)
+    return rows.iloc[0]
 
 
 def draw_values(
@@ -764,26 +777,19 @@ def draw_values(
     over = tables[name]
     for group, (tested, color, _) in enumerate(VALUE_GROUPS):
         animals = animal_values(tables["values"], estimand, scale, model, tested)
-        rows = over[
-            (over["estimand_id"] == estimand)
-            & (over["scale"] == scale)
-            & (over["tested"] == tested)
-        ]
-        check_drawn_summary(rows, len(animals), name, "values")
         summary = summary_value(over, estimand, scale, tested)
-        row = pd.Series(
-            {
-                "animals": rate_ratio(animals),
-                "animal_names": list(animals.index),
-                "estimate": float(rate_ratio(summary["estimate"])),
-                "ci_low": float(rate_ratio(summary["low"])),
-                "ci_high": float(rate_ratio(summary["high"])),
-            }
-        )
-        n_collections = len(ax.collections)
-        draw_animal_gain(ax, group, row, color, spread=True)
-        ax.collections[n_collections].set_gid(f"{tested}|animals")
-        ax.containers[-1].lines[0].set_gid(f"{tested}|over animals")
+        check_drawn_summary(summary.to_frame().T, len(animals), name, "values")
+        _draw_mark(
+            ax, group, rate_ratio(animals), list(animals.index),
+            *(float(rate_ratio(float(summary[c]))) for c in ("estimate", "low", "high")),
+            color, tested,
+        )  # fmt: skip
+    value_group_ticks(ax)
+
+
+def value_group_ticks(ax: Axes) -> None:
+    """The x axis of a coefficient's three groups (:data:`VALUE_GROUPS`),
+    each labeled at its tick, slanted (:func:`draw_values`)."""
     ax.set_xticks(
         range(len(VALUE_GROUPS)),
         [label for *_, label in VALUE_GROUPS],
@@ -811,18 +817,28 @@ def draw_value_cell(
     axis: tuple[float, float, Sequence[float]],
     family: str,
     title: str,
+    scale: str = "per_raw_unit",
+    ylabel: str | None = None,
 ) -> None:
     """A value cell, the one way the figures draw one: a coefficient's dots
     per animal and its summary over the animals for No SWR, SWR and their
-    ratio (:func:`draw_values`, per raw unit), the groups unrotated
-    (:func:`two_line_groups`), on the log ratio axis ``axis`` (its limits and
-    ticks) with the reference line at 1 (:func:`ratio_axis`), labeled by the
-    family's quantity (:data:`VALUE_YLABELS`), the contrast in ``title``. A
-    figure lays the cell out :data:`VALUE_CELL_WIDTH_IN` wide."""
-    draw_values(ax, tables, estimand, "per_raw_unit", model)
+    ratio (:func:`draw_values`, by default per raw unit; ``scale``), the
+    groups unrotated (:func:`two_line_groups`), on the log ratio axis
+    ``axis`` (its limits and ticks) with the reference line at 1
+    (:func:`ratio_axis`), labeled by the family's quantity
+    (:data:`VALUE_YLABELS`) unless ``ylabel`` is given, the contrast in
+    ``title``. A figure lays the cell out :data:`VALUE_CELL_WIDTH_IN` wide."""
+    draw_values(ax, tables, estimand, scale, model)
     two_line_groups(ax)
-    ratio_axis(ax, *axis, VALUE_YLABELS[family])
+    ratio_axis(ax, *axis, ylabel or VALUE_YLABELS[family])
     set_title(ax, title)
+
+
+def fixed_ticks(axis: Axis, ticks: Sequence[float]) -> None:
+    """Major ticks at ``ticks``, labeled ``%g``, and no minor ticks."""
+    axis.set_major_locator(mticker.FixedLocator(ticks))
+    axis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    axis.set_minor_locator(mticker.NullLocator())
 
 
 def ratio_axis(
@@ -840,9 +856,7 @@ def ratio_axis(
     the x axis is set."""
     ax.set_yscale("log")
     ax.set_ylim(low, high)
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, ticks)
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
     ax.set_ylabel(label)
     mark_off_axis(ax)
@@ -1077,6 +1091,17 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
     return out
 
 
+def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) -> dict:
+    """What a figure read of a ``rates`` stage: its folder (``rates_dir``
+    as given, or the run folder's name where it is None: the run's own
+    stage) and its tables (:func:`summaries_record`)."""
+    folder = rates_dir or run_dir
+    return {
+        "folder": str(rates_dir) if rates_dir else Path(run_dir).name,
+        "tables": summaries_record(folder, names),
+    }
+
+
 #: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
 #: unrotated, on two or three lines; the ratio is the kind difference of
 #: the model, SWR over No SWR (each animal's SWR value less its No SWR value
@@ -1108,10 +1133,31 @@ def linear_axis(
     ticks; ``invert`` puts 0 at the right (a clock counting down)."""
     ax.set_xscale("linear")
     ax.set_xlim((end, 0) if invert else (0, end))
-    ax.xaxis.set_major_locator(mticker.FixedLocator(np.arange(0, end + 1e-9, step)))
-    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.xaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.xaxis, np.arange(0, end + 1e-9, step))
     ax.set_xlabel(label)
+
+
+def not_in_run(ax: Axes, what: str | None = None) -> None:
+    """The note of a panel or cell whose model or table the run does not
+    hold, above its reference line (``gid`` ``"not in this run"``), with
+    ``what`` it lacks in parentheses when given."""
+    text = "Not in\nthis run" if what is None else f"Not in this run\n({what})"
+    ax.text(
+        0.5, 0.8, text, transform=ax.transAxes, ha="center", va="center",
+        fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="not in this run",
+    )  # fmt: skip
+
+
+def share_left_y_axis(ax: Axes, hide_spine: bool = False) -> None:
+    """A cell on the y axis of the cell at its left: no tick labels or y
+    label of its own; with ``hide_spine``, no left spine or ticks either (a
+    cell joined to the one at its left)."""
+    if hide_spine:
+        ax.spines["left"].set_visible(False)
+        ax.tick_params(left=False, labelleft=False)
+    else:
+        ax.tick_params(labelleft=False)
+    ax.set_ylabel("")
 
 
 def set_title(ax: Axes, title: str) -> None:
@@ -1667,6 +1713,17 @@ def heldout_tables(
 GROUP_GAP = 1.0
 
 
+def animal_fits(table: pd.DataFrame) -> pd.DataFrame:
+    """The rows of the animal fits (``fit_by`` :data:`BY_ANIMAL`)."""
+    return table[table["fit_by"] == BY_ANIMAL]
+
+
+def planned_animals(table: pd.DataFrame) -> list[str]:
+    """The planned animals a table records (its one ``animals_planned``)."""
+    (planned,) = table["animals_planned"].unique()
+    return sorted(planned.split(","))
+
+
 def draw_term_gains(
     ax: Axes,
     gains: pd.DataFrame,
@@ -1687,8 +1744,9 @@ def draw_term_gains(
     ----------
     ax : Axes
     gains, summary : pd.DataFrame
-        The animal units' gains (``series_comparison.heldout_gains``) and
-        their summary over the animals (``gain_summary``), of either family.
+        The gains (``series_comparison.heldout_gains``) and their summary
+        over the animals (``gain_summary``), of either family; only the
+        animal fits' rows are drawn (:func:`animal_fits`).
     terms : sequence of (str, str or sequence of (str, bool))
         Each term's label and its comparison, in order; or its comparisons,
         each with whether its dots are open (``hollow``), drawn side by side
@@ -1711,6 +1769,7 @@ def draw_term_gains(
         row of a term and kind, it is not over the animals drawn or not
         finite (``check_drawn_summary``), or a value is outside the axis.
     """
+    gains, summary = animal_fits(gains), animal_fits(summary)
     animals = sorted(animals)
     linear, limits, ticks = HELDOUT_AXIS
     centers, start, end = [], 0.0, 0.0
@@ -1739,9 +1798,7 @@ def draw_term_gains(
     draw_zero_line(ax)
     ax.set_yscale("symlog", linthresh=linear, linscale=1.0)
     ax.set_ylim(*limits)
-    ax.yaxis.set_major_locator(mticker.FixedLocator(ticks))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, ticks)
     ax.set_xticks(centers, [_two_lines(label) for label, _ in terms])
     ax.tick_params(axis="x", length=0)
     ax.set_xlim(-0.6, end + 0.6)
@@ -1784,17 +1841,40 @@ def _draw_term_gain(
             f"{limits}: {min(values):.3g} to {max(values):.3g}."
         )
     rows = rows.sort_values("animal")
+    _draw_mark(
+        ax, x, rows["gain_per_event"].to_numpy(dtype=float), list(rows["animal"]),
+        float(row["estimate"]), float(row["low"]), float(row["high"]), KINDS[kind],
+        gid, hollow,
+    )  # fmt: skip
+
+
+def _draw_mark(
+    ax: Axes,
+    x: float,
+    animals: np.ndarray,
+    names: list[str],
+    estimate: float,
+    low: float,
+    high: float,
+    color: str,
+    gid: str,
+    hollow: bool = False,
+) -> None:
+    """A dot per animal at ``x`` and the summary over the animals with its
+    interval beside them (``heldout_gain_panels.draw_animal_gain``), the dots'
+    ``gid`` ``"<gid>|animals"`` and the error bar's ``"<gid>|over animals"``
+    (:func:`draw_values`, :func:`_draw_term_gain`)."""
     mark = pd.Series(
         {
-            "animals": rows["gain_per_event"].to_numpy(dtype=float),
-            "animal_names": list(rows["animal"]),
-            "estimate": float(row["estimate"]),
-            "ci_low": float(row["low"]),
-            "ci_high": float(row["high"]),
+            "animals": animals,
+            "animal_names": names,
+            "estimate": estimate,
+            "ci_low": low,
+            "ci_high": high,
         }
     )
     n_collections = len(ax.collections)
-    draw_animal_gain(ax, x, mark, KINDS[kind], spread=True, hollow=hollow)
+    draw_animal_gain(ax, x, mark, color, spread=True, hollow=hollow)
     ax.collections[n_collections].set_gid(f"{gid}|animals")
     ax.containers[-1].lines[0].set_gid(f"{gid}|over animals")
 
@@ -1836,6 +1916,15 @@ DROP_DASH, DROP_LW = (0, (4, 2)), 0.6
 HISTORY_END_S = 0.5
 #: Their ratio axis and its ticks.
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
+
+
+def state_key_handles() -> list[Line2D]:
+    """A key's lines of the reward states (:data:`STATE_STYLES`), in the
+    reference gray."""
+    return [
+        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
+        for style in STATE_STYLES.values()
+    ]
 
 
 def draw_observed_rates(
@@ -1965,10 +2054,7 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
             draw_observed_rates(ax, rates, summary, kind, axis, ALL_STYLE)
         ax.set_title("")
     observed_axis(axes, RATE_HEADROOM)
-    leaving = axes[1]
-    leaving.spines["left"].set_visible(False)
-    leaving.tick_params(left=False, labelleft=False)
-    leaving.set_ylabel("")
+    share_left_y_axis(axes[1], hide_spine=True)
 
 
 #: The reward panel's cells and the kind each draws.
@@ -1996,12 +2082,8 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
             axes[panel], rates, summary, kind, animal_states=REWARDED_ANIMALS
         )
     observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
-    axes["swr_rates"].tick_params(labelleft=False)
-    axes["swr_rates"].set_ylabel("")
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in STATE_STYLES.values()
-    ]
+    share_left_y_axis(axes["swr_rates"])
+    handles = state_key_handles()
     left, right = (axes[panel].get_position() for panel in RATE_PANELS)
     fig = axes["no_swr_rates"].figure
     above = mtransforms.ScaledTranslation(0, KEY_ABOVE_PT / 72, fig.dpi_scale_trans)
@@ -2090,14 +2172,24 @@ def draw_reward_history(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 DRIFT_LAST_VISIT = 180
 
 
-def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`."""
+def draw_drift(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    xlabel: str = "Visit number in the session",
+    axis: tuple[float, float, Sequence[float]] = (0.45, 2.2, [0.5, 0.75, 1, 1.5, 2]),
+    ylabel: str = "Rate ratio",
+    title: str = "Over the session",
+) -> None:
+    """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`, on
+    the ratio axis ``axis`` (its limits and ticks, :func:`ratio_axis`); the
+    labels and title by default the rate series' (the content series' S5d
+    gives its own)."""
     draw_both_kinds(ax, tables, "drift_curves", "point")
     ax.set_xlim(0, DRIFT_LAST_VISIT)
     ax.set_xticks([0, 60, 120, 180])
-    ax.set_xlabel("Visit number in the session")
-    ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
-    set_title(ax, "Over the session")
+    ax.set_xlabel(xlabel)
+    ratio_axis(ax, *axis, ylabel)
+    set_title(ax, title)
 
 
 HISTORY_XLABEL = "Time since the past\nevent's end (s)"
@@ -2148,8 +2240,7 @@ def draw_after_pair(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) ->
     (:data:`HISTORY_RATIO`), labeled once, at the first cell."""
     for ax, past in zip(axes, KIND_ORDER, strict=True):
         draw_after(ax, tables, past)
-    axes[1].set_ylabel("")
-    axes[1].tick_params(labelleft=False)
+    share_left_y_axis(axes[1])
 
 
 #: The next kind panel's curves: each past kind's color and line style. The
@@ -2192,8 +2283,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
     """The run's animals: the planned animals of its summaries."""
-    (planned,) = tables["plain_rates"]["animals_planned"].unique()
-    return sorted(planned.split(","))
+    return planned_animals(tables["plain_rates"])
 
 
 def pinned_heldout_dir() -> Path:
@@ -2248,12 +2338,10 @@ def draw_heldout(
     ValueError
         As ``draw_term_gains``.
     """
-    gains = tables[HELDOUT_GAINS]
-    summary = tables[HELDOUT_SUMMARY]
     draw_term_gains(
         ax,
-        gains[gains["fit_by"] == BY_ANIMAL],
-        summary[summary["fit_by"] == BY_ANIMAL],
+        tables[HELDOUT_GAINS],
+        tables[HELDOUT_SUMMARY],
         terms,
         heldout_animals(tables),
     )

@@ -190,9 +190,9 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     off_axis_key,
     only_heldout_dir,
     pinned_heldout_dir,
+    rates_record,
     read_rate_heldout,
     read_summaries,
-    summaries_record,
     values_over_animals,
 )
 
@@ -256,7 +256,7 @@ def read_rate_inputs(
     stage ``heldout`` (by default :func:`pinned_heldout_dir`), whose run must
     have the same fits as ``run_dir``."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     return (
         read_summaries(run_dir, RATE_TABLES)
         | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
@@ -541,7 +541,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.rate_run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
+    run_dir = args.rate_run_dir or paths.rate_series_run_dir()
     rates_dir = args.rates_dir or run_dir
     heldout = only_heldout_dir(run_dir) if args.rate_run_dir else pinned_heldout_dir()
     fig = generate_figure(read_inputs(), read_rate_inputs(run_dir, rates_dir, heldout))
@@ -549,10 +549,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure03", base_dir=args.output_dir)
     record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
-    record["rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
-        "tables": summaries_record(rates_dir, OBSERVED_TABLES),
-    }
+    record["rates"] = rates_record(args.rates_dir, run_dir, OBSERVED_TABLES)
     record["heldout"] = heldout_record(heldout)
     write_json(
         args.output_dir / "figure03.provenance.json",

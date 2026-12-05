@@ -26,6 +26,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
     HELDOUT_AXIS,
+    heldout_tables,
 )
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
@@ -51,7 +52,7 @@ VARIANTS = figure.SUPPLEMENT_HELDOUT_TERMS
 
 
 def _variant_gains(scores):
-    return figure.heldout_tables(scores, 0, 0, VARIANTS)
+    return heldout_tables(scores, 0, 0, VARIANTS)
 
 
 def _without_variants(scores):
@@ -443,7 +444,7 @@ def test_the_second_page_draws_the_stored_rasters(second_page, tables):
 
 @pytest.fixture(scope="module")
 def third_page():
-    tables = summary_tables() | figure.heldout_tables(
+    tables = summary_tables() | heldout_tables(
         heldout_scores(), 0, 0, figure.HELDOUT_TERMS
     )
     with matplotlib.rc_context():

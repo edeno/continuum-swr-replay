@@ -190,7 +190,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -225,8 +224,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     CURRENT_ARM_CURVES,
     FITTED_BY_SECOND,
     FITTED_RECENCY_TABLES,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
     LEAVING_ODDS,
     NOT_VISITED_RECENTLY,
     OBSERVED_SHARES,
@@ -248,7 +245,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     leaves_cue,
     merged_share_tables,
     name_time_once,
-    over_animals,
     pair_title,
     pairs,
     read_heldout,
@@ -273,34 +269,41 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ANIMAL_LW,
     BY_ANIMAL,
     CLOCK_LABELS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
     JOINT,
     KINDS,
-    MEAN_LW,
     ROW_WIDTH_IN,
     SUMMARIES,
     VALUE_CELL_WIDTH_IN,
+    animal_fits,
     check_complete,
     check_finite,
     draw_both_kinds,
+    draw_drift,
     draw_kind_legend,
     draw_term_gains,
     draw_value_cell,
+    fixed_ticks,
     grid_figure,
     letter_panels,
     linear_axis,
     observed_axis,
+    over_animals,
+    planned_animals,
+    rates_record,
     ratio_axis,
     read_summaries,
     set_title,
+    share_left_y_axis,
+    state_key_handles,
     summaries_record,
     values_over_animals,
     visit_time_axis,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
-    over_animals as curve_over_animals,
-)
 from scripts.figures._covariate_stretch import (  # noqa: E402
     read_content_stretch,
+    read_decode_frame,
     read_stretch,
 )
 
@@ -418,22 +421,13 @@ def read_decode(
     the states with a position, ``example_event_panels.summed_posterior``, as
     Figure 2a). No database is read.
     """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
-    )
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.decoding.results import open_results
     from continuum_swr_replay.visualization.example_event_panels import (
         summed_posterior,
     )
 
-    animal, date, epoch = _session_key(stretch)
-    identifier = format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
-    lo, hi = diagram.time_window(stretch)
-    frame = read_dot_with_swr_source(files.data_over_time)
-    environment = pd.read_pickle(files.environment)
+    files, _, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
     behavior = diagram.Behavior(
         position=frame.loc[lo:hi, ["linear_position", "head_speed"]],
         pokes=pd.DataFrame(columns=["start_time", "end_time", "well"]),
@@ -452,19 +446,11 @@ def read_decode(
         probability=summed_posterior(window, environment),
     )
     results.close()
-    record = {
-        "window_s": [lo, hi],
-        **{
-            name: {"path": path.name, "sha256": sha256_file(path)}
-            for name, path in (
-                ("decode_frame", files.data_over_time),
-                ("decode_environment", files.environment),
-            )
-        },
-        "decode_results": {"path": files.results.name},
-        "posterior": "acausal_posterior summed over Local, Non-Local Continuous "
-        "and Non-Local Fragmented",
-    }
+    record["decode_results"] = {"path": files.results.name}
+    record["posterior"] = (
+        "acausal_posterior summed over Local, Non-Local Continuous "
+        "and Non-Local Fragmented"
+    )
     return behavior, posterior, record
 
 
@@ -483,7 +469,9 @@ def generate_figure(
         be drawn (``content_covariate_diagram.draw_content_stretch``).
     """
     fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
-    axes = ccd.figure_axes(fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN)
+    axes = diagram.figure_axes(
+        fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN, tracks=ccd.TRACKS
+    )
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
     panels = {"a": list(axes.values())}
     fig.draw_without_rendering()
@@ -633,7 +621,7 @@ TABLES = (
             REWARD_CURVES,
             RECENCY_CURVES,
         )
-        for name in (curve, curve_over_animals(curve))
+        for name in (curve, over_animals(curve))
     ),
 )
 """The summary tables of the run the second page reads."""
@@ -679,8 +667,6 @@ STACKED_CLASSES = (
 #: The table of panel g.
 CALIBRATION = "calibration"
 
-#: The last visit number panel d shows, as Figure 4i (the curves run to 300).
-DRIFT_LAST_VISIT = 180
 #: Panel f's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
@@ -709,8 +695,8 @@ def read_summary_inputs(
     (refused when partial) and the held-out gains and their summary
     (``content_series_panels.read_heldout``)."""
     if run_dir is None:
-        run_dir = paths.content_series_root() / paths.CONTENT_SERIES_RUN
-    current = (CURRENT_ARM_CURVES, curve_over_animals(CURRENT_ARM_CURVES))
+        run_dir = paths.content_series_run_dir()
+    current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
     optional = [
         name
         for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
@@ -776,13 +762,10 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel d: the drift, the stay after a patch switch, and after a rule
     change."""
-    ax = axes["drift"]
-    draw_both_kinds(ax, tables, "drift_curves", "point")
-    ax.set_xlim(0, DRIFT_LAST_VISIT)
-    ax.set_xticks([0, 60, 120, 180])
-    ax.set_xlabel("Visit number")
-    ratio_axis(ax, 0.5, 2.5, [0.5, 1, 2], "Odds ratio")
-    set_title(ax, "Current arm,\nover the session")
+    draw_drift(
+        axes["drift"], tables, "Visit number", (0.5, 2.5, [0.5, 1, 2]), "Odds ratio",
+        "Current arm,\nover the session",
+    )  # fmt: skip
     ax = axes["patch_switch"]
     draw_both_kinds(ax, tables, PATCH_SWITCH, "visits_since_patch_entry")
     ax.set_xlabel("Visits since a patch switch")
@@ -891,19 +874,14 @@ def draw_weighted_rates(
     for ax in cells:
         visit_time_axis(ax, "arrival")
         ax.set_yscale("log", nonpositive="mask")  # a zero rate not drawn
-        ax.yaxis.set_major_locator(mticker.FixedLocator([0.01, 0.1, 1]))
-        ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-        ax.yaxis.set_minor_locator(mticker.NullLocator())
+        fixed_ticks(ax.yaxis, [0.01, 0.1, 1])
     # from the floor to the means (a factor above them: room for the key)
     observed_axis(cells, RATE_HEADROOM, low=RATE_FLOOR)
     for ax in cells[1:]:
         ax.tick_params(labelleft=False)
         ax.set_xlabel("")
     cells[0].set_ylabel("Rate of content\nabout the arm class\n(events per second)")
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in ("-", "--")
-    ]
+    handles = state_key_handles()
     cells[0].legend(
         handles,
         ["Rewarded", "Unrewarded"],
@@ -996,12 +974,12 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     mean over the animals with its interval, the two readings named in a
     key above the axes."""
     ax = axes["heldout_split"]
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
+    gains, summary = (
+        animal_fits(tables[HELDOUT_GAINS]),
+        animal_fits(tables[HELDOUT_SUMMARY]),
+    )
     draw_term_gains(
-        ax, gains, summary, split_terms(summary), planned.split(","),
+        ax, gains, summary, split_terms(summary), planned_animals(gains),
     )  # fmt: skip
     # eighteen entries: each label on one line, slanted, so that none runs
     # into the next
@@ -1066,9 +1044,7 @@ def draw_previous_ratio(
                 gid=f"{line.get_gid()}|below the floor",
             )  # fmt: skip
     ax.axhline(1, color=REFERENCE_COLOR, ls="--", lw=0.6)
-    ax.yaxis.set_major_locator(mticker.FixedLocator([0.1, 0.3, 1, 3]))
-    ax.yaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.yaxis.set_minor_locator(mticker.NullLocator())
+    fixed_ticks(ax.yaxis, [0.1, 0.3, 1, 3])
     linear_axis(ax, *RATIO_AXIS, CLOCK_LABELS["arrival"])
     ax.set_ylabel("Share relative to\nanother well arm")
     set_title(ax, "Arm of the previous well,\nover the visit")
@@ -1144,8 +1120,7 @@ def draw_value(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         draw_value_cell(
             ax, tables, "value_arm", model, VALUE_ODDS, "content", VALUE_TITLES[name]
         )
-    cells[1].set_ylabel("")
-    cells[1].tick_params(labelleft=False)
+    share_left_y_axis(cells[1])
     pair_title(cells, VALUE_PANEL_TITLE, "value|panel title", VALUE_TITLE_PT, False)
 
 
@@ -1262,7 +1237,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    content_run = args.run_dir or paths.content_series_root() / paths.CONTENT_SERIES_RUN
+    content_run = args.run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
     summary_tables = read_summary_inputs(content_run, rates_dir)
     summary = generate_summary_figure(summary_tables)
@@ -1270,7 +1245,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     curves = generate_curves_figure(summary_tables)
     check_journal_limits(curves)
 
-    run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+    run_dir = paths.rate_series_run_dir()
     near, _ = read_stretch(run_dir)
     content = ContentRows()
     stretch, rows, cohorts, choice = read_content_stretch(
@@ -1303,10 +1278,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "page2": {
             "content_series_run": content_run.name,
             "tables": summaries_record(content_run, TABLES),
-            "rates": {
-                "folder": str(rates_dir) if args.rates_dir else content_run.name,
-                "tables": summaries_record(rates_dir, RATE_TABLES),
-            },
+            "rates": rates_record(args.rates_dir, content_run, RATE_TABLES),
             "calibration": sha256_file(
                 content_run / "checks" / "summary" / f"{CALIBRATION}.parquet"
             ),
@@ -1324,7 +1296,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                         FITTED_BY_SECOND,
                         FITTED_RECENCY_TABLES[0],
                     )
-                    for name in (curve, curve_over_animals(curve))
+                    for name in (curve, over_animals(curve))
                     if name in summary_tables
                 ),
             ),
