@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.offsetbox import AnchoredOffsetbox, HPacker, TextArea
+from matplotlib.text import Text
 
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.visualization.palettes import COLORS, readable_text_color
@@ -79,7 +80,7 @@ def draw_share_by_signal(
     xlabel: str,
     below_note: str,
     states: pd.DataFrame,
-) -> None:
+) -> Text:
     """Where the non-local time sits in a signal, against the Local time.
 
     Top, confident Local and confident non-local time spread over the signal
@@ -106,6 +107,11 @@ def draw_share_by_signal(
     states : pd.DataFrame
         ``state_by_signal.state_distribution`` of the signal: ``state``,
         ``animal``, ``signal_low``, ``signal_high`` and ``percent``.
+
+    Returns
+    -------
+    matplotlib.text.Text
+        The ``below_note``, at the top right of the top axis.
     """
     drawn = shares[
         np.isfinite(shares["signal_low"]) & np.isfinite(shares["signal_high"])
@@ -133,7 +139,7 @@ def draw_share_by_signal(
     for ax in (ax_spread, ax_share):
         ax.axvline(threshold, color=threshold_color, lw=0.8, ls="--")
         ax.set_xlim(drawn["signal_low"].min(), drawn["signal_high"].max())
-    ax_spread.text(
+    note = ax_spread.text(
         0.98, 0.95, below_note, transform=ax_spread.transAxes, ha="right",
         va="top", fontsize=SMALL_SIZE,
         color=readable_text_color(STATE_STYLES["non_local"][1]),
@@ -151,3 +157,4 @@ def draw_share_by_signal(
     ax_share.set_xlabel(xlabel)
     ax_share.set_xticks([0, 5, 10])
     ax_share.set_ylabel("% of bins\nnon-local")
+    return note

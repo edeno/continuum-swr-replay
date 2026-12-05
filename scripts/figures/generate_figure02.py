@@ -75,8 +75,9 @@ import xarray as xr
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.gridspec import GridSpec, SubplotSpec
-from matplotlib.text import Annotation
+from matplotlib.text import Annotation, Text
 from matplotlib.ticker import NullLocator
+from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.detector_comparison import (
@@ -289,6 +290,19 @@ SWR."""
 LOCAL_SWR_START_S = 1617036373.982971
 """Panel b's SWR with Local content: its start in the SWR source (s). No
 non-local event overlaps it and the decode is Local through it."""
+EXAMPLE_TITLE_SHIFT_PT = {"No SWR, trajectory": -3.0, "No SWR, stationary": -1.0}
+"""Panel b's titles wider than their columns, moved sideways (pt) so that no
+two touch."""
+EXAMPLE_LABEL_PLACES = (
+    (0.0, "left"),
+    (0.41, "center"),
+    (0.31, "center"),
+    (0.44, "right"),
+)
+"""Panel b's row labels, ripple to states, longer than their short rows: each
+at a height of its row (axes fraction), the label's start there (``"left"``,
+the label rising from it), its middle or its end (``"right"``, the label
+hanging from it), so that the four stack down the column apart."""
 
 # ---------------------------------------------------------------------------
 # Layout
@@ -424,7 +438,17 @@ FIT_GROUPS = {
     "other": "2  another\nevent's place",
 }
 """Panel j's x groups: what the decoded place's fit is compared with."""
-DECODER_YLABEL = "Better fit with non-local\nat any time (nats/spike)"
+DECODER_YLABEL = "Better fit with\nnon-local at any time\n(nats/spike)"
+"""Panel k's y label, on three lines to stay under the panel's heading."""
+DECODER_YLABEL_Y = 0.46
+"""Where panel k's y label is centered on its axis (axes fraction): low enough
+to clear the heading, high enough to stay above the figure's lowest text."""
+BELOW_NOTE_GAP_PT = 2.0
+"""Panel i: the gap (pt) between the threshold's line and the note of the
+non-local time below it."""
+TICK_LABEL_SHIFT_PT = 1.5
+"""How far apart (pt, each) panels h and k move the tick labels of a pair
+whose labels would nearly touch."""
 
 
 # ---------------------------------------------------------------------------
@@ -1113,6 +1137,9 @@ def draw_detector_overlap(
     )
     draw_detector_bars(ax_caught, overlap, n_rows, "% of non-local\nevents", False)
     ax_caught.set_title("Non-local\nevents found", fontsize=SMALL_SIZE, pad=3)
+    # the two headings, wider than their axes, apart
+    shift_text(ax_content.title, -2.5)
+    shift_text(ax_caught.title, 2.5)
     ax_caught.spines["left"].set_visible(False)
 
 
@@ -1258,6 +1285,8 @@ def draw_participation(ax: Axes, statistics: pd.DataFrame) -> None:
     # columns differ as the two kinds of event differ in duration
     rest = "Matched\nlocal\nrest"
     ax.set_xticks(ticks, [rest, "No\nSWR", rest, "SWR"])
+    for k, label in enumerate(ax.get_xticklabels()):
+        shift_text(label, TICK_LABEL_SHIFT_PT * (1 if k % 2 else -1))
     ax.set_title("Participation", fontsize=SMALL_SIZE, pad=3)
 
 
@@ -1280,13 +1309,38 @@ def draw_share_by_power(
     """
     level = DETECTION_LEVELS["ripple_power"]
     below = nonlocal_below_threshold_statistics(shares, level)
-    draw_share_by_signal(
+    note = draw_share_by_signal(
         ax_spread, ax_share, shares, threshold=level,
         threshold_label="SWR threshold", threshold_color=C_SWR,
         xlabel="Ripple power (z)",
         below_note=f"{format_number(below['fraction_animal_mean'], 'pctnum')}% "
         "below\nthreshold", states=states,
     )  # fmt: skip
+    # the note starts just right of the threshold's line, where the curves are
+    # low, not over them
+    note.set(
+        x=level, ha="left",
+        transform=blended_transform_factory(ax_spread.transData, ax_spread.transAxes),
+    )  # fmt: skip
+    shift_text(note, BELOW_NOTE_GAP_PT)
+
+
+def shift_text(text: Text, dx_pt: float) -> None:
+    """Move ``text`` ``dx_pt`` points sideways (negative: left), at any width
+    of its axes."""
+    offset = ScaledTranslation(dx_pt / 72, 0, text.figure.dpi_scale_trans)
+    text.set_transform(text.get_transform() + offset)
+
+
+def space_examples(columns: Sequence[Sequence[Axes]]) -> None:
+    """Panel b's titles and row labels apart (:data:`EXAMPLE_TITLE_SHIFT_PT`,
+    :data:`EXAMPLE_LABEL_PLACES`); ``columns``:
+    ``example_event_panels.draw_examples``'s."""
+    for column in columns:
+        title = column[0].title
+        shift_text(title, EXAMPLE_TITLE_SHIFT_PT.get(title.get_text(), 0.0))
+    for ax, (y, end) in zip(columns[0], EXAMPLE_LABEL_PLACES, strict=True):
+        ax.yaxis.label.set(y=y, ha=end, multialignment="center")
 
 
 def draw_heading(ax: Axes, text: str) -> Annotation:
@@ -1405,7 +1459,12 @@ def draw_decoder_need(
         ax.set_xlim(-0.45, xs[-1] + 0.6)
         ax.set_xticks(xs, [labels[name] for name in rows])
         ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
-    ax_time.set_ylabel(DECODER_YLABEL)
+    # off the top tick label of its axis, which the title overhangs
+    shift_text(ax_time.title, 2.5)
+    ax_time.set_ylabel(DECODER_YLABEL, y=DECODER_YLABEL_Y)
+    inside, outside = ax_time.get_xticklabels()
+    shift_text(inside, -TICK_LABEL_SHIFT_PT)
+    shift_text(outside, TICK_LABEL_SHIFT_PT)
     return heading
 
 
@@ -1442,7 +1501,9 @@ def generate_figure(inputs: dict) -> Figure:
     ax_a, decode_axes = draw_overview(
         fig, outer[0], session, inputs["overview"], max_pos
     )
-    ax_b = draw_examples(fig, outer[1], session, inputs["examples"], max_pos)
+    examples = draw_examples(fig, outer[1], session, inputs["examples"], max_pos)
+    space_examples(examples)
+    ax_b = examples[0][0]
     row3 = outer[2].subgridspec(1, 4, width_ratios=[1.1, 1.1, 1.4, 1.15], wspace=0.7)
     ax_c = fig.add_subplot(row3[0])
     draw_swr_bars(ax_c, *inputs["swr_content"])

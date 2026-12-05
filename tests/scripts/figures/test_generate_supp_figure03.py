@@ -40,7 +40,7 @@ def figure(offline, monkeypatch):
     def examples(fig, spec, session, windows, max_pos):
         ax = fig.add_subplot(spec)
         _label(ax)
-        return ax
+        return [(ax,)]
 
     monkeypatch.setattr(module, "draw_examples", examples)
     for name in (
