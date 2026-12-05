@@ -800,12 +800,12 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
-## Figure 6
+## Figure 7
 
-`scripts/figures/generate_figure06.py` draws Figure 6 from a run's stored tables (by default
-`draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure06/`; the
-gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure06_draft/`. It replaced
-the older Figure 6 (the `analysis/pfc` analysis) on 2026-12-03. Nothing is fitted: it reads the summaries, the checks and the
+`scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
+`draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
+gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure07_draft/`. It replaced
+the older mPFC figure (the `analysis/pfc` analysis) on 2026-12-03. Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
 `visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
 
@@ -827,7 +827,7 @@ band's half-width where the band excludes zero, a unit's the smaller of its two 
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
 animals with the fewest columns first, chosen among the group's ten strongest units (the gallery's; the cut is
 widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance and
-`figure06_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
+`figure07_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 
 The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, which has the three kernels and

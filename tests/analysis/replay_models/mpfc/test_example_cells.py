@@ -1,4 +1,4 @@
-"""The rule that picks Figure 6's example cells, on tables small enough to
+"""The rule that picks Figure 7's example cells, on tables small enough to
 check by hand."""
 
 from __future__ import annotations

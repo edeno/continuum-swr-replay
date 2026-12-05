@@ -1,5 +1,5 @@
 """One mPFC cell's spikes around the events of a set, event by event: what
-Figure 6's example rasters draw (``scripts/figures/generate_figure06.py``).
+Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
 
 - :func:`event_raster`: for each event of a set, the cell's spikes in each
   2 ms lag cell from -250 to +250 ms around the event's start, and whether

@@ -248,7 +248,7 @@ def test_each_heldout_gain_is_its_entry_s_row_on_the_full_base(tmp_path):
     first = values["series_heldout_events_vs_none"]
     assert formatted(first) == "+0.00086"
     assert first.unit == "nats per held-out spike"
-    assert values["series_heldout_reward"].figures == ("6h",)
+    assert values["series_heldout_reward"].figures == ("7h",)
     assert values["series_heldout_swr_without_nonlocal"].questions == ("4.3", "4.4")
 
 

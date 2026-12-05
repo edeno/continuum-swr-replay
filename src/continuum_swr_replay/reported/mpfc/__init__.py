@@ -11,7 +11,7 @@ already hold is copied out. The inputs (:class:`~.inputs.MpfcInputs`):
 
 - the at-well mPFC unit bundles (``Processed-Data/{epoch}_mPFC_modulation.pkl``
   and their ``*.provenance.json`` sidecars, from
-  ``scripts/pfc/run_pfc_analysis_bandit.py``), read through Figure 6's loader
+  ``scripts/pfc/run_pfc_analysis_bandit.py``), read through the older mPFC analysis's loader
   (:func:`~continuum_swr_replay.analysis.pfc.load_population.load_population_data`,
   no firing-rate cutoff: every unit with a usable fit) for every per-unit value,
   with a 1 Hz cutoff as a check;
@@ -33,7 +33,7 @@ already hold is copied out. The inputs (:class:`~.inputs.MpfcInputs`):
   session table or table they read has changed
   (:func:`~.followups.stop_context_staleness`).
 
-The older Figure 6 (replaced on 2026-12-03 by the mPFC series' figure) drew
+The older mPFC figure (replaced on 2026-12-03 by the mPFC series' figure) drew
 the unit fractions with the same functions. ``scripts/pfc/compare_pfc_cohorts.py`` calls them for
 the called fractions and ``scripts/pfc/measure_pfc_null_geometry.py`` for the
 units called without improvement; the cohort, fit-count, prior-binding and
@@ -43,7 +43,7 @@ they are not population inference.
 
 The series values are read from the stored tables of the mPFC model series'
 run (``paths.MPFC_SERIES_RUN``) and its cross-validation
-(``paths.MPFC_SERIES_HELDOUT``), as Figure 6 draws them, by :mod:`.series`
+(``paths.MPFC_SERIES_HELDOUT``), as Figure 7 draws them, by :mod:`.series`
 (questions 4.2 to 4.5).
 
 Every value of the older analysis answers question 4.1, so those values are
@@ -117,7 +117,7 @@ def summarize(inputs: MpfcInputs, produced_by: str) -> Summary:
     source = (
         f"{rel(inputs.bundle_dir)}/*{MPFC_STEM}.pkl and their provenance sidecars "
         f"(scripts/pfc/run_pfc_analysis_bandit.py), {len(sidecars)} bundles, "
-        "read by Figure 6's loader (analysis/pfc/load_population.py, no "
+        "read by the older mPFC analysis's loader (analysis/pfc/load_population.py, no "
         "firing-rate cutoff)"
     )
     main = TAGS["modulation"]
@@ -198,7 +198,7 @@ def summarize(inputs: MpfcInputs, produced_by: str) -> Summary:
                     f"{rel(extended_dir)}/*{MPFC_STEM}.pkl and sidecars "
                     "(scripts/pfc/run_pfc_analysis_bandit.py --event-set "
                     f"with_swr_without_replay), {len(extended_sidecars)} bundles, "
-                    "Figure 6's loader (no firing-rate cutoff)",
+                    "the older mPFC analysis's loader (no firing-rate cutoff)",
                     TAGS["modulation"],
                     extended_pending,
                 ),

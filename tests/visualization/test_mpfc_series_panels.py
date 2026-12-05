@@ -1,4 +1,4 @@
-"""Figure 6's panels (``mpfc_series_panels``)."""
+"""Figure 7's panels (``mpfc_series_panels``)."""
 
 from __future__ import annotations
 

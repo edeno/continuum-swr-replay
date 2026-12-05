@@ -1,4 +1,4 @@
-"""The Figure 6 draft (``generate_figure06.py``): drawn from small
+"""The Figure 7 draft (``generate_figure07.py``): drawn from small
 synthetic tables in the run's columns, its letters placed and nothing
 running into anything; the held-out panels (f and h) placeholders without a
 summary and filled with one."""
@@ -20,7 +20,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
-from scripts.figures import generate_figure06 as fig6  # noqa: E402
+from scripts.figures import generate_figure07 as fig6  # noqa: E402
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
 ANIMALS = ("a1", "a2", "a3")

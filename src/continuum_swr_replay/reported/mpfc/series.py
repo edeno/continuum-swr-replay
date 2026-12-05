@@ -1,8 +1,8 @@
 """The mpfc summary's series values: what mPFC units do around SWR and No SWR
 events, read from the stored tables of a run of the mPFC model series
 (``docs/mpfc_series.md``; ``paths.MPFC_SERIES_RUN``) and of its
-cross-validation (``paths.MPFC_SERIES_HELDOUT``), as Figure 6 draws them
-(``scripts/figures/generate_figure06.py``).
+cross-validation (``paths.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
+(``scripts/figures/generate_figure07.py``).
 
 Every number is read from a table the runs already hold, with the run-reading
 discipline of the behavior summary's series values
@@ -18,7 +18,7 @@ values.
 
 - :func:`share_values`: the share of units with a response to each kind, to
   the difference of the two, to SWRs without a non-local event, and whose
-  response depends on the content on the current arm or on reward (Figure 6
+  response depends on the content on the current arm or on reward (Figure 7
   b, e and g; ``responding_share__over_animals`` and
   ``__spread_over_days``);
 - :func:`similarity_values`: the units of panel c, the share of the units
@@ -85,7 +85,7 @@ fitted."""
 
 KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
-``mpfc_series_statistics``, as Figure 6 reads them)."""
+``mpfc_series_statistics``, as Figure 7 reads them)."""
 RESPONDING = "share_responding"
 
 KERNEL_CURVES, PEAK_TIMES = "kernel_curves", "peak_times"
@@ -98,7 +98,7 @@ TABLE_MODELS: dict[str, list[str] | None] = {
     SHARES_OVER_ANIMALS: None,
     SHARES_SPREAD: None,
 }
-#: What the response of ``joint`` may depend on (Figure 6g): key word, the
+#: What the response of ``joint`` may depend on (Figure 7g): key word, the
 #: weight of the weighted kernels ``k(E_swr:<weight>)``, ``k(E_noswr:<weight>)``,
 #: and what it is.
 DEPENDENCE_WEIGHTS = (
@@ -117,7 +117,7 @@ _HELDOUT_INTERVAL = (
 )
 _ONE_BIN = np.array([-np.inf, np.inf])
 """One bin over every lag: the medians of ``peak_time_histogram`` do not
-depend on its bins (Figure 6d draws the histogram over its ``PEAK_EDGES``)."""
+depend on its bins (Figure 7d draws the histogram over its ``PEAK_EDGES``)."""
 
 
 @dataclass(frozen=True)
@@ -227,7 +227,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
 
 def share_values(run: SeriesRun) -> list[Value]:
     """The share of units with a response (a unit responds where its
-    simultaneous band excludes zero somewhere on the lag grid), as Figure 6
+    simultaneous band excludes zero somewhere on the lag grid), as Figure 7
     draws it: the animal-balanced mean over the recording days with its
     stored interval (``responding_share__over_animals``), for SWR events, No
     SWR events and their difference (``Q-kinds``, e), the shares of SWR
@@ -325,11 +325,11 @@ def share_values(run: SeriesRun) -> list[Value]:
         make("series_responding_share_swr_without_nonlocal_animal_min",
              animals.min(), "fraction", "pct",
              f"{described}: the lowest animal's value (the mean of its days' "
-             f"shares, {SHARES_SPREAD}; Figure 6e's dots)", tags=tags, pending=note),
+             f"shares, {SHARES_SPREAD}; Figure 7e's dots)", tags=tags, pending=note),
         make("series_responding_share_swr_without_nonlocal_animal_max",
              animals.max(), "fraction", "pct",
              f"{described}: the highest animal's value (the mean of its days' "
-             f"shares, {SHARES_SPREAD}; Figure 6e's dots)", tags=tags, pending=note),
+             f"shares, {SHARES_SPREAD}; Figure 7e's dots)", tags=tags, pending=note),
     ]  # fmt: skip
     for word, weight, what in DEPENDENCE_WEIGHTS:
         for kind_word, term in KERNELS.items():
@@ -359,7 +359,7 @@ def share_values(run: SeriesRun) -> list[Value]:
 
 
 def similarity_values(run: SeriesRun) -> list[Value]:
-    """Figure 6c and the peak times of 6d, from ``Q-kinds``' stored kernels
+    """Figure 7c and the peak times of 6d, from ``Q-kinds``' stored kernels
     and peaks, computed as the figure computes them: each unit's response
     (``mpfc_series_statistics.responding_cells``), per day the share of the
     units responding to both kinds whose two peaks have one sign and the
@@ -388,7 +388,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
     cohort = "of Q-kinds' fits with a peak for both SWR and No SWR events"
     values += [
         make("series_units", rho["n_cells"], "count", "count",
-             f"mPFC units {cohort}, summed over the recording days (Figure 6c's "
+             f"mPFC units {cohort}, summed over the recording days (Figure 7c's "
              "count)", tags=TAGS["series_cohort"]),
         make("series_days", rho["n_days"], "count", "count",
              f"recording days with mPFC units {cohort}",
@@ -435,7 +435,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
             f"the median time of the peak of the responses to {_KIND_TEXT[kind_word]} "
             "after the event's start, over the mPFC units that respond to them "
             "(Q-kinds); an animal's the mean of its days' medians, then the mean "
-            f"over the {len(rows)} animals with such a unit (Figure 6d's bar)"
+            f"over the {len(rows)} animals with such a unit (Figure 7d's bar)"
         )
         if rows.empty:
             raise ValueError(f"{described}: no animal has a responding unit.")
@@ -474,7 +474,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
 
 
 def heldout_values(run: SeriesRun) -> list[Value]:
-    """The held-out gain of each entry of Figure 6f and 6h
+    """The held-out gain of each entry of Figure 7f and 6h
     (``mpfc_series_comparison.HELDOUT_KIND_ENTRIES``,
     ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
     spike: the mean over the animals of each animal's gain (its units' summed

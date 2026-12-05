@@ -144,7 +144,7 @@ CELL_COUNT_COLUMNS: dict[str, str] = {
 PEAK_DRAWS = 2_000
 
 #: The bootstrap of :func:`kind_similarity_by_day`'s values over the animals
-#: (:func:`values_over_animals`), as Figure 6c and the mpfc summary read them.
+#: (:func:`values_over_animals`), as Figure 7c and the mpfc summary read them.
 SIMILARITY_DRAWS, SIMILARITY_SEED = 2_000, 0
 
 #: The day's key columns, as the shared unit tables have them for a day fit.
@@ -751,8 +751,8 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
 
 # --- How alike the two kinds' responses are -------------------------------------------
 
-#: The models Figure 6 and the mpfc summary read: the model of the two kinds
-#: (Figure 6 a to e), the model with the SWRs without a non-local event (e)
+#: The models Figure 7 and the mpfc summary read: the model of the two kinds
+#: (Figure 7 a to e), the model with the SWRs without a non-local event (e)
 #: and the model of every term, with the weighted kernels (g).
 KINDS_MODEL, LFP_ONLY_MODEL, JOINT = "Q-kinds", "Q-lfp-only", "joint"
 #: The kernels of SWR events, of No SWR events and of the SWRs without a
@@ -764,7 +764,7 @@ SWR_KERNEL, NO_SWR_KERNEL, LFP_ONLY_KERNEL = (
 KIND_DIFFERENCE = f"{SWR_KERNEL} - {NO_SWR_KERNEL}"
 #: The kernels :func:`kind_similarity_by_day` compares by default.
 KIND_KERNELS = (SWR_KERNEL, NO_SWR_KERNEL)
-#: The weights of what a kind's response depends on (Figure 6g; of
+#: The weights of what a kind's response depends on (Figure 7g; of
 #: ``mpfc_series.WEIGHTS``): the content on the arm of the current well and
 #: reward on this visit.
 CONTENT_WEIGHT, REWARD_WEIGHT = "cur", "rew"

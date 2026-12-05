@@ -1,5 +1,5 @@
-"""Drawing of the mPFC series' Figure 6 draft
-(``scripts/figures/generate_figure06.py``). Pure drawing: the rasters,
+"""Drawing of the mPFC series' Figure 7 draft
+(``scripts/figures/generate_figure07.py``). Pure drawing: the rasters,
 the rates and the choice of cells are ``analysis.replay_models.mpfc``'s
 (``event_rasters``, ``example_cells``), the curves and shares are the run's
 stored readings.

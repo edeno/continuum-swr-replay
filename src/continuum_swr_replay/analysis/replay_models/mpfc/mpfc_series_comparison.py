@@ -417,7 +417,7 @@ def compared_models() -> list[ms.MpfcModel]:
     return models_of(COMPARISONS)
 
 
-#: The held-out comparisons Figure 6 draws and the mpfc summary reads, each
+#: The held-out comparisons Figure 7 draws and the mpfc summary reads, each
 #: panel's rows top to bottom: label, model, against (on the full base).
 #: Panel f: first non-local events against the SWRs the LFP detects alone
 #: (``Q-lfp``, every SWR, with or without a non-local event), then the two

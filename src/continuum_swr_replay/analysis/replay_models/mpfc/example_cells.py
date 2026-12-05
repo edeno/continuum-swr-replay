@@ -1,5 +1,5 @@
-"""Which mPFC cells Figure 6 shows, by a stated rule (the draft,
-``scripts/figures/generate_figure06.py``): the example cells of
+"""Which mPFC cells Figure 7 shows, by a stated rule (the draft,
+``scripts/figures/generate_figure07.py``): the example cells of
 panel a and the gallery of candidates, and the order of the cells in the
 images of panel b.
 

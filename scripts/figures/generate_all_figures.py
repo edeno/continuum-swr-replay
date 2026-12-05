@@ -18,8 +18,8 @@ Figures it covers (``FIGURE_SCRIPTS``):
 - figure04 (``generate_figure04.py``): what the events represent, where the
   content lies and what it is at the wells (the content series run
   ``paths.CONTENT_SERIES_RUN``)
-- figure06 (``generate_figure06.py``): PFC responds regardless (GLM +
-  population heatmaps + significance)
+- figure07 (``generate_figure07.py``): mPFC units around SWR and no-SWR
+  events (the mPFC series run ``paths.MPFC_SERIES_RUN``)
 
 It does not draw the other figure scripts in ``scripts/figures/`` (the
 supplementary, gallery and diagnostic figures, such as
@@ -28,7 +28,7 @@ supplementary, gallery and diagnostic figures, such as
 
 Usage:
     uv run python scripts/figures/generate_all_figures.py
-    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure06
+    uv run python scripts/figures/generate_all_figures.py --skip figure01 figure07
     uv run python scripts/figures/generate_all_figures.py --only figure02 figure03
 """
 
@@ -68,9 +68,9 @@ FIGURE_SCRIPTS = {
         "script": "scripts/figures/generate_figure04.py",
         "output_dir": "paper/figures/figure04",
     },
-    "figure06": {
-        "script": "scripts/figures/generate_figure06.py",
-        "output_dir": "paper/figures/figure06",
+    "figure07": {
+        "script": "scripts/figures/generate_figure07.py",
+        "output_dir": "paper/figures/figure07",
     },
 }
 
@@ -141,7 +141,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--skip",
         nargs="*",
         default=[],
-        help="Figure(s) to skip (e.g., --skip figure01 figure06)",
+        help="Figure(s) to skip (e.g., --skip figure01 figure07)",
     )
     parser.add_argument(
         "--only",

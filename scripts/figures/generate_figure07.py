@@ -1,14 +1,14 @@
 #!/usr/bin/env python
-"""Generate Figure 6: what mPFC units do around SWR and No SWR events, from
+"""Generate Figure 7: what mPFC units do around SWR and No SWR events, from
 the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``).
 A draft: the runs are draft runs, and the values the text cites from them
 (``reported/mpfc/series.py``, the mPFC summary's ``series_*`` values) are
 pending.
 
-The figure goes to ``paper/figures/figure06/`` (``figure06.png``, ``.pdf``
-and ``figure06.provenance.json``); a gallery of candidate example units and
+The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
+and ``figure07.provenance.json``); a gallery of candidate example units and
 the table of the chosen units go to ``--gallery-dir`` (a research folder,
-not committed). This script replaced the older Figure 6 (the ``analysis/pfc``
+not committed). This script replaced the older mPFC figure (the ``analysis/pfc``
 analysis) on 2026-12-03 (the lead).
 
 Nothing is fitted here. The script reads the run's summaries, its checks
@@ -108,7 +108,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
 
 The example units (rule in ``example_cells``, the lead's decision of
 2026-12-03 16:40; the chosen units with their rate, events and strength are
-in the provenance and in ``figure06_draft_examples.csv``): eligible when the
+in the provenance and in ``figure07_draft_examples.csv``): eligible when the
 ``Q-kinds`` fit is kept, the unit fires at least ``example_cells.MIN_RATE_HZ``
 on average over the rows of its fit and at least ``MIN_STRONG_EVENTS`` events
 of each kind reach its rows; its strength for a kind is the largest
@@ -122,13 +122,13 @@ they cannot fill the columns; ``example_cells.strong_examples``), then the top "
 least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
 stay in the gallery.
 
-The gallery (``figure06_draft_example_gallery.pdf``, a page per pattern, and
+The gallery (``figure07_draft_example_gallery.pdf``, a page per pattern, and
 the pages as PNG) draws the candidates exactly as panel a, labeled by animal,
 date, unit id, spikes and events.
 
 Usage
 -----
-    python scripts/figures/generate_figure06.py \\
+    python scripts/figures/generate_figure07.py \\
         --run-dir <data root>/replay_content/models_mpfc_series/draft1__response-real
 """
 
@@ -237,9 +237,9 @@ SPREAD_KINDS = {
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
 #: ``--gallery-dir``).
 FIGURE, GALLERY, EXAMPLES = (
-    "figure06",
-    "figure06_draft_example_gallery",
-    "figure06_draft_examples",
+    "figure07",
+    "figure07_draft_example_gallery",
+    "figure07_draft_examples",
 )
 #: Lag cells of the checks (10 ms) joined into one bin of panel a's
 #: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
@@ -1351,12 +1351,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         "(placeholders while it has none).",
     )  # fmt: skip
     parser.add_argument(
-        "--output-dir", type=Path, default=Path("paper/figures/figure06")
+        "--output-dir", type=Path, default=Path("paper/figures/figure07")
     )
     parser.add_argument(
         "--gallery-dir",
         type=Path,
-        default=Path(".claude/research/2026-12-03-mpfc-series/figure06_draft"),
+        default=Path(".claude/research/2026-12-03-mpfc-series/figure07_draft"),
         help="Where the gallery of candidate example units and the examples table go.",
     )
     parser.add_argument(

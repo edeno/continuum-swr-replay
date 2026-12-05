@@ -301,8 +301,8 @@ heldout``), every piece of it done, the animal fits' and the day fits'. A
 draft: not validated on simulated data."""
 
 MPFC_SERIES_RUN = "draft1__response-real"
-"""The mPFC series run, under :func:`mpfc_series_root`, that Figure 6 and the
-mpfc summary's series values read (``scripts/figures/generate_figure06.py``,
+"""The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
+mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
 ``reported/mpfc/series.py``): the folder of the run ``draft1`` of
 ``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
 (``<run id>__response-<response>``), made at commit 504f666c (clean): 11
@@ -316,7 +316,7 @@ MPFC_SERIES_HELDOUT: tuple[str, str] = (
     "folds5_block5_reml_modelsfd1279c1",
 )
 """The held-out stage of the cross-validation of :data:`MPFC_SERIES_RUN` whose
-gains Figure 6 f and h draw and the mpfc summary reads: the run folder (the
+gains Figure 7 f and h draw and the mpfc summary reads: the run folder (the
 run ``draft2cv``, made at commit 2e0f1fc9 with the plan of ``draft1``: the
 same days, models, settings and input tables), under
 :func:`mpfc_series_root`, and its settings folder under ``heldout/`` (5 folds
