@@ -86,8 +86,6 @@ VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
     for model in (JOINT, PREVIOUS_EVENT, VALUE_ALONE)
 }
-SCALE = "per_raw_unit"
-"""The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
 
 DRAWN_RANGES = {"arrival": 8.0, "leaving": 3.0}
 """The end (s) of each clock Figure 5a draws
