@@ -106,6 +106,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from ..behavior.covariates.history import lagged_trial_rewards, prepare_port_experiences
 from ..behavior.design_constants import RATE_BIN_S, REWARD_HISTORY_N_LAGS
 from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
+from .declared_tests import KINDS
 
 __all__ = [
     "EVENT_KINDS",
@@ -117,7 +118,7 @@ __all__ = [
 ]
 
 #: The event kinds of the non-local event table, by their ``is_swr`` value.
-EVENT_KINDS: dict[str, bool] = {"SWR": True, "No SWR": False}
+EVENT_KINDS: dict[str, bool] = dict(zip(KINDS, (True, False), strict=True))
 
 REWARD_LAG_COLUMNS: tuple[str, ...] = tuple(
     f"known_reward_outcome_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)
