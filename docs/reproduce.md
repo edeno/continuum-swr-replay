@@ -136,7 +136,7 @@ after a change to fitting code only, start at step 6.
    stages are launched by `replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md),
    "How to run"; [content_series.md](content_series.md)), then `figures/generate_figure04.py` to
    `generate_figure06.py` and their supplements. (`workflows/run_refits.py`, `make refits`, now rebuilds only the
-   tables of step 4: `make refits ARGS='--with-tables --dry-run'` lists them. The fits of the older behavior model
+   tables of step 4: `make refits ARGS=--dry-run` lists them. The fits of the older behavior model
    families it ran were retired on 2026-12-05: [history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md).)
 7. **Part 4:** the mPFC model series (`replay_models/mpfc/`, [mpfc_series.md](mpfc_series.md#how-to-run)),
    then `figures/generate_figure07.py`.

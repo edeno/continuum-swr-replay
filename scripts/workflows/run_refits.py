@@ -7,12 +7,9 @@ the table runs are left. The rate, content and mPFC series are run by their own
 launcher, ``scripts/replay_models/rate/launch_rate_series.py``
 (``docs/rate_series.md``, ``docs/content_series.md``, ``docs/mpfc_series.md``).
 
-Every run belongs to one group (``GROUPS``). A run's name says what it is:
-``<group>.<analysis>[.<variant>]``, for example ``tables.replay_content``.
 Each run is one command, the number of CPUs it gets and the runs it needs first.
-Selecting a run also selects every run that depends on it.
-
-The table runs are opt-in (``--with-tables``), in the order their code requires:
+Selecting a run also selects every run that depends on it. The runs, in the
+order their code requires:
 
 1. ``tables.stop_bootstrap``: ``prepare_replay_content_data.py --stop-only``,
    the stop table ``qvals_table`` is aligned to;
@@ -23,8 +20,8 @@ The table runs are opt-in (``--with-tables``), in the order their code requires:
    ``qvals_table``. It is the stop table's canonical producer (the bootstrap's
    table plus the SWR split).
 
-With ``--only``, ``--with-tables`` adds only the table runs the selected runs
-need. The tables are written where the fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
+With ``--only``, ``--with-tables`` adds the runs the selected runs need. The
+tables are written where the fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
 a complete stop table (one with the SWR split), so a rebuild runs on a data root
 that has none (``CSR_PROCESSED_DATA_DIR``); in a root that has one it fails at
 once and blocks every run after it.
@@ -37,7 +34,7 @@ Before a table run starts, a preflight checks they are on disk: both pinned run
 folders, the inventory masked with the pinned artifact run
 (``decode_masks.require_hpc_decode_sources``), and each analyzed epoch's decode
 files. It reads files only, never the database. ``--dry-run`` lists the
-prerequisites and, when table runs are selected, what the preflight found.
+prerequisites, the selected runs and what the preflight found.
 
 Each run is pinned to its own CPUs, taken from ``--cpus``, so its BLAS, numba
 and JAX thread pools (which size themselves from the CPUs a process may use)
@@ -52,9 +49,9 @@ series (their launcher, above).
 
 Usage
 -----
-    uv run --no-sync python scripts/workflows/run_refits.py --with-tables --dry-run
+    uv run --no-sync python scripts/workflows/run_refits.py --dry-run
     CSR_PROCESSED_DATA_DIR=/path/to/root uv run --no-sync python \\
-        scripts/workflows/run_refits.py --with-tables --cpus 0-23
+        scripts/workflows/run_refits.py --cpus 0-23
 """
 
 from __future__ import annotations
@@ -73,13 +70,6 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 
-#: The groups of runs, by the first part of a run's name, with the title the
-#: listing shows. ``tables`` is the opt-in table rebuild, the only group left.
-TABLES = "tables"
-GROUPS = {
-    TABLES: "Tables (opt-in, --with-tables): the canonical tables the fits read.",
-}
-
 
 @dataclass(frozen=True)
 class Run:
@@ -90,16 +80,10 @@ class Run:
     cores: int
     threads: int = 1
     deps: tuple[str, ...] = field(default=())
-    figure: bool = False
-    optional: bool = False
-
-    @property
-    def group(self) -> str:
-        return self.name.split(".")[0]
 
 
-def _run(name, cmd, cores, deps=(), threads=1, figure=False, optional=False):
-    return Run(name, tuple(cmd.split()), cores, threads, tuple(deps), figure, optional)
+def _run(name, cmd, cores, deps=(), threads=1):
+    return Run(name, tuple(cmd.split()), cores, threads, tuple(deps))
 
 
 _PR = "scripts/tables/prepare_replay_content_data.py"
@@ -109,7 +93,7 @@ _TRC = "tables.replay_content"
 # Cores: a run's worker count, or its thread cap for a run without workers.
 # fmt: off
 RUNS: tuple[Run, ...] = (
-    # Tables, opt-in (--with-tables). Each builder runs serially over the sessions.
+    # Each builder runs serially over the sessions.
     _run("tables.stop_bootstrap", f"{_PR} --stop-only", 1),
     _run(_QV, "scripts/behavior/build_qvals_table.py --write", 1, ["tables.stop_bootstrap"]),
     _run(_TRC, _PR, 1, [_QV]),
@@ -130,33 +114,18 @@ _SKIPPED_DIRS = ("_backup", "_archive", "_pre_", "_staging", "_golden")
 def select(
     names: list[str] | None,
     with_dependents: bool = True,
-    include_optional: bool = False,
     with_tables: bool = False,
 ) -> list[Run]:
     """The runs named (all when ``names`` is None), in list order.
 
     A name selects the run of that name and every run whose name extends it, so
-    ``content`` selects every content run and ``content.swr_contrast`` its three strata.
-    With ``with_dependents``, every run that needs a selected run, directly or
-    through another, is selected too.
-
-    An optional run is left out unless ``include_optional``, or it is named in
-    full, or it depends on an optional run that is selected.
-
-    The table runs (``tables.*``) are left out unless named, or
-    ``with_tables``: then every table run the selected runs need, directly or
-    through another table run, is selected too.
+    ``tables`` selects every run. With ``with_dependents``, every run that needs
+    a selected run, directly or through another, is selected too; with
+    ``with_tables``, every run a selected run needs, directly or through
+    another.
     """
-
-    def wanted(run: Run, name: str | None) -> bool:
-        return not run.optional or include_optional or run.name == name
-
     if not names:
-        chosen = {
-            r.name
-            for r in RUNS
-            if wanted(r, None) and (with_tables or r.group != TABLES)
-        }
+        chosen = set(BY_NAME)
     else:
         chosen = set()
         for name in names:
@@ -167,24 +136,13 @@ def select(
                 raise SystemExit(
                     f"no run is named {name!r} or starts with it; see --dry-run"
                 )
-            chosen |= {r.name for r in matches if wanted(r, name)}
+            chosen |= {r.name for r in matches}
 
     def dependents(chosen: set[str]) -> set[str]:
-        return {
-            r.name
-            for r in RUNS
-            if (needed := set(r.deps) & chosen)
-            and (wanted(r, None) or any(BY_NAME[d].optional for d in needed))
-        }
+        return {r.name for r in RUNS if set(r.deps) & chosen}
 
     def tables(chosen: set[str]) -> set[str]:
-        return {
-            d
-            for r in RUNS
-            if r.name in chosen
-            for d in r.deps
-            if BY_NAME[d].group == TABLES
-        }
+        return {d for r in RUNS if r.name in chosen for d in r.deps}
 
     for enabled, grow in ((with_dependents, dependents), (with_tables, tables)):
         while enabled and (more := grow(chosen) - chosen):
@@ -208,9 +166,8 @@ PREREQUISITES = (
 )
 
 
-def missing_prerequisites(runs: list[Run]) -> list[str]:
-    """What the selected table runs need from :data:`PREREQUISITES` that is
-    not on disk; empty when no table run is selected.
+def missing_prerequisites() -> list[str]:
+    """What the table runs need from :data:`PREREQUISITES` that is not on disk.
 
     Checks both pinned run folders, that the SWR inventory was masked with the
     pinned artifact run (``decode_masks.require_hpc_decode_sources``), and that
@@ -219,9 +176,6 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
     only, never the database; imported here so the scheduler loads no package
     code.
     """
-    names = {r.name for r in runs if r.group == TABLES}
-    if not names:
-        return []
     from continuum_swr_replay.analysis.event_definition import swr_source
     from continuum_swr_replay.analysis.event_definition.decode_masks import (
         require_hpc_decode_sources,
@@ -314,7 +268,6 @@ def schedule(
     def record(run: Run, **fields) -> None:
         body = {
             "name": run.name,
-            "group": GROUPS.get(run.group, run.group),
             "argv": [*prefix, *run.argv],
             "threads": run.threads,
             "env": {var: str(run.threads) for var in THREAD_VARS},
@@ -470,26 +423,21 @@ def check_provenance(log_dir: Path, before: dict[str, dict[Path, float]]) -> int
 
 
 def print_plan(runs: list[Run]) -> None:
-    """The prerequisites, then the selected runs grouped under their group's title.
+    """The prerequisites, then the selected runs.
 
-    A table run a run needs is shown only when it is selected.
+    A run a run needs is shown only when it is selected.
     """
     print("Prerequisites, not run here, in this order:")
     for i, (step, makes) in enumerate(PREREQUISITES, start=1):
         print(f"  {i}. {step:<54} {makes}")
     print()
     selected = {r.name for r in runs}
-    for key, text in GROUPS.items():
-        group = [r for r in runs if r.group == key]
-        if not group:
-            continue
-        print(text)
-        for r in group:
-            shown = [d for d in r.deps if d in selected or BY_NAME[d].group != TABLES]
-            deps = f"   after {', '.join(shown)}" if shown else ""
-            deps += "   (optional)" if r.optional else ""
-            print(f"  {r.name:<46} {r.cores:>2} CPUs  {' '.join(r.argv)}{deps}")
-        print()
+    print("Tables: the canonical tables the analyses read.")
+    for r in runs:
+        shown = [d for d in r.deps if d in selected]
+        deps = f"   after {', '.join(shown)}" if shown else ""
+        print(f"  {r.name:<46} {r.cores:>2} CPUs  {' '.join(r.argv)}{deps}")
+    print()
 
 
 def _cpu_list(spec: str) -> list[int]:
@@ -507,15 +455,9 @@ def main(argv: list[str] | None = None) -> int:
         help="comma-separated run names or name prefixes (tables, tables.qvals, ...)",
     )
     parser.add_argument(
-        "--include-optional",
-        action="store_true",
-        help="also run the opt-in sensitivity runs (marked 'optional' in --dry-run)",
-    )
-    parser.add_argument(
         "--with-tables",
         action="store_true",
-        help="first rebuild the tables the selected runs read (the tables.* runs; "
-        "they read Spyglass, and need a data root with no complete stop table)",
+        help="with --only, also run the runs the selected ones need",
     )
     parser.add_argument(
         "--no-dependents",
@@ -541,16 +483,14 @@ def main(argv: list[str] | None = None) -> int:
     runs = select(
         args.only.split(",") if args.only else None,
         not args.no_dependents,
-        args.include_optional,
         args.with_tables,
     )
-    problems = missing_prerequisites(runs)
+    problems = missing_prerequisites()
     if args.dry_run:
         print_plan(runs)
-        if any(r.group == TABLES for r in runs):
-            print(f"Preflight: {f'{len(problems)} problems' if problems else 'ok'}")
-            for problem in problems:
-                print(f"  {problem}")
+        print(f"Preflight: {f'{len(problems)} problems' if problems else 'ok'}")
+        for problem in problems:
+            print(f"  {problem}")
         return 0
     if problems:
         print("The table runs' prerequisites are not on disk:", *problems, sep="\n  ")
@@ -572,8 +512,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{len(codes) - len(failed)}/{len(codes)} runs exited 0; not ok: {failed or 'none'}"
     )
-    fits = any(not r.figure for r in runs)
-    worst = check_provenance(log_dir, before) if fits and not args.no_check else 0
+    worst = 0 if args.no_check else check_provenance(log_dir, before)
     return 1 if failed or worst else 0
 
 
