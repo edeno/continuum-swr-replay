@@ -484,9 +484,9 @@ Map decoded replay positions to spatial units (arms, patches).
 
 ### `src/continuum_swr_replay/analysis/event_tables/content_response.py`
 
-Which per-event response the content ladders are fit on.
+The contract of the per-event content response.
 
-`resolve_response_column`, `default_response_for_estimator`, `resolve_response_choice`, `validate_fraction_response`, `renormalize_fraction_over_candidates`
+`validate_fraction_response`
 
 ### `src/continuum_swr_replay/analysis/event_tables/uncertainty.py`
 

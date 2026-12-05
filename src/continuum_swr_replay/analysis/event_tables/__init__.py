@@ -17,8 +17,8 @@ The second of three packages in data-flow order: ``behavior`` ->
   summaries, decoder-confidence summaries and trajectory rollups.
 - ``retrospective_metrics``: the per-event alignment of content with the next
   and previous arm, merged into the event table.
-- ``content_response``: which per-event response the content ladders are fit
-  on.
+- ``content_response``: the contract of the per-event content response (each
+  event's shares over its candidate arms sum to 1).
 - ``table_contracts``: the scientific contracts each table is validated
   against.
 - ``_common``: the parts the builders share (column orders, posterior and
