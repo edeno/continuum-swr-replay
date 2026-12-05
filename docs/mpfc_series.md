@@ -424,16 +424,13 @@ models use:
   response that varies between events make the counts more variable than that: the band is narrow where events
   crowd or responses vary. No lag is dropped for few events. Reduced cell -> day -> animal by
   `mpfc_series_statistics`.
-- **Theta-phase modulation** (`theta_phase_modulation`): per cell of a day and epoch, the older analysis'
-  computation (`analysis.pfc.fit.test_theta_modulation`, as `analysis.pfc.session.process_neuron` calls it:
-  a Poisson GLM on the cosine and sine of the theta phase over the running bins, theta phase set to NaN in
-  excluded time), keyed by the cell's day identity.
+- **Theta-phase modulation** (`theta_phase_modulation`): per cell of a day and epoch, a Poisson GLM on the
+  cosine and sine of the theta phase over the running bins, theta phase set to NaN in excluded time (the
+  design and its test are in `plain_responses.py`), keyed by the cell's day identity.
 
-What differs from the older matched control (`analysis/pfc/matched_control.py`): the window lies in the
-event's visit and in one piece of the series' rows, not in the run of the older fit mask; it keeps clear of
-every event's kernel window as well as its span; each event's draw is its own seeded stream and two events may
-draw the same onset (the older rule matched the events jointly to distinct onset bins); the window ends by its
-piece's last row's right edge; windows are drawn for every set.
+The control windows: a window lies in the event's visit and in one piece of the series' rows; it keeps clear
+of every event's kernel window as well as its span; each event's draw is its own seeded stream, so two events
+may draw the same onset; the window ends by its piece's last row's right edge; windows are drawn for every set.
 
 What it cannot say: the control's rows at long lags can reach rows within an event's kernel window (the
 window's own onset is clear of every event by 250 ms, not its whole peri-window); where visits are crowded
@@ -805,7 +802,8 @@ A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
 `draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
 gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure07_draft/`. It replaced
-the older mPFC figure (the `analysis/pfc` analysis) on 2026-12-03. Nothing is fitted: it reads the summaries, the checks and the
+the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
+[history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
 `visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
 
