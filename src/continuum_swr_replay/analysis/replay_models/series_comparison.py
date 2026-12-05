@@ -688,7 +688,7 @@ def terms_left_out(
     left = dict(record.model_settings["terms_left_out"])
     if record.left_out and fit.design_of(record) is not None:
         # the settings' penalties do not change a name
-        plain = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
+        plain = fit.settings.plain()
         owner, category = {}, {}
         for key, t in model_terms(fit.spec, plain):
             for name in design_names(t):

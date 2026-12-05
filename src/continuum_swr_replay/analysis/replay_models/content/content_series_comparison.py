@@ -100,7 +100,6 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
 from functools import partial
 
 import numpy as np
@@ -358,7 +357,7 @@ def _common(
     models' designs reads (after ``content_series.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share."""
-    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    plain = settings.plain()
     ok = rows[cs.RESPONSE].notna().to_numpy()
     for spec in specs:
         prepared = cs.event_columns(rows, spec, plain)

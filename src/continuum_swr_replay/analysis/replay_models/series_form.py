@@ -367,6 +367,11 @@ class VisitRateSettings:
         """Seconds on a clock -> the log axis, ``log(t + c)``."""
         return np.log(np.asarray(t, dtype=float) + self.axis_constant_s)
 
+    def plain(self) -> VisitRateSettings:
+        """These settings without held or start log penalties (they change
+        no term's name or columns)."""
+        return replace(self, held_log_penalties=None, start_log_penalties=None)
+
 
 # --- The terms -----------------------------------------------------------------
 

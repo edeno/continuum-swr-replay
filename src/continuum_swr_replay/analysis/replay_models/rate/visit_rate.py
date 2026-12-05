@@ -2384,7 +2384,7 @@ def fit_visit_rate(
     sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )
-    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    plain = settings.plain()
     built: dict[tuple, tuple[dict, dict, dict]] = {}
 
     def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
