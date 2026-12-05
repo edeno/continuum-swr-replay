@@ -11,10 +11,10 @@ import json
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_family as rate_family,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import fit_rate_series as fit_script

@@ -3,7 +3,7 @@
 The history checks and fits are only as good as the events they are given:
 here each simulator's base rate (with nothing planted) and the direction of
 one planted kernel are checked against what was asked for, on the rows of
-the real cohort step (``visit_rate.cohort_rows``: the at-risk seconds of each
+the real cohort step (``visit_cohort.cohort_rows``: the at-risk seconds of each
 bin and its past events). Simulation numbers only.
 """
 

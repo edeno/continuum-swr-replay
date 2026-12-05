@@ -13,13 +13,17 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as cs_comparison,
 )
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_family as content_family,
+)
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.content import assess_content_series as assess_script
@@ -125,7 +129,6 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
 
 
 def test_the_rate_designs_list_is_read_from_the_rate_tables():
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
     from tests.support._event_history_simulation import simulate_session
 
     s = simulate_session(tuple(KEYS[0]), n_visits=20, seed=3)
@@ -139,7 +142,7 @@ def test_the_rate_designs_list_is_read_from_the_rate_tables():
     )
     for kind in ("SWR", "No SWR"):
         listed = vt.session_not_at_risk(tables, tuple(KEYS[0]), kind)
-        counts = vr.cohort_rows(
+        counts = vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,
@@ -156,13 +159,13 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     tables, bins = tables
     monkeypatch.setattr(vt, "load_content_tables", lambda: tables)
-    monkeypatch.setattr(read_script, "bins_source", lambda plan: bins)
+    monkeypatch.setattr(content_family, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
     return tables
 
 
 def _plan(tmp_path, *extra, response="simulated:nothing:3", models=("C1",)):
-    return fit_script.make_plan(
+    return content_family.make_plan(
         [
             "plan",
             "--run-id",

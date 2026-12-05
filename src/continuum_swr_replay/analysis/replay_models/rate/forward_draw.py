@@ -27,7 +27,7 @@ at-risk second is
         + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
 
 over the past events ``e`` drawn before ``L`` that ended at or before ``L``,
-within ``event_history.MAX_LAG_S`` (the first sum over those of kind ``k``,
+within ``visit_cohort.MAX_LAG_S`` (the first sum over those of kind ``k``,
 the second over those of the other kind): the form of the series' history
 terms, constant over the step's at-risk time. At each sample of the step
 that can start an event, an event starts with the probability ``1 - exp(-(r_1

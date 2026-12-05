@@ -357,7 +357,7 @@ class ContentRows:
     draw it. Nothing is fitted or written."""
 
     def __init__(self) -> None:
-        from continuum_swr_replay.analysis.replay_models.rate import visit_tables
+        from continuum_swr_replay.analysis.replay_models import visit_tables
 
         self.rate = visit_tables.load_tables()
         self.table_file, self.tables = visit_tables.read_event_arms()

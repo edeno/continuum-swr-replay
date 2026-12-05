@@ -77,11 +77,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate impor
     recording_day_index,
     scale_reference,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
-    cached_experiences,
-    epoch_id,
-    read_session_table,
-)
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
@@ -91,6 +86,11 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     visit_covariates,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import visit_timebins
+from continuum_swr_replay.analysis.replay_models.visit_tables import (
+    cached_experiences,
+    epoch_id,
+    read_session_table,
+)
 from continuum_swr_replay.paths import replay_content_dir, table_path
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.fit_provenance import (

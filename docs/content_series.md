@@ -111,7 +111,7 @@ so far are drafts, and no value from them is a reported number.
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/content_series_simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
-| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family is registered in `scripts/replay_models/_series_families.py`) |
+| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/content_series_family.py`) |
 | The timing check of the columns read about each candidate arm | `content_series.CANDIDATE_ARM_COLUMNS`, checked in `content_series.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
@@ -128,17 +128,17 @@ for the comparison of rewarded and unrewarded visits), the share on a visited ot
 since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
 per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
 previous event of its kind in the visit, less chance (`content_series_checks.successive_overlap`), and the
-content-weighted rates (`rate/content_weighted_rates`, on the rate
-series' at-risk bins, which the stage reads from the rate tables the plan records); `summarize` adds their
+content-weighted rates (`content/content_weighted_rates`, on the rate
+series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
 summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
 The stages are the shared ones of the series' runner (`series_runner.fit_piece`, `read_piece`,
-`summarize_piece`, `checks_piece`, `checks_summary_piece`); the content scripts keep only their `cohort` and
-`rates` pieces. The fitted rows are assembled in one function, `content_series.fitted_cohort` (the cohort
+`summarize_piece`, `checks_piece`, `checks_summary_piece`); the content family's own `cohort` and `rates`
+pieces are in `content_series_family.py`, and the content scripts parse the command and call them. The fitted rows are assembled in one function, `content_series.fitted_cohort` (the cohort
 rows, each kind's rows, the previous event's columns, less the events the rate design does not count). A
-stored fit carries `series_io`'s header (the family and the digest of its models); a content fit stored
+stored fit carries the header of `analysis/replay_models/series_io.py` (the family and the digest of its models); a content fit stored
 before the header (the drafts up to `real-draft4`) is refused by the reader and is read with the code that
 made it.
 

@@ -12,11 +12,11 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     QVALS_TRIAL,
     SINCE_RULE_CHANGE,

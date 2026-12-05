@@ -41,6 +41,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     log_penalty_from_prior_sd,
 )
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
@@ -228,7 +229,7 @@ def test_each_step_adds_exactly_its_term() -> None:
 
 
 def _cohort(kind: str, stops=None, events=None, port=None) -> vr.CohortRows:
-    return vr.cohort_rows(
+    return vc.cohort_rows(
         hand_stop_table() if stops is None else stops,
         hand_events() if events is None else events,
         hand_port_experiences() if port is None else port,
@@ -1301,7 +1302,7 @@ def test_one_real_session_of_each_kind() -> None:
         )
     )
     for kind in ("SWR", "No SWR"):
-        rows = vr.cohort_rows(
+        rows = vc.cohort_rows(
             stops, events, experiences, kind=kind, excluded_intervals=excluded
         )
         counts = rows.counts

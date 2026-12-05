@@ -18,6 +18,7 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -103,7 +104,7 @@ def _kind_cohort(sessions, covariates=None) -> dict[tuple, vr.CohortRows]:
 def _rate_cohort(sessions, kind: str, covariates=None) -> dict[tuple, vr.CohortRows]:
     out = {}
     for s in sessions:
-        rows = vr.cohort_rows(
+        rows = vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,
@@ -297,14 +298,14 @@ def test_the_lags_start_at_the_dead_time_and_every_row_has_the_blocked_exposure(
     event rows by its bin) read that same exposure."""
     planted = Planted(self_kernel={"SWR": EXCITATION, "No SWR": EXCITATION})
     session = simulate_session(KEY, n_visits=40, seed=11, planted=planted)
-    swr = vr.cohort_rows(
+    swr = vc.cohort_rows(
         session.stop_table,
         session.events,
         session.port_experiences,
         kind="SWR",
         excluded_intervals=session.excluded_intervals,
     ).rows
-    no_swr = vr.cohort_rows(
+    no_swr = vc.cohort_rows(
         session.stop_table,
         session.events,
         session.port_experiences,
@@ -359,7 +360,7 @@ def test_a_kind_other_than_the_kind_models_is_refused() -> None:
 def _both_kinds(session) -> list[vr.CohortRows]:
     """A session's cohort rows of SWR and of No SWR."""
     return [
-        vr.cohort_rows(
+        vc.cohort_rows(
             session.stop_table,
             session.events,
             session.port_experiences,

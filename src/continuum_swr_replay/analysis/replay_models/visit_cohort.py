@@ -1,0 +1,391 @@
+"""The cohort step of the model series: one session's rows of one kind, the
+in-visit bins of the visit time-bin design, from the session's tables.
+
+:func:`cohort_rows`: ``visit_design.visit_timebins`` of a session and kind ->
+``select_visit_context`` (the only filter of the bins) -> each visit's outcome
+columns (``series_form.outcome_columns``) and each bin's past events
+(:func:`history_columns`) -> with ``qvals``, each bin's visit covariates
+(``visit_covariates``), as :class:`CohortRows`, with the counts of what was
+kept and dropped. :func:`not_at_risk_starts` lists the event starts the design
+does not count. The rate series fits these rows (``rate.visit_rate``); the
+content series leaves out the same starts and reads the bins' at-risk time
+(``content.content_series``, ``content.content_weighted_rates``); the mPFC
+series reads the bins of a session with no event (``mpfc.mpfc_rows``). So the
+three series analyze the same events, and none imports another for its rows.
+
+A bin's history (:func:`history_columns`) is the lags from the ends of the
+past events of its visit, of the kind and of the other kind, up to
+:data:`MAX_LAG_S`; the rate series' history terms read them
+(``rate.event_history``).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+
+from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    count_visit_context,
+    select_visit_context,
+)
+from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
+
+from .series_form import outcome_columns
+from .visit_covariates import attach_visit_covariates, visit_covariates
+from .visit_design import (
+    EVENT_KINDS,
+    KIND_GIVEN_AN_EVENT,
+    TIME_TOLERANCE_S,
+    past_events_in_visit,
+    visit_timebins,
+)
+
+__all__ = [
+    "EXPOSURE",
+    "MAX_LAG_S",
+    "MIN_LAG_S",
+    "OTHER_KIND_LAGS",
+    "RESPONSE",
+    "SAME_KIND_LAGS",
+    "CohortRows",
+    "cohort_rows",
+    "history_columns",
+    "lag_lists",
+    "not_at_risk_starts",
+]
+
+#: The bin's at-risk seconds, the Poisson offset's column.
+EXPOSURE = "exposure"
+#: The bin's event starts of the kind, the response.
+RESPONSE = "count"
+
+#: DECIDED (lead, 2026-11-29, 18:39: "ok", to lags up to 5 s): the longest lag
+#: from a past event's end (s); an event that ended longer ago has no effect.
+MAX_LAG_S = 5.0
+
+#: The shortest lag from a past event's end (s): the dead time after an
+#: event's end (2 ms), which cannot give a recorded start, so that the at-risk
+#: time after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
+#: lower end of the history curves' lag axis.
+MIN_LAG_S = NON_LOCAL_DEAD_TIME_S
+
+#: The lags (s) of each bin's past events of the kind modeled and of the
+#: other kind, from each event's end (lists, :func:`lag_lists`).
+SAME_KIND_LAGS = "history_lags_same_kind_s"
+OTHER_KIND_LAGS = "history_lags_other_kind_s"
+
+
+def _kind(kind: str) -> str:
+    if kind not in EVENT_KINDS:
+        raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)}: {kind!r}")
+    return kind
+
+
+def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
+    """A column of lists of floats: row ``i`` holds the next ``lengths[i]``
+    of ``values``.
+
+    Parameters
+    ----------
+    values : np.ndarray, shape (n_values,)
+    lengths : np.ndarray of int, shape (n_rows,)
+        Summing to ``n_values``.
+    index : pandas index, optional
+        The column's index.
+
+    Returns
+    -------
+    pd.Series
+        ``pyarrow`` lists of floats (``terms.SmoothSum`` reads them).
+    """
+    lengths = np.asarray(lengths, dtype=np.int64)
+    offsets = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int32)
+    if offsets[-1] != len(values):
+        raise ValueError("the lengths must sum to the number of values")
+    lists = pa.ListArray.from_arrays(
+        pa.array(offsets), pa.array(np.asarray(values, dtype=float))
+    )
+    return pd.Series(pd.arrays.ArrowExtensionArray(lists), index=index)
+
+
+def history_columns(
+    bins: pd.DataFrame, events: pd.DataFrame, kind: str
+) -> pd.DataFrame:
+    """Each bin's lags (s) from the ends of its past events of the kind and
+    of the other kind (``visit_design.past_events_in_visit`` with
+    :data:`MAX_LAG_S`), most recent last.
+
+    Parameters
+    ----------
+    bins : pd.DataFrame
+        One session's in-visit bins of the cohort step (a unique index).
+    events : pd.DataFrame
+        The session's events, as ``visit_timebins`` takes them.
+    kind : {"SWR", "No SWR"}
+        The kind modeled: its past events are :data:`SAME_KIND_LAGS`.
+
+    Returns
+    -------
+    pd.DataFrame
+        :data:`SAME_KIND_LAGS` and :data:`OTHER_KIND_LAGS`, on the index of
+        ``bins``. A lag outside ``[MIN_LAG_S, MAX_LAG_S]`` by at most the
+        past-event rule's tolerance (1e-5 s) is cut to that range, the
+        curve's.
+
+    Raises
+    ------
+    ValueError
+        If ``kind`` is unknown, or a lag is shorter than :data:`MIN_LAG_S` by
+        more than 1e-5 s (the bins' ``risk_start_s`` is not of the dead-time
+        rule of ``visit_design.visit_timebins``).
+    """
+    if kind not in EVENT_KINDS:
+        raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)}: {kind!r}")
+    past = past_events_in_visit(bins, events, max_lag_s=MAX_LAG_S)
+    position = pd.Index(bins.index).get_indexer(past["bin_index"])
+    same = past["is_swr"].to_numpy(dtype=bool) == EVENT_KINDS[kind]
+    lag = past["lag_from_end_s"].to_numpy(dtype=float)
+    if np.any(lag < MIN_LAG_S - TIME_TOLERANCE_S):
+        raise ValueError(
+            f"a past event's lag ({lag.min():.6f} s) is shorter than the dead "
+            f"time ({MIN_LAG_S} s): the bins' risk_start_s is not that of "
+            "visit_design.visit_timebins"
+        )
+    # the 1e-5 s tolerance of the past-event rule, cut to the curve's range
+    lag = np.clip(lag, MIN_LAG_S, MAX_LAG_S)
+    out = pd.DataFrame(index=bins.index)
+    for column, mine in ((SAME_KIND_LAGS, same), (OTHER_KIND_LAGS, ~same)):
+        # pairs are in bin then event-end order: each bin's lags lie together
+        lengths = np.bincount(position[mine], minlength=len(bins))
+        out[column] = lag_lists(lag[mine], lengths, index=bins.index)
+    return out
+
+
+# --- The cohort step ---------------------------------------------------------
+
+
+def _require_int_counts(counts: Mapping, where: str) -> None:
+    """Refuse cohort counts whose values are not whole numbers or flags (a
+    nested mapping is read the same way): ``visit_rate._summed`` sums them."""
+    for name, value in counts.items():
+        if isinstance(value, Mapping):
+            _require_int_counts(value, f"{where}[{name!r}]")
+        elif not isinstance(value, bool | np.bool_ | int | np.integer):
+            raise ValueError(
+                f"{where}[{name!r}] must be a count (an int) or a flag: {value!r}"
+            )
+
+
+@dataclass(frozen=True)
+class CohortRows:
+    """One session's in-visit bins of one kind, with the outcome columns, and
+    the counts of what the cohort step kept and dropped.
+
+    Attributes
+    ----------
+    kind : str
+    rows : pd.DataFrame
+        The selected bins with ``series_form.outcome_columns`` and the lags
+        of their past events (:func:`history_columns`).
+    counts : dict
+        JSON-ready (:func:`cohort_rows`).
+    design_rows : pd.DataFrame or None
+        The rows the design's constants come from: given exactly for the rows
+        of :data:`KIND_GIVEN_AN_EVENT` (its rows are the event starts, its
+        design rows the bins of the rate models, ``event_kind_model``); None
+        for the rows of an event kind, whose design is built on ``rows``.
+
+    Raises
+    ------
+    ValueError
+        If ``kind`` is not an event kind or :data:`KIND_GIVEN_AN_EVENT`,
+        ``design_rows`` are given for an event kind or missing for the kind
+        given an event, or a count is not an int (or a flag).
+    """
+
+    kind: str
+    rows: pd.DataFrame
+    counts: dict
+    design_rows: pd.DataFrame | None = None
+
+    def __post_init__(self) -> None:
+        if self.kind not in (*EVENT_KINDS, KIND_GIVEN_AN_EVENT):
+            raise ValueError(
+                f"kind must be one of {[*EVENT_KINDS, KIND_GIVEN_AN_EVENT]}: "
+                f"{self.kind!r}"
+            )
+        if (self.design_rows is not None) != (self.kind == KIND_GIVEN_AN_EVENT):
+            raise ValueError(
+                f"design_rows are given exactly for the rows of {KIND_GIVEN_AN_EVENT!r} "
+                f"(the bins its design is built on), not for {self.kind!r}"
+            )
+        _require_int_counts(self.counts, "counts")
+
+
+def _label_counts(table: pd.DataFrame) -> dict[str, dict]:
+    counted = count_visit_context(table)
+    return {
+        str(label): {"n": int(row["n"]), "kept": bool(row["kept"])}
+        for label, row in counted.iterrows()
+    }
+
+
+def _counted(
+    rows: pd.DataFrame, name: str, events: str | None = RESPONSE
+) -> dict[str, int]:
+    """``bins_<name>`` and ``events_<name>``: the rows (bins) of ``rows`` and
+    their event starts (the column ``events`` summed; with None, each row is
+    one event)."""
+    n_events = len(rows) if events is None else int(rows[events].sum())
+    return {f"bins_{name}": len(rows), f"events_{name}": n_events}
+
+
+def cohort_rows(
+    stop_table: pd.DataFrame,
+    events: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    *,
+    kind: str,
+    excluded_intervals: pd.DataFrame | None = None,
+    bin_s: float = RATE_BIN_S,
+    qvals: pd.DataFrame | None = None,
+    dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
+    min_gap_s: float = NON_LOCAL_MIN_GAP_S,
+) -> CohortRows:
+    """One session's rows of one kind, by the cohort step (module docstring).
+
+    Parameters
+    ----------
+    stop_table, events, port_experiences : pd.DataFrame
+        One session's stops, its events and its port experiences, as
+        ``visit_timebins`` takes them.
+    qvals : pd.DataFrame, optional
+        ``qvals_table``: when given, each bin gets its visit's covariates
+        (``visit_covariates.visit_covariates`` and
+        ``attach_visit_covariates``, one to one, no bin dropped), and
+        ``counts["visit_covariates"]`` their counts. Needed by every model
+        that reads a visit covariate.
+    kind : {"SWR", "No SWR"}
+    excluded_intervals : pd.DataFrame, optional
+        As ``visit_timebins`` takes it (None reads it from the SWR source).
+    bin_s : float
+        Bin width (s); default ``RATE_BIN_S``.
+    dead_time_s, min_gap_s : float
+        As ``visit_timebins`` takes them: the non-local events' dead time
+        and minimum gap by default; an event source with another rule (a
+        continuous-time simulation) gives its own.
+
+    Returns
+    -------
+    CohortRows
+        ``counts`` holds, for the session and kind: ``bins_visit_context``
+        and ``events_visit_context`` (``count_visit_context`` of the bins and
+        of the kind's events: per label, ``n`` and ``kept``);
+        ``starts_not_at_risk`` and ``starts_not_at_risk_by_reason`` (the event
+        starts the design does not count, ``visit_timebins``' ``attrs``);
+        ``events_on_stop_first_sample`` (those of them on a stop's first
+        sample; these three are over all the session's bins), and
+        ``events_not_at_risk_in_default_set`` (the kind's events of the
+        default set among those starts, so that the default set's events are
+        ``events_selected`` plus these); ``bins_selected`` and
+        ``events_selected`` (by ``select_visit_context``);
+        ``bins_selected_split_at_risk`` (the selected bins whose at-risk
+        time is in two pieces, ``visit_timebins``' ``split_at_risk``). A
+        model's rows are counted at the fit (``visit_rate.model_rows``).
+    """
+    _kind(kind)
+    bins = visit_timebins(
+        stop_table,
+        events,
+        port_experiences,
+        kind=kind,
+        bin_s=bin_s,
+        excluded_intervals=excluded_intervals,
+        dead_time_s=dead_time_s,
+        min_gap_s=min_gap_s,
+    )
+    kind_events = events[events["is_swr"] == EVENT_KINDS[kind]]
+    selected = select_visit_context(bins).reset_index(drop=True)
+    selected = pd.concat(
+        [
+            selected,
+            outcome_columns(selected, port_experiences),
+            history_columns(selected, events, kind),
+        ],
+        axis=1,
+    )
+    counts: dict = {
+        "bins_visit_context": _label_counts(bins),
+        "events_visit_context": _label_counts(kind_events),
+        "starts_not_at_risk": int(bins.attrs["n_starts_not_at_risk"]),
+        "starts_not_at_risk_by_reason": dict(
+            bins.attrs["n_starts_not_at_risk_by_reason"]
+        ),
+        "events_on_stop_first_sample": int(
+            bins.attrs["n_starts_not_at_risk_by_reason"]["stop_start"]
+        ),
+        "events_not_at_risk_in_default_set": int(
+            select_visit_context(kind_events)["event_start_s"]
+            .isin(bins.attrs["starts_not_at_risk_s"])
+            .sum()
+        ),
+    }
+    counts |= _counted(selected, "selected")
+    # bins whose at-risk time is in two pieces: history read at the first
+    counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
+    if qvals is not None:
+        visits = visit_covariates(selected, port_experiences, qvals)
+        selected = attach_visit_covariates(selected, visits)
+        counts["visit_covariates"] = visits.attrs["counts"]
+    return CohortRows(kind, selected, counts)
+
+
+def not_at_risk_starts(
+    stop_table: pd.DataFrame,
+    events: pd.DataFrame,
+    port_experiences: pd.DataFrame,
+    *,
+    kind: str,
+    excluded_intervals: pd.DataFrame | None = None,
+) -> pd.DataFrame:
+    """The event starts of a kind that the rate design does not count (no
+    at-risk time before them), with the design's reason: ``visit_timebins``
+    called as :func:`cohort_rows` calls it (its defaults), its ``attrs``
+    read. The content series leaves the same events out, so that both
+    families analyze the same events.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per start: ``event_start_s``, ``reason`` (one of the
+        design's reasons: ``stop_start``, ``poke_in``, ``poke_out``,
+        ``excluded_end``, ``after_event``) and ``in_default_set``: whether
+        the start is that of an event of the kind in the default set
+        (``select_visit_context``), within the design's tolerance
+        (``visit_design.TIME_TOLERANCE_S``); their number is
+        :func:`cohort_rows`' ``events_not_at_risk_in_default_set``.
+    """
+    _kind(kind)
+    bins = visit_timebins(
+        stop_table,
+        events,
+        port_experiences,
+        kind=kind,
+        excluded_intervals=excluded_intervals,
+    )
+    start = np.asarray(bins.attrs["starts_not_at_risk_s"], dtype=float)
+    default = select_visit_context(events[events["is_swr"] == EVENT_KINDS[kind]])
+    default = default["event_start_s"].to_numpy(dtype=float)
+    near = np.abs(start[:, None] - default[None, :]) <= TIME_TOLERANCE_S
+    return pd.DataFrame(
+        {
+            "event_start_s": start,
+            "reason": np.asarray(bins.attrs["starts_not_at_risk_reason"], object),
+            "in_default_set": near.any(axis=1),
+        }
+    )

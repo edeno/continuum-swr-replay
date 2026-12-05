@@ -1017,7 +1017,7 @@ def test_the_first_at_risk_instant_and_the_exposure_agree_at_epoch_times() -> No
     at-risk instant is its left edge, the event is no past event of the bin
     (no lag below the dead time), and the cohort step accepts the session.
     The state of a drawn session that crashed (j16 20210707 08_r4)."""
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
     from tests.support._event_history_simulation import simulate_session
 
     s = simulate_session(("j16", "20210707", "08_r4"), n_visits=3, seed=0)
@@ -1060,6 +1060,6 @@ def test_the_first_at_risk_instant_and_the_exposure_agree_at_epoch_times() -> No
     in_visit = bins[bins["visit_context"] == IN_WELL_VISIT]
     past = past_events_in_visit(in_visit, events, max_lag_s=5.0)
     assert (past["lag_from_end_s"] >= DEAD - 1e-9).all()
-    vr.cohort_rows(
+    vc.cohort_rows(
         stops, events, ports, kind="SWR", excluded_intervals=s.excluded_intervals
     )
