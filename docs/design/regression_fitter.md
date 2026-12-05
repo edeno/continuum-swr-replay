@@ -414,9 +414,9 @@ for the SWR outcome, 14 coefficients) with the shared Poisson fit: 1.1e-8. That
 real-data comparison was removed from the script with the old rate models; the
 synthetic test above replaces it.
 
-```bash
-uv run --frozen python scripts/checks/compare_regression_to_current_fitters.py
-```
+The script that ran this comparison, `compare_regression_to_current_fitters.py`, was
+retired with the content fitter on 2026-12-05; the two synthetic tests now compare the
+shared fitter with statsmodels' `ConditionalPoisson` directly.
 
 The suite's checks on simulated data: `test_simulation.py::test_coverage_and_size`
 (slow, about a minute) fits 1,000 data sets per truth, 350 stops each with about 300

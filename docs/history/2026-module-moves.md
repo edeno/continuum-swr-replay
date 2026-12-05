@@ -1221,3 +1221,24 @@ The lead (2026-12-05): "you can retire the old simulation engine". The rate seri
 | the rest of `visit_rate_simulation.py` (`Config`, `QUICK`, `QUICK_COHORT`, `QUICK_CLOCKS`, `VALIDATION_COHORT`, `SCENARIOS`, `MODEL`, `PRIOR_SDS`, `FIT_BYS`, `DATA_SEED`, `DIFFERING_SEED`, `LOG_RATIO`, `FADE_S`, `DIFFERING_SD`, `RATE_TABLE_*`, `SMOOTHING`, `DESCRIPTIVE`, `TRUTH_FROM_REAL_COUNTS`, `simulation`, `table`, `model_name`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`) | removed | d4b35d7ee |
 | the rest of `visit_rate_scenarios.py` (`ESTIMAND`, `ARRIVAL_CELLS`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `interpolated_curve`, `no_effect`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`) | removed | d4b35d7ee |
 | `test_visit_rate_simulation.py` (the rest), `test_visit_rate_scenarios.py`; `tests/scripts/checks/test_run_simulations.py::test_a_config_file_is_passed_to_the_list`; the `visit_rate` entry of `scripts/checks/run_simulations.py` | removed | d4b35d7ee |
+
+
+## The older behavior model families retired, 2026-12-05
+
+The lead (2026-12-05): a paper repository an outside scientist can read without old code. The
+older behavior model families and the code only they used were retired; what each asked and what
+answers it now is in [2026-12-retired-model-families.md](2026-12-retired-model-families.md). The
+names below moved; everything else of those families was removed. Paths are under
+`src/continuum_swr_replay/analysis/`. Branch `retire-old-families`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/content/simulation.py`: `SyntheticEnv`, `make_synthetic_env`, `make_bandit_track_graph` | `tests/support/_synthetic_track.py`, the same names (tests only) | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective.py`: the tests of `event_tables/retrospective_metrics.py` | `tests/analysis/event_tables/test_retrospective_metrics.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective_empty_inputs.py` | `tests/analysis/event_tables/test_retrospective_empty_inputs.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_replay_aggregations_nan_propagation.py::TestChosenPatchFractionNaNPropagation` | `tests/analysis/event_tables/test_retrospective_metrics.py`, the same class | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_id_uniqueness_preconditions.py::TestBuildEventPatchTablePrecondition` | `tests/analysis/event_tables/test_event_patch_table_ids.py` | 0d3562da5 |
+| `tests/analysis/replay_models/test_recency_novelty_model_specs.py::test_novelty_timing_is_past_only` | `tests/analysis/replay_models/test_covariate_timing.py` | 0d3562da5 |
+| `tests/analysis/regression/test_no_penalty_equals_current.py::test_content_rung_equals_current_fitter` | `::test_content_rung_equals_conditional_poisson` (against statsmodels' `ConditionalPoisson`) | 0d3562da5 |
+| `scripts/replay_models/rate/describe_visit_clocks.session_port_experiences` (read by two tests) | `event_tables/prepare_data.cached_port_experiences` | 0d3562da5 |
+| `replay_models/coefficient_statistics.py` (every function) | `group_range` only, the same module | 64077b042 |

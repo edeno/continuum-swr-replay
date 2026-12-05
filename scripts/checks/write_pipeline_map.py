@@ -94,31 +94,20 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "*/tables/standardization.py",
             "*/analysis/behavior/spatial*.py",
             "*/analysis/event_tables/uncertainty.py",
-            "*/analysis/replay_models/content/uncertainty_content.py",
             "*/analysis/event_tables/content_response.py",
         ),
     ),
     (
         "Specs",
-        "The single source of truth for every model ladder, and the design "
-        "constants the ladders share with the covariate builders.",
-        (
-            "*/analysis/replay_models/model_specs.py",
-            "*/analysis/behavior/design_constants.py",
-        ),
+        "The design constants the models share with the covariate builders.",
+        ("*/analysis/behavior/design_constants.py",),
     ),
     (
         "Fitters",
         "Estimators and the per-session fit machinery each runner calls.",
         (
             "*/analysis/regression/*.py",
-            "*/analysis/replay_models/fitting.py",
-            "*/analysis/replay_models/_fit_diagnostics.py",
             "*/analysis/behavior/history_basis.py",
-            "*/analysis/replay_models/content/dirichlet_multinomial.py",
-            "*/analysis/replay_models/choice/choice_prediction.py",
-            "*/analysis/replay_models/choice/shuffles.py",
-            "*/analysis/replay_models/content/simulation.py",
         ),
     ),
     (
@@ -138,14 +127,7 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
         "Across-session and across-animal summaries, contrasts and model "
         "comparison over the per-session fits.",
         (
-            "*/analysis/replay_models/contrast_aggregation.py",
             "*/analysis/event_tables/summaries.py",
-            "*/analysis/replay_models/cohort_audit.py",
-            "*/analysis/replay_models/content/model_comparison.py",
-            "*/analysis/replay_models/content/model_checking.py",
-            "*/analysis/replay_models/choice/stay_leave.py",
-            "*/analysis/replay_models/choice/retrospective.py",
-            "*/analysis/replay_models/choice/switch_analysis.py",
             "*/analysis/event_tables/trajectory.py",
         ),
     ),
@@ -158,7 +140,6 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "*/decoding/files.py",
             "*/decoding/identifiers.py",
             "*/runs/fit_provenance.py",
-            "*/analysis/replay_models/content/fit_outputs.py",
             "*/tables/versions.py",
             "*/tables/io.py",
             "*/tables/parity.py",

@@ -46,7 +46,8 @@ ARM_FE_PREDICTORS: tuple[str, ...] = tuple(f"is_candidate_arm_{a}" for a in rang
 # masked to the arms where recency is not already determined by
 # ``is_current_arm`` / ``is_prev_arm``, with one basis column dropped as
 # reference. Why masked, why fixed global knots, and the raw-vs-log1p
-# measurement: ``docs/design/model_history.md`` § "Visit-recency spline".
+# measurement: ``docs/design/model_history.md`` § "Visit-recency spline", retired on
+# 2026-12-05 with the content ladders (``git show e68b34815:docs/design/model_history.md``).
 #
 # Interior knot positions (in trial counts) and clamp bounds for the natural
 # cubic spline on visit recency. The two knots (12, 40 trials) place flexibility

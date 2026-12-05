@@ -132,7 +132,13 @@ after a change to fitting code only, start at step 6.
    uv run --frozen python scripts/event_evidence/score_nonlocal_restriction.py --from-stored-fit Processed-Data/event_nonlocal_restriction --output-dir <new folder> --gpus 1 2 4 5
    ```
 
-6. **Part 3 fits and the figures that read them:** `workflows/run_refits.py`, or `make refits` (`make refits ARGS=--dry-run` lists the runs).
+6. **Part 3, the rate and content series:** each run is planned with its runner
+   (`replay_models/rate/fit_rate_series.py plan`, `replay_models/content/fit_content_series.py plan`) and its
+   stages are launched by `replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md),
+   "How to run"; [content_series.md](content_series.md)), then `figures/generate_figure04.py` to
+   `generate_figure06.py` and their supplements. (`workflows/run_refits.py`, `make refits`, now rebuilds only the
+   tables of step 4: `make refits ARGS='--with-tables --dry-run'` lists them. The fits of the older behavior model
+   families it ran were retired on 2026-12-05: [history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md).)
 7. **Part 4:** `pfc/run_pfc_analysis_bandit.py` on GPUs (the mpfc summary's older values) and the mPFC model series
    ([mpfc_series.md](mpfc_series.md)), then `figures/generate_figure07.py`.
    `figures/generate_all_figures.py` draws Figures 1 to 7 in one go; run it only after this step.

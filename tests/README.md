@@ -231,8 +231,6 @@ They break on any restructuring of the file:
 
 - [`test_run_quality_metrics_empty_calib.py`](../tests/scripts/checks/test_run_quality_metrics_empty_calib.py)
   (`scripts/checks/run_quality_metrics.py`);
-- [`test_figure_script_fixes.py`](../tests/scripts/figures/test_figure_script_fixes.py)
-  (`scripts/figures/plot_swr_contrast_coefs.py`, its plotting functions);
 - [`test_prep_zero_event_session_keeps_stop_rows.py`](../tests/scripts/tables/test_prep_zero_event_session_keeps_stop_rows.py)
   (the syntax of `build_session_tables` in `analysis/event_tables/prepare_data.py`
   and `build_contfrag_session_tables` in `analysis/contfrag/prepare_data.py`);

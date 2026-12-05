@@ -588,7 +588,7 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     ``.claude/research/2026-11-20-regression-prototypes/
     rate_cross_kind_calibration/cross_kind_ct.py``, output
     ``cross_kind_ct_r0.3_a0.0_b2.0.txt``; the numbers are in
-    ``docs/rate_models.md``, "Calibration of the history models"). The KS
+    ``docs/rate_series.md``, "Calibration of the history models"). The KS
     statistic of the true model is beyond its band in 0.105 +/- 0.022 of the
     sessions, seed 9100 among them, so the seeds here are three inside the
     band. The mutant it kills: the other-kind lags read at the bin's left

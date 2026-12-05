@@ -1,7 +1,7 @@
 # Scripts index
 
 Analysis scripts grouped by domain. Run them from the repository root, so `scripts` is
-importable: `uv run python scripts/replay_models/rate/describe_visit_clocks.py`. Scripts
+importable: `uv run python scripts/replay_models/rate/fit_rate_series.py --help`. Scripts
 import the package (`continuum_swr_replay`) and read and write under the data root
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
@@ -13,15 +13,14 @@ never imported by another script or by `src/`; tests may import any script.
 [`tests/repository/test_no_new_script_imports.py`](../tests/repository/test_no_new_script_imports.py)
 enforces this for scripts, and
 [`tests/repository/test_import_layering.py`](../tests/repository/test_import_layering.py) for `src/`.
-The first test's `ALLOWED` table is the current exception list, and it only
-shrinks. One entry is left: `exploratory/_content_cohort_control.py`, which runs
-`replay_models/content/fit_swr_contrast_content.py` with its cohort rule bypassed.
+The first test's `ALLOWED` table is the exception list, and it only shrinks; it
+is empty.
 
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
 
 The exploratory scripts that unit tests pin (`_verify_harmonization_parity.py`,
-`_statescript_contingency.py`, `_augment_data_over_time.py`,
+`_augment_data_over_time.py`,
 `_trunk_zscore_extract.py`) stay in `exploratory/` as
 documented exceptions to "unsupported one-off": their leading underscore already makes
 them importable.
@@ -100,8 +99,7 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`.
 
-## `replay_models/rate/` — event rates ([../docs/rate_models.md](../docs/rate_models.md))
-- `describe_visit_clocks.py` — model-free event-start rates per at-risk second on the three visit clocks, per kind and animal, and the stops by how they end; writes `models_convention/descriptive/visit_clock_curves.parquet`.
+## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
 - `fit_rate_series.py` — the rate series' runner: `plan` a run (its response, animals, kinds, models, units of the fit and settings), make each animal's cohort rows once (`cohort`), and fit each animal, kind and model at the animal and at the day (`fit`; a day holds the penalties of the animal fit of the same run); stores the fits whole under `models_rate_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. The response `simulated:<scenario>:<seed>` draws events on the real visits from a planted truth (`simulated_response`); `real` is refused without `--allow-real-response`.
 - `read_rate_series.py` — from the stored fits, without a new fit: the unit tables (`read`), the plain rates and the event rule's drop (`rates`), and the readings over animals and over days (`summarize`).
@@ -109,27 +107,16 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `launch_rate_series.py` — runs a run's stages in tmux, with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 - `_rate_series_run.py` — not a script: the run folder, the pieces, the response switch and the device setup that the four share, imported as `scripts.replay_models.rate._rate_series_run`.
 
-## `replay_models/coupling/` — SWR-coupling strength of the events
-- `fit_swr_power_model.py` — each non-local event's ripple power against the behavioral covariates.
-
-## `replay_models/content/` — replay content / choice models
-- `fit_replay_content_models.py` — arm/patch content hierarchy (M0–M7 / P0–P4), per `is_swr` split.
-- `fit_swr_contrast_content.py` — the HMM-harmonized content `is_swr`-contrast ladder (C / CP).
-- `compare_event_source_models.py` — choice (clogit) model comparison.
-- `compare_content_estimators.py` — three content estimators on one shared event set ([../docs/design/content_estimator_comparison.md](../docs/design/content_estimator_comparison.md)).
+## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
+- `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.
 - `analyze_content_occupancy.py` — where content sits relative to the animal and the reward wells, with its own plots (wells placed at the animal's median stopped position on each leaf arm). The events summary reads `scripts/event_properties/measure_content_along_arms.py`'s output instead, whose wells are the track graph's end points.
-- `quantify_swr_overlap_geometry.py`, `generate_replay_content_figures.py`.
-- `analyze_uncertainty_content.py` — reward-belief uncertainty profiles, content rates and response sensitivities.
+- `quantify_swr_overlap_geometry.py` — a one-session scan of the overlap subclasses of the canonical event table.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
 - `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
 - `read_mpfc_series.py` — from the stored fits, without a new fit: each day's and model's per-cell readings (`read`) and the readings over cells, days and animals with each model beside its variants, and for a simulated run the readings joined to their truth (`summarize`).
 - `assess_mpfc_series.py` — the held-out comparison per cell on blocks of visits (`heldout`, `heldout_summary`; folds, blocks, penalties and models are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
 - `_mpfc_run.py` — not a script: what the family's entry in the shared runner (`FAMILIES["mpfc"]`) reads beside it: its pieces, the paths of its outputs, its real inputs and the prepared day a worker keeps, imported as `scripts.replay_models.mpfc._mpfc_run`.
-
-## `replay_models/choice/` — content and the choice that follows
-- `run_retrospective_alignment.py` ("Stage 5B") — does content during a stop match the arm visited next.
-- `run_stay_leave.py` ("Stage 6") — content × reward outcome → stay or leave.
 
 ## `figures/` — publication figures
 - `generate_figure01.py`, `generate_figure02.py`, `generate_figure07.py` (mPFC), `generate_all_figures.py` (orchestrator).
@@ -139,16 +126,14 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `generate_figure06.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series), and the held-out gains of those terms in both series.
 - `generate_supp_figure04.py` — the rate series' supplement (S4): the rate models' covariates, their other effects and the variants' held-out gains; the event rasters (second page); the leaving curve, the reward on earlier visits, the drift over the session and the terms' held-out gains (third page).
 - `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm, the held-out gains and value (third page).
-- `generate_uncertainty_content_figure.py` — the uncertainty/content story and its diagnostic figures.
 - `generate_supp_*.py`, `generate_event_gallery.py`, `run_event_gallery.sh`.
-- `plot_swr_contrast_coefs.py` — per-animal coefficient forest plots for the `is_swr` content contrast ladders (arm and patch).
 - `generate_supp_figure01.py` — supplemental figure: the Widloski & Foster detector against the state-space detector in simulation.
 - `generate_supp_figure02.py` — Figure 2's supplement (S2), twelve panels in five rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal (reads every analyzed epoch's decode frame with `--workers` processes, 4 by default).
 - `generate_inventory_examples.py` — seeded example events from each cell of one inventory comparison run.
 - `generate_event_feature_examples.py` — seeded comparator-only and ours-only example events from one event features run.
 
 ## `workflows/` — runners that run other scripts
-- `run_refits.py` — reruns the CPU fits for Part 3 and the figures that read them, in dependency order (`make refits`; `--dry-run` lists the runs).
+- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--with-tables --dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
 
 ## `checks/` — parity, audits, checks and doc writers
 - `_report.py` — not a script: the command line and markdown table several reports share, imported as `scripts.checks._report`.
@@ -156,11 +141,10 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `_memoryless_reference.py` — not a script: an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic.
 - `compare_memoryless_to_reference.py` — the memoryless port beside that reference; writes `paper/reported/inputs/detection/reference_check_summary.csv`.
 - `check_fit_provenance.py` — which fitted artifacts under `models*/` are stale for the tables they read.
-- `audit_event_patch_fraction.py`, `audit_stop_table_reward_history.py` — keyed-parity audits of a candidate table against its reference.
-- `freeze_regression_baseline.py`, `compare_to_golden_baseline.py` — freeze a golden baseline, and diff a regenerated root against it.
+- `audit_stop_table_reward_history.py` — a keyed-parity audit of a candidate stop table against its reference.
+- `freeze_regression_baseline.py`, `compare_to_golden_baseline.py` — freeze a golden baseline of the canonical tables, and diff a regenerated root against it.
 - `table_parity.py` — rebuild every canonical table into a scratch root, and diff two roots table by table.
 - `mutation_check.py` — AST mutation check on the covariate builders (`docs/design/builder_test_floor.md`).
-- `summarize_cohort_audits.py` — rolls the per-run `*_cohort_audit.csv` files into one table.
 - `compare_regression_to_mgcv.py` (with `compare_regression_to_mgcv.R`) — the shared regression fitter beside mgcv on four synthetic data sets; rewrites the fixtures in `tests/analysis/regression/data/mgcv/` ([../docs/design/regression_fitter.md](../docs/design/regression_fitter.md)).
 - `compare_interleaved_to_bam.py` (with `compare_interleaved_to_bam.R`) — the responses fitter's interleaved search alone, on one response, beside mgcv's `bam(method = "fREML")` on two synthetic data sets (`discrete = FALSE` and, where the data are not rounded, `discrete = TRUE`); rewrites the `bam_*.json` fixtures in `tests/analysis/regression/data/mgcv/` ([../docs/design/regression_fitter.md](../docs/design/regression_fitter.md)).
 - `compare_mpfc_series_to_mgcv.py` (with `compare_mpfc_series_to_mgcv.R`) — the mPFC series' cell models (the two kernels, the own history, the full base) beside mgcv on one synthetic day: at fixed penalties, each cell's REML alone, and mgcv's summed REML score on lines through the pooled choice; rewrites the fixture in `tests/analysis/replay_models/mpfc/data/mgcv/` ([../docs/mpfc_series.md](../docs/mpfc_series.md)).
@@ -169,14 +153,12 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `run_simulations.py` — runs a model's scenario list through the simulation engine (`analysis/regression/simulation.py`: the outcome drawn from a planted truth on the model's rows, the real fit, estimands and reduction); `--model` names an entry of its `MODELS`; writes `<model>.parquet` with the seed, the commit and the declared penalties to `--output-dir` (by default `models_convention/simulations/`; `--quick` for a smoke run, `--reference` for a fixture).
 - `simulate_declared_penalty.py` — the scenario list of the declared-penalty rule for a per-session smooth (run by `run_simulations.py --model declared_penalty`): the penalty that gives a target median edf (4, 6, 8), then the bias, spread, interval coverage, interval-excludes-zero and day-level signed-rank rejection rates (and a reference t test over the five animals) of the animal-balanced curve contrast for a planted rise and a flat curve, with the sessions each estimate used; one shared curve, no session, day or animal effect; writes `declared_penalty.parquet`.
 - `check_stored_folds_reproduce.py` — reads only: the held-out runs' stored folds are the fold rule's (`analysis/regression/folds.py`) from the session cache's trials, with the counts their manifests record, and the held-out tetrode run records the same fold counts as the restriction run; exits non-zero on any difference (`--workers`, `--epochs`).
-- `compare_regression_to_current_fitters.py` — the shared fitter without a penalty beside the current content fitter on three real sessions (the Poisson likelihood is checked against statsmodels in `tests/analysis/regression/test_no_penalty_equals_current.py`).
 - `_regression_reference.py` — not a script: the shared regression fitter's reference cases (seeded inputs, one public entry each) and the rule that compares outputs with their references, imported as `scripts.checks._regression_reference`.
 - `compare_regression_reference.py` — reads only: fits a real slice (three sessions, one each of chimi, j16 and wilbur; a rate and a content model at fixed log penalties) with the shared regression fitter, and writes the fits to a folder (`--write`) or compares them with a folder's by the reference rule (`--against`).
 - `time_regression_fitter.py` — wall time and peak memory of the shared regression fitter on fixed synthetic workloads (one session per family, 30 sessions, the calibration, a penalty selection, its tests), the first call apart from the rest, each case in its own pinned process, with the load average.
 - `write_regression_reference.py` — writes those cases' outputs to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
-- `summarize_stage6_fdr.py` — Stage 6's per-role cross-session FDR table for any saved stay/leave fit.
 
 ## `pfc/` — PFC responses to the events (Part 4) and their audits
 - `run_pfc_analysis_bandit.py` — the mPFC unit GLMs ([../docs/design/pfc_unit_glm_estimator.md](../docs/design/pfc_unit_glm_estimator.md)).
