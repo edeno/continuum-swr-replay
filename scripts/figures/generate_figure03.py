@@ -8,8 +8,8 @@ once, where the table is read, by ``cohort_selection.select_visit_context``),
 split by whether they overlap an SWR (Kay's detector, the SWR source). The
 starting hypothesis is that the two are different kinds of event, so every
 panel draws them separately and none pools them; the legend above the panels
-names the kinds (``rate_series_panels.draw_kind_legend``; their numbers in the
-event table and in the rate series' rows differ, and are the caption's). The lead regrouped
+names the kinds with their numbers of events in the event table, the events
+of a to d (``rate_series_panels.draw_kind_legend``, ``events_in_table``). The lead regrouped
 Figures 3 to 5 by subject (2026-12-04): this figure holds the single event
 (Figure 3a to d before) and when the events occur in a visit (Figure 4a to d
 before); where the content lies is Figure 4 now (``generate_figure04.py``).
@@ -41,11 +41,11 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             (``rate_series_panels.off_axis_key``).
         f — reward, the data: two cells close on one y axis (No SWR, SWR),
             rewarded (a rewarded visit from its pump onset on) solid and
-            unrewarded (an omission) dashed, a thin line per animal of the
-            rewarded state (the unrewarded state's mean alone: its animals'
-            dashed lines hid the comparison, and a line thinner than an
-            animal's is under the journal's thinnest), and the mean over the
-            animals that have a rate; the time of a rewarded
+            unrewarded (an omission) dashed, a thin line per animal of each
+            state (dashed for the unrewarded visits; the project's standard,
+            the lead, 2026-12-05) and the mean over the animals that have a
+            rate, an animal's line above the axis marked at its edge; the
+            time of a rewarded
             visit before its pump onset is not drawn. After about 2 s the
             unrewarded lines rest on the few unrewarded visits that last that
             long (an unrewarded visit's median length is under about 1 s;
@@ -119,12 +119,22 @@ Usage
 -----
     python scripts/figures/generate_figure03.py
     python scripts/figures/generate_figure03.py --rate-run-dir <a rate series run>
+    python scripts/figures/generate_figure03.py --draft
+
+``--draft`` renders a marked draft: the stored ``event_speed/`` output was
+made before the canonical tables' rebuild and holds 242 epochs while the
+epoch register analyzes 238, which the script refuses without it. A draft
+reads the events of the register's analyzed epochs and those epochs' speed
+files only (``scripts/figures/_draft_inputs.py``), carries the mark
+``publication_style.draw_draft_mark`` draws under everything, and records the
+mark's sentence and the epochs read in its provenance file.
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import sys
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -164,11 +174,16 @@ from continuum_swr_replay.visualization.content_series_panels import (
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
+    draw_draft_mark,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -184,6 +199,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
+    events_in_table,
     figure_record,
     grid_figure,
     heldout_record,
@@ -194,6 +210,14 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     read_rate_heldout,
     read_summaries,
     values_over_animals,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.figures._draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    draft_record,
+    epoch_files,
+    events_in_epochs,
 )
 
 logging.basicConfig(
@@ -228,13 +252,25 @@ HISTOGRAMS = {
 # ---------------------------------------------------------------------------
 
 
-def read_inputs() -> dict:
-    """The events and their speeds (panels a to d)."""
+def read_inputs(draft: bool = False) -> dict:
+    """The events and their speeds (panels a to d).
+
+    With ``draft``, the events of the epoch register's analyzed epochs and
+    those epochs' speed files only (``_draft_inputs``), and the draft's
+    record (``"draft"``: the mark's sentence and the epochs read); without
+    it, ``event_speed.with_event_speed`` refuses a folder that does not hold
+    the register's epochs.
+    """
     inputs = default_inputs()
     events = select_visit_context(read_swr_table(inputs.event_table))
-    n_epochs = len(analyzed_epoch_ids())
-    events, _ = with_event_speed(events, inputs.event_speed, n_epochs)
-    return {"events": events}
+    epoch_ids = list(analyzed_epoch_ids())
+    if not draft:
+        events, _ = with_event_speed(events, inputs.event_speed, len(epoch_ids))
+        return {"events": events}
+    events = events_in_epochs(events, epoch_ids)
+    with epoch_files(inputs.event_speed, epoch_ids) as folder:
+        events, _ = with_event_speed(events, folder, len(epoch_ids))
+    return {"events": events, "draft": draft_record(epoch_ids)}
 
 
 RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")
@@ -321,23 +357,37 @@ def draw_histogram(ax, events: pd.DataFrame, key: str) -> None:
 MEDIAN_KEY = (("v", "mean of the animals' medians"), ("|", "each animal's median"))
 
 
+#: The least gap (pt) between the kinds' legend and :data:`MEDIAN_KEY`.
+MEDIAN_KEY_GAP_PT = 8.0
+
+
 def median_key(fig, kinds) -> None:
     """:data:`MEDIAN_KEY` in the reference gray, right aligned at the
     panels' right edge, centered on the height of the kinds' legend
-    ``kinds``."""
+    ``kinds``; the kinds' legend, its numbers of events making it long, moved
+    left along its row as far as it must be to stay
+    :data:`MEDIAN_KEY_GAP_PT` from the key (its height and its gap to the
+    panels kept)."""
     handles = [
         Line2D([], [], ls="none", marker=marker, ms=3.5, mew=0.8 if marker == "|" else 0,
                color=REFERENCE_COLOR)
         for marker, _ in MEDIAN_KEY
     ]  # fmt: skip
     fig.draw_without_rendering()
-    box = kinds.get_window_extent().transformed(fig.transFigure.inverted())
-    fig.legend(
+    to_figure = fig.transFigure.inverted()
+    box = kinds.get_window_extent().transformed(to_figure)
+    key = fig.legend(
         handles, [label for _, label in MEDIAN_KEY], loc="center right",
         bbox_to_anchor=(RIGHT, (box.y0 + box.y1) / 2), ncol=2, frameon=False,
         fontsize=SMALL_SIZE, handlelength=0.8, handletextpad=0.4,
         columnspacing=1.0, borderaxespad=0.0, borderpad=0.0,
     )  # fmt: skip
+    fig.draw_without_rendering()
+    key_left = key.get_window_extent().transformed(to_figure).x0
+    over = box.x1 + MEDIAN_KEY_GAP_PT / 72 / fig.get_figwidth() - key_left
+    if over > 0:
+        anchor = kinds.get_bbox_to_anchor().transformed(to_figure)
+        kinds.set_bbox_to_anchor((anchor.x0 - over, anchor.y0), fig.transFigure)
 
 
 def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
@@ -455,8 +505,11 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     """Build Figure 3 from :func:`read_inputs` (panels a to d) and
     :func:`read_rate_inputs` (e to h): the data and the model rows laid out by
     ``rate_series_panels.grid_figure``, the upper row in the room above it,
-    the kinds named above the panels, its letters placed and its placement
-    checked."""
+    its saved width fitted to the journal's full width
+    (``panel_layout.fit_full_width``), its letters placed and its placement
+    checked, the kinds named above the panels and, for a draft
+    (``inputs["draft"]``), the draft's mark under everything
+    (``publication_style.draw_draft_mark``)."""
     events = inputs["events"]
     fig, axes = grid_figure(
         (DATA_ROW, MODEL_ROW), above=UPPER_HEIGHT + ROW_GAP,
@@ -498,6 +551,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     draw_reward_events(axes["reward_events"], rates)
     draw_heldout(axes["heldout"], rates, FIGURE3_HELDOUT_TERMS)
 
+    fit_full_width(fig)
     fig.draw_without_rendering()
     panels_by_letter = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c, ax_c_cumulative], "d": [ax_d],
@@ -506,7 +560,9 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     }  # fmt: skip
     place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, panels_by_letter)
-    median_key(fig, draw_kind_legend(fig))
+    median_key(fig, draw_kind_legend(fig, events_in_table(events)))
+    if "draft" in inputs:
+        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -538,19 +594,23 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="A folder whose summaries/ hold panels e and f's observed rates "
         "(default: the rate run's own).",
     )
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir = args.rate_run_dir or paths.rate_series_run_dir()
     rates_dir = args.rates_dir or run_dir
     heldout = only_heldout_dir(run_dir) if args.rate_run_dir else pinned_heldout_dir()
-    fig = generate_figure(read_inputs(), read_rate_inputs(run_dir, rates_dir, heldout))
+    inputs = read_inputs(args.draft)
+    fig = generate_figure(inputs, read_rate_inputs(run_dir, rates_dir, heldout))
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure03", base_dir=args.output_dir)
     record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
     record["rates"] = rates_record(args.rates_dir, run_dir, OBSERVED_TABLES)
     record["heldout"] = heldout_record(heldout)
+    record |= inputs.get("draft", {})
     write_json(
         args.output_dir / "figure03.provenance.json",
         record,

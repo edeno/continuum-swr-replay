@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure04.py",
-  "git_commit": "acfe63e6a4c4-dirty",
+  "git_commit": "34d9c8be0b1e-dirty",
   "rate_series_run": "real-draft6__response-real",
   "tables": {
     "plain_rates": {
@@ -138,37 +138,7 @@
       "git_hash": "e6cc3f528ac2efd2790885e6b2798821e518fc7e"
     }
   },
-  "rates": {
-    "folder": "real-draft6__response-real",
-    "tables": {
-      "raster_density__arrival": {
-        "sha256": "823196d351e9cd7951ad7c111b92e143d4e374ca43cc6fcc15073a310415165d",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      },
-      "raster_density__leaving": {
-        "sha256": "e961c89f6549b806b92d952b35273facbb75b78c5c7d9089bb7f4c37fc593c90",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      },
-      "raster_visits": {
-        "sha256": "d96d4b0bacbf453e3790d5f06d963aee734f615fedba69274879a2404d50d19d",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      },
-      "raster_events": {
-        "sha256": "bf768a5a0bfff2b1d86f5bc66c981356ba09139c2f7c9e5c01e0b441b4c92d16",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      },
-      "observed_rates__over_animals__animal": {
-        "sha256": "bf58b51712c78cbad9a819e7bac108559066b05e7140c5cf275c8eaf182ee121",
-        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
-      }
-    }
-  },
   "page3": {
-    "run": "real-draft6__response-real",
-    "heldout": {
-      "run": "real-draft6__response-real",
-      "settings": "folds5_block5_reml_models103c7e0c"
-    },
     "tables": {
       "plain_rates": {
         "sha256": "378f079c047033d947655d9272863d8b2ae9bec214b2a927c99da170c4eb1325",
@@ -214,5 +184,30 @@
       "Q-history against B7",
       "Q-value against B7"
     ]
+  },
+  "rates": {
+    "folder": "real-draft6__response-real",
+    "tables": {
+      "raster_density__arrival": {
+        "sha256": "823196d351e9cd7951ad7c111b92e143d4e374ca43cc6fcc15073a310415165d",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "raster_density__leaving": {
+        "sha256": "e961c89f6549b806b92d952b35273facbb75b78c5c7d9089bb7f4c37fc593c90",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "raster_visits": {
+        "sha256": "d96d4b0bacbf453e3790d5f06d963aee734f615fedba69274879a2404d50d19d",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "raster_events": {
+        "sha256": "bf768a5a0bfff2b1d86f5bc66c981356ba09139c2f7c9e5c01e0b441b4c92d16",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      },
+      "observed_rates__over_animals__animal": {
+        "sha256": "bf58b51712c78cbad9a819e7bac108559066b05e7140c5cf275c8eaf182ee121",
+        "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
+      }
+    }
   }
 }

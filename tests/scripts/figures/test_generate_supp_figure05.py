@@ -17,6 +17,7 @@ from continuum_swr_replay.visualization import (  # noqa: E402
 )
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -55,6 +56,7 @@ def test_one_panel_lettered_a_at_the_top_left_inside_the_limits(drawn):
     x, y = letters[0].get_position()
     assert x < 0.05 and y > 0.9
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
@@ -129,6 +131,24 @@ def test_the_second_page_is_lettered_b_to_j_by_row_inside_the_limits(second_page
     tops = [letters[k][1] for k in "bdfij"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     check_journal_limits(second_page)
+    check_full_width(second_page)
+
+
+@pytest.mark.parametrize("page", ["second_page", "third_page"])
+def test_the_kinds_are_named_with_the_content_fits_numbers(
+    page, summary_tables, request
+):
+    """Both pages count each kind's events in the joint model's animal fits,
+    the run's ``units`` table, as before the split."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        events_in_fits,
+    )
+
+    n = events_in_fits(summary_tables["units"], figure.JOINT)
+    (legend,) = request.getfixturevalue(page).legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
 
 
 def test_panel_i_draws_the_two_way_rates_by_reward_state(second_page, summary_tables):
@@ -426,6 +446,7 @@ def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     assert len({letters[k][0] for k in "knopq"}) == 1
     check_journal_limits(third_page)
+    check_full_width(third_page)
 
 
 def test_o_and_p_are_the_moved_panels(third_page, summary_tables):
@@ -633,6 +654,7 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
                 (ratio["estimate"], ratio["low"], ratio["high"])
             )
         width = ax.get_position().width * third_page.get_figwidth()
-        assert width == pytest.approx(VALUE_CELL_WIDTH_IN)
+        # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
     assert cells[0].get_ylabel() and not cells[1].get_ylabel()
     assert cells[0].get_ylim() == cells[1].get_ylim()

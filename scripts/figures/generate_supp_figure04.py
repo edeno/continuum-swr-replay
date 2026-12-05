@@ -168,9 +168,13 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -183,6 +187,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     LEFT,
     RIGHT,
     SUMMARIES,
+    WIDTH,
     cell_axes,
     decade_ratio_axis,
     draw_both_kinds,
@@ -194,6 +199,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_value_cell,
     draw_values,
     draw_wells,
+    events_by_kind,
     figure_record,
     grid_figure,
     heldout_animals,
@@ -272,9 +278,11 @@ TABLES = (
 
 #: Panel a's place (in): the room above the summary rows that it takes, its
 #: top below the figure's top, the left edge of its tracks (the labels left of
-#: it) and their width (the margin right of it holds the tracks' notes).
+#: it), the margin right of them (the tracks' notes) and their width, the
+#: rest of the figure's width.
 DIAGRAM_ABOVE = 3.865
-DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
+DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_NOTES = 0.4, 1.3, 0.5
+DIAGRAM_WIDTH = WIDTH - DIAGRAM_LEFT - DIAGRAM_NOTES
 #: The summary rows' axes height (in), below the rate series' default so the
 #: figure stays within the page height with panel a above it.
 SUMMARY_AXES_HEIGHT = 1.05
@@ -511,8 +519,9 @@ def generate_figure(
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
     first = draw_diagram(fig, stretch, behavior)
+    fit_full_width(fig)
     letter_panels(fig, axes, LAYOUT, first=[first])
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     return fig
 
 
@@ -536,7 +545,7 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         If a text runs into another or a panel into another
         (``check_placement``).
     """
-    fig = plt.figure(figsize=(6.5, PAGE2_HEIGHT), layout="none")
+    fig = plt.figure(figsize=(WIDTH, PAGE2_HEIGHT), layout="none")
     outer = fig.add_gridspec(
         len(PAGE2_ROWS), 2, height_ratios=PAGE2_ROWS, left=LEFT, right=RIGHT,
         top=0.93, bottom=0.07, hspace=PAGE2_HSPACE, wspace=0.28,
@@ -599,6 +608,7 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         axes.append(ax)
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
     panels["l"] = axes
+    fit_full_width(fig)
     fig.draw_without_rendering()
     place_letters(fig, panels, ["jk", "l"], ["jl"])
     check_placement(fig, panels)
@@ -665,8 +675,9 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_history(axes["reward_history"], tables)
     draw_drift(axes["drift"], tables)
     draw_terms_heldout(axes["heldout_terms"], tables)
+    fit_full_width(fig)
     letter_panels(fig, axes, PAGE3_LAYOUT, start="m")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     return fig
 
 
@@ -702,6 +713,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     tables = read_inputs(run_dir, heldout)
     fig = generate_figure(tables, stretch, behavior)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure04", base_dir=args.output_dir)
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
@@ -722,6 +734,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     page3_tables = read_page3_inputs(run_dir, heldout)
     page3 = generate_page3_figure(page3_tables)
     check_journal_limits(page3)
+    check_full_width(page3)
     save_figure(page3, "supp_figure04_page3", base_dir=args.output_dir)
     plt.close(page3)
     record["page3"] = {
@@ -731,6 +744,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     rates_dir = args.rates_dir or run_dir
     page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
     check_journal_limits(page2)
+    check_full_width(page2)
     save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
     plt.close(page2)
     record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)

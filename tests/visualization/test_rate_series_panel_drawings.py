@@ -185,10 +185,10 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
     """Panels a and b: the observed events per second of one kind, rewarded
     solid and unrewarded dashed in the kind's color, the mean over the
     animals that have a rate thick, at every cell where one does, and each
-    animal of the rewarded state thin over its cells with a rate
-    (``plain_rates.summarize_observed_rates``: no threshold); the unrewarded
-    state is its mean alone (the review, 2026-12-04); the time before the
-    pump is not drawn."""
+    animal of each state thin over its cells with a rate, in the state's
+    style (``plain_rates.summarize_observed_rates``: no threshold; the
+    project's standard, an animal line for every state drawn, the lead,
+    2026-12-05); the time before the pump is not drawn."""
     rates, summary = _observed(tables)
     ax = _ax(drawn, panel)
     for state, style in (("rewarded", "-"), ("unrewarded", "--")):
@@ -199,12 +199,6 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
         np.testing.assert_allclose(line.get_xdata(), over["point"])
         np.testing.assert_allclose(line.get_ydata(), over["estimate"])
         assert line.get_linestyle() == style and line.get_color() == COLORS[kind]
-        if state == "unrewarded":
-            assert not [
-                a for a in ax.lines
-                if (a.get_gid() or "").startswith(f"{kind}|{state}|a")
-            ]  # fmt: skip
-            continue
         for animal in ("a1", "a2", "a3"):
             mine = rates[
                 (rates["kind"] == kind)
