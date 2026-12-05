@@ -54,6 +54,7 @@ __all__ = [
     "kind_cohort_from",
     "load_fit",
     "models_digest",
+    "records_path",
     "save_fit",
 ]
 
@@ -124,6 +125,13 @@ def models_digest(name: str, models: Mapping) -> str:
     return hashlib.sha256(repr(defined).encode()).hexdigest()
 
 
+def records_path(path: Path) -> Path:
+    """The records' file of a fit stored at ``path`` (:func:`save_fit`):
+    ``<path stem>.records.jsonl`` beside it."""
+    path = Path(path)
+    return path.with_name(f"{path.stem}.records.jsonl")
+
+
 def save_fit(fit, path: Path, family: FitFamily | None = None) -> Path:
     """Store a fit whole, and its records as JSON lines beside it.
 
@@ -153,7 +161,7 @@ def save_fit(fit, path: Path, family: FitFamily | None = None) -> Path:
         fit, protocol=pickle.HIGHEST_PROTOCOL
     )
     write_atomically(path, lambda temporary: temporary.write_bytes(body))
-    records = path.with_name(f"{path.stem}.records.jsonl")
+    records = records_path(path)
     text = "".join(
         json.dumps(json_ready(dataclasses.asdict(record)), allow_nan=False) + "\n"
         for record in fit.records

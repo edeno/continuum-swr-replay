@@ -1060,18 +1060,23 @@ def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> 
     )
 
 
-def _stage_folder(piece: Piece, tag: str) -> str:
-    return f"{piece.stage}__{tag}" if tag else piece.stage
+def _stage_folder(stage: str, tag: str) -> str:
+    return f"{stage}__{tag}" if tag else stage
 
 
 def status_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
     """A piece's status file; ``tag`` names the settings of a stage that can
     run with several (the held-out comparison's)."""
-    return Path(run_dir) / "pieces" / _stage_folder(piece, tag) / f"{piece.name}.json"
+    return (
+        Path(run_dir)
+        / "pieces"
+        / _stage_folder(piece.stage, tag)
+        / f"{piece.name}.json"
+    )
 
 
 def claim_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
-    return Path(run_dir) / "claims" / _stage_folder(piece, tag) / piece.name
+    return Path(run_dir) / "claims" / _stage_folder(piece.stage, tag) / piece.name
 
 
 def claim_alive(path: Path) -> bool:
@@ -1103,7 +1108,7 @@ def clear_claims(
         here) or of a live process is kept. False removes every claim: call
         it only when no worker of the stage runs.
     """
-    folder = Path(run_dir) / "claims" / (f"{stage}__{tag}" if tag else stage)
+    folder = Path(run_dir) / "claims" / _stage_folder(stage, tag)
     if not folder.exists():
         return []
     removed = []
@@ -1321,7 +1326,7 @@ def _owned_files(output: str) -> list[Path]:
     return [
         path,
         fit_provenance_path(path),
-        path.with_name(f"{path.stem}.records.jsonl"),
+        series_io.records_path(path),
     ]
 
 
@@ -1392,7 +1397,7 @@ def require_source(
     SourceNotReady
         With a message that names the source piece.
     """
-    name = f"{_stage_folder(source, tag)}/{source.name}"
+    name = f"{_stage_folder(source.stage, tag)}/{source.name}"
     status = _status(run_dir, source, tag)
     if status is None:
         raise SourceNotReady(f"the source piece {name} has not run")
@@ -1531,7 +1536,7 @@ def _dependency(
     piece is ok, :data:`_WAIT` while it is still to run in this worker
     (``queued``) or runs in a live worker, else why it cannot (the piece then
     fails with it)."""
-    name = f"{_stage_folder(parent, tag)}/{parent.name}"
+    name = f"{_stage_folder(parent.stage, tag)}/{parent.name}"
     if parent not in planned:
         return f"it depends on {name}, which is not planned"
     if finished(run_dir, parent, tag, before):
@@ -2138,7 +2143,7 @@ def heldout_settings(
     settings = sc.HeldoutSettings(
         n_folds=args.n_folds, block_visits=args.block_visits, penalties=args.penalties
     )
-    compared = [spec.name for spec in FAMILIES[family].hook("compared_models")()]
+    compared = _compared_names(family)
     models = list(args.models or compared)
     unknown = sorted(set(models) - set(compared))
     if unknown:
