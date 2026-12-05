@@ -296,8 +296,8 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   held-out titles in one line, the group labels of e and g and panel c's y label re-wrapped. The
   `--draft-over-limit` option is gone; the size-limit test runs in both fonts, with placeholders and with
   filled held-out panels (the filled figure is the taller one now). Commits 589625018 (code) and
-  2719385fe (render), on top of the regression session's content-series 9f397e709; not in master (needs
-  the lead's yes, after content-series lands).
+  2719385fe (render). In `origin/master` since 2026-12-05 11:31 (22c94ef5d, on the lead's yes, after the
+  regression session's content-series e3b3cb06c: the shared runner in `src`, the panel module split).
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and
