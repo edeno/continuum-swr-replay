@@ -1039,8 +1039,6 @@ MODEL_SHADE = 0.6
 
 def model_shade(color: str) -> str:
     """The kind's ``color`` darkened for its model line (:data:`MODEL_SHADE`)."""
-    from matplotlib.colors import to_hex, to_rgb
-
     return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
 
 
