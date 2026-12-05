@@ -30,7 +30,7 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   smooth, ``joint:value-smooth``, against value 0.5).
 - over the animals for each kind and for SWR less No SWR, and the spread over
   days: ``series_readings.summarize_estimands``,
-  ``curve_over_animals`` and ``spread_over_days``, re-exported here.
+  ``curve_over_animals`` and ``spread_over_days``.
 
 In the length-adjusted variant every reading is at ``len = 0`` (the event of
 the cohort's median log duration): the length terms are plain products with
@@ -74,7 +74,6 @@ __all__ = [
     "ESTIMANDS",
     "LEAVING_CONTRAST",
     "LEAVING_CONTRAST_TIMES_S",
-    "RECENCY_GRID",
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "clock_curves",
@@ -83,7 +82,6 @@ __all__ = [
     "CURRENT_ARM_CLOCK_CURVES",
     "current_arm_clock_curves",
     "current_arm_clock_rows",
-    "curve_over_animals",
     "day_levels",
     "drift_curves",
     "familiarity_curves",
@@ -91,17 +89,11 @@ __all__ = [
     "recency_curves",
     "reward_effect_curves",
     "reward_effect_rows",
-    "spread_over_days",
-    "summarize_estimands",
     "unit_estimands",
     "value_curves",
 ]
 
 REWARD_AT_EVENT_TIMES = sr.REWARD_AT_EVENT_TIMES
-
-summarize_estimands = sr.summarize_estimands
-curve_over_animals = sr.curve_over_animals
-spread_over_days = sr.spread_over_days
 
 
 def _slope_name(column: str) -> str:
@@ -167,9 +159,6 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
 #: level are not scaled, so there it is the coefficient), and per raw unit of
 #: the column.
 SCALES: tuple[str, ...] = ("per_row_sd", "per_raw_unit")
-
-#: The points of the recency curve (``content_series.RECENCY_GRID``).
-RECENCY_GRID = cs.RECENCY_GRID
 
 
 def _has(fit: cs.ContentSeriesFit, key: str) -> bool:
@@ -829,9 +818,9 @@ def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The curve over the trials since the arm's last visit in each unit, on
     the other-leaf rows of the arms visited before (decision C11), at
-    :data:`RECENCY_GRID` (trials; the curve is over their log), summing to
+    ``content_series.RECENCY_GRID`` (trials; the curve is over their log), summing to
     zero over the unit's visited other-leaf rows."""
-    grid = np.asarray(RECENCY_GRID, dtype=float)
+    grid = np.asarray(cs.RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(
         fit, cs.RECENCY_KEY, np.log(grid), grid, "point", axis, seed, axis

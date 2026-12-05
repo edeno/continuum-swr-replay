@@ -977,7 +977,7 @@ def _unit_truth(
     familiar = familiar + np.where(lags == 1.0, on_visited, 0.0)
     add("familiarity_curves", "lag", familiar, lags)
     add_on_length_rows("lag_curves", "lag", history, lags)
-    grid = np.asarray(css.RECENCY_GRID, dtype=float)
+    grid = np.asarray(cs.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
     if cs.RECENCY_KEY in planted:
         curve = _curve_of(cs.RECENCY_KEY)
