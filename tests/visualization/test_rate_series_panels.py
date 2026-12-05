@@ -414,3 +414,18 @@ def test_a_run_without_one_heldout_settings_folder_is_refused(tmp_path):
         (run_dir / "heldout" / name).mkdir(parents=True)
     with pytest.raises(FileNotFoundError, match="has 2 held-out settings"):
         rsp.only_heldout_dir(run_dir)
+
+
+# --- A figure's record names the commit of every run table it read --------------
+
+
+def test_a_figure_record_refuses_a_run_table_without_its_provenance(tmp_path, tables):
+    """A run's summary table is written by a stage, with a provenance sidecar: a
+    table without one was not made by the run, and a figure does not record it
+    with no commit."""
+    from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
+
+    run = write_run(tmp_path / "run", tables)
+    fit_provenance_path(run / "summaries" / f"{CLOCK}.parquet").unlink(missing_ok=True)
+    with pytest.raises(FileNotFoundError, match=CLOCK):
+        rsp.figure_record(run, [CLOCK], "a script")

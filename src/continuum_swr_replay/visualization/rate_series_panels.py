@@ -460,7 +460,7 @@ def figure_record(
         "produced_by": produced_by,
         "git_commit": described_commit(),
         run_key: Path(run_dir).name,
-        "tables": summaries_record(run_dir, tuple(names)),
+        "tables": summaries_record(run_dir, tuple(names), require_provenance=True),
     }
 
 
@@ -1074,10 +1074,19 @@ VISIT_AXES: dict[str, tuple[float, str, float]] = {
 }
 
 
-def summaries_record(folder: Path, names: Sequence[str]) -> dict:
+def summaries_record(
+    folder: Path, names: Sequence[str], require_provenance: bool = False
+) -> dict:
     """Each summary table's sha256 (``<folder>/summaries/<name>.parquet``),
     and the commit its summary step ran at where it has a provenance sidecar
-    (None where it has none: tables made outside a run's stages)."""
+    (None where it has none: tables made outside a run's stages).
+
+    Raises
+    ------
+    FileNotFoundError
+        If ``require_provenance`` and a table has no sidecar: a run's own
+        summary table is written by a stage, with one.
+    """
     out = {}
     for name in names:
         path = Path(folder) / "summaries" / f"{name}.parquet"
@@ -1085,7 +1094,7 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
         out[name] = {
             "sha256": sha256_file(path),
             "git_hash": json.loads(sidecar.read_text())["git_hash"]
-            if sidecar.exists()
+            if require_provenance or sidecar.exists()
             else None,
         }
     return out
