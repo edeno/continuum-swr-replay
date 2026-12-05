@@ -1,4 +1,8 @@
-"""Promotion-manifest tests for staged model-validation bundles."""
+"""Promotion-manifest tests: the baseline parity gate, the SWR source, the file inventory.
+
+(The model-validation bundles of the retired content ladders were checked here
+until 2026-12-05.)
+"""
 
 from __future__ import annotations
 
@@ -8,145 +12,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.tables.write_regeneration_manifest import _validate_model_bundle
-
-
-def _fit_rows() -> pd.DataFrame:
-    rows = []
-    for animal, date, epoch, n_events in (
-        ("a", 20200101, "02_r1", 12),
-        ("b", 20200102, "02_r1", 15),
-    ):
-        for model, offset in (("M0", 0.0), ("M1", 1.0)):
-            rows.append(
-                {
-                    "animal": animal,
-                    "session_date": date,
-                    "epoch": epoch,
-                    "model": model,
-                    "n_events": n_events,
-                    "aic": 10.0 + offset,
-                    "bic": 11.0 + offset,
-                    "llf": -4.0 - offset,
-                    "pseudo_r2": 0.1 + offset / 10,
-                    "converged": True,
-                }
-            )
-    return pd.DataFrame(rows)
-
-
-def _write_bundle(directory: Path, results: pd.DataFrame) -> None:
-    directory.mkdir()
-    results.to_pickle(directory / "all_models.pkl")
-    for model, frame in results.groupby("model", observed=True):
-        frame.to_pickle(directory / f"{model}.pkl")
-    pd.DataFrame(
-        {
-            "model": ["M0", "M1"],
-            "n_sessions_modeled": [2, 2],
-            "n_modeled": [27, 27],
-        }
-    ).to_csv(directory / "all_models_cohort_audit.csv", index=False)
-
-
-def test_validate_model_bundle_requires_one_exact_common_session_block(
-    tmp_path: Path,
-) -> None:
-    results = _fit_rows()
-    bundle = tmp_path / "bundle"
-    _write_bundle(bundle, results)
-    keys = {("a", 20200101, "02_r1"), ("b", 20200102, "02_r1")}
-
-    audit = _validate_model_bundle(bundle, expected_session_keys=keys)
-
-    assert audit["sessions_modeled"] == 2
-    assert audit["sessions_excluded"] == []
-    assert audit["events_modeled_per_model"] == {"M0": 27, "M1": 27}
-
-
-def test_a_bundle_holding_an_old_model_comparison_file_still_validates(
-    tmp_path: Path,
-) -> None:
-    results = _fit_rows()
-    bundle = tmp_path / "bundle"
-    _write_bundle(bundle, results)
-    pd.DataFrame({"parent": ["M0"], "child": ["M1"]}).to_pickle(
-        bundle / "model_comparison.pkl"
-    )
-    keys = {("a", 20200101, "02_r1"), ("b", 20200102, "02_r1")}
-
-    audit = _validate_model_bundle(bundle, expected_session_keys=keys)
-
-    assert audit["models"] == ["M0", "M1"]
-
-
-def test_validate_model_bundle_rejects_rung_specific_session_loss(
-    tmp_path: Path,
-) -> None:
-    results = _fit_rows()
-    results = results.loc[~(results["model"].eq("M1") & results["animal"].eq("b"))]
-    bundle = tmp_path / "bundle"
-    _write_bundle(bundle, results)
-    pd.DataFrame(
-        {
-            "model": ["M0", "M1"],
-            "n_sessions_modeled": [2, 1],
-            "n_modeled": [27, 12],
-        }
-    ).to_csv(bundle / "all_models_cohort_audit.csv", index=False)
-
-    with pytest.raises(ValueError, match="exact session block"):
-        _validate_model_bundle(
-            bundle,
-            expected_session_keys={
-                ("a", 20200101, "02_r1"),
-                ("b", 20200102, "02_r1"),
-            },
-        )
-
-
-@pytest.mark.parametrize("flag", [False, np.nan])
-def test_validate_model_bundle_rejects_a_fit_that_did_not_converge_or_has_no_flag(
-    tmp_path: Path, flag: object
-) -> None:
-    results = _fit_rows()
-    results["converged"] = results["converged"].astype(object)
-    results.loc[0, "converged"] = flag
-    bundle = tmp_path / "bundle"
-    _write_bundle(bundle, results)
-
-    with pytest.raises(ValueError, match="745204e8"):
-        _validate_model_bundle(
-            bundle,
-            expected_session_keys={
-                ("a", 20200101, "02_r1"),
-                ("b", 20200102, "02_r1"),
-            },
-        )
-
-
-@pytest.mark.parametrize("bad_value", [np.nan, np.inf])
-def test_validate_model_bundle_rejects_nonfinite_fit_statistics(
-    tmp_path: Path, bad_value: float
-) -> None:
-    results = _fit_rows()
-    results.loc[0, "aic"] = bad_value
-    bundle = tmp_path / "bundle"
-    _write_bundle(bundle, results)
-
-    with pytest.raises(ValueError, match="non-finite aic"):
-        _validate_model_bundle(
-            bundle,
-            expected_session_keys={
-                ("a", 20200101, "02_r1"),
-                ("b", 20200102, "02_r1"),
-            },
-        )
-
-
-# ---------------------------------------------------------------------------
-# Baseline parity gate (_verify_baseline)
-# ---------------------------------------------------------------------------
 from continuum_swr_replay.tables.io import write_table  # noqa: E402
 from scripts.tables.write_regeneration_manifest import _verify_baseline  # noqa: E402
 
@@ -243,9 +108,9 @@ def _table(path: Path, table: str, swr_source: str | None) -> None:
 
 
 def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
-    roots = {"replay": tmp_path / "replay", "contfrag": tmp_path / "contfrag"}
+    roots = {"replay": tmp_path / "replay"}
     _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["contfrag"] / "stop_table_swr_HPC.parquet", "stop", swr_source_name())
+    _table(roots["replay"] / "stop_table.parquet", "stop", swr_source_name())
     _table(roots["replay"] / "qvals_table.parquet", "qvals", None)
 
     assert _require_one_swr_source(roots) == swr_source_name()
@@ -255,11 +120,11 @@ def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
 def test_a_release_with_a_table_from_another_swr_source_is_refused(
     tmp_path: Path, stamp
 ):
-    roots = {"replay": tmp_path / "replay", "contfrag": tmp_path / "contfrag"}
+    roots = {"replay": tmp_path / "replay"}
     _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["contfrag"] / "event_table_swr_HPC.parquet", "event", stamp)
+    _table(roots["replay"] / "stop_table.parquet", "stop", stamp)
 
-    with pytest.raises(ValueError, match="event_table_swr_HPC"):
+    with pytest.raises(ValueError, match="stop_table"):
         _require_one_swr_source(roots)
 
 

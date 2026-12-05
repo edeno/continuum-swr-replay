@@ -125,7 +125,8 @@ Usage
 made before the canonical tables' rebuild and holds 242 epochs while the
 epoch register analyzes 238, which the script refuses without it. A draft
 reads the events of the register's analyzed epochs and those epochs' speed
-files only (``scripts/figures/_draft_inputs.py``), carries the mark
+files only (``scripts/figures/_draft_inputs.py``,
+``epoch_register.analyzed_epoch_files``), carries the mark
 ``publication_style.draw_draft_mark`` draws under everything, and records the
 mark's sentence and the epochs read in its provenance file.
 """
@@ -149,9 +150,6 @@ from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
-)
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
 )
@@ -164,9 +162,9 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     FIGURE3_HELDOUT_TERMS,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-from continuum_swr_replay.reported.inputs import default_inputs
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
+from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
@@ -216,8 +214,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     draft_record,
-    epoch_files,
-    events_in_epochs,
+    figure_events,
+    refuse_stale,
 )
 
 logging.basicConfig(
@@ -255,22 +253,33 @@ HISTOGRAMS = {
 def read_inputs(draft: bool = False) -> dict:
     """The events and their speeds (panels a to d).
 
-    With ``draft``, the events of the epoch register's analyzed epochs and
-    those epochs' speed files only (``_draft_inputs``), and the draft's
-    record (``"draft"``: the mark's sentence and the epochs read); without
-    it, ``event_speed.with_event_speed`` refuses a folder that does not hold
-    the register's epochs.
+    Without ``draft``, the event table and the speed folder must hold the
+    epoch register's analyzed epochs (``_draft_inputs.figure_events``,
+    ``epoch_register.analyzed_epoch_files``) and the speed run must be
+    current (``reported.inputs.output_staleness``, as the events summary
+    checks it); with it, the events of those epochs and their speed files
+    only, and the draft's record (``"draft"``: the mark's sentence, the
+    epochs read and why the run is stale, if it is).
     """
     inputs = default_inputs()
-    events = select_visit_context(read_swr_table(inputs.event_table))
-    epoch_ids = list(analyzed_epoch_ids())
+    events = figure_events(
+        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    )
+    speed_paths = analyzed_epoch_files(inputs.event_speed, draft=draft)
+    # the speed run's manifest, as the events summary checks it
+    stale = refuse_stale(
+        [
+            output_staleness(
+                inputs.event_speed,
+                event_table_sha256=sha256_file(inputs.event_table),
+            )
+        ],
+        draft,
+    )
+    events = with_event_speed(events, list(speed_paths.values()))
     if not draft:
-        events, _ = with_event_speed(events, inputs.event_speed, len(epoch_ids))
         return {"events": events}
-    events = events_in_epochs(events, epoch_ids)
-    with epoch_files(inputs.event_speed, epoch_ids) as folder:
-        events, _ = with_event_speed(events, folder, len(epoch_ids))
-    return {"events": events, "draft": draft_record(epoch_ids)}
+    return {"events": events, "draft": draft_record(list(speed_paths), stale)}
 
 
 RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")

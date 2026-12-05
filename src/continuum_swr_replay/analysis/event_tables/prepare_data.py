@@ -700,9 +700,7 @@ def standardize_event_arm(
     # This is the persisted-table _z (folded in from the retired _add_standardized_cols
     # one-off); it MUST run here over the full concatenated table, not per session
     # (a per-session z would use the wrong mean/SD). The reference (means/SDs) is
-    # persisted so the transform is reproducible and auditable. NB: this is NOT the
-    # fit-time _z the is_swr-contrast runners compute over their event/stop cohort —
-    # those are a different scope and are intentionally left untouched.
+    # persisted so the transform is reproducible and auditable.
     # All four quantities are learned/defined on the six reward-site arms.
     # Structural trunk rows remain in the model table, but they must not shrink
     # the scientific unit by contributing zeros to the reference moments.

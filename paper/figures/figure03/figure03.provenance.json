@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure03.py",
-  "git_commit": "a9153bb8d063",
+  "git_commit": "69f6e1cc0f35",
   "rate_series_run": "real-draft6__response-real",
   "tables": {
     "values": {
@@ -277,5 +277,6 @@
     "wilbur20210403_06_r3_HPC",
     "wilbur20210403_08_r4_HPC",
     "wilbur20210403_10_r5_HPC"
-  ]
+  ],
+  "stale": []
 }

@@ -54,7 +54,7 @@ from continuum_swr_replay.paths import (
     processed_data_dir,
 )
 from continuum_swr_replay.runs.io import (
-    ok_epochs,
+    analyzed_run_epochs,
     read_manifest,
     sha256_file,
     write_json,
@@ -111,9 +111,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     run_dir = (
         args.run_dir or processed_data_dir() / STATE_EVIDENCE_RUN / STATE_EVIDENCE_DIR
     )
-    epochs = ok_epochs(read_manifest(run_dir))
-    if not epochs:
-        raise SystemExit(f"{run_dir}: no epoch the manifest marks ok")
+    epochs = analyzed_run_epochs(read_manifest(run_dir), str(run_dir))
     tables, counts = zip(*(epoch_windows(run_dir, e) for e in epochs), strict=True)
     windows = pd.concat(tables, ignore_index=True)
     bins, trends = calibration_statistics(

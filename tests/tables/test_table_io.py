@@ -285,7 +285,6 @@ CANONICAL_TABLE_NAMES = (
     "event_sequence_table",
     "stop_table",
     "qvals_table",
-    "event_onset_table",
 )
 
 

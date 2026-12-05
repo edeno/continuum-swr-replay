@@ -26,6 +26,7 @@ from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM
 from continuum_swr_replay.runs.io import files_sha256
 from continuum_swr_replay.tables.io import read_table, write_table
 from scripts.event_evidence import split_state_evidence_by_swr as splitter
+from tests.support._analyzed_epochs import analyze
 
 EPOCH = "chimi20200225_02_r1_HPC"
 TIME = 100.0 + 0.002 * np.arange(60)
@@ -81,6 +82,7 @@ def test_the_run_writes_its_statistics_over_the_bouts_in_visits_and_its_provenan
     swr[SWR_BIN] = 1
     frame = pd.DataFrame({"SWR_event": swr}, index=pd.Index(TIME, name="time"))
     monkeypatch.setattr(splitter, "read_dot_with_swr_source", lambda path: frame)
+    analyze(monkeypatch, [EPOCH])
     monkeypatch.setattr(
         splitter,
         "well_visit_times",

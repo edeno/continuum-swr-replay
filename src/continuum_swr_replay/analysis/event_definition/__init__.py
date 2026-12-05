@@ -23,8 +23,8 @@ ContFrag and PFC analyses that use it:
   run manifest.
 - ``decode_masks``: which time the HPC decode trains on and treats as missing,
   from the paper's SWR source and artifact mask.
-- ``cohort_selection``: the shared stop and event cohort rules and the
-  whole-unit complete-case selection.
+- ``cohort_selection``: the well-visit selection (the events, stops and bins
+  that start inside a well visit) and the stop-interval masks.
 
 The package imports only the foundation modules, ``analysis.constants`` and
 itself (``tests/repository/test_import_layering.py``). Submodules are imported by

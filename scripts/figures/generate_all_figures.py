@@ -64,10 +64,16 @@ FIGURE_SCRIPTS = {
     "figure03": {
         "script": "scripts/figures/generate_figure03.py",
         "output_dir": "paper/figures/figure03",
+        # its event inputs were made before the table rebuild: without the
+        # option the script refuses them
+        "args": ["--draft"],
     },
     "figure04": {
         "script": "scripts/figures/generate_figure04.py",
         "output_dir": "paper/figures/figure04",
+        # its event inputs were made before the table rebuild: without the
+        # option the script refuses them
+        "args": ["--draft"],
     },
     "figure05": {
         "script": "scripts/figures/generate_figure05.py",
@@ -96,7 +102,8 @@ def run_figure_script(
     script_name : str
         Name of the figure (e.g., "figure01")
     script_config : dict
-        Script configuration with 'script' and 'output_dir' keys
+        Script configuration with 'script' and 'output_dir' keys, and
+        'args' for the script's own options
     data_dir : Path | None
         The data root the script reads (``$CSR_PROCESSED_DATA_DIR``), when not
         the caller's.
@@ -110,6 +117,7 @@ def run_figure_script(
 
     cmd = [sys.executable, script_config["script"]]
     cmd.extend(["--output-dir", script_config["output_dir"]])
+    cmd.extend(script_config.get("args", ()))
 
     # the data root of every script ($CSR_PROCESSED_DATA_DIR, read through paths)
     env = dict(os.environ)

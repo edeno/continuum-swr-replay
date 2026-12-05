@@ -426,3 +426,47 @@ def test_the_heldout_restriction_reader_refuses_a_run_not_the_fold_fit(
     )
     with pytest.raises(ValueError, match="fold_design None, not 'trials'"):
         _read_heldout(runs, monkeypatch)
+
+
+def _manifest_folder(tmp_path, manifest: dict):
+    folder = tmp_path / "out"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    return folder
+
+
+def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
+    """The event table first, then the subset (or, given epochs, the time mask)."""
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+    )
+
+    current = {"event_table": {"path": "x", "sha256": CURRENT}}
+    fresh = _manifest_folder(tmp_path, {**current, "subset": ANALYZED_SUBSET})
+    assert stored_inputs.output_staleness(fresh, event_table_sha256=CURRENT) is None
+
+    (tmp_path / "other").mkdir()
+    other = tmp_path / "other"
+    (other / "manifest.json").write_text(
+        json.dumps({"event_table": {"sha256": "b" * 64}})
+    )
+    reason = stored_inputs.output_staleness(other, event_table_sha256=CURRENT)
+    assert "made from another event table" in reason
+    # without the event table, the subset is the first reason; it can be left out
+    assert "not made over the events" in stored_inputs.output_staleness(other)
+    assert stored_inputs.output_staleness(other, subset=False) is None
+
+
+def test_the_summary_reads_and_output_staleness_give_the_same_reasons(tmp_path):
+    """``SummaryReads``' checks are ``output_staleness`` with one rule each."""
+    from continuum_swr_replay.reported.events.common import SummaryReads
+
+    folder = _manifest_folder(tmp_path, {"event_table": {"sha256": "b" * 64}})
+    reads = SummaryReads(
+        *[None] * 9, current_sha256=CURRENT, source="s"
+    )  # only the checks are used
+    assert reads.stale(folder) == stored_inputs.output_staleness(
+        folder, event_table_sha256=CURRENT, subset=False
+    )
+    assert reads.off_subset(folder) == stored_inputs.output_staleness(folder)
+    assert reads.stale(folder) is not None and reads.off_subset(folder) is not None

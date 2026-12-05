@@ -5,7 +5,7 @@ Two styles of test:
 - **Simple numpy** — hand-constructed per-event arrays probe the arithmetic
   invariants (sum invariants, bincount correctness, threshold behavior).
 - **SyntheticEnv** — reuses the env constructed by
-  ``simulation.make_synthetic_env`` to probe the junction-bin exclusion
+  ``tests.support._synthetic_track.make_synthetic_env`` to probe the junction-bin exclusion
   in ``posterior_to_arm_marginal`` end-to-end.
 """
 
@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.event_tables.summaries import (
     posterior_mass_total,
     posterior_to_arm_marginal,
 )
-from continuum_swr_replay.analysis.replay_models.content.simulation import (
+from tests.support._synthetic_track import (
     make_synthetic_env,
 )
 

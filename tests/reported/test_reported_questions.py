@@ -19,11 +19,9 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.reported import (
-    behavior,
     emit,
     values,
 )
-from continuum_swr_replay.reported.behavior import content
 from continuum_swr_replay.reported.questions import (
     ANSWERED,
     FIGURES,
@@ -301,14 +299,6 @@ def test_a_factory_records_the_function_and_fills_in_what_is_shared():
     assert isinstance(other.value, float)
     with pytest.raises(ValueError, match="a count must be whole"):
         make("n_half", 2.5, "count", "count", "d")
-
-
-def test_the_content_values_find_their_tags_by_key_word():
-    assert (
-        content._content_tags("swr_armreward_total")
-        == behavior.TAGS["content_reward_value"]
-    )
-    assert content._content_tags("no_such_word") == behavior.TAGS["anchoring"]
 
 
 # --- the committed summaries -------------------------------------------------------

@@ -47,8 +47,9 @@ from continuum_swr_replay.paths import (
     event_features_root,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.io import ok_epochs, read_manifest, write_json
+from continuum_swr_replay.runs.io import analyzed_run_epochs, read_manifest, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 
 
 def _epoch(job: tuple[str, str]) -> dict[str, Any]:
@@ -73,19 +74,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--event-features-run", required=True)
     parser.add_argument("--n-workers", type=int, default=1)
     args = parser.parse_args(argv)
-    manifest = read_manifest(event_features_root() / args.event_features_run)
+    run = event_features_root() / args.event_features_run
+    manifest = read_manifest(run)
     jobs = [
         (identifier, manifest["epochs"][identifier]["decode"]["sha256"])
-        for identifier in ok_epochs(manifest)
+        for identifier in analyzed_run_epochs(manifest, str(run))
     ]
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         rows = list(pool.map(_epoch, jobs))
     out_dir = processed_data_dir() / BRAIN_STATE_REFERENCE_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
-    tmp = out_dir / "reference.parquet.tmp"
-    table.to_parquet(tmp, index=False)
-    tmp.replace(out_dir / "reference.parquet")
+    write_atomically(
+        out_dir / "reference.parquet", lambda path: table.to_parquet(path, index=False)
+    )
     write_json(
         out_dir / "manifest.json",
         {
@@ -95,6 +97,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "subset": ANALYZED_SUBSET,
             "session_cache": session_cache_record(table["epoch_id"]),
             "n_epochs": len(table),
+            "epochs": table["epoch_id"].tolist(),
             "running": "head_speed above 10 cm/s, outside excluded time",
             "rest": "head_speed below 4 cm/s, in no non-local, SWR or MUA event, "
             "inside a well visit (first poke-in to final poke-out), outside "

@@ -349,7 +349,7 @@ of their date.
   was not a like-for-like comparison.
 - [2026-09-12-rate-cohort-atwell.md](../../.claude/docs/reviews/2026-09-12-rate-cohort-atwell.md)
   — the rate ladders on the three stop cohorts (218 sessions), when the well-anchored
-  cohort became the canonical one ([../design/cohort_and_timing_rules.md](../design/cohort_and_timing_rules.md)).
+  cohort became the canonical one (`docs/design/cohort_and_timing_rules.md`, removed on 2026-12-05 with that cohort).
 - [2026-09-13-stage5b-stage6-atwell.md](../../.claude/docs/reviews/2026-09-13-stage5b-stage6-atwell.md)
   — the retrospective alignment and the stay/leave analysis moved onto that cohort.
 - [2026-09-14-pfc-atwell-cohort.md](../../.claude/docs/reviews/2026-09-14-pfc-atwell-cohort.md)
@@ -1246,3 +1246,23 @@ Its stored outputs stay on disk: `Processed-Data/*_mPFC_modulation*.pkl` with th
 `.provenance.json` files, `pfc_cohort_<area>.json`, `pfc_response_followups/`, `pfc_marked_kernels/` and
 `pfc_marked_model_family/`. The last commit holding the code is `8f61dac10` (branch `mpfc-series`):
 `git show 8f61dac10:src/continuum_swr_replay/analysis/pfc/` reads it.
+
+## The older behavior model families retired, 2026-12-05
+
+The lead (2026-12-05): a paper repository an outside scientist can read without old code. The
+older behavior model families and the code only they used were retired; what each asked and what
+answers it now is in [2026-12-retired-model-families.md](2026-12-retired-model-families.md). The
+names below moved; everything else of those families was removed. Paths are under
+`src/continuum_swr_replay/analysis/`. Branch `retire-old-families`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/content/simulation.py`: `SyntheticEnv`, `make_synthetic_env`, `make_bandit_track_graph` | `tests/support/_synthetic_track.py`, the same names (tests only) | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective.py`: the tests of `event_tables/retrospective_metrics.py` | `tests/analysis/event_tables/test_retrospective_metrics.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective_empty_inputs.py` | `tests/analysis/event_tables/test_retrospective_empty_inputs.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_replay_aggregations_nan_propagation.py::TestChosenPatchFractionNaNPropagation` | `tests/analysis/event_tables/test_retrospective_metrics.py`, the same class | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_id_uniqueness_preconditions.py::TestBuildEventPatchTablePrecondition` | `tests/analysis/event_tables/test_event_patch_table_ids.py` | 0d3562da5 |
+| `tests/analysis/replay_models/test_recency_novelty_model_specs.py::test_novelty_timing_is_past_only` | `tests/analysis/replay_models/test_covariate_timing.py` | 0d3562da5 |
+| `tests/analysis/regression/test_no_penalty_equals_current.py::test_content_rung_equals_current_fitter` | `::test_content_rung_equals_conditional_poisson` (against statsmodels' `ConditionalPoisson`) | 0d3562da5 |
+| `scripts/replay_models/rate/describe_visit_clocks.session_port_experiences` (read by two tests) | `event_tables/prepare_data.cached_port_experiences` | 0d3562da5 |
+| `replay_models/coefficient_statistics.py` (every function) | `group_range` only, the same module | 64077b042 |

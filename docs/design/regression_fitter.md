@@ -25,7 +25,6 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `contrasts.py` | scalar estimands as linear functionals of a fit, with their exact variance |
 | `folds.py` | the one fold rule |
 | `bands.py` | simultaneous bands for a curve |
-| `simulation.py` | the simulation engine: an outcome drawn from a planted truth on a model's own rows, fitted and reduced by the real code |
 | `units.py` | one estimate per unit of a fit, indexed by the unit's key, and its reduction (`unit_summary`) |
 | `runtime.py` | how the fitter's JAX runs: float64 for each call, the device guard, the float64 kernel guard and the log of traces |
 | `padding.py` | rows and groups padded to bucket sizes, with the weight that marks the real rows |
@@ -414,9 +413,9 @@ for the SWR outcome, 14 coefficients) with the shared Poisson fit: 1.1e-8. That
 real-data comparison was removed from the script with the old rate models; the
 synthetic test above replaces it.
 
-```bash
-uv run --frozen python scripts/checks/compare_regression_to_current_fitters.py
-```
+The script that ran this comparison, `compare_regression_to_current_fitters.py`, was
+retired with the content fitter on 2026-12-05; the two synthetic tests now compare the
+shared fitter with statsmodels' `ConditionalPoisson` directly.
 
 The suite's checks on simulated data: `test_simulation.py::test_coverage_and_size`
 (slow, about a minute) fits 1,000 data sets per truth, 350 stops each with about 300
@@ -1601,103 +1600,17 @@ day, or one row per animal whose day label is the animal
 
 ## Simulation
 
-**The rule.** A simulation replaces only the outcome column of a model's own rows. The
-rows, the design, the fit of each unit (`fit_sessions` at the model's `fit_by`), the
-estimands (`contrasts`) and the reduction over the units with the project's interval
-(`units.unit_summary`) are the real functions. Models that differ only in
-their `fit_by` are fitted to the same drawn data sets in one run.
-
-**Two targets.** Each data set has the present target, `planted` (the planted value, the
-session to day to animal mean of the sessions' values), and the unit's own target,
-`planted_unit`: the model at its `fit_by` fitted by the real fitter to the expected outcome,
-with the weak penalty off, reduced over the units as the estimates are
-(`2026-11-24-unit-of-fit.md`, section 6). The summary gives the bias and the coverage
-against both (`bias`, `coverage`; `bias_unit`, `coverage_unit`). The target is fitted once
-per run, in the parent before any worker starts, for an inside scenario and once per data set for an outside one. The
-noise-free target never drops a unit for lack of events, and a drawn data set can, so
-`bias_unit` can compare slightly different sets of units. The Bernoulli
-takes only 0/1 outcomes, and the Gaussian profiles its scale from the residuals, of
-which a noise-free outcome has none when the design holds its mean, so under either
-`planted_unit` is NaN (no target is fitted). The engine,
-`analysis/regression/simulation.py`, builds no model: the caller gives a `Model` (the
-`Design` as the model's own code builds it, the likelihood, the response and unit columns,
-and each estimand's `c`). Every coefficient that an estimand uses must carry a fixed
-penalty (`support.require_tested_penalized`; the engine refuses the model otherwise).
-
-**The draws.** `likelihoods.draw(lik, eta, aux, rng)` draws outcomes at a linear
-predictor: Poisson counts at `exp(eta + offset)`, Bernoulli 0/1, Gaussian with a given
-variance, and under the grouped softmax each row's share of its group (shares sum to
-one, as the content response does). The softmax has three noise models, which a scenario
-chooses (`n_trials`, `concentration`; a number, or a column that holds one per event):
-one categorical choice per event (a share is 0 or 1, variance `p (1 - p)`); a multinomial
-of `n` choices, such as the event's decode bins (variance `p (1 - p) / n`); and a
-Dirichlet-multinomial of `n` choices with concentration `a` (variance
-`p (1 - p) (n + a) / (n (1 + a))`). Each has the model's mean share `p`. The Dirichlet
-is drawn in log space (each Gamma of shape `k = a p` as `log G(k + 1) + log(U) / k`, `U`
-uniform, then normalized within the group), so that a small `a p` does not underflow to
-zero on every row of an event; a draw whose shares of a group do not sum to one raises. The fit treats
-each event as one choice, so the noise model decides what a content simulation shows. The draws use only a NumPy `Generator`, never the fitter, so the same
-seeds give the same data after the solver changes. Data set `i` of the scenario at place
-`s` of the list is drawn from `SeedSequence([seed, s, i])`, the sessions in order; each
-(model, estimand) of the data set has its own bootstrap seed, spawned from it. A run of
-some scenarios only keeps each scenario's place, and so its data.
-
-**Two kinds of scenario.**
-
-1. Inside the model (`InsideScenario`): planted coefficients on the model's design. The
-   planted value of each estimand is `c' beta` at them.
-2. Outside the model (`OutsideScenario`): any expected outcome as a function of the rows
-   (a curve the model cannot hold exactly, an effect drawn anew per animal in each data
-   set). It has no planted coefficients, so it states the planted value of each estimand
-   itself, as a number or a function of the model. An estimand it does not name has the
-   planted value NaN, and the table gives its estimate without a bias or a coverage.
-
-Several models with the same coefficients (for example one model at several declared
-penalties) are fitted to the same data sets of one run.
-
-**The results table** (`simulation.summarize`; one row per scenario, model and
-estimand): `planted`; `mean_estimate`, `bias`, `bias_share`, `sd` (over data sets),
-`bias_se`; `coverage` (the share of data sets whose 95 % interval holds the planted
-value), `excludes_zero`, `reject_day` (the day-level signed-rank p below 0.05, a NaN p
-counted as no rejection), each with its binomial standard error; over the units of the
-fit (sessions, days or animals, at the model's `fit_by`), `share_without_value` and, for
-each `record.NoFit` and `support.Removed` code, the share of units without a value for
-that cause, and `share_not_converged` (of the unit fits tried), so that a session dropped
-from a day that keeps a value is in none of them; over the sessions, `n_sessions`,
-`n_sessions_used_min`, `n_sessions_used_mean` and `share_sessions_unused` (`1 -
-n_sessions_used_mean / n_sessions`); `n_data_sets`, `n_data_sets_with_estimate`,
-`n_draws` and `seed`. The engine also returns one row per data set and one per unit of
-the fit. The runner warns when a unit fit did not converge, a unit has no value, or an
-estimate used fewer than `n_sessions` sessions.
-
-**How a phase adds a list.** A module beside the model, in
-`analysis/replay_models/<family>/`, defines `simulation(quick, workers) -> Simulation` (the
-model's real rows, its models, its scenarios, the data sets and the seed) and, if the
-model needs its own columns, `table(result, simulation)`. The phase adds the module to
-`MODELS` in `scripts/checks/run_simulations.py`, which runs it
-(`--model`, `--scenarios`, `--n-data-sets`, `--seed`, `--workers` in a `spawn` pool,
-`--output-dir`, `--quick`, and `--config`, a JSON object passed to the module's
-`simulation` as `config` for a list of several runs) and writes `<model>.parquet` (or
-`<model>_<config stem>.parquet`) with the seed, the commit and each model's declared
-penalties in its `attrs`. A model fitted at a day or an animal can fit each unit with its
-own design built on its own rows (`Model.unit_design`) and set a curve's penalty by the real
-rule (`Model.reml_terms`, `Model.penalties_from_animal`): chosen by REML at the animal; at a
-day or a session, held at the value the animal's fit of the same data set chose
-(`fit_model` fits the animal first), as the real fit does
-(`tests/analysis/replay_models/rate/test_visit_rate.py::test_the_engine_fits_each_unit_as_the_real_fit_does`,
-on the visit rate series' step B2). The visit rate series' older list (`--model visit_rate`,
-step B2 only) is retired (2026-12-05); the rate series is simulated by its own runner
-(`--response simulated:<scenario>:<seed>`, `rate/simulated_response.py`,
-[rate_series.md](../rate_series.md)). The list is the declared-penalty
-check, `scripts/checks/simulate_declared_penalty.py` (a synthetic cohort; one model per
-target edf). Fixed-seed tables are stored in
-`tests/analysis/regression/data/numpy_reference/simulation_*.json`, so that a change of
-the solver is checked on the whole pipeline of bias and coverage.
-
-**Cost.** The fits take almost all the time. What depends only on the rows (each
-session's offset, missing rows and linear predictor under each inside scenario) is
-computed once per run; `fit_sessions` builds each session's design again for every data
-set, since its interface takes rows, not a built design.
+The package's own simulation engine (the module `simulation.py` of this package), its
+runner `run_simulations.py` and the declared-penalty scenario list
+`simulate_declared_penalty.py` (both in `scripts/checks/`), with their tests and fixed-seed fixtures,
+were retired on 2026-12-05 (`docs/history/2026-12-retired-model-families.md`). The
+series are simulated by their own runners, on the real rows and by the real fit: the rate
+series by `replay_models/rate/simulated_response.py` and `forward_draw.py`, the content
+series by `replay_models/content/content_series_simulation.py`, the mPFC series by
+`replay_models/mpfc/mpfc_series_simulation.py` ([../rate_series.md](../rate_series.md),
+[../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
+coverage of the interval rule over animals is checked by
+`scripts/checks/simulate_interval_coverage.py`.
 
 ## Precision, devices, threads and padding
 
@@ -1965,8 +1878,7 @@ fitter refuses to start unless this process configured a card (`configure_jax_gp
 `JAX_PLATFORMS` excludes CUDA, or `CUDA_VISIBLE_DEVICES` names at most one card. Only the environment is read, so the check
 starts no backend. The message says what to set. A runner that fits calls
 `runs.device.default_jax_platforms("cpu")` in `main` unless it asks for a GPU
-(`simulate_declared_penalty.py`, `compare_regression_to_mgcv.py`,
-`compare_regression_to_current_fitters.py`). The GPU's own check is a later step.
+(`compare_regression_to_mgcv.py`). The GPU's own check is a later step.
 
 **Threads.** JAX 0.8.0 has no setting for the number of CPU threads. Its CPU client takes
 no thread count (`jax/_src/xla_bridge.py`, `make_cpu_client`), and its pool follows the

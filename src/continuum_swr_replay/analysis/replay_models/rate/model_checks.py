@@ -79,7 +79,7 @@ check for that reason, not for its intensity. The cohort step counts them
 them for each unit beside the test): read the test only where they are few.
 
 History models (simulation; the table and its scripts are in
-``docs/rate_models.md``, "Calibration of the history models"): with events
+``docs/rate_series.md``, "Calibration of the history models"): with events
 drawn in continuous time at bounded settings, the true model in the model's
 discrete form (the kernel at the lags read at each bin's first at-risk
 instant, held over the bin) is beyond the KS band in 0.075 +/- 0.019 and

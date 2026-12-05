@@ -42,8 +42,6 @@ package may import it.
   other modules do not.
 - ``padding``: rows and groups padded to bucket sizes, with the weight that
   marks the real rows.
-- ``simulation``: the simulation engine: an outcome drawn from a planted
-  truth on a model's own rows, fitted and reduced by the real code.
 
 Submodules are imported by name; nothing is re-exported here.
 """

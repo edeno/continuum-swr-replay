@@ -8,9 +8,10 @@ that no longer exists.
 This test greps the *live* documentation surface -- ``docs/``, ``paper/``,
 ``CLAUDE.md`` and ``scripts/README.md`` -- for the retired spellings.
 
-Two kinds of file are exempt, because their job is to record the old names:
+One kind of file is exempt, because its job is to record the old names (the
+model-history record, ``docs/design/model_history.md``, was exempt too until it
+was retired on 2026-12-05):
 
-* ``docs/design/model_history.md`` -- the model-history record.
 * dated design snapshots, ``docs/design/<YYYY-MM-DD>-*.md`` (which includes the
   naming scheme itself, ``2026-08-21-covariate-naming-scheme.md``). These are
   point-in-time proposals, never revised; rewriting their formulas to today's
@@ -55,7 +56,7 @@ _PATTERNS = {
     for name in RETIRED_NAMES
 }
 
-_ALLOWLIST = {Path("docs/design/model_history.md")}
+_ALLOWLIST: set[Path] = set()
 _DATED_DESIGN_SNAPSHOT = re.compile(r"^\d{4}-\d{2}-\d{2}-.*\.md$")
 
 

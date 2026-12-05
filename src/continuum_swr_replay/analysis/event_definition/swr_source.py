@@ -67,6 +67,7 @@ from continuum_swr_replay.analysis.event_definition.eligibility import (
     event_drop_reasons,
     excluded_time,
 )
+from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
     nwb_file_name,
@@ -258,21 +259,27 @@ def event_epoch_ids(events: pd.DataFrame) -> pd.Series:
     return pd.Series([ids[key] for key in keys], index=events.index, dtype=object)
 
 
-def event_table_epochs(events: pd.DataFrame, analyzed: Iterable[str]) -> list[str]:
-    """The epochs with an event in ``events``, sorted: the epochs a per-event run
-    holds (an analyzed epoch with no event has no table).
+def event_table_epochs(events: pd.DataFrame, source: str) -> list[str]:
+    """The epochs of ``events``, sorted: the analyzed epochs, which every
+    per-epoch run made from the event table holds.
+
+    Parameters
+    ----------
+    events : pd.DataFrame
+        An event table's rows (``animal``, ``session_date``, ``epoch``).
+    source : str
+        The table, for the message.
 
     Raises
     ------
     ValueError
-        If an epoch of ``events`` is not in ``analyzed``.
+        If its epochs are not the analyzed ones: an analyzed epoch with no
+        event, or an event of an epoch outside the cohort
+        (``epoch_register.require_analyzed_epochs``).
     """
-    epochs = sorted(set(event_epoch_ids(events)))
-    if other := sorted(set(epochs) - set(analyzed)):
-        raise ValueError(
-            f"{len(other)} epochs of the events are not analyzed: {other[:3]}"
-        )
-    return epochs
+    epochs = event_epoch_ids(events)
+    require_analyzed_epochs(epochs, source)
+    return sorted(set(epochs))
 
 
 def swr_source_files(epoch_id: str) -> dict[str, dict[str, str]]:

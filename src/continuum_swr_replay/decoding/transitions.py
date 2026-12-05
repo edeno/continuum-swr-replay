@@ -11,8 +11,6 @@ lives here, and only here:
   frozen No-Spike row whose exits follow base rates. Rationale, sources and
   validation:
   ``docs/design/2026-10-04-decoder-transition-prior.md``.
-- :func:`contfrag_transition_settings`: the ContFrag 2-state classifier, at the
-  values it has always decoded with, made explicit.
 - :func:`nonlocal_detector_kwargs`: everything a NonLocal detector is built with
   beyond its environment and its likelihood parameters: those transitions and
   the Local state's kernel. The decode runner and Figure 1's simulated run
@@ -32,7 +30,6 @@ from typing import Any, Final
 import numpy as np
 from non_local_detector.discrete_state_transitions import (
     DiscreteStationaryCustom,
-    DiscreteStationaryDiagonal,
 )
 
 from continuum_swr_replay.decoding.config import NonLocalDecodingConfig
@@ -90,7 +87,7 @@ NON_STATIONARY_REFUSAL: Final[str] = (
     "transitions pinned in continuum_swr_replay.decoding.transitions until both "
     "are fixed."
 )
-"""Why both decoders (NonLocal and ContFrag) refuse ``--non_stationary``."""
+"""Why the decoder refuses ``--non_stationary``."""
 
 
 def nonlocal_transition_settings(
@@ -185,43 +182,4 @@ def nonlocal_detector_kwargs(config: NonLocalDecodingConfig) -> dict[str, Any]:
     return {
         **nonlocal_transition_settings(SAMPLING_FREQUENCY),
         "local_position_std": config.local_position_std,
-    }
-
-
-def contfrag_transition_settings() -> dict[str, Any]:
-    """Discrete-transition keyword arguments for the ContFrag classifiers.
-
-    These are the values the ContFrag decode has always used: the library's
-    ContFrag defaults, which the decoder took before the pin (commit de15650) by
-    passing ``discrete_transition_type=None``, made explicit. They are a 100 ms
-    starting stay with a near-flat prior (concentration 1.1): weakly
-    informative.
-
-    Returns
-    -------
-    dict
-        Keyword arguments for ``ContFragClusterlessClassifier`` and
-        ``ContFragSortedSpikesClassifier``:
-
-        - ``discrete_transition_type``:
-          ``DiscreteStationaryDiagonal(diagonal_values=[0.98, 0.98])``, EM's
-          starting matrix. A stay of 0.98 in Continuous and in Fragmented is an
-          expected 100 ms at 2 ms bins (2 ms / (1 - 0.98)).
-        - ``discrete_transition_concentration``: ``1.1``, i.e. 0.1
-          pseudo-counts on every transition.
-        - ``discrete_transition_stickiness``: ``[0.0, 0.0]``, no extra stay
-          pseudo-counts.
-        - ``discrete_transition_prior_weight``: ``0.0``, a fixed-count prior.
-        - ``frozen_discrete_transition_rows``: ``None``; both rows are learned.
-
-        Every call builds new arrays.
-    """
-    return {
-        "discrete_transition_type": DiscreteStationaryDiagonal(
-            diagonal_values=np.array([0.98, 0.98])
-        ),
-        "discrete_transition_concentration": 1.1,
-        "discrete_transition_stickiness": np.array([0.0, 0.0]),
-        "discrete_transition_prior_weight": 0.0,
-        "frozen_discrete_transition_rows": None,
     }

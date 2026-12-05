@@ -20,8 +20,7 @@ writers and an explained list reads the stored ripples or a decode frame's
 pickle directly.
 
 Offline: the inventory and register are written under ``tmp_path``; scripts
-that import ``load_data`` are imported with ``spyglass`` stubbed, as
-``test_timebin_tables.py`` does.
+that import ``load_data`` are imported with ``spyglass`` stubbed.
 """
 
 from __future__ import annotations
@@ -194,18 +193,6 @@ def test_the_nonlocal_loader_returns_the_sources_labels(tmp_path, source, regist
     assert_source_labels(load_data_over_time(folder))
 
 
-def test_the_contfrag_loader_returns_the_sources_labels(tmp_path, source, register):
-    from continuum_swr_replay.analysis.contfrag.data_aggregation import (
-        load_contfrag_data_over_time,
-    )
-
-    folder = tmp_path / "decodes"
-    folder.mkdir()
-    decode_frame().to_pickle(folder / f"{EPOCH_ID}_contfrag_data_over_time.pkl")
-
-    assert_source_labels(load_contfrag_data_over_time(folder))
-
-
 def test_the_quality_metrics_loader_returns_the_sources_labels(
     tmp_path, source, register, monkeypatch
 ):
@@ -287,55 +274,6 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
         script.build_stop_table_scope(
             [saved_decode], from_cache=True, output_dir=tmp_path / "out"
         )
-
-    assert_source_labels(seen[0])
-
-
-def test_the_contfrag_tables_build_on_the_sources_labels(
-    source, saved_decode, monkeypatch
-):
-    from continuum_swr_replay.analysis.contfrag import prepare_data
-
-    seen: list = []
-    monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
-
-    with pytest.raises(_Stop):
-        prepare_data.build_contfrag_session_tables(saved_decode, "SWR")
-
-    assert_source_labels(seen[0])
-
-
-def test_the_contfrag_covariate_refresh_builds_on_the_sources_labels(
-    source, saved_decode, monkeypatch
-):
-    from continuum_swr_replay.analysis.contfrag import prepare_data
-
-    seen: list = []
-    monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
-
-    with pytest.raises(_Stop):
-        prepare_data.rebuild_contfrag_session_tables(
-            saved_decode,
-            event_source="SWR",
-            contingency=pd.DataFrame(),
-            old_event=pd.DataFrame(),
-            old_arm=pd.DataFrame(),
-            from_cache=True,
-        )
-
-    assert_source_labels(seen[0])
-
-
-def test_the_timebin_tables_build_on_the_sources_labels(
-    source, saved_decode, monkeypatch, offline
-):
-    script = offline("scripts.tables.build_timebin_tables")
-    seen: list = []
-    monkeypatch.setattr(script, "load_data", lambda *args, **kwargs: {})
-    monkeypatch.setattr(script, "build_event_onset_table", recorder(seen))
-
-    with pytest.raises(_Stop):
-        script.build_one(saved_decode)
 
     assert_source_labels(seen[0])
 
@@ -475,30 +413,6 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
 
     stop = read_table(tmp_path / "out" / "stop_table")
     assert stop.attrs["swr_source"] == swr_source.swr_source_name()
-
-
-def test_the_onset_table_is_published_with_the_sources_stamp(
-    source, monkeypatch, offline, tmp_path
-):
-    script = offline("scripts.tables.build_timebin_tables")
-    key = {"animal": "j16", "session_date": 20210706, "epoch": EPOCH}
-    session = {"nwb_file_name": NWB, "epoch_name": EPOCH}
-    monkeypatch.setattr(script, "find_sessions", lambda max_per_animal: [session])
-    monkeypatch.setattr(script, "build_one", lambda s: pd.DataFrame([key]))
-    monkeypatch.setattr(script, "validate", lambda onset: None)
-    stamps: dict = {}
-    monkeypatch.setattr(
-        script,
-        "publish_swr_table",
-        lambda frame, path, *, table, basename: stamps.setdefault(
-            table, frame.attrs.get("swr_source")
-        ),
-    )
-    script.main(["--output-dir", str(tmp_path)])
-
-    assert stamps == {
-        "event_onset": swr_source.swr_source_name(),
-    }
 
 
 @pytest.mark.parametrize("stale_shard", [False, True], ids=["current", "stale"])
@@ -652,10 +566,6 @@ STORED_RIPPLE_READERS = {
         "get_data_over_time: the stored labels, which an HPC decode replaces "
         "with the source's (organize_results)"
     ),
-    "src/continuum_swr_replay/analysis/contfrag/data_aggregation.py": (
-        "get_contfrag_data_over_time: the stored labels, which an HPC decode "
-        "replaces with the source's (organize_results)"
-    ),
     "src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py": (
         "generic overlap classifiers; 'ripple_times' is a parameter name"
     ),
@@ -664,8 +574,6 @@ STORED_RIPPLE_READERS = {
     ),
     "src/continuum_swr_replay/visualization/figurl.py": "the decode's figurl view",
     "src/continuum_swr_replay/visualization/plots.py": "decode-session plots",
-    "src/continuum_swr_replay/visualization/session_tables/__init__.py": "prose",
-    "src/continuum_swr_replay/visualization/session_tables/responses.py": "prose",
     "src/continuum_swr_replay/visualization/animation.py": "docstring example",
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
     "scripts/decoding/run_decoding_bandit.py": "the decode's figurl view",
@@ -694,12 +602,6 @@ DECODE_FRAME_READERS = {
         "apply to the held-out events"
     ),
     "scripts/checks/diagnose_trial_detection.py": "position and trials",
-    "scripts/figures/generate_supp_pipeline_data_flow.py": (
-        "reads its decode frame through read_dot_with_swr_source; read_pickle "
-        "reads the M3 fit"
-    ),
-    "scripts/exploratory/_augment_data_over_time.py": "adds posterior columns",
-    "scripts/exploratory/_trunk_zscore_extract.py": "SWR_zscore and MUA_zscore",
     "scripts/detector_comparison/run_inventory_comparison.py": (
         "reads it through with_swr_source; artifact_event_drops of the frame as "
         "saved, from the one read its sha256 names"

@@ -17,11 +17,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.contfrag.tables import (
-    build_contfrag_event_arm_table,
-    build_contfrag_event_table,
-    build_contfrag_stop_table,
-)
 from continuum_swr_replay.analysis.detection.memoryless_sequence.event_table import (
     canonical_swr_intervals,
 )
@@ -54,9 +49,6 @@ CANONICAL = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
         build_event_sequence_table,
         build_event_arm_table,
         build_stop_table,
-        build_contfrag_event_table,
-        build_contfrag_event_arm_table,
-        build_contfrag_stop_table,
     ),
     ids=lambda builder: builder.__name__,
 )

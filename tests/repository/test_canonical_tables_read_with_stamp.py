@@ -22,10 +22,9 @@ from continuum_swr_replay.paths import CANONICAL_TABLE_BASENAMES
 
 REPO = Path(__file__).resolve().parents[2]
 
-#: A first argument that names a canonical table; ``onset_table`` is how the
-#: summaries spell ``event_onset_table``.
+#: A first argument that names a canonical table.
 CANONICAL = re.compile(
-    r"\b(" + "|".join((*CANONICAL_TABLE_BASENAMES, "onset_table")) + r")\b|table_path\("
+    r"\b(" + "|".join(CANONICAL_TABLE_BASENAMES) + r")\b|table_path\("
 )
 
 

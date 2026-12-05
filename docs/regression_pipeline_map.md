@@ -74,7 +74,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The paper's non-local event detector applied to a decode, on one time-indexed frame.
 
-`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `align_results_to_position`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`, `compute_swr_nl_event_counts`
+`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`, `compute_swr_nl_event_counts`
 
 ### `src/continuum_swr_replay/analysis/detection/ripple_tetrodes.py`
 
@@ -114,9 +114,9 @@ Canonical per-non-local-event classification table.
 
 ### `src/continuum_swr_replay/analysis/event_definition/cohort_selection.py`
 
-Shared whole-unit complete-case cohort selection.
+Which events and stops an analysis is about.
 
-`sorted_unit_ids`, `freeze_common_cohort`, `stop_cohort_suffix`, `select_stop_cohort`, `select_event_cohort`, `stop_interval_mask`, `events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`stop_interval_mask`, `events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -388,12 +388,6 @@ Scientific table contracts beyond the generic covariate schema stamp.
 
 `require_visit_context_labels`, `event_bin_total_column`, `validate_event_arm_table`, `validate_event_patch_table`, `validate_requested_standardization`, `validate_canonical_table_contract`, `validate_and_match_fit_results`
 
-### `src/continuum_swr_replay/analysis/event_tables/timebin_tables.py`
-
-Within-stop event-onset table.
-
-`build_event_onset_table`
-
 ### `src/continuum_swr_replay/tables/event_ids.py`
 
 Stable row identities: the ``event_id`` and ``stop_id`` hashes.
@@ -500,12 +494,6 @@ Per-event decoder-confidence summaries from the arm-marginal posterior.
 
 `posterior_peak_mean`, `posterior_entropy_mean`, `posterior_hpd_width`, `posterior_hpd_widths`
 
-### `src/continuum_swr_replay/analysis/replay_models/content/uncertainty_content.py`
-
-Model-light estimands for reward-belief uncertainty and replay content.
-
-`assign_within_arm_quantiles`, `build_trial_leaf_table`, `hierarchical_quartile_profile`, `paired_quartile_contrasts`, `summarize_mu_coefficients`, `within_arm_horserace`, `summarize_horserace`, `restrict_to_analysis_cohort`, `analysis_cohort_counts`, `select_example_session`, `quartile_profiles_and_contrasts`
-
 ### `src/continuum_swr_replay/analysis/replay_models/covariate_timing.py`
 
 Per-covariate pre/post-outcome timing registry + model-build enforcement.
@@ -526,19 +514,13 @@ Pooled-global standardization of continuous covariates (`<col>_z`).
 
 ## Specs
 
-The single source of truth for every model ladder, and the design constants the ladders share with the covariate builders.
+The design constants the models share with the covariate builders.
 
 ### `src/continuum_swr_replay/analysis/behavior/design_constants.py`
 
-Design constants shared by the covariate builders and the model ladders.
+Design constants shared by the covariate builders and the models.
 
 _No module-level public symbols._
-
-### `src/continuum_swr_replay/analysis/replay_models/model_specs.py`
-
-Model definitions for replay content analysis.
-
-`ModelSpec`, `default_content_model_names`, `leaf_only_predictors`, `rung_predictors`, `restrict_to_leaf_arms`, `leaf_only_cohort`, `ComparisonRung`, `resolve_comparison_rungs`, `add_arm_fixed_effects`
 
 ## Fitters
 
@@ -658,12 +640,6 @@ The fitting loop: one design, one fit for each unit of the fit.
 
 `UnitNotFitted`, `NumericalFitFailure`, `DesignNotIdentified`, `UnitDesign`, `UnitFit`, `held_from`, `fit_units`, `fit_sessions`
 
-### `src/continuum_swr_replay/analysis/regression/simulation.py`
-
-The simulation engine: a planted truth drawn on a model's own rows, fitted by the real code.
-
-`Model`, `InsideScenario`, `OutsideScenario`, `Simulation`, `SimulationResult`, `data_seed`, `bootstrap_seeds`, `planted_value`, `PreparedDraws`, `prepare_draws`, `draw_data_set`, `fit_model`, `run_columns`, `run`, `summarize`
-
 ### `src/continuum_swr_replay/analysis/regression/support.py`
 
 The support rule: whether a session's design can estimate a simple term.
@@ -682,42 +658,6 @@ The reduction of one estimate per unit of a fit, and the values of a fit's recor
 
 `unit_values`, `unit_estimate`, `unit_summary`, `unit_series`, `without_value_column`, `summarize_units`
 
-### `src/continuum_swr_replay/analysis/replay_models/_fit_diagnostics.py`
-
-Shared fit-diagnostics helpers: convergence, separation, warning capture, flag counts.
-
-`fit_status`, `separated_terms`, `capture_fit_warnings`, `count_fit_quality_warnings`, `flagged_separated`, `fit_flag_counts`, `flagged_nonconverged`, `fold_flag_counts`
-
-### `src/continuum_swr_replay/analysis/replay_models/choice/choice_prediction.py`
-
-Does replay content predict the next choice?
-
-`predict_arm_fractions`, `build_residualized_choice_dataset`, `build_choice_dataset`, `fit_choice_model`, `choice_swr_split_models_for_source`, `fit_choice_blocks`
-
-### `src/continuum_swr_replay/analysis/replay_models/choice/shuffles.py`
-
-Null-distribution generators for replay content QC.
-
-`circular_time_shuffle`, `stop_label_shuffle`, `next_arm_circular_shift`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/dirichlet_multinomial.py`
-
-Dirichlet-multinomial fitter for replay content over candidate categories.
-
-`event_loglik`, `multinomial_log_constant`, `fit_dirichlet_multinomial`, `cross_validate_dirichlet_multinomial`, `concentration_cols_for_cohort`, `animal_pooled_log_phi`, `resolve_pooled_log_phi`, `fit_sessions_dirichlet_multinomial`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/simulation.py`
-
-Synthetic-data generators for validating the conditional Poisson model.
-
-`sample_arm_design`, `simulate_counts`, `simulate_with_event_covariates`, `simulate_dirichlet_multinomial_counts`, `simulate_autocorrelated_counts`, `SyntheticEnv`, `make_synthetic_env`, `simulate_posterior_bumps`, `simulate_hard_vs_soft_counts`, `make_bandit_track_graph`, `simulate_full_pipeline`
-
-### `src/continuum_swr_replay/analysis/replay_models/fitting.py`
-
-Per-session model fitting for the replay content model hierarchy.
-
-`poisson_estimator_name`, `event_clustered_covariance`, `within_group_full_rank`, `fit_conditional_poisson`, `parse_unidentified_terms`, `conditional_linear_predictor`, `fit_null_model_conditional`, `fit_null_model_conditional_logit`, `fit_conditional_logit`, `conditional_logit_or_reason`
-
 ## Runners
 
 Command-line entry points that fit or plot a ladder.
@@ -730,7 +670,7 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 ### `scripts/decoding/_decode_runner.py`
 
-The flow both decode runners share, and the record of what differs.
+The flow of a decode runner, and the record of what a runner sets.
 
 `save_results_and_model`, `organize_results`, `run_decode`, `parse_decode_args`
 
@@ -751,12 +691,6 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 Main script for running continuum neural decoding on spatial bandit task data.
 
 `generate_figurl`, `run_decode`, `main`
-
-### `scripts/decoding/run_decoding_contfrag.py`
-
-Run Continuous-Fragmented (ContFrag) decoding on spatial bandit task data.
-
-`contfrag_detector_kwargs`, `run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
@@ -780,13 +714,7 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 The runner parts the table drivers share.
 
-`find_sessions`, `find_contfrag_sessions`, `read_disjoint_shards`, `publish_replay_tables`, `publish_contfrag_tables`
-
-### `scripts/tables/assemble_contfrag_shards.py`
-
-Assemble disjoint per-animal ContFrag shards into one canonical bundle.
-
-`assemble_contfrag_shards`, `main`
+`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
 
 ### `scripts/tables/assemble_replay_content_shards.py`
 
@@ -794,29 +722,11 @@ Assemble disjoint Replay table shards into one canonical candidate bundle.
 
 `assemble_replay_content_shards`, `assemble_replay_stop_shards`, `main`
 
-### `scripts/tables/build_timebin_tables.py`
-
-Build the within-stop event-onset table over all sessions.
-
-`build_one`, `validate`, `main`
-
-### `scripts/tables/prepare_contfrag_replay_content_data.py`
-
-Build canonical replay-content tables from ContFrag decoding results.
-
-`build_contfrag_tables`, `build_parser`, `configure_paths`, `main`
-
 ### `scripts/tables/prepare_replay_content_data.py`
 
 Build the four canonical replay-content tables across all sessions.
 
 `populate_behavioral_context_cache`, `build_stop_table_scope`, `run_prepare_data`, `main`
-
-### `scripts/tables/refresh_contfrag_behavioral_covariates.py`
-
-Rebuild ContFrag tables while reusing immutable posterior aggregates.
-
-`refresh_contfrag_behavioral_covariates`, `main`
 
 ### `scripts/tables/write_regeneration_manifest.py`
 
@@ -839,48 +749,6 @@ Per-event replay summaries from decoder outputs.
 Per-event replay-trajectory rollups, shared by both event-table builders.
 
 `brain_state_means`, `ahead_behind_summary`, `uncertainty_extra`, `trajectory_dynamics`, `compute_trajectory_rollups`
-
-### `src/continuum_swr_replay/analysis/replay_models/choice/retrospective.py`
-
-Retrospective alignment of replay content with the next choice.
-
-`at_well_event_cohort`, `freeze_retrospective_cohort`, `retrospective_alignment_with_shuffle`, `family_unit_counts`, `retrospective_status`, `select_event_subset`, `retrospective_alignment_by_session`
-
-### `src/continuum_swr_replay/analysis/replay_models/choice/stay_leave.py`
-
-Replay content × reward outcome → behavioral change.
-
-`StopSummaryConfig`, `stop_replay_summary`, `fit_is_stay_logistic_per_session`, `fit_is_stay_pooled_gee`, `role_content_column`, `fit_stay_leave_roles`, `cross_session_role_summary`, `pooled_gee_role_summary`, `smallest_adjusted_p`, `stop_cohort_counts`, `fit_status_counts`
-
-### `src/continuum_swr_replay/analysis/replay_models/choice/switch_analysis.py`
-
-Switch-aligned timing analysis for patch-switch prediction.
-
-`build_switch_aligned_table`, `build_control_aligned_table`, `stop_patch_replay`
-
-### `src/continuum_swr_replay/analysis/replay_models/cohort_audit.py`
-
-Per-model cohort / drop-profile audit records.
-
-`is_qvals_sourced_column`, `is_qvals_gap_column`, `attach_has_qvals_row`, `qvals_gap_event_ids`, `cohort_record`, `fitted_cohort_record`, `classify_drops`, `event_drop_buckets`, `drop_profile`, `escape_note_field`, `estimator_skip_note`, `records_from_common_cohort_provenance`, `write_cohort_audit`, `term_diagnostics`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/model_checking.py`
-
-Model checking utilities for the replay content model hierarchy.
-
-`cross_validate_conditional_poisson`, `compute_pearson_residuals`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/model_comparison.py`
-
-Compare nested models via AIC, BIC, and likelihood ratio tests.
-
-`fit_metric_statistics`, `compare_nested_models`, `summarize_comparison`, `run_full_hierarchy_comparison`
-
-### `src/continuum_swr_replay/analysis/replay_models/contrast_aggregation.py`
-
-Shared audited aggregation for the is_swr contrast ladders (rate + content).
-
-`std_factor`, `sd_covariate`, `separated_for_term`, `unidentified_for_term`, `TermSessionGate`, `gate_term_sessions`, `session_se`, `typical_session_se`, `pct_significant_sessions`, `gated_term_statistics`, `aggregate_contrast`, `specs_from_ladder`, `concentration_specs`, `audited_content_contrast`, `renormalized_rungs`, `contrast_fit_inputs`, `select_outcome_stratum`, `sd_reference`, `prepare_cohorts`, `assemble_arm`, `assemble_patch`, `prepare_session`
 
 ## Readers and QA
 
@@ -915,12 +783,6 @@ _No module-level public symbols._
 Find, or fix, British spellings in the repository's tracked text.
 
 `americanize`, `americanize_prose`, `americanize_notebook`, `read_as`, `americanized`, `tracked_files`, `british_spellings`, `fix`, `main`
-
-### `scripts/checks/audit_event_patch_fraction.py`
-
-Audit a candidate event-patch table against its pre-change reference.
-
-`assert_row_and_column_order`, `real_arm_bins`, `assert_fraction_definition`, `assert_matches_arm_fractions`, `main`
 
 ### `scripts/checks/audit_stop_table_reward_history.py`
 
@@ -970,12 +832,6 @@ Fit a real slice with the shared regression fitter, and compare it with a stored
 
 `rate_sessions`, `content_sessions`, `rate_records`, `content_records`, `real_slice`, `why_not_a_write_folder`, `main`
 
-### `scripts/checks/compare_regression_to_current_fitters.py`
-
-Compare the shared fitter without a penalty with the content fitter on real sessions.
-
-`content_coefficients`, `largest_relative_difference`, `main`
-
 ### `scripts/checks/compare_regression_to_mgcv.py`
 
 Compare the shared regression fitter with mgcv on small synthetic data sets.
@@ -1008,7 +864,7 @@ Diagnostic figures for trial-detection and predictor semantics.
 
 ### `scripts/checks/freeze_regression_baseline.py`
 
-Freeze the current canonical tables and model outputs as a read-only baseline.
+Freeze the current canonical tables as a read-only baseline.
 
 `freeze`, `main`
 
@@ -1024,35 +880,11 @@ Compute decoding quality metrics across all sessions.
 
 `maybe_merge_raw_stats`, `load_all_sessions`, `print_summary`, `plot_diagnostics`, `main`
 
-### `scripts/checks/run_simulations.py`
-
-Run a model's scenario list through the simulation engine.
-
-`output_dir`, `run`, `warnings`, `main`
-
-### `scripts/checks/simulate_declared_penalty.py`
-
-The declared-penalty rule for a per-session smooth, in simulation.
-
-`Config`, `visit_bins`, `durations`, `cells`, `cohort`, `expected_counts`, `planted_contrast`, `scenarios`, `design_at`, `contrast_vector`, `model_at`, `calibrate`, `model_name`, `simulation`, `table`
-
 ### `scripts/checks/simulate_interval_coverage.py`
 
 Coverage of the animal-balanced interval under three ways to resample.
 
 `Setting`, `cohort`, `intervals`, `simulate`, `BandSetting`, `simulate_band`, `main`
-
-### `scripts/checks/summarize_cohort_audits.py`
-
-Concatenate and flag every ``*_cohort_audit.csv`` under the outputs dir.
-
-`load_all`, `flag`, `main`
-
-### `scripts/checks/summarize_stage6_fdr.py`
-
-Print Stage 6's per-role cross-session FDR table for a saved bundle.
-
-`main`
 
 ### `scripts/checks/table_parity.py`
 
@@ -1142,7 +974,7 @@ Does each detector's content reproduce in cells it never saw?
 
 What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
 
-`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
 
 ### `scripts/event_evidence/analyze_event_spike_evidence.py`
 
@@ -1216,6 +1048,12 @@ The skeleton the per-epoch counts runners share.
 
 `run`
 
+### `scripts/event_properties/_per_epoch_run.py`
+
+The epochs a per-epoch measurement makes, and the end of a complete run.
+
+`epochs_to_measure`
+
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
 Bootstrap the SWR against non-SWR property contrasts: class medians, their difference, and the duration-matched difference.
@@ -1280,7 +1118,7 @@ Count each epoch's immobile time bins by ripple power, by MUA and by non-local p
 
 One class or two: do SWR-coupled and non-SWR non-local events differ by kind or by degree of ripple power?
 
-`out_dir`, `measure_epoch`, `epoch_identifier`, `run_measure`, `load_events`, `distribution_simulation`, `plot_distributions`, `step_simulation`, `plot_property`, `spot_check_events`, `plot_spot_checks`, `run_analyze`, `main`
+`out_dir`, `measure_epoch`, `run_measure`, `load_events`, `distribution_simulation`, `plot_distributions`, `step_simulation`, `plot_property`, `spot_check_events`, `plot_spot_checks`, `run_analyze`, `main`
 
 ### `scripts/event_properties/measure_state_by_signal.py`
 
@@ -1302,7 +1140,7 @@ Count the non-local events, and those with no SWR, at other settings of the even
 
 ### `scripts/workflows/run_refits.py`
 
-Rerun the CPU model fits and the figures that read them, in dependency order.
+Rebuild the canonical tables, in dependency order.
 
 `Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `sidecar_times`, `written_artifacts`, `fit_roots`, `check_provenance`, `print_plan`, `main`
 
@@ -1335,12 +1173,6 @@ Per-tetrode likelihood terms, and the encodings and decode files they come from.
 Speed regimes and the windows scored: bouts, matched windows, calibration windows.
 
 `keyed_rng`, `regimes`, `analyzed_regimes`, `state_bouts`, `matched_windows`, `calibration_windows`, `build_windows`, `event_bins`, `epoch_windows`, `tetrode_halves`, `null_partners`, `window_folds`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/fit_outputs.py`
-
-Where content-ladder fits land, and how their numbers are read.
-
-`resolve_contfrag_paths`, `canonical_output_subdir`, `canonical_output_subdirs`, `partial_ladder_subdir`, `belief_chain_output_subdir`, `scale_label`, `frame_estimator`
 
 ### `src/continuum_swr_replay/decoding/files.py`
 
@@ -1382,29 +1214,11 @@ Centralized schema/version literals for the covariate pipeline.
 
 Modules under a mapped root that no stage pattern claims. A module landing here means `write_pipeline_map.py` needs a stage rule, not that the module is unused.
 
-### `scripts/replay_models/choice/run_retrospective_alignment.py`
-
-Stage 5B: per-session retrospective replay-content alignment.
-
-`fit_input_paths`, `main`
-
-### `scripts/replay_models/choice/run_stay_leave.py`
-
-Stage 6: replay content × reward outcome → behavioral change.
-
-`fit_input_paths`, `summary_path`, `fit_path`, `write_summary_provenance`, `log_cross_session_role_summary`, `main`
-
 ### `scripts/replay_models/content/analyze_content_occupancy.py`
 
 Content occupancy of non-local events — where the decoded activity represents.
 
 `find_sessions`, `session_content_distances`, `arm_occupancy`, `analyze`, `group_shares`, `render`, `main`
-
-### `scripts/replay_models/content/analyze_uncertainty_content.py`
-
-Build trial-level reward-belief uncertainty/replay-content results.
-
-`mu_inputs`, `build_parser`, `resolve_models_dir`, `main`
 
 ### `scripts/replay_models/content/assess_content_series.py`
 
@@ -1412,41 +1226,11 @@ Assess the stored fits of a content series run: the held-out comparison and the 
 
 `main`
 
-### `scripts/replay_models/content/compare_content_estimators.py`
-
-Fit three replay-CONTENT estimators on one at-well cohort and compare them.
-
-`log_phi_figure_rung`, `plot_coefficient_agreement`, `plot_log_phi_by_session`, `write_caption`, `main`
-
-### `scripts/replay_models/content/compare_event_source_models.py`
-
-Run the replay-content analysis suite on one event source and save fits.
-
-`run_switch_aligned`, `main`
-
 ### `scripts/replay_models/content/fit_content_series.py`
 
 Fit the models of the content series, and store the fits.
 
 `make_plan`, `cohort_piece`, `main`
-
-### `scripts/replay_models/content/fit_replay_content_models.py`
-
-Fit the replay content model hierarchy on pre-computed data.
-
-`content_fit_inputs`, `print_model_results`, `format_comparison_table`, `run_content_fit`, `main`
-
-### `scripts/replay_models/content/fit_swr_contrast_content.py`
-
-Fit the beta-bernoulli replay-CONTENT ladder (arm + patch), is_swr version.
-
-`main`
-
-### `scripts/replay_models/content/generate_replay_content_figures.py`
-
-Generate all figures for the replay content analysis.
-
-`bundle_dir`, `all_models_input_paths`, `output_dir`, `build_parser`, `main`
 
 ### `scripts/replay_models/content/quantify_swr_overlap_geometry.py`
 
@@ -1459,12 +1243,6 @@ Quantify the non-local/SWR overlap sub-cases on real data.
 Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
 
 `reading_tables`, `fitted_share_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
-
-### `scripts/replay_models/coupling/fit_swr_power_model.py`
-
-Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
-
-`build_parser`, `main`
 
 ### `scripts/replay_models/mpfc/_mpfc_run.py`
 
@@ -1508,12 +1286,6 @@ The collinearity gate of the rate series' covariates, on the analyzed visits.
 
 `input_paths`, `output_paths`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
 
-### `scripts/replay_models/rate/describe_visit_clocks.py`
-
-Model-free event-start rates on the three visit clocks, per kind and animal.
-
-`input_paths`, `output_path`, `session_port_experiences`, `session_bins`, `main`
-
 ### `scripts/replay_models/rate/fit_rate_series.py`
 
 Fit the models of the visit rate series, and store the fits.
@@ -1537,24 +1309,6 @@ Read the stored fits of a rate series run: the unit tables and the readings over
 Where an event or a stop lies relative to the well visits.
 
 `window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
-
-### `src/continuum_swr_replay/analysis/replay_models/coefficient_statistics.py`
-
-Across-session summaries of what the per-session fits wrote.
-
-`fit_rows`, `require_one_fit_per_session`, `coefficient_statistics`, `coefficient_family_statistics`, `animal_median_bootstrap`, `gated_coefficient_statistics`, `paired_coefficient_statistics`, `gated_coefficient_difference_statistics`, `aic_difference_statistics`, `group_range`
-
-### `src/continuum_swr_replay/analysis/replay_models/common_cohort.py`
-
-Fit a block of models per session on one frozen complete-case cohort.
-
-`predictor_union`, `block_required_columns`, `block_table_name`, `hash_unit_ids`, `freeze_session_cohort`, `fit_per_session_common_cohort`, `assert_ladder_timing`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/cohort.py`
-
-The events a content ladder is fit on, and where the others went.
-
-`prepare_canonical_fit_request`, `CohortSelection`, `select_content_cohort`, `zero_response_event_ids`, `content_cohort_record`, `ContrastFitCohort`, `contrast_fit_cohort`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series.py`
 
@@ -1592,35 +1346,11 @@ The content series' values and curves, per unit of the fit and over units.
 
 `unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
-### `src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py`
-
-Summary statistics of what the non-local events represent.
-
-`trunk_shares`, `trunk_share_statistics`, `current_patch_trunk_fraction`, `event_length_statistics`, `concentration_contrast_statistics`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/estimator_comparison.py`
-
-How three content estimators agree, fit on one shared event set per session.
-
-`se_ratio_column`, `estimator_rows`, `attach_delta_aic`, `unidentified_rows`, `identified_rows`, `n_unpaired_triples`, `wide_by_estimator`, `summarize_estimators`, `bootstrap_animals`, `n_fits_delta_aic_row_mismatch`, `ComparisonResult`, `shared_session_rows`, `drop_undefined_concentration`, `run_comparison`
-
 ### `src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py`
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
 `arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `drawn_first_cell_ends`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/session_fits.py`
-
-Fit the content rungs on every session of a cohort.
-
-`fit_model_per_session`, `fit_conditional_logit_robustness`, `resolve_concentration_cols`, `fit_contrast_session`, `fit_contrast_ladder`, `fit_n_categories`, `fit_content_ladder`, `patch_models_for_source`, `patch_switch_models_for_source`, `fit_patch_hierarchy`, `fit_patch_switch`
-
-### `src/continuum_swr_replay/analysis/replay_models/coupling/swr_power.py`
-
-The per-event SWR-power model: an event's ripple power against the behavioral covariates.
-
-`post_outcome_masks`, `balanced_post_outcome_selection`, `gate_events_after_outcome`, `fit_power_model`, `power_distribution_statistics`, `duration_power_correlation`, `assemble_power_frame`, `power_cohort_records`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
@@ -1633,12 +1363,6 @@ _No module-level public symbols._
 The units every behavior model is fitted at: one declaration.
 
 _No module-level public symbols._
-
-### `src/continuum_swr_replay/analysis/replay_models/fit_comparability.py`
-
-Which sessions of a rung pair can be compared by an information criterion.
-
-`why_not_comparable`, `pair_rung_fits`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
@@ -1772,23 +1496,11 @@ A simulated response for the rate series: events of both kinds drawn forward in 
 
 `arrival_curve`, `history_kernel`, `history_kernel_roughness`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `visit_term_rng`, `visit_rng`, `step_log_ratio`, `draw_session`, `table_events`, `truth_table`, `simulated_cohort`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
-
-How long the animal stays immobile at a stop, by the outcome of its trial.
-
-`dwell_statistics`, `still_immobile_fraction`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/validation_measures.py`
 
 The measures of the rate series' validation, read from stored data sets.
 
 `wilson`, `run_record`, `has_data`, `unit_readings`, `with_truth`, `per_curve`, `exclusion`, `recovery`, `along_axis`, `no_value`, `over_animals`, `over_animals_measures`, `tables`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_clock_curves.py`
-
-Model-free event-start rates on the three visit clocks, and how stops end.
-
-`visit_clock_rate_curves`, `stop_end_kind_counts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_covariate_gate.py`
 

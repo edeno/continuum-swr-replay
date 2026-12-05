@@ -13,8 +13,9 @@ Five event-level metrics, merged into the event table by
 
 The ``prev_arm`` mirrors (``chosen_arm_fraction_prev``, ``ends_at_prev``,
 ``contains_path_from_prev``) are computed the same way. The shuffle null and
-the per-session alignment statistics built on these metrics are in
-:mod:`continuum_swr_replay.analysis.replay_models.choice.retrospective`.
+the per-session alignment statistics once built on these metrics were retired
+with the choice suite on 2026-12-05
+(``docs/history/2026-12-retired-model-families.md``).
 
 Bandit-track topology
 ---------------------

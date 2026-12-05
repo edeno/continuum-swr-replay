@@ -10,6 +10,7 @@ import pandas as pd
 import pytest
 
 from scripts.event_evidence import _per_event_run as per_event
+from tests.support._analyzed_epochs import analyze
 
 HEADER = {
     "produced_by": "runner",
@@ -62,11 +63,48 @@ def test_a_failed_epoch_is_recorded_and_the_run_exits_with_an_error(tmp_path):
     assert manifest["epochs"]["e1"]["status"] == "ok"
 
 
-def test_shards_split_the_sorted_epochs():
-    epochs = ["e3", "e1", "e2", "e4"]
-    assert per_event.select_epochs(epochs, [0], 2) == ["e1", "e3"]
-    assert per_event.select_epochs(epochs, [1], 2) == ["e2", "e4"]
-    assert per_event.select_epochs(epochs, None, 1) == ["e1", "e2", "e3", "e4"]
+def test_shards_split_the_sorted_analyzed_epochs(monkeypatch):
+    analyze(monkeypatch, ["e3", "e1", "e2", "e4"])
+    assert per_event.select_epochs(None, [0], 2) == ["e1", "e3"]
+    assert per_event.select_epochs(None, [1], 2) == ["e2", "e4"]
+    assert per_event.select_epochs(None, None, 1) == ["e1", "e2", "e3", "e4"]
+    assert per_event.select_epochs(["e4", "e2"], None, 1) == ["e2", "e4"]
+    with pytest.raises(ValueError, match=r"not analyzed epochs: \['e5'\]"):
+        per_event.select_epochs(["e5"], None, 1)
+
+
+def test_a_complete_run_removes_other_epochs_files_before_it_gathers(
+    tmp_path, monkeypatch
+):
+    """Only a run of every analyzed epoch removes the files of the epochs
+    outside the cohort; a partial run gathers what is there."""
+    analyze(monkeypatch, ["e1"])
+    for name in ("e1_scores.json", "e1_scores.parquet", "e9_scores.json"):
+        (tmp_path / name).write_text("{}")
+    gathered = []
+    monkeypatch.setattr(
+        per_event,
+        "gather_manifest",
+        lambda output, name, header: gathered.append(
+            sorted(p.name for p in output.iterdir())
+        ),
+    )
+    monkeypatch.setattr(per_event, "epochs_to_run", lambda *args: [])
+    options = {
+        "task": None,
+        "task_args": (),
+        "output": tmp_path,
+        "name": "scores",
+        "header": {},
+        "overwrite": False,
+        "max_workers": 1,
+    }
+    per_event.run(epochs=[], **options)
+    per_event.run(epochs=["e1"], **options)
+    assert gathered == [
+        ["e1_scores.json", "e1_scores.parquet", "e9_scores.json"],
+        ["e1_scores.json", "e1_scores.parquet"],
+    ]
 
 
 def _epoch_inputs(tmp_path, monkeypatch, loader_time):

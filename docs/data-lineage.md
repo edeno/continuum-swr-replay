@@ -30,9 +30,8 @@ hand-joined string. Nothing under the root is committed.
 | Artifact mask | `artifact_intervals/<run id>/` | `scripts/detection/run_artifact_detection.py` |
 | SWR inventories (Kay, Karlsson, Yu, Zugaro) | `replay_detection_comparison/swr/<run id>/` | `scripts/detection/run_swr_detection.py` |
 | Decodes, non-local detector | `{epoch_id}_results.nc`, `_detector.pkl`, `_environment.pkl`, `_80_data_over_time.pkl` | `scripts/decoding/run_decoding_bandit.py` |
-| Decodes, ContFrag | `{epoch_id}_contfrag_results.nc`, `_contfrag_detector.pkl`, `_contfrag_environment.pkl`, `_contfrag_data_over_time.pkl`; the SWR or MUA event source is chosen later, by `prepare_contfrag_replay_content_data.py --event-source` | `scripts/decoding/run_decoding_contfrag.py` |
-| Canonical tables | `replay_content/{event,event_arm,event_patch,event_sequence,stop,qvals,event_onset}_table.parquet`; ContFrag tables under `contfrag_replay_content/` | `scripts/tables/` and `scripts/behavior/` (order in [reproduce.md](reproduce.md#the-full-rebuild)) |
-| Part 3 fits | `replay_content/models*/` and the other result folders under `replay_content/` | `scripts/replay_models/` (`rate/`, `content/`, `coupling/`, `choice/`), all run by `scripts/workflows/run_refits.py` |
+| Canonical tables | `replay_content/{event,event_arm,event_patch,event_sequence,stop,qvals}_table.parquet` | `scripts/tables/` and `scripts/behavior/` (order in [reproduce.md](reproduce.md#the-full-rebuild)) |
+| Part 3 fits | the run folders `replay_content/models_rate_series/`, `models_content_series/` and `models_mpfc_series/` | `scripts/replay_models/` (`rate/`, `content/`, `mpfc/`), launched by `scripts/replay_models/rate/launch_rate_series.py` |
 | Detector comparison | `replay_detection_comparison/{memoryless,carey,inventory,event_features}/<run id>/` | `scripts/detection/` (the detectors), `scripts/detector_comparison/` (the comparison and event features) |
 | Part 4 fits (mPFC) | `replay_content/models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/` |
 
@@ -48,7 +47,7 @@ event ids, and the qvals table joins to them, so they are rebuilt together; a
 partial rebuild mis-joins silently
 ([development.md](development.md#canonical-per-event-classification-table)).
 
-The stop, event, event × arm and event × patch tables (non-local and ContFrag)
+The stop, event, event × arm and event × patch tables
 carry the well-visit columns, built from the port experiences of the behavioral
 cache: the stop table's `well_visit_id`, `overlapping_visit_id`,
 `visit_first_poke_in_s`, `visit_last_poke_out_s`, `in_visit_immobile_s`,
@@ -68,8 +67,8 @@ path. Fitted-model artifacts (`all_models.pkl` and the others) hold live
 statsmodels objects and stay pickled. Superseded table pickles are kept under
 `_pickle_archive/`; nothing reads them. No library module or supported script binds
 a root at import. The old upper-case names (`parameters.PROCESSED_DATA_DIR`,
-`paths.REPLAY_CONTENT_DIR` and the rest) still resolve for notebooks and
-`scripts/exploratory/`, but assigning one moves nothing: to redirect a run, set
+`paths.REPLAY_CONTENT_DIR` and the rest) still resolve for notebooks,
+but assigning one moves nothing: to redirect a run, set
 `$CSR_PROCESSED_DATA_DIR`. A run folder's `manifest.json` names its inputs and
 settings.
 

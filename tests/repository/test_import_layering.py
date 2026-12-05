@@ -6,13 +6,6 @@ graph (:func:`tests.support._imports.module_edges`) and the package graph built
 from it (:func:`package_graph`). Nothing is imported, so a violation is
 reported as a plain edge rather than as an ``ImportError`` from a cycle:
 
-- ``covariates_import_no_model_specs``: covariate builders
-  (``analysis.behavior.covariates``) must not import the model ladders
-  (``analysis.replay_models.model_specs``). A builder writes columns; a ladder
-  names them. Letting a builder read ``model_specs`` couples the persisted
-  table to the fitted specification, and the shared design constants
-  (``behavior.design_constants``) exist precisely so both sides can read the
-  same numbers without that edge.
 - ``data_loaders_import_no_analysis``: loading is upstream of every analysis;
   the reverse edge makes the loaders unusable on their own and invites an
   import cycle.
@@ -41,12 +34,11 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
   those of a lower rank, so ``decode_quality`` does not import ``detection``
   and ``event_properties`` and ``detector_comparison`` do not import each
   other.
-- ``event_packages_import_no_behavior`` and
-  ``event_packages_import_no_contfrag``: the packages of
+- ``event_packages_import_no_behavior``: the packages of
   :data:`EVENT_RANK` above ``event_definition`` do not reach into
-  ``behavior``, ``event_tables``, ``replay_models`` or ``contfrag``.
-  Several of those import them, so a back edge is also a cycle; these rules
-  hold the event packages below them even if one stops importing them.
+  ``behavior``, ``event_tables`` or ``replay_models``.
+  Several of those import them, so a back edge is also a cycle; this rule
+  holds the event packages below them even if one stops importing them.
 - ``data_flow_packages_import_one_way``: ``analysis.behavior``,
   ``analysis.event_tables`` and ``analysis.replay_models`` import in that
   order (:data:`DATA_FLOW_RANK`): ``behavior`` imports neither of the others,
@@ -190,12 +182,6 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
         )
 
     return {
-        "covariates_import_no_model_specs": {
-            (a, b)
-            for a, b in edges
-            if _starts_with(a, "analysis.behavior.covariates")
-            and _starts_with(b, "analysis.replay_models.model_specs")
-        },
         "data_loaders_import_no_analysis": {
             (a, b)
             for a, b in edges
@@ -238,12 +224,6 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
             (a, b)
             for a, b in edges
             if EVENT_RANK.get(package_of(a), 0) > 0 and _starts_with(b, *DATA_FLOW_RANK)
-        },
-        "event_packages_import_no_contfrag": {
-            (a, b)
-            for a, b in edges
-            if EVENT_RANK.get(package_of(a), 0) > 0
-            and _starts_with(b, "analysis.contfrag")
         },
         "data_flow_packages_import_one_way": {
             (a, b)
@@ -317,7 +297,6 @@ def test_the_graph_is_not_vacuous() -> None:
     ):
         assert node in graph, f"{node} missing from the package graph"
     assert "analysis.behavior.covariates" in module_index(SRC)
-    assert "analysis.replay_models.model_specs" in module_index(SRC)
     assert "analysis.detection" in graph["analysis.event_tables"]
     assert "analysis.decode_quality" in graph["analysis.detection"]
     assert "analysis.detection" in graph["analysis.event_evidence"]
@@ -332,31 +311,6 @@ def test_the_graph_is_not_vacuous() -> None:
 def test_layering_rule(rule: str) -> None:
     violations = rule_violations()[rule]
     assert not violations, f"{rule}:\n" + "\n".join(map(str, sorted(violations)))
-
-
-def test_relative_import_in_a_package_init_is_not_missed(tmp_path: Path) -> None:
-    """A ``covariates/__init__.py`` must not escape the rule on its dot count.
-
-    ``from ...replay_models.model_specs import BIN_S`` inside
-    ``covariates/__init__.py`` names the same module as the absolute spelling.
-    Resolving it against the module's own dotted name instead of its package
-    would yield ``replay_models.model_specs`` -- a module that does not exist --
-    and the edge would silently pass.
-    """
-    root = tmp_path / "continuum_swr_replay"
-    covariates = root / "analysis" / "behavior" / "covariates"
-    covariates.mkdir(parents=True)
-    (covariates / "__init__.py").write_text(
-        "from ...replay_models.model_specs import BIN_S\n"
-    )
-    (root / "analysis" / "replay_models").mkdir()
-    (root / "analysis" / "replay_models" / "model_specs.py").write_text(
-        "BIN_S = 0.02\n"
-    )
-
-    assert rule_violations(root)["covariates_import_no_model_specs"] == {
-        ("analysis.behavior.covariates", "analysis.replay_models.model_specs")
-    }
 
 
 def test_graph_rules_see_function_local_imports_and_cycles(tmp_path: Path) -> None:
@@ -566,8 +520,8 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     """Each pipeline-order and leaf rule reports the import it forbids.
 
     Forbidden: ``decode_quality`` importing ``detection``, ``event_properties``
-    importing ``detector_comparison``, ``detection`` importing ``event_tables``
-    and ``contfrag``, ``reported`` importing ``visualization``,
+    importing ``detector_comparison``, ``detection`` importing ``event_tables``,
+    ``reported`` importing ``visualization``,
     ``analysis.constants`` importing ``analysis.shared_statistics``, and
     ``analysis.shared_statistics`` importing ``intervals``. Allowed, so not
     reported: ``detection`` importing ``decode_quality``, ``event_properties``
@@ -583,7 +537,6 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
         "event_properties",
         "detector_comparison",
         "event_tables",
-        "contfrag",
     )
     for package in packages:
         (analysis / package).mkdir(parents=True)
@@ -598,16 +551,13 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     (root / "intervals.py").write_text("")
     (root / "visualization" / "v.py").write_text("")
     (analysis / "event_tables" / "t.py").write_text("")
-    (analysis / "contfrag" / "p.py").write_text("")
     (analysis / "detector_comparison" / "c.py").write_text("")
     (analysis / "event_evidence" / "e.py").write_text("")
     (analysis / "decode_quality" / "q.py").write_text(
         f"from {base}.detection import d\n"
     )
     (analysis / "detection" / "d.py").write_text(
-        f"from {base}.decode_quality import q\n"
-        f"from {base}.event_tables import t\n"
-        "def f():\n    from ..contfrag import p\n"
+        f"from {base}.decode_quality import q\nfrom {base}.event_tables import t\n"
     )
     (analysis / "event_properties" / "x.py").write_text(
         f"from {base}.event_evidence import e\n"
@@ -632,9 +582,6 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     }
     assert found["event_packages_import_no_behavior"] == {
         ("analysis.detection.d", "analysis.event_tables.t"),
-    }
-    assert found["event_packages_import_no_contfrag"] == {
-        ("analysis.detection.d", "analysis.contfrag.p"),
     }
     assert found["reported_imports_only_foundation_and_analysis"] == {
         ("reported.r", "visualization.v"),

@@ -4,12 +4,12 @@ The package's two top-level ``__init__.py`` files re-export loader
 functions lazily via PEP 562 ``__getattr__``, and the loaders import
 ``spyglass`` (which opens a DataJoint connection at import time) only
 inside the functions that read through it, so that pure-analysis leaf
-imports (e.g. ``continuum_swr_replay.analysis.replay_models.fitting``) finish
+imports (e.g. ``continuum_swr_replay.analysis.replay_models.covariate_timing``) finish
 without touching Spyglass — keeping the offline test slice fast.
 
 A regression here would re-introduce the hang that
 ``timeout 8 uv run python -c "from continuum_swr_replay.analysis.replay_models.fitting import fit_conditional_poisson"``
-used to hit on no-VPN machines.
+(a module retired on 2026-12-05) used to hit on no-VPN machines.
 
 Each heavy-import check runs all of its imports in a single subprocess
 (rather than one per import) because subprocess startup dominates the
@@ -107,7 +107,7 @@ _LAZY_IMPORTS: list[str] = [
     "from continuum_swr_replay.decoding.files import decode_paths",
     # ``analysis/*`` leaf modules. The hippocampus leaves used to drag
     # ``data_aggregation`` (which imported ``get_labels`` → spyglass).
-    "from continuum_swr_replay.analysis.replay_models.fitting import fit_conditional_poisson",
+    "from continuum_swr_replay.analysis.replay_models.covariate_timing import assert_predictor_timing",
     "from continuum_swr_replay.analysis.event_properties.event_analysis import get_event_start_end_times",
     "from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import get_confident_times",
     # The foundation interval algebra and spike binning.
@@ -132,7 +132,6 @@ _NO_SCHEDULER_IMPORTS: list[str] = [
     "import continuum_swr_replay.decoding.results",
     "import continuum_swr_replay.analysis.detection.nonlocal_events",
     "import continuum_swr_replay.analysis.event_evidence.state_evidence.terms",
-    "import continuum_swr_replay.analysis.contfrag.data_aggregation",
     "import continuum_swr_replay.analysis.event_tables.prepare_data",
 ]
 
@@ -169,7 +168,7 @@ JAX_FREE: list[str] = [
     "continuum_swr_replay.analysis.behavior.design_constants",
     "continuum_swr_replay.analysis.behavior.history_basis",
     "continuum_swr_replay.analysis.behavior.spatial_mapping",
-    "continuum_swr_replay.analysis.replay_models.model_specs",
+    "continuum_swr_replay.analysis.replay_models.covariate_timing",
     *(
         f"continuum_swr_replay.{m}"
         for m in _FOUNDATION_MODULES

@@ -1,23 +1,15 @@
 """Fixes to the figure scripts found in the R7a figure run (tasks 26b and 26c).
 
 - The event gallery selects the same events in every process.
-- The pipeline data-flow figure reads its frame through the SWR source, has a
-  default event that has every arm indicator, refuses one that does not with a
-  clear error, and fits its panel E headers in their cells.
 - Figure 3 panel a's relative-time ticks sit on round steps and each label is
   its tick's exact relative time (task 26c).
 - Figure 3 panels c and e draw the events summary's ripple and speed values.
-- The contrast coefficient figures keep their titles and x labels inside the
-  figure (task 26d).
 """
 
 from __future__ import annotations
 
-import ast
-import importlib
 import json
 import os
-import pickle
 import subprocess
 import sys
 import textwrap
@@ -31,17 +23,8 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from continuum_swr_replay.analysis.event_definition import (  # noqa: E402
-    analyzed_time,
-)
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS  # noqa: E402
-from scripts.figures import generate_supp_pipeline_data_flow as flow  # noqa: E402
 from tests.support._figure02_tables import figure02_events  # noqa: E402
-from tests.support._swr_inventory_fixtures import (  # noqa: E402
-    use_swr_source,
-    write_artifact_run,
-    write_swr_inventory,
-)
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -96,386 +79,6 @@ def test_the_gallery_selects_the_same_events_in_two_processes():
 
     assert len(first) == 3 * 4 * 5
     assert first == second
-
-
-# --------------------------------------------------------------------------
-# Pipeline data-flow figure
-# --------------------------------------------------------------------------
-
-
-def test_the_data_flow_figure_defaults_to_an_event_with_every_indicator():
-    assert flow.build_parser().parse_args([]).event_id == 275
-
-
-def _event_rows(**indicators) -> pd.DataFrame:
-    rows = pd.DataFrame(
-        {
-            "event_id": 5548608985892833789,
-            "candidate_arm": np.arange(9),
-            "arm_count_hard": [20, 21, 0, 14, 3, 0, 0, 0, 0],
-            "is_current_arm": 0.0,
-            "is_prev_arm": 0.0,
-            "is_next_arm": 0.0,
-            "is_last_rewarded_arm": 0.0,
-        }
-    )
-    return rows.assign(**indicators)
-
-
-def test_an_event_with_a_missing_indicator_is_refused_by_name():
-    """The old default, event 14, is off-well: its ``is_current_arm`` is NaN
-    under the covariate contract, and the cast to int raised
-    ``IntCastingNaNError``."""
-    rows = _event_rows(is_current_arm=np.nan, is_prev_arm=np.nan)
-
-    with pytest.raises(ValueError, match=r"event 14.*is_current_arm.*is_prev_arm"):
-        flow.indicator_table(rows, event_id=14)
-
-
-def test_an_event_with_every_indicator_gives_its_integer_table():
-    rows = _event_rows(is_current_arm=(np.arange(9) == 5).astype(float))
-
-    table = flow.indicator_table(rows, event_id=275)
-
-    assert list(table.columns) == flow.INDICATOR_COLUMNS
-    assert (table.dtypes == np.int64).all()
-    assert table["is_current_arm"].tolist() == [0, 0, 0, 0, 0, 1, 0, 0, 0]
-
-
-def test_the_panel_e_headers_fit_their_cells():
-    import matplotlib.pyplot as plt
-
-    fig, axes = flow.figure_axes()
-    table = flow.draw_indicator_table(
-        axes["E"], flow.indicator_table(_event_rows(), event_id=275)
-    )
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
-
-    headers = [cell for (row, _), cell in table.get_celld().items() if row == 0]
-    assert len(headers) == len(flow.INDICATOR_COLUMNS)
-    for cell in headers:
-        text = cell.get_text().get_window_extent(renderer)
-        box = cell.get_window_extent(renderer)
-        assert box.x0 <= text.x0 and text.x1 <= box.x1, cell.get_text().get_text()
-        assert box.y0 <= text.y0 and text.y1 <= box.y1, cell.get_text().get_text()
-    # every column is named, in full, across the wrapped lines
-    names = [cell.get_text().get_text().replace("\n", "") for cell in headers]
-    assert sorted(names) == sorted(flow.INDICATOR_COLUMNS)
-    plt.close(fig)
-
-
-def test_panel_f_prints_each_term_s_median_over_the_sessions_its_gate_keeps():
-    """Panel F printed the median over every fitted session. Session 4's
-    ``is_current_arm`` is separated and session 3's ``is_prev_arm`` ran away
-    (|coef| >= 10): the gate leaves each out of its term."""
-    import matplotlib.pyplot as plt
-
-    terms = flow.COEFFICIENT_TERMS
-    fits = pd.DataFrame(
-        {
-            "animal": ["a", "a", "b", "b", "c"],
-            "session_date": [1, 2, 1, 2, 1],
-            "epoch": "02_r1",
-            f"coef_{terms[0]}": [0.1, 0.2, 0.4, 0.8, 5.0],
-            f"coef_{terms[1]}": [-0.3, -0.1, 0.2, 12.0, 0.0],
-            f"coef_{terms[2]}": [0.5, 0.25, 0.75, 1.0, -1.0],
-            "separated_terms": ["", "", "", "", terms[0]],
-        }
-    )
-    fig, ax = plt.subplots()
-
-    flow.draw_coefficients(ax, fits)
-
-    # medians of the kept sessions: (0.2 + 0.4) / 2, (-0.1 + 0.0) / 2 and the
-    # median of all five; over every session they were 0.4, 0.0 and 0.5
-    assert [text.get_text() for text in ax.texts] == ["+0.30", "−0.050", "+0.50"]
-    labels = [label.get_text() for label in ax.get_xticklabels()]
-    assert [label.split("\n")[1] for label in labels] == [
-        "(4 sessions)",
-        "(4 sessions)",
-        "(5 sessions)",
-    ]
-    plt.close(fig)
-
-
-EPOCH_ID = "chimi20200213_02_r1_HPC"
-TIME = np.round(100.0 + np.arange(2000) / 500.0, 6)
-
-
-def test_the_data_flow_figure_reads_its_frame_through_the_source(tmp_path, monkeypatch):
-    """An artifact core at 102.15 s (a spike line, padded by 0.1 s and widened
-    by 0.3 s) puts [101.75, 102.55] in excluded time."""
-    inventory = write_swr_inventory(tmp_path, {EPOCH_ID: []})
-    artifacts = write_artifact_run(tmp_path, {EPOCH_ID: [("spk", 102.15, 102.15)]})
-    use_swr_source(monkeypatch, inventory, artifacts)
-    pd.DataFrame(
-        {
-            "animal": "chimi",
-            "day": 20200213,
-            "epoch": "02_r1",
-            "nwb_file_name": "chimi20200213_.nwb",
-            "head_speed": 0.0,
-            "map_estimate": 0.0,
-            "non_local_event": 0,
-            "SWR_event": 0,
-            "MUA_event": 0,
-            "Non-Local_Continuous_prob": 0.0,
-            "Non-Local_Fragmented_prob": 0.0,
-        },
-        index=pd.Index(TIME, name="time"),
-    ).to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
-    (tmp_path / f"{EPOCH_ID}_environment.pkl").write_bytes(
-        pickle.dumps({"environment": "stand-in"})
-    )
-    monkeypatch.setattr(
-        flow, "map_estimate_to_arm", lambda values, env: np.full(len(values), np.nan)
-    )
-
-    dot, _ = flow.load_session("chimi", 20200213, "02_r1")
-
-    ((start, end),) = analyzed_time.excluded_intervals(EPOCH_ID).to_numpy()
-    np.testing.assert_array_equal(
-        dot["in_excluded_time"].to_numpy(), (TIME >= start) & (TIME <= end)
-    )
-    assert dot["in_excluded_time"].any()
-
-
-# --------------------------------------------------------------------------
-# Drawing on matplotlib's defaults
-# --------------------------------------------------------------------------
-
-
-@pytest.fixture
-def default_style():
-    """Draw with matplotlib's defaults, whatever an earlier test leaked.
-
-    ``generate_figure02`` and ``generate_figure03`` call
-    ``set_figure_defaults("paper")`` when they are imported, which sets font size
-    7, dpi 450 and constrained layout for the rest of the process. The figure
-    scripts these tests draw run on the defaults, and a test of text that must
-    fit inside a figure passes for the wrong reason on the paper style.
-    """
-    with matplotlib.rc_context(matplotlib.rcParamsDefault):
-        yield
-
-
-# --------------------------------------------------------------------------
-# Contrast coefficient figures: titles and x labels inside the figure (task 26d)
-# --------------------------------------------------------------------------
-
-CONTRAST_SCRIPT = REPO / "scripts" / "figures" / "plot_swr_contrast_coefs.py"
-# The statements of the script's top level the test keeps: the plotting
-# functions and the row lists they draw. Its other top-level statements (and
-# ``main()``, which gates on ``Processed-Data`` and reads the fits) are left out.
-_CONTRAST_FUNCTIONS = {
-    "forest",
-    "content_arm_figure",
-    "content_patch_figure",
-}
-_CONTRAST_NAMES = {
-    "ANIM",
-    "CMAP",
-    "JITTER_RNG",
-    "BOOTSTRAP_SEED",
-    "N_BOOTSTRAP",
-    "handles",
-    "mod_rows",
-    "con_rows",
-    "patch_mod_rows",
-    "patch_con_rows",
-}
-
-
-def _contrast_plotting_namespace() -> dict:
-    """The script's own plotting code, run on synthetic coefficients.
-
-    ``sessions`` and ``std_factor`` are the two functions that need the fits'
-    source tables; they are replaced by stand-ins that give each term random
-    per-animal coefficients and the dagger of its real kind.
-    """
-    import matplotlib.pyplot as plt
-
-    from continuum_swr_replay.analysis.replay_models.coefficient_statistics import (
-        animal_median_bootstrap,
-    )
-    from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
-
-    tree = ast.parse(CONTRAST_SCRIPT.read_text())
-    kept = []
-    for node in tree.body:
-        if isinstance(node, ast.FunctionDef) and node.name in _CONTRAST_FUNCTIONS:
-            kept.append(node)
-        elif isinstance(node, ast.Assign):
-            names = {
-                n.id
-                for target in node.targets
-                for n in ast.walk(target)
-                if isinstance(n, ast.Name)
-            }
-            if names & _CONTRAST_NAMES:
-                kept.append(node)
-    module = ast.Module(body=kept, type_ignores=[])
-
-    def std_factor(term, sd):
-        if term.startswith("swr_x_is_") or term.startswith("is_"):
-            return 1.0, "per_category"
-        if "reward_history_rcos" in term:
-            return 1.0, "per_unit"
-        return 1.0, "per_SD"
-
-    rng = np.random.default_rng(1)
-
-    def sessions(df, mod, pop, term, sd):
-        return {a: rng.normal(0.0, 1.0, 30) for a in namespace["ANIM"]}
-
-    namespace = {
-        "np": np,
-        "pd": pd,
-        "plt": plt,
-        "analyzed_animals": analyzed_animals,
-        "animal_median_bootstrap": animal_median_bootstrap,
-        "std_factor": std_factor,
-        "sessions": sessions,
-    }
-    exec(compile(module, str(CONTRAST_SCRIPT), "exec"), namespace)  # noqa: S102
-    return namespace
-
-
-@pytest.mark.usefixtures("default_style")
-@pytest.mark.parametrize(
-    "figure_function", ["content_arm_figure", "content_patch_figure"]
-)
-def test_the_contrast_figures_keep_titles_and_x_labels_inside_the_figure(
-    figure_function,
-):
-    """The rate figure's title ran off the right edge and the content figures'
-    right-hand x label was cut off, as saved (no ``bbox_inches="tight"``)."""
-    import matplotlib.pyplot as plt
-
-    fig = _contrast_plotting_namespace()[figure_function](None, {})
-    fig.canvas.draw()
-    renderer = fig.canvas.get_renderer()
-    figure = fig.bbox
-    texts = {}
-    for i, ax in enumerate(fig.axes):
-        texts[f"axes {i} title"] = ax.title
-        texts[f"axes {i} x label"] = ax.xaxis.label
-    extents = {name: text.get_window_extent(renderer) for name, text in texts.items()}
-    plt.close(fig)
-
-    assert extents
-    for name, box in extents.items():
-        assert box.x0 >= figure.x0 - 0.5, f"{name} runs off the left edge"
-        assert box.x1 <= figure.x1 + 0.5, f"{name} runs off the right edge"
-        assert box.y0 >= figure.y0 - 0.5, f"{name} runs off the bottom"
-        assert box.y1 <= figure.y1 + 0.5, f"{name} runs off the top"
-
-
-@pytest.mark.parametrize(("n_separated", "drawn"), [(2, True), (3, False)])
-def test_the_contrast_figure_draws_no_term_the_audited_table_refuses(
-    n_separated, drawn
-):
-    """The figure used to apply only the separation filter, so it drew terms the
-    audited aggregation refuses for too large an unidentified share."""
-    from scripts.figures import plot_swr_contrast_coefs as figure
-
-    n = 10
-    term = "swr_x_is_current_arm"
-    fits = pd.DataFrame(
-        {
-            "model": "CS1_current",
-            "population": "all",
-            "animal": [figure.ANIM[i % len(figure.ANIM)] for i in range(n)],
-            f"coef_{term}": np.linspace(0.1, 1.0, n),
-            "separated_terms": [""] * (n - n_separated) + [term] * n_separated,
-        }
-    )
-
-    per_animal = figure.sessions(fits, "CS1_current", "all", term, {})
-
-    assert bool(per_animal) == drawn
-    if drawn:
-        assert sum(len(v) for v in per_animal.values()) == n - n_separated
-
-
-# --------------------------------------------------------------------------
-# The uncertainty-content figure reads the analysis's animal counts
-# --------------------------------------------------------------------------
-
-
-def _uncertainty_contrasts() -> pd.DataFrame:
-    """Q4 - Q1 contrast rows of ``analyze_uncertainty_content``: the overall
-    posterior unchosen-well row of each metric among rows of other responses,
-    scopes and levels, each with its own counts. The other rows come first, so
-    a reader that drops a filter reads one of them."""
-    rows = [
-        # (metric, response, scope, level, n_animals_positive, n_animals)
-        ("conditional_event_share", "hard", "unchosen", "overall", 5, 5),
-        ("conditional_event_share", "posterior", "all", "overall", 1, 5),
-        ("conditional_event_share", "posterior", "unchosen", "animal", 1, 1),
-        ("absolute_rate", "posterior", "unchosen", "overall", 4, 4),
-        ("conditional_event_share", "posterior", "unchosen", "overall", 3, 5),
-    ]
-    return pd.DataFrame(
-        rows,
-        columns=[
-            "metric",
-            "response",
-            "scope",
-            "level",
-            "n_animals_positive",
-            "n_animals",
-        ],
-    )
-
-
-def test_the_uncertainty_annotation_counts_the_overall_posterior_row():
-    figure = importlib.import_module(
-        "scripts.figures.generate_uncertainty_content_figure"
-    )
-    contrasts = _uncertainty_contrasts()
-    assert (
-        figure._positive_animals_note(contrasts, "conditional_event_share")
-        == "Q4 − Q1 > 0 in 3/5 animals"
-    )
-    assert (
-        figure._positive_animals_note(contrasts, "absolute_rate")
-        == "Q4 − Q1 > 0 in 4/4 animals"
-    )
-
-
-def test_the_uncertainty_figure_refuses_contrasts_without_the_animal_counts(tmp_path):
-    figure = importlib.import_module(
-        "scripts.figures.generate_uncertainty_content_figure"
-    )
-    for name in (
-        "trial_leaf_table.pkl",
-        "quartile_profiles.csv",
-        "mu_session_coefficients.csv",
-        "mu_animal_coefficients.csv",
-        "mu_overall_coefficients.csv",
-        "horserace_summary.csv",
-    ):
-        (tmp_path / name).touch()
-    (tmp_path / "cohort_audit.json").write_text(
-        json.dumps({"arm_standardization_support": "leaf_arms"})
-    )
-    _uncertainty_contrasts().drop(columns="n_animals_positive").to_csv(
-        tmp_path / "quartile_contrasts.csv", index=False
-    )
-    with pytest.raises(ValueError, match="animals-positive count"):
-        figure._load_results(tmp_path)
-
-
-def test_the_uncertainty_annotation_refuses_a_metric_without_an_overall_row():
-    figure = importlib.import_module(
-        "scripts.figures.generate_uncertainty_content_figure"
-    )
-    contrasts = _uncertainty_contrasts()
-    contrasts = contrasts[~contrasts["metric"].eq("absolute_rate")]
-    with pytest.raises(ValueError, match="no overall posterior row for absolute_rate"):
-        figure._positive_animals_note(contrasts, "absolute_rate")
 
 
 # ---------------------------------------------------------------------------
@@ -915,6 +518,22 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
 
     monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
     monkeypatch.setattr(figure, reader, stop)
+    # the register analyzes the table's epochs, and each holds a file
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+
+    epochs = sorted(set(event_epoch_ids(table)))
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
+    monkeypatch.setattr(
+        figure,
+        "analyzed_epoch_files",
+        lambda folder, pattern="*.parquet", draft=False: dict.fromkeys(epochs, folder),
+    )
+    # (the stored runs' staleness is tested with each figure)
+    monkeypatch.setattr(figure, "output_staleness", lambda *args, **kwargs: None)
+    monkeypatch.setattr(figure, "sha256_file", lambda path: "0" * 64)
     with pytest.raises(Read):
         getattr(figure, read)()
     assert len(seen[0]) == len(table) - 1
@@ -934,8 +553,10 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
         ANALYZED_SUBSET,
     )
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from tests.support._analyzed_epochs import analyze
 
     figure = offline("scripts.figures.generate_supp_figure03")
+    analyze(monkeypatch, ["e"])
     monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", tmp_path / "cache")
     entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
@@ -955,8 +576,13 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     note = "was not made over" if problem == "subset" else "records no session-cache"
     with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
         figure.read_gamma_levels(inputs)
+    # a draft accepts it and says why it is stale
+    levels, stale = figure.read_gamma_levels(inputs, draft=True)
+    assert levels["epoch_id"].tolist() == ["e"]
+    assert len(stale) == 1 and note in stale[0]
     record(**manifest)
-    assert figure.read_gamma_levels(inputs)["epoch_id"].tolist() == ["e"]
+    levels, stale = figure.read_gamma_levels(inputs)
+    assert levels["epoch_id"].tolist() == ["e"] and stale == []
     # a cache refreshed since the reference was made is refused too
     entry.write_bytes(b"other visits")
     with pytest.raises(ValueError, match="other well visits than the current"):

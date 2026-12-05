@@ -108,7 +108,6 @@ from continuum_swr_replay.analysis.event_tables.bouts import (
 from continuum_swr_replay.analysis.event_tables.event_table import build_event_table
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_decode_files,
-    analyzed_epoch_ids,
 )
 from continuum_swr_replay.decoding.files import (
     data_over_time_suffix,
@@ -176,30 +175,13 @@ def list_epoch_pkls(data_dir: Path) -> list[Path]:
 
     The epoch register's analyzed epochs (``analyzed_decode_files``), never a
     glob, so a pending or excluded epoch's decode in the folder is not shown.
-    An analyzed epoch whose frame is not in `data_dir` is left out with a
-    warning that names it (the sample then differs from a full folder's).
 
     Raises
     ------
     FileNotFoundError
-        If no analyzed epoch's frame is in `data_dir`.
+        If an analyzed epoch's frame is not in `data_dir` (it names them).
     """
-    suffix = data_over_time_suffix()
-    pkls = analyzed_decode_files(data_dir, suffix)
-    if not pkls:
-        raise FileNotFoundError(f"No analyzed epoch's *{suffix} found in {data_dir}")
-    found = {epoch_identifier_of(pkl, suffix) for pkl in pkls}
-    missing = [epoch_id for epoch_id in analyzed_epoch_ids() if epoch_id not in found]
-    if missing:
-        logging.warning(
-            "%d of the %d analyzed epochs have no *%s in %s, left out: %s",
-            len(missing),
-            len(missing) + len(pkls),
-            suffix,
-            data_dir,
-            ", ".join(missing),
-        )
-    return pkls
+    return analyzed_decode_files(data_dir, data_over_time_suffix(), require_all=True)
 
 
 # ---------------------------------------------------------------------------

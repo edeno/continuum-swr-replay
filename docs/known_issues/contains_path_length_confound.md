@@ -1,6 +1,10 @@
 # `contains_path_to_next` is confounded with route length and event length
 
-**Status:** fixed in code; Stage 5B outputs must be regenerated
+**Status:** fixed in code; Stage 5B outputs must be regenerated. **2026-12-05:** the
+one consumer, the retrospective alignment of the choice suite, was retired
+(`docs/history/2026-12-retired-model-families.md`); the metric
+(`analysis/event_tables/retrospective_metrics.py`) stays in the event table, and no
+supported code reads it. The sections below describe the consumer as it was.
 **Found:** 2026-08-10, following the replay-tables review
 **Severity:** severe for raw pooled rates and for the previous unconditioned null
 

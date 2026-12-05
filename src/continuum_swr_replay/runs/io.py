@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import math
+import shutil
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -34,9 +36,15 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+    coverage_refusal,
+    files_by_epoch,
+)
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
+    "analyzed_run_epochs",
     "array_sha256",
     "files_sha256",
     "is_nonempty_file",
@@ -47,6 +55,7 @@ __all__ = [
     "output_path",
     "read_manifest",
     "recorded_output",
+    "remove_unanalyzed_epoch_files",
     "replace_outputs",
     "sha256_file",
     "write_json",
@@ -292,6 +301,47 @@ def ok_epochs(manifest: Mapping) -> list[str]:
     return sorted(i for i, r in manifest["epochs"].items() if r["status"] == "ok")
 
 
+def analyzed_run_epochs(
+    manifest: Mapping, source: str, requested: Iterable[str] | None = None
+) -> list[str]:
+    """The epochs a writer makes from an upstream run: the epoch register's
+    analyzed epochs (or the ``requested`` ones of them), each of which the
+    upstream run's manifest must mark ``ok``.
+
+    Parameters
+    ----------
+    manifest : Mapping
+        The upstream run's manifest (:func:`read_manifest`).
+    source : str
+        The upstream run, for the message.
+    requested : iterable of str, optional
+        A partial run's epochs (``--epochs``).
+
+    Raises
+    ------
+    ValueError
+        If a requested epoch is not analyzed, or the upstream run does not mark
+        an analyzed epoch ok.
+    """
+    analyzed = analyzed_epoch_ids()
+    if requested:
+        requested = set(requested)
+        if other := sorted(requested - set(analyzed)):
+            raise ValueError(f"not analyzed epochs: {other}")
+        analyzed = [epoch_id for epoch_id in analyzed if epoch_id in requested]
+    records = manifest["epochs"]
+    not_ok = [
+        epoch_id
+        for epoch_id in analyzed
+        if records.get(epoch_id, {}).get("status") != "ok"
+    ]
+    if not_ok:
+        raise ValueError(
+            f"{source} does not mark {len(not_ok)} analyzed epochs ok: {not_ok[:3]}"
+        )
+    return analyzed
+
+
 def ok_table_paths(run_dir: Path, name: str) -> list[Path]:
     """Table ``name`` of each epoch the run's manifest marks ``ok``, in the
     order of :func:`ok_epochs`; an empty list when it marks none.
@@ -324,18 +374,61 @@ def read_complete_run(
     ------
     ValueError
         If the run has no readable manifest, its manifest marks an epoch other
-        than ok, it marks none, or its epochs are not ``expected``.
+        than ok, it marks none, or its epochs are not ``expected``
+        (``epoch_register.coverage_refusal``'s message).
     """
     manifest = read_manifest(run_dir)
     failed = sorted(set(manifest["epochs"]) - set(ok_epochs(manifest)))
     if failed:
         raise ValueError(f"{len(failed)} epochs of {run_dir} are not ok: {failed[:3]}")
-    if expected is not None and set(manifest["epochs"]) != set(expected):
-        raise ValueError(
-            f"{run_dir} holds {len(manifest['epochs'])} epochs, not the "
-            f"{len(set(expected))} expected"
-        )
+    if expected is not None:
+        reason = coverage_refusal(manifest["epochs"], str(run_dir), expected)
+        if reason is not None:
+            raise ValueError(reason)
     paths = ok_table_paths(run_dir, name)
     if not paths:
         raise ValueError(f"the manifest of {run_dir} marks no epoch")
     return pd.concat(map(pd.read_parquet, paths), ignore_index=True)
+
+
+def remove_unanalyzed_epoch_files(folder: Path, pattern: str) -> list[str]:
+    """Remove from a per-epoch output's folder everything of the epochs the
+    register does not analyze, and name them in the log: the end of a complete
+    run of a writer, so the folder holds the analyzed epochs' files only.
+
+    Parameters
+    ----------
+    folder : Path
+        The output's folder.
+    pattern : str
+        The glob of one file per epoch, whose ``*`` is the epoch id
+        (``epoch_register.files_by_epoch``), such as ``"*.parquet"``,
+        ``"*_events.parquet"`` or ``"*/metrics.parquet"``. Every entry of
+        `folder` named for an epoch it finds outside the cohort (the epoch id,
+        then ``_`` or ``.``, or the epoch's own folder) is removed.
+
+    Returns
+    -------
+    list of str
+        The epochs removed, sorted.
+    """
+    analyzed = set(analyzed_epoch_ids())
+    other = sorted(set(files_by_epoch(folder, pattern)) - analyzed)
+    for epoch_id in other:
+        for path in sorted(folder.iterdir()):
+            if path.name != epoch_id and not path.name.startswith(
+                (f"{epoch_id}_", f"{epoch_id}.")
+            ):
+                continue
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink()
+    if other:
+        logging.getLogger(__name__).warning(
+            "removed the files of %d epochs outside the cohort from %s: %s",
+            len(other),
+            folder,
+            ", ".join(other),
+        )
+    return other

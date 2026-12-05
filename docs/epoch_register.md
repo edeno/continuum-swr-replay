@@ -150,21 +150,19 @@ once its decodes exist and its entry is changed to `analyzed`.
 
 | stage | reads |
 |---|---|
-| NonLocal and ContFrag decoders (`runs.batch.run_batch`) | `epochs_to_run(args.pending_only)`. `--pending-only` refuses the canonical `Processed-Data` folder as `--save_dir`. |
+| NonLocal decoder (`runs.batch.run_batch`) | `epochs_to_run(args.pending_only)`. `--pending-only` refuses the canonical `Processed-Data` folder as `--save_dir`. |
 | artifact runner (`run_artifact_detection.py`) | `analyzed_epochs(include_pending=..., include_sustained_noise=True)`: the analyzed epochs, the pending ones with `--include-pending`, and always the `SUSTAINED_NOISE` ones, so that a new run re-tests them. `--pending-only` runs the pending ones alone. |
 | SWR runner (`run_swr_detection.py`) | `epochs_to_run(args.pending_only)`; no skip list of its own |
 | Widloski runner (`run_memoryless_detection.py`, `--all` / `--animal`) | `epochs_to_run(args.pending_only)`. An epoch it selects with no decode under `--root` is run and recorded as failed. A decode of any other epoch is left out and recorded as skipped. `--epoch-id` runs what it names. |
-| replay table builders (`scripts/tables/_table_runner.find_sessions`, used by `prepare_replay_content_data.py`, `build_timebin_tables.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
-| ContFrag table builders (`_table_runner.find_contfrag_sessions`, used by `prepare_contfrag_replay_content_data.py`, `refresh_contfrag_behavioral_covariates.py`) | `analyzed_epochs()`; for HPC an analyzed epoch with no decode stops the build |
+| replay table builders (`scripts/tables/_table_runner.find_sessions`, used by `prepare_replay_content_data.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
 | mPFC series plan (`fit_mpfc_series.py`, stage `plan`) | the register's analyzed epochs, then the mPFC-level condition below |
 | HPC raw stats (`scripts/checks/compute_hpc_raw_stats.py`) | `analyzed_epochs()` |
 | decode-folder readers (see below) | `analyzed_decode_files()`, from the register alone |
 
 The decode-folder readers read decode files rather than Spyglass:
 
-- `load_data_over_time` and `load_contfrag_data_over_time` (`analysis/detection/nonlocal_events.py` and
-  `analysis/contfrag/data_aggregation.py`), used by Figures 2 and 3 and the decoder
-  validation supplement;
+- `load_data_over_time` (`analysis/detection/nonlocal_events.py`), used by Figures 2
+  and 3 and the decoder validation supplement;
 - `run_state_evidence.py`;
 - `run_quality_metrics.py`;
 - `analyze_content_occupancy.py`;
@@ -190,8 +188,8 @@ The audit runs these checks on the register:
   unregistered epoch. One exception: the SWR and Widloski run manifests may hold
   epochs excluded for `SUSTAINED_NOISE`, which those runs processed before the
   ruling; they are listed under `held_sustained_noise`, not failed.
-- `decode_folder`: the decode folder (`--root`) holds HPC NonLocal and ContFrag
-  decode files only of analyzed epochs. A file of a pending, excluded or unregistered
+- `decode_folder`: the decode folder (`--root`) holds HPC NonLocal (and, from before
+  2026-12-05, ContFrag) decode files only of analyzed epochs. A file of a pending, excluded or unregistered
   epoch fails, even one of a partly saved decode.
 - `epochs_registered`: every epoch `get_epoch_info()` lists is registered, and every
   analyzed epoch is listed.
@@ -206,10 +204,9 @@ The audit runs these checks on the register:
 ## Adding the pending epochs
 
 1. The Spyglass populates (the controller's, from the populate plan).
-2. Decode the pending epochs alone, into a staging folder, with both decoders:
-   `run_decoding_bandit.py --pending-only --save_dir <staging>`, and the same for
-   `run_decoding_contfrag.py`. The decoders refuse `--pending-only` into the
-   canonical folder, so no reader sees a pending decode there.
+2. Decode the pending epochs alone, into a staging folder:
+   `run_decoding_bandit.py --pending-only --save_dir <staging>`. The decoder refuses
+   `--pending-only` into the canonical folder, so no reader sees a pending decode there.
 3. Run the SWR runner with `--pending-only`. Run the Widloski runner with
    `--all --pending-only --root <staging>`. Under a run id whose settings match the
    main run's, each adds only the pending epochs to that run's manifest.
@@ -234,10 +231,6 @@ register entry.
 The series' plan writes the recording days it fits to its run's `run.json`, with
 the other epochs of those files by register reason (`not_analyzed`;
 [mpfc_series.md](mpfc_series.md#how-to-run)).
-
-The mPFC and OFC ContFrag builds have their own cohort rule: an analyzed epoch
-with no decode for the area is outside that area's cohort. That rule is not
-recorded.
 
 ## Changing the register
 

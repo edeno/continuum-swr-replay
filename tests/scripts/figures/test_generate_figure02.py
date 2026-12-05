@@ -1100,7 +1100,7 @@ def test_every_events_label_is_checked_against_the_visits(
         cohort_selection.check_visit_context_starts,
     )
     monkeypatch.setattr(
-        figure02, "event_table_epochs", lambda table, analyzed: ["ad1_e1_HPC"]
+        figure02, "event_table_epochs", lambda table, source: ["ad1_e1_HPC"]
     )
     visits = (np.array([-1.0]), np.array([10.0]))
     monkeypatch.setattr(figure02, "well_visit_times", lambda identifier: visits)

@@ -38,7 +38,7 @@ from continuum_swr_replay.analysis.event_tables.bouts import (
     bout_start_context,
     summarize_bout_location,
 )
-from continuum_swr_replay.analysis.replay_models.content.simulation import (
+from tests.support._synthetic_track import (
     make_bandit_track_graph,
 )
 

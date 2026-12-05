@@ -195,7 +195,7 @@ def test_resolver_on_known_names() -> None:
     assert _resolves("continuum_swr_replay.paths.processed_data_dir")
     assert _resolves("continuum_swr_replay.analysis.behavior")
     assert _resolves(
-        "continuum_swr_replay.analysis.replay_models.fitting.fit_conditional_poisson"
+        "continuum_swr_replay.analysis.replay_models.covariate_timing.assert_predictor_timing"
     )
     # A lazily exported name, found in the package's _LAZY_EXPORTS table.
     assert _resolves("continuum_swr_replay.data_loaders.load_data")

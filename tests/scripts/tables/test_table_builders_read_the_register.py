@@ -1,9 +1,7 @@
 """The table builders take their sessions from the epoch register, not the disk.
 
 ``_table_runner.find_sessions`` serves ``prepare_replay_content_data.py`` and
-``build_timebin_tables.py``; the ContFrag
-build has its own, ``_table_runner.find_contfrag_sessions``, which the
-behavioral-covariate refresh also uses. Each lists the register's analyzed
+``build_timebin_tables.py``. It lists the register's analyzed
 epochs, and refuses to start when one of them has no decode, rather than
 building tables that silently cover fewer epochs than the register.
 
@@ -113,74 +111,6 @@ def test_an_analyzed_epoch_without_its_decode_stops_the_replay_build(
 
     with pytest.raises(FileNotFoundError, match="a20200101_04_r2_HPC"):
         runner.find_sessions()
-
-
-# --------------------------------------------------------------------------
-# _table_runner.find_contfrag_sessions
-# --------------------------------------------------------------------------
-
-
-def test_contfrag_sessions_are_the_registers_analyzed_epochs(tmp_path, monkeypatch):
-    monkeypatch.setenv(PROCESSED_DATA_DIR_ENV, str(tmp_path))
-    monkeypatch.setattr(
-        runner, "analyzed_epochs", _analyzed(("a20200101_.nwb", "02_r1"))
-    )
-    _decode(
-        tmp_path, "a20200101_02_r1_HPC_contfrag", "data_over_time.pkl", results=True
-    )
-    _decode(
-        tmp_path, "a20200101_06_r3_HPC_contfrag", "data_over_time.pkl", results=True
-    )
-
-    sessions = runner.find_contfrag_sessions(brain_area="HPC")
-
-    assert sessions == [
-        {
-            "nwb_file_name": "a20200101_.nwb",
-            "epoch_name": "02_r1",
-            "brain_area": "HPC",
-            "dot_file": tmp_path / "a20200101_02_r1_HPC_contfrag_data_over_time.pkl",
-            "env_file": tmp_path / "a20200101_02_r1_HPC_contfrag_environment.pkl",
-            "results_file": tmp_path / "a20200101_02_r1_HPC_contfrag_results.nc",
-        }
-    ]
-
-
-def test_an_analyzed_epoch_without_its_hpc_contfrag_decode_stops_the_build(
-    tmp_path, monkeypatch
-):
-    monkeypatch.setenv(PROCESSED_DATA_DIR_ENV, str(tmp_path))
-    monkeypatch.setattr(
-        runner,
-        "analyzed_epochs",
-        _analyzed(("a20200101_.nwb", "02_r1"), ("a20200101_.nwb", "04_r2")),
-    )
-    _decode(
-        tmp_path, "a20200101_02_r1_HPC_contfrag", "data_over_time.pkl", results=True
-    )
-
-    with pytest.raises(FileNotFoundError, match="a20200101_04_r2_HPC_contfrag"):
-        runner.find_contfrag_sessions(brain_area="HPC")
-
-
-def test_a_cortical_contfrag_build_keeps_the_analyzed_epochs_it_decoded(
-    tmp_path, monkeypatch
-):
-    """mPFC and OFC are recorded in some sessions only: an analyzed epoch with no
-    decode for the area is outside that area's cohort, not missing."""
-    monkeypatch.setenv(PROCESSED_DATA_DIR_ENV, str(tmp_path))
-    monkeypatch.setattr(
-        runner,
-        "analyzed_epochs",
-        _analyzed(("a20200101_.nwb", "02_r1"), ("a20200101_.nwb", "04_r2")),
-    )
-    _decode(
-        tmp_path, "a20200101_04_r2_mPFC_contfrag", "data_over_time.pkl", results=True
-    )
-
-    sessions = runner.find_contfrag_sessions(brain_area="mPFC")
-
-    assert [(s["epoch_name"], s["brain_area"]) for s in sessions] == [("04_r2", "mPFC")]
 
 
 # --------------------------------------------------------------------------
