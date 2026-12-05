@@ -14,7 +14,7 @@ galleries (`generate_inventory_examples.py`, `generate_event_feature_examples.py
 write PNGs only. `make figures` draws Figures 1 to 7 in one go
 (`scripts/figures/generate_all_figures.py`); run it only after the full rebuild
 ([reproduce.md](reproduce.md#the-full-rebuild)), because Figure 7 reads the
-Part 4 fits.
+mPFC model series' runs.
 
 ## Main figures
 

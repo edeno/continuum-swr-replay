@@ -359,7 +359,7 @@ def share_values(run: SeriesRun) -> list[Value]:
 
 
 def similarity_values(run: SeriesRun) -> list[Value]:
-    """Figure 7c and the peak times of 6d, from ``Q-kinds``' stored kernels
+    """Figure 7c and the peak times of 7d, from ``Q-kinds``' stored kernels
     and peaks, computed as the figure computes them: each unit's response
     (``mpfc_series_statistics.responding_cells``), per day the share of the
     units responding to both kinds whose two peaks have one sign and the
@@ -474,7 +474,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
 
 
 def heldout_values(run: SeriesRun) -> list[Value]:
-    """The held-out gain of each entry of Figure 7f and 6h
+    """The held-out gain of each entry of Figure 7f and 7h
     (``mpfc_series_comparison.HELDOUT_KIND_ENTRIES``,
     ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
     spike: the mean over the animals of each animal's gain (its units' summed
