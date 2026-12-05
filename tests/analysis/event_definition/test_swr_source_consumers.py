@@ -801,6 +801,11 @@ DECODE_FRAME_READERS = {
         "reads it through read_dot_with_swr_source (position); read_pickle reads "
         "the environment"
     ),
+    "scripts/replay_models/mpfc/_mpfc_run.py": (
+        "reads it through with_swr_source (the time grid, head speed and the "
+        "source's SWRs of an mPFC day's epochs); artifact_event_drops of the frame "
+        "as saved; read_pickle also reads the day's stored cohort file"
+    ),
 }
 
 
