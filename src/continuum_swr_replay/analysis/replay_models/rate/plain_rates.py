@@ -72,6 +72,7 @@ __all__ = [
     "plain_rates",
     "summarize_observed_rates",
     "summarize_plain_rates",
+    "visits_at_risk_shares",
     "window_rates",
 ]
 
@@ -590,4 +591,62 @@ def cell_rate_ratios(
                 "n_animals_below_one": int((ratio < 1).sum()),
             }
         )
+    return pd.DataFrame(out)
+
+
+def visits_at_risk_shares(
+    rates: pd.DataFrame, axis: str, state: str, starts_s: tuple[float, ...]
+) -> pd.DataFrame:
+    """The share of visits still at risk in later cells of a visit clock:
+    the visits with at-risk time in the cell that starts at each of
+    ``starts_s``, summed over the animals, over those of the clock's first
+    cell, by kind.
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`observed_rates` (each animal's cells, with ``visits``).
+    axis, state : str
+        The clock and the reward state, as :func:`window_rates`.
+    starts_s : tuple of float
+        The cells' starts (s on the clock).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind and cell: ``kind``, ``cell_start_s``,
+        ``cell_end_s``, ``visits`` (summed over the animals),
+        ``visits_first_cell`` and ``share``.
+
+    Raises
+    ------
+    ValueError
+        If a start is not the start of one cell of the clock, or the first
+        cell has no visit.
+    """
+    out = []
+    for kind in sorted(rates["kind"].unique()):
+        rows = _line(rates, kind, axis, state)
+        by_cell = rows.groupby(["cell_start_s", "cell_end_s"], as_index=False)[
+            "visits"
+        ].sum()
+        by_cell = by_cell.sort_values("cell_start_s")
+        first = float(by_cell["visits"].iloc[0])
+        if not first > 0:
+            raise ValueError(f"The first cell of {kind} ({axis}) has no visit.")
+        for start in starts_s:
+            cell = by_cell[np.isclose(by_cell["cell_start_s"], start)]
+            if len(cell) != 1:
+                raise ValueError(f"{start:g} s is not the start of one cell.")
+            row = cell.iloc[0]
+            out.append(
+                {
+                    "kind": kind,
+                    "cell_start_s": float(row["cell_start_s"]),
+                    "cell_end_s": float(row["cell_end_s"]),
+                    "visits": float(row["visits"]),
+                    "visits_first_cell": first,
+                    "share": float(row["visits"]) / first,
+                }
+            )
     return pd.DataFrame(out)

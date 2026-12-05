@@ -90,8 +90,10 @@ __all__ = [
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
     "as_ratio",
+    "curve_contrast_units",
     "curve_name",
     "curve_peak",
+    "nearest_points",
     "curve_over_animals",
     "curve_rows",
     "event_averaged_value",
@@ -103,6 +105,7 @@ __all__ = [
     "reasons",
     "settings_id",
     "spread_over_days",
+    "summarize_curve_contrasts",
     "summarize_estimands",
     "unit_curve_rows",
     "value_curve_rows",
@@ -1217,3 +1220,130 @@ def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
         "low": float(top["low"]),
         "high": float(top["high"]),
     }
+
+
+def nearest_points(grid: Sequence[float], times: Sequence[float]) -> list[float]:
+    """The point of ``grid`` nearest each of ``times`` (the first on a tie).
+
+    Raises
+    ------
+    ValueError
+        If two of ``times`` fall on one point: they would read one value.
+    """
+    grid = np.sort(np.asarray(grid, dtype=float))
+    if grid.size == 0:
+        raise ValueError("An empty grid has no nearest point.")
+    points = [float(grid[int(np.argmin(np.abs(grid - t)))]) for t in times]
+    if len(set(points)) != len(points):
+        raise ValueError(
+            f"The times {list(times)} fall on the grid points {points}: two read "
+            "one point."
+        )
+    return points
+
+
+def curve_contrast_units(
+    unit_curves: pd.DataFrame,
+    term: str,
+    point: float,
+    against: float,
+    estimand_id: str,
+) -> pd.DataFrame:
+    """Each unit's curve at ``point`` less the same curve at ``against``: one
+    value per unit and curve, in the contract of :func:`summarize_estimands`
+    (a contrast within a curve, so the curve's centering cancels).
+
+    Parameters
+    ----------
+    unit_curves : pd.DataFrame
+        A per-unit curve table (:func:`unit_curve_rows`) of one model and unit
+        of the fit, selected by the caller: :data:`UNIT_KEY_COLUMNS`,
+        :data:`CURVE_IDENTITY_COLUMNS`, ``point``, ``estimate`` and
+        ``why_no_value``.
+    term : str
+        The curve's term.
+    point, against : float
+        Two points of the stored grid.
+    estimand_id : str
+        The name of the contrast in the result.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit and kind: :data:`UNIT_KEY_COLUMNS`, ``kind``,
+        ``model``, ``settings``, ``estimand_id``, ``scale``
+        (``"per_raw_unit"``), ``estimate`` (NaN where either point has no
+        value) and ``why_no_value`` (the first point's reason, else the
+        other's).
+
+    Raises
+    ------
+    ValueError
+        If a unit's curve lacks one of the two points, or has one twice.
+    """
+    rows = unit_curves[unit_curves["term"] == term]
+    keys = [*UNIT_KEY_COLUMNS, "kind", "model", "settings"]
+    out = []
+    for key, curve in rows.groupby(keys, sort=False):
+        picked = []
+        for x in (point, against):
+            at = curve[np.isclose(curve["point"].to_numpy(dtype=float), x)]
+            if len(at) != 1:
+                raise ValueError(
+                    f"The curve {term!r} of {dict(zip(keys, key, strict=True))} has "
+                    f"{len(at)} rows at the point {x:g}, not one."
+                )
+            picked.append(at.iloc[0])
+        first, second = picked
+        why = str(first["why_no_value"] or "") or str(second["why_no_value"] or "")
+        estimate = float(first["estimate"]) - float(second["estimate"])
+        out.append(
+            {
+                **dict(zip(keys, key, strict=True)),
+                "estimand_id": estimand_id,
+                "scale": "per_raw_unit",
+                "estimate": estimate if np.isfinite(estimate) else np.nan,
+                "why_no_value": why,
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def summarize_curve_contrasts(
+    unit_values: pd.DataFrame, *, n_draws: int, seed: int
+) -> pd.DataFrame:
+    """:func:`curve_contrast_units` over the units, by the rule of every
+    value of the series: the two rate kinds and their difference by
+    :func:`summarize_estimands`, any other kind (the kind model) alone by the
+    same summary over the units (``units.summarize_units``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per estimand, scale and tested, as :func:`summarize_estimands`.
+    """
+    rate = unit_values[unit_values["kind"].isin(KINDS)]
+    parts = []
+    if not rate.empty:
+        parts.append(summarize_estimands(rate, n_draws=n_draws, seed=seed))
+    others = unit_values[~unit_values["kind"].isin(KINDS)]
+    for (estimand_id, scale, kind), values in others.groupby(
+        ["estimand_id", "scale", "kind"], sort=False
+    ):
+        why = reasons(values)
+        summary = _summary(
+            values, _fit_by(values), n_draws, seed, [r for r in why if r != ""]
+        )
+        parts.append(
+            pd.DataFrame(
+                [
+                    {
+                        "estimand_id": estimand_id,
+                        "scale": scale,
+                        "tested": kind,
+                        **summary,
+                    }
+                ]
+            )
+        )
+    return pd.concat(parts, ignore_index=True)

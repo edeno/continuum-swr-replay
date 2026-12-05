@@ -54,9 +54,16 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models.content.content_series_statistics import (
+    LEAVING_CONTRAST_TIMES_S,
+)
+from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
+    drop_contrast,
+)
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
+    visits_at_risk_shares,
     window_rates,
 )
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
@@ -66,7 +73,10 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
+    curve_contrast_units,
     curve_peak,
+    nearest_points,
+    summarize_curve_contrasts,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import TAGS
@@ -107,6 +117,10 @@ LINE_TEXT = {
     "no_swr": "No SWR events",
     "after_swr": "after a SWR event",
     "after_no_swr": "after a No SWR event",
+    "kind_model": "the kind model (the odds that an event is a SWR event)",
+    "difference": (
+        "SWR over No SWR (the SWR rate model's curve less the No SWR rate model's)"
+    ),
 }
 
 #: The units of the fit whose summaries over the animals are read, by key word.
@@ -288,6 +302,12 @@ class Curve:
         The unit of the grid.
     unit : str
         The unit of the curve.
+    nearest : bool
+        Whether the reading points are times read at the grid point nearest
+        each (``series_readings.nearest_points``) rather than grid values.
+    ratio : bool
+        Whether the curve's values are given as ratios (``exp`` of the stored
+        log values, ``series_readings.as_ratio``) rather than on the log scale.
     """
 
     word: str
@@ -300,6 +320,8 @@ class Curve:
     text: str
     point_unit: str
     unit: str = "log rate ratio"
+    nearest: bool = False
+    ratio: bool = False
 
 
 _ENDS = (
@@ -309,6 +331,47 @@ _ENDS = (
 _RATE_LINES = {"swr": {"kind": "SWR"}, "no_swr": {"kind": "No SWR"}}
 ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
+
+CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
+    "arrival": (("early", 0.75), ("middle", 3.0), ("late", 8.0)),
+    "leaving": (
+        ("quarter_second", LEAVING_CONTRAST_TIMES_S[0]),
+        ("two_seconds", LEAVING_CONTRAST_TIMES_S[1]),
+    ),
+}
+"""The times (s) at which the clock curves of the kind model and of the two
+kinds' difference are read, and the clock contrasts made (fixed settings,
+read at the nearest stored grid point): after arrival, early, in the middle
+and late; before leaving, the last quarter second against 2 s before (the
+content series' times, ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``)."""
+
+_CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
+_CLOCK_WORDS = {"arrival": "since arrival", "leaving": "until the final poke-out"}
+
+
+def _clock_curve(
+    word: str, clock: str, line: str, kind: str, unit: str, what: str
+) -> Curve:
+    """A clock curve of the joint model read as a ratio at the grid points
+    nearest :data:`CLOCK_READING_S`."""
+    times = ", ".join(f"{t:g} s" for _, t in CLOCK_READING_S[clock])
+    return Curve(
+        f"{word}_{clock}",
+        "clock_curves",
+        "point",
+        {line: {"kind": kind, "term": _CLOCK_TERMS[clock]}},
+        CLOCK_READING_S[clock],
+        f"the grid points nearest {times}: fixed settings, places to read the "
+        "curve, not analysis windows",
+        TAGS["rate_kind_clock"],
+        f"{what}, by the time {_CLOCK_WORDS[clock]} (a centered curve: a ratio "
+        "against the curve's mean over the unit's bins)",
+        "s",
+        unit=unit,
+        nearest=True,
+        ratio=True,
+    )
+
 
 CURVES: tuple[Curve, ...] = (
     Curve(
@@ -410,6 +473,26 @@ CURVES: tuple[Curve, ...] = (
         "s",
         unit="log odds ratio",
     ),
+    *(
+        _clock_curve(word, clock, line, kind, unit, what)
+        for clock in ("arrival", "leaving")
+        for word, line, kind, unit, what in (
+            (
+                "kind_clock",
+                "kind_model",
+                KIND_MODEL,
+                "odds ratio",
+                "the kind of an event over the visit",
+            ),
+            (
+                "clock_difference",
+                "difference",
+                TESTED["difference"],
+                "ratio of rate ratios",
+                "the two kinds' time courses compared",
+            ),
+        )
+    ),
     Curve(
         "drift",
         "drift_curves",
@@ -486,6 +569,14 @@ OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
 over the animals (``plain_rates.observed_rates``,
 ``summarize_observed_rates``)."""
 
+CLOCK_UNIT_TABLES = ("clock_curves", "event_rule_drop")
+"""The per-unit clock curves (each animal fit's, for the clock contrasts)
+and the drop the event rule alone gives (``event_rule_drop.expected_drop``)."""
+
+VISITS_AT_RISK_S: tuple[float, ...] = (3.0, 5.0, 7.0)
+"""The starts (s after arrival) of the cells whose share of visits still at
+risk is read (fixed settings)."""
+
 ARRIVAL_DRAWN_END_S = 8.0
 """The end (s) of the time since arrival Figure 3e draws
 (``visualization.rate_series_panels.VISIT_AXES``; a test holds the two
@@ -549,6 +640,7 @@ def table_names() -> list[str]:
     names = [
         "units",
         *OBSERVED_TABLES,
+        *CLOCK_UNIT_TABLES,
         "plain_rates__over_animals__animal",
         "plain_rates__over_animals__session",
     ]
@@ -708,13 +800,19 @@ def _summary_values(
     tags: Tags,
     *,
     positive: bool = False,
+    ratio: bool = False,
 ) -> list[Value]:
     """The estimate, the two bounds, the animals with the estimate's sign (with
     ``positive``, the animals with a positive value) and the animals with a
-    value of one summary row, each described by ``what``. A row with units of
-    the fit without a value makes pending values."""
+    value of one summary row, each described by ``what``; with ``ratio``, the
+    estimate and bounds as ratios (``series_readings.as_ratio``). A row with
+    units of the fit without a value makes pending values."""
     _finite(row, ("estimate", "low", "high"), what)
     note = _without_value_note(row, what)
+    style = "sig2s"
+    if ratio:
+        row = pd.Series({**row.to_dict(), **as_ratio(row)})
+        style = "sig2"
     if positive:
         counted, column, word = (
             "animals with a positive value (a gain above zero)",
@@ -723,18 +821,19 @@ def _summary_values(
         )
     else:
         counted, column, word = (
-            "animals whose own value has the estimate's sign",
+            "animals whose own value has the estimate's sign"
+            + (" (is on the estimate's side of 1)" if ratio else ""),
             "n_animals_same_sign",
             "animals_same_sign",
         )
     shared = {"tags": tags, "pending": note}
     return [
-        make(key, row["estimate"], "quantity", "sig2s", what, unit, **shared),
+        make(key, row["estimate"], "quantity", style, what, unit, **shared),
         make(
             f"{key}_low",
             row["low"],
             "quantity",
-            "sig2s",
+            style,
             f"{what}: lower bound of {interval}",
             unit,
             **shared,
@@ -743,7 +842,7 @@ def _summary_values(
             f"{key}_high",
             row["high"],
             "quantity",
-            "sig2s",
+            style,
             f"{what}: upper bound of {interval}",
             unit,
             **shared,
@@ -948,6 +1047,10 @@ def _reading_points(curve: Curve, grid: np.ndarray) -> list[tuple[str, float]]:
             ("middle", grid[len(grid) // 2]),
             ("last", grid[-1]),
         ]
+    if curve.nearest:
+        words = [word for word, _ in curve.reading_points]
+        times = [t for _, t in curve.reading_points]
+        return list(zip(words, nearest_points(grid, times), strict=True))
     off = [value for _, value in curve.reading_points if not np.isin(value, grid)]
     if off:
         raise ValueError(
@@ -1006,6 +1109,7 @@ def curve_values(run: RateRun) -> list[Value]:
                     "over the curve's points, not pointwise)",
                     curve.unit,
                     curve.tags,
+                    ratio=curve.ratio,
                 )
     return values
 
@@ -1166,6 +1270,127 @@ def observed_values(run: RateRun) -> list[Value]:
                 f"{what}: animals with a rate in both cells",
             ),
         ]
+    shares = visits_at_risk_shares(rates, "arrival", ALL_VISITS, VISITS_AT_RISK_S)
+    by_kind = [g["share"].to_numpy() for _, g in shares.groupby("kind")]
+    if any(not np.array_equal(by_kind[0], other) for other in by_kind[1:]):
+        raise ValueError(
+            "The visits at risk of the two kinds differ: their rows are not the "
+            "same bins."
+        )
+    for row in shares[shares["kind"] == shares["kind"].iloc[0]].itertuples():
+        word = {3.0: "three", 5.0: "five", 7.0: "seven"}[row.cell_start_s]
+        values.append(
+            make(
+                f"rate_observed_visits_at_risk_{word}",
+                row.share,
+                "fraction",
+                "pct",
+                f"the share of visits still at risk {row.cell_start_s:g} to "
+                f"{row.cell_end_s:g} s after arrival (a fixed setting): the visits "
+                "with at-risk time in that cell over those in the first cell (0 to "
+                "0.5 s), summed over the animals, every visit together "
+                f"({int(row.visits)} of {int(row.visits_first_cell)})",
+            )
+        )
+    return values
+
+
+# --- the clock contrasts --------------------------------------------------------------
+
+CLOCK_CONTRASTS: tuple[tuple[str, str, str, str, Tags], ...] = (
+    ("late_against_middle", "arrival", "late", "middle", TAGS["rate_clock_arrival"]),
+    (
+        "leaving_against_earlier",
+        "leaving",
+        "quarter_second",
+        "two_seconds",
+        TAGS["rate_clock_leaving"],
+    ),
+)
+"""The contrasts within a clock curve: key word, clock, the reading point
+read (:data:`CLOCK_READING_S`) and the one it is set against."""
+
+_CONTRAST_KINDS = {
+    "swr": ("SWR", "the SWR rate model"),
+    "no_swr": ("No SWR", "the No SWR rate model"),
+    "difference": (TESTED["difference"], "SWR over No SWR (each animal's difference)"),
+    "kind_model": (
+        KIND_MODEL,
+        "the kind model (the odds that an event is a SWR event)",
+    ),
+}
+
+
+def clock_contrast_values(run: RateRun) -> list[Value]:
+    """Each contrast of :data:`CLOCK_CONTRASTS` within a clock curve of the
+    joint model: each animal fit's curve at one reading point less at the
+    other (``series_readings.curve_contrast_units``; the centering cancels),
+    summarized over the animals by the series' rule of a per-unit value
+    (``series_readings.summarize_curve_contrasts``), as a ratio, for each
+    rate kind, their difference and the kind model; and, before leaving, the
+    ratio the event rule alone gives at the same two points
+    (``event_rule_drop.drop_contrast``)."""
+    make = value_factory(clock_contrast_values, run.source, TAGS["rate_clock_leaving"])
+    units = run.tables["clock_curves"]
+    units = units[(units["model"] == JOINT) & (units["fit_by"] == BY_ANIMAL)]
+    interval = f"the 95 % interval ({FIT_BY_TEXT[BY_ANIMAL]})"
+    values = []
+    for word, clock, point_word, against_word, tags in CLOCK_CONTRASTS:
+        term = _CLOCK_TERMS[clock]
+        grid = np.sort(units.loc[units["term"] == term, "point"].unique())
+        times = dict(CLOCK_READING_S[clock])
+        point, against = nearest_points(grid, [times[point_word], times[against_word]])
+        summary = summarize_curve_contrasts(
+            curve_contrast_units(units, term, point, against, word),
+            n_draws=int(run.plan["n_draws"]),
+            seed=int(run.plan["seed"]),
+        )
+        setting = (
+            f"the clock curve {_CLOCK_WORDS[clock]} at {point:.3g} s (nearest "
+            f"{times[point_word]:g} s) over the same curve at {against:.3g} s "
+            f"(nearest {times[against_word]:g} s): fixed settings"
+        )
+        for kind_word, (tested, text) in _CONTRAST_KINDS.items():
+            row = _one_row(summary, "clock contrasts", tested=tested)
+            values += _summary_values(
+                make,
+                f"rate_clock_{word}_{kind_word}",
+                row,
+                f"{setting}; {text}, the model with every term (joint); the mean "
+                "over the animals of each animal fit's contrast, as a ratio",
+                interval,
+                "odds ratio" if kind_word == "kind_model" else "rate ratio",
+                tags if kind_word in ("swr", "no_swr") else TAGS["rate_kind_clock"],
+                ratio=True,
+            )
+        if clock != "leaving":
+            continue
+        for kind_word in ("swr", "no_swr"):
+            kind = TESTED[kind_word]
+            rule = drop_contrast(run.tables["event_rule_drop"], kind, point, against)
+            what = (
+                f"{TESTED_TEXT[kind_word]}: the rate ratio the event rule alone "
+                f"gives at {point:.3g} s over {against:.3g} s before the final "
+                "poke-out (each animal's expected drop, event_rule_drop, a design "
+                "count with no fit), the mean over the animals"
+            )
+            key = f"rate_rule_drop_leaving_against_earlier_{kind_word}"
+            values += _bounded(
+                make, key, as_ratio(rule), what, "the t interval over the animals",
+                "rate ratio", TAGS["rate_clock_leaving"],
+            )  # fmt: skip
+            values += [
+                make(
+                    f"{key}_{end}",
+                    float(np.exp(rule[end])),
+                    "quantity",
+                    "sig2",
+                    f"{what}: the {end} animal's",
+                    "rate ratio",
+                    tags=TAGS["rate_clock_leaving"],
+                )
+                for end in ("lowest", "highest")
+            ]
     return values
 
 
@@ -1387,6 +1612,7 @@ def rate_values(run: RateRun) -> list[Value]:
         *curve_values(run),
         *observed_values(run),
         *ratio_values(run),
+        *clock_contrast_values(run),
         *heldout_values(run),
     ]
     stale = fit_staleness(*(p for p in run.paths if p.suffix == ".parquet"))

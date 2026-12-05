@@ -57,6 +57,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
+from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.tables.columns import require_columns
 
 from ..visit_design import EVENT_KINDS
@@ -373,3 +374,61 @@ def drop_over_animals(drop: pd.DataFrame, kind: str) -> pd.Series:
             "over fewer animals."
         )
     return rows.groupby("point")["log_rate_drop"].mean()
+
+
+def drop_contrast(
+    drop: pd.DataFrame, kind: str, point: float, against: float
+) -> dict[str, float]:
+    """The rate ratio that the event rule alone gives between two points of
+    the leaving clock: each animal's drop at ``point`` less its drop at
+    ``against`` (log scale; the centering cancels), then the mean over the
+    animals with the t interval over them
+    (``shared_statistics.animal_mean_interval``) and the lowest and highest
+    animal. The model's leaving curve read at the same two points compares
+    with it.
+
+    Parameters
+    ----------
+    drop : pd.DataFrame
+        The stored drops, as :func:`drop_over_animals` reads them.
+    kind : str
+    point, against : float
+        Two points of the drops' grid (the leaving curve's).
+
+    Returns
+    -------
+    dict
+        ``estimate``, ``low``, ``high``, ``lowest``, ``highest`` (log rate
+        ratios) and ``n_animals``.
+
+    Raises
+    ------
+    ValueError
+        If an animal lacks one of the two points, or has one twice.
+    """
+    rows = drop[
+        (drop["kind"] == kind) & (drop["fit_by"] == "animal") & drop["centered"]
+    ]
+    if rows.empty:
+        raise ValueError(f"No centered drop of an animal for kind {kind!r}.")
+    contrast = {}
+    for animal, own in rows.groupby("animal"):
+        at = []
+        for x in (point, against):
+            hit = own[np.isclose(own["point"].to_numpy(dtype=float), x)]
+            if len(hit) != 1:
+                raise ValueError(
+                    f"The drop of {animal} ({kind}) has {len(hit)} rows at {x:g}."
+                )
+            at.append(float(hit["log_rate_drop"].iloc[0]))
+        contrast[animal] = at[0] - at[1]
+    values = pd.Series(contrast)
+    summary = animal_mean_interval(values)
+    return {
+        "estimate": summary["estimate"],
+        "low": summary["low"],
+        "high": summary["high"],
+        "lowest": float(values.min()),
+        "highest": float(values.max()),
+        "n_animals": len(values),
+    }
