@@ -779,7 +779,7 @@ clock; both are NaN for a bout with no completed trial, e.g. a pre-trial stop):
   corresponding timebin count.
 - `replay_fraction` — mean `arm_fraction` across the events in the stop;
   `replay_fraction_swr` / `replay_fraction_non_swr` restrict to the stop's SWR /
-  non-SWR events. Catalogued in `definitions.py`; no table or model makes them
+  non-SWR events. Cataloged in `definitions.py`; no table or model makes them
   now (the choice dataset that did was retired on 2026-12-05).
 
 `arm_fraction` is the content series' response (`content_series.py`): each
