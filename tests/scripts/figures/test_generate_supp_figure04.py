@@ -21,6 +21,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -99,7 +100,7 @@ def drawn(tables, stretch, behavior):
 
 
 def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
-    drawn,
+    drawn, tables
 ):
     """The diagram across the top, then two rows of four panels across the
     full width (no empty cell): the letters of a row at one height; the
@@ -115,10 +116,13 @@ def test_the_letters_sit_by_row_and_column_and_the_figure_is_inside_the_limits(
     assert letters["a"][1] > letters["b"][1] > letters["f"][1]
     assert letters["b"][0] == letters["f"][0]
     assert letters["b"][0] < letters["c"][0] < letters["d"][0] < letters["e"][0]
-    assert drawn.get_figwidth() == 6.5
+    n = figure.events_by_kind(tables["plain_rates"])
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_two_rows_of_four_each_of_one_width(drawn):
@@ -440,6 +444,7 @@ def test_the_second_page_draws_the_stored_rasters(second_page, tables):
     ]  # fmt: skip
     assert len(starts.get_segments()) == len(mine)
     check_journal_limits(second_page)
+    check_full_width(second_page)
 
 
 @pytest.fixture(scope="module")
@@ -454,6 +459,15 @@ def third_page():
         fig = figure.generate_page3_figure(tables)
         yield fig, tables
     plt.close(fig)
+
+
+def test_the_third_page_names_the_kinds_with_the_rate_series_numbers(third_page):
+    fig, tables = third_page
+    n = figure.events_by_kind(tables["plain_rates"])
+    (legend,) = fig.legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
 
 
 def test_the_third_page_draws_the_rate_panels_no_main_figure_draws(third_page):
@@ -486,3 +500,4 @@ def test_the_third_page_draws_the_rate_panels_no_main_figure_draws(third_page):
     ]
     assert labels == [label for label, _ in figure.HELDOUT_TERMS]
     check_journal_limits(fig)
+    check_full_width(fig)

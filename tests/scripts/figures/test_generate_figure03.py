@@ -6,6 +6,7 @@ paper style and the font of a machine without Arial."""
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import matplotlib
 
@@ -19,8 +20,13 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    LEFT,
+    RIGHT,
 )
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _figure03_events,
@@ -119,10 +125,11 @@ def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
     for row in (figure.DATA_ROW, figure.MODEL_ROW):
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+        assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
     # the page size before the regrouping of rows 2 and 3 was 5.95 in (saved, 5.8)
-    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() <= 5.9
+    assert drawn.get_figheight() <= 5.9
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_the_first_row_follows_the_text(figure, drawn):
@@ -185,17 +192,31 @@ def test_the_off_axis_marks_and_the_median_marks_are_keyed_once(figure, drawn):
     ]
 
 
-def test_f_draws_the_unrewarded_state_as_its_mean_only(figure, drawn):
-    """f: every animal's line is the rewarded state's; the unrewarded state
-    is its mean (the review, 2026-12-04: the dashed animal lines hid the
-    comparison)."""
+def test_f_draws_each_animals_line_of_both_states(figure, drawn):
+    """f: a thin line per animal of the rewarded and of the unrewarded state
+    (dashed), beside the two means, in both cells: the project's standard,
+    an animal line for every state drawn (the lead, 2026-12-05)."""
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        ANIMAL_LW,
+        RATE_PANELS,
+    )
+
     for name in figure.JOINED[1]:
-        gids = [line.get_gid() or "" for line in figure.panel_axes(drawn, name).lines]
-        unrewarded = [
-            g for g in gids if "|unrewarded|" in g and not g.endswith("off axis")
-        ]
-        assert unrewarded and all(g.endswith("|unrewarded|mean") for g in unrewarded)
-        assert any("|rewarded|" in g and not g.endswith("|mean") for g in gids)
+        kind = RATE_PANELS[name]
+        lines = {
+            line.get_gid(): line
+            for line in figure.panel_axes(drawn, name).lines
+            if line.get_gid() and not line.get_gid().endswith("off axis")
+        }
+        for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+            animals = [
+                line for gid, line in lines.items()
+                if gid.startswith(f"{kind}|{state}|") and not gid.endswith("|mean")
+            ]  # fmt: skip
+            assert len(animals) >= 2, (name, state)
+            assert all(line.get_linestyle() == style for line in animals)
+            assert all(line.get_linewidth() == ANIMAL_LW for line in animals)
+            assert f"{kind}|{state}|mean" in lines
 
 
 def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
@@ -222,9 +243,19 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     assert ax.get_title() == "Prediction of held-out visits"
 
 
-def test_the_kinds_are_named_without_numbers(drawn):
+def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
+    """The legend counts each kind's events in the event table a to d read,
+    as before the split."""
+    events = _events()
+    n = {
+        kind: int((events["is_swr"] == (kind == "SWR")).sum())
+        for kind in ("No SWR", "SWR")
+    }
     legend = drawn.legends[0]
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"No SWR (n = {n['No SWR']:,} events)",
+        f"SWR (n = {n['SWR']:,} events)",
+    ]
 
 
 def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):
@@ -246,7 +277,7 @@ def test_main_records_the_rate_run_it_read(
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
     monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(figure, "read_inputs", lambda: {"events": _events()})
+    monkeypatch.setattr(figure, "read_inputs", lambda draft: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure03.png").is_file()
@@ -257,3 +288,124 @@ def test_main_records_the_rate_run_it_read(
     assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
     assert record["heldout"]["run"] == heldout.name
     assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
+
+
+# --- --draft: the event inputs made before the table rebuild ------------------
+
+
+def _speed_inputs(figure, monkeypatch, tmp_path):
+    """Events of eight epochs (two animals, two days, two epochs), a speed
+    file for each in one folder, and a register that analyzes seven of them:
+    the folder holds an epoch more."""
+    events = _events().assign(epoch=lambda e: np.where(e.index % 4 < 2, "e1", "e2"))
+    events["event_id"] = [f"ev{k}" for k in range(len(events))]
+    events["session_date"] = np.where(events.index % 3 == 0, "d2", "d1")
+    folder = tmp_path / "event_speed"
+    folder.mkdir()
+    ids = []
+    for (animal, date, epoch), rows in events.groupby(
+        ["animal", "session_date", "epoch"]
+    ):
+        epoch_id = f"{animal}{date}_{epoch}_HPC"
+        ids.append(epoch_id)
+        rows[["event_id", "map_line_fit_speed_cm_s"]].assign(
+            transport_slope_speed_cm_s=1.0
+        ).to_parquet(folder / f"{epoch_id}.parquet")
+    analyzed = sorted(ids)[:-1]
+    speeds = events.drop(columns="map_line_fit_speed_cm_s")
+    monkeypatch.setattr(
+        figure,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "events.parquet", event_speed=folder
+        ),
+    )
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: speeds)
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: analyzed)
+    return events, analyzed
+
+
+def test_without_draft_inputs_of_other_epochs_are_refused(
+    figure, monkeypatch, tmp_path
+):
+    _speed_inputs(figure, monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="holds 8 epochs, not 7"):
+        figure.read_inputs()
+
+
+def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
+    figure, monkeypatch, tmp_path
+):
+    """With --draft the events and the speed files of the register's epochs
+    only are read; the record names the mark's sentence and the epochs."""
+    from scripts.figures._draft_inputs import event_epoch_ids
+
+    events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
+    inputs = figure.read_inputs(draft=True)
+    kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
+    assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
+    assert len(kept) < len(events)
+    assert inputs["draft"] == {
+        "draft": "Draft: event inputs made before the table rebuild "
+        "(the 7 analyzed epochs)",
+        "epochs_read": analyzed,
+    }
+
+
+def test_a_draft_carries_its_mark_and_records_it(
+    figure, processed_data_root, monkeypatch, tmp_path
+):
+    """The figure of a draft carries the sentence small and gray under
+    everything it draws, inside the saved page; its provenance records the
+    sentence and the epochs read."""
+    from continuum_swr_replay.visualization.publication_style import (
+        DRAFT_MARK_COLOR,
+        SMALL_SIZE,
+    )
+
+    run = write_plan(
+        write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
+    )
+    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    draft = {"draft": "Draft: a sentence", "epochs_read": ["x_HPC"]}
+    seen = []
+
+    def read_inputs(asked):
+        seen.append(asked)
+        return {"events": _events(), "draft": draft}
+
+    monkeypatch.setattr(figure, "read_inputs", read_inputs)
+    saved = {}
+    monkeypatch.setattr(
+        figure, "save_figure", lambda fig, name, base_dir: saved.update(fig=fig)
+    )
+    with matplotlib.rc_context():
+        figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
+    assert seen == [True]
+    fig = saved["fig"]
+    (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
+    assert mark.get_text() == "Draft: a sentence"
+    assert mark.get_fontsize() == SMALL_SIZE and mark.get_color() == DRAFT_MARK_COLOR
+    fig.draw_without_rendering()
+    box = mark.get_window_extent()
+    for ax in fig.axes:
+        assert ax.get_tightbbox().y0 > box.y1
+    assert fig.get_tightbbox().y0 * fig.dpi <= box.y0 + 1
+    record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
+    assert record["draft"] == "Draft: a sentence"
+    assert record["epochs_read"] == ["x_HPC"]
+    plt.close(fig)
+
+
+def test_the_kinds_legend_and_the_median_key_do_not_touch(figure, drawn):
+    """The kinds' legend, long with its numbers, stays at least
+    MEDIAN_KEY_GAP_PT left of the key of a to c's marks, on one row."""
+    kinds, medians = drawn.legends
+    drawn.draw_without_rendering()
+    left, right = kinds.get_window_extent(), medians.get_window_extent()
+    assert right.x0 - left.x1 >= figure.MEDIAN_KEY_GAP_PT * drawn.dpi / 72 - 0.5
+    assert left.y0 < (right.y0 + right.y1) / 2 < left.y1

@@ -36,12 +36,12 @@ and the configuration is in its ``attrs`` (``config``).
     python scripts/checks/run_simulations.py --model declared_penalty --quick
     python scripts/checks/run_simulations.py --model declared_penalty \\
         --workers 6 --output-dir OUT
-    python scripts/checks/run_simulations.py --model visit_rate \\
+    python scripts/checks/run_simulations.py --model declared_penalty \\
         --config CONFIG.json --workers 6 --output-dir OUT
 
 ``CONFIG.json`` is the user's own file (the repository holds none): a JSON
-object of the fields of ``visit_rate_simulation.Config``, for example
-``{"kind": "SWR", "sessions_per_animal": 2}``.
+object of the fields of ``simulate_declared_penalty.Config``, for example
+``{"n_data_sets": 3}``.
 """
 
 from __future__ import annotations
@@ -72,7 +72,6 @@ from continuum_swr_replay.tables.io import write_table  # noqa: E402
 #: Model name -> the module of its scenario list.
 MODELS = {
     "declared_penalty": "scripts.checks.simulate_declared_penalty",
-    "visit_rate": "continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation",
 }
 
 

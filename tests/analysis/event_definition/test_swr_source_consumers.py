@@ -792,14 +792,11 @@ DECODE_FRAME_READERS = {
     "scripts/event_properties/measure_event_speed.py": (
         "reads it through with_swr_source; read_pickle reads the environment"
     ),
-    "scripts/figures/generate_supp_figure04.py": (
-        "reads it through read_dot_with_swr_source (position, speed, non-local "
-        "probability, ripple power and the source's SWRs); read_pickle reads the "
-        "environment"
-    ),
-    "scripts/figures/generate_supp_figure05.py": (
-        "reads it through read_dot_with_swr_source (position); read_pickle reads "
-        "the environment"
+    "scripts/figures/_covariate_stretch.py": (
+        "read_decode_frame, for Figures S4a and S5a: reads it through "
+        "read_dot_with_swr_source (position, speed, non-local probability, ripple "
+        "power and the source's SWRs); read_pickle reads the environment and the "
+        "cohort files"
     ),
     "scripts/replay_models/mpfc/_mpfc_run.py": (
         "reads it through with_swr_source (the time grid, head speed and the "

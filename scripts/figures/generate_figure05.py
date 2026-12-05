@@ -7,8 +7,9 @@ The lead split the content figure in two (2026-12-04: a figure is at most
 track is Figure 4 (``generate_figure04.py``); this figure holds the content
 series' panels (Figure 4d to i before, lettered a to f), each row given the
 height it lacked. The two kinds are drawn apart in their colors
-(``palettes.COLORS``), named once in the strip above the panels (their
-numbers in the content fits, ``events_in_fits``, are the caption's); a thin
+(``palettes.COLORS``), named once in the strip above the panels with their
+numbers of events in the fits of the model with every term (``joint``, animal
+fits; the content run's ``units`` table, ``events_in_fits``); a thin
 line or a dot per animal and the mean over the animals. Content is on arms,
 the track segments; the wells are their end points.
 
@@ -147,13 +148,16 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_reward_model,
     draw_roles,
     draw_where,
+    events_in_fits,
     heldout_files_record,
     merged_share_tables,
     pairs,
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -307,13 +311,14 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
     )
+    fit_full_width(fig)
     letter_panels(
         fig,
         axes,
         LAYOUT,
         joined=(STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS),
     )
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 
@@ -352,6 +357,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_content_inputs(run_dir, rates_dir))
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)
     record = figure_record(

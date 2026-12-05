@@ -14,15 +14,17 @@ the figure must be drawn (``fig.draw_without_rendering()``) before a letter is
 placed.
 """
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, Literal
 
+import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     PANEL_LETTER_SIZE,
     drawn_extent,
 )
@@ -30,6 +32,9 @@ from continuum_swr_replay.visualization.publication_style import (
 __all__ = [
     "FIT_PASSES",
     "FIT_TOLERANCE_PT",
+    "WIDTH_FIT_PASSES",
+    "WIDTH_FIT_TOLERANCE_IN",
+    "fit_full_width",
     "LETTER_GAP_PT",
     "LETTER_LEFT_PT",
     "fit_panel",
@@ -310,3 +315,68 @@ def place_letters(
         for name in column:
             texts[name].set_x(x)
     return texts
+
+
+WIDTH_FIT_PASSES = 12
+"""The most passes :func:`fit_full_width` makes; each takes the saved width
+most of the way to its target (the panels, not the text, widen)."""
+WIDTH_FIT_TOLERANCE_IN = 0.002
+"""The saved width is fitted when it is within this of the target (in)."""
+
+
+def _saved_width_in(fig: Figure) -> float:
+    """The width (in) ``fig`` will be saved at once its letters are placed:
+    from the leftmost point it draws, less the letters' distance
+    (:data:`LETTER_LEFT_PT`; a letter stays on the page), to the rightmost,
+    with the saving margin."""
+    fig.draw_without_rendering()
+    box = fig.get_tightbbox()
+    left = min(box.x0, max(box.x0 - LETTER_LEFT_PT / 72, 0.0))
+    return box.x1 - left + 2 * float(plt.rcParams["savefig.pad_inches"])
+
+
+def fit_full_width(
+    fig: Figure,
+    target_in: float = FULL_WIDTH_IN,
+    relayout: Callable[[], None] | None = None,
+) -> float:
+    """Widen or narrow ``fig`` until it will be saved ``target_in`` wide (by
+    default the journal's full width, ``publication_style.FULL_WIDTH_IN``).
+
+    The figure's width changes and every axes keeps its place as a share of
+    it, so the added width goes to the panels (and their gaps) in proportion,
+    and the text keeps its size. Call it after the panels are drawn and
+    before the letters are placed (:func:`place_letters`), whose distance it
+    counts, and before anything else is placed by the figure's drawn extent
+    (the kinds' legend, a draft mark). The height does not change.
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+    target_in : float, optional
+        The saved width (in).
+    relayout : callable, optional
+        Run after each change of width, before the width is measured again,
+        for a figure that places some of its panels by their drawn extents.
+
+    Returns
+    -------
+    float
+        The figure's new width (in).
+
+    Raises
+    ------
+    ValueError
+        If the saved width does not settle within :data:`WIDTH_FIT_PASSES`.
+    """
+    for _ in range(WIDTH_FIT_PASSES):
+        if relayout is not None:
+            relayout()
+        off = target_in - _saved_width_in(fig)
+        if abs(off) <= WIDTH_FIT_TOLERANCE_IN:
+            return fig.get_figwidth()
+        fig.set_figwidth(fig.get_figwidth() + off)
+    raise ValueError(
+        f"The figure's saved width did not settle at {target_in:.3f} in within "
+        f"{WIDTH_FIT_PASSES} passes."
+    )

@@ -19,9 +19,11 @@ A coefficient panel draws, for No SWR, SWR and their difference, a dot per
 animal and, beside them, the summary over the animals with its interval in
 black (``heldout_gain_panels.draw_animal_gain``, Figure 2j's mark)
 (:func:`draw_values`). The two kinds are named once, in a strip above the
-panels, the same distance above them in every figure, without the events'
-numbers, which differ by source and go to the captions
-(:func:`draw_kind_legend`). The standards Figures 3 to 6 share are kept here
+panels, the same distance above them in every figure, each with its number of
+events, which the figure gives from the source its panels read (the event
+table, or a run's stored table) (:func:`draw_kind_legend`). Every state a
+panel draws has a thin line per animal (the project's standard: the lead,
+2026-12-05). The standards Figures 3 to 6 share are kept here
 in one place each: the legend (:func:`draw_kind_legend`), the held-out axis,
 label and titles (:data:`HELDOUT_AXIS`, :data:`HELDOUT_YLABEL`,
 :data:`HELDOUT_TITLES`), the value cell (:func:`draw_value_cell`), the visit
@@ -107,6 +109,7 @@ from continuum_swr_replay.visualization.palettes import (
 )
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
     check_placement,
 )
@@ -137,6 +140,7 @@ __all__ = [
     "draw_wells",
     "decade_ratio_axis",
     "events_by_kind",
+    "events_in_table",
     "figure_record",
     "fixed_ticks",
     "grid_figure",
@@ -194,17 +198,21 @@ was read whole (``_rate_series_run.completeness``): ``partial`` is True when a
 planned piece was not read, and ``animals_read`` lists the animals all of
 whose planned pieces were read, beside ``animals_planned``."""
 
-#: The figure's width (in), as every paper figure's; each row's axes height, the
-#: gap between rows (room for two-line labels and titles), the room above the
-#: first row (the kinds' strip, titles, letters) and below the last (in); the
-#: layout's left and right edges (figure width) and the gap between a row's
-#: panels (a share of a panel's width).
-WIDTH = 6.5
+#: The figure's width (in) as it is made: the journal's full page width
+#: (``publication_style.FULL_WIDTH_IN``), which each figure then fits its
+#: saved width to (``panel_layout.fit_full_width``, before its letters); each
+#: row's axes height, the gap between rows (room for two-line labels and
+#: titles), the room above the first row (the kinds' strip, titles, letters)
+#: and below the last (in); the layout's left and right margins (in; the
+#: y labels' room, as at the former 6.5 in width) and edges (figure width),
+#: and the gap between a row's panels (a share of a panel's width).
+WIDTH = FULL_WIDTH_IN
 AXES_HEIGHT = 1.3
 ROW_GAP = 0.75
 TOP = 0.58
 BOTTOM = 0.5
-LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
+LEFT_IN, RIGHT_IN = 0.6175, 0.065
+LEFT, RIGHT, COLUMN_GAP = LEFT_IN / WIDTH, 1 - RIGHT_IN / WIDTH, 0.75
 #: A row's width (in), from the layout's left to its right edge: a row whose
 #: cells' widths and gaps are given in inches sums to it.
 ROW_WIDTH_IN = (RIGHT - LEFT) * WIDTH
@@ -1191,6 +1199,15 @@ def name_kinds(ax: Axes, names: Mapping[str, str], x: float, top: float) -> None
         )
 
 
+def events_in_table(events: pd.DataFrame) -> dict[str, int]:
+    """Each kind's number of events in an event table (its rows, split by
+    ``is_swr``), by the kind's name in :data:`KINDS`."""
+    return {
+        name: int((events["is_swr"] == is_swr).sum())
+        for is_swr, (name, _) in EVENT_KINDS.items()
+    }
+
+
 def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
     """Each kind's number of events in the series' rows: the events of its
     animal units summed (``plain_rates``, whose rows are the series')."""
@@ -1207,15 +1224,21 @@ def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
 KIND_LEGEND_GAP_PT = 6.0
 
 
-def draw_kind_legend(fig: Figure) -> Legend:
+def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> Legend:
     """The kinds, No SWR then SWR, named once in one strip at the top of the
-    figure, centered, its bottom :data:`KIND_LEGEND_GAP_PT` above the highest
-    point the figure draws (its first row's titles and letters, a key above
-    them), the same
-    distance in every figure. The names only: a figure's panels read the
-    events of different sources (the event table, a model's fits), whose
-    numbers differ, so the numbers go to the captions (the lead, 2026-12-04).
-    Call it last, after the letters are placed. Returns the legend.
+    figure with each kind's number of events (``"No SWR (n = 37,735
+    events)"``), centered, its bottom :data:`KIND_LEGEND_GAP_PT` above the
+    highest point the figure draws (its first row's titles and letters, a
+    key above them), the same distance in every figure. The numbers are the
+    caller's: each figure counts the events of the source its panels read
+    (the event table, or a run's stored table). Call it last, after the
+    letters are placed. Returns the legend.
+
+    Parameters
+    ----------
+    fig : Figure
+    events : Mapping[str, int]
+        Each kind's number of events, by its name in :data:`KINDS`.
 
     Raises
     ------
@@ -1230,8 +1253,9 @@ def draw_kind_legend(fig: Figure) -> Legend:
     boxes += [legend.get_window_extent(renderer) for legend in fig.legends]
     top = max(box.transformed(to_figure).y1 for box in boxes if box is not None)
     handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in KINDS.values()]
+    labels = [f"{kind} (n = {events[kind]:,} events)" for kind in KINDS]
     legend = fig.legend(
-        handles, list(KINDS), frameon=False, loc="lower center",
+        handles, labels, frameon=False, loc="lower center",
         bbox_to_anchor=(0.5, top + KIND_LEGEND_GAP_PT / 72 / fig.get_figheight()),
         ncol=2, handlelength=0.8, columnspacing=1.5, borderpad=0,
         borderaxespad=0,
@@ -1943,13 +1967,11 @@ def draw_observed_rates(
     kind: str,
     axis: str = "arrival",
     styles: Mapping[str, str] = STATE_STYLES,
-    animal_states: Sequence[str] | None = None,
 ) -> None:
     """One kind's observed events per second by a visit clock (the rows of
     ``axis``; each point its cell's middle), each state of ``styles`` in its
     style and the kind's color: each animal's rate thin over its cells with
-    a rate (of the states ``animal_states`` only, by default every state)
-    and the mean over the animals that have one thick, at every cell where
+    a rate and the mean over the animals that have one thick, at every cell where
     one does; the clock's linear axis.
 
     Parameters
@@ -1989,8 +2011,6 @@ def draw_observed_rates(
             & np.isfinite(rates["rate"].to_numpy(dtype=float))
         ]
         check_finite(drawn, ["rate"], "observed rates")
-        if animal_states is not None and state not in animal_states:
-            drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
             rows = rows.sort_values("cell")
             ax.plot(
@@ -2068,11 +2088,6 @@ def draw_visit_rates(axes: Sequence[Axes], tables: Mapping[str, pd.DataFrame]) -
 
 #: The reward panel's cells and the kind each draws.
 RATE_PANELS = {"no_swr_rates": "No SWR", "swr_rates": "SWR"}
-#: The reward panel's states drawn with each animal's line; the unrewarded
-#: state is drawn as its mean only. A thinner line than an animal's is under
-#: the journal's thinnest (0.5 pt), so the unrewarded lines could not be
-#: drawn thinner, and lighter dashed lines still hid the No SWR means.
-REWARDED_ANIMALS = ("rewarded",)
 
 
 def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -2080,16 +2095,14 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     observed rates, close on one y axis from 0 to just above the means
     (``rate_series_panels.observed_axis``) labeled once, the reward states
     named in one row centered above the two cells' titles (the axis is the
-    means' range: no corner of the cells is free of lines). The animals'
-    lines are the rewarded state's only (:data:`REWARDED_ANIMALS`): the two
-    means stay readable over them (the lead, 2026-12-04: the unrewarded
-    animals' dashed lines hid the comparison)."""
+    means' range: no corner of the cells is free of lines). Each state has a
+    thin line per animal, the unrewarded ones dashed, as every state a panel
+    draws (the lead, 2026-12-05: "the standard of the project"), each marked
+    where it leaves the axis."""
     rates = tables["observed_rates"]
     summary = tables[over_animals("observed_rates")]
     for panel, kind in RATE_PANELS.items():
-        draw_observed_rates(
-            axes[panel], rates, summary, kind, animal_states=REWARDED_ANIMALS
-        )
+        draw_observed_rates(axes[panel], rates, summary, kind)
     observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
     share_left_y_axis(axes["swr_rates"])
     handles = state_key_handles()

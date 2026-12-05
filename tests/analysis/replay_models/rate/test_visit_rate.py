@@ -2,8 +2,8 @@
 models, the design builder, the outcome, the cohort step and the fit.
 
 The fits run on synthetic in-visit bins
-(``visit_rate_simulation.synthetic_visit_rows``) whose counts are drawn from a
-planted rate (``visit_rate_scenarios``); the cohort step runs on the
+(``tests/support/_visit_rate_cohorts.synthetic_visit_rows``) whose counts are
+drawn from a planted rate (the same module); the cohort step runs on the
 hand-built session of ``tests/support/_visit_design_session.py``. One test
 reads one real session (``real_data``). Every fitted number here is a
 simulation number.
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -26,21 +27,22 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
+from continuum_swr_replay.analysis.regression import simulation as engine
+from continuum_swr_replay.analysis.regression.contrasts import coefficient_contrast
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions, held_from
+from continuum_swr_replay.analysis.regression.record import PenaltySet
+from continuum_swr_replay.analysis.regression.sessions import (
+    PENALTY_RULES,
+    fit_sessions,
+    held_from,
+)
 from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
 )
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_simulation as vs,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     history_curves,
@@ -50,6 +52,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 from continuum_swr_replay.paths import table_path
 from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
+from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,
     Planted,
@@ -89,7 +92,7 @@ def _history_rows(model: str, n_visits: int = 60, seed: int = 1) -> pd.DataFrame
 
 def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
     """One synthetic session's model rows."""
-    rows = vs.synthetic_visit_rows(
+    rows = cohorts.synthetic_visit_rows(
         ("rat", "20200101", "02_r1"), n_visits=n_visits, seed=seed, bin_s=0.1
     )
     return vr.model_rows(rows, model, SESSION_FIT)[0]
@@ -323,7 +326,7 @@ def test_rew_is_zero_before_the_pump_whatever_the_visit_before() -> None:
     rewarded visit (the outcome of the visit before does not leak into
     ``rew``), and from the onset on it is the visit's outcome: synthetic
     sessions through ``outcome_columns``, the cohort's path."""
-    rows = vs.synthetic_visit_rows(
+    rows = cohorts.synthetic_visit_rows(
         ("rat", "20200101", "02_r1"), n_visits=60, seed=4, p_reward=0.7
     )
     past = rows[vr.PAST_OUTCOME_COLUMNS[0]].to_numpy()
@@ -436,7 +439,9 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
     the axis; the grids stay in seconds. Log time is the default, c = 0.1 s."""
     assert vr.VisitRateSettings().axis_constant_s == 0.1
     settings = vr.VisitRateSettings(fit_by="session", axis_constant_s=c)
-    rows = vs.synthetic_visit_rows(("rat", "20200101", "02_r1"), n_visits=30, seed=1)
+    rows = cohorts.synthetic_visit_rows(
+        ("rat", "20200101", "02_r1"), n_visits=30, seed=1
+    )
     kept, _ = vr.model_rows(rows, "B4", settings)
     np.testing.assert_allclose(kept[vr.LOG_ARRIVAL], np.log(kept[vr.ARRIVAL] + c))
     np.testing.assert_allclose(kept[vr.LOG_LEAVING], np.log(kept[vr.LEAVING] + c))
@@ -759,7 +764,9 @@ def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
     on): the codes differ by a constant the session's intercept takes. The
     planted 0.4 on lag 1 is recovered: the lag curve is within 3 SE of 0.4 at
     lag 1 and of 0 at every other lag."""
-    rows = vs.synthetic_visit_rows(("rat", "20200101", "02_r1"), n_visits=60, seed=5)
+    rows = cohorts.synthetic_visit_rows(
+        ("rat", "20200101", "02_r1"), n_visits=60, seed=5
+    )
     rows = rows[rows[vr.TRIAL] >= 10]
     rng = np.random.default_rng(3)
     rows = rows.assign(
@@ -861,7 +868,7 @@ def test_a_later_start_of_the_reward_effect_shows_in_its_curve() -> None:
         return log_ratio * (1.0 - np.exp(-((np.asarray(s) / 1.5) ** 2)))
 
     def scenario(rows, total):
-        return scenarios._from_curves(rows, CLOCKS, later, total=total)
+        return cohorts.from_curves(rows, CLOCKS, later, total=total)
 
     keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
     cohort = planted_cohort(
@@ -885,7 +892,7 @@ def test_a_later_start_of_the_reward_effect_shows_in_its_curve() -> None:
 
 #: A sharp rise after arrival (time constant 0.1 s) and a sharp drop before
 #: leaving (0.08 s).
-SHARP = scenarios.PlantedClocks(
+SHARP = cohorts.PlantedClocks(
     arrival=lambda s: -2.0 * np.exp(-np.asarray(s) / 0.1),
     leaving=lambda u: -1.5 * np.exp(-np.asarray(u) / 0.08),
 )
@@ -931,7 +938,7 @@ def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
         return 0.6 * (1.0 - np.exp(-((np.asarray(s) / 1.0) ** 2)))
 
     def scenario(rows, total):
-        return scenarios._from_curves(rows, SHARP, later, total=total)
+        return cohorts.from_curves(rows, SHARP, later, total=total)
 
     keys = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
     cohort = planted_cohort(
@@ -1087,7 +1094,7 @@ def test_a_unit_that_cannot_identify_the_lag_curve_is_not_fitted() -> None:
     keys = [("rat0", "20200101", "02_r1"), ("rat1", "20200101", "02_r1")]
     cohort = planted_cohort(keys, n_visits=30, total=150.0, seed=9, bin_s=0.1)
     same = cohort[keys[0]]
-    cohort[keys[0]] = vs.synthetic_cohort_rows(
+    cohort[keys[0]] = cohorts.synthetic_cohort_rows(
         same.rows.assign(**dict.fromkeys(vr.PAST_OUTCOME_COLUMNS, 0.5)), "SWR"
     )
     fit = vr.fit_visit_rate(
@@ -1244,21 +1251,6 @@ def test_no_old_name_remains() -> None:
             "PENALTY_RULE",
             "_centering_rows",
         ),
-        vs: (
-            "CLOCK_TARGETS",
-            "CALIBRATION_SEED",
-            "calibrate_clocks",
-            "estimand_support",
-        ),
-        scenarios: (
-            "later_onset_after_omission",
-            "drop_before_leaving",
-            "drop_before_small_movements",
-            "LEAVING_CELL_S",
-            "ARRIVAL_CELL_S",
-            "STRETCH_COLUMN",
-            "WINDOWS",
-        ),
         visit_rate_statistics: (
             "difference_curves",
             "difference_curve_band",
@@ -1277,14 +1269,8 @@ def test_no_old_name_remains() -> None:
     for module, names in removed.items():
         for name in names:
             assert not hasattr(module, name), f"{module.__name__}.{name}"
-    fields = {f.name for f in dataclasses.fields(vs.Config)}
-    assert not fields & {"reward_form", "calibrate", "calibration_path"}
     fields = {f.name for f in dataclasses.fields(vr.VisitRateSettings)}
     assert not fields & {"clock_penalty", "reward_form", "calibrated_penalties"}
-    assert (
-        "projection_by_outcome" not in scenarios.poisson_projection.__code__.co_varnames
-    )
-    assert "by_outcome" not in scenarios.poisson_projection.__code__.co_varnames
     assert "center_on" not in {f.name for f in dataclasses.fields(terms.Smooth)}
     assert "share_below_support" not in simulation.SUMMARY_COLUMNS
 
@@ -1329,3 +1315,82 @@ def test_one_real_session_of_each_kind() -> None:
             assert record.status == CONVERGED and not record.no_fit
             assert record.n_rows == record.cohort_counts["bins_model"]
             assert record.n_events == record.cohort_counts["events_model"]
+
+
+#: A small synthetic cohort for the engine's units: three animals of two days
+#: of two sessions, 30 visits and 120 expected events a session; rewarded
+#: visits 1 to 12 s long, the others 0.5 to 12 s.
+SMALL_COHORT = (3, 2, 2, 30, 120.0, (0.5, 12.0), (1.0, 12.0))
+#: Its planted clocks: a rise after arrival and a flat leaving curve.
+SMALL_CLOCKS = cohorts.PlantedClocks(
+    arrival=partial(np.interp, xp=[0.0, 1.0, 3.0], fp=[-2.0, 0.0, 0.5]),
+    leaving=partial(np.interp, xp=[0.0, 1.0], fp=[0.0, 0.0]),
+)
+
+
+def _small_cohort(kind: str) -> dict[tuple, vr.CohortRows]:
+    """:data:`SMALL_COHORT`, each session's counts drawn once from
+    :data:`SMALL_CLOCKS` with a rate ratio of 1.5 after a reward."""
+    n_animals, n_days, n_per_day, n_visits, total, length_s, rewarded_s = SMALL_COHORT
+    rng = np.random.default_rng(0)
+    out = {}
+    for a in range(n_animals):
+        for d in range(n_days):
+            for e in range(n_per_day):
+                key = (f"animal{a}", f"2026{d + 1:04d}", f"{2 * e + 2:02d}_r{e + 1}")
+                rows = cohorts.synthetic_visit_rows(
+                    key,
+                    n_visits=n_visits,
+                    seed=(n_days * a + d) * n_per_day + e,
+                    length_s=length_s,
+                    rewarded_length_s=rewarded_s,
+                )
+                truth = cohorts.constant_ratio(
+                    rows, SMALL_CLOCKS, log_ratio=float(np.log(1.5)), total=total
+                )
+                rows["count"] = rng.poisson(truth.expected).astype(float)
+                out[key] = cohorts.synthetic_cohort_rows(rows, kind)
+    return out
+
+
+@pytest.mark.parametrize("fit_by", ["animal", "day", "session"])
+def test_the_engine_fits_each_unit_as_the_real_fit_does(fit_by) -> None:
+    """At every unit, the simulation engine (``regression.simulation``) fits
+    B2 at each unit with its own design and the real penalty rule (REML at
+    the animal; at a day or a session, the penalties the animal's fit of the
+    same data chose, held), so its records equal the real fit's
+    (``visit_rate.fit_visit_rate``) on the same rows and counts: coefficients
+    and penalties, with how each was set."""
+    cohort = _small_cohort("SWR")
+    settings = vr.VisitRateSettings(fit_by=fit_by, weak_prior_sd=2.0)
+    sessions = {
+        key: vr.model_rows(rows.rows, "B2", vr.VisitRateSettings())[0]
+        for key, rows in cohort.items()
+    }
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = vr.build_visit_rate_design("B2", pooled, settings)
+    model = engine.Model(
+        f"{fit_by}_sd2",
+        design,
+        Poisson(),
+        vr.RESPONSE,
+        vr.UNIT,
+        {"rew": coefficient_contrast(design.coef_names, (vr.REWARD,))},
+        fit_by=fit_by,
+        reml_terms=vr.curve_terms(vr.model_terms("B2", settings)),
+        unit_design=partial(vr.build_visit_rate_design, "B2", settings=settings),
+        penalties_from_animal=PENALTY_RULES[fit_by] == PenaltySet.HELD_FROM_ANIMAL,
+    )
+    engine_records = engine.fit_model(model, sessions, kind="SWR")
+    real = vr.fit_visit_rate(
+        cohort,
+        model="B2",
+        kind="SWR",
+        settings=vr.VisitRateSettings(fit_by=fit_by),
+    )
+    assert len(engine_records) == len(real.records)
+    for a, b in zip(engine_records, real.records, strict=True):
+        assert a.unit_key == b.unit_key
+        np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
+        assert a.log_penalty[vr.ARRIVAL_TERM] == b.log_penalty[vr.ARRIVAL_TERM]
+        assert a.log_penalty[vr.ARRIVAL_TERM]["set"] == PENALTY_RULES[fit_by]

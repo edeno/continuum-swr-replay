@@ -2,9 +2,11 @@
 
 The type sizes and the matplotlib style every paper figure is drawn with
 (:func:`set_publication_style`), Cell Press's limits on a figure's size, text
-and lines (:func:`check_journal_limits`), and the check that no text runs into
-another and no panel into another (:func:`check_placement`), with the drawn
-extents both rest on.
+and lines (:func:`check_journal_limits`), the journal's full page width that
+Figures 3 to 6 and their supplements are saved at (:data:`FULL_WIDTH_CM`,
+:func:`check_full_width`), the check that no text runs into another and no
+panel into another (:func:`check_placement`), with the drawn extents both
+rest on, and the mark of a draft render (:func:`draw_draft_mark`).
 """
 
 from collections.abc import Mapping, Sequence
@@ -19,13 +21,22 @@ from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 __all__ = [
+    "check_full_width",
     "check_journal_limits",
     "check_placement",
+    "draft_note",
+    "draw_draft_mark",
     "drawn_extent",
     "drawn_texts",
     "overlapping_panels",
     "overlapping_texts",
+    "saved_size_cm",
     "set_publication_style",
+    "DRAFT_MARK_COLOR",
+    "DRAFT_MARK_GAP_PT",
+    "FULL_WIDTH_CM",
+    "FULL_WIDTH_IN",
+    "FULL_WIDTH_RANGE_CM",
     "LABEL_SIZE",
     "LINE_WIDTH_LIMITS_PT",
     "MAX_FIGURE_SIZE_CM",
@@ -75,6 +86,45 @@ TEXT_SIZE_LIMITS_PT = (6.0, 8.0)
 """Cell Press's smallest and largest text in a figure at its printed size."""
 LINE_WIDTH_LIMITS_PT = (0.5, 1.5)
 """Cell Press's thinnest and thickest line."""
+FULL_WIDTH_RANGE_CM = (17.2, MAX_FIGURE_SIZE_CM[0])
+"""The saved width of a figure at the journal's full page width: from a
+millimeter under the page width up to it (the lead, 2026-12-05: "they don't
+have to be exactly that wide but it does help")."""
+FULL_WIDTH_CM = 17.3
+"""The saved width a full-width figure is fitted to
+(``panel_layout.fit_full_width``), in the middle of
+:data:`FULL_WIDTH_RANGE_CM`."""
+FULL_WIDTH_IN = FULL_WIDTH_CM / 2.54
+""":data:`FULL_WIDTH_CM` in inches: the width a full-width figure is first
+made at, before its saved width is fitted."""
+
+
+def saved_size_cm(fig: Figure) -> tuple[float, float]:
+    """The width and height (cm) of ``fig`` as ``figure_utilities.save_figure``
+    saves it: cropped to what it draws, with the saving margin. The figure is
+    drawn."""
+    fig.draw_without_rendering()
+    saved = fig.get_tightbbox()
+    margin = 2 * float(plt.rcParams["savefig.pad_inches"])
+    return ((saved.width + margin) * 2.54, (saved.height + margin) * 2.54)
+
+
+def check_full_width(fig: Figure) -> None:
+    """Stop rather than save a full-width figure whose saved width is not
+    within :data:`FULL_WIDTH_RANGE_CM`.
+
+    Raises
+    ------
+    ValueError
+        Naming the saved width.
+    """
+    width = saved_size_cm(fig)[0]
+    low, high = FULL_WIDTH_RANGE_CM
+    if not low <= width <= high:
+        raise ValueError(
+            f"The figure's saved width {width:.2f} cm is not the journal's full "
+            f"width ({low} to {high} cm)."
+        )
 
 
 def check_journal_limits(fig: Figure) -> None:
@@ -97,12 +147,9 @@ def check_journal_limits(fig: Figure) -> None:
         a text is outside :data:`TEXT_SIZE_LIMITS_PT`, or a line is outside
         :data:`LINE_WIDTH_LIMITS_PT`.
     """
-    fig.draw_without_rendering()
     problems = []
 
-    saved = fig.get_tightbbox()
-    margin = 2 * float(plt.rcParams["savefig.pad_inches"])
-    size_cm = ((saved.width + margin) * 2.54, (saved.height + margin) * 2.54)
+    size_cm = saved_size_cm(fig)
     if size_cm[0] > MAX_FIGURE_SIZE_CM[0] or size_cm[1] > MAX_FIGURE_SIZE_CM[1]:
         problems.append(
             f"saved size {size_cm[0]:.2f} x {size_cm[1]:.2f} cm is over "
@@ -304,3 +351,45 @@ def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
         raise ValueError(
             "The figure's parts run into each other: " + "; ".join(problems)
         )
+
+
+DRAFT_MARK_GAP_PT = 4.0
+"""The gap (pt) between the lowest point a figure draws and the top of its
+draft mark (:func:`draw_draft_mark`)."""
+DRAFT_MARK_COLOR = "0.5"
+"""The draft mark's gray."""
+
+
+def draft_note(n_epochs: int) -> str:
+    """The sentence a draft render carries and records: its event inputs were
+    made before the canonical tables' rebuild, and it reads the epoch
+    register's ``n_epochs`` analyzed epochs of them."""
+    return (
+        "Draft: event inputs made before the table rebuild "
+        f"(the {n_epochs} analyzed epochs)"
+    )
+
+
+def draw_draft_mark(fig: Figure, note: str) -> Text:
+    """Write ``note`` small and gray under everything ``fig`` draws, centered,
+    :data:`DRAFT_MARK_GAP_PT` below its lowest point: inside the saved page
+    (which is cropped to what the figure draws) and off the panels. Call it
+    last.
+
+    Returns
+    -------
+    matplotlib.text.Text
+        The mark, ``gid`` ``"draft mark"``.
+    """
+    fig.draw_without_rendering()
+    lowest = fig.get_tightbbox().y0 / fig.get_figheight()
+    return fig.text(
+        0.5,
+        lowest - DRAFT_MARK_GAP_PT / 72 / fig.get_figheight(),
+        note,
+        ha="center",
+        va="top",
+        fontsize=SMALL_SIZE,
+        color=DRAFT_MARK_COLOR,
+        gid="draft mark",
+    )

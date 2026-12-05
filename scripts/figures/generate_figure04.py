@@ -6,7 +6,8 @@ The immobile non-local events of the canonical event table that start inside
 a well visit (selected once, where the table is read, by
 ``cohort_selection.select_visit_context``), split by whether they overlap an
 SWR. The two kinds are drawn apart in their colors (``palettes.COLORS``),
-named once in the strip above the panels (their numbers are the caption's);
+named once in the strip above the panels with their numbers of events in the
+event table, as Figure 3 counts them (``rate_series_panels.events_in_table``);
 a thin line per animal and the mean over the animals. Content is on arms, the
 track segments; the wells are their end points. The lead split the content
 figure in two (2026-12-04: a figure is at most 6.5 x 8 in): this figure is
@@ -59,12 +60,22 @@ wells is at the animal's own. Nothing is fitted here.
 Usage
 -----
     python scripts/figures/generate_figure04.py
+    python scripts/figures/generate_figure04.py --draft
+
+``--draft`` renders a marked draft, as Figure 3's (``generate_figure03.py``):
+the stored ``content_mass_along_arms/`` output holds 242 epochs while the
+epoch register analyzes 238; a draft reads the events of the analyzed epochs
+and those epochs' files only and carries the draft's mark. The figure saves
+beside itself what it read (``figure04.provenance.json``: the event table's
+sha256, the content-mass folder, the track's epoch, and a draft's sentence
+and epochs).
 """
 
 from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -98,6 +109,8 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported.events.content import content_mass_along_arms
 from continuum_swr_replay.reported.inputs import default_inputs
+from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
     draw_content_distance,
@@ -106,10 +119,15 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
     label_track,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
     check_journal_limits,
     check_placement,
+    draw_draft_mark,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -118,7 +136,16 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     RIGHT,
     WIDTH,
     draw_kind_legend,
+    events_in_table,
     set_title,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.figures._draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    draft_record,
+    epoch_files,
+    events_in_epochs,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -129,19 +156,45 @@ set_publication_style()
 TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
 
 
-def read_event_inputs() -> dict:
+def read_event_inputs(draft: bool = False) -> dict:
     """The panels' inputs: the events' content time at each place, their
-    content's distance from the animal and the track drawn in a."""
+    content's distance from the animal and the track drawn in a, each
+    kind's number of events in the event table (the legend's), and what was
+    read (``"record"``).
+
+    With ``draft``, the events of the epoch register's analyzed epochs and
+    those epochs' content-mass files only (``_draft_inputs``), and the
+    draft's record in ``"draft"``; without it, the content-mass reader
+    refuses a folder that does not hold the register's epochs.
+    """
     inputs = default_inputs()
     events = select_visit_context(read_swr_table(inputs.event_table))
-    n_epochs = len(analyzed_epoch_ids())
-    along, _ = content_mass_along_arms(events, inputs.content_mass_along_arms, n_epochs)
+    epoch_ids = list(analyzed_epoch_ids())
+    folder = inputs.content_mass_along_arms
+    draft_inputs = {}
+    if draft:
+        events = events_in_epochs(events, epoch_ids)
+        with epoch_files(folder, epoch_ids) as linked:
+            along, _ = content_mass_along_arms(events, linked, len(epoch_ids))
+        draft_inputs = {"draft": draft_record(epoch_ids)}
+    else:
+        along, _ = content_mass_along_arms(events, folder, len(epoch_ids))
     # panel c: the selected events, as the events summary reads them
     distance = content_distance_distribution(events)
     density = content_density_along_arms(along, N_SEGMENTS)
     even = even_content(along, AT_WELL_CM)
     env = pd.read_pickle(decode_paths(TRACK_EPOCH, processed_data_dir()).environment)
-    return {
+    record = {
+        "event_table": {
+            "path": Path(inputs.event_table).name,
+            "sha256": sha256_file(inputs.event_table),
+        },
+        "content_mass_along_arms": Path(folder).name,
+        "track_epoch": TRACK_EPOCH,
+    }
+    return draft_inputs | {
+        "record": record,
+        "events_by_kind": events_in_table(events),
         "distance": distance,
         "place_shares": place_share_statistics(content_place_shares(along))["means"],
         "profiles": leaf_and_trunk_profiles(density),
@@ -160,9 +213,11 @@ def read_event_inputs() -> dict:
 #: wide: the row has the page's width to itself) and the room under it (b's
 #: names of the arms, c's two-line x label).
 TOP_ROOM, ROW_HEIGHT = 0.75, 1.5
-#: The row: a (two tracks) as wide as b and c together, b the wider of those
-#: two; the gaps (shares of a panel's width).
-TRACK_WIDTHS, TRACK_WSPACE = (1.0, 1.0), 0.15
+#: The row: a (two tracks) :data:`TRACK_COLUMN_IN` wide (in; the width it had
+#: at the former 6.5 in page, as wide as b and c together there: the tracks
+#: keep their size, and the full width's added room goes to b and c), b the
+#: wider of b and c; the gaps (shares of a panel's width).
+TRACK_COLUMN_IN, TRACK_WSPACE = 2.705, 0.15
 B_C_WIDTHS, B_C_WSPACE = (1.5, 1.0), 0.6
 #: Where a's drawn content starts (in from the figure's left edge): room for
 #: its letter at the letters' distance (``panel_layout.LETTER_LEFT_PT``).
@@ -179,9 +234,12 @@ def draw_track_row(
     """Panels a to c between the figure fractions ``top`` and ``bottom``: a, the track once per kind under one title, as
     wide as b and c together; b, the arms; c, the distance. Returns each
     letter's axes."""
+    # the columns' widths with the gap between them (a share of their mean)
+    columns_in = (RIGHT - LEFT) * fig.get_figwidth() / (1 + TRACK_WSPACE / 2)
     grid = fig.add_gridspec(
         1, 2, left=LEFT, right=RIGHT, top=top, bottom=bottom,
-        width_ratios=TRACK_WIDTHS, wspace=TRACK_WSPACE,
+        width_ratios=(TRACK_COLUMN_IN, columns_in - TRACK_COLUMN_IN),
+        wspace=TRACK_WSPACE,
     )  # fmt: skip
     ax_frame = fig.add_subplot(grid[0])
     ax_frame.axis("off")
@@ -252,8 +310,11 @@ def align_track_panel(
 
 def generate_figure(events: Mapping) -> Figure:
     """Draw the figure from :func:`read_event_inputs`: the one row, a's
-    content from :data:`A_LEFT_IN`, its letters placed, its placement
-    checked and the kinds named above it.
+    content from :data:`A_LEFT_IN`, its saved width fitted to the journal's
+    full width (``panel_layout.fit_full_width``, a's content placed again
+    at each width), its letters placed, its placement checked, the kinds
+    named above it and, for a draft (``events["draft"]``), the draft's mark
+    under everything (``publication_style.draw_draft_mark``).
 
     Raises
     ------
@@ -265,11 +326,16 @@ def generate_figure(events: Mapping) -> Figure:
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     top = 1 - TOP_ROOM / height
     track = draw_track_row(fig, events, top, BOTTOM / height)
-    align_track_panel(fig, track, A_LEFT_IN / WIDTH)
+    fit_full_width(
+        fig,
+        relayout=lambda: align_track_panel(fig, track, A_LEFT_IN / fig.get_figwidth()),
+    )
     fig.draw_without_rendering()
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events["events_by_kind"])
+    if "draft" in events:
+        draw_draft_mark(fig, events["draft"]["draft"])
     return fig
 
 
@@ -281,12 +347,28 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure04")
     )
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    fig = generate_figure(read_event_inputs())
+    inputs = read_event_inputs(args.draft)
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        **inputs["record"],
+        **inputs.get("draft", {}),
+    }
+    fig = generate_figure(inputs)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "figure04.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     plt.close(fig)
 
 

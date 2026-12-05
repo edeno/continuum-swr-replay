@@ -242,6 +242,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_reward_curve,
     draw_reward_shares,
     draw_stacked_rates,
+    events_in_fits,
     label_points,
     leaves_cue,
     merged_share_tables,
@@ -257,10 +258,12 @@ from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
 from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
+    fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -467,6 +470,7 @@ def generate_figure(
     )
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
     panels = {"a": list(axes.values())}
+    fit_full_width(fig)
     fig.draw_without_rendering()
     place_letters(fig, panels, ["a"], ["a"])
     check_placement(fig, panels)
@@ -1148,8 +1152,9 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_shares(axes, merged_share_tables(tables))
     draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
     draw_value(axes, tables)
+    fit_full_width(fig)
     letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 
@@ -1193,8 +1198,9 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     )
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
+    fit_full_width(fig)
     letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 
@@ -1235,8 +1241,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     summary_tables = read_summary_inputs(content_run, rates_dir)
     summary = generate_summary_figure(summary_tables)
     check_journal_limits(summary)
+    check_full_width(summary)
     curves = generate_curves_figure(summary_tables)
     check_journal_limits(curves)
+    check_full_width(curves)
 
     run_dir = paths.rate_series_run_dir()
     near, _ = read_stretch(run_dir)
@@ -1250,6 +1258,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)
     save_figure(summary, "supp_figure05_page2", base_dir=args.output_dir)

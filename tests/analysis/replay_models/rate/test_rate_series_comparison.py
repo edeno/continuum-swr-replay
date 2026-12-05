@@ -1,8 +1,8 @@
 """The held-out comparison of the models of the rate series.
 
 Every fitted number here is a simulation number: the fits run on synthetic
-in-visit bins (``visit_rate_simulation.synthetic_visit_rows``) or on bins
-whose events are drawn forward (``tests/support/_event_history_simulation.py``),
+in-visit bins (``tests/support/_visit_rate_cohorts.synthetic_visit_rows``) or on
+bins whose events are drawn forward (``tests/support/_event_history_simulation.py``),
 through the real cohort step, design builder and fitter.
 """
 
@@ -33,15 +33,13 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_simulation as vs,
-)
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
     VALUE,
 )
+from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     Planted,
     drawn_cohort,
@@ -174,7 +172,7 @@ def test_no_visit_is_in_two_folds_and_every_session_trains_in_every_fold():
 
 
 def test_the_folds_are_blocks_of_consecutive_visits_in_rotation_by_hand():
-    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=60, seed=2, bin_s=0.1)
+    rows = cohorts.synthetic_visit_rows(KEYS[0], n_visits=60, seed=2, bin_s=0.1)
     visit = np.arange(60)
     # Blocks of 10 visits (ceil(60 / 5) = 12 is longer): six blocks, block b
     # in fold (b + 2) mod 5.
@@ -188,13 +186,13 @@ def test_the_folds_are_blocks_of_consecutive_visits_in_rotation_by_hand():
     np.testing.assert_array_equal(got.to_numpy(), visit // 12)
     # A short session: 23 visits, blocks of 23 // 5 = 4, the last of 3, so
     # six blocks and every fold used.
-    short = vs.synthetic_visit_rows(KEYS[0], n_visits=23, seed=2, bin_s=0.1)
+    short = cohorts.synthetic_visit_rows(KEYS[0], n_visits=23, seed=2, bin_s=0.1)
     got = _visit_fold(short, rc.visit_folds(short, block_visits=10))
     np.testing.assert_array_equal(got.to_numpy(), (np.arange(23) // 4) % 5)
 
 
 def test_the_folds_follow_the_rows_in_any_order():
-    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=30, seed=2, bin_s=0.1)
+    rows = cohorts.synthetic_visit_rows(KEYS[0], n_visits=30, seed=2, bin_s=0.1)
     order = np.random.default_rng(0).permutation(len(rows))
     shuffled = rows.iloc[order].reset_index(drop=True)
     np.testing.assert_array_equal(
@@ -212,7 +210,7 @@ def test_the_sessions_start_the_rotation_at_their_place():
 
 
 def test_a_session_with_fewer_visits_than_folds_keeps_each_visit_whole():
-    rows = vs.synthetic_visit_rows(KEYS[0], n_visits=3, seed=1, bin_s=0.1)
+    rows = cohorts.synthetic_visit_rows(KEYS[0], n_visits=3, seed=1, bin_s=0.1)
     fold = rc.visit_folds(rows, n_folds=5)
     _visit_fold(rows, fold)
     assert sorted(set(fold)) == [0, 1, 2]

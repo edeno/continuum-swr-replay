@@ -133,3 +133,36 @@ def test_check_placement_names_overlapping_texts_and_panels():
     with pytest.raises(ValueError, match="'first' and 'second'"):
         check_placement(fig, {"a": [ax]})
     plt.close(fig)
+
+
+@pytest.mark.parametrize(
+    ("saved_cm", "passes"), [(17.0, False), (17.3, True), (17.6, False)]
+)
+def test_check_full_width_takes_only_the_journals_full_width(saved_cm, passes):
+    """The saved width (the figure cropped to what it draws, with the saving
+    margin) must lie within 17.2 to 17.4 cm."""
+    import matplotlib.pyplot as plt
+
+    from continuum_swr_replay.visualization.publication_style import (
+        FULL_WIDTH_RANGE_CM,
+        check_full_width,
+        saved_size_cm,
+    )
+
+    margin = 2 * float(plt.rcParams["savefig.pad_inches"])
+    fig = plt.figure(figsize=(saved_cm / 2.54 - margin, 2.0))
+    # a frame of the figure's whole size: the saved size is the figure's plus
+    # the saving margin
+    fig.patches.append(
+        plt.Rectangle((0, 0), 1, 1, transform=fig.transFigure, fill=False, lw=0.6)
+    )
+    width = saved_size_cm(fig)[0]
+    assert width == pytest.approx(saved_cm, abs=0.01)
+    low, high = FULL_WIDTH_RANGE_CM
+    assert bool(low <= width <= high) == passes
+    if passes:
+        check_full_width(fig)
+    else:
+        with pytest.raises(ValueError, match="full width"):
+            check_full_width(fig)
+    plt.close(fig)
