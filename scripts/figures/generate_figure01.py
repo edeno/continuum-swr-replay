@@ -23,6 +23,11 @@ d and e are one simulated run and its decode,
 ``analysis.detection.simulated_run.simulate_and_decode``; this script only
 chooses what to show of it and draws it.
 
+The figure is saved at the journal's full width (17.2 to 17.4 cm;
+``panel_layout.fit_full_width``, ``publication_style.check_full_width``), as
+every paper figure is, and beside it ``figure01.provenance.json``: the commit
+it was drawn at and the simulated run's settings (:data:`SIMULATION`).
+
 Usage:
     python scripts/figures/generate_figure01.py
     python scripts/figures/generate_figure01.py --output-dir paper/figures/figure01
@@ -54,6 +59,8 @@ from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
     set_figure_defaults,
@@ -64,10 +71,15 @@ from continuum_swr_replay.visualization.palettes import (
     readable_text_color,
     text_color_on,
 )
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     LABEL_SIZE,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     drawn_extent,
@@ -77,7 +89,6 @@ from continuum_swr_replay.visualization.simulated_run_panels import (
     ANIMAL_POS_COLOR,
     DATA_LEFT,
     DATA_RIGHT,
-    FIGURE_WIDTH,
     NON_LOCAL_COLOR,
     NON_LOCAL_SHADE,
     NON_LOCAL_SHADE_ALPHA,
@@ -105,11 +116,17 @@ EXAMPLE_FLAG_SPREAD_S = 0.4
 # Panel d's threshold label starts this long after the first non-local event.
 THRESHOLD_LABEL_LAG_S = 1.2
 
-# Inches. With FIGURE_WIDTH, the figure saves at about 17.3 x 19.9 cm: within the
-# 20 cm height Cell Press recommends so that the legend fits on the page.
+# Inches. The figure saves at about 19.9 cm tall: within the 20 cm height Cell
+# Press recommends so that the legend fits on the page. It is made
+# ``FULL_WIDTH_IN`` wide and its saved width fitted to the journal's full width.
 FIGURE_HEIGHT = 7.8
 # A state diagram spans 1 unit across and this many up (see ``plot_state_diagram``).
 STATE_DIAGRAM_HEIGHT = 1.155
+
+SIMULATION = {"n_neurons": 30, "seed": 0}
+"""The simulated run panels d and e draw: its number of place cells and the
+seed of its random generator (``simulated_run.simulate_and_decode``'s
+arguments), recorded beside the figure."""
 
 
 def _colored_yticks(
@@ -895,6 +912,17 @@ def plot_examples(
 # ═══════════════════════════════════════════════════════════════════════════
 
 
+def place_state_diagram(fig: Figure, ax_a: Axes, axes_d: Sequence[Axes]) -> None:
+    """Panel a at its height, as wide as the state diagram's shape
+    (:data:`STATE_DIAGRAM_HEIGHT`) makes it at the figure's width, starting at
+    the left edge of panel d's labels."""
+    fig.draw_without_rendering()
+    box = ax_a.get_position(original=True)
+    width = box.height * fig.get_figheight() / STATE_DIAGRAM_HEIGHT / fig.get_figwidth()
+    ax_a.set_position((drawn_extent(fig, axes_d).x0, box.y0, width, box.height))
+    fig.draw_without_rendering()
+
+
 def generate_figure(sim: DecodedSimulation) -> Figure:
     """Generate complete Figure 1.
 
@@ -907,7 +935,9 @@ def generate_figure(sim: DecodedSimulation) -> Figure:
     Returns
     -------
     fig : matplotlib.figure.Figure
-        Its texts and panels run into no other (``check_placement``).
+        Its saved width fitted to the journal's full width
+        (``panel_layout.fit_full_width``); its texts and panels run into no
+        other (``check_placement``).
     """
     examples = choose_examples(sim)
     # the scale of the non-local posterior inside the non-local events
@@ -917,7 +947,7 @@ def generate_figure(sim: DecodedSimulation) -> Figure:
 
     # The rows are placed by hand below, from what each one draws, so the
     # automatic layout the paper defaults switch on must be off.
-    fig = plt.figure(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT), dpi=450, layout="none")
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, FIGURE_HEIGHT), dpi=450, layout="none")
 
     # Provisional vertical positions; the rows are re-spaced below.
     gs_bc = fig.add_gridspec(
@@ -951,14 +981,16 @@ def generate_figure(sim: DecodedSimulation) -> Figure:
     # of its axis label) and starts at the left edge of panel d's labels.
     top = axes_b[0].get_position().y1
     bottom = drawn_extent(fig, axes_b).y0
-    width = (top - bottom) * FIGURE_HEIGHT / STATE_DIAGRAM_HEIGHT / FIGURE_WIDTH
-    ax_a = fig.add_axes((drawn_extent(fig, axes_d).x0, bottom, width, top - bottom))
+    ax_a = fig.add_axes((0.0, bottom, 1.0, top - bottom))
     plot_state_diagram(ax_a)
-    fig.draw_without_rendering()
+    place_state_diagram(fig, ax_a, axes_d)
 
     # Equal gaps between the rows, measured from one row's drawing to the next's.
     rows = [[ax_a, *axes_b, *axes_c], axes_d, axes_e]
     space_rows_evenly(fig, rows)
+    # the saved width is the journal's full width: the panels take the room,
+    # panel a keeps its shape
+    fit_full_width(fig, relayout=lambda: place_state_diagram(fig, ax_a, axes_d))
 
     # Panel letters: a, d and e share a left edge; a, b and c share a top edge.
     # The figure is at the journal's full height: no letter adds to it.
@@ -991,12 +1023,25 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        "simulation": SIMULATION,
+    }
     print("Simulating and decoding (EM)...")
-    fig = generate_figure(simulate_and_decode())
+    fig = generate_figure(simulate_and_decode(**SIMULATION))
 
     print(f"Saving to {args.output_dir}...")
     check_journal_limits(fig)
+    check_full_width(fig)
     save_figure(fig, "figure01", base_dir=args.output_dir, dpi=args.dpi)
+    write_json(
+        args.output_dir / "figure01.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
 
     if args.show:
         plt.show()

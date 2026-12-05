@@ -3,7 +3,7 @@
 The type sizes and the matplotlib style every paper figure is drawn with
 (:func:`set_publication_style`), Cell Press's limits on a figure's size, text
 and lines (:func:`check_journal_limits`), the journal's full page width that
-Figures 3 to 6 and their supplements are saved at (:data:`FULL_WIDTH_CM`,
+every paper figure is saved at (:data:`FULL_WIDTH_CM`,
 :func:`check_full_width`), the check that no text runs into another and no
 panel into another (:func:`check_placement`), with the drawn extents both
 rest on, and the mark of a draft render (:func:`draw_draft_mark`).

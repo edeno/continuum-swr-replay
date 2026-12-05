@@ -28,7 +28,7 @@ from continuum_swr_replay.decoding.identifiers import (
 from continuum_swr_replay.runs.series_pieces import WITHOUT_ROWS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from . import visit_rate as vr
+from . import visit_cohort as vc
 
 #: The rate series' key: the analyzed epochs with no row of the stop table.
 WITHOUT_STOP_ROWS = f"{WITHOUT_ROWS}stop_rows"
@@ -132,7 +132,7 @@ class Tables:
         )
 
         stops, events, experiences, excluded = self.session(key)
-        bins = vr.cohort_rows(
+        bins = vc.cohort_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
         ).rows
         return visit_covariates(bins, experiences, self.qvals)
@@ -212,7 +212,7 @@ class ContentTables:
     not_at_risk_of : callable
         (session key, kind) -> the event starts of the kind that the rate
         design does not count, with the design's reason
-        (``visit_rate.not_at_risk_starts``; :func:`session_not_at_risk`).
+        (``visit_cohort.not_at_risk_starts``; :func:`session_not_at_risk`).
     inputs : dict of str to Path
         The table files read (hashed into the plan).
     rate_source : dict
@@ -244,10 +244,10 @@ class ContentTables:
 
 def session_not_at_risk(tables: Tables, key: tuple, kind: str) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
-    count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
+    count (``visit_cohort.not_at_risk_starts`` on the rate series' tables of the
     session, as its cohort step reads them)."""
     stops, events, experiences, excluded = tables.session(key)
-    return vr.not_at_risk_starts(
+    return vc.not_at_risk_starts(
         stops, events, experiences, kind=kind, excluded_intervals=excluded
     )
 

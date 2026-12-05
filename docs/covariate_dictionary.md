@@ -509,12 +509,10 @@ of the visit's well (`visit_context.assign_visit_current_arm`; the event and sto
 tables alike), and the event × arm and event × patch
 indicators (`is_current_arm`, `is_same_patch_as_current`,
 `is_current_patch`, the distance and rank, the recency spline and the products)
-follow. `occupancy_well_id` stays the whole-window location (missing). The
-content table contract defines the current arm exactly for the events that start
-inside a visit (`table_contracts.validate_canonical_table_contract`), and every
-table's label contract (`table_contracts.require_visit_context_labels`, which the
-content contract also applies) holds `in_visit` exactly on the `at_well` rows and
-the `spans_*` labels only on `mixed` rows.
+follow. `occupancy_well_id` stays the whole-window location (missing). Every
+table's label contract (`table_contracts.require_visit_context_labels`) holds
+`in_visit` exactly on the `at_well` rows and the `spans_*` labels only on `mixed`
+rows.
 
 **Event × arm table: the sample count** (`behavior/covariates/history/reward_history.py:log1p_known_visit_count_all_events`):
 
@@ -578,7 +576,7 @@ event of either kind that starts inside the bin's visit and ended by the bin's
 left edge. History does not cross a visit boundary. The rate series' cohort
 step joins them to the in-visit bins as two columns of lists of lags (s),
 `history_lags_same_kind_s` and `history_lags_other_kind_s`, within 5 s
-(`rate/event_history.history_columns`).
+(`visit_cohort.history_columns`).
 
 ## G. Base covariate reference
 

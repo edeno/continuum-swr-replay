@@ -12,12 +12,14 @@ carries the mark ``publication_style.draw_draft_mark`` draws with
 :func:`draft_record`'s note, which its provenance records. A stored input
 that is stale (the events summary's checks, ``reported.inputs.output_staleness``)
 is refused without ``--draft`` and recorded with it (:func:`refuse_stale`).
+What a figure records of each input it read is :func:`stored_input`'s.
 Nothing is written.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 
 import pandas as pd
 
@@ -29,6 +31,8 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_table_epochs,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
+from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.publication_style import draft_note
 
 DRAFT_HELP = (
@@ -82,4 +86,21 @@ def draft_record(epoch_ids: Sequence[str], stale: Sequence[str] = ()) -> dict:
         "draft": draft_note(len(epoch_ids)),
         "epochs_read": sorted(epoch_ids),
         "stale": list(stale),
+    }
+
+
+def stored_input(path: Path) -> dict:
+    """What a figure records of an input it read: its path under the data
+    root (``paths.processed_data_dir``; its name when it is elsewhere) and the
+    sha256 of the file, or of the folder's ``manifest.json`` (None when it has
+    none)."""
+    path = Path(path)
+    root = processed_data_dir()
+    shown = str(path.relative_to(root)) if path.is_relative_to(root) else path.name
+    if path.is_file():
+        return {"path": shown, "sha256": sha256_file(path)}
+    manifest = path / "manifest.json"
+    return {
+        "path": shown,
+        "manifest_sha256": sha256_file(manifest) if manifest.is_file() else None,
     }

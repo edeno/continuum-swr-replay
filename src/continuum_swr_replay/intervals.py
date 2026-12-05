@@ -63,7 +63,6 @@ from numpy.typing import NDArray
 __all__ = [
     "contains",
     "contiguous_true_runs",
-    "min_gap_to_intervals",
     "covered_seconds",
     "decoder_time_bin",
     "get_spikecount_per_time_bin",
@@ -612,37 +611,6 @@ def max_step_s(sample_step_s: float) -> float:
         a gap.
     """
     return GAP_STEP_RATIO * sample_step_s
-
-
-def min_gap_to_intervals(
-    starts: np.ndarray,
-    ends: np.ndarray,
-    other_starts: np.ndarray,
-    other_ends: np.ndarray,
-) -> np.ndarray:
-    """Minimum temporal gap from each [starts, ends] interval to any other interval.
-
-    0 where they overlap (or touch), inf when there is no other interval.
-
-    Parameters
-    ----------
-    starts, ends : NDArray, shape (n_intervals,)
-    other_starts, other_ends : NDArray, shape (n_other,)
-
-    Returns
-    -------
-    NDArray, shape (n_intervals,)
-        Seconds from each interval to the nearest other one.
-    """
-    if len(other_starts) == 0:
-        return np.full(len(starts), np.inf)
-    s = starts[:, None]
-    e = ends[:, None]
-    os = other_starts[None, :]
-    oe = other_ends[None, :]
-    # gap = max(0, os - e, s - oe) elementwise; 0 if overlapping
-    gap = np.maximum.reduce([np.zeros_like(s + os), os - e, s - oe])
-    return gap.min(axis=1)
 
 
 def decoder_time_bin(spike_times: NDArray, time: NDArray) -> NDArray[np.intp]:

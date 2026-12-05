@@ -3,7 +3,7 @@
 The tests of the event-history terms (``rate/event_history.py``) need events
 whose rate depends on the events before them, so the events are drawn forward
 in time, one 15 ms bin after another, and then go through the real cohort
-step (``visit_rate.cohort_rows``: the bins, their exposure, the past events of
+step (``visit_cohort.cohort_rows``: the bins, their exposure, the past events of
 each bin's visit). Only the events are drawn; every other step is the
 pipeline's.
 
@@ -42,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
     KINDS,
@@ -90,7 +91,7 @@ EXCITATION = exp_kernel(1.0, 0.15)
 
 @dataclass(frozen=True)
 class SimulatedSession:
-    """One session's tables, as ``visit_rate.cohort_rows`` takes them."""
+    """One session's tables, as ``visit_cohort.cohort_rows`` takes them."""
 
     key: tuple[str, str, str]
     stop_table: pd.DataFrame
@@ -330,9 +331,9 @@ def starts_not_at_risk(cohort: dict) -> int:
 def simulated_cohort(
     sessions: list[SimulatedSession], kind: str
 ) -> dict[tuple, vr.CohortRows]:
-    """Each session's cohort rows of one kind (``visit_rate.cohort_rows``)."""
+    """Each session's cohort rows of one kind (``visit_cohort.cohort_rows``)."""
     return {
-        s.key: vr.cohort_rows(
+        s.key: vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,

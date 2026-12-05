@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
@@ -178,7 +179,7 @@ def continuous_cohort(
     minimum gap of these draws (:data:`GAP_S`): the design that matches
     their truth."""
     return {
-        s.key: vr.cohort_rows(
+        s.key: vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,

@@ -92,7 +92,6 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "*/tables/standardization.py",
             "*/analysis/behavior/spatial*.py",
             "*/analysis/event_tables/uncertainty.py",
-            "*/analysis/event_tables/content_response.py",
         ),
     ),
     (

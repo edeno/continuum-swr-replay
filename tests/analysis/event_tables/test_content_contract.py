@@ -1,6 +1,8 @@
-"""The content table contract (``table_contracts.validate_canonical_table_contract``)
-on the small canonical arm and patch tables, with an event that crosses its
-visit's final poke-out (``tests/support/_content_tables.py``).
+"""The event x arm and event x patch contracts that the builders run
+(``table_contracts.validate_event_arm_table`` and
+``validate_event_patch_table``) on the small canonical arm and patch tables,
+with an event that crosses its visit's final poke-out
+(``tests/support/_content_tables.py``).
 
 Event ``e1`` starts inside a visit at well 1 (arm 1, patch 1) and crosses the
 final poke-out: its whole-window location is ``mixed`` with no well, and its
@@ -13,9 +15,12 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.event_tables.table_contracts import (
-    validate_canonical_table_contract,
+    validate_event_arm_table,
+    validate_event_patch_table,
 )
 from tests.support._content_tables import canonical_arm_table, canonical_patch_table
+
+VALIDATE = {"arm": validate_event_arm_table, "patch": validate_event_patch_table}
 
 
 def _tables():
@@ -27,9 +32,7 @@ def _tables():
 
 @pytest.mark.parametrize("kind", ["arm", "patch"])
 def test_a_crossing_event_is_accepted(kind):
-    validate_canonical_table_contract(
-        _tables()[kind], hierarchy_kind=kind, table_label=kind
-    )
+    VALIDATE[kind](_tables()[kind])
 
 
 def test_the_crossing_event_follows_the_visit_well():
@@ -50,7 +53,7 @@ def test_in_visit_is_exactly_at_well(kind):
     table = _tables()[kind]
     table.loc[table["event_id"] == "e0", "visit_context"] = "spans_visit_end"
     with pytest.raises(ValueError, match="in_visit"):
-        validate_canonical_table_contract(table, hierarchy_kind=kind, table_label=kind)
+        VALIDATE[kind](table)
 
 
 @pytest.mark.parametrize("kind", ["arm", "patch"])
@@ -59,13 +62,4 @@ def test_spans_visit_end_only_on_mixed_rows(kind):
     rows = table["event_id"] == "e1"
     table.loc[rows, "occupancy_state"] = "in_transit"
     with pytest.raises(ValueError, match="spans_visit_end"):
-        validate_canonical_table_contract(table, hierarchy_kind=kind, table_label=kind)
-
-
-@pytest.mark.parametrize("kind", ["arm", "patch"])
-def test_the_crossing_event_needs_the_visit_well(kind):
-    table = _tables()[kind]
-    rows = table["event_id"] == "e1"
-    table.loc[rows, "occupancy_well_arm"] = np.nan
-    with pytest.raises(ValueError, match="occupancy_well_arm|is_current"):
-        validate_canonical_table_contract(table, hierarchy_kind=kind, table_label=kind)
+        VALIDATE[kind](table)

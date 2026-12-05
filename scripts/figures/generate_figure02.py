@@ -33,9 +33,29 @@ Every event panel is over the events that start inside a well visit. What the
 figure reads, and its tests, are in ``docs/figure-pipeline.md``; each panel's
 values and questions in ``reported/questions.py``.
 
+The figure follows the standards of the paper's figures
+(``docs/figure-pipeline.md``): it is saved at the journal's full width
+(``panel_layout.fit_full_width``, the panels placed by what they draw placed
+again at each width; ``publication_style.check_full_width``); the two kinds
+are named once, above the panels, with their numbers of selected events
+(``series_figure_standards.draw_kind_legend``, ``events_in_table``), and no
+panel names them again; ``figure02.provenance.json`` records the commit, the
+example session and each input read with the sha256 of its file or of its
+folder's manifest (:func:`input_record`).
+
 Usage
 -----
     python scripts/figures/generate_figure02.py
+    python scripts/figures/generate_figure02.py --draft
+
+``--draft`` renders a marked draft, as Figures 3 and 4's: the stored
+per-epoch inputs (the trigger windows, the counts by signal, the held-out
+tetrode and event runs, the participation run, the event features run) hold
+242 epochs while the epoch register analyzes 238, which the script refuses
+without it. A draft reads the events of the analyzed epochs and those epochs'
+part of each input only, reads a stale run instead of refusing it, carries
+the draft's mark, and records the mark's sentence, the epochs read and why a
+run is stale.
 """
 
 from __future__ import annotations
@@ -43,6 +63,7 @@ from __future__ import annotations
 import argparse
 import logging
 import string
+import sys
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -73,6 +94,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
+    event_epoch_ids,
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
@@ -122,6 +144,7 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
     well_visit_times,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
@@ -157,7 +180,9 @@ from continuum_swr_replay.runs.io import (
     read_complete_run,
     read_manifest,
     sha256_file,
+    write_json,
 )
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.evidence_drawings import (
     draw_left_out_test,
@@ -180,7 +205,6 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_animal_gain,
     draw_full_minus_swr_axis,
     draw_zero_line,
-    name_groups,
     name_zero_line,
 )
 from continuum_swr_replay.visualization.inventory_examples import detector_color
@@ -193,6 +217,7 @@ from continuum_swr_replay.visualization.palettes import (
     readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
     fit_panel,
     letter_layout,
     panel_spans,
@@ -202,17 +227,32 @@ from continuum_swr_replay.visualization.plots import (
     plot_track_graph_2d,
 )
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     LINE_WIDTH_LIMITS_PT,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
+    draw_draft_mark,
     drawn_extent,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
+    draw_kind_legend,
+    events_in_table,
 )
 from continuum_swr_replay.visualization.signal_share_panels import (
     draw_share_by_signal,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.figures._draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    draft_record,
+    events_in_epochs,
+    stored_input,
+)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
@@ -255,9 +295,11 @@ non-local event overlaps it and the decode is Local through it."""
 # Layout
 # ---------------------------------------------------------------------------
 
-# Inches: saved with 0.1 in margins, about 17.3 cm (Cell Press full width).
-WIDTH = 6.5
-HEIGHT = 7.86
+# Inches. The figure is made ``publication_style.FULL_WIDTH_IN`` wide and its
+# saved width fitted to the journal's full width (``panel_layout.fit_full_width``);
+# its panels take HEIGHT, and the kinds' legend the room above them.
+HEIGHT = 7.76
+KIND_LEGEND_ROOM_IN = 0.2
 BOTTOM_RIGHT = 0.995
 """Where the last panel of each bottom row ends (figure width): the figure is
 saved cropped to its ink, so the edge is the page's."""
@@ -392,7 +434,9 @@ DECODER_YLABEL = "Better fit with non-local\nat any time (nats/spike)"
 
 
 def read_inputs(
-    nwb_file_name: str = EXAMPLE_NWB_FILE, epoch_name: str = EXAMPLE_EPOCH
+    nwb_file_name: str = EXAMPLE_NWB_FILE,
+    epoch_name: str = EXAMPLE_EPOCH,
+    draft: bool = False,
 ) -> dict:
     """The figure's inputs: the example session and each panel's statistics,
     read and checked as the events summary reads them.
@@ -401,6 +445,14 @@ def read_inputs(
     ----------
     nwb_file_name, epoch_name : str
         The example session (panels a and b).
+    draft : bool, optional
+        The draft reading (``--draft``): the event table's events of the epoch
+        register's analyzed epochs and those epochs' part of each per-epoch
+        input (``_draft_inputs.events_in_epochs``, the ``draft`` readers of
+        ``reported.inputs`` and ``runs.io.read_complete_run``), an epoch
+        outside the cohort left out instead of refused, and a stale run read
+        with its reason in the draft's record (``"draft"``). Without it, an
+        input that does not hold the analyzed epochs, or is stale, is refused.
 
     Returns
     -------
@@ -419,7 +471,10 @@ def read_inputs(
         ``participation``, :func:`read_participation`;
         ``nonlocal_ripple_power``, the shares by ripple power and the states by
         ripple power; ``left_out``, ``holdout_statistics`` of the two
-        comparisons; ``decoder_comparison``, ``restriction_figure_statistics``.
+        comparisons; ``decoder_comparison``, ``restriction_figure_statistics``;
+        and ``events_by_kind``, each kind's number of selected events (the
+        kinds' legend, ``series_figure_standards.events_in_table``), and
+        ``record``, what was read (:func:`input_record`).
 
     Raises
     ------
@@ -430,9 +485,13 @@ def read_inputs(
     """
     inputs = default_inputs()
     table = read_swr_table(inputs.event_table)
+    # a draft reads the analyzed epochs' events; without it the table must
+    # hold those epochs (``event_table_epochs`` below)
+    if draft:
+        table = events_in_epochs(table, analyzed_epoch_ids())
     # the one selection: the events that start inside a well visit
     events = select_visit_context(table)
-    windows, frames = read_windows(inputs.trigger_windows)
+    windows, frames = read_windows(inputs.trigger_windows, draft)
     # the frames hold every event: the whole table is checked against them
     check_table_against_frames(
         overlap_class_statistics(table),
@@ -443,7 +502,7 @@ def read_inputs(
         },
     )
     session = read_session(nwb_file_name, epoch_name)
-    comparison = detector_comparison(events)
+    comparison = detector_comparison(events, draft)
     animal, day = parse_nwb_filename(nwb_file_name)
     session_events = events[
         (events["animal"] == animal)
@@ -464,14 +523,26 @@ def read_inputs(
             epochs,
             events["event_id"],
             rel(inputs.tetrode_holdout),
+            draft=draft,
         )
     )
     # the held-out event run as the events summary reads it, refused when it or
-    # what it was made from is not current
-    heldout, refusal = read_figure_restriction(inputs, epochs)
-    if refusal is not None:
+    # what it was made from is not current (a draft records why)
+    heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
+    stale = []
+    if refusal is not None and not draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS["decoder_comparison"], *refusal))
-    return {
+    if refusal is not None:
+        stale.append(refusal[0])
+    participation, participation_stale = read_participation(
+        inputs, epochs, events["event_id"], draft
+    )
+    drafted = (
+        {"draft": draft_record(epochs, [*stale, *participation_stale])} if draft else {}
+    )
+    return drafted | {
+        "record": input_record(nwb_file_name, epoch_name),
+        "events_by_kind": events_in_table(events),
         "session": session,
         "overview": session_events,
         "examples": example_windows(
@@ -493,19 +564,25 @@ def read_inputs(
                     inputs.brain_state_reference.parent,
                     "brain-state reference",
                     inputs.brain_state_reference.name,
+                    one_each=True,
+                    draft=draft,
                 ),
                 ["ripple", "mua", "theta"],
             ),
         ),
-        "participation": read_participation(inputs, epochs, events["event_id"]),
+        "participation": participation,
         "nonlocal_ripple_power": (
             animal_nonlocal_shares(
-                read_checked(inputs.nonlocal_by_signal, "counts by signal"),
+                read_checked(
+                    inputs.nonlocal_by_signal, "counts by signal", draft=draft
+                ),
                 "ripple_power",
             ),
             # the Local and non-local time by ripple power, for the top strip
             state_distribution(
-                read_checked(inputs.state_by_signal, "counts by signal and state"),
+                read_checked(
+                    inputs.state_by_signal, "counts by signal and state", draft=draft
+                ),
                 "ripple_power",
             ),
         ),
@@ -521,19 +598,52 @@ def read_inputs(
     }
 
 
+FIGURE_INPUTS = (
+    "event_table",
+    "trigger_windows",
+    "event_features_run",
+    "brain_state_reference",
+    "event_participation",
+    "nonlocal_by_signal",
+    "state_by_signal",
+    "tetrode_holdout",
+    "nonlocal_restriction_heldout_events",
+    "nonlocal_restriction",
+    "bin_facts",
+)
+"""The inputs of ``reported.inputs.EventsInputs`` the figure reads, beside
+the example session."""
+
+
+def input_record(nwb_file_name: str, epoch_name: str) -> dict:
+    """What the figure read, to save beside it (``figure02.provenance.json``):
+    the example session, and each of :data:`FIGURE_INPUTS` with the sha256 of
+    its file or of its folder's manifest (``_draft_inputs.stored_input``)."""
+    inputs = default_inputs()
+    return {
+        "example_session": {"nwb_file_name": nwb_file_name, "epoch_name": epoch_name},
+        "inputs": {name: stored_input(getattr(inputs, name)) for name in FIGURE_INPUTS},
+    }
+
+
 def read_participation(
-    inputs: EventsInputs, epochs: Sequence[str], event_ids: pd.Series
-) -> pd.DataFrame:
+    inputs: EventsInputs,
+    epochs: Sequence[str],
+    event_ids: pd.Series,
+    draft: bool = False,
+) -> tuple[pd.DataFrame, list[str]]:
     """The participation panel's statistics: ``participation_statistics`` of the
     participation run over ``epochs``, read over the selected events
-    (``event_ids``), as the events summary reads it.
+    (``event_ids``), as the events summary reads it; and why the run is stale,
+    with ``draft`` (its other epochs left out; empty when it is current).
 
     Raises
     ------
     ValueError
-        If the run was not made from the current event table, its settings do
-        not record the analyses' subset, or it did not read the current session
-        cache (``reported.inputs.participation_staleness``): the events summary
+        If, unless ``draft``, the run was not made from the current event
+        table, its settings do not record the analyses' subset, or it did not
+        read the current session cache
+        (``reported.inputs.participation_staleness``): the events summary
         marks its values pending then.
     """
     folder = inputs.event_participation
@@ -541,7 +651,7 @@ def read_participation(
     reason = event_table_staleness(
         manifest, sha256_file(inputs.event_table), rel(folder)
     ) or participation_staleness(manifest, epochs, rel(folder))
-    if reason is not None:
+    if reason is not None and not draft:
         raise ValueError(
             panel_refusal(
                 FIGURE,
@@ -550,11 +660,13 @@ def read_participation(
                 "scripts/event_evidence/measure_event_participation.py",
             )
         )
-    return participation_statistics(
+    statistics = participation_statistics(
         select_events_in(
-            read_complete_run(folder, PARTICIPATION_NAME, epochs), event_ids
+            read_complete_run(folder, PARTICIPATION_NAME, epochs, draft=draft),
+            event_ids,
         )
     )
+    return statistics, [] if reason is None else [reason]
 
 
 def check_table_against_frames(classes: dict, frame_counts: dict[str, int]) -> None:
@@ -630,12 +742,15 @@ def example_windows(
     return windows
 
 
-def read_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_windows(
+    folder: Path, draft: bool = False
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stored windows around event starts and the frames' event counts
-    (``reported.inputs.read_trigger_windows``), refused as the events summary
-    refuses a per-epoch measurement that is not current."""
+    (``reported.inputs.read_trigger_windows``; with ``draft``, the analyzed
+    epochs' only), refused as the events summary refuses a per-epoch
+    measurement that is not current."""
     try:
-        return read_trigger_windows(folder)
+        return read_trigger_windows(folder, draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -667,12 +782,13 @@ def read_session(nwb_file_name: str, epoch_name: str) -> dict:
         ) from error
 
 
-def detector_comparison(events: pd.DataFrame) -> dict:
+def detector_comparison(events: pd.DataFrame, draft: bool = False) -> dict:
     """Panels c and e: the event features run's comparison, as the summary reads it.
 
     Over the other detectors' events whose first sample is inside a well visit
-    (each ok epoch's visits from the session cache) and the non-local events of
-    ``events``, the selected events.
+    (each ok epoch's visits from the session cache; with ``draft``, those of
+    the analyzed epochs only) and the non-local events of ``events``, the
+    selected events.
 
     Returns
     -------
@@ -689,6 +805,9 @@ def detector_comparison(events: pd.DataFrame) -> dict:
     visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
     comparison = nonlocal_comparison.read_comparison(run, visits)
     others, directional = comparison.others, comparison.directional
+    if draft:
+        in_cohort = event_epoch_ids(others.rename(columns={"day": "session_date"}))
+        others = others[in_cohort.isin(analyzed_epoch_ids()).to_numpy()]
     return {
         "kay": nonlocal_comparison.other_detector_statistics(others).loc["kay"],
         "kay_content_animals": nonlocal_comparison.content_class_animal_shares(
@@ -1099,27 +1218,15 @@ def draw_triggered(axes: Sequence[Axes], curves: dict, rest: pd.DataFrame) -> No
     for ax in (ax_rip, ax_mua):
         ax.tick_params(labelbottom=False)
     ax_speed.set_xticks([-100, 0, 100])
-    # two centered rows, each narrower than the axes, so the legend stays clear
-    # of the row's panel letters: the dashed line just above the axes, the two
-    # event classes above it
-    style = {
-        "frameon": False, "loc": "lower center", "handlelength": 0.8,
-        "handletextpad": 0.4, "columnspacing": 0.8, "borderaxespad": 0.5,
-        "borderpad": 0.0,
-    }  # fmt: skip
-    reference = ax_rip.legend(
-        [plt.Line2D([], [], color=C_REFERENCE, ls="--", lw=0.6)],
-        ["between events"], bbox_to_anchor=(TRACES_CENTER, 1.0), **style,
-    )  # fmt: skip
-    row = 1.3 * reference.get_texts()[0].get_fontsize() / 72  # one row, inches
-    axes_height = ax_rip.get_position().height * ax_rip.figure.get_figheight()
-    handles, labels = ax_rip.get_legend_handles_labels()
+    # the dashed line named just above the axes, centered and narrower than
+    # them, so that it stays clear of the row's panel letters; the two event
+    # classes are named once, above the figure (``draw_kind_legend``)
     ax_rip.legend(
-        handles, labels, ncol=2,
-        bbox_to_anchor=(TRACES_CENTER, 1.0 + row / axes_height),
-        **style,
+        [plt.Line2D([], [], color=C_REFERENCE, ls="--", lw=0.6)],
+        ["between events"], frameon=False, loc="lower center", handlelength=0.8,
+        handletextpad=0.4, borderaxespad=0.5, borderpad=0.0,
+        bbox_to_anchor=(TRACES_CENTER, 1.0),
     )  # fmt: skip
-    ax_rip.add_artist(reference)
     # one label under the two columns, centered between them
     ax_theta.set_xlabel("Time from event start (ms)", x=TRACES_CENTER)
 
@@ -1217,7 +1324,7 @@ def draw_left_out_fit(
     minus the shuffled-event reference, all widths, ``statistics["other"]``),
     each ``tetrode_holdout.holdout_statistics`` indexed by group: for no-SWR
     and SWR events a dot per animal and the animals' mean with its 95 %
-    interval, the groups named in their colors, a dashed zero line named
+    interval in the group's color (named above the figure), a dashed zero line named
     :data:`EQUAL_FIT`. The heading (:data:`LEFT_OUT_HEADING`) sits over the
     drawing."""
     draw_left_out_test(ax_drawing)
@@ -1236,7 +1343,6 @@ def draw_left_out_fit(
     ax.set_xlim(-0.4, max(FIT_X.values()) + 0.6)
     low, high = ax.get_ylim()
     ax.set_ylim(min(low, -0.12 * high), high * 1.15)
-    name_groups(ax, 0.99, 0.99, 0.1, "right")
     ax.set_ylabel(FIT_YLABEL)
     return heading
 
@@ -1311,10 +1417,17 @@ def draw_decoder_need(
 
 def generate_figure(inputs: dict) -> Figure:
     """Build the figure from :func:`read_inputs`: the panels drawn in their
-    grids, the bottom rows placed by :data:`LAYOUT`, and the letters placed by
-    its rows and columns."""
+    grids, the bottom rows placed by :data:`LAYOUT`, the saved width fitted to
+    the journal's full width (``panel_layout.fit_full_width``, the panels
+    placed again at each width), the letters placed by its rows and columns,
+    the kinds named above the panels with their numbers of events
+    (``series_figure_standards.draw_kind_legend``) and, for a draft
+    (``inputs["draft"]``), the draft's mark under everything
+    (``publication_style.draw_draft_mark``)."""
     session = inputs["session"]
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
+    # the panels as tall as without the legend, the legend's room above them
+    height = HEIGHT + KIND_LEGEND_ROOM_IN
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, height))
     outer = GridSpec(
         len(LAYOUT),
         1,
@@ -1323,8 +1436,8 @@ def generate_figure(inputs: dict) -> Figure:
         hspace=OUTER_HSPACE,
         left=0.1,
         right=0.99,
-        top=0.985,
-        bottom=0.085,
+        top=1 - (KIND_LEGEND_ROOM_IN + 0.015 * HEIGHT) / height,
+        bottom=0.085 * HEIGHT / height,
     )
     max_pos = float(np.ceil(session["data"]["position_info"].linear_position.max()))
     ax_a, decode_axes = draw_overview(
@@ -1396,58 +1509,67 @@ def generate_figure(inputs: dict) -> Figure:
         "decoder_comparison": [ax_decoder_drawing, ax_time, ax_outside],
     }
 
-    fig.draw_without_rendering()
-    renderer = fig.canvas.get_renderer()
-    # panel a's track starts where the drawing of the figure's left column
-    # (panels b and c) does
-    x_left = (
-        min(
-            ax.get_tightbbox(renderer).transformed(fig.transFigure.inverted()).x0
-            for ax in (ax_b, ax_c)
+    def place_panels() -> None:
+        """Panel a's track and decode, and the bottom rows, placed by what the
+        figure's grid draws at its width."""
+        fig.draw_without_rendering()
+        renderer = fig.canvas.get_renderer()
+        # panel a's track starts where the drawing of the figure's left column
+        # (panels b and c) does
+        x_left = (
+            min(
+                ax.get_tightbbox(renderer).transformed(fig.transFigure.inverted()).x0
+                for ax in (ax_b, ax_c)
+            )
+            - 0.004
         )
-        - 0.004
-    )
-    # the columns of the bottom rows (BOTTOM_LAYOUT): where the drawings of the
-    # third row's panels start
-    starts = {
-        "left": x_left + 0.004,
-        "detector_overlap": drawn_extent(fig, panels["detector_overlap"]).x0,
-        "boundary_offsets": drawn_extent(fig, panels["boundary_offsets"]).x0,
-    }
-    columns = {
-        "event_traces": [triggered_axes[::2], triggered_axes[1::2]],
-        "participation": [[ax_participation]],
-        "nonlocal_ripple_power": [[ax_spread, ax_share]],
-        "left_out": [[ax] for ax in panels["left_out"]],
-        "decoder_comparison": [[ax] for ax in panels["decoder_comparison"]],
-    }
-    fits = {
-        "event_traces": {"gap": TRACES_WSPACE},
-        "left_out": {
-            "weights": LEFT_OUT_WIDTHS, "gap": DECODER_AXES_GAP, "between": "drawings",
-        },
-        "decoder_comparison": {
-            "weights": DECODER_AXES_WIDTHS, "gap": DECODER_AXES_GAP,
-            "between": "drawings",
-        },
-    }  # fmt: skip
-    for panel, (left, right) in panel_spans(BOTTOM_LAYOUT, starts, COLUMN_GAP).items():
-        fit_panel(fig, columns[panel], left, right, **fits.get(panel, {}))
-        if panel in headings:
-            center_heading(headings[panel], left, right)
-    fit_track_to_height(fig, ax_a, x_left)
-    # panel a's example fills the space the track drawing leaves: its labels
-    # start a gap after the drawing, and its right edge stays
-    fig.draw_without_rendering()
-    to_figure = fig.transFigure.inverted()
-    labels = max(
-        ax.get_position().x0 - ax.get_tightbbox(renderer).transformed(to_figure).x0
-        for ax in decode_axes
-    )
-    decode_left = drawn_extent(fig, [ax_a]).x1 + OVERVIEW_GAP + labels
-    for ax in decode_axes:
-        box = ax.get_position()
-        ax.set_position((decode_left, box.y0, box.x1 - decode_left, box.height))
+        # the columns of the bottom rows (BOTTOM_LAYOUT): where the drawings of the
+        # third row's panels start
+        starts = {
+            "left": x_left + 0.004,
+            "detector_overlap": drawn_extent(fig, panels["detector_overlap"]).x0,
+            "boundary_offsets": drawn_extent(fig, panels["boundary_offsets"]).x0,
+        }
+        columns = {
+            "event_traces": [triggered_axes[::2], triggered_axes[1::2]],
+            "participation": [[ax_participation]],
+            "nonlocal_ripple_power": [[ax_spread, ax_share]],
+            "left_out": [[ax] for ax in panels["left_out"]],
+            "decoder_comparison": [[ax] for ax in panels["decoder_comparison"]],
+        }
+        fits = {
+            "event_traces": {"gap": TRACES_WSPACE},
+            "left_out": {
+                "weights": LEFT_OUT_WIDTHS, "gap": DECODER_AXES_GAP, "between": "drawings",
+            },
+            "decoder_comparison": {
+                "weights": DECODER_AXES_WIDTHS, "gap": DECODER_AXES_GAP,
+                "between": "drawings",
+            },
+        }  # fmt: skip
+        for panel, (left, right) in panel_spans(
+            BOTTOM_LAYOUT, starts, COLUMN_GAP
+        ).items():
+            fit_panel(fig, columns[panel], left, right, **fits.get(panel, {}))
+            if panel in headings:
+                center_heading(headings[panel], left, right)
+        fit_track_to_height(fig, ax_a, x_left)
+        # panel a's example fills the space the track drawing leaves: its labels
+        # start a gap after the drawing, and its right edge stays
+        fig.draw_without_rendering()
+        to_figure = fig.transFigure.inverted()
+        labels = max(
+            ax.get_position().x0 - ax.get_tightbbox(renderer).transformed(to_figure).x0
+            for ax in decode_axes
+        )
+        decode_left = drawn_extent(fig, [ax_a]).x1 + OVERVIEW_GAP + labels
+        for ax in decode_axes:
+            box = ax.get_position()
+            ax.set_position((decode_left, box.y0, box.x1 - decode_left, box.height))
+
+    # the saved width is the journal's full width: the panels take the room,
+    # placed again at each width
+    fit_full_width(fig, relayout=place_panels)
     fig.draw_without_rendering()
     lettered = {LETTERS[panel]: panels[panel] for panel in PANELS}
     place_letters(
@@ -1465,6 +1587,9 @@ def generate_figure(inputs: dict) -> Figure:
         },
     )
     check_placement(fig, lettered)
+    draw_kind_legend(fig, inputs["events_by_kind"])
+    if "draft" in inputs:
+        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -1478,14 +1603,30 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--nwb-file-name", type=str, default=EXAMPLE_NWB_FILE)
     parser.add_argument("--epoch-name", type=str, default=EXAMPLE_EPOCH)
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    fig = generate_figure(read_inputs(args.nwb_file_name, args.epoch_name))
+    inputs = read_inputs(args.nwb_file_name, args.epoch_name, args.draft)
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        **inputs["record"],
+        **inputs.get("draft", {}),
+    }
+    fig = generate_figure(inputs)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure02", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "figure02.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     if args.show:
         plt.show()
     else:

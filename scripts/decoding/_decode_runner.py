@@ -209,7 +209,6 @@ def run_decode(
     save_dir: Path | None = None,
     release_nwb: bool = False,
     non_local_threshold: float | None = None,
-    create_figurl: bool = False,
 ) -> str | None:
     """Run `runner`'s decode for a single session.
 
@@ -235,8 +234,8 @@ def run_decode(
     ``run_batch``'s GPU workers do: another task in the process could still be
     reading them.
 
-    ``non_local_threshold`` and ``create_figurl`` are the NonLocal runner's
-    alone (see ``decoding.fit.DecodeRunner``).
+    ``non_local_threshold`` is the NonLocal runner's alone (see
+    ``decoding.fit.DecodeRunner``).
 
     Returns
     -------
@@ -361,7 +360,7 @@ def run_decode(
             )
 
         logger.info("Organizing results...")
-        data_over_time, posterior = organize_results(
+        data_over_time, _ = organize_results(
             runner,
             data,
             results,
@@ -371,17 +370,6 @@ def run_decode(
             brain_area,
             non_local_threshold=non_local_threshold,
         )
-
-        if create_figurl:
-            runner.figurl(
-                logger,
-                data,
-                results,
-                data_over_time,
-                posterior,
-                epoch_identifier,
-                brain_area=brain_area,
-            )
 
         save_results_and_model(
             logger,

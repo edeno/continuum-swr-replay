@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
 from continuum_swr_replay.analysis.regression.terms import Offset, build_design
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
@@ -58,7 +59,7 @@ def _lags(rows: pd.DataFrame, start: float, column: str) -> list[float]:
 def test_the_cohort_rows_carry_the_lags_of_the_visits_past_events(kind) -> None:
     """Each in-visit bin carries the lags (s from each end) of the past events
     of its visit, of the kind modeled and of the other kind, oldest first."""
-    rows = vr.cohort_rows(
+    rows = vc.cohort_rows(
         hand_stop_table(),
         hand_events(),
         hand_port_experiences(),

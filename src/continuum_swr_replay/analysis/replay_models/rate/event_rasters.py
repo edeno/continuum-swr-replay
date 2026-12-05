@@ -4,7 +4,7 @@ lead, 2026-12-02: "a raster plot like representation ... to show the real
 data"; Mallory et al. 2025 draw replay counts by trial and time this way).
 Nothing is modeled.
 
-The rows are the rate series' cohort rows (``visit_rate.cohort_rows``) of one
+The rows are the rate series' cohort rows (``visit_cohort.cohort_rows``) of one
 event kind: the in-visit bins at risk (15 ms), each with the time since the
 visit's first poke-in and until its final poke-out, its reward state and
 its counted starts. From them:

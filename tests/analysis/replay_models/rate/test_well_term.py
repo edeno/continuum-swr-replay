@@ -20,6 +20,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
@@ -91,7 +92,7 @@ def test_each_bin_carries_its_visits_well() -> None:
     """The cohort step gives each bin its visit's well, the port of its port
     experience; a model with the well term counts its bins without one (none)."""
     session = simulate_session(("ratA", "20200101", "02_r1"), n_visits=24, seed=5)
-    rows = vr.cohort_rows(
+    rows = vc.cohort_rows(
         session.stop_table,
         session.events,
         session.port_experiences,
@@ -349,7 +350,7 @@ def test_b7_fits_on_bins_whose_events_are_drawn_forward() -> None:
         for d in range(2)
     ]
     cohort = {
-        s.key: vr.cohort_rows(
+        s.key: vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,

@@ -27,7 +27,7 @@ at-risk second is
         + sum_e self_k(L - end_e) + sum_e cross_k(L - end_e))
 
 over the past events ``e`` drawn before ``L`` that ended at or before ``L``,
-within ``event_history.MAX_LAG_S`` (the first sum over those of kind ``k``,
+within ``visit_cohort.MAX_LAG_S`` (the first sum over those of kind ``k``,
 the second over those of the other kind): the form of the series' history
 terms, constant over the step's at-risk time. At each sample of the step
 that can start an event, an event starts with the probability ``1 - exp(-(r_1
@@ -63,7 +63,6 @@ __all__ = [
     "KINDS",
     "Kernel",
     "Planted",
-    "band_kernel",
     "draw_events",
     "lognormal_duration",
     "quantile_duration",
@@ -103,33 +102,6 @@ class Planted:
     def kernel(self, kind: str, past_kind: str) -> Kernel:
         kernels = self.self_kernel if kind == past_kind else self.cross_kernel
         return kernels.get(kind, _zero)
-
-
-def band_kernel(edges_s: Sequence[float], values: Sequence[float]) -> Kernel:
-    """A kernel that is constant on lag bands: ``values[b]`` for a lag in
-    ``(edges_s[b], edges_s[b + 1]]`` (the first band also holds lag 0), and 0
-    beyond the last edge.
-
-    Parameters
-    ----------
-    edges_s : sequence of float, shape (n_bands + 1,)
-        Ascending band edges (s), the first 0.
-    values : sequence of float, shape (n_bands,)
-
-    Returns
-    -------
-    callable
-    """
-    edges = np.asarray(edges_s, dtype=float)
-    padded = np.append(np.asarray(values, dtype=float), 0.0)
-    if edges.ndim != 1 or padded.size != edges.size or np.any(np.diff(edges) <= 0):
-        raise ValueError("ascending edges, one value per band")
-
-    def kernel(lag: np.ndarray) -> np.ndarray:
-        band = np.searchsorted(edges, np.asarray(lag, dtype=float), side="left") - 1
-        return padded[np.clip(band, 0, padded.size - 1)]
-
-    return kernel
 
 
 def lognormal_duration(

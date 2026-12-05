@@ -1315,3 +1315,28 @@ runner's `FAMILIES`. Paths are under `src/continuum_swr_replay/` unless they sta
 | `tests/analysis/replay_models/rate/test_visit_tables.py` | `tests/runs/test_series_pieces.py` | 9b8d24242 |
 | `tests/scripts/replay_models/rate/test_rate_series_runner_dependencies.py` | `tests/analysis/replay_models/test_series_runner_dependencies.py` | 9b8d24242 |
 | `tests/scripts/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_fitted_shares.py` | 9b8d24242 |
+
+## The content family leaves the scripts, 2026-12-05
+
+The content family's `Family` entry, its fit adapters and its stages were in the scripts, because
+three modules both families share lived in `rate/` (which `content/` may not import): the store of a
+series' fits, the input tables, and the cohort step the content rows read the rate design's bins and
+not-at-risk starts from. Those moved to the top of `analysis/replay_models/`, and the content family
+registers itself from `content/content_series_family.py`, as the rate family does. Paths are under
+`src/continuum_swr_replay/analysis/replay_models/` unless they start with `scripts/` or `tests/`.
+Branch `content-family`. No body changed; `visit_rate` still imports `CohortRows`, which the stored
+rate cohorts name there.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `rate/visit_rate.py`: `CohortRows`, `cohort_rows`, `not_at_risk_starts`, `EXPOSURE`, `RESPONSE` (and `_require_int_counts`, `_label_counts`, `_counted`, `_kind`) | `visit_cohort.py`, the same names (`visit_rate` imports `CohortRows`, `EXPOSURE`, `RESPONSE`, `_counted`) | 3fe606599 |
+| `rate/event_history.py`: `history_columns`, `lag_lists`, `MAX_LAG_S`, `MIN_LAG_S`, `SAME_KIND_LAGS`, `OTHER_KIND_LAGS` | `visit_cohort.py`, the same names (`event_history` imports all but `history_columns`) | 3fe606599 |
+| `rate/series_io.py`: `FIT_FORMAT`, `FitFamily`, `models_digest`, `save_fit` and `load_fit` with a family given | `series_io.py` (`save_fit(fit, path, family)`, `load_fit(path, family)`, and `fit_header`) | 3fe606599 |
+| `rate/series_io.py`: `save_fit(fit, path)`, `load_fit(path)` of a rate fit | stay, on `series_io.py`; `rate_fit_family` names a rate family's header | 3fe606599 |
+| `rate/visit_tables.py` (whole) | `visit_tables.py` | 3fe606599 |
+| `rate/plain_rates.py`: `AXES`, `MIN_AT_RISK_S`, `OBSERVED_STATES`, `OPEN_ENDED_CELL`, `NO_AT_RISK_TIME_IN_CELL`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals` | `series_readings.py`, the same names (`plain_rates` imports those it uses) | 3fe606599 |
+| `rate/content_weighted_rates.py` (whole) | `content/content_weighted_rates.py` | 3fe606599 |
+| `scripts/replay_models/_series_families.py`: `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `FAMILIES["content"]` and their helpers | `content/content_series_family.py` | 3fe606599 |
+| `scripts/replay_models/content/fit_content_series.py`: `make_plan`, `cohort_piece` | `content/content_series_family.py` (with `FAMILY`) | 3fe606599 |
+| `scripts/replay_models/content/read_content_series.py`: `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `RATE_SUMMARIES`, `rate_summaries`, `summaries` | `content/content_series_family.py` | 3fe606599 |
+| `tests/analysis/replay_models/rate/test_content_weighted_rates.py` | `tests/analysis/replay_models/content/test_content_weighted_rates.py` | 3fe606599 |

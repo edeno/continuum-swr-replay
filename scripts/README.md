@@ -89,9 +89,9 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`. Their scripts run the stages of the series' runner
 (`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`):
-`_series_families.py` (not a script) registers the content and mPFC families there and
-imports the rate family (`analysis/replay_models/rate/rate_series_family.py`); every
-series script imports it.
+`_series_families.py` (not a script) registers the mPFC family there and imports the
+rate and content families (`analysis/replay_models/rate/rate_series_family.py`,
+`analysis/replay_models/content/content_series_family.py`); every series script imports it.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
@@ -146,6 +146,7 @@ series script imports it.
 - `write_regression_reference.py` — writes those cases' outputs to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
+- `run_test_shards.py` — runs test files in parallel shards, one pytest process and one log each, balanced by the last run's times, and prints the failures at the end ([../tests/README.md](../tests/README.md), "Running in parallel shards").
 
 ## `reported/` — the reported values
 

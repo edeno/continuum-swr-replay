@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
@@ -28,7 +29,7 @@ def sessions():
 
 def _both_kinds(session):
     return [
-        vr.cohort_rows(
+        vc.cohort_rows(
             session.stop_table,
             session.events,
             session.port_experiences,

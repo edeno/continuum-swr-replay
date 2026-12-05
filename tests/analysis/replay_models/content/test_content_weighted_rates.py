@@ -1,4 +1,4 @@
-"""Content-weighted rates (``rate/content_weighted_rates.py``).
+"""Content-weighted rates (``content/content_weighted_rates.py``).
 
 Every number here is of hand-made rows; no real event is read.
 """
@@ -10,17 +10,15 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.content_weighted_rates import (
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.content.content_weighted_rates import (
     REMOTE,
     axis_cells,
     content_weighted_rates,
     match_events_to_bins,
     summarize_content_weighted_rates,
 )
-from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
-    OPEN_ENDED_CELL,
-)
+from continuum_swr_replay.analysis.replay_models.series_readings import OPEN_ENDED_CELL
 
 CLASSES = ["current", "previous", "leaf_other_patches"]
 KEY = ("rat0", "20200101", "02_r1")
@@ -34,9 +32,9 @@ def _bins(
         {
             "bin_start_s": np.asarray(starts, dtype=float),
             "bin_end_s": np.asarray(ends, dtype=float),
-            vr.RESPONSE: np.asarray(counts, dtype=float),
-            vr.EXPOSURE: np.asarray(exposure, dtype=float),
-            vr.UNIT: visits if visits is not None else [0] * n,
+            vc.RESPONSE: np.asarray(counts, dtype=float),
+            vc.EXPOSURE: np.asarray(exposure, dtype=float),
+            sf.UNIT: visits if visits is not None else [0] * n,
             sf.ARRIVAL: np.asarray(clock, dtype=float),
             sf.LEAVING: np.full(n, 1.0),
             sf.REWARD: np.full(n, rewarded),
@@ -65,7 +63,7 @@ def _hand():
         [100.005, 100.01, 104.012],
         [[1.0, 0.0, 0.0], [0.5, 0.5, 0.0], [0.0, 0.0, 1.0]],
     )
-    return {KEY: vr.CohortRows("SWR", bins, {})}, {KEY: shares}
+    return {KEY: vc.CohortRows("SWR", bins, {})}, {KEY: shares}
 
 
 def _weighted(cohort, shares, **kwargs):
@@ -135,7 +133,7 @@ def test_an_event_goes_to_the_cell_and_state_of_the_bin_that_counts_it() -> None
     tolerance of the bin's start to the bin before."""
     bins = _bins([100.0, 100.015], [100.015, 100.03], [1, 0], [1.0, 1.0], [1.0, 9.0])
     shares = _shares([100.015], [[1.0, 0.0, 0.0]])
-    table = _weighted({KEY: vr.CohortRows("SWR", bins, {})}, {KEY: shares})
+    table = _weighted({KEY: vc.CohortRows("SWR", bins, {})}, {KEY: shares})
     assert _at(table, _cell_of(1.0), "classes", "current")["content_events"] == 1.0
     assert _at(table, _cell_of(9.0), "classes", "current")["content_events"] == 0.0
 
@@ -182,7 +180,7 @@ def test_the_inputs_must_be_one_event_kind_and_the_same_sessions() -> None:
         content_weighted_rates(cohort, shares, CLASSES[1:])
     mixed = {
         **cohort,
-        ("rat1", "x", "y"): vr.CohortRows("No SWR", cohort[KEY].rows, {}),
+        ("rat1", "x", "y"): vc.CohortRows("No SWR", cohort[KEY].rows, {}),
     }
     with pytest.raises(ValueError, match="one event kind"):
         _weighted(mixed, {**shares, ("rat1", "x", "y"): shares[KEY]})
@@ -194,8 +192,8 @@ def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
     the animal without one named."""
     cohort, shares = _hand()
     other = ("rat1", "20200101", "02_r1")
-    bins = cohort[KEY].rows.assign(**{vr.EXPOSURE: [4.0, 0.1]})
-    cohort[other] = vr.CohortRows("SWR", bins, {})
+    bins = cohort[KEY].rows.assign(**{vc.EXPOSURE: [4.0, 0.1]})
+    cohort[other] = vc.CohortRows("SWR", bins, {})
     shares[other] = shares[KEY]
     summary = summarize_content_weighted_rates(_weighted(cohort, shares))
     first, second = _cell_of(1.0), _cell_of(5.0)

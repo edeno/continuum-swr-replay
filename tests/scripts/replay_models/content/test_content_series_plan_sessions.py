@@ -10,7 +10,10 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
+from continuum_swr_replay.analysis.replay_models import visit_tables as vt
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_family as content_family,
+)
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -58,7 +61,7 @@ def gappy(monkeypatch, tmp_path_factory):
 def test_the_register_sets_the_planned_sessions_and_the_gaps_are_reported(
     gappy, tmp_path
 ):
-    run_dir = fit_script.make_plan(
+    run_dir = content_family.make_plan(
         [
             "plan",
             "--run-id",

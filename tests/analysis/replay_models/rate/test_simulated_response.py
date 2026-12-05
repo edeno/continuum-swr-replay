@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
@@ -46,7 +47,7 @@ def _session(key, i, n_visits, stop_at_poke_out=False):
     if stop_at_poke_out:
         stops = s.stop_table.assign(stop_end=s.stop_table["visit_last_poke_out_s"])
         s = type(s)(s.key, stops, s.events, s.port_experiences, s.excluded_intervals)
-    free = vr.cohort_rows(
+    free = vc.cohort_rows(
         s.stop_table,
         s.events.iloc[:0],
         s.port_experiences,
@@ -78,7 +79,7 @@ def _drawn(scenario, seed, n_visits=60, keys=KEYS, stop_at_poke_out=False):
         )
         rows = {}
         for kind in KINDS:
-            cohort = vr.cohort_rows(
+            cohort = vc.cohort_rows(
                 s.stop_table,
                 sr.table_events(events),
                 s.port_experiences,
@@ -743,7 +744,7 @@ def test_an_event_that_starts_on_its_piece_end_is_not_kept(monkeypatch):
     ]
     stops["stop_start"] = stops["visit_first_poke_in_s"]
     stops["stop_end"] = stops["visit_last_poke_out_s"]
-    free = vr.cohort_rows(
+    free = vc.cohort_rows(
         stops,
         s.events.iloc[:0],
         ports,
@@ -772,7 +773,7 @@ def test_an_event_that_starts_on_its_piece_end_is_not_kept(monkeypatch):
         if name == "nothing_planted_no_event_rule":
             assert events.loc[~on_end, "in_tables"].all()
         for kind in KINDS:
-            vr.cohort_rows(
+            vc.cohort_rows(
                 stops,
                 sr.table_events(events),
                 ports,
@@ -837,7 +838,7 @@ def _split_session(key, n_visits=80, seed=0):
     for column in ("overlapping_visit_id", "visit_stretch_index"):
         stops[column] = pd.array(stops[column], dtype="Int64")
     s = type(s)(s.key, stops, s.events, s.port_experiences, s.excluded_intervals)
-    free = vr.cohort_rows(
+    free = vc.cohort_rows(
         stops,
         s.events.iloc[:0],
         s.port_experiences,
@@ -885,7 +886,7 @@ def test_dropped_events_act_in_the_draw_but_not_in_the_designs_history():
             assert (events["crosses_piece_end"] & ~events["in_tables"]).sum() > 0
         differs = 0
         for kind in KINDS:
-            rows = vr.cohort_rows(
+            rows = vc.cohort_rows(
                 s.stop_table,
                 kept,
                 s.port_experiences,

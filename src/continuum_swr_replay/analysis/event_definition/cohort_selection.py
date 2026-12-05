@@ -12,8 +12,7 @@ refuses a table whose labels disagree with the visits a time mask reads.
 :func:`select_events_in` keeps the rows of a stored per-event table (one that
 carries ``event_id``) whose event is among those selected, so a table made over
 every event is read over the same events.
-:func:`stop_interval_mask` and :func:`events_in_stops` mark the times and the
-events that fall inside a set of stops.
+:func:`events_in_stops` marks the events that start inside a set of stops.
 
 The older occupancy-state stop cohort (``select_stop_cohort``,
 ``select_event_cohort``) and the retired ladders' complete-case selection
@@ -75,47 +74,6 @@ def _stop_bounds(stops: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
     return starts, ends
 
 
-def stop_interval_mask(times: np.ndarray, stops: pd.DataFrame) -> np.ndarray:
-    """Mark the times that fall inside one of ``stops``.
-
-    The stop table states the stops as intervals; a time-bin analysis needs
-    them as a per-sample mask. This is that translation, done once so every
-    consumer (the detector comparison's :func:`events_in_stops` today)
-    restricts to the same samples.
-
-    Parameters
-    ----------
-    times : numpy.ndarray, shape (n_time,)
-        Sample times in seconds, on the same clock as the stop bounds.
-    stops : pandas.DataFrame
-        Stops to test against, carrying ``stop_start`` and ``stop_end``. Must be
-        disjoint, which the canonical stop table is within a session. An empty
-        frame marks nothing.
-
-    Returns
-    -------
-    numpy.ndarray of bool, shape (n_time,)
-        True where ``stop_start <= t <= stop_end`` for some stop. Both edges are
-        inclusive, matching the closed intervals the stop table records.
-
-    Raises
-    ------
-    ValueError
-        If ``stop_start`` or ``stop_end`` is absent, or the stops are
-        non-finite, inverted, or overlapping.
-    """
-    times = np.asarray(times, dtype=float)
-    starts, ends = _stop_bounds(stops)
-    if starts.size == 0:
-        return np.zeros(times.shape, dtype=bool)
-    # The latest stop beginning at or before each time is the only one that can
-    # contain it, because the stops are disjoint.
-    index = np.searchsorted(starts, times, side="right") - 1
-    has_candidate = index >= 0
-    candidate = np.where(has_candidate, index, 0)
-    return np.asarray(has_candidate & (times <= ends[candidate]), dtype=bool)
-
-
 def events_in_stops(event_starts: np.ndarray, stops: pd.DataFrame) -> np.ndarray:
     """Mark the events whose onset falls inside one of ``stops``.
 
@@ -129,14 +87,32 @@ def events_in_stops(event_starts: np.ndarray, stops: pd.DataFrame) -> np.ndarray
     event_starts : numpy.ndarray, shape (n_events,)
         Event onset times in seconds, on the stop table's clock.
     stops : pandas.DataFrame
-        Stops to test against; see :func:`stop_interval_mask`.
+        Stops to test against, carrying ``stop_start`` and ``stop_end``. Must be
+        disjoint, which the canonical stop table is within a session. An empty
+        frame marks nothing.
 
     Returns
     -------
     numpy.ndarray of bool, shape (n_events,)
-        True where the onset lies inside a kept stop.
+        True where ``stop_start <= onset <= stop_end`` for some stop. Both edges
+        are inclusive, matching the closed intervals the stop table records.
+
+    Raises
+    ------
+    ValueError
+        If ``stop_start`` or ``stop_end`` is absent, or the stops are
+        non-finite, inverted, or overlapping.
     """
-    return stop_interval_mask(np.asarray(event_starts, dtype=float), stops)
+    times = np.asarray(event_starts, dtype=float)
+    starts, ends = _stop_bounds(stops)
+    if starts.size == 0:
+        return np.zeros(times.shape, dtype=bool)
+    # The latest stop beginning at or before each onset is the only one that can
+    # contain it, because the stops are disjoint.
+    index = np.searchsorted(starts, times, side="right") - 1
+    has_candidate = index >= 0
+    candidate = np.where(has_candidate, index, 0)
+    return np.asarray(has_candidate & (times <= ends[candidate]), dtype=bool)
 
 
 _VISIT_CONTEXT_COLUMN = "visit_context"

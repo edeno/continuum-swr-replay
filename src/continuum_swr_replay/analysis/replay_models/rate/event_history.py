@@ -62,13 +62,18 @@ import pandas as pd
 import pyarrow as pa
 
 from continuum_swr_replay.analysis.regression.terms import SmoothSum
-from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 
 from ..series_form import (
     HISTORY_AXIS_CONSTANT_S,
     HISTORY_AXIS_CONSTANT_SENSITIVITY_S,
 )
-from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S, past_events_in_visit
+from ..visit_cohort import (
+    MAX_LAG_S,
+    MIN_LAG_S,
+    OTHER_KIND_LAGS,
+    SAME_KIND_LAGS,
+    lag_lists,
+)
 
 __all__ = [
     "HISTORY_AXIS_CONSTANT_S",
@@ -87,7 +92,6 @@ __all__ = [
     "first_of_each_end",
     "flat",
     "history_cells",
-    "history_columns",
     "history_counts",
     "history_smooth",
     "lag_lists",
@@ -95,16 +99,6 @@ __all__ = [
     "past_event_ends",
     "with_empty_history",
 ]
-
-#: DECIDED (lead, 2026-11-29, 18:39: "ok", to lags up to 5 s): the longest lag
-#: from a past event's end (s); an event that ended longer ago has no effect.
-MAX_LAG_S = 5.0
-
-#: The shortest lag from a past event's end (s): the dead time after an
-#: event's end (2 ms), which cannot give a recorded start, so that the at-risk
-#: time after an event starts there (``parameters.NON_LOCAL_DEAD_TIME_S``). The
-#: lower end of the history curves' lag axis.
-MIN_LAG_S = NON_LOCAL_DEAD_TIME_S
 
 #: The number of basis functions of each history curve over ``[log(MIN_LAG_S
 #: + c), log(MAX_LAG_S + c)]`` before the constraint at MAX_LAG_S (one fewer
@@ -114,10 +108,6 @@ HISTORY_N_BASIS = 20
 #: The number of cells of the lag axis's grid (:func:`history_cells`).
 HISTORY_GRID_POINTS = 30
 
-#: The lags (s) of each bin's past events of the kind modeled and of the
-#: other kind, from each event's end (lists, :func:`lag_lists`).
-SAME_KIND_LAGS = "history_lags_same_kind_s"
-OTHER_KIND_LAGS = "history_lags_other_kind_s"
 #: The same lags on the log axis (:func:`on_axis`), the columns the terms read.
 LOG_SAME_KIND = "log_history_lags_same_kind"
 LOG_OTHER_KIND = "log_history_lags_other_kind"
@@ -136,33 +126,6 @@ _LIST_TYPE = pa.list_(pa.float64())
 #: event's end is read back as a bin's first at-risk instant, ``risk_start_s``,
 #: less its lag; distinct events end at least a few milliseconds apart).
 SAME_END_S = 1e-4
-
-
-def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
-    """A column of lists of floats: row ``i`` holds the next ``lengths[i]``
-    of ``values``.
-
-    Parameters
-    ----------
-    values : np.ndarray, shape (n_values,)
-    lengths : np.ndarray of int, shape (n_rows,)
-        Summing to ``n_values``.
-    index : pandas index, optional
-        The column's index.
-
-    Returns
-    -------
-    pd.Series
-        ``pyarrow`` lists of floats (``terms.SmoothSum`` reads them).
-    """
-    lengths = np.asarray(lengths, dtype=np.int64)
-    offsets = np.concatenate([[0], np.cumsum(lengths)]).astype(np.int32)
-    if offsets[-1] != len(values):
-        raise ValueError("the lengths must sum to the number of values")
-    lists = pa.ListArray.from_arrays(
-        pa.array(offsets), pa.array(np.asarray(values, dtype=float))
-    )
-    return pd.Series(pd.arrays.ArrowExtensionArray(lists), index=index)
 
 
 def flat(column: pd.Series) -> tuple[np.ndarray, np.ndarray]:
@@ -203,59 +166,6 @@ def with_empty_history(frame: pd.DataFrame) -> pd.DataFrame:
                 np.empty(0), np.zeros(len(frame), int), index=frame.index
             )
     return frame
-
-
-def history_columns(
-    bins: pd.DataFrame, events: pd.DataFrame, kind: str
-) -> pd.DataFrame:
-    """Each bin's lags (s) from the ends of its past events of the kind and
-    of the other kind (``visit_design.past_events_in_visit`` with
-    :data:`MAX_LAG_S`), most recent last.
-
-    Parameters
-    ----------
-    bins : pd.DataFrame
-        One session's in-visit bins of the cohort step (a unique index).
-    events : pd.DataFrame
-        The session's events, as ``visit_timebins`` takes them.
-    kind : {"SWR", "No SWR"}
-        The kind modeled: its past events are :data:`SAME_KIND_LAGS`.
-
-    Returns
-    -------
-    pd.DataFrame
-        :data:`SAME_KIND_LAGS` and :data:`OTHER_KIND_LAGS`, on the index of
-        ``bins``. A lag outside ``[MIN_LAG_S, MAX_LAG_S]`` by at most the
-        past-event rule's tolerance (1e-5 s) is cut to that range, the
-        curve's.
-
-    Raises
-    ------
-    ValueError
-        If ``kind`` is unknown, or a lag is shorter than :data:`MIN_LAG_S` by
-        more than 1e-5 s (the bins' ``risk_start_s`` is not of the dead-time
-        rule of ``visit_design.visit_timebins``).
-    """
-    if kind not in EVENT_KINDS:
-        raise ValueError(f"kind must be one of {sorted(EVENT_KINDS)}: {kind!r}")
-    past = past_events_in_visit(bins, events, max_lag_s=MAX_LAG_S)
-    position = pd.Index(bins.index).get_indexer(past["bin_index"])
-    same = past["is_swr"].to_numpy(dtype=bool) == EVENT_KINDS[kind]
-    lag = past["lag_from_end_s"].to_numpy(dtype=float)
-    if np.any(lag < MIN_LAG_S - TIME_TOLERANCE_S):
-        raise ValueError(
-            f"a past event's lag ({lag.min():.6f} s) is shorter than the dead "
-            f"time ({MIN_LAG_S} s): the bins' risk_start_s is not that of "
-            "visit_design.visit_timebins"
-        )
-    # the 1e-5 s tolerance of the past-event rule, cut to the curve's range
-    lag = np.clip(lag, MIN_LAG_S, MAX_LAG_S)
-    out = pd.DataFrame(index=bins.index)
-    for column, mine in ((SAME_KIND_LAGS, same), (OTHER_KIND_LAGS, ~same)):
-        # pairs are in bin then event-end order: each bin's lags lie together
-        lengths = np.bincount(position[mine], minlength=len(bins))
-        out[column] = lag_lists(lag[mine], lengths, index=bins.index)
-    return out
 
 
 def history_smooth(column: str, c: float, start_log_penalty: float) -> SmoothSum:
