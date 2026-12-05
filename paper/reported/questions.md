@@ -15,10 +15,10 @@ it calls.
 
 | Summary | Built at | Code record | Values | Values with tag problems |
 |---|---|---|---|---|
-| `survey.json` | `eb82b4272bd6` | yes | 32 | 0 |
-| `detection.json` | `eb82b4272bd6` | yes | 172 | 0 |
+| `survey.json` | `30bc907d87aa` | yes | 32 | 0 |
+| `detection.json` | `30bc907d87aa` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 52 |
-| `behavior.json` | `5d1830f27ff0` | yes | 1731 | 0 |
+| `behavior.json` | `30bc907d87aa` | yes | 1731 | 0 |
 | `mpfc.json` | `c80e16babcbc` | yes | 668 | 0 |
 
 ## Part 0: introduction
