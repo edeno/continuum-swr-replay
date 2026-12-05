@@ -46,7 +46,7 @@ GALLERY = (
     (*P.STACK_CELLS, None),
     P.CLASS_CELLS,
     P.REWARD_SHARE_CELLS,
-    P.SUMMARY_CELLS,
+    (*P.SUMMARY_CELLS, P.RECENT_CELLS[0]),
     ("recency",),
     ("heldout",),
 )
@@ -57,7 +57,7 @@ CLOSE = (
     *P.pairs(P.STACK_CELLS),
     *P.pairs(P.CLASS_CELLS),
     *P.pairs(P.REWARD_SHARE_CELLS),
-    *P.pairs(P.SUMMARY_CELLS),
+    P.SUMMARY_CELLS,
 )
 
 
@@ -128,23 +128,24 @@ def drawn(tables):
 
 
 def test_f_is_one_row_of_the_models_summaries(drawn, tables):
-    """Figure 4f: the two role levels, the current arm's curve by the time
-    until leaving and the reward effect at the events' times, on one odds
-    axis (0.25 to 16, the leaving curve's) labeled once, each title the
-    contrast in plain words; the coefficient cells' third group "Ratio, SWR
-    to No SWR"."""
+    """Figure 4f: the current well's arm, three cells on one odds axis (0.25
+    to 16, the leaving curve's) labeled once: its level, its curve by the
+    time until leaving, the reward effect at the events' times; and 4g's
+    first cell, the previous well's arm's level, on its own labeled odds
+    axis (0.25 to 4); each title the contrast in plain words; the coefficient
+    cells' third group "Ratio, SWR to No SWR"."""
     from tests.support._rate_series_summaries import assert_curve
 
-    assert figure.LAYOUT[3] == (
-        "role_current",
-        "role_previous",
-        "leaving_curve",
-        "reward_level",
-    )
-    assert figure.JOINED[3] == figure.LAYOUT[3] and figure.LAYOUT[3][:2] in figure.CLOSE
-    cells = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[3]]
+    assert figure.SUMMARY_CELLS == ("role_current", "leaving_curve", "reward_level")
+    assert figure.RECENT_CELLS == ("role_previous", "recency")
+    assert figure.SUMMARY_CELLS in figure.CLOSE
+    cells = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
     for ax in cells:
         assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
+    previous = figure.panel_axes(drawn, "role_previous")
+    assert previous.get_ylim() == (0.25, 4)
+    assert previous.get_ylabel() == "Odds ratio\nof content"
+    assert previous.yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
         ("role_current", "role_current"),
         ("role_previous", "role_previous"),
@@ -168,11 +169,11 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     for ax in cells[1:]:
         assert ax.get_ylabel() == ""
         assert not ax.yaxis.get_tick_params()["labelleft"]
-    assert [ax.get_title() for ax in cells] == [
+    assert [ax.get_title() for ax in (*cells, previous)] == [
         "Current well's arm\nvs another well's arm",
-        "Previous well's arm\nvs another well's arm",
         "Current well's arm,\nby time until leaving",
         "Current well's arm:\nreward vs no reward",
+        "Previous well's arm\nvs another well's arm",
     ]
     assert not hasattr(figure, "draw_leaving_level")
     names = {c for row in figure.LAYOUT for c in row}

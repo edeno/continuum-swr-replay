@@ -212,6 +212,19 @@ def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
+def test_f_is_the_current_arm_and_g_the_arms_visited_recently(figure, drawn):
+    """f: the current well's arm, three close cells; g: the previous well's
+    arm's level, then the recency curve, each on its own labeled y axis (the
+    lead, 2026-12-04); f and g apart."""
+    f = [figure.panel_axes(drawn, n).get_position() for n in figure.SUMMARY_CELLS]
+    g = [figure.panel_axes(drawn, n).get_position() for n in figure.RECENT_CELLS]
+    inner_f = max(b.x0 - a.x1 for a, b in zip(f[:-1], f[1:], strict=True))
+    assert g[0].x0 - f[-1].x1 > 2 * inner_f
+    for name in figure.RECENT_CELLS:
+        ax = figure.panel_axes(drawn, name)
+        assert ax.get_ylabel() and ax.yaxis.get_tick_params()["labelleft"]
+
+
 def test_g_draws_the_models_recency_curve(figure, drawn):
     """g: the model's recency curve (``recency_curves``, ``joint``), each
     kind's animals, mean and band, odds against the visited arms' mean, 0 to
@@ -253,7 +266,7 @@ def test_the_rows_of_panels_d_to_g_are_the_moved_cells(figure):
     assert figure.LAYOUT == (
         (*figure.STACK_CELLS, None),
         figure.CLASS_CELLS,
-        (*figure.SUMMARY_CELLS, "recency"),
+        (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
         ("heldout",),
     )
     assert "successive" not in {c for row in figure.LAYOUT for c in row}

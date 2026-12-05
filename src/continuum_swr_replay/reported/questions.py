@@ -498,7 +498,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
-        figures=("4f", "4g", "4h", "S5n", "S5p"),
+        figures=("4g", "4h", "S5n", "S5p"),
         note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's odds on the arm of the previous well (4f); the share by the trials since a well's last visit (4g).",
     ),
     Question(

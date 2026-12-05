@@ -988,7 +988,12 @@ REWARD_SHARE_CELLS = tuple(
     for stem in ("current", "previous", "other")
     for kind in ("no_swr", "swr")
 )
-SUMMARY_CELLS = ("role_current", "role_previous", "leaving_curve", "reward_level")
+#: Figure 4f's cells, the current well's arm (one y axis), and 4g's, the
+#: arms visited recently (the previous well's arm, then the recency curve;
+#: the lead, 2026-12-04: the previous arm's suppression is part of the same
+#: effect).
+SUMMARY_CELLS = ("role_current", "leaving_curve", "reward_level")
+RECENT_CELLS = ("role_previous", "recency")
 
 
 def pairs(cells: tuple) -> tuple:
@@ -1374,18 +1379,23 @@ def draw_reward_model(
 
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4f's first two cells: the current well's arm's and the previous well's
-    arm's level against another well arm, No SWR, SWR and SWR over No SWR,
-    on one odds axis labeled once (the curve of the current arm by the time
-    since arrival is the supplement's, S5k)."""
-    for name in ("role_current", "role_previous"):
+    """Figure 4f's first cell and 4g's first: the current well's arm's level
+    against another well arm (on f's one odds axis, :data:`SUMMARY_ODDS`,
+    labeled here) and the previous well's arm's (on its own odds axis,
+    :data:`CURVE_ODDS`, labeled: its reference, the other wells' arms' role,
+    is not the recency curve's beside it), No SWR, SWR and their ratio (the
+    curve of the current arm by the time since arrival is the supplement's,
+    S5k)."""
+    for name, odds, label in (
+        ("role_current", SUMMARY_ODDS, SUMMARY_ODDS_LABEL),
+        # on two lines: the cell's axes are short beside g's letter
+        ("role_previous", CURVE_ODDS, SUMMARY_ODDS_LABEL.replace(" of", "\nof")),
+    ):
         ax = axes[name]
         draw_values(ax, tables, name, "per_raw_unit", JOINT)
         two_line_groups(ax)
-        ratio_axis(ax, *SUMMARY_ODDS, "")
+        ratio_axis(ax, *odds, label)
         set_title(ax, SUMMARY_TITLES[name])
-    axes["role_current"].set_ylabel(SUMMARY_ODDS_LABEL)
-    axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
 
 
 #: Figure 4g's x axis: its end (trials) and tick step. The cells run to 100
