@@ -194,8 +194,8 @@ and are checked by `check_journal_limits`; the letters follow convention 10 of
 
 ## Supplementary figures
 
-These are not in `paper/main.tex` yet. Each script's docstring describes its
-panels.
+`paper/main.tex` includes Supplementary Figures S1 to S5 after the main
+figures. Each script's docstring describes its panels.
 
 | Figure | Script | Output |
 | --- | --- | --- |
