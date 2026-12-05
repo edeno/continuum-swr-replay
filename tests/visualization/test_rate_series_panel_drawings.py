@@ -15,6 +15,12 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_comparison as sc,
+)
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_run_reader as reader,
+)
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     rate_series_comparison as rsc,
 )
@@ -24,6 +30,9 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization import (  # noqa: E402
     rate_series_panels as figure,
+)
+from continuum_swr_replay.visualization import (  # noqa: E402
+    series_figure_standards as sfs,
 )
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
@@ -55,7 +64,7 @@ GALLERY = (
 
 @pytest.fixture(scope="module")
 def tables():
-    return summary_tables() | figure.heldout_tables(
+    return summary_tables() | rsc.heldout_tables(
         heldout_scores(), 0, 0, figure.HELDOUT_TERMS
     )
 
@@ -63,7 +72,7 @@ def tables():
 def draw_gallery(tables):
     """Every rate panel drawn once on :data:`GALLERY`; the figure and each
     cell's axes."""
-    fig, axes = figure.grid_figure(
+    fig, axes = sfs.grid_figure(
         GALLERY,
         joined=(
             ("arrival_rates", "leaving_rates"),
@@ -462,10 +471,10 @@ def test_each_term_draws_its_comparisons_gains_and_summary(drawn, tables):
         label for label, _ in figure.HELDOUT_TERMS
     ]
     assert ax.get_title() == "Prediction of held-out visits"
-    assert ax.get_ylabel() == figure.HELDOUT_YLABEL
+    assert ax.get_ylabel() == sfs.HELDOUT_YLABEL
     assert ax.get_yscale() == "symlog"
-    assert list(ax.get_yticks()) == list(figure.HELDOUT_AXIS[2])
-    assert ax.get_ylim() == figure.HELDOUT_AXIS[1]
+    assert list(ax.get_yticks()) == list(sfs.HELDOUT_AXIS[2])
+    assert ax.get_ylim() == sfs.HELDOUT_AXIS[1]
     assert any(
         line.get_linestyle() == "--" and list(line.get_ydata()) == [0, 0]
         for line in ax.lines
@@ -557,7 +566,7 @@ def test_the_heldout_panel_refuses(tables, change, match):
 
 def test_a_term_whose_comparison_the_series_does_not_have_is_refused():
     with pytest.raises(ValueError, match="B9 against B1"):
-        figure.heldout_tables(heldout_scores(), 0, 0, (("Made up", "B9 against B1"),))
+        rsc.heldout_tables(heldout_scores(), 0, 0, (("Made up", "B9 against B1"),))
 
 
 def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
@@ -565,7 +574,7 @@ def test_the_heldout_tables_are_the_animal_units_gains_of_the_comparisons():
     only (no day fit), from the scores by ``heldout_gains`` and
     ``gain_summary``; the fixture's gain is ``0.01 d (i + 1) (k + 1)`` per
     fold of 10 events, ``d`` the comparison's number of own terms."""
-    held = figure.heldout_tables(heldout_scores(), 0, 0, figure.HELDOUT_TERMS)
+    held = rsc.heldout_tables(heldout_scores(), 0, 0, figure.HELDOUT_TERMS)
     gains = held["heldout_gains"]
     assert set(gains["fit_by"]) == {"animal"}
     assert list(gains["comparison"].unique()) == [c for _, c in figure.HELDOUT_TERMS]
@@ -579,7 +588,7 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
     run = write_plan(write_run(tmp_path / "run", summary_tables()))
     other = write_plan(tmp_path / "other", {**RUN_PLAN, "models": ["B0"]})
     with pytest.raises(ValueError, match="differ in models"):
-        figure.check_same_fits(run, other)
+        reader.check_same_fits(run, other)
 
 
 def test_each_figures_subset_of_terms_is_in_the_full_list():
@@ -597,7 +606,7 @@ def test_each_figures_subset_of_terms_is_in_the_full_list():
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)
     with pytest.raises(ValueError, match="Renamed term"):
-        rsc.select_terms(rsc.HELDOUT_TERMS, ("Renamed term",))
+        sc.select_terms(rsc.HELDOUT_TERMS, ("Renamed term",))
 
 
 def test_a_subset_is_drawn_as_the_full_panel_draws_it(tables):
@@ -605,7 +614,7 @@ def test_a_subset_is_drawn_as_the_full_panel_draws_it(tables):
     panel draws it."""
     with matplotlib.rc_context():
         fig, ax = plt.subplots()
-        held = tables | figure.heldout_tables(
+        held = tables | rsc.heldout_tables(
             heldout_scores(), 0, 0, rsc.FIGURE3_HELDOUT_TERMS
         )
         figure.draw_heldout(ax, held, rsc.FIGURE3_HELDOUT_TERMS)

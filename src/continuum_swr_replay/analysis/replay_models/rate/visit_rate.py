@@ -255,7 +255,12 @@ from ..visit_covariates import (
     evidence_count,
     visit_covariates,
 )
-from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S, visit_timebins
+from ..visit_design import (
+    EVENT_KINDS,
+    KIND_GIVEN_AN_EVENT,
+    TIME_TOLERANCE_S,
+    visit_timebins,
+)
 from . import event_history as eh
 
 __all__ = [
@@ -295,7 +300,6 @@ __all__ = [
     "HISTORY_OTHER_TERM",
     "HISTORY_SELF_KEY",
     "HISTORY_SELF_TERM",
-    "KIND_GIVEN_AN_EVENT",
     "LAGS",
     "LAG_N_BASIS",
     "LAG_TERM",
@@ -1543,11 +1547,6 @@ RATE_FAMILY = SeriesFamily(
 
 
 # --- The cohort step ----------------------------------------------------------
-
-
-#: The ``kind`` of the rows and fits of the kind given an event
-#: (``event_kind_model``): rows that are event starts, not bins.
-KIND_GIVEN_AN_EVENT = "SWR given an event"
 
 
 def _require_int_counts(counts: Mapping, where: str) -> None:

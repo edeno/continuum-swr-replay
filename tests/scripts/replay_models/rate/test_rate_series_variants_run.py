@@ -11,10 +11,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
+from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     QVALS_TRIAL,
     SINCE_RULE_CHANGE,
@@ -22,7 +24,6 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     VALUE,
 )
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
-from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import read_rate_series as read_script
@@ -64,7 +65,7 @@ def _qvals(stops: pd.DataFrame, experiences: pd.DataFrame) -> pd.DataFrame:
 
 
 @pytest.fixture(scope="module")
-def tables() -> rs.Tables:
+def tables() -> vt.Tables:
     """The runner's simulated sessions (``conftest.tables``) with stop ids
     unique over the sessions and a behavior model's rows for them, so that
     the models with a visit covariate have their columns."""
@@ -79,7 +80,7 @@ def tables() -> rs.Tables:
         [_qvals(stops[k], s.port_experiences) for k, s in sessions.items()],
         ignore_index=True,
     )
-    return rs.Tables(
+    return vt.Tables(
         stops=stops,
         events={k: s.events for k, s in sessions.items()},
         excluded={

@@ -41,7 +41,7 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
 )
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
-from continuum_swr_replay.visualization.rate_series_panels import set_title
+from continuum_swr_replay.visualization.series_figure_standards import set_title
 
 # Half the width of an arm drawn in the track panel, track units (cm).
 ARM_HALF_WIDTH_CM = 9.0

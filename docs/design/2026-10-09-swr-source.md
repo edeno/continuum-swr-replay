@@ -232,7 +232,7 @@ source.
   - Stop-level `is_swr_stop` is the inclusive per-timebin rule.
   - Onset tables count onsets in the window.
 
-  See [../known_issues/swr_mua_count_conventions.md](../known_issues/swr_mua_count_conventions.md).
+  See `known_issues/swr_mua_count_conventions.md` (since removed).
 
 ## Pilot (read-only, 5 epochs)
 

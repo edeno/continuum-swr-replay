@@ -11,8 +11,9 @@ The rate values are read from the stored summaries of the rate series run
 register's analyzed epochs, no more and no fewer.
 
 The content series values are read from the stored summaries of the content
-series run (``paths.CONTENT_SERIES_RUN``), by :mod:`.content_series`, under
-the same rule.
+series run (``paths.CONTENT_SERIES_RUN``) and of its held-out stage
+(``paths.CONTENT_SERIES_HELDOUT``), by :mod:`.content_series`, under the same
+rule.
 
 The older behavior model families (the content ladders and contrasts, the
 choice suite, stay/leave, the ripple-power model and the stop statistics) and
@@ -68,7 +69,7 @@ def summarize(inputs: BehaviorInputs, produced_by: str) -> Summary:
     summary.add(*rate_values(rate_run))
     record(*rate_run.paths)
 
-    content_run = read_content_run(inputs.content_run)
+    content_run = read_content_run(inputs.content_run, inputs.content_heldout)
     require_analyzed_epochs(
         run_epoch_ids(content_run.plan),
         f"the content series run {rel(inputs.content_run)}",

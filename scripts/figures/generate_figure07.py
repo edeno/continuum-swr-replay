@@ -169,6 +169,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
+    check_complete,
+)
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
@@ -208,15 +212,13 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_placement,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     KINDS,
-    check_complete,
     check_drawn_summary,
     draw_kind_legend,
     set_title,
 )
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -376,7 +378,7 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
     """A day's checks piece of ``model``, named as the runner names it
     (``assess_mpfc_series.py``)."""
-    piece = rs.Piece("checks", animal, model=model, fit_by=date)
+    piece = sp.Piece("checks", animal, model=model, fit_by=date)
     return Path(run_dir) / "checks" / piece.name
 
 
@@ -917,7 +919,7 @@ def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
     """The kinds in one strip above the panels with each kind's number of
     events (``events``: over the days, the events reaching a kept row), the
     kinds present, by the figures' one legend
-    (``rate_series_panels.draw_kind_legend``). Call it last, after the
+    (``series_figure_standards.draw_kind_legend``). Call it last, after the
     letters."""
     draw_kind_legend(fig, events, {k: c for k, c in KIND_COLORS.items() if k in events})
 
@@ -1344,11 +1346,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    root = paths.mpfc_series_root()
     parser.add_argument("--run-dir", type=Path, default=paths.mpfc_series_run_dir())
-    run, settings = paths.MPFC_SERIES_HELDOUT
     parser.add_argument(
-        "--heldout-dir", type=Path, default=root / run / "heldout" / settings,
+        "--heldout-dir", type=Path, default=paths.series_heldout_dir("mpfc"),
         help="The settings folder of the cross-validation run "
         "(<run>/heldout/<settings>) whose held-out summary panels f and h read "
         "(placeholders while it has none).",

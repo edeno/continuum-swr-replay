@@ -32,7 +32,6 @@ ROOT_LITERALS = {
     "event_features_root": "replay_detection_comparison/event_features",
     "artifact_intervals_root": "artifact_intervals",
     "event_spike_evidence_dir": "event_spike_evidence",
-    "content_occupancy_dir": "content_occupancy",
     "rate_series_root": "replay_content/models_rate_series",
     "content_series_root": "replay_content/models_content_series",
 }
@@ -60,6 +59,22 @@ def test_every_root_follows_the_environment_when_called(monkeypatch, tmp_path):
     assert (
         paths.table_path("stop_table") == tmp_path / "replay_content/stop_table.parquet"
     )
+
+
+def test_each_familys_pinned_heldout_stage_is_its_pins_settings_folder():
+    """The one way a figure or a builder finds a family's pinned held-out
+    stage: ``<root>/<run>/heldout/<settings>`` from the family's pin."""
+    for family, root, pin in (
+        ("rate", "models_rate_series", paths.RATE_SERIES_HELDOUT),
+        ("content", "models_content_series", paths.CONTENT_SERIES_HELDOUT),
+        ("mpfc", "models_mpfc_series", paths.MPFC_SERIES_HELDOUT),
+    ):
+        run, settings = pin
+        assert paths.series_heldout_dir(family) == (
+            RC / root / run / "heldout" / settings
+        ), family
+    with pytest.raises(KeyError):
+        paths.series_heldout_dir("choice")
 
 
 def test_without_the_variable_the_root_is_the_checkouts(monkeypatch):
@@ -234,16 +249,3 @@ def test_figure_dir_on_the_default_root_is_the_paper_figure_dir(topic, monkeypat
 def test_figure_dir_on_a_staging_root_sits_beside_it():
     root = Path("/staging/Processed-Data")
     assert paths.figure_dir("rate", root) == Path("/staging/paper/figures/rate")
-
-
-def test_content_occupancy_writes_its_table_under_the_data_root(tmp_path, monkeypatch):
-    # The events summary reads the table from the data root, so a default run
-    # must write it there, on whichever root the run is given.
-    from scripts.replay_models.content import analyze_content_occupancy
-
-    monkeypatch.setenv(paths.PROCESSED_DATA_DIR_ENV, str(tmp_path))
-
-    output_dir = analyze_content_occupancy._parse_args(["--all"]).output_dir
-
-    assert output_dir == tmp_path / "content_occupancy"
-    assert output_dir == paths.content_occupancy_dir()

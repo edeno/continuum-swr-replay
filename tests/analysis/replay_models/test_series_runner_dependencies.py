@@ -12,7 +12,8 @@ import time
 
 import pytest
 
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.runs import series_pieces as sp
 from tests.scripts.replay_models.rate.conftest import COMMIT
 
 NAMES = ("a", "b", "c", "d")
@@ -34,14 +35,14 @@ def _family(**hooks) -> rs.Family:
         (),
         kind_models=lambda kind: {},
         plan_models=lambda: {},
-        pieces=lambda plan, stage, tag: [rs.Piece(stage, n) for n in NAMES],
+        pieces=lambda plan, stage, tag: [sp.Piece(stage, n) for n in NAMES],
         **hooks,
     )
 
 
 def _depends(parents):
     def depends_on(plan, piece, tag=""):
-        return [rs.Piece(piece.stage, p) for p in parents.get(piece.animal, ())]
+        return [sp.Piece(piece.stage, p) for p in parents.get(piece.animal, ())]
 
     return depends_on
 
@@ -84,7 +85,7 @@ def _logging_work(log_dir, fail=(), seconds=0.0):
 
 
 def _status(run_dir, name):
-    return json.loads(rs.status_path(run_dir, rs.Piece("cohort", name)).read_text())
+    return json.loads(sp.status_path(run_dir, sp.Piece("cohort", name)).read_text())
 
 
 def test_several_workers_run_a_piece_only_after_the_pieces_it_depends_on(
@@ -129,16 +130,16 @@ def test_a_parent_that_is_not_planned_fails_the_piece(run_dir, tmp_path):
 
 def test_a_parent_whose_worker_died_does_not_hold_the_piece_forever(run_dir, tmp_path):
     folder = run_dir(depends_on=_depends(PARENTS))
-    claim = rs.claim_path(folder, rs.Piece("cohort", "a"))
+    claim = sp.claim_path(folder, sp.Piece("cohort", "a"))
     claim.parent.mkdir(parents=True)
     claim.write_text(f"{os.uname().nodename} 999999999\n")  # a process that is gone
-    assert not rs.claim_alive(claim)
+    assert not sp.claim_alive(claim)
     counts = rs.run_stage(folder, "cohort", _logging_work(tmp_path))
     assert counts == {"ok": 1, "failed": 2, "skipped": 0, "held": 1}
     assert "cohort/a, whose worker is gone" in _status(folder, "b")["error"]
     # the claim of a live process makes the piece wait: here this process's
     claim.write_text(f"{os.uname().nodename} {os.getpid()}\n")
-    assert rs.claim_alive(claim)
+    assert sp.claim_alive(claim)
 
 
 def test_the_affinity_orders_the_free_pieces_and_not_what_runs(run_dir, tmp_path):
@@ -157,7 +158,7 @@ def test_the_affinity_orders_the_free_pieces_and_not_what_runs(run_dir, tmp_path
         counts = rs.run_stage(folder, "cohort", work)
         results[name] = (counts, sorted(order), order)
         for n in NAMES:
-            rs.status_path(folder, rs.Piece("cohort", n)).unlink()
+            sp.status_path(folder, sp.Piece("cohort", n)).unlink()
     assert results["plain"][:2] == results["affinity"][:2]
     assert results["plain"][2] == ["a", "b", "c", "d"]
     assert results["affinity"][2] == ["a", "c", "b", "d"]

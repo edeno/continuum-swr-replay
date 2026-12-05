@@ -198,7 +198,7 @@ from continuum_swr_replay.visualization.publication_style import (
     check_placement,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
     events_in_table,
 )

@@ -484,7 +484,7 @@ cross-table risk came back clean.
   broadcast unchanged into `event_arm_table` — same name, same meaning. The
   only deliberate difference, `stop_table`'s `is_swr_stop`/`is_mua_stop`, is
   correctly given a distinct name (see
-  [`known_issues/swr_mua_count_conventions.md`](../known_issues/swr_mua_count_conventions.md)).
+  `known_issues/swr_mua_count_conventions.md`, since removed).
 - **The hazard constructs are real.** `current_arm` alias, `physical_arm`
   trunks, the belief-vs-contingency split, peri-switch alignment, the ΔV
   identity, and `q_arm` = posterior mean all verified exactly.

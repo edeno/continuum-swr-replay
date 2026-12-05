@@ -111,12 +111,12 @@ so far are drafts, and no value from them is a reported number.
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/content_series_simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
-| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
+| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family is registered in `scripts/replay_models/_series_families.py`) |
 | The timing check of the columns read about each candidate arm | `content_series.CANDIDATE_ARM_COLUMNS`, checked in `content_series.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
-(`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `read_content_series.fitted_share_tables`): the tables of the
+(`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content_series_readings.fitted_share_tables`): the tables of the
 observed shares below, made by the same function (`plain_shares.observed_shares` with `share` the row's
 predicted share, `content_series_checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
 so that Figure 5 and S5 draw the data and the model in the same cells (the lead, 2026-12-03).
@@ -134,7 +134,7 @@ summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
-The stages are the shared ones of the rate runner (`_rate_series_run.fit_piece`, `read_piece`,
+The stages are the shared ones of the series' runner (`series_runner.fit_piece`, `read_piece`,
 `summarize_piece`, `checks_piece`, `checks_summary_piece`); the content scripts keep only their `cohort` and
 `rates` pieces. The fitted rows are assembled in one function, `content_series.fitted_cohort` (the cohort
 rows, each kind's rows, the previous event's columns, less the events the rate design does not count). A
@@ -242,8 +242,8 @@ reference; in short:
   on the rival reading.
 
 The entries drawn and reported are declared once (`content_series_comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 5f and Figure 6e those their text tests (`content_series_panels.FIGURE5_HELDOUT_ENTRIES`,
-`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's one held-out stage (`series_comparison.only_heldout_dir`).
+every entry, Figure 5f and Figure 6e those their text tests (`content_series_comparison.FIGURE5_HELDOUT_ENTRIES`,
+`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`paths.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_comparison.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every
 planned animal has a gain for every entry and kind, and its values are then pending with that reason.

@@ -9,7 +9,6 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
 )
 from scripts.event_evidence import analyze_event_spike_evidence
-from scripts.replay_models.content import analyze_content_occupancy
 
 
 def _noncontiguous_dot() -> pd.DataFrame:
@@ -26,36 +25,6 @@ def _noncontiguous_dot() -> pd.DataFrame:
         },
         index=[0.0, 0.1, 0.2],
     )
-
-
-def test_content_occupancy_propagates_event_contract_error(monkeypatch):
-    monkeypatch.setattr(
-        analyze_content_occupancy,
-        "session_content_distances",
-        lambda _epoch_id: (_ for _ in ()).throw(
-            EventDefinitionError("stale event labels")
-        ),
-    )
-
-    with pytest.raises(EventDefinitionError, match="stale event labels"):
-        analyze_content_occupancy.analyze(["a_01_r1_HPC"])
-
-
-def test_content_occupancy_validates_dot_before_environment_load(monkeypatch):
-    # The frame as the SWR source hands it over (stubbed: no inventory here).
-    monkeypatch.setattr(
-        analyze_content_occupancy,
-        "read_dot_with_swr_source",
-        lambda _path, **_kwargs: _noncontiguous_dot(),
-    )
-    monkeypatch.setattr(
-        analyze_content_occupancy.joblib,
-        "load",
-        lambda _path: pytest.fail("environment loaded before event validation"),
-    )
-
-    with pytest.raises(EventDefinitionError, match="noncontiguous"):
-        analyze_content_occupancy.session_content_distances("a_01_r1_HPC")
 
 
 def test_spike_evidence_main_propagates_event_contract_error(monkeypatch, tmp_path):

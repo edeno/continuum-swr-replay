@@ -1,11 +1,11 @@
 #!/usr/bin/env python
-"""Run the stages of a rate series run in tmux, with many workers.
+"""Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
 
-A run of another family (the plan's ``family``: the content series) is
-launched the same way; its stages run its own scripts (``Family.scripts`` of
-``_rate_series_run.FAMILIES``).
+It launches every family, whatever its name says: the plan's ``family`` (the
+rate, content or mPFC series) sets the scripts its stages run
+(``Family.scripts`` of ``series_runner.FAMILIES``).
 
-Reads the run's plan (``fit_rate_series.py plan``), prints what it will run
+Reads the run's plan (``fit_<family>_series.py plan``), prints what it will run
 (each stage's pieces, the workers, their cores or cards, the tmux session),
 and starts it only with ``--go``. It writes a driver script
 (``<run folder>/launch/<time>.sh``) that runs the stages in order: for each
@@ -67,8 +67,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")
@@ -90,7 +94,7 @@ def parser() -> argparse.ArgumentParser:
     out.add_argument(
         "--stages",
         nargs="+",
-        choices=list(rs.STAGES),
+        choices=list(sp.STAGES),
         required=True,
         help="Run in this order.",
     )
@@ -123,7 +127,7 @@ def parser() -> argparse.ArgumentParser:
     )
     out.add_argument("--session", default=None, help="tmux session name.")
     out.add_argument("--overwrite", action="store_true")
-    out.add_argument(rs.ALLOW_REAL, action="store_true")
+    out.add_argument(sp.ALLOW_REAL, action="store_true")
     out.add_argument("--go", action="store_true", help="Start (else only print).")
     # the held-out settings reach the workers only when given here, so that
     # the stage script's defaults hold otherwise (heldout_options); they are
@@ -154,7 +158,7 @@ def heldout_options(args) -> list[str]:
 
 def stage_tag(args, family: str, stage: str) -> str:
     """The settings tag the workers of a stage compute: a held-out stage's
-    (``_rate_series_run.heldout_settings`` on the options the workers get,
+    (``series_runner.heldout_settings`` on the options the workers get,
     read by the stage scripts' parser), else none."""
     if not stage.startswith("heldout"):
         return ""
@@ -241,13 +245,13 @@ def n_workers(args, stage: str) -> int:
 
 def worker_commands(args, plan: rs.Plan, stage: str, tag: str) -> list[str]:
     """The shell commands of a stage's workers (each in the background)."""
-    script = rs.REPO / rs.FAMILIES[plan.family].scripts[stage]
+    script = sp.REPO / rs.FAMILIES[plan.family].scripts[stage]
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
         common += ["--overwrite", "--overwrite-before", args.started]
     if args.allow_real_response:
-        common.append(rs.ALLOW_REAL)
+        common.append(sp.ALLOW_REAL)
     if stage == "fit":
         common += ["--collinearity", args.collinearity]
     if stage.startswith("heldout"):
@@ -275,7 +279,7 @@ def worker_commands(args, plan: rs.Plan, stage: str, tag: str) -> list[str]:
         log = args.run_dir / "logs" / f"{stage}{'__' + tag if tag else ''}__w{k}.log"
         words = " ".join(shlex.quote(w) for w in [str(script), *common, *device])
         out.append(
-            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(rs.REPO / 'src'))} "
+            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(sp.REPO / 'src'))} "
             f"{python} {words} > {shlex.quote(str(log))} 2>&1 &"
         )
     return out
@@ -286,13 +290,13 @@ def driver(args, plan: rs.Plan) -> str:
     it stops (exit status 1, after the manifest) when a worker of a stage ends
     with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
-    fit = shlex.quote(str(rs.REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
+    fit = shlex.quote(str(sp.REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
         "set -eu",
-        f"cd {shlex.quote(str(rs.REPO))}",
-        f"export PYTHONPATH={shlex.quote(str(rs.REPO / 'src'))}",
+        f"cd {shlex.quote(str(sp.REPO))}",
+        f"export PYTHONPATH={shlex.quote(str(sp.REPO / 'src'))}",
     ]
     for stage in args.stages:
         tag = stage_tag(args, plan.family, stage)
@@ -353,7 +357,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         tag = stage_tag(args, plan.family, stage)
         planned = rs.pieces(plan, stage, tag)
         n = len(planned)
-        done = sum(rs.finished(args.run_dir, p, tag) for p in planned)
+        done = sum(sp.finished(args.run_dir, p, tag) for p in planned)
         workers = n_workers(args, stage)
         where = "gpu " + str(args.gpus) if args.gpus and stage not in SINGLE else "cpu"
         print(f"  {stage}: {n} pieces ({done} finished), {workers} workers on {where}")

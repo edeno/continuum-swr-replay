@@ -1,6 +1,5 @@
 """Fixes to the figure scripts found in the R7a figure run (tasks 26b and 26c).
 
-- The event gallery selects the same events in every process.
 - Figure 3 panel a's relative-time ticks sit on round steps and each label is
   its tick's exact relative time (task 26c).
 - Figure 3 panels c and e draw the events summary's ripple and speed values.
@@ -9,10 +8,6 @@
 from __future__ import annotations
 
 import json
-import os
-import subprocess
-import sys
-import textwrap
 from pathlib import Path
 
 import matplotlib
@@ -27,58 +22,6 @@ from continuum_swr_replay.visualization.palettes import EVENT_KINDS  # noqa: E40
 from tests.support._figure02_tables import figure02_events  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
-
-
-# --------------------------------------------------------------------------
-# Event gallery: a stable sample
-# --------------------------------------------------------------------------
-
-_SELECT = textwrap.dedent(
-    """
-    import json
-
-    import pandas as pd
-
-    from continuum_swr_replay.analysis.event_definition import gallery_sample as gallery
-
-    rows = [
-        {
-            "animal": animal,
-            "category": category,
-            "event_id": 1000 * a + 100 * c + k,
-            "ambiguity": (k * 37) % 41 / 41,
-        }
-        for a, animal in enumerate(("chimi", "j16", "peanut"))
-        for c, category in enumerate(gallery.CATEGORIES)
-        for k in range(40)
-    ]
-    selected = gallery.select_events(pd.DataFrame(rows), n_per_category=5)
-    print(json.dumps(sorted(int(i) for i in selected["event_id"])))
-    """
-)
-
-
-def _selection_in_a_new_process(hash_seed: str) -> list[int]:
-    env = {**os.environ, "PYTHONHASHSEED": hash_seed}
-    done = subprocess.run(
-        [sys.executable, "-c", _SELECT],
-        cwd=REPO,
-        env=env,
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    return json.loads(done.stdout.strip().splitlines()[-1])
-
-
-def test_the_gallery_selects_the_same_events_in_two_processes():
-    """``hash()`` of a string is salted per process (``PYTHONHASHSEED``); the
-    selection must not depend on it."""
-    first = _selection_in_a_new_process("1")
-    second = _selection_in_a_new_process("2")
-
-    assert len(first) == 3 * 4 * 5
-    assert first == second
 
 
 # ---------------------------------------------------------------------------

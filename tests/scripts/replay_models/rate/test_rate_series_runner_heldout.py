@@ -14,10 +14,11 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.sessions import NumericalFitFailure
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
 )
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import launch_rate_series as launch
@@ -44,16 +45,16 @@ def test_the_heldout_pieces_are_the_full_fits_and_the_folds(simulated, tmp_path)
         for f in ("animal", "day")
         for k in range(5)
     ]
-    fold = rs.Piece("heldout", "j16", "swr", None, "day", 3)
+    fold = sp.Piece("heldout", "j16", "swr", None, "day", 3)
     family = rs.FAMILIES["rate"]
     assert family.depends_on(plan, fold, tag) == [
-        rs.Piece("heldout", "j16", "swr", "B2", "animal")
+        sp.Piece("heldout", "j16", "swr", "B2", "animal")
     ]
     assert (
-        family.depends_on(plan, rs.Piece("heldout", "j16", "swr", "B2", "animal"), tag)
+        family.depends_on(plan, sp.Piece("heldout", "j16", "swr", "B2", "animal"), tag)
         == []
     )
-    assert family.depends_on(plan, rs.Piece("fit", "j16", "swr", "B0"), tag) == []
+    assert family.depends_on(plan, sp.Piece("fit", "j16", "swr", "B0"), tag) == []
     assert [p.name for p in rs.pieces(plan, "fit")][:2] == [
         "chimi__swr__B0",
         "chimi__swr__B1",
@@ -88,8 +89,8 @@ def _direct_gains(run_dir, plan, tag, settings) -> tuple[pd.DataFrame, pd.DataFr
     fold at once) on the stored cohorts and full-data fits."""
     parts = []
     for animal in plan.animals:
-        cohort = rs.read_cohort(run_dir, animal, "swr")["cohort"]
-        fold = rs.Piece("heldout", animal, "swr", None, "animal", 0)
+        cohort = sp.read_cohort(run_dir, animal, "swr")["cohort"]
+        fold = sp.Piece("heldout", animal, "swr", None, "animal", 0)
         full_fits = (
             None
             if settings.penalties == "reml"
@@ -132,7 +133,7 @@ def test_the_stage_gives_the_scores_and_gains_of_every_fold_at_once(
     folder = run_dir / "heldout" / tag / "summary"
     extra = ["partial", "animals_planned", "animals_read"]
     for name, expected in (("scores", scores), ("gains", gains)):
-        stored = rs.without_labels(pd.read_parquet(folder / f"{name}.parquet"))
+        stored = sp.without_labels(pd.read_parquet(folder / f"{name}.parquet"))
         # the same round trip as the stored table
         expected.to_parquet(tmp_path / f"{name}.parquet")
         pd.testing.assert_frame_equal(
@@ -173,7 +174,7 @@ def test_a_failed_full_fit_fails_its_folds_and_an_ok_one_is_not_made_again(
         for n in ("j16__swr__B1__animal", "j16__swr__animal__fold0")
     )
     full = rs.heldout_full_fit_path(
-        run_dir, tag, rs.Piece("heldout", "j16", "swr", "B1", "animal")
+        run_dir, tag, sp.Piece("heldout", "j16", "swr", "B1", "animal")
     )
     before = full.stat().st_mtime_ns
     monkeypatch.setitem(rs.FAMILIES, "rate", family)

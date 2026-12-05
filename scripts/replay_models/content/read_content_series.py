@@ -70,13 +70,18 @@ Usage::
 from __future__ import annotations
 
 import sys
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models import series_readings  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_readings,
+)
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
@@ -84,10 +89,13 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series_checks as checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
-    content_series_statistics as css,
-)
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     plain_shares as ps,
+)
+from continuum_swr_replay.analysis.replay_models.content.content_series_readings import (  # noqa: E402
+    CURVE_TABLES,
+    RATES_FIT_BY,
+    _share_tables,
+    model_comparisons,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     content_weighted_rates as cwr,
@@ -101,127 +109,13 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noqa: E402
     CohortRows,
 )
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 
 FAMILY = "content"
+
+
 STAGES = ("read", "rates", "summarize")
-#: The unit of the ``rates`` stage's tables: each animal's events pooled.
-RATES_FIT_BY = "animal"
-
-#: The curve tables: name -> (the term keys of which the model needs one, the
-#: function of the fit that makes it).
-CURVE_TABLES = {
-    "clock_curves": ((cs.ARRIVAL_KEY, cs.LEAVING_KEY), css.clock_curves),
-    # the current arm's level plus each clock's curve (every model with a
-    # clock curve has the role level)
-    css.CURRENT_ARM_CLOCK_CURVES: (
-        (cs.ARRIVAL_KEY, cs.LEAVING_KEY),
-        css.current_arm_clock_curves,
-    ),
-    "reward_effect_curves": ((cs.REWARD_EFFECT_KEY,), css.reward_effect_curves),
-    "drift_curves": ((cs.DRIFT_KEY,), css.drift_curves),
-    "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
-    "familiarity_curves": ((cs.FAMILIARITY_KEY,), css.familiarity_curves),
-    "recency_curves": ((cs.RECENCY_KEY,), css.recency_curves),
-    "value_curves": ((cs.VALUE_SMOOTH_KEY,), css.value_curves),
-    **{
-        f"count_effect_curves_{count}": (
-            (key,),
-            lambda fit, seed, count=count: css.count_effect_curves(
-                fit, count, seed=seed
-            ),
-        )
-        for key, count in (
-            (cs.RULE_CHANGE_KEY, cs.SINCE_RULE_CHANGE),
-            (cs.PATCH_SWITCH_KEY, cs.SINCE_PATCH_SWITCH),
-        )
-    },
-}
-
-
-def reading_tables(
-    fit: cs.ContentSeriesFit, seed: int, cohort: dict[tuple, pd.DataFrame]
-) -> dict[str, pd.DataFrame]:
-    """Every unit table of one fit (module docstring), by name; ``cohort``:
-    the rows of the fit's kind it was made from (session key -> rows)."""
-    terms = set(fit.spec.terms)
-    out = {"units": series_readings.units_table(fit)}
-    values = [
-        css.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
-        for estimand, (_, _, key) in css.ESTIMANDS.items()
-        if key in terms
-        for scale in css.SCALES
-    ]
-    if values:
-        out["values"] = pd.concat(values, ignore_index=True)
-    if cs.ROLE_KEY in terms:
-        days = [css.day_levels(fit, e) for e in ("role_current", "role_previous")]
-        if any(len(d) for d in days):
-            out["day_levels"] = pd.concat(days, ignore_index=True)
-    for name, (keys, make) in CURVE_TABLES.items():
-        if terms & set(keys):
-            out[name] = make(fit, seed=seed)
-    if fit.model == FITTED_MODEL and (out["units"]["fit_by"] == FITTED_FIT_BY).all():
-        out.update(fitted_share_tables(checks.fitted_rows(fit, cohort)))
-    return out
-
-
-#: The fit whose predicted shares the ``read`` stage makes into the observed
-#: shares' cells (:func:`fitted_share_tables`): the model with every term,
-#: fit per animal (Figure 5a and c draw it beside the data).
-FITTED_MODEL, FITTED_FIT_BY = "joint", "animal"
-
-
-def fitted_share_tables(
-    fitted: Mapping[tuple, pd.DataFrame],
-) -> dict[str, pd.DataFrame]:
-    """The model's fitted shares in the observed shares' cells: each unit's
-    rows of the fit with their predicted share (``content_series_checks
-    .fitted_rows``) read by ``plain_shares.observed_shares`` exactly as the
-    ``rates`` stage reads the observed share (:func:`rate_tables`), with the
-    predicted share (``content_series_checks.PREDICTED``) in its place:
-    ``fitted_shares`` (the two clocks and the length) and
-    ``fitted_shares_by_second`` (the time since arrival in cells of
-    ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, and
-    ``fitted_recency_shares`` (``plain_shares.observed_recency_shares``' cells
-    of the trials since another well arm's last visit), ``fit_by``
-    ``"animal"``. The events are those of the fit's rows; none without them.
-    """
-    sessions = {
-        key: rows
-        for frame in fitted.values()
-        if len(frame)
-        for key, rows in cs.session_rows(frame).items()
-    }
-    if not sessions:
-        return {}
-    shares = _share_tables(sessions, checks.PREDICTED)
-    return {f"fitted_{name}": table for name, table in shares.items()}
-
-
-def _share_tables(
-    sessions: Mapping[tuple, pd.DataFrame], share: str
-) -> dict[str, pd.DataFrame]:
-    """The shares of ``share`` in the observed shares' cells, ``fit_by``
-    ``"animal"``: ``shares`` (both clocks and the length,
-    ``plain_shares.observed_shares``), ``shares_by_second`` (the time since
-    arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``) and
-    ``recency_shares`` (``plain_shares.observed_recency_shares``)."""
-    return {
-        "shares": pd.concat(
-            [
-                ps.observed_shares(sessions, axis, share=share)
-                for axis in (*ps.AXES, ps.LENGTH)
-            ],
-            ignore_index=True,
-        ).assign(fit_by=RATES_FIT_BY),
-        "shares_by_second": ps.observed_shares(
-            sessions, "arrival", width=ps.WIDE_ARRIVAL_CELL_S, share=share
-        ).assign(fit_by=RATES_FIT_BY),
-        "recency_shares": ps.observed_recency_shares(sessions, share=share).assign(
-            fit_by=RATES_FIT_BY
-        ),
-    }
 
 
 def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
@@ -292,7 +186,7 @@ def bins_source(plan: rs.Plan):
     """(session key, kind) -> the rate design's bins (:func:`session_bins`)
     on the rate series' tables under the data root (read once per process),
     once the content series' tables are the bytes the plan recorded
-    (``_rate_series_run.check_inputs``, the tables only).
+    (``series_runner.check_inputs``, the tables only).
 
     Raises
     ------
@@ -304,10 +198,10 @@ def bins_source(plan: rs.Plan):
     return lambda key, kind: session_bins(tables, key, kind)
 
 
-def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
-    cohort = rs.read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
+def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
+    path = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
+    cohort = sp.read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
@@ -347,42 +241,6 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
     )
     made.update(model_comparisons(made, errors))
     return made, errors
-
-
-#: The alternative full model compared with its parent at the summarize stage.
-COMPARED = ("joint", "joint:prev")
-
-
-def model_comparisons(made: dict, errors: dict) -> dict[str, pd.DataFrame]:
-    """Every reading of ``joint`` beside the same reading of ``joint:prev``
-    (:data:`COMPARED`; ``content_series_statistics.compare_models``): each
-    summary table that holds both models (a values or curve table per unit,
-    a curve table over the animals), and each pair of values tables over the
-    animals (one per model, ``values__over_animals__<unit>__<model>``), as
-    ``<name>__joint_vs_joint_prev``. A table with no estimate or no
-    uncertainty (``se``, ``sd``) is not compared; a comparison that fails is
-    listed in ``errors``."""
-    base, variant = COMPARED
-    tables = {}
-    for name, table in made.items():
-        if name.endswith(f"__{base}") and f"{name}{variant[len(base) :]}" in made:
-            pair = [
-                table.assign(model=base),
-                made[f"{name}{variant[len(base) :]}"].assign(model=variant),
-            ]
-            tables[name.removesuffix(f"__{base}")] = pd.concat(pair, ignore_index=True)
-        elif "model" in table and set(COMPARED) <= set(table["model"]):
-            tables[name] = table
-    out = {}
-    for name, table in tables.items():
-        if "estimate" not in table or not {"se", "sd"} & set(table.columns):
-            continue
-        compared = f"{name}__joint_vs_joint_prev"
-        try:
-            out[compared] = css.compare_models(table, *COMPARED)
-        except Exception as error:  # listed; the other summaries are made
-            errors[compared] = f"{type(error).__name__}: {error}"
-    return out
 
 
 def main(argv: Sequence[str] | None = None) -> None:

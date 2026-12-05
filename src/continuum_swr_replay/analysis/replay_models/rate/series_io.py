@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from continuum_swr_replay.runs.io import json_ready
+from continuum_swr_replay.runs.series_pieces import records_path
 from continuum_swr_replay.tables.io import write_atomically
 
 from . import event_kind_model as ekm
@@ -49,7 +50,6 @@ __all__ = [
     "kind_cohort_from",
     "load_fit",
     "models_digest",
-    "records_path",
     "save_fit",
 ]
 
@@ -118,13 +118,6 @@ def models_digest(name: str, models: Mapping) -> str:
         ),
     )
     return hashlib.sha256(repr(defined).encode()).hexdigest()
-
-
-def records_path(path: Path) -> Path:
-    """The records' file of a fit stored at ``path`` (:func:`save_fit`):
-    ``<path stem>.records.jsonl`` beside it."""
-    path = Path(path)
-    return path.with_name(f"{path.stem}.records.jsonl")
 
 
 def save_fit(fit, path: Path, family: FitFamily | None = None) -> Path:

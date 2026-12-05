@@ -245,8 +245,6 @@ paper/figures/**/*.svg
 # convenience but ignore its contents.
 scratch/
 
-# Per-event decoding gallery (validation QC plots) — not committed
-event_gallery/
 
 # Session run logs and exploratory research figure outputs (scratch, regenerable)
 logs/

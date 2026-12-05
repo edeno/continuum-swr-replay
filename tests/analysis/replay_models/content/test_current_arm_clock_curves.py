@@ -13,13 +13,15 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_readings as readings,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from scripts.replay_models.content import read_content_series as read_script
 from tests.support._content_series_tables import draw_shares, synthetic_sessions
 
 #: Two recording days of one animal: the role levels have a copy per day.
@@ -148,7 +150,7 @@ def test_the_level_is_the_readings_mean_over_the_units_events(sessions, fits):
 
 
 def test_the_read_stage_has_the_table_for_a_model_with_a_clock_curve(sessions, fits):
-    tables = read_script.reading_tables(fits["animal"], 0, sessions)
+    tables = readings.reading_tables(fits["animal"], 0, sessions)
     table = tables[css.CURRENT_ARM_CLOCK_CURVES]
     assert set(table["axis"]) == {cs.ARRIVAL, cs.LEAVING}
     assert {
@@ -160,9 +162,7 @@ def test_the_read_stage_has_the_table_for_a_model_with_a_clock_curve(sessions, f
         "why_no_value",
     } <= set(table.columns)
     c1 = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=ANIMAL)
-    assert css.CURRENT_ARM_CLOCK_CURVES not in read_script.reading_tables(
-        c1, 0, sessions
-    )
+    assert css.CURRENT_ARM_CLOCK_CURVES not in readings.reading_tables(c1, 0, sessions)
 
 
 @pytest.mark.parametrize("scenario", ["every_effect", "every_effect_no_length"])
@@ -216,8 +216,8 @@ def test_the_leaving_contrast_is_the_leaving_curve_at_two_times(fits):
 
 
 def test_the_read_stage_stores_the_leaving_contrast_with_the_values(sessions, fits):
-    values = read_script.reading_tables(fits["animal"], 0, sessions)["values"]
+    values = readings.reading_tables(fits["animal"], 0, sessions)["values"]
     mine = values[values["estimand_id"] == css.LEAVING_CONTRAST]
     assert set(mine["scale"]) == set(css.SCALES)
-    c2 = read_script.reading_tables(fits["C2"], 0, sessions)["values"]
+    c2 = readings.reading_tables(fits["C2"], 0, sessions)["values"]
     assert css.LEAVING_CONTRAST not in set(c2["estimand_id"])

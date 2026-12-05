@@ -9,10 +9,10 @@ from pathlib import Path
 
 from continuum_swr_replay.paths import (
     CONTENT_SERIES_RUN,
-    RATE_SERIES_HELDOUT,
     RATE_SERIES_RUN,
     content_series_root,
     rate_series_root,
+    series_heldout_dir,
 )
 from continuum_swr_replay.reported.values import (
     rel,
@@ -27,21 +27,20 @@ from continuum_swr_replay.runs.fit_provenance import (
 @dataclass(frozen=True)
 class BehaviorInputs:
     """The files the behavior summary reads: the rate series run, its
-    held-out stage and the content series run."""
+    held-out stage, the content series run and its held-out stage."""
 
     rate_run: Path
     rate_heldout: Path
     content_run: Path
+    content_heldout: Path
 
 
 def default_inputs() -> BehaviorInputs:
     return BehaviorInputs(
         rate_run=rate_series_root() / RATE_SERIES_RUN,
-        rate_heldout=rate_series_root()
-        / RATE_SERIES_HELDOUT[0]
-        / "heldout"
-        / RATE_SERIES_HELDOUT[1],
+        rate_heldout=series_heldout_dir("rate"),
         content_run=content_series_root() / CONTENT_SERIES_RUN,
+        content_heldout=series_heldout_dir("content"),
     )
 
 
