@@ -109,7 +109,7 @@ from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
     nwb_file_name,
     parse_nwb_filename,
 )
-from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
+from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
 from continuum_swr_replay.runs.fit_provenance import record_inputs  # noqa: E402
 from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
@@ -137,7 +137,7 @@ def plan_parser() -> argparse.ArgumentParser:
     """The options of ``plan``."""
     parser = argparse.ArgumentParser(description="Plan a run of the mPFC series.")
     parser.add_argument("command", choices=["plan"])
-    parser.add_argument("--run-id", type=parse_run_id, required=True)
+    add_run_id_argument(parser, required=True)
     parser.add_argument(
         "--response",
         type=partial(rs.Response.parse, scenarios=sim.SCENARIOS),

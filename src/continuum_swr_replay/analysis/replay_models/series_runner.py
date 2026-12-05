@@ -66,7 +66,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import settings
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
-from continuum_swr_replay.runs.cli import parse_run_id
+from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import (
     record_inputs,
     write_fit_provenance,
@@ -1199,7 +1199,7 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
     spec = FAMILIES[family]
     parser = argparse.ArgumentParser(description=f"Plan a run of the {family} series.")
     parser.add_argument("command", choices=["plan"])
-    parser.add_argument("--run-id", type=parse_run_id, required=True)
+    add_run_id_argument(parser, required=True)
     parser.add_argument(
         "--response",
         type=partial(Response.parse, scenarios=spec.scenarios()),
