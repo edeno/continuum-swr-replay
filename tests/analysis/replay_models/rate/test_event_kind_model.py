@@ -357,6 +357,74 @@ def test_a_kind_other_than_the_kind_models_is_refused() -> None:
         vr.CohortRows(rows.kind, rows.rows, rows.counts)
 
 
+def _both_kinds(session) -> list[vr.CohortRows]:
+    """A session's cohort rows of SWR and of No SWR."""
+    return [
+        vr.cohort_rows(
+            session.stop_table,
+            session.events,
+            session.port_experiences,
+            kind=kind,
+            excluded_intervals=session.excluded_intervals,
+        )
+        for kind in ("SWR", "No SWR")
+    ]
+
+
+def test_the_kind_rows_from_the_two_kinds_are_those_of_the_tables() -> None:
+    for seed in (0, 1):
+        session = simulate_session(KEY, n_visits=30, seed=seed)
+        given = ek.kind_cohort_rows(
+            session.stop_table,
+            session.events,
+            session.port_experiences,
+            excluded_intervals=session.excluded_intervals,
+        )
+        built = ek.kind_cohort_from(*_both_kinds(session))
+        assert built.kind == given.kind
+        assert built.counts == given.counts
+        pd.testing.assert_frame_equal(built.rows, given.rows)
+        pd.testing.assert_frame_equal(built.design_rows, given.design_rows)
+
+
+def test_the_kind_rows_refuse_other_bins_and_other_counts() -> None:
+    swr, no_swr = _both_kinds(simulate_session(KEY, n_visits=30, seed=0))
+    with pytest.raises(ValueError, match="SWR and No SWR"):
+        ek.kind_cohort_from(no_swr, swr)
+    shorter = vr.CohortRows("No SWR", no_swr.rows.iloc[1:], no_swr.counts)
+    with pytest.raises(ValueError, match="same bins"):
+        ek.kind_cohort_from(swr, shorter)
+    counts = {**swr.counts, "events_selected": swr.counts["events_selected"] + 1}
+    with pytest.raises(ValueError, match="counted starts"):
+        ek.kind_cohort_from(vr.CohortRows("SWR", swr.rows, counts), no_swr)
+
+
+def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin() -> None:
+    swr, no_swr = _both_kinds(simulate_session(KEY, n_visits=30, seed=0))
+    rows = [with_visit_covariates(c.rows, seed=1) for c in (swr, no_swr)]
+    j = len(rows[0]) // 2
+    counts = [np.zeros(len(rows[0])), np.zeros(len(rows[0]))]
+    counts[0][[0, j]] = [1, 2]  # two SWR starts in bin j
+    counts[1][j] = 1  # and one No SWR start
+    given = [
+        vr.CohortRows(
+            c.kind,
+            r.assign(**{vr.RESPONSE: n}),
+            {"events_selected": int(n.sum()), "visit_covariates": {"n_visits": 30}},
+        )
+        for c, r, n in zip((swr, no_swr), rows, counts, strict=True)
+    ]
+    kind = ek.kind_cohort_from(*given)
+    assert len(kind.rows) == 4
+    assert kind.rows[ek.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0]
+    in_j = kind.rows.iloc[1:]
+    assert (in_j["bin_start_s"] == rows[0]["bin_start_s"].iloc[j]).all()
+    assert (in_j[vr.VALUE] == rows[0][vr.VALUE].iloc[j]).all()
+    assert kind.counts["visit_covariates"] == {"n_visits": 30}
+    assert (kind.counts["starts_swr"], kind.counts["starts_no_swr"]) == (3, 1)
+    pd.testing.assert_frame_equal(kind.design_rows, given[0].rows)
+
+
 def test_a_day_refuses_an_animal_fit_of_another_family() -> None:
     """A day holds the penalties of its animal's fit of the same model, kind,
     settings and family only."""
