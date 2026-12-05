@@ -252,8 +252,21 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   `origin/master` fast-forwarded 012ef5c8f -> e68b34815 (this branch's tip) after telling the regression
   session. The main checkout's local master was not touched. Work after this (the next run's branch
   `mpfc-arm-weights`, the parked `visit-and-tracking-rules`) is again outside master until a new yes.
-- Retiring the older mPFC analysis (M43, the lead's yes of 2026-12-05 03:00; in work on the branches
-  `mpfc-retire-older-code` and `mpfc-retire-older-docs`, merged here when checked; master needs a new yes). The
+- The older mPFC analysis is removed on this branch (M43; the worker branches `mpfc-retire-older-code` and
+  `mpfc-retire-older-docs` merged 2026-12-05; master needs the lead's yes). Checked by me: the five moved
+  functions are code-identical (`plain_responses.py`: `reindex_by`, `THETA_FORMULA`, `build_theta_design`,
+  `fit_theta_modulation`; `mpfc_rows.py`: `swr_without_non_local`, `artifact_dropped_events`); the decode
+  frame's path now comes from `decoding.files.decode_paths` and is the same path on all 238 analyzed epochs;
+  the mpfc summary holds the 64 series values, equal in every field except the question ids (4.2 to 4.5 are
+  4.1 to 4.4); survey, detection and behavior rebuilt, every value equal; Figure 7's pixels equal. About
+  51,800 lines removed. `paths.mpfc_series_run_dir()` added.
+- For the next run's list, from the removal's review: wire `plain_responses.py` (the matched windows and the
+  theta-phase modulation, M7) into a stage, or ask the lead whether to keep it; fill the fit record's
+  `collinearity` for the content and reward terms, as rate and content do; a firing-rate setting of the
+  summary (default none), which the table above promises; record the count of excluded events whose kernel
+  covers fitted rows (the older `n_*_dropped_overlapping_fit`); a test that a matched window never lands on a
+  dropped event. `detection.nonlocal_events.align_results_to_position` has no caller in `src` or `scripts`
+  after the removal (told to the regression session, whose removal of the older shared code it belongs to). The
   regression session relayed the lead's words to it (02:36): "review the old code and see if there's
   anything worth porting for the new code but otherwise we want a paper repo that is readable by an outside
   scientist who won't get confused by old code". That would reverse M7's "kept in code, unread" for the

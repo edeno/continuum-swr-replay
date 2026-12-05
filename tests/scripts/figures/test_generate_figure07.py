@@ -20,6 +20,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    set_publication_style,
+)
 from scripts.figures import generate_figure07 as fig6  # noqa: E402
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
@@ -175,6 +179,18 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
     return fig6.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
     )
+
+
+@pytest.fixture(autouse=True)
+def paper_style():
+    """Every test draws in the paper style. The script sets it once, when it
+    is imported, so a test that ran after the tests of another figure (or of
+    anything that changes ``rcParams``) drew in that style and its layout
+    checks depended on the order of the tests."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        yield
 
 
 @pytest.fixture(scope="module")
