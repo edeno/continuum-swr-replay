@@ -210,6 +210,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     check_drawn_summary,
     set_title,
 )
+from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
+from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -367,8 +369,10 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
 
 
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
-    """A day's checks piece of ``model``."""
-    return Path(run_dir) / "checks" / f"{animal}__{model}__{date}"
+    """A day's checks piece of ``model``, named as the runner names it
+    (``assess_mpfc_series.py``)."""
+    piece = rs.Piece("checks", animal, model=model, fit_by=date)
+    return Path(run_dir) / "checks" / piece.name
 
 
 def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
@@ -429,26 +433,29 @@ class Inputs:
     figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-def _day_key(animal: str, date: str) -> str:
-    return f"{animal}__{date}"
-
-
 def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
-    """A day's cohort file, made ready as its models were (the support rule
-    on the epochs' baselines, ``mpfc_series.prepare_day``)."""
-    path = Path(run_dir) / "cohorts" / f"{_day_key(animal, date)}.pkl"
-    stored = pd.read_pickle(path)
+    """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
+    which refuses a file of another format), made ready as its models were
+    (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
+    stored = mrun.cohort_file(mrun.cohort_path(run_dir, animal, date))
     return ms.prepare_day(stored["day"])
 
 
-def _event_counts(day: ms.PreparedDay, cells: pd.DataFrame) -> pd.DataFrame:
-    """Each cell's events of each kind that reach a row of its fit: the
-    events reaching a row per epoch, summed over the epochs the cell is not
-    silent in."""
-    by_epoch = {
-        kind: er.events_reaching_by_epoch(day.rows, day.events[s])
+def _reaching_by_epoch(day: ms.PreparedDay) -> dict[str, pd.Series]:
+    """Each kind's events that reach a row of the day, per epoch
+    (``event_rasters.events_reaching_by_epoch``)."""
+    return {
+        kind: er.events_reaching_by_epoch(day.rows, day.events[s], day.slices)
         for kind, s in RIPPLE_SETS.items()
     }
+
+
+def _event_counts(
+    by_epoch: Mapping[str, pd.Series], cells: pd.DataFrame
+) -> pd.DataFrame:
+    """Each cell's events of each kind that reach a row of its fit: the
+    events reaching a row per epoch (:func:`_reaching_by_epoch`), summed over
+    the epochs the cell is not silent in."""
     out = []
     for _, cell in cells.iterrows():
         silent = set(er.silent_epochs(cell["silent_epochs"]))
@@ -539,9 +546,13 @@ def make_example(
         & (cells["session_date"] == row["session_date"])
         & (cells["cell_id"] == cell)
     ].iloc[0]
-    keep = er.rows_in_cell_fit(day.rows, er.silent_epochs(info["silent_epochs"]))
-    rows = day.rows.loc[keep]
-    counts = np.asarray(day.counts)[keep, cell]
+    silent = er.silent_epochs(info["silent_epochs"])
+    if silent:
+        keep = er.rows_in_cell_fit(day.rows, silent)
+        rows, counts = day.rows.loc[keep], np.asarray(day.counts)[keep, cell]
+    else:  # every row of the day: no copy
+        rows, counts = day.rows, np.asarray(day.counts)[:, cell]
+    slices = er.cell_fit_slices(day.slices, silent)
     curves = summaries["joint_kernel_curves" if ripple else "kernel_curves"]
     mine = curves[
         (curves["animal"] == row["animal"])
@@ -556,7 +567,7 @@ def make_example(
         pattern=row["pattern"],
         n_spikes=int(info["n_spikes"]),
         rasters={
-            kind: er.event_raster(rows, counts, day.events[s])
+            kind: er.event_raster(rows, counts, day.events[s], slices=slices)
             for kind, s in sets.items()
         },
         observed={
@@ -638,15 +649,14 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     counts, rates = [], []
     for animal, date in days:
         day = _load_day(run_dir, animal, date)
-        for kind, s in RIPPLE_SETS.items():
-            events_by_kind[kind] += int(
-                er.events_reaching_by_epoch(day.rows, day.events[s]).sum()
-            )
+        by_epoch = _reaching_by_epoch(day)
+        for kind, reaching in by_epoch.items():
+            events_by_kind[kind] += int(reaching.sum())
         if (animal, date) in with_checks:
             cells = summaries["cells"]
             mine = cells[(cells["animal"] == animal) & (cells["session_date"] == date)]
             counts.append(
-                _event_counts(day, mine).assign(animal=animal, session_date=date)
+                _event_counts(by_epoch, mine).assign(animal=animal, session_date=date)
             )
             for model in (KINDS_MODEL, JOINT):
                 checked = pd.read_parquet(
