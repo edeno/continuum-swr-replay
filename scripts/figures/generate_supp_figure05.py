@@ -468,7 +468,9 @@ def generate_figure(
         be drawn (``content_covariate_diagram.draw_content_stretch``).
     """
     fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
-    axes = ccd.figure_axes(fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN)
+    axes = diagram.figure_axes(
+        fig, TOP_IN, LEFT_IN, ROWS_WIDTH_IN, GAP_IN, tracks=ccd.TRACKS
+    )
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
     panels = {"a": list(axes.values())}
     fig.draw_without_rendering()
