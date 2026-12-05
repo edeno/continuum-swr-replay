@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import pytest
 
+from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models import (
     series_run_reader as reader,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
     only_heldout_dir,
+    series_run,
 )
 from tests.support._rate_series_summaries import (
     RUN_PLAN,
@@ -139,6 +141,19 @@ def test_a_run_with_one_heldout_settings_folder_gives_it(tmp_path):
     settings.mkdir(parents=True)
     (run_dir / "heldout" / "models.json").write_text("{}")  # a file is not a setting
     assert only_heldout_dir(run_dir) == settings
+
+
+def test_a_figure_reads_a_given_run_with_its_stage_or_the_pinned_one(
+    tmp_path, processed_data_root
+):
+    run_dir = tmp_path / "run"
+    settings = run_dir / "heldout" / "folds5_block5_reml_models0"
+    settings.mkdir(parents=True)
+    assert series_run("rate", run_dir) == (run_dir, settings)
+    assert series_run("content") == (
+        paths.content_series_run_dir(),
+        paths.series_heldout_dir("content"),
+    )
 
 
 def test_a_run_without_one_heldout_settings_folder_is_refused(tmp_path):

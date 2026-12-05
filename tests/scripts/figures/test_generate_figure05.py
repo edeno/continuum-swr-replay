@@ -230,7 +230,7 @@ def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
     tables = _content(figure)
     run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
     heldout = run_dir / "heldout" / "settings"
-    read = figure.read_content_inputs(run_dir, heldout=heldout)
+    read = figure.read_content_inputs(run_dir, None, heldout)
     assert set(read) == set(tables)
     rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
     rates["observed_shares"]["partial"] = True

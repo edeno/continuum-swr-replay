@@ -146,7 +146,6 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
@@ -164,7 +163,7 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
@@ -293,26 +292,19 @@ for the run's animals, which h's held-out gains must cover."""
 
 
 def read_rate_inputs(
-    run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    heldout: Path | None = None,
+    run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`RATE_TABLES` of the rate series run
-    ``run_dir`` (by default the pinned run, ``paths.rate_series_root() /
-    paths.RATE_SERIES_RUN``), the observed rates of panels e and f
-    (``rate_series_panels.OBSERVED_TABLES``) from ``rates_dir``'s
-    ``summaries/`` (by default the run's) and panel h's held-out gains
-    (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the held-out
-    stage ``heldout`` (by default ``paths.series_heldout_dir("rate")``), whose run must
-    have the same fits as ``run_dir``."""
-    if run_dir is None:
-        run_dir = paths.rate_series_run_dir()
+    ``run_dir`` (``series_comparison.series_run``), the observed rates of
+    panels e and f (``rate_series_panels.OBSERVED_TABLES``) from
+    ``rates_dir``'s ``summaries/`` (None: the run's) and panel h's held-out
+    gains (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the
+    held-out stage ``heldout``, whose run must have the same fits as
+    ``run_dir``."""
     return (
         read_summaries(run_dir, RATE_TABLES)
         | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
-        | read_rate_heldout(
-            run_dir, heldout or paths.series_heldout_dir("rate"), FIGURE3_HELDOUT_TERMS
-        )
+        | read_rate_heldout(run_dir, heldout, FIGURE3_HELDOUT_TERMS)
     )
 
 
@@ -612,13 +604,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.rate_run_dir or paths.rate_series_run_dir()
+    run_dir, heldout = series_run("rate", args.rate_run_dir)
     rates_dir = args.rates_dir or run_dir
-    heldout = (
-        only_heldout_dir(run_dir)
-        if args.rate_run_dir
-        else paths.series_heldout_dir("rate")
-    )
     inputs = read_inputs(args.draft)
     fig = generate_figure(inputs, read_rate_inputs(run_dir, rates_dir, heldout))
     check_journal_limits(fig)

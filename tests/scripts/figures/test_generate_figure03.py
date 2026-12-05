@@ -264,7 +264,7 @@ def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):
         {k: v for k, v in summary_tables().items() if k != "observed_rates"},
     )
     with pytest.raises(FileNotFoundError, match="'observed_rates'"):
-        figure.read_rate_inputs(run)
+        figure.read_rate_inputs(run, None, run / "heldout" / "none")
 
 
 def test_main_records_the_rate_run_it_read(
