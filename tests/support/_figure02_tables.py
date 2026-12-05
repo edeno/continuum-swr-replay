@@ -14,13 +14,14 @@ def figure02_events() -> pd.DataFrame:
     three overlapping events' median start offset is 2.5 ms and their median
     end offset -4.5 ms."""
     nan = np.nan
+    overlap_class = ["swr_contained", "swr_partial", "swr_partial"] + ["non_swr"] * 5
     return pd.DataFrame(
         {
             "animal": "a",
             "session_date": "d1",
             "epoch": "e1",
-            "overlap_class": ["swr_contained", "swr_partial", "swr_partial"]
-            + ["non_swr"] * 5,
+            "overlap_class": overlap_class,
+            "is_swr": [c != "non_swr" for c in overlap_class],
             "visit_context": "in_visit",
             "whole_event_speed_eligible": True,
             "event_start_s": [0.0025, -0.25, 1.0, 3.0, 4.0, 5.0, 6.0, 7.0],
