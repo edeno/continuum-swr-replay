@@ -211,7 +211,7 @@ from continuum_swr_replay.runs.batch import (
     run_epoch_logged,
 )
 from continuum_swr_replay.runs.batch import run_epochs as batch_run_epochs
-from continuum_swr_replay.runs.cli import epoch_ids_matching, parse_run_id
+from continuum_swr_replay.runs.cli import add_run_id_argument, epoch_ids_matching
 from continuum_swr_replay.runs.device import xla_flags
 from continuum_swr_replay.runs.fit_provenance import git_hash
 from continuum_swr_replay.runs.io import sha256_file, write_json
@@ -862,9 +862,7 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Also run decodes made another way (_all, _non_stationary, ...).",
     )
-    parser.add_argument(
-        "--run-id", type=parse_run_id, help="Defaults to the commit and the seed."
-    )
+    add_run_id_argument(parser, help="Defaults to the commit and the seed.")
     parser.add_argument("--root", type=Path, default=processed_data_dir())
     parser.add_argument("--output-root", type=Path, default=memoryless_root())
     parser.add_argument("--cache-dir", type=Path, default=marks_cache_dir())

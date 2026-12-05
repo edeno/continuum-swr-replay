@@ -54,7 +54,7 @@ from continuum_swr_replay.decoding.files import (
 from continuum_swr_replay.paths import DECODER_QUALITY_DIR, processed_data_dir
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 
 def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -70,10 +70,6 @@ def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         session_decoder_quality(dot, in_visit=in_visit).assign(**epoch),
         compute_calibration_curve(dot).assign(**epoch),
     )
-
-
-def _write_parquet(table: pd.DataFrame, path: Path) -> None:
-    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -103,8 +99,8 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     out_dir = args.out_dir or processed_data_dir() / DECODER_QUALITY_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
-    _write_parquet(sessions, out_dir / "sessions.parquet")
-    _write_parquet(calibration, out_dir / "calibration.parquet")
+    write_parquet_atomically(sessions, out_dir / "sessions.parquet")
+    write_parquet_atomically(calibration, out_dir / "calibration.parquet")
     write_json(
         out_dir / "manifest.json",
         {

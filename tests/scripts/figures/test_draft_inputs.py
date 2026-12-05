@@ -1,18 +1,15 @@
-"""The event inputs of a figure and of a marked draft render
+"""The reading of a figure's stored inputs, in full or as a marked draft
 (``scripts/figures/_draft_inputs.py``)."""
 
 from __future__ import annotations
 
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
 from continuum_swr_replay.data_loaders import epoch_register
-from scripts.figures._draft_inputs import (
-    draft_record,
-    events_in_epochs,
-    figure_events,
-    refuse_stale,
-)
+from scripts.figures import _draft_inputs
+from scripts.figures._draft_inputs import DraftReading, events_in_epochs
 
 ANALYZED = ["chimi20200212_02_r1_HPC", "chimi20200212_04_r2_HPC"]
 
@@ -28,42 +25,60 @@ def _events():
     )
 
 
+@pytest.fixture
+def analyzed(monkeypatch):
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ANALYZED)
+    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ANALYZED)
+
+
 def test_the_events_of_the_named_epochs_are_kept():
     kept = events_in_epochs(_events(), ["chimi20200212_04_r2_HPC"])
     assert list(kept.index) == [1]
 
 
-def test_without_draft_an_event_table_with_other_epochs_is_refused(monkeypatch):
-    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ANALYZED)
+def test_in_full_an_event_table_with_other_epochs_is_refused(analyzed):
     with pytest.raises(
         ValueError,
         match=r"events holds 3 epochs, not the 2 analyzed ones: 1 epochs outside "
         r"the cohort \(j1620210706_02_r1_HPC\)",
     ):
-        figure_events(_events(), "events", draft=False)
-    assert list(figure_events(_events().iloc[:2], "events", False).index) == [0, 1]
+        DraftReading().events(_events(), "events")
+    assert list(DraftReading().events(_events().iloc[:2], "events").index) == [0, 1]
 
 
-def test_a_draft_keeps_the_events_of_the_analyzed_epochs(monkeypatch):
-    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ANALYZED)
-    import scripts.figures._draft_inputs as draft_inputs
-
-    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ANALYZED)
-    assert list(figure_events(_events(), "events", draft=True).index) == [0, 1]
+def test_a_draft_keeps_the_events_of_the_analyzed_epochs(analyzed):
+    assert list(DraftReading(True).events(_events(), "events").index) == [0, 1]
 
 
-def test_the_record_holds_the_marks_sentence_and_the_epochs():
-    assert draft_record(["b_HPC", "a_HPC"]) == {
-        "draft": "Draft: event inputs made before the table rebuild "
-        "(the 2 analyzed epochs)",
-        "epochs_read": ["a_HPC", "b_HPC"],
-        "stale": [],
-    }
-    assert draft_record(["a_HPC"], ["x is stale"])["stale"] == ["x is stale"]
-
-
-def test_a_stale_input_is_refused_without_draft_and_returned_with_it():
-    assert refuse_stale([None, None], draft=False) == []
+def test_a_stale_input_is_refused_in_full_and_kept_by_a_draft():
+    DraftReading().stale(None, None)
     with pytest.raises(ValueError, match="x is stale; y is stale .*--draft"):
-        refuse_stale(["x is stale", None, "y is stale"], draft=False)
-    assert refuse_stale(["x is stale", None], draft=True) == ["x is stale"]
+        DraftReading().stale("x is stale", None, "y is stale")
+    reading = DraftReading(True)
+    reading.stale("x is stale", None)
+    reading.stale("y is stale")
+    assert reading.stale_reasons == ["x is stale", "y is stale"]
+
+
+def test_a_draft_draws_its_mark_and_records_its_sentence_epochs_and_reasons(
+    analyzed,
+):
+    fig, _ = plt.subplots()
+    record = {"produced_by": "script"}
+    DraftReading().finish(fig, record)
+    assert record == {"produced_by": "script"} and not fig.texts
+    reading = DraftReading(True)
+    reading.stale("x is stale")
+    reading.finish(fig, record)
+    sentence = (
+        "Draft: event inputs made before the table rebuild (the 2 analyzed epochs)"
+    )
+    assert record == {
+        "produced_by": "script",
+        "draft": sentence,
+        "epochs_read": ANALYZED,
+        "stale": ["x is stale"],
+    }
+    (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
+    assert mark.get_text() == sentence
+    plt.close(fig)

@@ -466,13 +466,14 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
         event_epoch_ids,
     )
     from continuum_swr_replay.data_loaders import epoch_register
+    from scripts.figures import _draft_inputs
 
     epochs = sorted(set(event_epoch_ids(table)))
     monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
     monkeypatch.setattr(
-        figure,
+        _draft_inputs,
         "analyzed_epoch_files",
-        lambda folder, pattern="*.parquet", draft=False: dict.fromkeys(epochs, folder),
+        lambda folder, pattern="*.parquet", draft=False: [folder] * len(epochs),
     )
     # (the stored runs' staleness is tested with each figure)
     monkeypatch.setattr(figure, "output_staleness", lambda *args, **kwargs: None)
@@ -520,12 +521,15 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     with pytest.raises(ValueError, match=f"event_gamma.* {note}"):
         figure.read_gamma_levels(inputs)
     # a draft accepts it and says why it is stale
-    levels, stale = figure.read_gamma_levels(inputs, draft=True)
+    reading = figure.DraftReading(True)
+    levels = figure.read_gamma_levels(inputs, reading)
     assert levels["epoch_id"].tolist() == ["e"]
+    stale = reading.stale_reasons
     assert len(stale) == 1 and note in stale[0]
     record(**manifest)
-    levels, stale = figure.read_gamma_levels(inputs)
-    assert levels["epoch_id"].tolist() == ["e"] and stale == []
+    reading = figure.DraftReading()
+    levels = figure.read_gamma_levels(inputs, reading)
+    assert levels["epoch_id"].tolist() == ["e"] and reading.stale_reasons == []
     # a cache refreshed since the reference was made is refused too
     entry.write_bytes(b"other visits")
     with pytest.raises(ValueError, match="other well visits than the current"):

@@ -104,7 +104,7 @@ from continuum_swr_replay.paths import (  # noqa: E402
 from continuum_swr_replay.paths import (  # noqa: E402
     memoryless_root as memoryless_runs_root,
 )
-from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
+from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
 from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
 from continuum_swr_replay.runs.io import ok_epochs  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
@@ -1630,9 +1630,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--run-id",
-        type=parse_run_id,
+    add_run_id_argument(
+        parser,
         required=True,
         help="The event features run's folder name, under "
         "replay_detection_comparison/event_features/.",

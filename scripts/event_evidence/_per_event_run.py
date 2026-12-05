@@ -46,6 +46,7 @@ from continuum_swr_replay.runs.io import (
     files_sha256,
     ok_table_paths,
     remove_unanalyzed_epoch_files,
+    requested_analyzed,
     sha256_file,
 )
 
@@ -177,12 +178,9 @@ def select_epochs(
     ValueError
         If a requested epoch is not analyzed.
     """
-    analyzed = analyzed_epoch_ids()
-    if requested and (other := sorted(set(requested) - set(analyzed))):
-        raise ValueError(f"not analyzed epochs: {other}")
     return [
         epoch_id
-        for i, epoch_id in enumerate(sorted(requested or analyzed))
+        for i, epoch_id in enumerate(requested_analyzed(requested))
         if shards is None or i % n_shards in shards
     ]
 

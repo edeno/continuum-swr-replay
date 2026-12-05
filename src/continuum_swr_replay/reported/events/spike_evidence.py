@@ -329,10 +329,8 @@ def add_spike_evidence(reads: SummaryReads) -> dict[str, object]:
     visits = reads.visits
     # the run scores every event: each scored event takes its event_id, and the
     # events the selection keeps and the quiet windows in a visit are read
-    metric_paths = list(
-        analyzed_epoch_files(
-            inputs.spike_evidence_dir, f"*/{SPIKE_EVIDENCE_METRICS}"
-        ).values()
+    metric_paths = analyzed_epoch_files(
+        inputs.spike_evidence_dir, f"*/{SPIKE_EVIDENCE_METRICS}"
     )
     metrics = with_event_ids(spike_evidence_metrics(metric_paths), table)
     in_subset = in_analyzed_subset(metrics, events["event_id"], visits)

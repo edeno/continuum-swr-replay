@@ -98,7 +98,7 @@ from continuum_swr_replay.runs.fit_provenance import (
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready
-from continuum_swr_replay.tables.io import read_table, write_atomically
+from continuum_swr_replay.tables.io import read_table, write_parquet_atomically
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     subset_max_per_animal,
@@ -402,9 +402,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     outputs = output_paths(smoke=args.max_per_animal is not None)
     outputs["terms"].parent.mkdir(parents=True, exist_ok=True)
     for name, table in (("terms", terms), ("pairs", pairs)):
-        write_atomically(
-            outputs[name], lambda path, t=table: t.to_parquet(path, index=False)
-        )
+        write_parquet_atomically(table, outputs[name])
         write_fit_provenance(
             outputs[name],
             table_records,

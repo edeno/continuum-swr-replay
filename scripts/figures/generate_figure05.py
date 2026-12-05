@@ -118,7 +118,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -142,7 +141,6 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_heldout,
     read_summaries,
 )
-from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
@@ -164,11 +162,9 @@ from continuum_swr_replay.visualization.content_series_panels import (
     merged_share_tables,
     pairs,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
-    check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
@@ -371,21 +367,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         else paths.series_heldout_dir("content")
     )
     fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure05", base_dir=args.output_dir)
     record = figure_record(
         run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
     )
     record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
     record["heldout"] = heldout_files_record(heldout)
-    write_json(
-        args.output_dir / "figure05.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "figure05", args.output_dir, record)
     plt.close(fig)
 
 

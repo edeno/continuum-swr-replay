@@ -141,7 +141,6 @@ Usage
 
 import argparse
 import json
-import logging
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -181,15 +180,13 @@ from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -719,10 +716,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
     fig = generate_figure(tables, stretch, behavior)
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "supp_figure04", base_dir=args.output_dir)
+    save_checked(fig, "supp_figure04", args.output_dir)
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
     record = figure_record(run_dir, read, produced_by(__file__))
@@ -740,19 +734,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     page3_tables = read_page3_inputs(run_dir, heldout)
     page3 = generate_page3_figure(page3_tables)
-    check_journal_limits(page3)
-    check_full_width(page3)
-    save_figure(page3, "supp_figure04_page3", base_dir=args.output_dir)
+    save_checked(page3, "supp_figure04_page3", args.output_dir)
     plt.close(page3)
+    # each table hashed once: the first page's record holds some of the third's
+    hashed = record["tables"]
+    unhashed = summaries_record(run_dir, [n for n in PAGE3_TABLES if n not in hashed])
     record["page3"] = {
-        "tables": summaries_record(run_dir, PAGE3_TABLES),
+        "tables": {name: hashed.get(name) or unhashed[name] for name in PAGE3_TABLES},
         "comparisons": sorted(set(page3_tables[HELDOUT_GAINS]["comparison"])),
     }
     rates_dir = args.rates_dir or run_dir
     page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
-    check_journal_limits(page2)
-    check_full_width(page2)
-    save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
+    save_checked(page2, "supp_figure04_page2", args.output_dir)
     plt.close(page2)
     record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)
     write_json(

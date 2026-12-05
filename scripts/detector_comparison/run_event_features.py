@@ -205,7 +205,7 @@ from continuum_swr_replay.runs.batch import (  # noqa: E402
 )
 from continuum_swr_replay.runs.cli import (  # noqa: E402
     add_epoch_filters,
-    parse_run_id,
+    add_run_id_argument,
     select_analyzed_epochs,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
@@ -751,10 +751,10 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
+    add_run_id_argument(
+        parser,
         "--inventory-run-id",
         required=True,
-        type=parse_run_id,
         help="The comparison run folder's name, such as afeb897d850f.",
     )
     add_epoch_filters(parser, epoch_id=True)

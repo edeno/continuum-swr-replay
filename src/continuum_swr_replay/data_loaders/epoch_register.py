@@ -519,7 +519,7 @@ def coverage_refusal(
     source: str,
     expected: Iterable[str] | None = None,
     *,
-    draft: bool = False,
+    ignore_outside: bool = False,
 ) -> str | None:
     """Why an input does not hold the analyzed epochs, or None: the one message
     every coverage check gives.
@@ -532,9 +532,10 @@ def coverage_refusal(
         The input, for the message.
     expected : iterable of str, optional
         The analyzed epochs (:func:`analyzed_epoch_ids` by default).
-    draft : bool, optional
-        The draft reading: an epoch outside the cohort is not a reason (the
-        reader takes the analyzed epochs' part only); a missing one still is.
+    ignore_outside : bool, optional
+        An epoch outside the cohort is not a reason (the reader takes the
+        analyzed epochs' part only, as a figure's draft reading does); a
+        missing one still is.
 
     Returns
     -------
@@ -546,7 +547,7 @@ def coverage_refusal(
     held = set(epoch_ids)
     expected = set(analyzed_epoch_ids() if expected is None else expected)
     missing = sorted(expected - held)
-    outside = [] if draft else sorted(held - expected)
+    outside = [] if ignore_outside else sorted(held - expected)
     gaps = []
     if missing:
         gaps.append(f"{len(missing)} analyzed epochs missing ({_some(missing)})")
@@ -610,7 +611,7 @@ def files_by_epoch(folder: Path, pattern: str) -> dict[str, Path]:
 
 def analyzed_epoch_files(
     folder: Path, pattern: str = "*.parquet", *, draft: bool = False
-) -> dict[str, Path]:
+) -> list[Path]:
     """The analyzed epochs' files of a per-epoch output, by epoch: the one way
     a reader takes a folder of per-epoch files.
 
@@ -628,8 +629,8 @@ def analyzed_epoch_files(
 
     Returns
     -------
-    dict of str to Path
-        Each analyzed epoch's file, in sorted epoch order.
+    list of Path
+        Each analyzed epoch's file, in the order of :func:`analyzed_epoch_ids`.
 
     Raises
     ------
@@ -639,10 +640,13 @@ def analyzed_epoch_files(
         (:func:`coverage_refusal`).
     """
     found = files_by_epoch(folder, pattern)
-    reason = coverage_refusal(found, f"{folder}/{pattern}", draft=draft)
+    expected = analyzed_epoch_ids()
+    reason = coverage_refusal(
+        found, f"{folder}/{pattern}", expected, ignore_outside=draft
+    )
     if reason is not None:
         raise ValueError(reason)
-    return {epoch_id: found[epoch_id] for epoch_id in analyzed_epoch_ids()}
+    return [found[epoch_id] for epoch_id in expected]
 
 
 def analyzed_animals(register: pd.DataFrame | None = None) -> tuple[str, ...]:
@@ -720,10 +724,8 @@ def analyzed_decode_files(
         if (directory / f"{epoch_id}{suffix}").exists()
     ]
     if require_all:
-        # a decode folder may hold other epochs' decodes: only a missing one counts
-        reason = coverage_refusal(
-            present, f"{directory}/*{suffix}", analyzed, draft=True
-        )
+        # only the analyzed epochs are looked for: only a missing one counts
+        reason = coverage_refusal(present, f"{directory}/*{suffix}", analyzed)
         if reason is not None:
             raise FileNotFoundError(reason)
     return [directory / f"{epoch_id}{suffix}" for epoch_id in present]

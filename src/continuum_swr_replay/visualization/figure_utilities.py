@@ -10,6 +10,8 @@ set_figure_defaults
     Configure matplotlib for paper or presentation figures
 save_figure
     Save figure in multiple formats with proper DPI
+save_checked
+    Check a publication figure's size, save it and write its record
 figure_size_from_panels
     Calculate optimal figure size from panel dimensions
 cm_to_inch
@@ -75,6 +77,7 @@ Presentation figure:
 
 from __future__ import annotations
 
+import logging
 import warnings
 from pathlib import Path
 from typing import Literal
@@ -88,6 +91,11 @@ from matplotlib.figure import Figure
 from matplotlib.typing import ColorType
 
 from continuum_swr_replay.parameters import FIGURE_DIR
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
+    check_journal_limits,
+)
 
 # ==============================================================================
 # Dimension Constants
@@ -707,6 +715,27 @@ def save_figure(
         # (constrained layout) moves the axes a little on every draw, so
         # without this the second format would come out different.
         fig.canvas.draw_idle()
+
+
+def save_checked(
+    fig: Figure, name: str, output_dir: Path, record: dict | None = None
+) -> None:
+    """Save a publication figure: check ``fig`` against the journal's limits
+    and full width (``publication_style.check_journal_limits``,
+    ``check_full_width``), save it as ``name`` in ``output_dir``
+    (:func:`save_figure`) and, with ``record``, write the record of what it
+    read beside it (``<name>.provenance.json``)."""
+    check_journal_limits(fig)
+    check_full_width(fig)
+    logging.info(f"Saving to {output_dir}...")
+    save_figure(fig, name, base_dir=output_dir)
+    if record is not None:
+        write_json(
+            output_dir / f"{name}.provenance.json",
+            record,
+            indent=2,
+            final_newline=True,
+        )
 
 
 # ==============================================================================

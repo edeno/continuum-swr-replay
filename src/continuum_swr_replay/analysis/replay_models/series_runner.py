@@ -66,7 +66,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import settings
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
-from continuum_swr_replay.runs.cli import parse_run_id
+from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import (
     record_inputs,
     write_fit_provenance,
@@ -109,7 +109,7 @@ from continuum_swr_replay.runs.series_pieces import (
     without_labels,
     write_pickle,
 )
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 # --- The response ----------------------------------------------------------------
 
@@ -726,7 +726,7 @@ def write_parquet(path: Path, table: pd.DataFrame, plan: Plan | None = None) -> 
     if plan is not None:
         table = table.assign(response=plan.response, run_id=plan.run_id)
     path.parent.mkdir(parents=True, exist_ok=True)
-    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+    write_parquet_atomically(table, path)
 
 
 # --- The input tables -----------------------------------------------------------------
@@ -1199,7 +1199,7 @@ def plan_parser(family: str = "rate") -> argparse.ArgumentParser:
     spec = FAMILIES[family]
     parser = argparse.ArgumentParser(description=f"Plan a run of the {family} series.")
     parser.add_argument("command", choices=["plan"])
-    parser.add_argument("--run-id", type=parse_run_id, required=True)
+    add_run_id_argument(parser, required=True)
     parser.add_argument(
         "--response",
         type=partial(Response.parse, scenarios=spec.scenarios()),

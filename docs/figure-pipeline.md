@@ -203,7 +203,7 @@ on the command line has its one stage (`series_comparison.only_heldout_dir`).
   `event_trigger_windows/`, `event_tetrode_holdout/`, the held-out event run,
   the counts by signal and the event features run hold 242 epochs). A draft reads the register's
   analyzed epochs only: the event table's events of those epochs and those
-  epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py`,
+  epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py:DraftReading`,
   `epoch_register.analyzed_epoch_files` with `draft`). The figures check the
   manifests of the per-epoch runs they read as the events summary checks them
   (`reported.inputs.output_staleness`): a stale run is refused without the

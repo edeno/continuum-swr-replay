@@ -22,10 +22,6 @@ def test_every_script_exists_and_names_are_unique():
     assert len(rr.BY_NAME) == len(rr.RUNS)
 
 
-def test_every_run_is_in_a_listed_group():
-    assert {r.group for r in rr.RUNS} <= set(rr.GROUPS)
-
-
 def test_no_dependents_selects_only_what_is_named():
     names = [r.name for r in rr.select(["tables.qvals"], False)]
     assert names == ["tables.qvals"]
@@ -34,7 +30,6 @@ def test_no_dependents_selects_only_what_is_named():
 def test_a_prefix_selects_every_run_under_it():
     names = {r.name for r in rr.select(["tables"], False)}
     assert names == set(TABLE_RUNS)
-    assert {r.group for r in rr.select(["tables"], False)} == {"tables"}
 
 
 def test_a_prefix_must_end_at_a_dot():
@@ -86,7 +81,6 @@ def test_a_failed_run_blocks_its_dependents_and_nothing_else(tmp_path):
     assert out.read_text() == "2"
     record = json.loads((logs / "tables.b.json").read_text())
     assert record["exit_code"] == 3 and record["argv"][-1] == "raise SystemExit(3)"
-    assert record["group"] == rr.GROUPS["tables"]
     assert record["env"]["OMP_NUM_THREADS"] == "1"
     blocked = {n: json.loads((logs / f"tables.{n}.json").read_text()) for n in "ce"}
     assert blocked["c"]["status"] == "blocked" and blocked["c"]["blocked_by"] == [
@@ -152,32 +146,29 @@ TABLE_RUNS = {
 }
 
 
-def test_the_table_runs_come_first_in_the_order_their_code_requires():
-    tables = [r for r in rr.RUNS if r.group == rr.TABLES]
-    assert {r.name: r.deps for r in tables} == TABLE_RUNS
-    assert rr.RUNS[: len(tables)] == tuple(tables)
-    assert [r.argv[1:] for r in tables[:3]] == [("--stop-only",), ("--write",), ()]
+def test_the_table_runs_are_in_the_order_their_code_requires():
+    assert {r.name: r.deps for r in rr.RUNS} == TABLE_RUNS
+    assert [r.argv[1:] for r in rr.RUNS] == [("--stop-only",), ("--write",), ()]
 
 
-def test_the_table_runs_are_left_out_unless_asked_for():
-    default = [r.name for r in rr.select(None)]
-    assert not set(default) & set(TABLE_RUNS)
-    assert set(TABLE_RUNS) <= {r.name for r in rr.select(None, with_tables=True)}
-    # With tables, the default selection is the same fits, after the tables.
-    with_tables = [r.name for r in rr.select(None, with_tables=True)]
-    assert with_tables == [*TABLE_RUNS, *default]
+def test_every_run_is_selected_by_default():
+    assert [r.name for r in rr.select(None)] == list(TABLE_RUNS)
 
 
-def test_no_preflight_without_a_table_run():
-    assert rr.missing_prerequisites(rr.select(None)) == []
+def test_with_tables_adds_the_runs_a_selected_run_needs():
+    assert [r.name for r in rr.select(["tables.replay_content"])] == [
+        "tables.replay_content"
+    ]
+    names = [r.name for r in rr.select(["tables.replay_content"], with_tables=True)]
+    assert names == list(TABLE_RUNS)
 
 
 def test_the_plan_lists_the_prerequisites_then_the_tables(capsys):
-    rr.print_plan(rr.select(None, with_tables=True))
+    rr.print_plan(rr.select(None))
     out = capsys.readouterr().out
     steps = [step for step, _ in rr.PREREQUISITES]
     assert [out.index(s) for s in steps] == sorted(out.index(s) for s in steps)
     assert out.index(steps[-1]) < out.index("tables.stop_bootstrap")
-    # Without the table runs, the fits do not name them.
-    rr.print_plan(rr.select(None))
+    # A run a selected run needs is named only when it is selected.
+    rr.print_plan(rr.select(["tables.replay_content"]))
     assert "after tables." not in capsys.readouterr().out
