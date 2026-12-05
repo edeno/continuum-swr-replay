@@ -34,6 +34,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay.data_loaders.epoch_register import coverage_refusal
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
@@ -324,17 +325,17 @@ def read_complete_run(
     ------
     ValueError
         If the run has no readable manifest, its manifest marks an epoch other
-        than ok, it marks none, or its epochs are not ``expected``.
+        than ok, it marks none, or its epochs are not ``expected``
+        (``epoch_register.coverage_refusal``'s message).
     """
     manifest = read_manifest(run_dir)
     failed = sorted(set(manifest["epochs"]) - set(ok_epochs(manifest)))
     if failed:
         raise ValueError(f"{len(failed)} epochs of {run_dir} are not ok: {failed[:3]}")
-    if expected is not None and set(manifest["epochs"]) != set(expected):
-        raise ValueError(
-            f"{run_dir} holds {len(manifest['epochs'])} epochs, not the "
-            f"{len(set(expected))} expected"
-        )
+    if expected is not None:
+        reason = coverage_refusal(manifest["epochs"], str(run_dir), expected)
+        if reason is not None:
+            raise ValueError(reason)
     paths = ok_table_paths(run_dir, name)
     if not paths:
         raise ValueError(f"the manifest of {run_dir} marks no epoch")

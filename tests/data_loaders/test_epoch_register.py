@@ -34,8 +34,10 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     Status,
     analyzed_animals,
     analyzed_decode_files,
+    analyzed_epoch_files,
     analyzed_epoch_ids,
     analyzed_epochs,
+    coverage_refusal,
     epochs_to_run,
     first_exposure_epochs,
     pending_epochs,
@@ -43,6 +45,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     reason_status,
     register_entry,
     register_reason,
+    require_analyzed_epochs,
     select_epochs,
 )
 from continuum_swr_replay.decoding.identifiers import (
@@ -653,3 +656,138 @@ def test_every_analyzed_epoch_id_round_trips_through_the_parser(
         )
         assert key.contfrag == suffix.startswith("_contfrag")
         assert key.non_stationary == suffix.endswith("_non_stationary")
+
+
+# --------------------------------------------------------------------------
+# analyzed_epoch_files and require_analyzed_epochs: one coverage rule, one
+# message form, for every reader of a per-epoch output
+# --------------------------------------------------------------------------
+
+
+def _per_epoch_folder(folder: Path, names: list[str]) -> Path:
+    folder.mkdir()
+    for name in names:
+        path = folder / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    return folder
+
+
+def test_a_folder_of_the_analyzed_epochs_gives_their_files_by_epoch(
+    small_register, tmp_path
+):
+    folder = _per_epoch_folder(
+        tmp_path / "out",
+        ["a20200101_04_r2_HPC.parquet", "a20200101_02_r1_HPC.parquet", "manifest.json"],
+    )
+
+    found = analyzed_epoch_files(folder)
+
+    assert found == {
+        "a20200101_02_r1_HPC": folder / "a20200101_02_r1_HPC.parquet",
+        "a20200101_04_r2_HPC": folder / "a20200101_04_r2_HPC.parquet",
+    }
+    assert list(found) == sorted(found)
+
+
+def test_a_folder_missing_an_analyzed_epoch_is_refused_even_in_a_draft(
+    small_register, tmp_path
+):
+    folder = _per_epoch_folder(tmp_path / "out", ["a20200101_02_r1_HPC.parquet"])
+
+    for draft in (False, True):
+        with pytest.raises(
+            ValueError,
+            match=r"holds 1 epochs, not the 2 analyzed ones: 1 analyzed epochs "
+            r"missing \(a20200101_04_r2_HPC\)",
+        ):
+            analyzed_epoch_files(folder, draft=draft)
+
+
+def test_a_folder_with_an_epoch_outside_the_cohort_is_refused_unless_drafted(
+    small_register, tmp_path
+):
+    folder = _per_epoch_folder(
+        tmp_path / "out",
+        [
+            "a20200101_02_r1_HPC.parquet",
+            "a20200101_04_r2_HPC.parquet",
+            "a20200101_06_r3_HPC.parquet",  # pending
+            "b20200102_04_r2_HPC.parquet",  # excluded
+        ],
+    )
+
+    with pytest.raises(
+        ValueError,
+        match=r"out/\*\.parquet holds 4 epochs, not the 2 analyzed ones: 2 epochs "
+        r"outside the cohort \(a20200101_06_r3_HPC, b20200102_04_r2_HPC\)",
+    ):
+        analyzed_epoch_files(folder)
+    # the draft reading: the analyzed epochs' files only
+    assert analyzed_epoch_files(folder, draft=True) == {
+        "a20200101_02_r1_HPC": folder / "a20200101_02_r1_HPC.parquet",
+        "a20200101_04_r2_HPC": folder / "a20200101_04_r2_HPC.parquet",
+    }
+
+
+def test_the_pattern_says_where_the_epoch_id_is_in_a_file_name(
+    small_register, tmp_path
+):
+    """The ``*`` of the pattern is the epoch id: a suffix, or a folder per epoch."""
+    gamma = _per_epoch_folder(
+        tmp_path / "gamma",
+        [
+            "a20200101_02_r1_HPC_events.parquet",
+            "a20200101_02_r1_HPC_gamma_z.parquet",
+            "a20200101_04_r2_HPC_events.parquet",
+            "a20200101_04_r2_HPC_gamma_z.parquet",
+            "reference.parquet",
+        ],
+    )
+    evidence = _per_epoch_folder(
+        tmp_path / "evidence",
+        ["a20200101_02_r1_HPC/metrics.parquet", "a20200101_04_r2_HPC/metrics.parquet"],
+    )
+
+    assert list(analyzed_epoch_files(gamma, "*_events.parquet").values()) == [
+        gamma / "a20200101_02_r1_HPC_events.parquet",
+        gamma / "a20200101_04_r2_HPC_events.parquet",
+    ]
+    assert list(analyzed_epoch_files(evidence, "*/metrics.parquet").values()) == [
+        evidence / "a20200101_02_r1_HPC" / "metrics.parquet",
+        evidence / "a20200101_04_r2_HPC" / "metrics.parquet",
+    ]
+    # a file the pattern matches that is no epoch's counts as outside the cohort
+    plain = _per_epoch_folder(
+        tmp_path / "plain",
+        [
+            "a20200101_02_r1_HPC.parquet",
+            "a20200101_04_r2_HPC.parquet",
+            "reference.parquet",
+        ],
+    )
+    with pytest.raises(ValueError, match=r"1 epochs outside the cohort \(reference\)"):
+        analyzed_epoch_files(plain)
+
+
+def test_a_table_holding_other_epochs_is_refused_in_the_same_form(small_register):
+    ids = ["a20200101_02_r1_HPC", "a20200101_04_r2_HPC"]
+    require_analyzed_epochs([*ids, ids[0]], "table")  # repeats allowed
+    with pytest.raises(
+        ValueError,
+        match=r"table holds 3 epochs, not the 2 analyzed ones: 1 epochs outside the "
+        r"cohort \(b20200102_04_r2_HPC\)",
+    ):
+        require_analyzed_epochs([*ids, "b20200102_04_r2_HPC"], "table")
+    with pytest.raises(ValueError, match=r"1 analyzed epochs missing"):
+        require_analyzed_epochs(ids[:1], "table")
+    with pytest.raises(ValueError, match="table holds a20200101_02_r1_HPC twice"):
+        require_analyzed_epochs([*ids, ids[0]], "table", one_each=True)
+
+
+def test_a_long_list_of_epochs_is_cut_in_the_message():
+    message = coverage_refusal([f"x{i}" for i in range(10)], "out", expected=["x0"])
+    assert message == (
+        "out holds 10 epochs, not the 1 analyzed ones: 9 epochs outside the cohort "
+        "(x1, x2, x3, ...)"
+    )
