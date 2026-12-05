@@ -63,7 +63,10 @@ from continuum_swr_replay.visualization.plots import (
     plot_linear_track_graph_strip,
     plot_track_graph_2d,
 )
-from continuum_swr_replay.visualization.publication_style import LINE_WIDTH_LIMITS_PT
+from continuum_swr_replay.visualization.publication_style import (
+    LINE_WIDTH_LIMITS_PT,
+    SMALL_SIZE,
+)
 
 __all__ = [
     "Behavior",
@@ -180,7 +183,6 @@ VISIT_SHADE = "#f0f0f0"
 #: the track keys' alone (the keys' tab10 colors hold an orange near the SWR
 #: color and a gray near the plain marks).
 VISIT_BOX = "0.82"
-SMALL = 6
 #: The animal's position: magenta, the project's convention.
 ANIMAL_COLOR = "magenta"
 #: The position's points: one per step of time (s), and their size (pt^2).
@@ -613,7 +615,7 @@ def _frame(
     ``names`` when given), the label at the left."""
     ax.set_ylim(lo, hi)
     ax.set_yticks(ticks)
-    ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
+    ax.tick_params(axis="y", labelsize=SMALL_SIZE, length=1.5, pad=1)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
     for side in ("bottom", "top", "right"):
         ax.spines[side].set_visible(False)
@@ -631,7 +633,7 @@ def _frame(
         ax.tick_params(axis="y", left=False)
         ax.spines["left"].set_visible(False)
     if label is not None:
-        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
 
 
 def _round_top(value: float) -> float:
@@ -646,7 +648,7 @@ def _right_note(ax: Axes, y: float, text: str, **style) -> None:
     """A note in the margin right of a track, at ``y`` in data units."""
     ax.annotate(
         text, (1.0, y), xycoords=ax.get_yaxis_transform(), xytext=(3, 0),
-        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL_SIZE,
         annotation_clip=False, **style,
     )  # fmt: skip
 
@@ -691,7 +693,7 @@ def _draw_track_map(ax: Axes, behavior: Behavior) -> Axes:
         offset = WELL_NUMBER_PT * away / np.hypot(*away)
         track_map.annotate(
             f"{well}", graph.nodes[well]["pos"], xytext=tuple(offset),
-            textcoords="offset points", ha="center", va="center", fontsize=SMALL,
+            textcoords="offset points", ha="center", va="center", fontsize=SMALL_SIZE,
             annotation_clip=False, gid=f"map|well|{well}",
         )  # fmt: skip
     return track_map
@@ -758,7 +760,7 @@ def _draw_position(
     strip.set_yticks([])
     strip.spines["left"].set_visible(False)
     strip.patch.set_visible(False)
-    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL,
+    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE,
                      labelpad=2)  # fmt: skip
     _draw_track_map(ax, behavior)
 
@@ -816,7 +818,7 @@ def _draw_visit_boxes(
                       edgecolor="none", gid=f"visits|{unit}")
         )  # fmt: skip
         ax.text(left + visit.duration_s / 2, 0.5, f"{well}", ha="center",
-                va="center", fontsize=SMALL, gid="visits|well")  # fmt: skip
+                va="center", fontsize=SMALL_SIZE, gid="visits|well")  # fmt: skip
     _frame(ax, label, 0, 1, [])
 
 
@@ -917,11 +919,11 @@ def _draw_count(
             missing.append(middle)
             continue
         value = float(first.loc[visit, TRACK_COLUMNS[track]])
-        ax.text(middle, 0.5, f"{value:g}", ha="center", va="center", fontsize=SMALL,
+        ax.text(middle, 0.5, f"{value:g}", ha="center", va="center", fontsize=SMALL_SIZE,
                 gid=f"{track}|{int(visit)}")  # fmt: skip
     if missing:
         ax.text((min(missing) + max(missing)) / 2, 0.5, _NOT_YET[track], ha="center",
-                va="center", fontsize=SMALL, color="0.4", gid=f"{track}|not yet")  # fmt: skip
+                va="center", fontsize=SMALL_SIZE, color="0.4", gid=f"{track}|not yet")  # fmt: skip
     _frame(ax, label, 0, 1, [])
 
 
@@ -950,12 +952,12 @@ def _draw_earlier(
         ax.spines[side].set_visible(False)
     ax.yaxis.tick_right()
     ax.set_yticks([1, 5, 10])
-    ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
-    ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+    ax.tick_params(axis="y", labelsize=SMALL_SIZE, length=1.5, pad=1)
+    ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
     ax.yaxis.set_label_position("left")
     ax.annotate(
         "visits\nback", (1.0, 0.5), xycoords="axes fraction", xytext=(12, 0),
-        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL_SIZE,
         annotation_clip=False,
     )  # fmt: skip
 
@@ -1009,9 +1011,9 @@ def draw_stretch(
     bottom = axes["earlier"]
     _shade_visits(axes, visits, zero)
     bottom.spines["bottom"].set_visible(True)
-    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL)
+    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL_SIZE)
     bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
-    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
+    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL_SIZE)
 
 
 def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -> None:

@@ -49,6 +49,7 @@ from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.plots import plot_linear_track_graph_strip
+from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 
 __all__ = [
     "CELL_S",
@@ -73,7 +74,6 @@ __all__ = [
     "visit_arm_values",
 ]
 
-SMALL = diagram.SMALL
 THIN = diagram.THIN
 
 #: The panel's rows, top to bottom: name, label at the left (None: the row
@@ -685,7 +685,7 @@ def _bare(ax: Axes, top: float, label: str | None = None) -> None:
     for spine in ax.spines.values():
         spine.set_visible(False)
     if label is not None:
-        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
 
 
 def _arm_key(ax: Axes, behavior: diagram.Behavior, top: float, label: str) -> Axes:
@@ -710,7 +710,7 @@ def _arm_key(ax: Axes, behavior: diagram.Behavior, top: float, label: str) -> Ax
     strip.set_yticks([])
     strip.spines["left"].set_visible(False)
     strip.patch.set_visible(False)
-    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL,
+    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE,
                      labelpad=2)  # fmt: skip
     return strip
 
@@ -742,7 +742,7 @@ def _swatch(key: Axes, x: float, y: float, name: str, **style) -> None:
                   clip_on=False, gid=f"key|{name}", **style)
     )  # fmt: skip
     key.text(x + KEY_SWATCH_IN + 0.04, y, name, ha="left", va="center",
-             fontsize=SMALL)  # fmt: skip
+             fontsize=SMALL_SIZE)  # fmt: skip
 
 
 def _swatch_key(
@@ -780,11 +780,11 @@ def _bar_key(
     colorbar.outline.set_linewidth(0.5)
     colorbar.set_ticks(list(ticks), labels=list(names))
     bar.minorticks_off()
-    bar.tick_params(labelsize=SMALL, length=1.5, width=0.5, pad=1)
+    bar.tick_params(labelsize=SMALL_SIZE, length=1.5, width=0.5, pad=1)
     if title is not None:
         bar.text(1.0, 0.5, title, transform=bar.transAxes
                  + ScaledTranslation(3 / 72, 0, fig.dpi_scale_trans),
-                 ha="left", va="center", fontsize=SMALL)  # fmt: skip
+                 ha="left", va="center", fontsize=SMALL_SIZE)  # fmt: skip
     if not_used:
         _swatch(_key_axes(ax), 0.0, KEY_FIRST_IN + 2.2 * KEY_LINE_IN, "not used",
                 facecolor="white", hatch=NOT_USED_HATCH, edgecolor=NOT_USED_COLOR)  # fmt: skip
@@ -1002,10 +1002,10 @@ def draw_content_stretch(
     bottom = axes[STRIPS[-1]]
     bottom.spines["bottom"].set_visible(True)
     bottom.spines["bottom"].set_linewidth(0.5)
-    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL,
+    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL_SIZE,
                        width=0.5, length=2)  # fmt: skip
     bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
-    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
+    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL_SIZE)
 
 
 def figure_axes(
