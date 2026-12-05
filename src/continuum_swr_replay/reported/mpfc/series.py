@@ -59,18 +59,18 @@ from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics imp
     LFP_ONLY_KERNEL,
     LFP_ONLY_MODEL,
 )
-from continuum_swr_replay.reported.behavior.inputs import fit_staleness
-from continuum_swr_replay.reported.behavior.rate import (
+from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     _finite,
     _one_row,
-    _plan_fits,
     _require_whole,
     _summary_values,
     _without_value_note,
 )
+from continuum_swr_replay.reported.behavior.inputs import fit_staleness
+from continuum_swr_replay.reported.behavior.rate import _plan_fits
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.mpfc.common import TAGS
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
