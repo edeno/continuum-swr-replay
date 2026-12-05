@@ -27,6 +27,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
+from continuum_swr_replay.analysis.event_tables.prepare_data import (
+    cached_port_experiences,
+)
 from continuum_swr_replay.analysis.regression import simulation as engine
 from continuum_swr_replay.analysis.regression.contrasts import coefficient_contrast
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
@@ -50,8 +53,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     unit_estimands,
 )
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
+from continuum_swr_replay.decoding.identifiers import (
+    format_epoch_identifier,
+    nwb_file_name,
+)
 from continuum_swr_replay.paths import table_path
-from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
 from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,
@@ -1292,7 +1298,13 @@ def test_one_real_session_of_each_kind() -> None:
 
     stops, events = _read("stop_table"), _read("event_table")
     excluded = excluded_intervals_by_session(stops)
-    experiences = session_port_experiences(**session)
+    experiences = cached_port_experiences(
+        format_epoch_identifier(
+            nwb_file_name(session["animal"], session["session_date"]),
+            session["epoch"],
+            "HPC",
+        )
+    )
     for kind in ("SWR", "No SWR"):
         rows = vr.cohort_rows(
             stops, events, experiences, kind=kind, excluded_intervals=excluded

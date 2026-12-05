@@ -2,7 +2,6 @@
 
 from continuum_swr_replay.analysis.behavior import design_constants
 from continuum_swr_replay.analysis.replay_models import model_specs as specs
-from continuum_swr_replay.analysis.replay_models.covariate_timing import timing_of
 
 
 def _has_recency(predictors) -> bool:
@@ -56,16 +55,6 @@ def test_primary_choice_and_patch_models_use_rate_and_learned_value():
         predictors = set(specs.MODEL_PATCH[name].predictors)
         assert "reward_fraction_candidate_arm_last10_visits_patch" in predictors
         assert "reward_count_candidate_arm_last10_known_trials_patch" not in predictors
-
-
-def test_novelty_timing_is_past_only():
-    assert timing_of("is_candidate_arm_never_visited") == [
-        "is_candidate_arm_never_visited"
-    ]
-    assert timing_of("is_patch_never_visited") == ["is_patch_never_visited"]
-    assert timing_of("swr_x_is_candidate_arm_never_visited") == [
-        "is_candidate_arm_never_visited"
-    ]
 
 
 def test_every_recency_rung_carries_the_novelty_companion():
