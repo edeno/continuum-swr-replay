@@ -254,7 +254,7 @@ One class or two: do SWR-coupled and non-SWR non-local events differ by kind or 
 
 Where along the track event content sits: each time bin's arm and place on it.
 
-`event_place_mass`, `check_arm_orientation`, `arm_positions`, `distance_to_nearest_well`, `arm_lengths_cm`, `even_content`, `content_density_along_arms`, `leaf_and_trunk_profiles`, `log2_density_against_even`, `log2_density_ratio`, `distance_from_animal_shares`, `content_place_shares`, `epoch_place_shares`, `place_share_intervals`, `place_share_statistics`, `event_place_shares`, `event_well_counts`, `well_count_shares`, `event_patch_counts`, `patch_count_shares`, `patch_content_shares`, `event_start_end`, `start_end_shares`, `remote_well_share_by_extent`
+`event_place_mass`, `check_arm_orientation`, `arm_positions`, `distance_to_nearest_well`, `arm_lengths_cm`, `even_content`, `content_density_along_arms`, `leaf_and_trunk_profiles`, `log2_density_against_even`, `log2_density_ratio`, `distance_from_animal_shares`, `content_place_shares`, `epoch_place_shares`, `place_share_intervals`, `place_share_statistics`, `event_place_shares`, `event_well_counts`, `well_count_shares`, `event_patch_counts`, `patch_count_shares`, `patch_content_shares`, `event_start_end`, `start_end_shares`, `remote_well_share_by_extent`, `zone_density_statistics`
 
 ### `src/continuum_swr_replay/analysis/event_properties/content_occupancy.py`
 
@@ -592,12 +592,6 @@ How much each group of a fit's rows moves the fit: leave-one-group-out influence
 
 `GroupInfluence`, `group_influence`, `fit_penalty`, `term_shifts`
 
-### `src/continuum_swr_replay/analysis/regression/interleaved.py`
-
-The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
-
-`InterleavedControl`, `InterleavedSearch`, `interleaved_search`
-
 ### `src/continuum_swr_replay/analysis/regression/likelihoods.py`
 
 Log-likelihoods of the shared fitter and their derivatives on the eta scale.
@@ -616,12 +610,6 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 `bucket_size`, `group_starts`, `group_sizes`, `pad_values`, `Rows`, `Groups`, `pad_rows`, `pad_groups`
 
-### `src/continuum_swr_replay/analysis/regression/per_response.py`
-
-Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.responses.select_response_penalties` with ``choice="per_response"``).
-
-`PerResponseInterleaved`, `PerResponseFit`, `select_per_response`, `fit_each_response`
-
 ### `src/continuum_swr_replay/analysis/regression/pspline.py`
 
 Cubic P-splines: a B-spline basis on fixed, equally spaced knots.
@@ -639,12 +627,6 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
 
 `PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
-
-### `src/continuum_swr_replay/analysis/regression/responses.py`
-
-Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
-
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -892,12 +874,6 @@ The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track
 
 `ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
 
-### `scripts/checks/_mgcv_data_sets.py`
-
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
-
-`stop_bins`, `bins_of`, `make_data`
-
 ### `scripts/checks/_regression_reference.py`
 
 Reference cases of the shared regression fitter, and the rule that compares them.
@@ -946,23 +922,11 @@ Check that the held-out runs' stored folds are the fold rule's folds.
 
 `epoch_folds_check`, `main`
 
-### `scripts/checks/compare_interleaved_to_bam.py`
-
-Compare the interleaved search of the responses fitter with mgcv's ``bam``.
-
-`fixture_path`, `fit_interleaved`, `agreement`, `run_bam`, `main`
-
 ### `scripts/checks/compare_memoryless_to_reference.py`
 
 Run the port and the reference's own arithmetic on one input, and compare.
 
 `window_counts`, `overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `fields_and_thresholds`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
-
-### `scripts/checks/compare_mpfc_series_to_mgcv.py`
-
-Compare the mPFC series' fits with mgcv on one synthetic recording day.
-
-`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
 
 ### `scripts/checks/compare_regression_reference.py`
 
@@ -980,7 +944,7 @@ Compare the shared fitter without a penalty with the content fitter on real sess
 
 Compare the shared regression fitter with mgcv on small synthetic data sets.
 
-`fit_ours`, `agreement`, `run_mgcv`, `main`
+`stop_bins`, `bins_of`, `make_data`, `fit_ours`, `agreement`, `run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_to_neurospatial.py`
 
@@ -1512,7 +1476,7 @@ Run the replay-content analysis suite on one event source and save fits.
 
 Fit the models of the content series, and store the fits.
 
-`ContentTables`, `session_not_at_risk`, `load_tables`, `make_plan`, `cohort_piece`, `main`
+`make_plan`, `cohort_piece`, `main`
 
 ### `scripts/replay_models/content/fit_replay_content_models.py`
 
@@ -1550,35 +1514,11 @@ Per-event SWR-coupling strength (ripple power) vs behavioral covariates.
 
 `build_parser`, `main`
 
-### `scripts/replay_models/mpfc/_mpfc_run.py`
-
-Not a script: what the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
-
-`days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
-
-### `scripts/replay_models/mpfc/assess_mpfc_series.py`
-
-Assess the stored fits of an mPFC series run: the held-out comparison and the goodness-of-fit checks.
-
-`heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`, `main`
-
-### `scripts/replay_models/mpfc/fit_mpfc_series.py`
-
-Fit the models of the mPFC series, and store the fits.
-
-`plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`, `main`
-
-### `scripts/replay_models/mpfc/read_mpfc_series.py`
-
-Read the stored fits of an mPFC series run: the per-cell readings and the readings over cells, days and animals, without a new fit.
-
-`read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece`, `main`
-
 ### `scripts/replay_models/rate/_rate_series_run.py`
 
 Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
 
-`Response`, `require_response_allowed`, `simulated_cohort`, `truth_path`, `models_of`, `write_pickle`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `read_cohort`, `design_cohort`, `rate_fit`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `safe`, `Plan`, `analyzed_sessions`, `register_analyzed_keys`, `analyzed_without_rows`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `claim_alive`, `clear_claims`, `write_parquet`, `without_labels`, `Tables`, `load_tables`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `units_table`, `gathered`, `summaries`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`, `exit_on_failure`
+`Response`, `require_response_allowed`, `truth_path`, `models_of`, `write_pickle`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `read_cohort`, `design_cohort`, `rate_fit`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `safe`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `claim_alive`, `clear_claims`, `write_parquet`, `without_labels`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`, `exit_on_failure`
 
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
@@ -1590,7 +1530,7 @@ Assess the stored fits of a rate series run: the held-out comparison and the goo
 
 The collinearity gate of the rate series' covariates, on the analyzed visits.
 
-`input_paths`, `output_paths`, `epoch_id`, `cached_experiences`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
+`input_paths`, `output_paths`, `session_visits`, `add_products`, `missing_by_reason`, `gate_tables`, `main`
 
 ### `scripts/replay_models/rate/describe_visit_clocks.py`
 
@@ -1602,13 +1542,13 @@ Model-free event-start rates on the three visit clocks, per kind and animal.
 
 Fit the models of the visit rate series, and store the fits.
 
-`make_plan`, `cohort_piece`, `simulated_cohort_piece`, `main`
+`make_plan`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `main`
 
 ### `scripts/replay_models/rate/launch_rate_series.py`
 
 Run the stages of a rate series run in tmux, with many workers.
 
-`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `worker_commands`, `driver`, `main`
+`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
 
 ### `scripts/replay_models/rate/read_rate_series.py`
 
@@ -1620,7 +1560,7 @@ Read the stored fits of a rate series run: the unit tables and the readings over
 
 Where an event or a stop lies relative to the well visits.
 
-`window_visit_context`, `visit_context_of_samples`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
+`window_visit_context`, `visit_context_of_samples`, `visit_intervals`, `stop_visit_columns`, `event_visit_columns`, `assign_visit_current_arm`
 
 ### `src/continuum_swr_replay/analysis/replay_models/coefficient_statistics.py`
 
@@ -1644,7 +1584,7 @@ The events a content ladder is fit on, and where the others went.
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `assign_roles`, `check_candidates`, `session_rows`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `FittedCohort`, `fitted_cohort`, `reference_log_duration`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `assign_roles`, `check_candidates`, `session_rows`, `ContentCohort`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `leave_out_not_at_risk`, `FittedCohort`, `fitted_cohort`, `reference_log_duration`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `recency_grid_cells`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
 
@@ -1692,7 +1632,7 @@ How three content estimators agree, fit on one shared event set per session.
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
-`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
+`arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `drawn_first_cell_ends`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/session_fits.py`
 
@@ -1724,71 +1664,11 @@ Which sessions of a rung pair can be compared by an information criterion.
 
 `why_not_comparable`, `pair_rung_fits`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
-
-One mPFC cell's spikes around the events of a set, event by event: what Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
-
-`EventRaster`, `silent_epochs`, `rows_in_cell_fit`, `cell_fit_slices`, `event_raster`, `events_reaching_by_epoch`, `lag_rates`, `fitted_lag_rate`, `joined_lag_rates`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/example_cells.py`
-
-Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/generate_figure07.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
-
-`cell_patterns`, `candidates`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py`
-
-The rows, the cells and the event sets of the mPFC series, for one recording day.
-
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py`
-
-The mPFC series: one Poisson model per cell and recording day, one model for each question.
-
-`lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `RowsAt`, `design_at`, `baseline_columns`, `DaySearch`, `DayFit`, `fit_day`, `fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
-
-The goodness of fit of a day fit of the mPFC series.
-
-`nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `cell_rows`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py`
-
-The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
-
-`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
-
-What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth, and the held-out summary of a cross-validation run.
-
-`CellChoice`, `cell_rates_hz`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
-
-A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
-
-`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `lead_in_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `HistorySupport`, `history_support`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
-
-The readings of the mPFC series over cells, recording days and animals.
-
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `kernel_resemblance`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
-
-Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
-
-`MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `theta_phase_modulation`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/content_weighted_rates.py`
 
 Content-weighted rates: the observed event rate split by what the events represent.
 
-`axis_cells`, `match_events_to_bins`, `content_weighted_rates`, `summarize_content_weighted_rates`
+`match_events_to_bins`, `content_weighted_rates`, `summarize_content_weighted_rates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
@@ -1800,7 +1680,7 @@ The event-history terms of the visit rate series (``B5``, ``B6``).
 
 The kind given an event: a Bernoulli model of SWR against No SWR.
 
-`kind_cohort_rows`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
+`kind_cohort_rows`, `kind_cohort_from`, `kind_axis_counts`, `support_actions`, `fit_event_kind`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_rasters.py`
 
@@ -1812,7 +1692,7 @@ Event rasters of the rate series' rows: each well visit's events, the way spike 
 
 The drop of the rate before leaving that the event rule alone gives.
 
-`bin_rooms`, `event_durations`, `lost_share`, `expected_drop`, `drop_over_animals`
+`bin_rooms`, `event_durations`, `lost_share`, `expected_drop`, `drop_over_animals`, `drop_contrast`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
@@ -1830,13 +1710,13 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
-`plain_rates`, `summarize_plain_rates`, `no_rate_reasons`, `bin_cells`, `cell_totals`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`
+`session_counts`, `plain_rates`, `summarize_plain_rates`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py`
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`select_terms`, `compared_models`, `score_rows`, `heldout_rows`, `session_folds`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_gains`, `gain_summary`
+`select_terms`, `compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
@@ -1848,13 +1728,13 @@ The goodness-of-fit checks of a fitted model of the visit rate series.
 
 What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
 
-`family_digest`, `FitFamily`, `models_digest`, `save_fit`, `load_fit`, `kind_cohort_from`
+`family_digest`, `FitFamily`, `models_digest`, `records_path`, `save_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/simulated_response.py`
 
 A simulated response for the rate series: events of both kinds drawn forward in time on the real visits, with a planted truth.
 
-`arrival_curve`, `history_kernel`, `history_kernel_roughness`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `visit_term_rng`, `visit_rng`, `step_log_ratio`, `draw_session`, `table_events`, `truth_table`
+`arrival_curve`, `history_kernel`, `history_kernel_roughness`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `visit_term_rng`, `visit_rng`, `step_log_ratio`, `draw_session`, `table_events`, `truth_table`, `simulated_cohort`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/stop_statistics.py`
 
@@ -1878,13 +1758,13 @@ Model-free event-start rates on the three visit clocks, and how stops end.
 
 The collinearity gate of the rate series: the covariates alone, before a fit.
 
-`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`
+`GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `axis_counts`, `SeriesFamily`, `CohortRows`, `cohort_rows`, `not_at_risk_starts`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
+`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `axis_counts`, `SeriesFamily`, `CohortRows`, `cohort_rows`, `not_at_risk_starts`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_scenarios.py`
 
@@ -1904,6 +1784,12 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 `axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/visit_tables.py`
+
+The visit rate and content series' input tables under the data root, read once per process (no database).
+
+`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
+
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 
 The held-out comparison of a series' models: one harness for every family.
@@ -1914,19 +1800,19 @@ The held-out comparison of a series' models: one harness for every family.
 
 The form both behavior model series share: the rate series (``rate.visit_rate``) and the content series (``content.content_series``).
 
-`VisitRateSettings`, `TermDefinition`, `clock_smooth`, `count_smooth`, `value_smooth`, `value_cells`, `well_columns`, `well_terms`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`VisitRateSettings`, `TermDefinition`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_readings.py`
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `as_ratio`, `curve_peak`
+`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 
-The visit covariates of the rate series: one row per analyzed well visit.
+The visit covariates of the rate and content series: one row per analyzed well visit.
 
-`evidence_count`, `visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
+`evidence_count`, `visits_since_patch_entry`, `visit_covariates`, `attach_visit_covariates`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_design.py`
 

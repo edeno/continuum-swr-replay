@@ -132,12 +132,13 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `run_stay_leave.py` ("Stage 6") — content × reward outcome → stay or leave.
 
 ## `figures/` — publication figures
-- `generate_figure01.py`, `generate_figure02.py`, `generate_figure07.py`, `generate_all_figures.py` (orchestrator).
+- `generate_figure01.py`, `generate_figure02.py`, `generate_figure07.py` (mPFC), `generate_all_figures.py` (orchestrator).
 - `generate_figure03.py` — what SWR and no-SWR events are (duration, state probability, spatial extent, speed) and when they occur over a well visit (the observed rate, reward in the data and in the rate series' model), and the held-out gains of the terms its text tests.
-- `generate_figure04.py` — what the events represent: where the content lies on the track, and the content series' shares by class of arm over a visit, its model's odds, the arms not visited recently, and the held-out gains of the terms its text tests.
-- `generate_figure05.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series), and the held-out gains of those terms in both series.
+- `generate_figure04.py` — where the content lies on the track: the track once per kind, content along the arms, and the distance of the content from the animal.
+- `generate_figure05.py` — how the content changes over a visit and with experience: the content series' shares by class of arm over a visit, its model's odds, the arms visited recently, reward, and the held-out gains of the terms its text tests.
+- `generate_figure06.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series), and the held-out gains of those terms in both series.
 - `generate_supp_figure04.py` — the rate series' supplement (S4): the rate models' covariates, their other effects and the variants' held-out gains; the event rasters (second page); the leaving curve, the reward on earlier visits, the drift over the session and the terms' held-out gains (third page).
-- `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm and the held-out gains (third page).
+- `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm, the held-out gains and value (third page).
 - `generate_uncertainty_content_figure.py` — the uncertainty/content story and its diagnostic figures.
 - `generate_supp_*.py`, `generate_event_gallery.py`, `run_event_gallery.sh`.
 - `plot_swr_contrast_coefs.py` — per-animal coefficient forest plots for the `is_swr` content contrast ladders (arm and patch).

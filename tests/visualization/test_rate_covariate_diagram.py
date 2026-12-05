@@ -18,6 +18,7 @@ import pytest  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,  # noqa: E402
 )
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
 from continuum_swr_replay.visualization import (
     rate_covariate_diagram as diagram,  # noqa: E402
 )
@@ -78,7 +79,7 @@ def test_the_first_in_animal_day_epoch_order_is_taken():
         ]
     )
     chosen = diagram.choose_stretch(visits, n_visits=8)
-    assert tuple(chosen.iloc[0][list(diagram.SESSION_KEY)]) == (
+    assert tuple(chosen.iloc[0][list(SESSION_COLUMNS)]) == (
         "aa",
         "20200101",
         "04_r2",

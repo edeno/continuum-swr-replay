@@ -31,6 +31,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..series_form import ARRIVAL, LEAVING, REWARD, UNIT, VISIT_REWARDED
 from .visit_rate import RESPONSE, CohortRows
@@ -51,8 +52,6 @@ CLOCKS: dict[str, tuple[str, float]] = {
 }
 #: The density image's cells (s) and row-bins per reward block.
 DENSITY_CELL_S, DENSITY_ROWS = 0.25, 200
-
-_KEYS = ["animal", "session_date", "epoch"]
 
 
 def visit_events(
@@ -82,7 +81,7 @@ def visit_events(
             bins, [UNIT, ARRIVAL, LEAVING, REWARD, VISIT_REWARDED, RESPONSE],
             "the cohort rows",
         )  # fmt: skip
-        fields = dict(zip(_KEYS, key, strict=True))
+        fields = dict(zip(SESSION_COLUMNS, key, strict=True))
         visit = bins[UNIT].to_numpy()
         length = (bins[ARRIVAL] + bins[LEAVING]).groupby(visit).max()
         rewarded = bins[VISIT_REWARDED].groupby(visit).max() == 1
@@ -153,7 +152,7 @@ def pool_density(
     """
     column, end = CLOCKS[clock]
     edges = np.arange(round(end / width) + 1) * width
-    keys = _KEYS + ["visit"]
+    keys = [*SESSION_COLUMNS, "visit"]
     out = []
     for kind, mine in events.groupby("kind", sort=True):
         times = mine.groupby(keys)[column].apply(np.asarray)
@@ -208,16 +207,20 @@ def choose_example_session(visits: pd.DataFrame, events: pd.DataFrame) -> tuple:
     tuple
         ``(animal, session_date, epoch)``.
     """
-    per_session = visits.groupby(_KEYS).size().rename("visits").to_frame()
+    per_session = (
+        visits.groupby(list(SESSION_COLUMNS)).size().rename("visits").to_frame()
+    )
     for kind, mine in events.groupby("kind"):
-        per_session[kind] = mine.groupby(_KEYS).size()
+        per_session[kind] = mine.groupby(list(SESSION_COLUMNS)).size()
     per_session = per_session.fillna(0).reset_index()
     per_animal = (
         per_session.groupby("animal")["visits"].sum().sort_values(kind="stable")
     )
     animal = per_animal.index[len(per_animal) // 2]
-    mine = per_session[per_session["animal"] == animal].sort_values(_KEYS)
-    columns = [c for c in mine.columns if c not in _KEYS]
+    mine = per_session[per_session["animal"] == animal].sort_values(
+        list(SESSION_COLUMNS)
+    )
+    columns = [c for c in mine.columns if c not in SESSION_COLUMNS]
     score = sum((mine[c] - mine[c].median()).abs() / mine[c].median() for c in columns)
     best = mine.loc[score.idxmin()]
-    return tuple(best[k] for k in _KEYS)
+    return tuple(best[k] for k in SESSION_COLUMNS)

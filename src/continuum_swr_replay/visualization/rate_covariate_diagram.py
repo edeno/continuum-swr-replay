@@ -24,7 +24,7 @@ visits is drawn as it was.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import networkx as nx
@@ -58,12 +58,16 @@ from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization.palettes import COLORS
 from continuum_swr_replay.visualization.plots import (
     plot_linear_track_graph_strip,
     plot_track_graph_2d,
 )
-from continuum_swr_replay.visualization.publication_style import LINE_WIDTH_LIMITS_PT
+from continuum_swr_replay.visualization.publication_style import (
+    LINE_WIDTH_LIMITS_PT,
+    SMALL_SIZE,
+)
 
 __all__ = [
     "Behavior",
@@ -72,7 +76,6 @@ __all__ = [
     "N_VISITS",
     "PATCH_COLORS",
     "POSITION_STEP_S",
-    "SESSION_KEY",
     "Stretch",
     "TRACKS",
     "TRACK_COLUMNS",
@@ -90,9 +93,6 @@ __all__ = [
     "time_window",
     "visit_table",
 ]
-
-#: The columns that name a session, in the order the stretches are searched.
-SESSION_KEY: tuple[str, ...] = ("animal", "session_date", "epoch")
 
 #: The stretch's number of consecutive visits, the longest visit it may hold
 #: (s), and the fewest visits on each side of its patch move and of its rule
@@ -180,7 +180,6 @@ VISIT_SHADE = "#f0f0f0"
 #: the track keys' alone (the keys' tab10 colors hold an orange near the SWR
 #: color and a gray near the plain marks).
 VISIT_BOX = "0.82"
-SMALL = 6
 #: The animal's position: magenta, the project's convention.
 ANIMAL_COLOR = "magenta"
 #: The position's points: one per step of time (s), and their size (pt^2).
@@ -198,7 +197,7 @@ MAP_LEFT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN = 0.02, 0.5, 0.5
 WELL_NUMBER_PT = 5.0
 
 _ROW_COLUMNS = (
-    *SESSION_KEY,
+    *SESSION_COLUMNS,
     vr.UNIT,
     "bin_start_s",
     "bin_end_s",
@@ -246,7 +245,7 @@ def visit_table(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFra
     Returns
     -------
     pd.DataFrame
-        By :data:`SESSION_KEY` and visit (``well_visit_id``): ``visit_index``,
+        By :data:`SESSION_COLUMNS` and visit (``well_visit_id``): ``visit_index``,
         ``well``, ``patch``, ``start_s`` (the first poke-in, the first bin's
         middle less its time since arrival), ``end_s`` (the final poke-out),
         ``duration_s``, ``rewarded``, ``pump_s`` (the left edge of the first
@@ -262,7 +261,7 @@ def visit_table(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFra
     """
     rows = _with_no_swr(swr_rows, no_swr_rows)
     rows["_pump"] = rows["bin_start_s"].where(rows[vr.REWARD] == 1)
-    keys = [*SESSION_KEY, vr.UNIT]
+    keys = [*SESSION_COLUMNS, vr.UNIT]
     visits = (
         rows.sort_values([*keys, "bin_start_s"])
         .groupby(keys, sort=True)
@@ -369,10 +368,10 @@ def choose_stretch(visits: pd.DataFrame, n_visits: int = N_VISITS) -> pd.DataFra
     ValueError
         If no stretch qualifies.
     """
-    order = [*SESSION_KEY, "visit_index"]
+    order = [*SESSION_COLUMNS, "visit_index"]
     visits = visits.sort_values(order).reset_index(drop=True)
     first_without_change = None
-    for _, session in visits.groupby(list(SESSION_KEY), sort=True):
+    for _, session in visits.groupby(list(SESSION_COLUMNS), sort=True):
         for start in range(len(session) - n_visits + 1):
             window = session.iloc[start : start + n_visits]
             qualifies, one_rule_change = _qualifies(window, n_visits)
@@ -409,7 +408,7 @@ class Stretch:
         """The stretch, JSON-ready, for the figure's provenance."""
         first = self.visits.iloc[0]
         return {
-            **{key: str(first[key]) for key in SESSION_KEY},
+            **{key: str(first[key]) for key in SESSION_COLUMNS},
             "well_visit_ids": [int(v) for v in self.visits[vr.UNIT]],
             "visit_indices": [int(v) for v in self.visits["visit_index"]],
             "start_s": float(self.visits["start_s"].iloc[0]),
@@ -429,7 +428,7 @@ def stretch_of(
     rows = _with_no_swr(swr_rows, no_swr_rows)
     first = visits.iloc[0]
     same_session = np.logical_and.reduce(
-        [rows[key].astype(str) == str(first[key]) for key in SESSION_KEY]
+        [rows[key].astype(str) == str(first[key]) for key in SESSION_COLUMNS]
     )
     rows = rows[same_session & rows[vr.UNIT].isin(visits[vr.UNIT])]
     rows = rows.sort_values("bin_start_s").reset_index(drop=True)
@@ -613,7 +612,7 @@ def _frame(
     ``names`` when given), the label at the left."""
     ax.set_ylim(lo, hi)
     ax.set_yticks(ticks)
-    ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
+    ax.tick_params(axis="y", labelsize=SMALL_SIZE, length=1.5, pad=1)
     ax.tick_params(axis="x", bottom=False, labelbottom=False)
     for side in ("bottom", "top", "right"):
         ax.spines[side].set_visible(False)
@@ -631,10 +630,10 @@ def _frame(
         ax.tick_params(axis="y", left=False)
         ax.spines["left"].set_visible(False)
     if label is not None:
-        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
 
 
-def _round_top(value: float) -> float:
+def round_top(value: float) -> float:
     """A round top for an axis: 1, 2 or 5 times a power of ten."""
     if not np.isfinite(value) or value <= 0:
         return 1.0
@@ -646,7 +645,7 @@ def _right_note(ax: Axes, y: float, text: str, **style) -> None:
     """A note in the margin right of a track, at ``y`` in data units."""
     ax.annotate(
         text, (1.0, y), xycoords=ax.get_yaxis_transform(), xytext=(3, 0),
-        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL_SIZE,
         annotation_clip=False, **style,
     )  # fmt: skip
 
@@ -656,7 +655,7 @@ def _within(frame: pd.DataFrame, window: tuple[float, float]) -> pd.DataFrame:
     return frame.loc[window[0] : window[1]]
 
 
-def _inch_box(ax: Axes, left: float, bottom: float, width: float, height: float):
+def inch_box(ax: Axes, left: float, bottom: float, width: float, height: float):
     """A box in inches from the figure's lower left, as an inset's bounds in
     ``ax``'s axes fraction."""
     fig = ax.figure
@@ -675,7 +674,7 @@ def _draw_track_map(ax: Axes, behavior: Behavior) -> Axes:
     fig = ax.figure
     top_in = ax.get_position().y1 * fig.get_figheight()
     track_map = ax.inset_axes(
-        _inch_box(ax, MAP_LEFT_IN, top_in - MAP_HEIGHT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN),
+        inch_box(ax, MAP_LEFT_IN, top_in - MAP_HEIGHT_IN, MAP_WIDTH_IN, MAP_HEIGHT_IN),
         label="a|position|map",
     )
     graph = behavior.track_graph
@@ -691,7 +690,7 @@ def _draw_track_map(ax: Axes, behavior: Behavior) -> Axes:
         offset = WELL_NUMBER_PT * away / np.hypot(*away)
         track_map.annotate(
             f"{well}", graph.nodes[well]["pos"], xytext=tuple(offset),
-            textcoords="offset points", ha="center", va="center", fontsize=SMALL,
+            textcoords="offset points", ha="center", va="center", fontsize=SMALL_SIZE,
             annotation_clip=False, gid=f"map|well|{well}",
         )  # fmt: skip
     return track_map
@@ -717,7 +716,7 @@ def thin_by_time(time: np.ndarray, step: float) -> np.ndarray:
     return np.r_[True, np.diff(bins) > 0]
 
 
-def _draw_position(
+def draw_position(
     ax: Axes, behavior: Behavior, zero: float, window: tuple[float, float], label: str
 ) -> None:
     """The animal's linearized position as magenta points, one per
@@ -742,25 +741,40 @@ def _draw_position(
                s=POSITION_POINT_SIZE, color=ANIMAL_COLOR, lw=0, zorder=2,
                rasterized=True, gid="position|animal")  # fmt: skip
     _frame(ax, None, 0.0, top, [])
+    track_strip(ax, behavior, top, label, node_size=4, edge_linewidth=1.5)
+    _draw_track_map(ax, behavior)
+
+
+def track_strip(
+    ax: Axes,
+    behavior: Behavior,
+    top: float,
+    label: str,
+    node_size: float,
+    edge_linewidth: float,
+) -> Axes:
+    """The linearized track as a strip flush to the row's left, its key (the
+    same edge order and spacing, to ``top``), labeled ``<row label>|strip``,
+    with no ticks (which would crowd the 2D map) and the row's ``label`` left
+    of it; the strip's axes."""
     fig = ax.figure
     box = ax.get_position()
     left_in = box.x0 * fig.get_figwidth()
     strip = ax.inset_axes(
-        _inch_box(ax, left_in - STRIP_GAP_IN - STRIP_IN, box.y0 * fig.get_figheight(),
-                  STRIP_IN, box.height * fig.get_figheight()),
-        label="a|position|strip",
+        inch_box(ax, left_in - STRIP_GAP_IN - STRIP_IN, box.y0 * fig.get_figheight(),
+                 STRIP_IN, box.height * fig.get_figheight()),
+        label=f"{ax.get_label()}|strip",
     )  # fmt: skip
     plot_linear_track_graph_strip(
         behavior.track_graph, behavior.edge_order, behavior.edge_spacing, ax=strip,
-        max_position=top, node_size=4, edge_linewidth=1.5,
+        max_position=top, node_size=node_size, edge_linewidth=edge_linewidth,
     )  # fmt: skip
-    # the strip is the key: no ticks, which would crowd the 2D map
     strip.set_yticks([])
     strip.spines["left"].set_visible(False)
     strip.patch.set_visible(False)
-    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL,
+    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE,
                      labelpad=2)  # fmt: skip
-    _draw_track_map(ax, behavior)
+    return strip
 
 
 def _draw_speed(
@@ -769,7 +783,7 @@ def _draw_speed(
     """The speed as a filled gray trace, with the line the event rule uses."""
     position = _within(behavior.position, window)
     speed = position["head_speed"].to_numpy(dtype=float)
-    top = _round_top(float(np.nanmax(speed)))
+    top = round_top(float(np.nanmax(speed)))
     ax.fill_between(position.index.to_numpy() - zero, speed, color="0.7",
                     lw=0, gid="speed")  # fmt: skip
     threshold = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
@@ -799,7 +813,7 @@ def _draw_ports(
     _frame(ax, None, -0.6, 1.6, [0, 1], names=["Nose in port", "Reward pump"])
 
 
-def _draw_visit_boxes(
+def draw_visit_boxes(
     ax: Axes, rows: pd.DataFrame, visits: pd.DataFrame, zero: float, label: str
 ) -> None:
     """A box per well visit, first poke-in to final poke-out, in the one
@@ -816,7 +830,7 @@ def _draw_visit_boxes(
                       edgecolor="none", gid=f"visits|{unit}")
         )  # fmt: skip
         ax.text(left + visit.duration_s / 2, 0.5, f"{well}", ha="center",
-                va="center", fontsize=SMALL, gid="visits|well")  # fmt: skip
+                va="center", fontsize=SMALL_SIZE, gid="visits|well")  # fmt: skip
     _frame(ax, label, 0, 1, [])
 
 
@@ -868,7 +882,7 @@ def _draw_ripple(
     ax.get_yticklabels()[1].set_va("center")
 
 
-def _draw_events(ax: Axes, x: np.ndarray, rows: pd.DataFrame) -> None:
+def draw_events(ax: Axes, x: np.ndarray, rows: pd.DataFrame) -> None:
     """A tick at each bin that holds an event start, SWR above No SWR, the
     rows named in the kinds' colors."""
     for kind, column, y in (("SWR", vr.RESPONSE, 1.0), ("No SWR", NO_SWR_COUNT, 0.0)):
@@ -917,11 +931,11 @@ def _draw_count(
             missing.append(middle)
             continue
         value = float(first.loc[visit, TRACK_COLUMNS[track]])
-        ax.text(middle, 0.5, f"{value:g}", ha="center", va="center", fontsize=SMALL,
+        ax.text(middle, 0.5, f"{value:g}", ha="center", va="center", fontsize=SMALL_SIZE,
                 gid=f"{track}|{int(visit)}")  # fmt: skip
     if missing:
         ax.text((min(missing) + max(missing)) / 2, 0.5, _NOT_YET[track], ha="center",
-                va="center", fontsize=SMALL, color="0.4", gid=f"{track}|not yet")  # fmt: skip
+                va="center", fontsize=SMALL_SIZE, color="0.4", gid=f"{track}|not yet")  # fmt: skip
     _frame(ax, label, 0, 1, [])
 
 
@@ -950,12 +964,12 @@ def _draw_earlier(
         ax.spines[side].set_visible(False)
     ax.yaxis.tick_right()
     ax.set_yticks([1, 5, 10])
-    ax.tick_params(axis="y", labelsize=SMALL, length=1.5, pad=1)
-    ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+    ax.tick_params(axis="y", labelsize=SMALL_SIZE, length=1.5, pad=1)
+    ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
     ax.yaxis.set_label_position("left")
     ax.annotate(
         "visits\nback", (1.0, 0.5), xycoords="axes fraction", xytext=(12, 0),
-        textcoords="offset points", ha="left", va="center", fontsize=SMALL,
+        textcoords="offset points", ha="left", va="center", fontsize=SMALL_SIZE,
         annotation_clip=False,
     )  # fmt: skip
 
@@ -981,67 +995,87 @@ def draw_stretch(
     labels = {name: label for name, label, _ in TRACKS}
     window = time_window(stretch)
 
-    _draw_position(axes["position"], behavior, zero, window, labels["position"])
-    _draw_visit_boxes(axes["visits"], rows, visits, zero, labels["visits"])
+    draw_position(axes["position"], behavior, zero, window, labels["position"])
+    draw_visit_boxes(axes["visits"], rows, visits, zero, labels["visits"])
     _draw_speed(axes["speed"], behavior, zero, window, labels["speed"])
     _draw_ports(axes["ports"], behavior, zero, window)
     _draw_nonlocal(axes["nonlocal"], behavior, zero, window, labels["nonlocal"])
     _draw_ripple(axes["ripple"], behavior, zero, window, labels["ripple"])
-    _draw_events(axes["events"], x, rows)
+    draw_events(axes["events"], x, rows)
     _draw_reward(axes["reward"], rows, zero, labels["reward"])
 
-    clock_top = _round_top(float(visits["duration_s"].max()))
+    clock_top = round_top(float(visits["duration_s"].max()))
     for track in ("arrival", "leaving"):
         _per_visit_lines(axes[track], x, rows, TRACK_COLUMNS[track], track)
         _frame(axes[track], labels[track], 0, clock_top, [0, clock_top])
     _per_visit_lines(axes["value"], x, rows, VALUE, "value")
     _frame(axes["value"], labels["value"], 0, 1, [0, 1])
-    top = _round_top(float(np.nanmax(rows[UNCERTAINTY])))
+    top = round_top(float(np.nanmax(rows[UNCERTAINTY])))
     _per_visit_lines(axes["uncertainty"], x, rows, UNCERTAINTY, "uncertainty")
     _frame(axes["uncertainty"], labels["uncertainty"], 0, top, [0, top])
     for track in _COUNTS:
         _draw_count(axes[track], rows, visits, track, zero, labels[track])
     _draw_earlier(axes["earlier"], stretch, zero, labels["earlier"])
 
+    time_axis(axes, visits, zero, window, TRACKS[-1][0])
+
+
+def time_axis(
+    axes: Mapping[str, Axes],
+    visits: pd.DataFrame,
+    zero: float,
+    window: tuple[float, float],
+    bottom: str,
+    keep_background: Sequence[str] = (),
+    **ticks: float,
+) -> Axes:
+    """The panel's one real time axis: every row's x limits the ``window``
+    (s from ``zero``), one light column per visit behind the rows from the
+    top of the well-visit row to the bottom of the row ``bottom`` (gaps
+    included; the rows' backgrounds left out so that it shows, but those of
+    ``keep_background``), and the time ticks and label under ``bottom``
+    (``ticks``: further x tick styles); that row's axes."""
     lo, hi = window
     for ax in axes.values():
         ax.set_xlim(lo - zero, hi - zero)
-    bottom = axes["earlier"]
-    _shade_visits(axes, visits, zero)
-    bottom.spines["bottom"].set_visible(True)
-    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL)
-    bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
-    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
-
-
-def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -> None:
-    """One light column per visit behind the tracks, from the top of the
-    well-visit row to the bottom of the last track, gaps between the tracks
-    included; the tracks' backgrounds are left out so that it shows."""
-    top, bottom = axes["visits"], axes[TRACKS[-1][0]]
-    fig = bottom.figure
-    transform = blended_transform_factory(bottom.transData, fig.transFigure)
-    y0, y1 = bottom.get_position().y0, top.get_position().y1
-    for ax in axes.values():
-        ax.patch.set_visible(False)
+    last = axes[bottom]
+    fig = last.figure
+    transform = blended_transform_factory(last.transData, fig.transFigure)
+    y0, y1 = last.get_position().y0, axes["visits"].get_position().y1
+    for name, ax in axes.items():
+        if name not in keep_background:
+            ax.patch.set_visible(False)
     for visit in visits.itertuples():
         fig.add_artist(
             Rectangle((visit.start_s - zero, y0), visit.duration_s, y1 - y0,
                       transform=transform, facecolor=VISIT_SHADE, edgecolor="none",
                       zorder=-1, gid=f"shade|{int(getattr(visit, vr.UNIT))}")
         )  # fmt: skip
+    last.spines["bottom"].set_visible(True)
+    last.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL_SIZE,
+                     **ticks)  # fmt: skip
+    last.set_xticks(np.arange(0.0, hi - zero, 10.0))
+    last.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL_SIZE)
+    return last
 
 
 def figure_axes(
-    fig: Figure, top_in: float, left_in: float, width_in: float, gap_in: float = 0.025
+    fig: Figure,
+    top_in: float,
+    left_in: float,
+    width_in: float,
+    gap_in: float = 0.025,
+    tracks: Sequence[tuple[str, str | None, float]] = TRACKS,
 ) -> dict[str, Axes]:
-    """One axes per row of :data:`TRACKS`, top to bottom from ``top_in`` (in)
-    below the figure's top, ``left_in`` (in) from its left and ``width_in``
-    wide, ``gap_in`` between rows; each labeled ``a|<track>``."""
+    """One axes per row of ``tracks`` (by default :data:`TRACKS`; the content
+    diagram's, ``content_covariate_diagram.TRACKS``), top to bottom from
+    ``top_in`` (in) below the figure's top, ``left_in`` (in) from its left
+    and ``width_in`` wide, ``gap_in`` between rows; each labeled
+    ``a|<track>``."""
     width, height = fig.get_size_inches()
     axes: dict[str, Axes] = {}
     y = top_in
-    for name, _, h in TRACKS:
+    for name, _, h in tracks:
         axes[name] = fig.add_axes(
             (left_in / width, (height - y - h) / height, width_in / width, h / height),
             label=f"a|{name}",

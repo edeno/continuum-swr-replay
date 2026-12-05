@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -12,6 +14,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
 )
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
@@ -491,6 +494,61 @@ def test_the_role_levels_are_per_day_in_an_animals_fit():
             assert roles == names, fit_by
 
 
+def _fit_bits(sessions, model: str) -> bytes:
+    """A model's fit at the animal, then at its days (held): every record's
+    content and each design's constants, as bytes (equal bytes are equal
+    numbers, to the bit)."""
+    animal = cs.fit_content_series(
+        sessions,
+        model=model,
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="animal"),
+    )
+    day = cs.fit_content_series(
+        sessions,
+        model=model,
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="day"),
+        animal_fit=animal,
+    )
+    out = []
+    for fit in (animal, day):
+        out.append(fit.records)
+        for design in fit.designs.values():
+            out.append(
+                None
+                if design is None
+                else (
+                    design.coef_names,
+                    design.basis_record(),
+                    design.standardization_record(),
+                    design.log_penalty_record(),
+                )
+            )
+    return pickle.dumps(out)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("model", ["C6", "Q-recency"])
+def test_a_fit_with_its_design_cache_is_the_fit_without_it(monkeypatch, model):
+    """Each fit builds its designs with one ``DesignCache``: the records and
+    the designs are those built without it, to the bit, and the cache was
+    read (it holds pieces)."""
+    sessions = _unit(n_visits=40, keys=(KEY, ("a1", "20200102", "02_r1")))
+    caches = []
+
+    class Recorded(cs.DesignCache):
+        def __init__(self) -> None:
+            super().__init__()
+            caches.append(self)
+
+    monkeypatch.setattr(cs, "DesignCache", Recorded)
+    cached = _fit_bits(sessions, model)
+    assert caches and all(len(c) and c.nbytes > 0 for c in caches)
+    monkeypatch.setattr(cs, "DesignCache", lambda: None)
+    assert _fit_bits(sessions, model) == cached
+
+
 # --- A simulated unit ----------------------------------------------------------------
 
 #: The planted levels, slope and arm effects of the simulated units.
@@ -686,7 +744,7 @@ def test_the_values_are_summarized_over_animals_for_each_kind_and_the_difference
     values = pd.concat(
         [css.unit_estimands(fit, "role_current") for fit in fits.values()]
     )
-    summary = css.summarize_estimands(values, n_draws=200, seed=0)
+    summary = sr.summarize_estimands(values, n_draws=200, seed=0)
     assert summary["tested"].tolist() == ["SWR", "No SWR", "SWR minus No SWR"]
     assert (summary["n_units"] == 2).all()
     assert (summary["n_units_without_value"] == 0).all()
@@ -702,7 +760,7 @@ def test_the_values_are_summarized_over_animals_for_each_kind_and_the_difference
 def test_the_curves_are_read_over_animals_and_over_days():
     fits = _two_animals("C2", "day")
     curves = css.clock_curves(fits["No SWR"], seed=0)
-    over = css.curve_over_animals(curves, n_draws=200, seed=0)
+    over = sr.curve_over_animals(curves, n_draws=200, seed=0)
     assert len(over) == len(curves) // 4  # two animals of two days
     # at each point: the mean over the animals of each animal's mean over
     # its days
@@ -711,7 +769,7 @@ def test_the_curves_are_read_over_animals_and_over_days():
     joined = over.set_index(["axis", "point"])["estimate"]
     np.testing.assert_allclose(joined.loc[expected.index], expected)
     # the spread over each animal's days, of each point
-    spread = css.spread_over_days(curves)
+    spread = sr.spread_over_days(curves)
     assert set(spread["animal"]) == {"a1", "a2"}
     days = curves.groupby(["axis", "point", "animal"])["estimate"]
     spread = spread.set_index(["axis", "point", "animal"])

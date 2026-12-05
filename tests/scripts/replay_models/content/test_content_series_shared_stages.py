@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_readings
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
@@ -112,11 +113,12 @@ def _old_read_piece(plan, piece, run_dir):
 
 def _old_summarize_piece(plan, piece, run_dir):
     read, complete = rs.completeness(run_dir, plan, ("read", "rates"), False)
-    made, errors = rs.summaries(
+    made, errors = series_readings.summaries(
         rs.gathered(run_dir, read),
-        plan,
         read_script.CURVE_TABLES,
         read_script.rate_summaries,
+        n_draws=plan.n_draws,
+        seed=plan.seed,
     )
     made.update(read_script.model_comparisons(made, errors))
     folder = Path(run_dir) / "summaries"

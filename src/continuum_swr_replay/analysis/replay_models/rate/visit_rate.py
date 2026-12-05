@@ -102,8 +102,8 @@ columns on the unit's rows):
   does, as ``rew`` and the reward-effect curve.
 
 The well (B7, the last step of the base; lead, 2026-12-01, D46): one level
-for each well (``series_form.WELLS``), the visit's well (:data:`WELL`, the port of
-its port experience), as one 0/1 column per well (``series_form.WELL_COLUMNS``), each
+for each well (:data:`WELLS`), the visit's well (:data:`WELL`, the port of
+its port experience), as one 0/1 column per well (:data:`WELL_COLUMNS`), each
 with the weak penalty and no reference well. With each session's own
 baseline the six columns sum to the baselines' columns, so the likelihood
 does not see the levels' mean: the weak penalty, the same on every level,
@@ -161,7 +161,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -178,11 +177,11 @@ from continuum_swr_replay.analysis.regression.terms import (
     LinearFunctional,
     Offset,
     Slope,
-    Smooth,
     Term,
     build_design,
     term_reads,
 )
+from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
@@ -196,6 +195,7 @@ from ..series_form import (
     ARRIVAL,
     AXIS_CONSTANT_S,
     AXIS_CONSTANT_SENSITIVITY_S,
+    AXIS_COUNTS,
     CLOCK_BASES,
     CLOCK_GRID_POINTS,
     COEFFICIENT_LEFT_OUT,
@@ -279,6 +279,7 @@ __all__ = [
     "COUNT_BASES",
     "COUNT_CURVE_TERMS",
     "COUNT_GRID",
+    "COUNT_AFTER",
     "COUNT_TERMS",
     "CohortRows",
     "DERIVED_TIMING",
@@ -346,7 +347,9 @@ __all__ = [
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
+    "WELL_COLUMNS",
     "WELL_KEY",
+    "WELLS",
     "axis_counts",
     "build_visit_rate_design",
     "cell_index",
@@ -355,6 +358,7 @@ __all__ = [
     "coefficient_left_out",
     "cohort_rows",
     "count_effect_rows",
+    "curve_applies",
     "curve_terms",
     "drift_grid",
     "fit_not_kept",
@@ -377,6 +381,8 @@ __all__ = [
     "unit_columns",
     "not_at_risk_starts",
     "unit_rows",
+    "well_columns",
+    "well_terms",
 ]
 
 # --- The columns the model reads -------------------------------------------
@@ -404,6 +410,12 @@ NEUTRAL_FILLED: tuple[str, ...] = (
 EXPOSURE = "exposure"
 #: The bin's event starts of the kind, the response.
 RESPONSE = "count"
+#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
+WELLS: tuple[int, ...] = tuple(WELL_ARMS)
+#: Each well's 0/1 column: 1 on the rows of a visit at that well
+#: (:func:`well_columns` makes them); each is a level of the well term
+#: (:func:`well_terms`).
+WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
 
 #: Every model's baseline: the intercept, copied for each session in a fit of
@@ -440,12 +452,44 @@ APPLIES: dict[str, str] = {
     SINCE_RULE_CHANGE: "rule_change_curve_applies",
     SINCE_PATCH_SWITCH: "patch_switch_curve_applies",
 }
-_AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
+#: Each count's column that is 1 on a visit after the session's first real
+#: change or switch.
+COUNT_AFTER: dict[str, str] = {
+    SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
+}
+
+
+def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
+    """Where the count curve of ``count`` applies, shape ``(n_rows,)``: the
+    count is known and the visit is after the session's first real change
+    or switch (:data:`COUNT_AFTER` is 1)."""
+    return rows[count].notna().to_numpy() & (
+        rows[COUNT_AFTER[count]].to_numpy(dtype=float) == 1
+    )
+
+
 #: The term key of each count curve.
 COUNT_TERMS: dict[str, str] = {
     RULE_CHANGE_KEY: SINCE_RULE_CHANGE,
     PATCH_SWITCH_KEY: SINCE_PATCH_SWITCH,
 }
+
+
+def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
+    """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
+    :data:`WELL` is that well."""
+    well = rows[WELL].to_numpy(dtype=float)
+    return rows.assign(
+        **{column: (well == w).astype(float) for w, column in WELL_COLUMNS.items()}
+    )
+
+
+def well_terms(settings: VisitRateSettings) -> list[Term]:
+    """The well term: a slope on each well's 0/1 column
+    (:data:`WELL_COLUMNS`), each with the weak penalty and no reference
+    well."""
+    return [Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS]
 
 
 def _kind(kind: str) -> str:
@@ -461,10 +505,6 @@ class NotBuiltError(ValueError):
 #: ``rew`` as the ``by`` of the reward-effect curve (a category used only as
 #: a ``by``, so not a term: its penalty is not read).
 _REW = Category(REWARD, (0, 1), 0, "none")
-
-
-def _not_built(what: str) -> str:
-    return f"not built yet: {what}"
 
 
 #: Every term of the series, by its key.
@@ -542,22 +582,13 @@ TERMS: dict[str, TermDefinition] = {
             "to zero (a well left out by the support rule becomes the "
             "reference)",
             reads=(WELL,),
-            build=sf.well_terms,
+            build=well_terms,
         ),
         TermDefinition(
             REWARD_HISTORY_KEY,
             "a curve over the outcomes of the last ten visits, lag 1 the visit before",
             reads=PAST_OUTCOME_COLUMNS,
-            build=lambda settings: [
-                LinearFunctional(
-                    PAST_OUTCOME_COLUMNS,
-                    LAGS,
-                    0.0,
-                    float(np.log(LAGS[-1])),
-                    LAG_N_BASIS,
-                    sf.START_LOG_PENALTY,
-                )
-            ],
+            build=lambda settings: [sf.lag_functional(PAST_OUTCOME_COLUMNS)],
         ),
         TermDefinition(
             VALUE_KEY,
@@ -579,9 +610,7 @@ TERMS: dict[str, TermDefinition] = {
             "a drift over the session: a curve over the visit's place among the "
             "session's port experiences",
             reads=(TRIAL,),
-            build=lambda settings: [
-                Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], sf.START_LOG_PENALTY)
-            ],
+            build=lambda settings: [sf.drift_smooth()],
         ),
         TermDefinition(
             UNCERTAINTY_KEY,
@@ -871,7 +900,7 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
-    **dict.fromkeys(sf.WELL_COLUMNS.values(), (WELL,)),
+    **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
 }
 
 
@@ -980,7 +1009,7 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_VALUE,
     EVIDENCE,
     *APPLIES.values(),
-    *sf.WELL_COLUMNS.values(),
+    *WELL_COLUMNS.values(),
 )
 
 
@@ -1046,9 +1075,9 @@ def reward_effect_rows(
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    level = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
-    curve = sr.curve_rows(design, REWARD_EFFECT_TERM, probe)(settings.axis(grid_s))
-    return level[None, :] + curve
+    return sr.level_plus_curve_rows(
+        design, REWARD, REWARD_EFFECT_TERM, probe, settings.axis(grid_s)
+    )
 
 
 def history_curve_rows(
@@ -1194,18 +1223,16 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    applies = APPLIES[count]
-    curve = sr.curve_rows(design, COUNT_CURVE_TERMS[count], probe)(
-        np.log1p(np.asarray(grid, dtype=float))
+    return sr.level_plus_curve_rows(
+        design,
+        APPLIES[count],
+        COUNT_CURVE_TERMS[count],
+        probe,
+        np.log1p(np.asarray(grid, dtype=float)),
     )
-    level = contrasts.coefficient_contrast(design.coef_names, (applies,))
-    return level[None, :] + curve
 
 
 # --- The data counts along each curve's axis --------------------------------------
-
-#: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
-AXIS_COUNTS = "axis_counts"
 
 
 def _counts_on(
@@ -1234,11 +1261,23 @@ def _counts_on(
             }
         )
         grouped = frame.groupby(["state", "cell"])
-        for (k, j), group in grouped:
-            name = names[int(k)]
-            measures["visits"][name][int(j)] += int(group["visit"].nunique())
-            measures["bins"][name][int(j)] += len(group)
-            measures["at_risk_s"][name][int(j)] += float(group["exposure"].sum())
+        bins = grouped.size()
+        exposure = frame["exposure"].to_numpy()
+        per = {
+            "visits": grouped["visit"].nunique().reindex(bins.index).to_numpy(),
+            "bins": bins.to_numpy(),
+            # each cell's own sum over its rows in order, as Series.sum adds
+            # them (a groupby sum adds in another order: the last bit moves)
+            "at_risk_s": np.array(
+                [np.nansum(exposure[i]) for i in map(grouped.indices.get, bins.index)]
+            ),
+        }
+        codes = bins.index.get_level_values("state").to_numpy(dtype=int)
+        at = bins.index.get_level_values("cell").to_numpy(dtype=int)
+        for k in np.unique(codes):
+            name, of = names[int(k)], codes == k
+            for measure, values in per.items():
+                measures[measure][name][at[of]] += values[of]
     return {
         m: {name: values.tolist() for name, values in by.items()}
         for m, by in measures.items()
@@ -1293,7 +1332,7 @@ def axis_counts(
     ``bins_not_applied``. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
-    term, at each well of ``series_form.WELLS``, the same measures by state.
+    term, at each well of :data:`WELLS`, the same measures by state.
     For the value as a smooth, on the value's cells
     (``series_form.value_cells``), the same measures by state.
 
@@ -1360,8 +1399,7 @@ def _clock_counts(
 
 def _drift_counts(sessions: Sequence[pd.DataFrame]) -> dict:
     """The counts along the visit index (:func:`drift_grid`), by state."""
-    grid = drift_grid()
-    edges = np.append(grid, np.inf)
+    grid, edges = sf.drift_cells()
     return {
         "grid": grid.tolist(),
         "edges": edges[:-1].tolist(),
@@ -1399,17 +1437,17 @@ def _value_counts(sessions: Sequence[pd.DataFrame]) -> dict:
 
 
 def _well_counts(sessions: Sequence[pd.DataFrame]) -> dict:
-    """The counts at each well (``series_form.WELLS``), by state."""
+    """The counts at each well (:data:`WELLS`), by state."""
 
     def cell(rows: pd.DataFrame) -> np.ndarray:
-        index = pd.Index(sf.WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
+        index = pd.Index(WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
         if np.any(index < 0):
-            raise ValueError(f"a value of {WELL} is not a well of {sf.WELLS}")
+            raise ValueError(f"a value of {WELL} is not a well of {WELLS}")
         return index
 
     return {
-        "grid": list(sf.WELLS),
-        **_counts_on(sessions, cell, state_index, STATES, len(sf.WELLS)),
+        "grid": list(WELLS),
+        **_counts_on(sessions, cell, state_index, STATES, len(WELLS)),
     }
 
 
@@ -1760,7 +1798,7 @@ def model_rows(
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` for
         the clocks the model reads (and, for a model with a history curve,
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
-        with the well term, each well's 0/1 column, ``series_form.WELL_COLUMNS``;
+        with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`;
         for a model with the evidence slope, :data:`EVIDENCE`, NaN where the
         value or the uncertainty is missing).
     counts : dict
@@ -1792,7 +1830,7 @@ def model_rows(
         if lags in read:
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
-        kept = sf.well_columns(kept)
+        kept = well_columns(kept)
     if EVIDENCE_KEY in _model(model).terms:
         kept[EVIDENCE] = np.log1p(
             evidence_count(
@@ -1943,7 +1981,7 @@ def unit_rows(
     pooled_reads = list(filled_columns)
     for key, count in COUNT_TERMS.items():
         if key in terms:
-            pooled_reads += [count, _AFTER[count]]
+            pooled_reads += [count, COUNT_AFTER[count]]
     if not pooled_reads:
         return dict(sessions), record
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -2036,12 +2074,10 @@ def _add_count_columns(
     whose count is missing and those where the curve does not apply
     (:func:`_filled_counts` of each)."""
     for rows in out.values():
-        known = rows[count].notna().to_numpy()
-        applies = known & (rows[_AFTER[count]].to_numpy(dtype=float) == 1)
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy(dtype=float))
-        rows[APPLIES[count]] = applies.astype(float)
+        rows[APPLIES[count]] = curve_applies(rows, count).astype(float)
     known = pooled[count].notna().to_numpy()
-    not_applied = ~known | (pooled[_AFTER[count]].to_numpy(dtype=float) != 1)
+    not_applied = ~curve_applies(pooled, count)
     return {
         "missing": _filled_counts(pooled, ~known),
         "not_applied": _filled_counts(pooled, not_applied),
@@ -2375,7 +2411,7 @@ def fit_visit_rate(
     sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )
-    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    plain = settings.plain()
     built: dict[tuple, tuple[dict, dict, dict]] = {}
 
     def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:

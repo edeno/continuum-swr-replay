@@ -555,7 +555,7 @@ Each builder's statistics:
   `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
-already holds. Figure 6 and the `scripts/pfc/` reports call these functions; the scripts and figures that
+already holds. Figure 7 and the `scripts/pfc/` reports call these functions; the scripts and figures that
 still compute a reported statistic themselves are listed in `TODO.md`.
 
 - When stating a result number — in a doc, a caption or a chat reply — read it from a summary file and
@@ -587,6 +587,7 @@ still compute a reported statistic themselves are listed in `TODO.md`.
 9. **AIC and BIC differences**: the child rung's minus the parent rung's, within session; negative means the child is better (`analysis/replay_models/coefficient_statistics.aic_difference_statistics`, `analysis/replay_models/content/model_comparison.compare_nested_models`). Both compare a session only when its two fits can be compared (`analysis/replay_models/fit_comparability.why_not_comparable`: the same numbers of events, bins and stops, the same clock and stop cohort, likelihoods on the same constants). Likelihood-ratio statistics and held-out gains keep their own signs
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
+12. **Figure standards**: Figures 3 to 6 and their supplements share one kinds' legend, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant of `visualization/rate_series_panels.py`; the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).
 
 ## Notes on Data Quality
 

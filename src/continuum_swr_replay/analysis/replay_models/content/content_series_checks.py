@@ -78,6 +78,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
+from .. import series_readings as sr
 from .. import visit_influence as vi
 from . import content_series as cs
 
@@ -208,29 +209,11 @@ def _unit_frame(
     full = design.for_sessions(keys)
     if tuple(full.coef_names) != tuple(record.coef_names):
         raise ValueError("the design's coefficients are not the record's")
-    beta = np.asarray(record.coef, dtype=float)
     dropped = _dropped_levels(full, record)
     parts, designs = [], []
     skipped = {"n_sessions_without_fitted_rows": 0, "n_events_without_fitted_rows": 0}
-    for s, (key, entry) in enumerate(zip(keys, record.sessions, strict=True)):
-        rows = prepared[key]
-        # the rows built once, read as ``Design.linear_predictor`` reads them
-        built = full.build(rows, np.full(len(rows), s))
-        not_left_out = [
-            name
-            for name, value, t in zip(
-                full.coef_names, beta, full.column_terms, strict=True
-            )
-            if (not t.is_copy or t.group == key[: len(t.group)])
-            and not np.isfinite(value)
-            and name not in record.left_out
-        ]
-        if not_left_out:
-            raise ValueError(
-                f"session {'/'.join(key)}: the coefficients {not_left_out} are "
-                "not finite and not left out by the fit"
-            )
-        eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+    for key, entry in zip(keys, record.sessions, strict=True):
+        eta, _, _, built = design.linear_predictor(record, prepared[key], key)
         levels = built.level_rows
         kept = ~built.missing
         for term in dropped:
@@ -260,7 +243,7 @@ def _unit_frame(
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
         empty = pd.DataFrame(columns=list(dict.fromkeys(columns)))
-        return empty, skipped, np.empty((0, beta.size))
+        return empty, skipped, np.empty((0, len(record.coef)))
     out = pd.concat(parts, ignore_index=True)
     out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cs.UNIT]]).factorize()[
         0
@@ -526,16 +509,14 @@ def residual_axes(
             sf.grid_cells(rows[cs.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
         )
     )
-    grid = sf.drift_grid()
+    grid, drift_edges = sf.drift_cells()
     out.append(
         _axis(
             on,
             cs.TRIAL,
             "current",
             cs.DRIFT_KEY in terms,
-            sf.grid_cells(
-                rows[cs.TRIAL].to_numpy(dtype=float), np.append(grid, np.inf), grid, {}
-            ),
+            sf.grid_cells(rows[cs.TRIAL].to_numpy(dtype=float), drift_edges, grid, {}),
         )
     )
     count = rows[cs.SINCE_RULE_CHANGE].to_numpy(dtype=float)
@@ -583,8 +564,7 @@ def residual_axes(
                 ),
             )
         )
-    points = np.asarray(cs.RECENCY_GRID, dtype=float)
-    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    points, recency_edges = cs.recency_grid_cells()
     visited = on["other_leaf_visited"]
     trials = np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float))
     out.append(
@@ -593,12 +573,7 @@ def residual_axes(
             "trials_since_last_visit",
             "other_leaf_visited",
             cs.RECENCY_KEY in terms,
-            sf.grid_cells(
-                np.where(visited, trials, np.nan),
-                np.r_[1.0, middle, np.inf],
-                points,
-                {},
-            ),
+            sf.grid_cells(np.where(visited, trials, np.nan), recency_edges, points, {}),
         )
     )
     visits = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)
@@ -1155,17 +1130,14 @@ def summarize_successive_overlap(overlaps: pd.DataFrame) -> pd.DataFrame:
     its t interval (``shared_statistics.animal_mean_interval``), their number
     (``n_animals_with_value``) and the pairs summed over the animals."""
     out = []
-    for (kind, cell), rows in overlaps.groupby(["kind", "cell"], sort=False):
-        rows = rows.set_index("animal")
+    for entry, rows in sr.cells_over_animals(
+        overlaps, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
+    ):
         summary = animal_mean_interval(rows["difference"])
         out.append(
             {
-                "kind": kind,
-                "cell": cell,
-                **{c: rows[c].iloc[0] for c in ("point", "cell_start_s", "cell_end_s")},
-                "difference": summary["estimate"],
-                "difference_low": summary["low"],
-                "difference_high": summary["high"],
+                **entry,
+                **sr.interval_columns(summary, "difference"),
                 "n_animals_with_value": int(np.isfinite(rows["difference"]).sum()),
                 "n_pairs": int(rows["n_pairs"].sum()),
             }

@@ -103,19 +103,15 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import visit_influence as vi
 from ..series_form import (
     N_QUANTILE_CELLS,
-    WELLS,
     category_cells,
     grid_cells,
     quantile_cells,
 )
 from ..visit_covariates import (
-    AFTER_PATCH_SWITCH,
-    AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
     UNCERTAINTY,
     VALUE,
 )
+from ..visit_design import TIME_TOLERANCE_S
 from . import event_history as eh
 from . import visit_rate as vr
 from .model_checks import (
@@ -162,11 +158,6 @@ BEFORE_FILL = {
     UNCERTAINTY: f"{UNCERTAINTY}_before_fill",
 }
 
-#: An end at most this far after a bin's left edge is at its edge (the
-#: past-event rule's tolerance), not inside the bin.
-_EDGE_TOLERANCE_S = 1e-5
-
-_AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
 _ORDER = "_order"
 
 
@@ -418,7 +409,7 @@ def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
         j = np.searchsorted(start[order], t, side="right") - 1
         ok = j >= 0
         bins = order[j[ok]]
-        inside = (t[ok] > start[bins] + _EDGE_TOLERANCE_S) & (t[ok] < end[bins])
+        inside = (t[ok] > start[bins] + TIME_TOLERANCE_S) & (t[ok] < end[bins])
         held[bins[inside]] = True
     return held
 
@@ -456,7 +447,7 @@ def residual_axes(
             ResidualAxis(
                 vr.WELL,
                 vr.WELL_KEY in terms,
-                *category_cells(rows[vr.WELL].to_numpy(), WELLS),
+                *category_cells(rows[vr.WELL].to_numpy(), vr.WELLS),
             )
         )
     lag_term = vr.REWARD_HISTORY_KEY in terms
@@ -472,16 +463,16 @@ def residual_axes(
                 ResidualAxis(column, key in terms, *_quantile_cells(rows, source))
             )
     for key, count in vr.COUNT_TERMS.items():
-        if count in rows and _AFTER[count] in rows:
+        if count in rows and vr.COUNT_AFTER[count] in rows:
             x = rows[count].to_numpy(dtype=float)
             known = np.isfinite(x)
-            after = rows[_AFTER[count]].to_numpy(dtype=float) == 1
+            applies = vr.curve_applies(rows, count)
             edges = np.asarray(vr.COUNT_GRID, dtype=float)
             codes, labels = grid_cells(
-                np.where(known & after, x, np.nan),
+                np.where(known & applies, x, np.nan),
                 edges,
                 edges[:-1],
-                {"before_first_change": known & ~after, "missing": ~known},
+                {"before_first_change": known & ~applies, "missing": ~known},
             )
             out.append(ResidualAxis(count, key in terms, codes, labels))
     points, edges = eh.history_cells(settings.history_axis_constant_s)

@@ -106,32 +106,52 @@ def _letters(fig):
 
 
 def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
-    """a to d, the single event; e to g, when the events occur in a visit
-    (the lead's order of 2026-12-04); h, the held-out gains of the terms the
-    text tests, across the width: a row's letters at one height, a, e and h
-    in one column; the lower rows fill the width."""
+    """a to d, the single event; e and f, the data, sharing the second row;
+    g and h, the model's summaries, the third (the lead, 2026-12-04): a
+    row's letters at one height, a, e and g in one column; the lower rows
+    fill the width; no taller than before."""
     letters = _letters(drawn)
     assert sorted(letters) == list("abcdefgh") == list(FIGURES["3"].panels)
     assert len({letters[k][1] for k in "abcd"}) == 1
-    assert len({letters[k][1] for k in "efg"}) == 1
-    assert letters["a"][1] > letters["e"][1] > letters["h"][1]
-    assert letters["a"][0] == letters["e"][0] == letters["h"][0]
-    heldout = figure.panel_axes(drawn, "heldout").get_position()
-    assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
-    first = figure.panel_axes(drawn, figure.RATE_ROW[0]).get_position()
-    last = figure.panel_axes(drawn, figure.RATE_ROW[-1]).get_position()
-    assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
-    assert drawn.get_figwidth() == 6.5
+    assert letters["e"][1] == letters["f"][1] > letters["g"][1] == letters["h"][1]
+    assert letters["a"][1] > letters["e"][1]
+    assert letters["a"][0] == letters["e"][0] == letters["g"][0]
+    for row in (figure.DATA_ROW, figure.MODEL_ROW):
+        first = figure.panel_axes(drawn, row[0]).get_position()
+        last = figure.panel_axes(drawn, row[-1]).get_position()
+        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+    # the page size before the regrouping of rows 2 and 3 was 5.95 in (saved, 5.8)
+    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() <= 5.9
     check_journal_limits(drawn)
+
+
+def test_the_first_row_follows_the_text(figure, drawn):
+    """a duration, b spatial extent, c replay speed (two stacked axes), d the
+    mean state probabilities, the narrow panel at the row's right (the lead,
+    2026-12-04: the text cites them in that order)."""
+    upper = [ax for ax in drawn.axes if ax.get_position().y0 > 0.6]
+    upper.sort(key=lambda ax: (round(ax.get_position().x0, 3), -ax.get_position().y0))
+    labels = [ax.get_xlabel() for ax in upper]
+    assert labels[:2] == ["Duration (ms)", "Spatial extent (cm)"]
+    assert labels[2:4] == ["", "Replay speed (cm/s)"]  # the stacked speed axes
+    state = upper[-1]
+    assert [t.get_text() for t in state.get_xticklabels()] == [
+        "Continuous",
+        "Fragmented",
+    ]
+    assert state.get_position().width < upper[0].get_position().width
 
 
 def test_e_and_f_are_two_joined_cells_each_closer_than_the_panels(figure, drawn):
     """e's two clocks and f's two kinds: each pair close on one y axis,
-    labeled once; the gaps between the panels wider."""
-    cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.RATE_ROW}
-    e0, e1, f0, f1, g = (cells[n] for n in figure.RATE_ROW)
+    labeled once; the gap between the panels wider; g narrower than h and a
+    clear gap between them."""
+    cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.DATA_ROW}
+    e0, e1, f0, f1 = (cells[n] for n in figure.DATA_ROW)
     inner = max(e1.x0 - e0.x1, f1.x0 - f0.x1)
-    assert inner < (f0.x0 - e1.x1) / 2 and inner < (g.x0 - f1.x1) / 2
+    assert inner < (f0.x0 - e1.x1) / 2
+    g, h = (figure.panel_axes(drawn, n).get_position() for n in figure.MODEL_ROW)
+    assert g.width < h.width / 2 and h.x0 - g.x1 > inner
     for left, right in figure.JOINED:
         a, b = figure.panel_axes(drawn, left), figure.panel_axes(drawn, right)
         assert a.get_ylim() == b.get_ylim()
@@ -142,8 +162,40 @@ def test_e_names_its_clocks_and_f_its_time_once(figure, drawn):
     arrival, leaving = (figure.panel_axes(drawn, n) for n in figure.JOINED[0])
     assert arrival.get_xlabel() == "Since\narrival (s)"
     assert leaving.get_xlabel() == "Until\nleaving (s)"
+    assert not arrival.get_title() and not leaving.get_title()
     no_swr, swr = (figure.panel_axes(drawn, n) for n in figure.JOINED[1])
-    assert no_swr.get_xlabel() == "Time since arrival (s)" and swr.get_xlabel() == ""
+    assert no_swr.get_xlabel() == "Since\narrival (s)" and swr.get_xlabel() == ""
+
+
+def test_the_off_axis_marks_and_the_median_marks_are_keyed_once(figure, drawn):
+    """The review's fixes (2026-12-04): the marks of an animal's line above
+    an observed panel's axis keyed once, above e; the histograms' triangle
+    and ticks keyed once, in the legend strip, not over a panel."""
+    from continuum_swr_replay.visualization.rate_series_panels import OFF_AXIS_KEY
+
+    keys = [
+        ax.get_legend() for ax in drawn.axes
+        if ax.get_legend() is not None and ax.get_legend().get_gid() == "off axis key"
+    ]  # fmt: skip
+    assert len(keys) == 1 and keys[0].axes is figure.panel_axes(drawn, "arrival_rates")
+    assert [t.get_text() for t in keys[0].get_texts()] == [OFF_AXIS_KEY]
+    kinds, medians = drawn.legends
+    assert [t.get_text() for t in medians.get_texts()] == [
+        label for _, label in figure.MEDIAN_KEY
+    ]
+
+
+def test_f_draws_the_unrewarded_state_as_its_mean_only(figure, drawn):
+    """f: every animal's line is the rewarded state's; the unrewarded state
+    is its mean (the review, 2026-12-04: the dashed animal lines hid the
+    comparison)."""
+    for name in figure.JOINED[1]:
+        gids = [line.get_gid() or "" for line in figure.panel_axes(drawn, name).lines]
+        unrewarded = [
+            g for g in gids if "|unrewarded|" in g and not g.endswith("off axis")
+        ]
+        assert unrewarded and all(g.endswith("|unrewarded|mean") for g in unrewarded)
+        assert any("|rewarded|" in g and not g.endswith("|mean") for g in gids)
 
 
 def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
@@ -170,13 +222,9 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     assert ax.get_title() == "Prediction of held-out visits"
 
 
-def test_the_kinds_are_named_with_the_event_tables_events(drawn):
-    (legend,) = drawn.legends
-    events = _events()
-    assert [t.get_text() for t in legend.get_texts()] == [
-        f"No SWR (n = {int((~events['is_swr']).sum()):,} events)",
-        f"SWR (n = {int(events['is_swr'].sum()):,} events)",
-    ]
+def test_the_kinds_are_named_without_numbers(drawn):
+    legend = drawn.legends[0]
+    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
 
 
 def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):

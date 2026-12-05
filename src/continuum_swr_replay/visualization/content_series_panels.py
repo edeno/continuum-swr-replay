@@ -1,7 +1,8 @@
-"""What Figures 4 and 5 and the supplement S5 draw from the stored summaries
+"""What Figures 5 and 6 and the supplement S5 draw from the stored summaries
 of a content series run (``docs/content_series.md``) that the rate panels
 (``rate_series_panels``) do not (Figure 5 drew most of them until the lead
-regrouped the figures by subject, 2026-12-04): the observed shares of an event's content by
+regrouped the figures by subject, 2026-12-04; Figure 4's content series panels
+are Figure 5's since the lead split that figure in two, the same day): the observed shares of an event's content by
 class of arm, and the content-weighted rates, each from the run's ``rates``
 stage (``read_content_series.py rates`` and ``summarize``).
 
@@ -37,9 +38,6 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
     plain_shares as ps,
 )
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
@@ -62,25 +60,37 @@ from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    BAND_ALPHA,
     BY_ANIMAL,
+    CLOCK_LABELS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    HELDOUT_TITLES,
     JOINT,
     KINDS,
     MEAN_LW,
     VISIT_AXES,
+    animal_fits,
     check_finite,
+    draw_band,
     draw_both_kinds,
     draw_difference_curve,
     draw_term_gains,
-    draw_values,
+    draw_value_cell,
     has_difference,
     linear_axis,
+    not_in_run,
     observed_axis,
     only_heldout_dir,
+    over_animals,
+    planned_animals,
     ratio_axis,
     set_title,
-    two_line_groups,
+    share_left_y_axis,
+    state_key_handles,
     visit_time_axis,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    STATE_STYLES as REWARD_STYLES,
 )
 
 __all__ = [
@@ -104,8 +114,6 @@ __all__ = [
     "OBSERVED_SHARES",
     "RECENCY_SHARES",
     "STATE_STYLES",
-    "HELDOUT_GAINS",
-    "HELDOUT_SUMMARY",
     "NOT_VISITED_RECENTLY",
     "EVEN_SHARE",
     "FITTED_SHARES",
@@ -126,7 +134,6 @@ __all__ = [
     "label_points",
     "draw_observed_shares",
     "events_in_fits",
-    "over_animals",
     "tint",
 ]
 
@@ -179,7 +186,7 @@ def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) ->
 
 #: The reward states drawn and their line styles, as Figure 3e, f: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
-STATE_STYLES = {"rewarded": "-", "unrewarded": "--", "all": "-"}
+STATE_STYLES = {**REWARD_STYLES, "all": "-"}
 
 
 def draw_stacked_rates(
@@ -232,11 +239,6 @@ def draw_stacked_rates(
     for area, klass in zip(areas, classes, strict=True):
         area.set_gid(f"{kind}|{klass}|{state}|stacked")
     return means
-
-
-def over_animals(name: str) -> str:
-    """The summary over the animals of a ``rates`` stage table."""
-    return f"{name}__over_animals__{BY_ANIMAL}"
 
 
 def tint(color: str, amount: float) -> str:
@@ -426,9 +428,9 @@ def draw_observed_shares(
         if state in banded:
             low = over[f"{column}_low"].to_numpy(dtype=float)
             high = over[f"{column}_high"].to_numpy(dtype=float)
-            ax.fill_between(
-                over["point"], low, high, where=np.isfinite(low) & np.isfinite(high),
-                color=color, alpha=BAND_ALPHA, lw=0, gid=f"{kind}|{klass}|{state}|band",
+            draw_band(
+                ax, over["point"], low, high, color, f"{kind}|{klass}|{state}|band",
+                where=np.isfinite(low) & np.isfinite(high),
             )  # fmt: skip
             drawn = drawn.iloc[:0]
         for animal, rows in drawn.groupby("animal"):
@@ -654,10 +656,6 @@ def draw_fitted_recency_shares(
     )  # fmt: skip
 
 
-#: The tables of the held-out gains (:func:`read_heldout`).
-HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
-
-
 def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
     """The run's held-out gains and their summary
     (``series_comparison.only_heldout_dir``), as stored; a partial stage is read, and its figures say so."""
@@ -813,7 +811,7 @@ def draw_reward_pair(
             tinted=False, table=table, value=value, flat=flat,
         )  # fmt: skip
         draw_even_share(ax, level=even)
-        linear_axis(ax, *axis, "Time since arrival (s)")
+        linear_axis(ax, *axis, CLOCK_LABELS["arrival"])
         set_title(ax, cell_title.format(kind=kind))
     pair[1].set_xlabel("")
     pair_title(pair, title, f"{stem}|pair title", PAIR_TITLE_PT, color=title_color)
@@ -862,15 +860,6 @@ LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
 MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
 
-def _not_in_run(ax: Axes) -> None:
-    """The note of a cell whose table the run lacks."""
-    ax.text(
-        0.5, 0.8, "Not in\nthis run", transform=ax.transAxes, ha="center",
-        va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        gid="not in this run",
-    )  # fmt: skip
-
-
 def draw_current_curve(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -892,7 +881,7 @@ def draw_current_curve(
             ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
         )
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, ODDS_LABEL)
     set_title(ax, "Model:\ncurrent arm")
@@ -928,12 +917,12 @@ def draw_model_difference(
     if name in tables and has_difference(tables, name):
         draw_difference_curve(ax, tables, name, point, **where)
     else:
-        _not_in_run(ax)
+        not_in_run(ax)
     if clock is not None:
         visit_time_axis(ax, clock)
     ratio_axis(ax, *odds, "")
     ax.tick_params(labelleft=False)
-    set_title(ax, "SWR \u00f7\nNo SWR")
+    set_title(ax, "Ratio,\nSWR to No SWR")
 
 
 def name_time_once(first: Axes, second: Axes) -> None:
@@ -967,17 +956,18 @@ def leaves_cue(ax: Axes) -> None:
     )  # fmt: skip
 
 
-# --- The content series' panels of Figure 4 and of the supplement S5 (Figure
-# 5's until the lead regrouped the figures by subject, 2026-12-04) ------------
+# --- The content series' panels of Figure 5 and of the supplement S5 (Figure
+# 5's until the lead regrouped the figures by subject, 2026-12-04, then Figure
+# 4's until the lead split it the same day) ------------------------------------
 
 #: The kinds' keys in the cells' names.
 KIND_KEYS = {"No SWR": "no_swr", "SWR": "swr"}
 #: The visit clocks, in each pair's order: the time since arrival, then the
 #: time until leaving.
 CLOCKS = ("arrival", "leaving")
-#: The cells of Figure 4d (the stack, a pair of clocks per kind), 4e (the
+#: The cells of Figure 5a (the stack, a pair of clocks per kind), 5b (the
 #: classes, a pair of clocks per class), S5o (reward, the data, a pair of
-#: kinds per class) and 4f (the model's summaries).
+#: kinds per class) and 5c (the model's summaries).
 STACK_CELLS = tuple(
     f"stack_{key}_{clock}" for key in KIND_KEYS.values() for clock in CLOCKS
 )
@@ -991,7 +981,15 @@ REWARD_SHARE_CELLS = tuple(
     for stem in ("current", "previous", "other")
     for kind in ("no_swr", "swr")
 )
-SUMMARY_CELLS = ("role_current", "role_previous", "leaving_level", "reward_level")
+#: Figure 5c's cells, the current well's arm (one y axis), and 5d's, the
+#: arms visited recently (the previous well's arm, then the recency curve;
+#: the lead, 2026-12-04: the previous arm's suppression is part of the same
+#: effect).
+SUMMARY_CELLS = ("role_current", "leaving_curve")
+RECENT_CELLS = ("role_previous", "recency")
+#: Figure 5e's one cell, the reward effect on the current well's arm (the
+#: lead, 2026-12-04: reward its own letter).
+REWARD_MODEL_CELL = "reward_level"
 
 
 def pairs(cells: tuple) -> tuple:
@@ -1008,14 +1006,14 @@ SHARE_CLASSES = {
     "previous": "Arm of the\nprevious well",
     "leaf_other_patches": "Arms of wells in\nthe other patches",
 }
-"""The classes of Figure 4e and S5o, in order, and their titles, the same in every
+"""The classes of Figure 5b and S5o, in order, and their titles, the same in every
 panel (``plain_shares.arm_classes``): the arm that leads to the current well;
 the arm of the previous well (the well of the trial before); the arms that
 lead to the wells of the other two patches, less the previous well's arm when
 it lies there (so three or four arms). Content is on arms, the track segments
 to the wells."""
 
-#: Each class's name in Figure 4d's legend (``plain_shares.ARM_CLASSES``): the three
+#: Each class's name in Figure 5a's legend (``plain_shares.ARM_CLASSES``): the three
 #: of :data:`SHARE_CLASSES` in its words, the other three named here.
 CLASS_NAMES = {
     "current": "Arm of the current well",
@@ -1027,24 +1025,20 @@ CLASS_NAMES = {
 }
 
 
-#: The model's fitted shares Figure 4e and S5o draw beside the data (the ``read``
-#: stage's, ``read_content_series.fitted_share_tables``; the lead,
+#: The model's fitted shares S5o draws beside the data by the second (the
+#: ``read`` stage's, ``read_content_series.fitted_share_tables``; the lead,
 #: 2026-12-03), read when the run has them, and the fitted line's color.
+#: (Figure 5b draws the data alone: the lead, 2026-12-04.)
 FITTED_BY_SECOND = f"{FITTED_SHARES}_by_second"
-FITTED_TABLES = tuple(
-    name for t in (FITTED_SHARES, FITTED_BY_SECOND) for name in (t, over_animals(t))
-)
 MODEL_COLOR = "#555555"
-#: How much of the kind's color Figure 4g's model line keeps (the rest black):
-#: a darker shade of the kind, so that 4g's two kinds stay apart while the
+#: How much of the kind's color Figure 5d's model line keeps (the rest black):
+#: a darker shade of the kind, so that 5d's two kinds stay apart while the
 #: model reads as model (thin).
 MODEL_SHADE = 0.6
 
 
 def model_shade(color: str) -> str:
     """The kind's ``color`` darkened for its model line (:data:`MODEL_SHADE`)."""
-    from matplotlib.colors import to_hex, to_rgb
-
     return to_hex(tuple(MODEL_SHADE * c for c in to_rgb(color)))
 
 
@@ -1053,10 +1047,9 @@ def model_shade(color: str) -> str:
 FITTED_RECENCY_TABLES = (FITTED_RECENCY, over_animals(FITTED_RECENCY))
 
 
-def has_fitted(tables: Mapping[str, pd.DataFrame], table: str = FITTED_SHARES) -> bool:
-    """Whether the run's summaries hold the fitted shares ``table`` and their
-    summary over the animals (of :data:`FITTED_TABLES`: Figure 4e's by the
-    visit clocks, S5o's by the second)."""
+def has_fitted(tables: Mapping[str, pd.DataFrame], table: str) -> bool:
+    """Whether the run's summaries hold the fitted shares ``table`` (S5o's
+    :data:`FITTED_BY_SECOND`) and their summary over the animals."""
     return all(name in tables for name in (table, over_animals(table)))
 
 
@@ -1071,7 +1064,7 @@ SHARE_RANGES = {
     BY_SECOND: {"arrival": 8.0},
 }
 #: Each fitted table's observed table: its cells are merged as the data's.
-_FITTED_OF = {FITTED_SHARES: OBSERVED_SHARES, FITTED_BY_SECOND: BY_SECOND}
+_FITTED_OF = {FITTED_BY_SECOND: BY_SECOND}
 
 
 def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
@@ -1090,14 +1083,7 @@ def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.Data
     for name, ranges in SHARE_RANGES.items():
         if name not in tables:
             continue
-        table = tables[name]
-        ends[name] = pd.concat(
-            [
-                ps.first_cell_ends(table[table["axis"] == clock], end)
-                for clock, end in ranges.items()
-            ],
-            ignore_index=True,
-        ).assign(table=name)
+        ends[name] = ps.drawn_first_cell_ends(tables[name], ranges).assign(table=name)
     fitted = [
         name
         for name, of in _FITTED_OF.items()
@@ -1111,20 +1097,18 @@ def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.Data
     return out
 
 
-#: The share Figure 4d's and 4e's cells draw: the class's summed share
+#: The share Figure 5a's and 5b's cells draw: the class's summed share
 #: (``plain_shares.observed_shares``' ``share_<class>``).
 SHARE = "share"
 #: The y label of a class's share.
 SHARE_LABEL = "Share of content"
-#: Figure 4e's y axis: from 0 to this at least (the arms of wells in the other
+#: Figure 5b's y axis: from 0 to this at least (the arms of wells in the other
 #: patches hold about half of the content near arrival).
 B_TOP = 0.75
-#: The first second after arrival, shaded in Figure 4e and S5o: few events start there.
+#: The first second after arrival, shaded in Figure 5b and S5o: few events start there.
 FEW_EVENTS_S = 1.0
 FEW_EVENTS_COLOR = "#e8e8e8"
-#: Each clock's x label in Figure 4d's and 4e's narrow cells (on two lines).
-CLOCK_LABELS = {"arrival": "Since\narrival (s)", "leaving": "Until\nleaving (s)"}
-#: How far (pt) above its cells' tops a group title of Figure 4d and 4e sits.
+#: How far (pt) above its cells' tops a group title of Figure 5a and 5b sits.
 GROUP_TITLE_PT = 3.0
 
 
@@ -1140,16 +1124,14 @@ def even_class_share(tables: Mapping[str, pd.DataFrame], klass: str) -> float:
 
 
 def clock_cell(ax: Axes, clock: str, joined_left: bool) -> None:
-    """A cell of a pair of clocks (Figure 4d, e): the clock's linear axis
+    """A cell of a pair of clocks (Figure 5a, b): the clock's linear axis
     (``rate_series_panels.visit_time_axis``) labeled on two lines; the time
     until leaving, joined to the time since arrival at its left, without a
     y axis of its own."""
     visit_time_axis(ax, clock)
     ax.set_xlabel(CLOCK_LABELS[clock])
     if joined_left:
-        ax.spines["left"].set_visible(False)
-        ax.tick_params(left=False, labelleft=False)
-        ax.set_ylabel("")
+        share_left_y_axis(ax, hide_spine=True)
 
 
 def shade_few_events(ax: Axes, note: bool = False) -> None:
@@ -1167,7 +1149,7 @@ def shade_few_events(ax: Axes, note: bool = False) -> None:
 
 
 def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4d: for each kind a pair of cells (the time since arrival, the
+    """Figure 5a: for each kind a pair of cells (the time since arrival, the
     time until leaving), the six classes of arm stacked to one
     (``plain_shares.stacked_class_shares``: the mean over the animals of each
     animal's mean share of content on the class over the cell's events, an
@@ -1217,7 +1199,7 @@ def draw_where(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     )  # fmt: skip
 
 
-#: Figure 4e's groups: the class, its cells' stem and its title (one line).
+#: Figure 5b's groups: the class, its cells' stem and its title (one line).
 B_GROUPS = (
     ("current", "current", "Arm of the current well"),
     ("previous", "previous", "Arm of the previous well"),
@@ -1226,18 +1208,17 @@ B_GROUPS = (
 
 
 def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4e: for each class of :data:`B_GROUPS`, a pair of cells (the
+    """Figure 5b: for each class of :data:`B_GROUPS`, a pair of cells (the
     time since arrival, the time until leaving), the share of content on the
     class (``share_<class>``: the mean over the cell's events that have the
     class; the arms of wells in the other patches together), a thin line per
     animal and the mean over the animals thick, both kinds overlaid in their
-    colors, the model's fitted share thin and dark; merged first cells drawn
-    flat; the even share of the class dashed (:func:`even_class_share`),
+    colors (the data alone, no model: the lead, 2026-12-04); merged first
+    cells drawn flat; the even share of the class dashed (:func:`even_class_share`),
     named "even" where its level is new (the first group, and the other
     patches' arms); the first second after arrival shaded, "few events" named
     once; the group's title in the class's color of Figure 4d; one y axis from 0
     to at least :data:`B_TOP`, labeled once."""
-    fitted = has_fitted(tables)
     every = []
     named = set()
     for g, (klass, stem, title) in enumerate(B_GROUPS):
@@ -1251,11 +1232,6 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
                     ax, tables, kind, clock, [(klass, "all")], tinted=False,
                     value=SHARE, flat=True,
                 )  # fmt: skip
-                if fitted:
-                    draw_fitted_shares(
-                        ax, tables, kind, clock, [(klass, "all")], table=FITTED_SHARES,
-                        value=SHARE, color=MODEL_COLOR, styles={"all": "-"}, flat=True,
-                    )  # fmt: skip
             draw_even_share(ax, label=new_level and clock == "arrival", level=even)
             clock_cell(ax, clock, joined_left=clock == "leaving")
         shade_few_events(cells[0], note=g == 0)
@@ -1268,34 +1244,8 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
         every += cells
     observed_axis(every, HEADROOM, at_least=B_TOP)
     every[0].set_ylabel(SHARE_LABEL)
-    name_model(axes["class_previous_leaving"], fitted)
 
 
-def name_model(ax: Axes, fitted: bool) -> None:
-    """Figure 4e's key, in the previous well's arm's leaving cell (its shares lie
-    low): the observed mean (thick) and the model's fitted share (thin,
-    dark); or, for a run without the fitted shares, a note there."""
-    if not fitted:
-        ax.text(
-            0.98, 0.95, "Model: not\nin this run", transform=ax.transAxes,
-            ha="right", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-            gid="model not in this run",
-        )  # fmt: skip
-        return
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, lw=MEAN_LW),
-        Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW),
-    ]
-    ax.legend(
-        handles, ["Data", "Model"], loc="upper right", frameon=False,
-        fontsize=SMALL_SIZE, handlelength=1.6, handletextpad=0.4,
-        borderaxespad=0.2,
-    )  # fmt: skip
-
-
-#: S5o's reward states and their line styles (``plain_shares.STATES``:
-#: rewarded from the pump onset on, an omission): the same axes for both.
-REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
 #: S5o's pairs of cells: the class of arm, its cells' stem and its title.
 REWARD_PAIRS = (
     ("current", "current", SHARE_CLASSES["current"]),
@@ -1311,16 +1261,16 @@ def draw_reward_shares(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
     """S5o (Figure 5c until 2026-12-04): for each class of
-    :data:`SHARE_CLASSES`, in Figure 4e's order, a
+    :data:`SHARE_CLASSES`, in Figure 5b's order, a
     pair of cells (No SWR, SWR) close together under the class's title
     (``content_series_panels.draw_reward_pair``; each cell named by its kind
     alone, a time tick every 4 s): the observed share of an event's content
-    on the class (:data:`SHARE`, as Figure 4e; the class's even share dashed) by the
+    on the class (:data:`SHARE`, as Figure 5b; the class's even share dashed) by the
     time since arrival in cells of 1 s (:data:`BY_SECOND`; the unrewarded
     visits hold few events per 0.5 s cell; merged first cells drawn flat),
     rewarded solid and unrewarded dashed on the same axes, each animal thin
     (a gap where it has no share) and the mean thick, both states alike; the
-    first second shaded as Figure 4e's; one y axis from 0 for the six cells that
+    first second shaded as Figure 5b's; one y axis from 0 for the six cells that
     holds the means drawn within the time axis (an animal's line that leaves
     it marked), labeled at the first cell only; the time axis named once,
     under the panel's middle, and the states named once, under the axis at
@@ -1355,13 +1305,10 @@ def draw_reward_shares(
     # the time axis named once, under the first pair (the key under the others)
     for ax in cells:
         ax.set_xlabel("")
-    cells[0].set_xlabel("Time since arrival (s)")
+    cells[0].set_xlabel(CLOCK_LABELS["arrival"])
     center_label(cells[0], cells[0], cells[1])
     right = cells[-1].get_position()
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in REWARD_STYLES.values()
-    ]
+    handles = state_key_handles()
     labels = ["Rewarded", "Unrewarded"]
     if fitted:
         handles.append(Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW))
@@ -1392,86 +1339,167 @@ KEY_BELOW_PT = 12
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 4f's last cell: the model's reward effect on the arm of the
-    current well at the events' times (``rew_at_event_times``: ``rew:cur``
-    and its curve, the odds of content on the current arm against another
-    well arm, rewarded over unrewarded), a dot per animal, on the curves'
-    odds axis (``content_series_panels.CURVE_ODDS``), sharing the leaving
-    cell's y axis and its label (:data:`CURRENT_ARM_ODDS_LABEL`), the reward
-    contrast in its title (the curve by the time since arrival is the
+    """Figure 5e, a panel of its own: the model's reward effect on the arm of
+    the current well at the events' times (``rew_at_event_times``:
+    ``rew:cur`` and its curve, the odds of content on the current arm against
+    another well arm, after the reward against no reward yet), a dot per
+    animal, a value cell (``rate_series_panels.draw_value_cell``) on its own
+    odds axis (:data:`CURVE_ODDS`), the contrast in its title
+    (:data:`SUMMARY_TITLES`; the curve by the time since arrival is the
     supplement's, S5m)."""
-    ax = axes["reward_level"]
-    draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
-    two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, "")
-    ax.tick_params(labelleft=False)  # the leaving cell's y axis, labeled there
-    set_title(ax, "Rewarded vs not,\nat the events' times")
+    draw_value_cell(
+        axes["reward_level"], tables, REWARD_AT_EVENT_TIMES, JOINT, CURVE_ODDS,
+        "content", SUMMARY_TITLES["reward_level"],
+    )  # fmt: skip
 
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4f's first two cells: the current well's arm's and the previous well's
-    arm's level against another well arm, No SWR, SWR and SWR over No SWR,
-    on one odds axis labeled once (the curve of the current arm by the time
-    since arrival is the supplement's, S5k)."""
-    for name, estimand, title in (
-        ("role_current", "role_current", SHARE_CLASSES["current"]),
-        ("role_previous", "role_previous", SHARE_CLASSES["previous"]),
-    ):
-        ax = axes[name]
-        draw_values(ax, tables, estimand, "per_raw_unit", JOINT)
-        two_line_groups(ax)
-        ratio_axis(ax, *CURVE_ODDS, "")
-        set_title(ax, title)
-    axes["role_current"].set_ylabel(ODDS_LABEL)
-    axes["role_previous"].tick_params(labelleft=False)  # one y axis, labeled once
+    """Figure 5c's first cell and 5d's first, value cells
+    (``rate_series_panels.draw_value_cell``): the current well's arm's level
+    against another well arm and the previous well's arm's, each on an odds
+    axis of its own with the same limits (:data:`SUMMARY_ODDS`), No SWR, SWR
+    and their ratio; the previous arm's cell has no y label (the same
+    quantity against the same reference arms, labeled once, at c; the curve
+    of the current arm by the time since arrival is the supplement's, S5k)."""
+    for name in ("role_current", "role_previous"):
+        draw_value_cell(
+            axes[name], tables, name, JOINT, SUMMARY_ODDS, "content",
+            SUMMARY_TITLES[name],
+        )  # fmt: skip
+    # the previous well's arm on the current's axis, against the same
+    # reference arms: the quantity is labeled once, at c
+    axes["role_previous"].set_ylabel("")
 
 
-#: Figure 4g's x axis: its end (trials) and tick step. The cells run to 100
+#: Figure 5d's x axis: its end (trials) and tick step. The cells run to 100
 #: trials (``plain_shares.RECENCY_CELLS``); past 50 an animal has fewer rows
 #: per cell and the lines are flat.
 RECENCY_AXIS = (50.0, 10.0)
 
 
-def draw_recency(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4g: the observed share on a visited other well arm, per arm, by
+def draw_recency(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_AXIS
+) -> None:
+    """S5n's first cell (Figure 4g until the lead made 4g the model's curve,
+    2026-12-04): the observed share on a visited other well arm, per arm, by
     the trials since its last visit, both kinds overlaid, on a linear axis
-    (:data:`RECENCY_AXIS`), and the model's fitted share in the same cells,
-    thin in a darker shade of each kind (the lead, 2026-12-03),
+    (``axis``: its end and tick step), and the model's fitted share in the
+    same cells, thin in a darker shade of each kind (the lead, 2026-12-03),
     when the run has it."""
     fitted = all(name in tables for name in FITTED_RECENCY_TABLES)
     for kind in KINDS:
         draw_recency_shares(ax, tables, kind)
         if fitted:
             draw_fitted_recency_shares(ax, tables, kind, model_shade(KINDS[kind]))
-    linear_axis(ax, *RECENCY_AXIS, "Trials since the\narm's last visit")
+    linear_axis(ax, *axis, "Trials since the\narm's last visit")
     observed_axis([ax], HEADROOM)
     ax.set_ylabel("Share of content\non the arm")
-    set_title(ax, "Another well arm")
+    set_title(ax, "Another well arm,\nthe data")
 
 
-#: Figure 4f's leaving cell's title: the leaving contrast's two times, from where they are
-#: named (``content_series_statistics.LEAVING_CONTRAST_TIMES_S``).
-LEAVING_TITLE = "Last {:g} s vs\n{:g} s before leaving".format(
-    *css.LEAVING_CONTRAST_TIMES_S
-)
-#: The y label of Figure 4f's second pair (the leaving contrast and the
-#: reward effect at the events' times): both are odds ratios of content on
-#: the arm of the current well against another well arm.
-CURRENT_ARM_ODDS_LABEL = "Odds ratio,\ncurrent well's arm"
+#: The model's recency curve (``content_series_statistics.recency_curves``:
+#: the term ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, on
+#: the other leaf arms visited before, decision C11), summing to zero over
+#: the unit's visited other-leaf rows: its odds are against their mean.
+RECENCY_CURVES = "recency_curves"
+#: Its y label and title in Figure 5d.
+RECENCY_MODEL_LABEL = "Odds ratio vs the\nvisited arms' mean"
+RECENCY_MODEL_TITLE = "Another well's arm,\nby trials since visit"
+#: Figure 5d's axes (the lead, 2026-12-04: "only show it out to 20 trials,
+#: it's hard to see the effect"): the trials' end and tick step, and the odds
+#: axis' limits and ticks. The mean curves rise from about 0.5 to about 1.2
+#: within the first 20 trials (draft 5) and are flat after.
+RECENCY_MODEL_AXIS = (20.0, 5.0)
+RECENCY_MODEL_ODDS = (0.4, 2.5, [0.5, 1, 2])
 
 
-def draw_leaving_level(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """Figure 4f's third cell, in the form of its role levels: the current arm's odds
-    against another well arm in the last 0.25 s before leaving over the same
-    odds 2 s before (``leaving_quarter_s_vs_2_s``, the model with every
-    term, animal fits), No SWR, SWR and SWR over No SWR, a dot per animal
-    and the mean with its interval, on the roles' odds axis (the lead, 2026-12-03:
-    "add the panel"); the y axis of the pair it makes with the reward cell
-    (:data:`CURRENT_ARM_ODDS_LABEL`)."""
-    draw_values(ax, tables, css.LEAVING_CONTRAST, "per_raw_unit", JOINT)
-    two_line_groups(ax)
-    ratio_axis(ax, *CURVE_ODDS, CURRENT_ARM_ODDS_LABEL)
-    set_title(ax, LEAVING_TITLE)
+def supported_curve(
+    tables: Mapping[str, pd.DataFrame], name: str, point: str, model: str = JOINT
+) -> dict[str, pd.DataFrame]:
+    """``tables`` with the curve ``name`` and its summary over the animals cut
+    to the points at which every animal fit of ``model`` has rows the curve
+    acts on (the units' ``rows``): a model's curve is not drawn where it has
+    no row, since its value there is an extrapolation. The recency grid's
+    first point, 2 trials, holds no row in any unit (a visited other-leaf arm
+    is at least 3 trials since its last visit: ``content_series.RECENCY_GRID``).
+
+    Raises
+    ------
+    KeyError
+        If the curve's table has no ``rows`` column.
+    """
+    units = tables[name]
+    drawn = units[(units["fit_by"] == BY_ANIMAL) & (units["model"] == model)]
+    empty = drawn.loc[drawn["rows"] == 0, point].unique()
+    summary = tables[over_animals(name)]
+    return {
+        **tables,
+        name: units[~units[point].isin(empty)],
+        over_animals(name): summary[~summary[point].isin(empty)],
+    }
+
+
+def draw_recency_model(
+    ax: Axes, tables: Mapping[str, pd.DataFrame], axis: tuple = RECENCY_MODEL_AXIS
+) -> None:
+    """Figure 4g (S5n's first cell until 2026-12-04): the model's recency
+    curve (:data:`RECENCY_CURVES`, ``joint``, animal fits) by the trials
+    since the arm's last visit, on the other well arms visited before, both
+    kinds overlaid, each animal thin, the mean and its simultaneous band
+    (``draw_both_kinds``), on a linear axis (``axis``, 0 to 20 trials) and a
+    log odds axis (:data:`RECENCY_MODEL_ODDS`; the mean curves lie within
+    0.5 to 1.3 in draft 5); the odds are against the curve's mean over the
+    unit's visited other-leaf rows, where it sums to zero. The curve is drawn
+    from 3 trials, the first point with rows (:func:`supported_curve`; the
+    stored grid runs from 2 to 200 trials, and 2 holds no row)."""
+    # the x axis first: the lines drawn after keep it, and a mean that
+    # leaves the odds axis is marked within it
+    linear_axis(ax, *axis, "Trials since the\narm's last visit")
+    draw_both_kinds(
+        ax, supported_curve(tables, RECENCY_CURVES, "point"), RECENCY_CURVES, "point"
+    )
+    ratio_axis(ax, *RECENCY_MODEL_ODDS, RECENCY_MODEL_LABEL)
+    set_title(ax, RECENCY_MODEL_TITLE)
+
+
+#: Figure 5c's cells' titles, each the contrast in plain words (the lead,
+#: 2026-12-04; two lines each, so that the row's titles clear e's labels
+#: within the page's height; the times and "at the events' times" are the
+#: caption's): the
+#: current and the previous well's arm against the reference arms (the other
+#: wells' arms, ``content_series.REFERENCE_ROLE``); the current arm
+#: against another well's arm over the time until leaving (the model's
+#: curve, :func:`draw_leaving_curve`); the current arm
+#: after the reward (``rew``: from a rewarded visit's pump onset on) against
+#: no reward yet (an omission, or a rewarded visit before its pump onset).
+SUMMARY_TITLES = {
+    "role_current": "Current well's arm\nvs another well's arm",
+    "role_previous": "Previous well's arm\nvs another well's arm",
+    "leaving_curve": "Current well's arm,\nby time until leaving",
+    "reward_level": "Current well's arm:\nreward vs no reward",
+}
+#: Figure 5c's one odds axis (limits and ticks): the leaving curve's
+#: (:data:`LEAVING_ODDS`: the odds reach about 11 and 15 at the poke-out),
+#: which holds the levels of the other cells too.
+SUMMARY_ODDS = LEAVING_ODDS
+
+
+def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
+    """Figure 5c's third cell: the model's odds of content on the arm of the
+    current well against another well arm by the time until leaving, 3 s to
+    0 (:func:`draw_current_curve` on the leaving clock, as S5l draws it: the
+    current role's level plus the current arm's leaving curve,
+    ``content_series_statistics.current_arm_clock_curves``, with no reward
+    and the other curves at their means over the unit's current-arm rows),
+    both kinds overlaid, each animal thin, the mean and its simultaneous
+    band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds
+    ratio as the first cell's level), its x label as the "Until leaving"
+    cells of Figure 5a and b. The reported ``leaving_quarter_s_vs_2_s`` is
+    this curve at 0.25 s over its value at 2 s."""
+    draw_current_curve(ax, tables, "leaving", SUMMARY_ODDS)
+    share_left_y_axis(ax)  # the row's one y axis, labeled at cell 1
+    ax.set_xlabel(CLOCK_LABELS["leaving"])
+    set_title(ax, SUMMARY_TITLES["leaving_curve"])
 
 
 #: S5p's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): declared once,
@@ -1482,7 +1510,7 @@ HELDOUT_ENTRIES = csc.HELDOUT_ENTRIES
 #: The entries after which a group ends.
 HELDOUT_GROUP_ENDS = (3, 7)
 
-FIGURE4_HELDOUT_ENTRIES = select_terms(
+FIGURE5_HELDOUT_ENTRIES = select_terms(
     HELDOUT_ENTRIES,
     (
         "Arm role",
@@ -1492,19 +1520,14 @@ FIGURE4_HELDOUT_ENTRIES = select_terms(
         "Reward on this visit",
     ),
 )
-"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 4h
+"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5f
 draws, those its paragraphs test, in the order the text makes its claims
 (the lead, 2026-12-04). The supplement (S5p) draws the full list."""
 
-FIGURE5_HELDOUT_ENTRIES = select_terms(HELDOUT_ENTRIES, ("Previous event",))
-"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 5e draws
+FIGURE6_HELDOUT_ENTRIES = select_terms(HELDOUT_ENTRIES, ("Previous event",))
+"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 6e draws
 beside the rate models' clustering and other kind's events (the lead,
 2026-12-04). The supplement (S5p) draws the full list."""
-#: S5p's axis: linear within 0.001 nats per event of zero (its tick
-#: labels at the linear range's edges, -0.001 and 0.001, and at 0), log
-#: beyond; its limits and ticks.
-GAIN_LINEAR, GAIN_LIMITS = 0.001, (-0.01, 0.2)
-GAIN_TICKS = (-0.01, -0.001, 0, 0.001, 0.01, 0.1)
 
 
 def heldout_terms(
@@ -1521,23 +1544,19 @@ def draw_heldout_entries(
     tables: Mapping[str, pd.DataFrame],
     entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES,
     group_ends: Sequence[int] = HELDOUT_GROUP_ENDS,
-    axis: tuple = (GAIN_LINEAR, GAIN_LIMITS, GAIN_TICKS),
-    title: str = "Prediction of held-out events",
 ) -> None:
-    """S5p (and Figures 4h and 5e, a subset: ``entries``, with no groups):
+    """S5p (and Figures 5f and 6e, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
     (``rate_series_panels.draw_term_gains``, which refuses an animal unit
-    without its value), in its groups, on the symmetric log axis ``axis``
-    (its linear part, limits and ticks)."""
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
-    linear, limits, ticks = axis
+    without its value), in its groups, on the held-out axis every figure
+    shares, under the content family's title (``HELDOUT_TITLES``)."""
+    gains, summary = (
+        animal_fits(tables[HELDOUT_GAINS]),
+        animal_fits(tables[HELDOUT_SUMMARY]),
+    )
     draw_term_gains(
-        ax, gains, summary, heldout_terms(summary, entries), planned.split(","),
-        linear=linear, limits=limits, ticks=ticks, group_ends=group_ends,
+        ax, gains, summary, heldout_terms(summary, entries), planned_animals(gains),
+        group_ends=group_ends,
     )  # fmt: skip
-    ax.set_ylabel("Held-out gain\n(nats per event)")
-    set_title(ax, title)
+    set_title(ax, HELDOUT_TITLES["content"])

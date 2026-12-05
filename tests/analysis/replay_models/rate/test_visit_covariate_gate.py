@@ -10,9 +10,23 @@ from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
+    check_in_visit_timing,
     collinearity_gate,
+    missing_counts,
     model_curve_bases,
     recording_day_index,
+    scale_reference,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    TRIAL,
+    VALUE,
+    VISIT_COVARIATES,
+    visit_covariates,
+)
+from tests.analysis.replay_models.test_visit_covariates import (
+    _bins,
+    _experiences,
+    _qvals,
 )
 
 #: The synthetic curve covariate's basis.
@@ -171,3 +185,39 @@ def test_recording_day_index_counts_days_within_animal():
     )
     np.testing.assert_array_equal(recording_day_index(visits), [2, 1, 2, 1])
     assert DAY == "recording_day_index"
+
+
+def test_missing_counts_by_covariate_and_animal():
+    a = visit_covariates(_bins(), _experiences(), _qvals())
+    b = a.assign(animal="other")
+    b[VALUE] = np.nan
+    table = missing_counts(pd.concat([a, b], ignore_index=True))
+    assert table.loc["rat", VALUE] == 1
+    assert table.loc["other", VALUE] == 7
+    assert table.loc["rat", "n_visits"] == 7
+    assert table.loc["all", VALUE] == 8
+
+
+def test_the_scale_reference_is_the_pooled_rule():
+    visits = visit_covariates(_bins(), _experiences(), _qvals())
+    reference = scale_reference(visits)
+    for column in VISIT_COVARIATES:
+        values = visits[column].dropna()
+        assert reference[column]["mean"] == pytest.approx(values.mean())
+        assert reference[column]["std"] == pytest.approx(values.std(ddof=0))
+        assert reference[column]["support"] == "analyzed_well_visits"
+        assert reference[column]["n_reference_rows"] == len(values)
+    assert not any(c.endswith("_z") for c in visits)
+
+
+def test_timing_accepts_the_covariates_and_the_outcome_product_in_a_visit():
+    check_in_visit_timing(
+        [*VISIT_COVARIATES, TRIAL, f"reward_this_visit:{VALUE}", "reward_this_visit"]
+    )
+
+
+def test_timing_refuses_a_post_outcome_column_on_a_bin_before_the_outcome():
+    with pytest.raises(ValueError, match="post-outcome"):
+        check_in_visit_timing(["rpe_postoutcome"])
+    with pytest.raises(ValueError, match="post-outcome"):
+        check_in_visit_timing(["reward_this_visit:rpe_postoutcome"])

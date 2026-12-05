@@ -53,7 +53,10 @@ from continuum_swr_replay.analysis.regression.collinearity import (
 from continuum_swr_replay.analysis.regression.terms import Smooth, smooth_basis
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
+from ..covariate_timing import assert_predictor_timing
+from ..visit_covariates import MISSING_REASONS, VISIT_COVARIATES
 from . import visit_rate as vr
 
 __all__ = [
@@ -61,10 +64,14 @@ __all__ = [
     "DAY",
     "GateResult",
     "PAIR_COLUMNS",
+    "STANDARDIZATION_SUPPORT",
     "TERM_COLUMNS",
+    "check_in_visit_timing",
     "collinearity_gate",
+    "missing_counts",
     "model_curve_bases",
     "recording_day_index",
+    "scale_reference",
 ]
 
 #: The recording day among the animal's days in the table (1 the first).
@@ -300,3 +307,66 @@ def collinearity_gate(
         pd.DataFrame(pairs, columns=list(PAIR_COLUMNS)),
         counts,
     )
+
+
+#: The support label of :func:`scale_reference`.
+STANDARDIZATION_SUPPORT = "analyzed_well_visits"
+
+
+def missing_counts(visits: pd.DataFrame, by: str = "animal") -> pd.DataFrame:
+    """The missing values of each covariate and the visits of each missing
+    reason, by ``by`` and over all visits.
+
+    Parameters
+    ----------
+    visits : pd.DataFrame
+        :func:`visit_covariates`' rows of any sessions.
+    by : str
+        The column to count by.
+
+    Returns
+    -------
+    pd.DataFrame
+        Index the values of ``by`` and ``"all"``; columns ``n_visits``, one
+        per covariate (its missing values) and one per reason of
+        :data:`MISSING_REASONS`.
+    """
+    missing = visits[list(VISIT_COVARIATES)].isna().assign(n_visits=1)
+    for reason in MISSING_REASONS:
+        missing[reason] = (visits["qvals_missing_reason"] == reason).to_numpy()
+    missing[by] = visits[by].to_numpy()
+    table = missing.groupby(by).sum()
+    table.loc["all"] = table.sum()
+    return table[["n_visits", *VISIT_COVARIATES, *MISSING_REASONS]].astype(int)
+
+
+def scale_reference(
+    visits: pd.DataFrame, columns: Sequence[str] = VISIT_COVARIATES
+) -> Reference:
+    """Each covariate's mean and SD over the visits given, by the project's
+    rule (``tables.standardization.attach_standardized``: pooled, population
+    SD, missing values left out).
+
+    Returns
+    -------
+    dict
+        Column -> ``mean``, ``std``, ``support`` (:data:`STANDARDIZATION_SUPPORT`)
+        and ``n_reference_rows``. A slope per raw unit times ``std`` is the
+        slope per SD of these visits.
+    """
+    _, reference = attach_standardized(
+        visits[list(columns)].copy(),
+        list(columns),
+        support_label=STANDARDIZATION_SUPPORT,
+    )
+    return reference
+
+
+def check_in_visit_timing(predictors: Sequence[str]) -> None:
+    """Refuse a predictor that is not known on every bin inside a well visit.
+
+    ``covariate_timing.assert_predictor_timing(predictors, in_visit_bin=True)``:
+    the values of the visited well and the outcome on the bin clock pass; a
+    post-outcome or future-referencing column is refused.
+    """
+    assert_predictor_timing(list(predictors), in_visit_bin=True)

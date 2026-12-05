@@ -135,7 +135,7 @@ after a change to fitting code only, start at step 6.
 6. **Part 3 fits and the figures that read them:** `workflows/run_refits.py`, or `make refits` (`make refits ARGS=--dry-run` lists the runs).
 7. **Part 4:** `pfc/run_pfc_analysis_bandit.py` on GPUs (the mpfc summary's older values) and the mPFC model series
    ([mpfc_series.md](mpfc_series.md)), then `figures/generate_figure07.py`.
-   `figures/generate_all_figures.py` draws Figures 1–3 and 7 in one go; run it only after this step.
+   `figures/generate_all_figures.py` draws Figures 1 to 7 in one go; run it only after this step.
 8. **Summaries, macros, PDF.** Rebuild the five summary files (parts 0–4), write their
    values into the LaTeX macros and the docs, and build the PDF:
 

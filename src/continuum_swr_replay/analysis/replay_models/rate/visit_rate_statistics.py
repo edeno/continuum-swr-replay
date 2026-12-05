@@ -86,7 +86,7 @@ uncertainty.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
@@ -99,7 +99,7 @@ from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.terms import Design
 
 from .. import series_form as sf
-from ..series_form import PAST_OUTCOME_COLUMNS, WELL_COLUMNS, WELLS
+from ..series_form import PAST_OUTCOME_COLUMNS
 from ..series_readings import (
     COUNT_COLUMNS,
     CURVE_IDENTITY_COLUMNS,
@@ -113,6 +113,7 @@ from ..series_readings import (
     VALUE_IDENTITY_COLUMNS,
     curve_over_animals,
     curve_rows,
+    estimand_row,
     event_time_estimands,
     fit_records,
     lag_curve_rows,
@@ -164,7 +165,9 @@ from .visit_rate import (
     VALUE_SMOOTH_KEY,
     VALUE_SMOOTH_TERM,
     WELL,
+    WELL_COLUMNS,
     WELL_KEY,
+    WELLS,
     CohortRows,
     VisitRateFit,
     clock_grid,
@@ -349,10 +352,18 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
         cell also those beyond the axis's range. The counts are of the unit's
         rows, whether or not its fit is kept.
     """
+    return pd.DataFrame(_axis_count_rows(fit))
+
+
+def _axis_count_rows(fit: VisitRateFit, axis: str | None = None) -> list[dict]:
+    """The rows of :func:`axis_count_table`, only those of ``axis`` when
+    given."""
     measures = fit.family.axis_measures
     rows = []
     for record in fit_records(fit):
-        for axis, counted in record.cohort_counts.get(AXIS_COUNTS, {}).items():
+        for on, counted in record.cohort_counts.get(AXIS_COUNTS, {}).items():
+            if axis is not None and on != axis:
+                continue
             for state in counted[measures[0]]:
                 for j, point in enumerate(counted["grid"]):
                     rows.append(
@@ -360,13 +371,13 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
                             **unit_columns(record),
                             "kind": fit.kind,
                             "model": fit.model,
-                            "axis": axis,
+                            "axis": on,
                             "point": point,
                             "state": state,
                             **{m: counted[m][state][j] for m in measures},
                         }
                     )
-    return pd.DataFrame(rows)
+    return rows
 
 
 def _with_axis_counts(
@@ -385,8 +396,7 @@ def _with_axis_counts(
         the axis has none at a point of its curve (the curve's grid and the
         counts' grid must match exactly).
     """
-    counts = axis_count_table(fit)
-    counts = counts[counts["axis"] == axis] if not counts.empty else counts
+    counts = pd.DataFrame(_axis_count_rows(fit, axis))
     if counts.empty:
         return curves
     wide = counts.pivot_table(
@@ -663,20 +673,7 @@ def unit_estimands(
                 why = no_value(VALUE_NOT_FINITE)
             else:
                 why = ""
-        rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": estimand,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-            }
-        )
+        rows.append(estimand_row(fit, record, estimand, scale, estimate, variance, why))
     return pd.DataFrame(rows)
 
 
@@ -875,6 +872,31 @@ def _has(fit: VisitRateFit, key: str) -> bool:
     return key in fit.spec.terms
 
 
+def _curve_table(
+    fit: VisitRateFit,
+    key: str,
+    term: str,
+    read: Callable[[Design], np.ndarray],
+    grid: np.ndarray,
+    point: str,
+    seed: int,
+    counts: str,
+    axis: str | None = None,
+) -> pd.DataFrame:
+    """The one curve of the term ``key`` (the design term ``term``) in each
+    unit (:func:`unit_curve_rows`: ``read`` gives a unit design's rows at the
+    points ``grid``, shape ``(n_points,)``, named ``point``), with the counts
+    of each point's cell on the axis ``counts`` (:func:`_with_axis_counts`);
+    given ``axis``, the table's column ``axis``. A model without the term is
+    refused."""
+    if not _has(fit, key):
+        raise ValueError(f"model {fit.model} has no {term}")
+    table = unit_curve_rows(fit, read, grid, point, seed, (term,), key)
+    if axis is not None:
+        table = table.assign(axis=axis)
+    return _with_axis_counts(table, fit, counts, point)
+
+
 def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """The clock curves of a fit in each unit, with their bands and the
     counts along their axes.
@@ -916,17 +938,19 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
             continue
         grid = clock_grid(clock, fit.settings)
         axis = fit.settings.axis(grid)
-        table = unit_curve_rows(
-            fit,
-            lambda design, t=term, x=axis: curve_rows(design, t, probe)(x),
-            grid,
-            "point",
-            seed,
-            (term,),
-            key,
+        tables.append(
+            _curve_table(
+                fit,
+                key,
+                term,
+                lambda design, t=term, x=axis: curve_rows(design, t, probe)(x),
+                grid,
+                "point",
+                seed,
+                clock,
+                clock,
+            )
         )
-        table = _with_axis_counts(table.assign(axis=clock), fit, clock, "point")
-        tables.append(table)
     if not tables:
         raise ValueError(f"model {fit.model} has no clock curve")
     return pd.concat(tables, ignore_index=True)
@@ -960,19 +984,18 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ValueError
         For a model without the drift.
     """
-    if not _has(fit, DRIFT_KEY):
-        raise ValueError(f"model {fit.model} has no {DRIFT_TERM}")
     grid = drift_grid()
-    table = unit_curve_rows(
+    return _curve_table(
         fit,
+        DRIFT_KEY,
+        DRIFT_TERM,
         lambda design: curve_rows(design, DRIFT_TERM, probe)(grid),
         grid,
         "point",
         seed,
-        (DRIFT_TERM,),
-        DRIFT_KEY,
+        TRIAL,
+        TRIAL,
     )
-    return _with_axis_counts(table.assign(axis=TRIAL), fit, TRIAL, "point")
 
 
 def value_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -1004,19 +1027,17 @@ def value_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ValueError
         For a model without the value as a smooth.
     """
-    if not _has(fit, VALUE_SMOOTH_KEY):
-        raise ValueError(f"model {fit.model} has no {VALUE_SMOOTH_TERM}")
-    grid = np.asarray(sf.VALUE_GRID, dtype=float)
-    table = unit_curve_rows(
+    return _curve_table(
         fit,
+        VALUE_SMOOTH_KEY,
+        VALUE_SMOOTH_TERM,
         lambda design: value_curve_rows(design, VALUE_SMOOTH_TERM, probe),
-        grid,
+        np.asarray(sf.VALUE_GRID, dtype=float),
         "point",
         seed,
-        (VALUE_SMOOTH_TERM,),
-        VALUE_SMOOTH_KEY,
+        VALUE,
+        VALUE,
     )
-    return _with_axis_counts(table.assign(axis=VALUE), fit, VALUE, "point")
 
 
 def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
@@ -1044,19 +1065,16 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         left out, has NaN estimates, and ``why_no_value`` says why (empty
         where the point has a value).
     """
-    if not _has(fit, REWARD_HISTORY_KEY):
-        raise ValueError(f"model {fit.model} has no {LAG_TERM}")
-    grid = np.asarray(LAGS)
-    table = unit_curve_rows(
+    return _curve_table(
         fit,
+        REWARD_HISTORY_KEY,
+        LAG_TERM,
         lambda design: lag_curve_rows(design, LAG_TERM, PAST_OUTCOME_COLUMNS, probe),
-        grid,
+        np.asarray(LAGS),
         "lag",
         seed,
-        (LAG_TERM,),
-        REWARD_HISTORY_KEY,
+        LAG_TERM,
     )
-    return _with_axis_counts(table, fit, LAG_TERM, "lag")
 
 
 #: The history curves: a term key of the series -> its design term.
@@ -1178,19 +1196,17 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     ValueError
         For a model without the reward-effect curve (before B3).
     """
-    if not _has(fit, REWARD_EFFECT_KEY):
-        raise ValueError(f"model {fit.model} has no {REWARD_EFFECT_TERM}")
     grid = clock_grid(ARRIVAL, fit.settings)
-    curves = unit_curve_rows(
+    return _curve_table(
         fit,
+        REWARD_EFFECT_KEY,
+        REWARD_EFFECT_TERM,
         lambda design: reward_effect_rows(design, grid, fit.settings),
         grid,
         "time_since_arrival_s",
         seed,
-        (REWARD_EFFECT_TERM,),
-        REWARD_EFFECT_KEY,
+        ARRIVAL,
     )
-    return _with_axis_counts(curves, fit, ARRIVAL, "time_since_arrival_s")
 
 
 def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:

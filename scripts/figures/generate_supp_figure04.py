@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S4, the supplement to Figure 4: the other
 effects on the rate of SWR and No SWR events at the wells, from the stored
-summaries of the rate series run Figures 3 and 5 read.
+summaries of the rate series run Figures 3 and 6 read.
 
-Drawn as the rate panels of Figures 3 and 5 are: rate ratios on log axes, No
+Drawn as the rate panels of Figures 3 and 6 are: rate ratios on log axes, No
 SWR and SWR events overlaid, a thin line for each animal, the mean over the
 animals and its simultaneous 95 % band over the animals (simultaneous over the
 curve's points, not pointwise); for a coefficient, a dot per animal (No SWR,
@@ -131,7 +131,7 @@ Figure 4d's model cell and 4h to j before), drawn by
 
 The figure saves beside itself what it read
 (``supp_figure04.provenance.json``; the third page's under ``page3``). With ``--run-dir`` it is drawn from that
-run and its one held-out stage, as Figures 3 and 5 are.
+run and its one held-out stage, as Figures 3 and 6 are.
 
 Usage
 -----
@@ -168,7 +168,6 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
@@ -177,10 +176,6 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    BY_ANIMAL,
-    GAIN_LIMITS,
-    GAIN_LINEAR,
-    GAIN_TICKS,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     JOINT,
@@ -188,9 +183,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     LEFT,
     RIGHT,
     SUMMARIES,
-    VALUE_GROUPS,
     cell_axes,
-    check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
     draw_drift,
@@ -198,29 +191,37 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_leaving,
     draw_reward_history,
     draw_term_gains,
+    draw_value_cell,
     draw_values,
     draw_wells,
-    events_by_kind,
     figure_record,
     grid_figure,
-    heldout_tables,
+    heldout_animals,
+    heldout_record,
     letter_panels,
     mark_support,
+    not_in_run,
     only_heldout_dir,
     over_animals,
+    pinned_heldout_dir,
+    rates_record,
     ratio_axis,
-    read_heldout_scores,
+    read_rate_heldout,
     read_summaries,
     set_title,
     summaries_record,
     two_line_groups,
+    value_group_ticks,
     values_over_animals,
     visit_time_axis,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
     draw_heldout as draw_terms_heldout,
 )
-from scripts.figures._covariate_stretch import read_stretch  # noqa: E402
+from scripts.figures._covariate_stretch import (  # noqa: E402
+    read_decode_frame,
+    read_stretch,
+)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -279,37 +280,24 @@ DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 SUMMARY_AXES_HEIGHT = 1.05
 
 
-def heldout_dir() -> Path:
-    """The pinned held-out stage (:data:`paths.RATE_SERIES_HELDOUT`), whose
-    gains of the variants panel i draws and whose terms' gains panel p draws."""
-    run, settings = paths.RATE_SERIES_HELDOUT
-    return paths.rate_series_root() / run / "heldout" / settings
-
-
 def read_inputs(
     run_dir: Path | None = None, heldout: Path | None = None
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir`` (by default
-    the pinned run, ``paths.rate_series_root() / paths.RATE_SERIES_RUN``),
+    the pinned run, ``paths.rate_series_run_dir()``),
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default the pinned one, :func:`heldout_dir`), whose run must
+    default the pinned one, ``pinned_heldout_dir``), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = heldout_dir()
+        heldout = pinned_heldout_dir()
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
     tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
-    heldout_run = Path(heldout).parents[1]
-    check_same_fits(run_dir, heldout_run)
-    plan = json.loads((heldout_run / "run.json").read_text())
-    scores = read_heldout_scores(heldout)
-    return tables | heldout_tables(
-        scores, plan["n_draws"], plan["seed"], SUPPLEMENT_HELDOUT_TERMS
-    )
+    return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 
 def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
@@ -331,31 +319,19 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
     FileNotFoundError
         If the epoch's decode frame or environment is missing.
     """
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_dot_with_swr_source,
-    )
     from continuum_swr_replay.data_loaders.constants import (
         POKE_EVENT_TO_WELL,
         PUMP_EVENT_TO_WELL,
     )
     from continuum_swr_replay.data_loaders.events import load_dios
     from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
-    from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
-    first = stretch.visits.iloc[0]
-    nwb_file_name = f"{first['animal']}{first['session_date']}_.nwb"
-    identifier = format_epoch_identifier(nwb_file_name, str(first["epoch"]), "HPC")
-    files = decode_paths(identifier, paths.processed_data_dir())
-    lo, hi = diagram.time_window(stretch)
-    # through the SWR source: the SWRs drawn are the analyses', not the
-    # decode's stored ripple labels
-    frame = read_dot_with_swr_source(files.data_over_time)
+    _, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
     position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
     decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
     decode = frame.loc[lo:hi, decode_columns]
     head_position = frame[["head_position_x", "head_position_y"]]
-    environment = pd.read_pickle(files.environment)
     dios = load_dios(nwb_file_name, (lo, hi))
     pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
     pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
@@ -371,21 +347,10 @@ def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
         head_position=head_position,
         decode=decode,
     )
-    record = {
-        "window_s": [lo, hi],
-        "decode_frame": {
-            "path": files.data_over_time.name,
-            "sha256": sha256_file(files.data_over_time),
-        },
-        "decode_environment": {
-            "path": files.environment.name,
-            "sha256": sha256_file(files.environment),
-        },
-        "dio": {
-            "nwb_file_name": nwb_file_name,
-            "n_pokes": len(behavior.pokes),
-            "n_pumps": len(behavior.pumps),
-        },
+    record["dio"] = {
+        "nwb_file_name": nwb_file_name,
+        "n_pokes": len(behavior.pokes),
+        "n_pumps": len(behavior.pumps),
     }
     return behavior, record
 
@@ -428,10 +393,11 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_values(ax, tables, vr.VALUE, "per_visit_sd", VALUE_ONLY)
-    two_line_groups(ax)
-    ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of value")
-    set_title(ax, "Value\n(value-only model)")
+    draw_value_cell(
+        ax, tables, vr.VALUE, VALUE_ONLY, (0.82, 1.12, [0.85, 0.9, 1, 1.1]), "rate",
+        "Value\n(value-only model)", scale="per_visit_sd",
+        ylabel="Rate ratio\nper SD of value",
+    )  # fmt: skip
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -441,13 +407,7 @@ def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     if values_over_animals(UNCERTAINTY_MODEL) in tables:
         draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL)
     else:
-        ax.set_xticks(
-            range(len(VALUE_GROUPS)),
-            [label for *_, label in VALUE_GROUPS],
-            rotation=30,
-            ha="right",
-        )
-        ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
+        value_group_ticks(ax)
         not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")
     two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
@@ -474,16 +434,6 @@ def draw_well_levels(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     set_title(ax, "Wells")
 
 
-def not_in_run(ax: Axes, what: str) -> None:
-    """The note of a panel whose model the run does not hold, above its
-    reference line (``gid`` ``"not in this run"``)."""
-    ax.text(
-        0.5, 0.8, f"Not in this run\n({what})", transform=ax.transAxes,
-        ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        gid="not in this run",
-    )  # fmt: skip
-
-
 #: The rotation of panel i's term labels (deg): three labels side by side do
 #: not fit the cell's width, and at a steeper slant the longest label makes
 #: the page taller than the journal's limit.
@@ -497,13 +447,10 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     variant with no gain stored is an empty entry with its label."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     stored = set(gains["comparison"])
-    (planned,) = tables["plain_rates"]["animals_planned"].unique()
     draw_term_gains(
-        ax, gains[gains["fit_by"] == BY_ANIMAL],
-        summary[summary["fit_by"] == BY_ANIMAL],
+        ax, gains, summary,
         tuple((label, c if c in stored else ()) for label, c in SUPPLEMENT_HELDOUT_TERMS),
-        sorted(planned.split(",")),
-        linear=GAIN_LINEAR, limits=GAIN_LIMITS, ticks=GAIN_TICKS,
+        heldout_animals(tables),
     )  # fmt: skip
     # each label on one line, slanted from its tick, so that none runs into
     # the next (as the content supplement's panel of every term)
@@ -513,7 +460,6 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     )  # fmt: skip
     if not stored:
         not_in_run(ax, "no variant scored")
-    ax.set_ylabel("Held-out gain\n(nats per event)")
     set_title(ax, "Variants against\nthe joint model")
 
 
@@ -565,8 +511,8 @@ def generate_figure(
     for panel, draw in DRAW.items():
         draw(axes[panel], tables)
     first = draw_diagram(fig, stretch, behavior)
-    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     letter_panels(fig, axes, LAYOUT, first=[first])
+    draw_kind_legend(fig)
     return fig
 
 
@@ -689,17 +635,13 @@ def read_page3_inputs(
     """The third page's tables: :data:`PAGE3_TABLES` of the run ``run_dir``
     (by default ``paths.RATE_SERIES_RUN``) and the held-out gains of
     ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
-    :func:`heldout_dir`), whose run must have the same fits as ``run_dir``."""
+    ``pinned_heldout_dir``), whose run must have the same fits as ``run_dir``."""
     if run_dir is None:
-        run_dir = paths.rate_series_root() / paths.RATE_SERIES_RUN
+        run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = heldout_dir()
-    heldout_run = Path(heldout).parents[1]
-    check_same_fits(run_dir, heldout_run)
-    plan = json.loads((heldout_run / "run.json").read_text())
-    scores = read_heldout_scores(heldout)
-    return read_summaries(run_dir, PAGE3_TABLES) | heldout_tables(
-        scores, plan["n_draws"], plan["seed"], HELDOUT_TERMS
+        heldout = pinned_heldout_dir()
+    return read_summaries(run_dir, PAGE3_TABLES) | read_rate_heldout(
+        run_dir, heldout, HELDOUT_TERMS
     )
 
 
@@ -723,8 +665,8 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_reward_history(axes["reward_history"], tables)
     draw_drift(axes["drift"], tables)
     draw_terms_heldout(axes["heldout_terms"], tables)
-    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     letter_panels(fig, axes, PAGE3_LAYOUT, start="m")
+    draw_kind_legend(fig)
     return fig
 
 
@@ -753,8 +695,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
-    run_dir = args.run_dir or paths.rate_series_root() / paths.RATE_SERIES_RUN
-    heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
+    run_dir = args.run_dir or paths.rate_series_run_dir()
+    heldout = only_heldout_dir(run_dir) if args.run_dir else pinned_heldout_dir()
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
@@ -765,15 +707,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
     record = figure_record(run_dir, read, produced_by(__file__))
-    scores = heldout / "summary" / "scores.parquet"
-    record["heldout"] = {
-        "run": heldout.parents[1].name,
-        "settings": heldout.name,
-        "scores": {
-            "sha256": sha256_file(scores),
-            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
-        },
-        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"])),
+    record["heldout"] = heldout_record(heldout) | {
+        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"]))
     }
     record["stretch"] = stretch.record()
     record["behavior"] = behavior_record
@@ -798,10 +733,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_journal_limits(page2)
     save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
     plt.close(page2)
-    record["rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
-        "tables": summaries_record(rates_dir, RASTER_TABLES),
-    }
+    record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)
     write_json(
         args.output_dir / "supp_figure04.provenance.json",
         record,

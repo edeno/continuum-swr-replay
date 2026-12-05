@@ -1,15 +1,11 @@
-"""Figure 4 (what the events represent) lays out where the content lies on
-the track and the content series' panels, on made-up content along the arms
-and made-up content tables (``tests/support/_content_series_summaries.py``),
-in the paper style and the font of a machine without Arial. The panels'
-drawings are tested where they live
-(``tests/visualization/test_content_series_panel_drawings.py``,
-``tests/scripts/figures/test_figure_script_fixes.py``)."""
+"""Figure 4 (where the content lies on the track) lays out its one row on
+made-up content along the arms, in the paper style and the font of a machine
+without Arial. The panels' drawings are tested where they live
+(``tests/scripts/figures/test_figure_script_fixes.py``)."""
 
 from __future__ import annotations
 
 import importlib
-import json
 import sys
 import types
 
@@ -22,7 +18,6 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.content_along_arms_panels import (  # noqa: E402
@@ -36,11 +31,6 @@ from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _distance,
     _spider_track,
 )
-from tests.support._content_series_summaries import (  # noqa: E402
-    heldout_tables,
-    summary_tables,
-)
-from tests.support._rate_series_summaries import write_run  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -97,30 +87,6 @@ def _events():
     }
 
 
-def _content(figure):
-    """The made-up content tables Figure 4 reads."""
-    tables = summary_tables()
-    names = (*figure.TABLES, *figure.RATE_TABLES, *figure.FITTED_TABLES)
-    names += tuple(figure.FITTED_RECENCY_TABLES)
-    return {name: tables[name] for name in names} | _heldout(figure)
-
-
-def _heldout(figure):
-    """The made-up held-out gains of h's entries (as stored)."""
-    return heldout_tables(
-        tuple((label, ((c, False),)) for label, c in figure.FIGURE4_HELDOUT_ENTRIES)
-    )
-
-
-def _write_heldout(run_dir, tables):
-    """``tables``' held-out gains as the run's one held-out stage."""
-    folder = run_dir / "heldout" / "settings" / "summary"
-    folder.mkdir(parents=True)
-    tables["heldout_gains"].to_parquet(folder / "gains.parquet")
-    tables["heldout_gain_summary"].to_parquet(folder / "gain_summary.parquet")
-    return run_dir
-
-
 @pytest.fixture(scope="module")
 def drawn(figure):
     """The figure drawn once, in the paper style with DejaVu Sans;
@@ -129,7 +95,7 @@ def drawn(figure):
         figure_utilities.set_figure_defaults(context="paper")
         set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure(_events(), _content(figure))
+        fig = figure.generate_figure(_events())
         yield fig
     plt.close(fig)
 
@@ -142,100 +108,72 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_in_five_rows_inside_the_limits(figure, drawn):
-    """a to c, where the content is on the track; d, the stack; e, the
-    classes; f, the model's summaries, and g (the lead's order of
-    2026-12-04); h, the held-out gains of the terms the text tests: a row's
-    letters at one height, the rows' first letters in one column; f and g's
-    row and h fill the width; within the journal's height."""
+def test_three_letters_in_one_row_inside_the_limits(drawn):
+    """a, b and c in one row at one height (the lead's split of 2026-12-04:
+    the track row is a figure of its own), within the journal's size."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh") == list(FIGURES["4"].panels)
+    assert sorted(letters) == list("abc") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
-    assert letters["f"][1] == letters["g"][1]
-    tops = [letters[k][1] for k in "adefh"]
-    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "adefh"}) == 1
-    heldout = figure.panel_axes(drawn, "heldout").get_position()
-    assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
-    first = figure.panel_axes(drawn, figure.LAYOUT[2][0]).get_position()
-    last = figure.panel_axes(drawn, "recency").get_position()
-    assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
 
 
-def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
-    """h: the subset of the content series' entries, in the text's order,
-    one dot per animal and kind, as S5p draws them."""
-    ax = figure.panel_axes(drawn, "heldout")
-    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
-    assert labels == [
-        "Arm role",
-        "Since arrival",
-        "Until leaving",
-        "Arms not visited recently",
-        "Reward on this visit",
+def test_a_starts_at_its_left_edge_and_keeps_a_gap_to_b(figure, drawn):
+    """a's drawn content (the two tracks, their names, their color bars)
+    starts ``A_LEFT_IN`` from the figure's left edge, and b's y label sits
+    ``A_B_GAP_IN`` right of it; the tracks keep equal axes."""
+    drawn.draw_without_rendering()
+    renderer = drawn.canvas.get_renderer()
+    to_figure = drawn.transFigure.inverted()
+
+    def left_right(artists):
+        boxes = [a.get_tightbbox(renderer).transformed(to_figure) for a in artists]
+        return min(b.x0 for b in boxes), max(b.x1 for b in boxes)
+
+    tracks = [ax for ax in drawn.axes if ax.get_aspect() == 1.0]
+    bars = [ax for ax in drawn.axes if ax.get_label() == "<colorbar>"]
+    assert len(tracks) == 2 and len(bars) == 2
+    a_left, a_right = left_right([*tracks, *bars])
+    assert a_left * 6.5 == pytest.approx(figure.A_LEFT_IN, abs=0.02)
+    (ax_b,) = [
+        ax for ax in drawn.axes if ax.get_title() == "Content time along the arms"
     ]
-    for label, comparison in figure.FIGURE4_HELDOUT_ENTRIES:
-        for kind in ("No SWR", "SWR"):
-            (dots,) = [
-                c for c in ax.collections
-                if c.get_gid() == f"{label}|{kind}|{comparison}|animals"
-            ]  # fmt: skip
-            assert len(dots.get_offsets()) == 3
-    assert ax.get_title() == "Prediction of held-out events"
+    b_label = left_right([ax_b.yaxis])[0]
+    gap_in = (b_label - a_right) * drawn.get_figwidth()
+    assert gap_in == pytest.approx(figure.A_B_GAP_IN, abs=0.02)
 
 
-def test_the_kinds_are_named_with_the_content_fits_events(drawn):
+def test_b_names_its_zones_and_c_its_lines_and_its_distance(drawn):
+    """The review's fixes (2026-12-04): b's gray bars named once ("within 20
+    cm"); c's two dotted lines named ("20 cm", "100 cm") and its title says
+    what the distance is."""
+    from continuum_swr_replay.visualization.content_along_arms_panels import (
+        DISTANCE_TITLE,
+        ZONE_LABEL,
+    )
+
+    (ax_b,) = [
+        ax for ax in drawn.axes if ax.get_title() == "Content time along the arms"
+    ]
+    assert (
+        [t.get_text() for t in ax_b.texts if t.get_gid() == "zone label"]
+        == [ZONE_LABEL]
+        == ["within 20 cm"]
+    )
+    (ax_c,) = [ax for ax in drawn.axes if ax.get_title() == DISTANCE_TITLE]
+    assert [t.get_text() for t in ax_c.texts if t.get_gid() == "distance cut"] == [
+        "20 cm",
+        "100 cm",
+    ]
+
+
+def test_the_kinds_are_named_without_numbers(drawn):
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == [
-        "No SWR (n = 60 events)",
-        "SWR (n = 600 events)",
-    ]
+    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
 
 
-def test_the_rows_of_panels_d_to_g_are_the_moved_cells(figure):
-    assert figure.LAYOUT == (
-        (*figure.STACK_CELLS, None),
-        figure.CLASS_CELLS,
-        (*figure.SUMMARY_CELLS, "recency"),
-        ("heldout",),
-    )
-    assert "successive" not in {c for row in figure.LAYOUT for c in row}
-
-
-def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
-    tables = _content(figure)
-    run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
-    read = figure.read_content_inputs(run_dir)
-    assert set(read) == set(tables)
-    rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
-    rates["observed_shares"]["partial"] = True
-    with pytest.raises(ValueError, match="partial"):
-        figure.read_content_inputs(run_dir, write_run(tmp_path / "rates", rates))
-
-
-def test_main_records_the_content_run_it_read(
-    figure, processed_data_root, monkeypatch, tmp_path
-):
-    run = _write_heldout(
-        write_run(
-            paths.content_series_root() / "trial__response-real", _content(figure)
-        ),
-        _content(figure),
-    )
-    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", run.name)
+def test_main_saves_the_figure(figure, monkeypatch, tmp_path):
     monkeypatch.setattr(figure, "read_event_inputs", _events)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure04.png").is_file()
-    record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
-    assert record["produced_by"] == "scripts/figures/generate_figure04.py"
-    assert record["content_series_run"] == run.name
-    assert set(record["tables"]) == {
-        *figure.TABLES,
-        *figure.FITTED_TABLES,
-        *figure.FITTED_RECENCY_TABLES,
-    }
-    assert set(record["rates"]["tables"]) == set(figure.RATE_TABLES)
-    assert record["heldout"]["settings"] == "settings"

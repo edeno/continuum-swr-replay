@@ -22,6 +22,7 @@ import pytest  # noqa: E402
 from continuum_swr_replay.visualization import (
     content_series_panels,  # noqa: E402
     figure_utilities,  # noqa: E402
+    rate_series_panels,  # noqa: E402
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
@@ -41,12 +42,13 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 )
 
 P = content_series_panels
+RSP = rate_series_panels
 
 GALLERY = (
     (*P.STACK_CELLS, None),
     P.CLASS_CELLS,
     P.REWARD_SHARE_CELLS,
-    P.SUMMARY_CELLS,
+    (*P.SUMMARY_CELLS, P.RECENT_CELLS[0], P.REWARD_MODEL_CELL),
     ("recency",),
     ("heldout",),
 )
@@ -57,7 +59,7 @@ CLOSE = (
     *P.pairs(P.STACK_CELLS),
     *P.pairs(P.CLASS_CELLS),
     *P.pairs(P.REWARD_SHARE_CELLS),
-    *P.pairs(P.SUMMARY_CELLS),
+    P.SUMMARY_CELLS,
 )
 
 
@@ -84,7 +86,7 @@ def generate_gallery(tables):
     P.draw_classes(axes, tables)
     P.draw_reward_shares(axes, tables)
     P.draw_roles(axes, tables)
-    P.draw_leaving_level(axes["leaving_level"], tables)
+    P.draw_leaving_curve(axes["leaving_curve"], tables)
     P.draw_reward_model(axes, tables)
     P.draw_recency(axes["recency"], tables)
     P.draw_heldout_entries(axes["heldout"], tables)
@@ -127,50 +129,69 @@ def drawn(tables):
     plt.close(fig)
 
 
-def test_d_is_one_row_of_the_models_summaries(drawn, tables):
-    """d: the two role levels (close, one odds axis labeled once), the
-    leaving contrast and the reward effect at the events' times, each on the
-    curves' odds axis with its own label (the curves by the clocks are the
-    supplement's, S5k to m)."""
-    assert figure.LAYOUT[3] == (
-        "role_current",
-        "role_previous",
-        "leaving_level",
-        "reward_level",
-    )
-    assert figure.JOINED[3] == figure.LAYOUT[3] and figure.LAYOUT[3][:2] in figure.CLOSE
+def test_f_is_one_row_of_the_models_summaries(drawn, tables):
+    """Figure 5c: the current well's arm, its level and its curve by the time
+    until leaving on one odds axis (0.25 to 16, the leaving curve's) labeled
+    once; 5d's first cell, the previous well's arm's level, on c's limits
+    without a y label (the same quantity against the same reference arms);
+    5e, the reward effect at the events' times, on its own labeled odds axis
+    (0.25 to 4); each title the contrast in plain words; the value cells'
+    third group "Ratio, SWR to No SWR"."""
+    from tests.support._rate_series_summaries import assert_curve
+
+    assert figure.SUMMARY_CELLS == ("role_current", "leaving_curve")
+    assert figure.RECENT_CELLS == ("role_previous", "recency")
+    assert figure.REWARD_MODEL_CELL == "reward_level"
+    assert figure.SUMMARY_CELLS in figure.CLOSE
+    cells = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
+    previous = figure.panel_axes(drawn, "role_previous")
+    reward = figure.panel_axes(drawn, "reward_level")
+    for ax in (*cells, previous):
+        assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
+    assert reward.get_ylim() == (0.25, 4)
+    assert cells[0].get_ylabel() == reward.get_ylabel() == "Odds ratio\nof content"
+    assert not previous.get_ylabel()
+    for ax in (previous, reward):
+        assert ax.yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
         ("role_current", "role_current"),
         ("role_previous", "role_previous"),
-        ("leaving_level", "leaving_quarter_s_vs_2_s"),
         ("reward_level", "rew_at_event_times"),
     ):
         ax = figure.panel_axes(drawn, name)
-        assert ax.get_ylim() == figure.CURVE_ODDS[:2]
         assert_values(ax, tables, estimand, "per_raw_unit", "joint")
-    roles = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[3][:2]]
-    assert roles[0].get_ylabel() == figure.ODDS_LABEL and not roles[1].get_ylabel()
-    assert not roles[1].yaxis.get_tick_params()["labelleft"]
-    # cells 3 and 4, both odds of content on the arm of the current well
-    # (the leaving contrast and rew:cur at the events' times): a second pair
-    # on one y axis, labeled once, the reward contrast in the title
-    leaving = figure.panel_axes(drawn, "leaving_level")
-    reward = figure.panel_axes(drawn, "reward_level")
-    assert figure.LAYOUT[3][2:] in figure.CLOSE
-    assert leaving.get_ylabel() == figure.CURRENT_ARM_ODDS_LABEL
-    assert leaving.get_title() == "Last 0.25 s vs\n2 s before leaving"
-    assert reward.get_ylabel() == ""
-    assert not reward.yaxis.get_tick_params()["labelleft"]
-    assert reward.get_title() == "Rewarded vs not,\nat the events' times"
+        assert [t.get_text() for t in ax.get_xticklabels()][-1] == (
+            "Ratio,\nSWR to\nNo SWR"
+        )
+    # the curve: the current arm's leaving clock, each kind, as S5l draws it
+    curve = figure.panel_axes(drawn, "leaving_curve")
+    for kind in ("No SWR", "SWR"):
+        assert_curve(
+            curve, tables, figure.CURRENT_ARM_CURVES, "point", kind,
+            **{figure.CLOCK: figure.MODEL_CLOCKS["leaving"]},
+        )  # fmt: skip
+    assert curve.get_xlim() == (3, 0)
+    assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
+    assert cells[0].get_ylabel() == RSP.VALUE_YLABELS["content"]
+    assert cells[1].get_ylabel() == ""
+    assert not cells[1].yaxis.get_tick_params()["labelleft"]
+    assert [ax.get_title() for ax in (*cells, previous, reward)] == [
+        "Current well's arm\nvs another well's arm",
+        "Current well's arm,\nby time until leaving",
+        "Previous well's arm\nvs another well's arm",
+        "Current well's arm:\nreward vs no reward",
+    ]
+    assert not hasattr(figure, "draw_leaving_level")
     names = {c for row in figure.LAYOUT for c in row}
     for moved in ("current_curve", "current_difference", "reward_curve"):
         assert moved not in names
 
 
 def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
-    """b's group titles, c's pair titles and d's role titles name the classes
-    in the same words (:data:`SHARE_CLASSES`; b's on one line, the other
-    patches'); each group's title of b and c in the class's color."""
+    """Figure 4e's group titles and S5o's pair titles name the classes in the
+    same words (:data:`SHARE_CLASSES`; 4e's on one line, the other patches');
+    each group's title in the class's color. (4f's titles state its
+    contrasts, ``SUMMARY_TITLES``.)"""
     names = {k: v.replace("\n", " ") for k, v in figure.SHARE_CLASSES.items()}
     texts = {t.get_text().replace("\n", " ") for ax in drawn.axes for t in ax.texts}
     assert set(names.values()) <= texts
@@ -188,9 +209,6 @@ def test_the_class_titles_are_the_same_in_b_c_and_d(drawn):
                 matplotlib.colors.to_hex(text.get_color())
                 == figure.ARM_CLASS_COLORS[klass]
             )
-    for name, klass in (("role_current", "current"), ("role_previous", "previous")):
-        title = figure.panel_axes(drawn, name).get_title()
-        assert title.replace("\n", " ") == names[klass]
 
 
 def _merged(tables):
@@ -201,7 +219,8 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     """The made-up tables hold 5 events per animal in a clock's first cell
     and 30 in the others: the first cells merge to 1 s after arrival (0.5 s
     cells, 8 s drawn), 0.5 s before leaving (0.25 s cells, 3 s drawn) and 2 s
-    in c's cells of 1 s; the fitted shares in the data's cells."""
+    in S5o's cells of 1 s; S5o's fitted shares in the data's cells (the
+    fitted shares by the visit clocks are drawn nowhere: not merged)."""
     merged = _merged(tables)
     ends = merged["first_cell_ends"]
     for table, axis, end in (
@@ -211,7 +230,10 @@ def test_the_first_cells_are_merged_by_the_rule_in_every_share_table(tables):
     ):
         rows = ends[(ends["table"] == table) & (ends["axis"] == axis)]
         assert set(rows["first_cell_end_s"]) == {end}, (table, axis)
-        for name in (table, table.replace("observed", "fitted")):
+        names = [table]
+        if table == "observed_shares_by_second":
+            names.append("fitted_shares_by_second")
+        for name in names:
             first = merged[name]
             first = first[(first["axis"] == axis) & (first["cell_start_s"] == 0)]
             assert set(first["cell_end_s"]) == {end}
@@ -272,15 +294,18 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
     wells in the other patches together, four in the made-up tables, so
     the per-arm share would show), each animal and the mean over the
     animals of the merged tables, the first cell flat from the clock's zero;
-    the model thin and dark."""
+    the data alone: no model line (the lead, 2026-12-04)."""
     merged = _merged(tables)
     over = merged["observed_shares__over_animals__animal"]
-    fitted = merged["fitted_shares__over_animals__animal"]
     column = f"share_{klass}"
     for clock in ("arrival", "leaving"):
         ax = figure.panel_axes(drawn, f"class_{stem}_{clock}")
+        assert not [
+            line for line in ax.lines if (line.get_gid() or "").endswith("|model")
+        ]
+        assert ax.get_legend() is None
         for kind in ("No SWR", "SWR"):
-            for table, end in ((over, "mean"), (fitted, "model")):
+            for table, end in ((over, "mean"),):
                 rows = table[
                     (table["kind"] == kind)
                     & (table["axis"] == clock)
@@ -295,10 +320,6 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
                 np.testing.assert_allclose(y[:2], [first[column]] * 2)
                 np.testing.assert_allclose(x[2:], rows["point"].iloc[1:])
                 np.testing.assert_allclose(y[2:], rows[column].iloc[1:])
-            mean = artist(ax, f"{kind}|{klass}|all|mean")
-            model = artist(ax, f"{kind}|{klass}|all|model")
-            assert model.get_color() == figure.MODEL_COLOR
-            assert model.get_linewidth() < mean.get_linewidth() / 1.5
             for animal in ANIMALS:
                 artist(ax, f"{kind}|{klass}|all|{animal}")
 
@@ -397,7 +418,7 @@ def test_panel_c_draws_both_states_alike_for_each_class(drawn, tables):
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
     labeled = [ax for ax in every if ax.get_xlabel()]
-    assert [ax.get_xlabel() for ax in labeled] == ["Time since arrival (s)"]
+    assert [ax.get_xlabel() for ax in labeled] == ["Since\narrival (s)"]
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
@@ -446,7 +467,10 @@ def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
     ends = list(figure.HELDOUT_GROUP_ENDS)
     assert (steps[ends] > np.delete(steps, ends).max()).all()  # group gaps
     assert ax.get_yscale() == "symlog"
-    assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
+    linear, limits, ticks = RSP.HELDOUT_AXIS
+    assert list(ax.get_yticks()) == list(ticks) and ax.get_ylim() == limits
+    assert {-linear, 0, linear} <= set(ax.get_yticks())
+    assert ax.get_ylabel() == RSP.HELDOUT_YLABEL
     assert tables[figure.HELDOUT_SUMMARY]["partial"].all()
     assert ax.get_title() == "Prediction of held-out events"
     del pd
@@ -623,20 +647,18 @@ def test_c_draws_the_model_s_fitted_share_of_each_state(drawn, tables):
         if ax.get_legend()
         for t in ax.get_legend().get_texts()
     ]
-    assert texts.count("Model") == 2  # b's key and c's
+    assert texts.count("Model") == 1  # S5o's key; Figure 4e has none
 
 
-def test_a_run_without_the_fitted_shares_draws_the_data_and_a_note(tables):
+def test_a_run_without_the_fitted_shares_draws_the_data(tables):
+    """S5o draws its model lines only when the run has the fitted shares by
+    the second; without them the data alone, and no "Model" in its key."""
     old = {k: v for k, v in tables.items() if not k.startswith("fitted_")}
     with matplotlib.rc_context():
         fig = figure.generate_figure(old)
     try:
         lines = [line.get_gid() or "" for ax in fig.axes for line in ax.lines]
         assert not [g for g in lines if g.endswith("|model")]
-        ax = figure.panel_axes(fig, "class_previous_leaving")
-        assert [t.get_gid() for t in ax.texts if t.get_gid()] == [
-            "model not in this run"
-        ]
     finally:
         plt.close(fig)
 
@@ -673,7 +695,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
     full = dict(P.HELDOUT_ENTRIES)
     for subset, labels in (
         (
-            P.FIGURE4_HELDOUT_ENTRIES,
+            P.FIGURE5_HELDOUT_ENTRIES,
             [
                 "Arm role",
                 "Since arrival",
@@ -682,7 +704,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
                 "Reward on this visit",
             ],
         ),
-        (P.FIGURE5_HELDOUT_ENTRIES, ["Previous event"]),
+        (P.FIGURE6_HELDOUT_ENTRIES, ["Previous event"]),
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)

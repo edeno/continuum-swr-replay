@@ -106,3 +106,58 @@ def test_the_peak_of_a_curve_is_its_highest_mean_point_with_its_band():
     }
     with pytest.raises(ValueError, match="repeats"):
         curve_peak(pd.concat([curve, curve]), "lag_s")
+
+
+def test_the_nearest_points_refuse_two_times_on_one_point():
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        nearest_points,
+    )
+
+    assert nearest_points([0.1, 0.8, 2.9, 8.4], [0.75, 3.0, 8.0]) == [0.8, 2.9, 8.4]
+    with pytest.raises(ValueError, match="two read one point"):
+        nearest_points([0.1, 0.8], [0.75, 0.9])
+
+
+def _unit_curve(animal, kind, slope, grid=(1.0, 2.0, 3.0)):
+    return [
+        {
+            "animal": animal,
+            "session_date": "",
+            "epoch": "",
+            "fit_by": "animal",
+            "kind": kind,
+            "model": "joint",
+            "settings": "s",
+            "term": "t",
+            "point": x,
+            "estimate": slope * x,
+            "why_no_value": "",
+        }  # fmt: skip
+        for x in grid
+    ]
+
+
+def test_a_curve_contrast_is_each_unit_s_difference_then_the_series_summary():
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        curve_contrast_units,
+        summarize_curve_contrasts,
+    )
+
+    rows = []
+    for animal, slopes in (("a1", (1.0, 0.5, 2.0)), ("a2", (3.0, 0.5, 2.0))):
+        for kind, slope in zip(
+            ("SWR", "No SWR", "SWR given an event"), slopes, strict=True
+        ):
+            rows += _unit_curve(animal, kind, slope)
+    units = curve_contrast_units(pd.DataFrame(rows), "t", 3.0, 1.0, "late")
+    # each unit: slope * (3 - 1)
+    got = units.set_index(["animal", "kind"])["estimate"]
+    assert got[("a2", "SWR")] == pytest.approx(6.0)
+    summary = summarize_curve_contrasts(units, n_draws=100, seed=0).set_index("tested")
+    assert summary.loc["SWR", "estimate"] == pytest.approx(4.0)
+    # the difference animal by animal: 2 - 1 and 6 - 1
+    assert summary.loc["SWR minus No SWR", "estimate"] == pytest.approx(3.0)
+    assert summary.loc["SWR given an event", "estimate"] == pytest.approx(4.0)
+    assert summary.loc["SWR given an event", "n_animals"] == 2
+    with pytest.raises(ValueError, match="not one"):
+        curve_contrast_units(pd.DataFrame(rows), "t", 2.5, 1.0, "late")

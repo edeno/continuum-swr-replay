@@ -23,6 +23,7 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     SummaryReads,
     _epoch_files,
+    _per_spike_interval,
 )
 from continuum_swr_replay.reported.values import (
     Value,
@@ -338,6 +339,81 @@ def with_event_start_end(
     return events.join(places, on="event_id"), paths
 
 
+_ZONE_TEXT = {
+    "center": "at the center (the trunk arms' segments nearest the center junction)",
+    "trunk_middle": "in the middle of the trunk arms",
+    "junction_trunk_side": "at the patch junctions, on the trunk side",
+    "junction_leaf_side": "at the patch junctions, on the leaf side",
+    "junction": "at the patch junctions (both sides)",
+    "leaf_middle": "in the middle of the leaf arms",
+    "well_end": "at the well ends of the leaf arms",
+}
+_ZONE_GROUPS = {"non_swr": "non-SWR", "swr": "SWR", "ratio": "SWR over non-SWR"}
+
+
+def content_zone_values(bins: pd.DataFrame, source: str) -> list[Value]:
+    """Question 2d.1, Figure 4a and 4b: each kind's content density in the
+    named zones of the arms over the density of content spread evenly over the
+    track, and SWR over non-SWR
+    (``content_along_arms.zone_density_statistics``, the zones
+    ``content_along_arms.ZONES`` of ``N_SEGMENTS`` segments per arm), each with
+    its 95 % interval (nested bootstrap of the animals and their epochs,
+    small-sample t correction over the animals) and the animals above even (for
+    the ratio, on its side of 1)."""
+    make = value_factory(content_zone_values, source, TAGS["content_zones"])
+    statistics = content_along_arms.zone_density_statistics(bins)
+    segments = content_along_arms.N_SEGMENTS
+    ends = content_along_arms.ZONE_END_SEGMENTS
+    middle = content_along_arms.ZONE_MIDDLE_SEGMENTS
+    setting = (
+        f"zones of {segments} segments per arm: an end zone the {ends} segments "
+        f"at the arm's end, a middle segments {middle[0]} to {middle[-1]} "
+        "(fixed settings)"
+    )
+    values = []
+    for zone, text in _ZONE_TEXT.items():
+        for group, name in _ZONE_GROUPS.items():
+            row = statistics.loc[(zone, group)]
+            what = (
+                f"{name} content density {text}, "
+                + (
+                    "the ratio of the two kinds' densities (over the epochs with "
+                    "both kinds)"
+                    if group == "ratio"
+                    else "over the density of content spread evenly over the track "
+                    "(1: as dense as even)"
+                )
+                + "; content time is the events' position distributions summed "
+                "over their time bins; each epoch's zone share of content over the "
+                "zone's share of the track, averaged over the animal's epochs, then "
+                f"over animals; {setting}"
+            )
+            key = f"content_zone_{zone}_{group}"
+            values += [
+                *_per_spike_interval(make, key, row, what, "sig2", "ratio"),
+                make(
+                    f"{key}_animals_in_direction",
+                    row["n_animals_in_direction"],
+                    "count",
+                    "count",
+                    (
+                        f"{what}: animals whose own ratio is on the estimate's side "
+                        "of 1"
+                        if group == "ratio"
+                        else f"{what}: animals above even"
+                    ),
+                ),
+                make(
+                    f"{key}_animals",
+                    row["n_animals"],
+                    "count",
+                    "count",
+                    f"{what}: animals with a value",
+                ),
+            ]
+    return values
+
+
 def content_along_arms_bins(
     events: pd.DataFrame, folder: Path, n_epochs: int, columns: list[str]
 ) -> tuple[pd.DataFrame, list[Path]]:
@@ -383,6 +459,19 @@ def add_content(reads: SummaryReads) -> None:
         *over(
             pend(
                 content_occupancy_values(
+                    along_bins,
+                    f"{rel(inputs.content_mass_along_arms)} "
+                    "(scripts/event_properties/measure_content_mass_along_arms.py)",
+                ),
+                stale(inputs.content_mass_along_arms),
+            ),
+            EVENTS_SUBSET,
+        )
+    )
+    summary.add(
+        *over(
+            pend(
+                content_zone_values(
                     along_bins,
                     f"{rel(inputs.content_mass_along_arms)} "
                     "(scripts/event_properties/measure_content_mass_along_arms.py)",

@@ -751,7 +751,7 @@ fitter's, for every model family:
   checks (`series_checks.fitted_bins`) read both.
 - *Names.* `terms.term_name` and `terms.design_names` name every kind of term as
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
-  penalty; `Design.term_of(coef_name)` maps a coefficient to its design term;
+  penalty; `Design.column_terms` gives each coefficient's design term;
   `Design.column_sd(column)` is the SD by which a slope's column is divided (1 for a 0/1
   column, which enters as it is); `terms.smooth_basis(term, x)` is a smooth's constrained
   basis on rows `x`. Every log penalty given to the fitter passes
@@ -1777,7 +1777,8 @@ in the same order, so a design built with the cache is the design built without 
 pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
 the pooled design check and the fit's design read each column once (they were computed twice); across
 fits it shares each column among the models of a unit, the two event kinds and a unit's design and fit
-rows. A design with baseline copies is written in place from the terms' columns (the base design is no
+rows. The rate fit and the content fit (`fit_content_series`, one cache for each call) both use it.
+A design with baseline copies is written in place from the terms' columns (the base design is no
 longer built whole and copied). `sessions.fit_units` takes the cache (`cache`) and, with
 `collinearity=False`, records every active term's collinearity as not measured (NaN, `not_measured`
 `collinearity.NOT_ASKED`) without computing it: for a fit whose readers do not read it (a held-out

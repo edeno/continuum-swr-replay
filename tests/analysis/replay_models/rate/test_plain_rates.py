@@ -517,3 +517,23 @@ def test_the_cell_ratios_give_the_lowest_and_highest_animal():
     assert (got["n_animals"], got["n_animals_below_one"]) == (2, 1)
     with pytest.raises(ValueError, match="not one cell"):
         cell_rate_ratios(pd.DataFrame(rows), "leaving", "all", (0.0, 0.5), (0.5, 0.75))
+
+
+def test_the_visits_at_risk_are_a_cell_s_visits_over_the_first_cell_s():
+    from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
+        visits_at_risk_shares,
+    )
+
+    rows = pd.DataFrame(
+        [
+            {"animal": a, "kind": "SWR", "axis": "arrival", "state": "all",
+             "cell": j, "cell_start_s": 0.5 * j, "cell_end_s": 0.5 * j + 0.5,
+             "visits": v}
+            for a, visits in (("rat0", (10, 6, 2)), ("rat1", (30, 10, 0)))
+            for j, v in enumerate(visits)
+        ]
+    )  # fmt: skip
+    got = visits_at_risk_shares(rows, "arrival", "all", (0.5, 1.0))
+    assert got["share"].tolist() == pytest.approx([16 / 40, 2 / 40])
+    with pytest.raises(ValueError, match="start of one cell"):
+        visits_at_risk_shares(rows, "arrival", "all", (0.75,))

@@ -27,7 +27,7 @@ stage at once; a worker never stops at a failed piece.
 THE RESPONSE. With ``simulated:<scenario>:<seed>`` the events of both kinds
 are drawn forward in time on the real visits from a planted truth
 (``simulated_response``), and the cohort step makes the rows from the drawn
-events (:func:`simulated_cohort`): every count, lag, exposure and duration of
+events (``simulated_response.simulated_cohort``): every count, lag, exposure and duration of
 a simulated run is of the drawn events; only the design (the visits, their
 bins before any event, the covariates) is real. The truth is stored beside
 the data set (``truth/<animal>.parquet``). The response ``real`` is refused
@@ -73,26 +73,32 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation impo
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
+from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
+    WITHOUT_ROWS,
+    Tables,
+    load_tables,
+)
 from continuum_swr_replay.data_loaders.epoch_register import (
     Status,
     read_register,
     register_entry,
 )
-from continuum_swr_replay.decoding.identifiers import nwb_file_name, parse_nwb_filename
+from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import (
     content_series_root,
     mpfc_series_root,
     rate_series_root,
 )
 from continuum_swr_replay.runs.cli import parse_run_id
+from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import (
     fit_provenance_path,
     record_inputs,
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
+from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
 from continuum_swr_replay.tables.io import write_atomically
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 # --- The response ----------------------------------------------------------------
 
@@ -176,95 +182,6 @@ def require_response_allowed(response: Response, allowed: bool) -> None:
             "the response 'real' fits the real event starts; the project lead has "
             f"to allow it. Give {ALLOW_REAL} as well to run it."
         )
-
-
-def simulated_cohort(
-    sessions: Mapping[tuple, tuple],
-    no_events: pd.DataFrame,
-    qvals: pd.DataFrame | None,
-    response: Response,
-    *,
-    animal: str,
-    fit_bys: Sequence[str],
-    settings: vr.VisitRateSettings,
-) -> tuple[dict, dict, pd.DataFrame]:
-    """One animal's cohort rows of both rate kinds from events drawn forward on
-    its real visits (``simulated_response``), and the planted truth.
-
-    Each session's in-visit bins with no event give the time, the clocks, the
-    outcome and the covariates; the events are drawn there
-    (``simulated_response.draw_session``) and go through the cohort step
-    (``visit_rate.cohort_rows``) as real events do. No real event is read.
-
-    Parameters
-    ----------
-    sessions : mapping of session key to (stops, port experiences, excluded)
-    no_events : pd.DataFrame
-        An event table with no row (the columns only).
-    qvals : pd.DataFrame or None
-    response : Response
-        A simulated response.
-    animal : str
-    fit_bys : sequence of str
-        The run's units (the truth is made for each).
-    settings : VisitRateSettings
-        The run's settings (the grids of the truth).
-
-    Returns
-    -------
-    rate : dict
-        ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows.
-    events : dict
-        Session key -> every drawn event (``simulated_response.draw_session``:
-        with ``in_tables``, the events the rows are made from).
-    truth : pd.DataFrame
-        ``simulated_response.truth_table``.
-    """
-    scenario = sr.SCENARIOS[response.scenario]
-    free = {
-        key: vr.cohort_rows(
-            stops,
-            no_events,
-            experiences,
-            kind="SWR",
-            excluded_intervals=excluded,
-            qvals=qvals,
-        ).rows
-        for key, (stops, experiences, excluded) in sessions.items()
-    }
-    scales = sr.scales_of(free)
-    rate: dict = {"SWR": {}, "No SWR": {}}
-    events = {}
-    for key, (stops, experiences, excluded) in sessions.items():
-        events[key] = sr.draw_session(
-            free[key],
-            stops,
-            experiences,
-            excluded,
-            animal=animal,
-            scenario=scenario,
-            scales=scales,
-            seed=response.seed,
-            key=key,
-        )
-        for kind in rate:
-            rate[kind][key] = vr.cohort_rows(
-                stops,
-                sr.table_events(events[key]),
-                experiences,
-                kind=kind,
-                excluded_intervals=excluded,
-                qvals=qvals,
-            )
-    truth = sr.truth_table(
-        {key: rows.rows for key, rows in rate["SWR"].items()},
-        scenario,
-        scales,
-        animal=animal,
-        fit_bys=fit_bys,
-        settings=settings,
-    )
-    return rate, events, truth
 
 
 def truth_path(run_dir: Path, animal: str) -> Path:
@@ -944,36 +861,6 @@ def analyzed_sessions(
     return analyzed, not_analyzed
 
 
-#: The start of the keys, in a family's tables' ``source`` (and so in its
-#: plans'), of the epochs the register analyzes that have no row in one of
-#: its tables (:func:`analyzed_without_rows`); a plan prints each.
-WITHOUT_ROWS = "analyzed_epochs_without_"
-#: The rate series' key: the analyzed epochs with no row of the stop table.
-WITHOUT_STOP_ROWS = f"{WITHOUT_ROWS}stop_rows"
-
-
-def register_analyzed_keys() -> list[tuple[str, str, str]]:
-    """The epochs the epoch register analyzes, as session keys
-    ``(animal, session_date, epoch)``, sorted (the register alone, no
-    database)."""
-    register = read_register()
-    analyzed = register.index[register["status"] == Status.ANALYZED]
-    keys = []
-    for name, epoch in analyzed:
-        animal, date = parse_nwb_filename(name)
-        keys.append((animal, str(date), str(epoch)))
-    return sorted(keys)
-
-
-def analyzed_without_rows(keys: Iterable[tuple]) -> dict:
-    """The epochs the register analyzes that are not among a table's
-    sessions ``keys``: ``sessions`` (``animal/session_date/epoch``) and
-    ``n``, as a plan's ``source`` records them."""
-    present = {tuple(k) for k in keys}
-    absent = ["/".join(k) for k in register_analyzed_keys() if k not in present]
-    return {"sessions": absent, "n": len(absent)}
-
-
 def run_folder(
     run_id: str, response: Response, root: Path | None = None, family: str = "rate"
 ) -> Path:
@@ -1216,27 +1103,15 @@ def summarize_checks(
     ``checks/summary/<name>.parquet``, with ``partial``."""
     folder = Path(run_dir) / "checks"
     read, complete = completeness(run_dir, plan, ("checks",), args.allow_partial)
-    outputs = []
+    made = {}
     for name in names:
         parts = [
             without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
             for p in read
         ]
         parts = [p for p in parts if len(p)] or parts
-        path = folder / "summary" / f"{name}.parquet"
-        table = pd.concat(parts, ignore_index=True).assign(**complete["columns"])
-        write_parquet(path, table, plan)
-        provenance(
-            plan,
-            piece,
-            path,
-            {
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-            },
-        )
-        outputs.append(path)
-    return outputs
+        made[name] = pd.concat(parts, ignore_index=True)
+    return write_summaries(plan, piece, folder / "summary", made, None, complete)
 
 
 # --- Where the outputs are ----------------------------------------------------------
@@ -1252,28 +1127,23 @@ def fit_path(run_dir: Path, animal: str, kind: str, model: str, fit_by: str) -> 
     )
 
 
-def _stage_folder(piece: Piece, tag: str) -> str:
-    return f"{piece.stage}__{tag}" if tag else piece.stage
+def _stage_folder(stage: str, tag: str) -> str:
+    return f"{stage}__{tag}" if tag else stage
 
 
 def status_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
     """A piece's status file; ``tag`` names the settings of a stage that can
     run with several (the held-out comparison's)."""
-    return Path(run_dir) / "pieces" / _stage_folder(piece, tag) / f"{piece.name}.json"
+    return (
+        Path(run_dir)
+        / "pieces"
+        / _stage_folder(piece.stage, tag)
+        / f"{piece.name}.json"
+    )
 
 
 def claim_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
-    return Path(run_dir) / "claims" / _stage_folder(piece, tag) / piece.name
-
-
-def _process_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:  # another user's process
-        return True
-    return True
+    return Path(run_dir) / "claims" / _stage_folder(piece.stage, tag) / piece.name
 
 
 def claim_alive(path: Path) -> bool:
@@ -1287,7 +1157,7 @@ def claim_alive(path: Path) -> bool:
         return False
     if len(parts) != 2 or not parts[1].isdigit():
         return False
-    return parts[0] != os.uname().nodename or _process_alive(int(parts[1]))
+    return parts[0] != os.uname().nodename or process_is_alive(int(parts[1]))
 
 
 def clear_claims(
@@ -1305,7 +1175,7 @@ def clear_claims(
         here) or of a live process is kept. False removes every claim: call
         it only when no worker of the stage runs.
     """
-    folder = Path(run_dir) / "claims" / (f"{stage}__{tag}" if tag else stage)
+    folder = Path(run_dir) / "claims" / _stage_folder(stage, tag)
     if not folder.exists():
         return []
     removed = []
@@ -1339,131 +1209,18 @@ def without_labels(table: pd.DataFrame) -> pd.DataFrame:
 # --- The input tables ----------------------------------------------------------------
 
 
-@dataclass
-class Tables:
-    """The rows' inputs, by session.
-
-    Attributes
-    ----------
-    stops, events, excluded : dict of (animal, session_date, epoch) to DataFrame
-    qvals : pd.DataFrame or None
-    experiences_of : callable
-        Session key -> its port experiences.
-    inputs : dict of str to Path
-        The table files read (hashed into the plan).
-    source : dict
-        What else the rows were read from, for the plan: the session cache's
-        record and the register's analyzed epochs with no row of the stop
-        table (:data:`WITHOUT_STOP_ROWS`).
-    """
-
-    stops: dict
-    events: dict
-    excluded: dict
-    qvals: pd.DataFrame | None
-    experiences_of: Callable
-    inputs: dict
-    source: dict = field(default_factory=dict)
-
-    def session_keys(self) -> list[tuple]:
-        """The sessions the tables hold (a plan's sessions are those the epoch
-        register analyzes of these)."""
-        return list(self.stops)
-
-    def session(self, key: tuple) -> tuple:
-        """A session's stops, events, port experiences and excluded time (no
-        row where the session has none)."""
-        some_events = next(iter(self.events.values()))
-        none_excluded = pd.DataFrame(
-            {
-                **{c: pd.Series(dtype=object) for c in SESSION_COLUMNS},
-                "start_time": pd.Series(dtype=float),
-                "end_time": pd.Series(dtype=float),
-            }
-        )
-        return (
-            self.stops[key],
-            self.events.get(key, some_events.iloc[:0]),
-            self.experiences_of(key),
-            self.excluded.get(key, none_excluded),
-        )
-
-    def visits(self, key: tuple) -> pd.DataFrame:
-        """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind). The content
-        series' rows and Figure S5a read them."""
-        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-            visit_covariates,
-        )
-
-        stops, events, experiences, excluded = self.session(key)
-        bins = vr.cohort_rows(
-            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
-        ).rows
-        return visit_covariates(bins, experiences, self.qvals)
-
-
-def load_tables() -> Tables:
-    """The canonical stop, event and qvals tables under the data root, with
-    the excluded time of each session and its port experiences from the
-    session cache only (no database)."""
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        excluded_intervals_by_session,
-        read_swr_table,
-    )
-    from continuum_swr_replay.analysis.event_tables import prepare_data
-    from continuum_swr_replay.decoding.identifiers import (
-        format_epoch_identifier,
-        nwb_file_name,
-    )
-    from continuum_swr_replay.paths import table_path
-    from continuum_swr_replay.tables.io import read_table
-
-    inputs = {
-        name: table_path(name) for name in ("stop_table", "event_table", "qvals_table")
-    }
-    stops = read_swr_table(inputs["stop_table"])
-    events = read_swr_table(inputs["event_table"])
-    for table in (stops, events):
-        for column in SESSION_COLUMNS:
-            table[column] = table[column].astype(str)
-    keys = list(SESSION_COLUMNS)
-    excluded = excluded_intervals_by_session(stops)
-
-    def experiences_of(key):
-        return prepare_data.cached_port_experiences(
-            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
-        )
-
-    by_session = dict(tuple(stops.groupby(keys, sort=True, observed=True)))
-    epoch_ids = [
-        format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC")
-        for k in by_session
-    ]
-    return Tables(
-        stops=by_session,
-        events=dict(tuple(events.groupby(keys, sort=False, observed=True))),
-        excluded=dict(tuple(excluded.groupby(keys, sort=False, observed=True))),
-        qvals=read_table(inputs["qvals_table"]),
-        experiences_of=experiences_of,
-        inputs=inputs,
-        source={
-            "session_cache": prepare_data.session_cache_record(epoch_ids),
-            WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),
-        },
-    )
-
-
 def input_hashes(plan: Plan) -> dict[str, str]:
     """The input tables' SHA-256 of the plan, by table name (the fits'
     ``table_sha256``)."""
     return {name: record["sha256"] for name, record in plan.inputs.items()}
 
 
-def check_inputs(plan: Plan, tables: Tables) -> None:
-    """Refuse tables that are not the bytes the plan recorded, and a source
-    (the session cache's record) that is not the plan's."""
-    for name in sorted(set(plan.source) | set(tables.source)):
+def check_inputs(plan: Plan, tables: Tables, sources: bool = True) -> None:
+    """Refuse tables that are not the bytes the plan recorded and, unless
+    ``sources`` is False, a source (the session cache's record) that is not
+    the plan's. A stage that only reads the tables checks their bytes: the
+    session cache's record holds its checkout's path."""
+    for name in sorted(set(plan.source) | set(tables.source)) if sources else ():
         if json_ready(tables.source.get(name)) != plan.source.get(name):
             raise ValueError(
                 f"the {name} record has changed since the plan was written: a new "
@@ -1542,10 +1299,7 @@ def setup_device(
         "backend": backend,
         "jax_device": str(jax.devices()[0]),
         "cpus": sorted(os.sched_getaffinity(0)),
-        "threads": {
-            name: os.environ.get(name)
-            for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
-        },
+        "threads": {name: os.environ.get(name) for name in BLAS_THREAD_VARIABLES},
         "host": os.uname().nodename,
         "workers_per_card": workers_per_gpu if device == "gpu" else 1,
         "allocator": os.environ.get("XLA_PYTHON_CLIENT_ALLOCATOR", "default"),
@@ -1641,7 +1395,7 @@ def _owned_files(output: str) -> list[Path]:
     return [
         path,
         fit_provenance_path(path),
-        path.with_name(f"{path.stem}.records.jsonl"),
+        series_io.records_path(path),
     ]
 
 
@@ -1712,7 +1466,7 @@ def require_source(
     SourceNotReady
         With a message that names the source piece.
     """
-    name = f"{_stage_folder(source, tag)}/{source.name}"
+    name = f"{_stage_folder(source.stage, tag)}/{source.name}"
     status = _status(run_dir, source, tag)
     if status is None:
         raise SourceNotReady(f"the source piece {name} has not run")
@@ -1800,34 +1554,6 @@ def completeness(
     return read, {"columns": columns, "pieces_not_read": not_read}
 
 
-def units_table(fit: object) -> pd.DataFrame:
-    """One row per unit of a fit of any family (with ``records``, ``kind``,
-    ``model`` and ``settings``): its key, the fit's status and counts, and its
-    penalties and edf (JSON)."""
-    rows = []
-    for record in fit.records:
-        rows.append(
-            {
-                **vr.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "status": record.status,
-                "no_fit": record.no_fit,
-                "n_rows": record.n_rows,
-                "n_units": record.n_units,
-                "n_events": float(record.n_events),
-                "n_sessions": len(record.sessions),
-                "newton_decrement": float(record.newton_decrement),
-                "n_iter": record.n_iter,
-                "left_out": json.dumps(json_ready(record.left_out)),
-                "log_penalty": json.dumps(json_ready(record.log_penalty)),
-                "edf": json.dumps(json_ready(record.edf)),
-            }
-        )
-    return pd.DataFrame(rows)
-
-
 def gathered(run_dir: Path, sources: list[Piece]) -> dict[str, pd.DataFrame]:
     """Every table of the given pieces' readings (the outputs their status
     records), concatenated by name, without the label columns."""
@@ -1845,66 +1571,6 @@ def gathered(run_dir: Path, sources: list[Piece]) -> dict[str, pd.DataFrame]:
         else parts[0]
         for name, parts in tables.items()
     }
-
-
-def summaries(
-    tables: dict[str, pd.DataFrame],
-    plan: Plan,
-    curve_tables: Iterable[str],
-    more: Callable[[str, str, pd.DataFrame, pd.DataFrame], Mapping] | None = None,
-) -> tuple[dict, dict]:
-    """The readings over units of a run's gathered tables, and the errors by
-    name: every table as it is; each curve table (``curve_tables``) over the
-    animals at each unit (``<name>__over_animals__<unit>``); the values over
-    the animals for each kind and their difference, per model, where a model
-    has both event kinds (``values__over_animals__<unit>__<model>``); at the
-    day, each curve table's and the values' spread over days; and what
-    ``more(name, fit_by, part, table)`` adds (summary name -> a function that
-    makes it). A summary that fails is listed in the errors; the others are
-    made."""
-    from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
-    )
-
-    curve_tables = set(curve_tables)
-    out, errors = {}, {}
-    draws = {"n_draws": plan.n_draws, "seed": plan.seed}
-
-    def attempt(name, make):
-        try:
-            out[name] = make()
-        except Exception as error:  # listed; the other summaries are made
-            errors[name] = f"{type(error).__name__}: {error}"
-
-    for name, table in tables.items():
-        out[name] = table
-        if not len(table) or "fit_by" not in table:
-            continue
-        for fit_by, part in table.groupby("fit_by"):
-            if name in curve_tables:
-                attempt(
-                    f"{name}__over_animals__{fit_by}",
-                    lambda p=part: vst.curve_over_animals(p, **draws),
-                )
-            elif name == "values":
-                rate = part[part["kind"].isin([KINDS[k] for k in RATE_KINDS])]
-                for model, values in rate.groupby("model"):
-                    if set(values["kind"]) != {"SWR", "No SWR"}:
-                        continue  # the summary is of both kinds and their difference
-                    attempt(
-                        f"values__over_animals__{fit_by}__{model}",
-                        lambda v=values: vst.summarize_estimands(v, **draws),
-                    )
-            for summary, make in (
-                more(name, fit_by, part, table) if more else {}
-            ).items():
-                attempt(summary, make)
-            if fit_by == "day" and (name in curve_tables or name == "values"):
-                attempt(
-                    f"{name}__spread_over_days",
-                    lambda p=part: vst.spread_over_days(p),
-                )
-    return out, errors
 
 
 def _claim(run_dir: Path, piece: Piece, tag: str) -> bool:
@@ -1939,7 +1605,7 @@ def _dependency(
     piece is ok, :data:`_WAIT` while it is still to run in this worker
     (``queued``) or runs in a live worker, else why it cannot (the piece then
     fails with it)."""
-    name = f"{_stage_folder(parent, tag)}/{parent.name}"
+    name = f"{_stage_folder(parent.stage, tag)}/{parent.name}"
     if parent not in planned:
         return f"it depends on {name}, which is not planned"
     if finished(run_dir, parent, tag, before):
@@ -2348,7 +2014,7 @@ def make_plan(
         The series (``_rate_series_run.FAMILIES``).
     load : callable, optional
         () -> the family's input tables (with ``session_keys()``, ``inputs``
-        and ``source``); default ``_rate_series_run.load_tables``.
+        and ``source``); default ``visit_tables.load_tables``.
     """
     args = plan_parser(family).parse_args(argv)
     require_response_allowed(args.response, args.allow_real_response)
@@ -2546,7 +2212,7 @@ def heldout_settings(
     settings = sc.HeldoutSettings(
         n_folds=args.n_folds, block_visits=args.block_visits, penalties=args.penalties
     )
-    compared = [spec.name for spec in FAMILIES[family].hook("compared_models")()]
+    compared = _compared_names(family)
     models = list(args.models or compared)
     unknown = sorted(set(models) - set(compared))
     if unknown:
@@ -2598,7 +2264,7 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = pd.read_pickle(path)["cohort"]
+    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     clock = time.perf_counter()
     fit = harness.fit_full(
         cohort,
@@ -2662,7 +2328,7 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = pd.read_pickle(path)["cohort"]
+    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
@@ -2803,24 +2469,10 @@ def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list
     day = gains[gains["fit_by"] == "day"]
     if len(day):
         tables["day_spread"] = sc.day_spread(day)
-    outputs = []
-    for name, table in tables.items():
-        path = folder / "summary" / f"{name}.parquet"
-        write_parquet(path, table.assign(**complete["columns"]), plan)
-        provenance(
-            plan,
-            piece,
-            path,
-            {
-                "heldout": settings.record(),
-                "models": models,
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-                "units_left_out": left_out,
-            },
-        )
-        outputs.append(path)
-    return outputs
+    extra = {"heldout": settings.record(), "models": models, "units_left_out": left_out}
+    return write_summaries(
+        plan, piece, folder / "summary", tables, None, complete, extra
+    )
 
 
 def require_planned_models(plan: Plan) -> None:
@@ -2967,7 +2619,7 @@ def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
     )
     require_source(run_dir, Piece("cohort", piece.animal), rows)
     fit = FAMILIES[plan.family].load_fit(fit_file)
-    return fit, pd.read_pickle(rows)["cohort"]
+    return fit, read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
 
 
 def write_tables(
@@ -2982,6 +2634,17 @@ def write_tables(
         provenance(plan, piece, path)
         outputs.append(path)
     return outputs
+
+
+def write_cohort(
+    plan: Plan, piece: Piece, run_dir: Path, kind: str, stored: Mapping, extra: Mapping
+) -> Path:
+    """Store a cohort piece's dict of one kind at :func:`cohort_path`, with its
+    provenance (``extra``); returns the file."""
+    path = cohort_path(run_dir, piece.animal, kind)
+    write_pickle(path, stored)
+    provenance(plan, piece, path, extra)
+    return path
 
 
 def read_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
@@ -2999,12 +2662,14 @@ def write_summaries(
     piece: Piece,
     folder: Path,
     made: Mapping[str, pd.DataFrame],
-    errors: Mapping[str, str],
+    errors: Mapping[str, str] | None,
     complete: Mapping,
+    extra: Mapping | None = None,
 ) -> list[Path]:
     """Write a summary piece's tables, each with its completeness columns and
-    provenance (``completeness``), and ``errors.json``; returns the tables'
-    files.
+    provenance (``completeness``, and ``extra``), and, with ``errors`` (None
+    for a piece that makes no summary that may fail), ``errors.json``;
+    returns the tables' files.
 
     Raises
     ------
@@ -3023,9 +2688,12 @@ def write_summaries(
             {
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                **dict(extra or {}),
             },
         )
         outputs.append(path)
+    if errors is None:
+        return outputs
     write_json(folder / "errors.json", errors, indent=2)
     record_output(folder / "errors.json")
     if errors:
@@ -3168,10 +2836,8 @@ __all__ = [
     "SourceNotReady",
     "Tables",
     "WITHOUT_ROWS",
-    "WITHOUT_STOP_ROWS",
     "add_heldout_arguments",
     "analyzed_sessions",
-    "analyzed_without_rows",
     "animal_truth",
     "check_inputs",
     "checks_piece",
@@ -3219,7 +2885,6 @@ __all__ = [
     "read_plan",
     "read_tag_models",
     "record_output",
-    "register_analyzed_keys",
     "remove_outputs",
     "require_code",
     "STAGES_OF_STORED_OUTPUTS",
@@ -3232,23 +2897,21 @@ __all__ = [
     "safe",
     "save_content_fit",
     "setup_device",
-    "simulated_cohort",
     "stage_main",
     "stage_parser",
     "stage_scripts",
     "start_stage",
     "status_path",
-    "summaries",
     "summarize_checks",
     "summarize_piece",
     "tag_folds",
     "tag_penalties",
     "tag_models",
     "truth_path",
-    "units_table",
     "without_labels",
     "write_parquet",
     "write_pickle",
+    "write_cohort",
     "write_plan",
     "write_summaries",
     "write_tables",

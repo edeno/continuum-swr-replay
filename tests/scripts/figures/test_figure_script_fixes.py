@@ -609,17 +609,13 @@ def test_figure03_cumulative_is_the_share_of_events_at_or_below(offline):
     plt.close(fig)
 
 
-def test_figure03_legend_counts_every_event_of_each_kind(offline):
-    """The legend's n is each kind's number of events, and a histogram is not
-    drawn from fewer: an event without a value raises."""
+def test_figure03_histograms_refuse_an_event_without_a_value(offline):
+    """A histogram is not drawn from fewer events than the caption counts:
+    an event without a value raises."""
     import matplotlib.pyplot as plt
 
     figure03 = offline("scripts.figures.generate_figure03")
     events = _figure03_events(n=2400)
-    assert figure03.kind_labels(events) == [
-        "No SWR (n = 1,200 events)",
-        "SWR (n = 1,200 events)",
-    ]
     fig, ax = plt.subplots()
     missing = events.assign(
         spatial_extent_cm=events["spatial_extent_cm"].where(events.index > 0)
@@ -839,8 +835,8 @@ def test_figure03_draws_eight_panels(offline):
 
     figure03 = offline("scripts.figures.generate_figure03")
     assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefgh"
-    # a, e and h share the left column; the others are placed by their rows
-    assert figure03.LETTER_COLUMNS == ("aeh",)
+    # a, e and g share the left column; the others are placed by their rows
+    assert figure03.LETTER_COLUMNS == ("aeg",)
     assert not hasattr(figure03, "draw_content_distance")
     assert hasattr(figure03, "draw_histogram")
 

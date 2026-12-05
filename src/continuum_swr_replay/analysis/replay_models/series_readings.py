@@ -28,7 +28,8 @@ from __future__ import annotations
 
 import dataclasses
 import hashlib
-from collections.abc import Callable, Mapping, Sequence
+import json
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -53,6 +54,7 @@ from continuum_swr_replay.analysis.regression.units import (
 )
 from continuum_swr_replay.analysis.shared_statistics import draws_sd_scale
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, FitBy
 
 from .declared_tests import DIFFERENCE, KINDS
@@ -89,22 +91,32 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
+    "animals_without",
     "as_ratio",
+    "cells_over_animals",
+    "curve_contrast_units",
     "curve_name",
     "curve_peak",
+    "nearest_points",
     "curve_over_animals",
     "curve_rows",
     "event_averaged_value",
+    "estimand_row",
     "event_time_estimands",
     "fit_records",
+    "interval_columns",
     "lag_curve_rows",
+    "level_plus_curve_rows",
     "point_column",
     "probe_frame",
     "reasons",
     "settings_id",
     "spread_over_days",
+    "summarize_curve_contrasts",
     "summarize_estimands",
+    "summaries",
     "unit_curve_rows",
+    "units_table",
     "value_curve_rows",
 ]
 
@@ -381,21 +393,48 @@ def event_time_estimands(
                 elif not np.isfinite(estimate):
                     why = no_value(VALUE_NOT_FINITE)
         rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": REWARD_AT_EVENT_TIMES,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
+            estimand_row(
+                fit,
+                record,
+                REWARD_AT_EVENT_TIMES,
+                scale,
+                estimate,
+                variance,
+                why,
                 **dict(extra or {}),
-            }
+            )
         )
     return pd.DataFrame(rows)
+
+
+def estimand_row(
+    fit: FitOfASeries,
+    record: FitRecord,
+    estimand: str,
+    scale: str,
+    estimate: float,
+    variance: float,
+    why: str,
+    **extra: Any,
+) -> dict[str, Any]:
+    """One unit's row of a family's ``unit_estimands``: the unit's key
+    (``series_form.unit_columns``), ``kind``, ``model``, ``settings``,
+    ``estimand_id``, ``scale``, ``estimate``, ``variance``, ``se`` (its
+    square root) and ``why_no_value``, then the columns ``extra``, in that
+    order."""
+    return {
+        **unit_columns(record),
+        "kind": fit.kind,
+        "model": fit.model,
+        "settings": settings_id(fit.settings),
+        "estimand_id": estimand,
+        "scale": scale,
+        "estimate": estimate,
+        "variance": variance,
+        "se": float(np.sqrt(variance)),
+        "why_no_value": why,
+        **extra,
+    }
 
 
 # --- The curves on a design's own terms ------------------------------------------
@@ -459,6 +498,21 @@ def curve_rows(
         return term_rows(design, term, frame)
 
     return rows
+
+
+def level_plus_curve_rows(
+    design: Design,
+    level: str,
+    term: str,
+    probe: Callable[[Design, int], pd.DataFrame],
+    x: np.ndarray,
+) -> np.ndarray:
+    """The rows of the coefficient vector that give a level plus a curve at
+    each point of ``x`` (the curve's own axis): the coefficient ``level``
+    (``Design.contrast_on`` reads its copies) plus :func:`curve_rows` of
+    ``term`` there, shape ``(n_points, n_coef)``."""
+    level_row = coefficient_contrast(design.coef_names, (level,))
+    return level_row[None, :] + curve_rows(design, term, probe)(x)
 
 
 def value_curve_rows(
@@ -550,7 +604,8 @@ def reasons(table: pd.DataFrame) -> np.ndarray:
     """
     finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
     why = table["why_no_value"].fillna("").astype(str)
-    out = np.array([no_value_reason(w) for w in why], dtype=object)
+    # each distinct entry read once
+    out = why.map({w: no_value_reason(w) for w in why.unique()}).to_numpy(dtype=object)
     if (~finite & (out == "")).any():
         raise ValueError(
             f"{int((~finite & (out == '')).sum())} row(s) without a value have "
@@ -1178,6 +1233,56 @@ def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
     return {k: float(np.exp(float(summary[k]))) for k in ("estimate", "low", "high")}
 
 
+def cells_over_animals(
+    table: pd.DataFrame,
+    keys: Sequence[str],
+    first: Sequence[str] = (),
+    *,
+    sort: bool = False,
+    dropna: bool = True,
+) -> Iterator[tuple[dict[str, Any], pd.DataFrame]]:
+    """Each cell of a table with one row per animal and cell (an observed
+    table of a series, before its summary over the animals): the cell's
+    ``keys`` and the ``first`` columns' values (its first row's), and its
+    rows indexed by ``animal``. The cells are those of
+    ``table.groupby(keys)``, ``sort`` and ``dropna`` as there."""
+    for key, rows in table.groupby(list(keys), sort=sort, dropna=dropna):
+        rows = rows.set_index("animal")
+        entry = dict(zip(keys, key, strict=True))
+        entry.update({c: rows[c].iloc[0] for c in first})
+        yield entry, rows
+
+
+def interval_columns(
+    summary: Mapping[str, float], name: str | None = None
+) -> dict[str, float]:
+    """A summary's ``estimate``, ``low`` and ``high``
+    (``shared_statistics.animal_mean_interval``, :func:`as_ratio`) as the
+    columns ``name``, ``name_low`` and ``name_high``; as ``estimate``,
+    ``low`` and ``high`` without ``name``."""
+    parts = ("estimate", "low", "high")
+    names = parts if name is None else (name, f"{name}_low", f"{name}_high")
+    return {n: summary[p] for n, p in zip(names, parts, strict=True)}
+
+
+def animals_without(
+    animals: Sequence[str], with_value: Sequence[str], noun: str = "value"
+) -> dict[str, Any]:
+    """The animals of a cell's summary: ``n_animals`` and
+    ``n_animals_with_value`` (``animals`` that are in ``with_value``),
+    ``n_animals_without_<noun>`` and ``animals_without_<noun>`` (the others,
+    sorted and comma-separated). Each table passes its own rule: the animals
+    of the whole table or of the cell, and which of them have a value."""
+    without = sorted(set(animals) - set(with_value))
+    n = len(animals) - len(without)
+    return {
+        "n_animals": n,
+        "n_animals_with_value": n,
+        f"n_animals_without_{noun}": len(without),
+        f"animals_without_{noun}": ",".join(without),
+    }
+
+
 def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
     """The highest point of a mean curve: the row of ``curve`` with the
     largest ``estimate``, its ``point`` and its band there.
@@ -1208,12 +1313,224 @@ def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
         raise ValueError("The curve has no point with a finite estimate.")
     if rows[point].duplicated().any():
         raise ValueError(f"The curve repeats a point of {point!r}: one line only.")
-    top = rows.sort_values(point).iloc[
-        int(np.argmax(rows.sort_values(point)["estimate"].to_numpy(dtype=float)))
-    ]
+    rows = rows.sort_values(point)
+    top = rows.iloc[int(np.argmax(rows["estimate"].to_numpy(dtype=float)))]
     return {
         "point": float(top[point]),
         "estimate": float(top["estimate"]),
         "low": float(top["low"]),
         "high": float(top["high"]),
     }
+
+
+def nearest_points(grid: Sequence[float], times: Sequence[float]) -> list[float]:
+    """The point of ``grid`` nearest each of ``times`` (the first on a tie).
+
+    Raises
+    ------
+    ValueError
+        If two of ``times`` fall on one point: they would read one value.
+    """
+    grid = np.sort(np.asarray(grid, dtype=float))
+    if grid.size == 0:
+        raise ValueError("An empty grid has no nearest point.")
+    points = [float(grid[int(np.argmin(np.abs(grid - t)))]) for t in times]
+    if len(set(points)) != len(points):
+        raise ValueError(
+            f"The times {list(times)} fall on the grid points {points}: two read "
+            "one point."
+        )
+    return points
+
+
+def curve_contrast_units(
+    unit_curves: pd.DataFrame,
+    term: str,
+    point: float,
+    against: float,
+    estimand_id: str,
+) -> pd.DataFrame:
+    """Each unit's curve at ``point`` less the same curve at ``against``: one
+    value per unit and curve, in the contract of :func:`summarize_estimands`
+    (a contrast within a curve, so the curve's centering cancels).
+
+    Parameters
+    ----------
+    unit_curves : pd.DataFrame
+        A per-unit curve table (:func:`unit_curve_rows`) of one model and unit
+        of the fit, selected by the caller: :data:`UNIT_KEY_COLUMNS`,
+        :data:`CURVE_IDENTITY_COLUMNS`, ``point``, ``estimate`` and
+        ``why_no_value``.
+    term : str
+        The curve's term.
+    point, against : float
+        Two points of the stored grid.
+    estimand_id : str
+        The name of the contrast in the result.
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per unit and kind: :data:`UNIT_KEY_COLUMNS`, ``kind``,
+        ``model``, ``settings``, ``estimand_id``, ``scale``
+        (``"per_raw_unit"``), ``estimate`` (NaN where either point has no
+        value) and ``why_no_value`` (the first point's reason, else the
+        other's).
+
+    Raises
+    ------
+    ValueError
+        If a unit's curve lacks one of the two points, or has one twice.
+    """
+    rows = unit_curves[unit_curves["term"] == term]
+    keys = [*UNIT_KEY_COLUMNS, "kind", "model", "settings"]
+    out = []
+    for key, curve in rows.groupby(keys, sort=False):
+        picked = []
+        for x in (point, against):
+            at = curve[np.isclose(curve["point"].to_numpy(dtype=float), x)]
+            if len(at) != 1:
+                raise ValueError(
+                    f"The curve {term!r} of {dict(zip(keys, key, strict=True))} has "
+                    f"{len(at)} rows at the point {x:g}, not one."
+                )
+            picked.append(at.iloc[0])
+        first, second = picked
+        why = str(first["why_no_value"] or "") or str(second["why_no_value"] or "")
+        estimate = float(first["estimate"]) - float(second["estimate"])
+        out.append(
+            {
+                **dict(zip(keys, key, strict=True)),
+                "estimand_id": estimand_id,
+                "scale": "per_raw_unit",
+                "estimate": estimate if np.isfinite(estimate) else np.nan,
+                "why_no_value": why,
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def summarize_curve_contrasts(
+    unit_values: pd.DataFrame, *, n_draws: int, seed: int
+) -> pd.DataFrame:
+    """:func:`curve_contrast_units` over the units, by the rule of every
+    value of the series: the two rate kinds and their difference by
+    :func:`summarize_estimands`, any other kind (the kind model) alone by the
+    same summary over the units (``units.summarize_units``).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per estimand, scale and tested, as :func:`summarize_estimands`.
+    """
+    rate = unit_values[unit_values["kind"].isin(KINDS)]
+    parts = []
+    if not rate.empty:
+        parts.append(summarize_estimands(rate, n_draws=n_draws, seed=seed))
+    others = unit_values[~unit_values["kind"].isin(KINDS)]
+    for (estimand_id, scale, kind), values in others.groupby(
+        ["estimand_id", "scale", "kind"], sort=False
+    ):
+        why = reasons(values)
+        summary = _summary(
+            values, _fit_by(values), n_draws, seed, [r for r in why if r != ""]
+        )
+        parts.append(
+            pd.DataFrame(
+                [
+                    {
+                        "estimand_id": estimand_id,
+                        "scale": scale,
+                        "tested": kind,
+                        **summary,
+                    }
+                ]
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+def units_table(fit: object) -> pd.DataFrame:
+    """One row per unit of a fit of any family (with ``records``, ``kind``,
+    ``model`` and ``settings``): its key, the fit's status and counts, and its
+    penalties and edf (JSON)."""
+    rows = []
+    for record in fit.records:
+        rows.append(
+            {
+                **unit_columns(record),
+                "kind": fit.kind,
+                "model": fit.model,
+                "settings": settings_id(fit.settings),
+                "status": record.status,
+                "no_fit": record.no_fit,
+                "n_rows": record.n_rows,
+                "n_units": record.n_units,
+                "n_events": float(record.n_events),
+                "n_sessions": len(record.sessions),
+                "newton_decrement": float(record.newton_decrement),
+                "n_iter": record.n_iter,
+                "left_out": json.dumps(json_ready(record.left_out)),
+                "log_penalty": json.dumps(json_ready(record.log_penalty)),
+                "edf": json.dumps(json_ready(record.edf)),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def summaries(
+    tables: dict[str, pd.DataFrame],
+    curve_tables: Iterable[str],
+    more: Callable[[str, str, pd.DataFrame, pd.DataFrame], Mapping] | None = None,
+    *,
+    n_draws: int,
+    seed: int,
+) -> tuple[dict, dict]:
+    """The readings over units of a run's gathered tables, and the errors by
+    name: every table as it is; each curve table (``curve_tables``) over the
+    animals at each unit (``<name>__over_animals__<unit>``); the values over
+    the animals for each kind and their difference, per model, where a model
+    has both event kinds (``values__over_animals__<unit>__<model>``); at the
+    day, each curve table's and the values' spread over days; and what
+    ``more(name, fit_by, part, table)`` adds (summary name -> a function that
+    makes it). A summary that fails is listed in the errors; the others are
+    made. ``n_draws`` and ``seed`` are the run's bootstrap draws."""
+    curve_tables = set(curve_tables)
+    out, errors = {}, {}
+    draws = {"n_draws": n_draws, "seed": seed}
+
+    def attempt(name, make):
+        try:
+            out[name] = make()
+        except Exception as error:  # listed; the other summaries are made
+            errors[name] = f"{type(error).__name__}: {error}"
+
+    for name, table in tables.items():
+        out[name] = table
+        if not len(table) or "fit_by" not in table:
+            continue
+        for fit_by, part in table.groupby("fit_by"):
+            if name in curve_tables:
+                attempt(
+                    f"{name}__over_animals__{fit_by}",
+                    lambda p=part: curve_over_animals(p, **draws),
+                )
+            elif name == "values":
+                rate = part[part["kind"].isin(KINDS)]
+                for model, values in rate.groupby("model"):
+                    if set(values["kind"]) != {"SWR", "No SWR"}:
+                        continue  # the summary is of both kinds and their difference
+                    attempt(
+                        f"values__over_animals__{fit_by}__{model}",
+                        lambda v=values: summarize_estimands(v, **draws),
+                    )
+            for summary, make in (
+                more(name, fit_by, part, table) if more else {}
+            ).items():
+                attempt(summary, make)
+            if fit_by == "day" and (name in curve_tables or name == "values"):
+                attempt(
+                    f"{name}__spread_over_days",
+                    lambda p=part: spread_over_days(p),
+                )
+    return out, errors
