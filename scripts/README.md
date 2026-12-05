@@ -178,23 +178,6 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
 - `summarize_stage6_fdr.py` — Stage 6's per-role cross-session FDR table for any saved stay/leave fit.
 
-## `pfc/` — PFC responses to the events (Part 4) and their audits
-- `run_pfc_analysis_bandit.py` — the mPFC unit GLMs ([../docs/design/pfc_unit_glm_estimator.md](../docs/design/pfc_unit_glm_estimator.md)).
-- `run_pfc_marked_kernels.py` — the content-marked kernels ([../docs/design/pfc_marked_event_kernels.md](../docs/design/pfc_marked_event_kernels.md)).
-- `run_pfc_marked_model_family.py` — the descriptive marked model family ([../docs/design/pfc_marked_model_family.md](../docs/design/pfc_marked_model_family.md)).
-- `summarize_pfc_marked_family.py` — the marked-family bundles summarized unit → session → animal.
-- `run_pfc_stop_context.py` — does the mPFC response to replay change with the stop's context.
-- `compare_pfc_cohorts.py` — the mPFC unit-GLM before/after audit of two bundle trees.
-- `compare_pfc_event_set_bundles.py` — does an extended-event-set mPFC bundle reproduce the canonical one where they overlap.
-- `compare_pfc_marked_family_trees.py` — how much two marked-family bundle trees differ for the same sessions and models.
-- `measure_pfc_null_geometry.py` — what the held-out null's windows look like beside the real events.
-- `measure_pfc_mark_context.py` — what the marked kernels' content mark is entangled with.
-- `calibrate_pfc_kernel_timing.py` — how far the kernel estimator moves a response's onset and peak, in simulation.
-- `part4_rate_threshold_sensitivity.py` — Part 4's per-unit values at several firing-rate gates, without a refit.
-- `diagnose_pfc_event_definition.py` — the retired run-time event construction against the canonical event table.
-- `check_pfc_ridge_lambda0.py` — the audit that the penalized solver at zero penalty is the maximum-likelihood one.
-- `compare_pfc_fitters.py` — **history**: the audit of the batched JAX fitter against per-neuron statsmodels.
-
 ## `reported/` — the reported values
 
 Every number the project reports is read from a summary file, named for what it holds

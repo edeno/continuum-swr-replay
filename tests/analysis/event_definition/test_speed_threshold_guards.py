@@ -4,9 +4,9 @@ The read (``analyzed_time.with_swr_source``) gates the SWR and MUA labels at the
 canonical 4 cm/s, once for every consumer. A table builder that gated its own
 events at another value would classify them against SWRs and MUA events gated
 at 4 cm/s, so no builder takes a speed threshold: each uses the canonical
-constant. The two filters that re-gate the read's SWRs themselves honor a
-stricter value and refuse only a looser one, which could not re-admit the SWRs
-the read dropped.
+constant. The filter that re-gates the read's SWRs itself honors a stricter
+value and refuses only a looser one, which could not re-admit the SWRs the
+read dropped.
 """
 
 from __future__ import annotations
@@ -41,10 +41,6 @@ from continuum_swr_replay.analysis.event_tables.event_table import (
     build_event_table,
 )
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
-from continuum_swr_replay.analysis.pfc.canonical_events import (
-    load_session_swr_intervals,
-)
-from continuum_swr_replay.analysis.pfc.session import run_session
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 
 CANONICAL = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
@@ -61,7 +57,6 @@ CANONICAL = DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
         build_contfrag_event_table,
         build_contfrag_event_arm_table,
         build_contfrag_stop_table,
-        run_session,
     ),
     ids=lambda builder: builder.__name__,
 )
@@ -114,32 +109,6 @@ class TestCanonicalSwrIntervals:
             1,
             2,
         ]
-
-
-class TestLoadSessionSwrIntervals:
-    def test_a_looser_threshold_is_refused_before_the_read(self, tmp_path):
-        with pytest.raises(
-            ValueError, match=r"load_session_swr_intervals: .*4 cm/s or a stricter"
-        ):
-            load_session_swr_intervals(
-                "sim20200101_.nwb",
-                "02_r1",
-                dot_path=tmp_path / "missing.pkl",
-                speed_threshold=5.0,
-            )
-
-    @pytest.mark.parametrize("speed_threshold", (2.0, CANONICAL))
-    def test_the_canonical_or_a_stricter_threshold_reaches_the_read(
-        self, tmp_path, speed_threshold
-    ):
-        # Past the guard, the missing frame is the next refusal.
-        with pytest.raises(FileNotFoundError):
-            load_session_swr_intervals(
-                "sim20200101_.nwb",
-                "02_r1",
-                dot_path=tmp_path / "missing.pkl",
-                speed_threshold=speed_threshold,
-            )
 
 
 def test_the_guard_names_the_canonical_value():

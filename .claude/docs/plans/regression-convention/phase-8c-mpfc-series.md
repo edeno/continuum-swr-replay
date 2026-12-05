@@ -69,6 +69,7 @@ observed quantities); figure, supplement and reported values; an independent rev
 | M40 | Event length leaves the series entirely in the next run: no stand-alone length model, no length weight, nothing in `joint`. Built on the branch `mpfc-arm-weights` with M36 and M39's next-run items (not merged into `mpfc-series` until the next run is launched, so that the draft run's stored fits stay readable by the integration branch). With the "joint without one term" models gone, `joint` is in no held-out comparison and is no longer cross-validated: the held-out tests that remain are the "alone" ones (told to the lead) | 2026-12-03 16:53: "Standalone length can go" |
 | M41 | Figure 6: the SWRs without a non-local event stay in the main panels; the effects of the content on the current arm and of reward go to a row of their own for now (panels g, h), to be fleshed out with the content results of the rate and content figures (the previous arm, arms not visited recently, trunk against leaf arms). (on the next-run branch `mpfc-arm-weights`, its own row there: the trunk share and the recency of the represented arm are added to the next run) | 2026-12-04 12:34: "keep SWRs without a non-local event. lets move the current arm and reward effect to its own row for now. I do feel like we need to flesh this out. Given figure 3-5 results, we can see that SWR replay elevates rate with reward but not the no SWR ones, that both tend not to represent the previous arm and they do tend to represent arms that are least recently visited so we probably have to do something related ot this in terms of content? or trunk vs arm maybe? anyways, it is something to separate out"; 12:43: "add them all" |
 | M42 | The held-out score has no 60 s limit until the masking rule is chosen; the next run of the model waits until the masking rule, the retracking of position and the other deferred items are settled. Until then this series stands on the draft runs (`draft1`, `draft2cv`), and the next run's model stays on its branch, built and tested, not merged here (its model table is not the one the draft runs and Figure 6 were made with) | 2026-12-04 13:13: "for the 60 s, we will wait until we choose the masking rule"; 13:14: "I want to wait on the next run until we settle the masking rule, whether or not we want to retrack positions, other stuff we talked about deferring." |
+| M43 | The older mPFC analysis is removed from the repository (`analysis/pfc/`, `scripts/pfc/`, the older summary builders and their 604 values, `glm_plots.py`, the three `docs/design/pfc_*.md`), including the pieces M7 kept in code (the marked family's event strength, ripple power and MUA rate; the stop context's next patch switch; the marked kernels). Its stored outputs stay on disk and the code stays in git history (`docs/history/2026-module-moves.md` names the last commit). Nothing of it is ported now; the three gaps it showed in the series (theta and the matched windows not wired into a run, the empty collinearity record, no firing-rate setting in the summary) go to the next run's list. Supersedes M7's "kept in code" | 2026-12-05 03:00: "Yes" to "Do you confirm removing the older mPFC analysis, including the code you asked to keep on 2026-12-02 (the deferred modifiers, the next patch switch, the marked kernels)?"; the regression session had relayed (02:36): "review the old code and see if there's anything worth porting for the new code but otherwise we want a paper repo that is readable by an outside scientist who won't get confused by old code" |
 
 **The check of M2 (2026-12-02, from the loader's code; no database row was read for it):** the cortical units
 come from one `CuratedSpikeSorting` restriction per NWB file (one recording day) whose sort interval is
@@ -247,7 +248,42 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (668 values, none changed), and survey, detection and behavior are rebuilt because each records
   `paths.py` (no value changed in any field). The release check then reports only what is expected: events
   stale until the planned table rebuild, and the pending draft values the manuscript cites (behavior, mpfc).
-- The merge of this branch into master needs the lead's explicit yes in this session (not yet given).
+- In master: the lead's yes of 2026-12-05 01:42 ("Coordinate with the other session on the merge but merge");
+  `origin/master` fast-forwarded 012ef5c8f -> e68b34815 (this branch's tip) after telling the regression
+  session. The main checkout's local master was not touched. Work after this (the next run's branch
+  `mpfc-arm-weights`, the parked `visit-and-tracking-rules`) is again outside master until a new yes.
+- The older mPFC analysis is removed on this branch (M43; the worker branches `mpfc-retire-older-code` and
+  `mpfc-retire-older-docs` merged 2026-12-05; master needs the lead's yes). Checked by me: the five moved
+  functions are code-identical (`plain_responses.py`: `reindex_by`, `THETA_FORMULA`, `build_theta_design`,
+  `fit_theta_modulation`; `mpfc_rows.py`: `swr_without_non_local`, `artifact_dropped_events`); the decode
+  frame's path now comes from `decoding.files.decode_paths` and is the same path on all 238 analyzed epochs;
+  the mpfc summary holds the 64 series values, equal in every field except the question ids (4.2 to 4.5 are
+  4.1 to 4.4); survey, detection and behavior rebuilt, every value equal; Figure 7's pixels equal. About
+  51,800 lines removed. `paths.mpfc_series_run_dir()` added.
+- For the next run's list, from the removal's review: wire `plain_responses.py` (the matched windows and the
+  theta-phase modulation, M7) into a stage, or ask the lead whether to keep it; fill the fit record's
+  `collinearity` for the content and reward terms, as rate and content do; a firing-rate setting of the
+  summary (default none), which the table above promises; record the count of excluded events whose kernel
+  covers fitted rows (the older `n_*_dropped_overlapping_fit`); a test that a matched window never lands on a
+  dropped event. `detection.nonlocal_events.align_results_to_position` has no caller in `src` or `scripts`
+  after the removal (told to the regression session, whose removal of the older shared code it belongs to). The
+  regression session relayed the lead's words to it (02:36): "review the old code and see if there's
+  anything worth porting for the new code but otherwise we want a paper repo that is readable by an outside
+  scientist who won't get confused by old code". That would reverse M7's "kept in code, unread" for the
+  deferred pieces, so it needs the lead's word in this session. Inventory (read-only, checked by me on the
+  points marked *): the manuscript cites 55 mPFC values, all of the series*; 604 of the summary's 668 values
+  are the older analysis's*, and the builder reads the older bundles before the series*. The series imports
+  five functions of `analysis/pfc`* (`build_theta_design`, `test_theta_modulation`, `swr_without_non_local`,
+  `session_data_over_time_path`, `artifact_dropped_events`; with `reindex_by` and two constants about 280
+  lines to move). `reported/mpfc/{__init__,inputs,common}.py` are shared with the series and are trimmed,
+  not removed. Only in the older code: the marks event strength, ripple power and MUA rate, and the next
+  patch switch (M7's deferred pieces); the represented arm's recent reward and uncertainty as marks; an OFC
+  option on the runners (no OFC value was ever reported; the series is mPFC only*); a matched-window null on
+  real data; the collinearity of the marks; the firing-rate cutoff check; the count of excluded events whose
+  kernel covers fitted rows; the paired peak lag between kinds. Gaps in the series this showed, whatever is
+  decided: `plain_responses.py` (matched windows, theta-phase modulation) is tested but no stage calls it*,
+  so M7's "theta is computed" is not yet true in any run; the fit record's `collinearity` is empty*; the
+  summary has no firing-rate setting*, though the table above promises one.
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and

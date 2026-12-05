@@ -83,7 +83,6 @@ src/continuum_swr_replay/
 │   ├── decode_quality/    #   is the decode trustworthy: decoding error, state fractions, calibration, posterior summaries
 │   ├── event_evidence/    #   are the events real: held-out spike evidence
 │   ├── event_properties/  #   what the events are like; SWR vs non-SWR
-│   ├── pfc/               #   mPFC/OFC unit analysis
 │   ├── constants.py       #   analysis constants and defaults
 │   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
 │   └── shared_statistics.py #  statistics that know nothing of the task
@@ -99,7 +98,7 @@ src/continuum_swr_replay/
 └── data_types.py          # shared type definitions
 
 scripts/                   # Analysis scripts, grouped by domain — see scripts/README.md
-├── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,coupling,choice}/  figures/  workflows/  checks/  pfc/  reported/
+├── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,coupling,choice,mpfc}/  figures/  workflows/  checks/  reported/
 └── exploratory/           #   unsupported one-offs (_*.py)
 paper/                     # The manuscript — see paper/README.md
 ├── main.tex  main.pdf     #   LaTeX source and the built PDF (make manuscript)
@@ -533,9 +532,9 @@ Each builder's statistics:
   restriction decoders over immobile time and over event windows), `heldout_events.py` (the events
   detected from the held-out decode and how they agree with the canonical ones), `tetrode_holdout.py`
   (the held-out tetrode score), `participation.py` and `likelihood_advantage.py`;
-- mpfc: `analysis/pfc/population_statistics.py`, `analysis/pfc/timing.py`, and
-  `analysis/pfc/marked_family_statistics.py` (through the marked-family summary
-  `scripts/pfc/summarize_pfc_marked_family.py` writes);
+- mpfc: the mPFC series' values (`reported/mpfc/series.py`) are read from the stored tables of the
+  series' run: `analysis/replay_models/mpfc/mpfc_series_statistics.py` (the readings over units, days
+  and animals) and `mpfc_series_comparison.py` (the held-out comparison);
 - detection: `analysis/detection/memoryless_sequence/sweep_statistics.py` (the replay sweep),
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
@@ -555,7 +554,7 @@ Each builder's statistics:
   `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
-already holds. The `scripts/pfc/` reports call these functions (as the older mPFC figure did); the scripts and figures that
+already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions; the scripts and figures that
 still compute a reported statistic themselves are listed in `TODO.md`.
 
 - When stating a result number — in a doc, a caption or a chat reply — read it from a summary file and

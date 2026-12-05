@@ -20,10 +20,7 @@ from continuum_swr_replay.runs.threads import (
 from tests.support._imports import REPO
 
 #: The runners that pin BLAS threads.
-ENTRY_POINTS = (
-    "scripts/detector_comparison/run_event_features.py",
-    "scripts/pfc/run_pfc_analysis_bandit.py",
-)
+ENTRY_POINTS = ("scripts/detector_comparison/run_event_features.py",)
 
 
 def test_pin_sets_unset_variables_and_keeps_set_ones(monkeypatch):

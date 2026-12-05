@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "30bc907d87aa",
+ "commit": "06c8f691d9c3",
  "code": {
-  "head": "30bc907d87aadeb4133fce52476564364095217a",
+  "head": "06c8f691d9c39b024f77d446472cc3bae1393e94",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -19,7 +19,7 @@
     "code_sha256": "da55fd01482a16ea3f485e7731f53606ebbb1a994b8b2bfe6d6bc2f7dde20d3a"
    },
    "src/continuum_swr_replay/analysis/__init__.py": {
-    "sha256": "272d677a3f57d36fe2e1de670191dd357fda7c71ba8d1818bd42671fcda296d9",
+    "sha256": "0932a7615c3f402171000ccc09f7f78a10f53203a18fd9df73824a4fb87ef4b7",
     "code_sha256": "f61526fd60590ac016a72fa7fc151d66f027c51433337b022efa558c1684c181"
    },
    "src/continuum_swr_replay/analysis/behavior/__init__.py": {
@@ -447,8 +447,8 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "5c9fc7a24fc8cc5d5e8218776e04f097b9cdc288b81b925f379e2b96e38ac1fd",
-    "code_sha256": "6859117cb35b1a03c6312ddc8f2b03bd9eb790fcfc4e622411b0cad201552e7f"
+    "sha256": "079fcff438ca02e8edc6441a43ffcd053c29447326dcbc1d481966c3c412e4cc",
+    "code_sha256": "1db3095595c7c4494fd2003773c4c43ffe81b5587d971894e834e412ae712558"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -503,7 +503,7 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/runs/device.py": {
-    "sha256": "6c915488ba6ca4ff31721c8e522aa6f21a810c1114fede8f5fe0601a2a8dc272",
+    "sha256": "2f68a51e64839a8eeaf71dfdfcdeca56f370f50a2801109f48af4e26f0b9fe8e",
     "code_sha256": "332d87ce2969d75148f4c7f7220f56d9b5ba35d25144eaab691eae67b88c27fd"
    },
    "src/continuum_swr_replay/runs/fit_provenance.py": {

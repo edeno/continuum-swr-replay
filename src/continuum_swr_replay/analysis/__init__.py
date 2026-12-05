@@ -40,8 +40,6 @@ replay_models
     machinery they share.
 contfrag
     The Continuous-Fragmented classifier analysis and its tables.
-pfc
-    mPFC and OFC unit analysis.
 
 Modules
 -------

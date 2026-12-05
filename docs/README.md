@@ -70,9 +70,6 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
   - [2026-11-24-unit-of-fit.md](design/2026-11-24-unit-of-fit.md) — the unit of the fit of the behavior models: one fit for each recording day and for each animal, a baseline for each session (design C), with the lead's decision and the simulation evidence.
   - [content_model_design.md](design/content_model_design.md) — the `is_swr` content ladder.
   - [content_estimator_comparison.md](design/content_estimator_comparison.md) — three content estimators compared on one cohort.
-  - [pfc_unit_glm_estimator.md](design/pfc_unit_glm_estimator.md) — the mPFC unit GLM, its held-out test, and its bundles.
-  - [pfc_marked_event_kernels.md](design/pfc_marked_event_kernels.md) — the content-marked mPFC replay kernels.
-  - [pfc_marked_model_family.md](design/pfc_marked_model_family.md) — the descriptive marked mPFC model family.
   - [regression_fitter.md](design/regression_fitter.md) — the shared regression fitter: its likelihoods, convergence and penalty rules, its cost, and its agreement with mgcv, neurospatial and the current fitters.
   - [replay_detection_comparison/](design/replay_detection_comparison/) — published detectors run on the same recordings; start at [overview.md](design/replay_detection_comparison/overview.md).
     - [01](design/replay_detection_comparison/01-yu-swr-detector.md) Yu SWR detector;
@@ -121,7 +118,7 @@ layers below it, never from a layer above:
    Part 1 and Part 2 the order is `event_definition` → `decode_quality` → `detection`
    → `event_evidence` → `event_properties` and `detector_comparison` (the last two
    do not import each other); none of them imports `behavior/`, `event_tables/`,
-   `replay_models/`, `pfc/` or `contfrag/`. `behavior/` → `event_tables/` →
+   `replay_models/` or `contfrag/`. `behavior/` → `event_tables/` →
    `replay_models/` import in that order. No `analysis/` code imports
    `visualization/` or `reported/`.
 3. **`visualization/`** and **`reported/`** (the summary builders), side by side, then
@@ -145,8 +142,7 @@ violation fails.
 | Describe | `event_properties/` | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | the behavioral models |
 | Task | `behavior/` | what the animal did and what the behavioral model says: covariates, design constants, track lookups | the tables and the models |
 | Join | `event_tables/` | the canonical event, arm, patch, stop and time-bin tables and their contracts | fitting |
-| Model | `replay_models/` | the Part 3 rate, content, coupling and choice models and the fitting machinery | the tables |
-| Model | `pfc/` | the mPFC and OFC unit analyses (Part 4) | the hippocampal event rule |
+| Model | `replay_models/` | the Part 3 rate, content, coupling and choice models, the Part 4 mPFC series (`mpfc/`), and the fitting machinery | the tables |
 | Side pipeline | `contfrag/` | the Continuous-Fragmented classifier analysis and its tables | the paper's event definition |
 
 | Paper part | Packages | Scripts | Summary |
@@ -154,7 +150,7 @@ violation fails.
 | Part 1, detection | `detection`, `detector_comparison` | `scripts/detection/`, `scripts/detector_comparison/` | `paper/reported/detection.json` |
 | Part 2, events | `decode_quality`, `event_evidence`, `event_properties` | `scripts/decoding/` (decoder quality), `scripts/event_evidence/`, `scripts/event_properties/` | `paper/reported/events.json` |
 | Part 3, behavior | `behavior`, `event_tables`, `replay_models` | `scripts/behavior/`, `scripts/tables/`, `scripts/replay_models/` | `paper/reported/behavior.json` |
-| Part 4, mPFC | `pfc` | `scripts/pfc/` | `paper/reported/mpfc.json` |
+| Part 4, mPFC | `replay_models` (`mpfc/`) | `scripts/replay_models/mpfc/` | `paper/reported/mpfc.json` |
 
 The summary names follow the paper's parts, not the package names: `reported/events/`
 builds Part 2's summary from three packages, and `reported/detection.py` Part 1's from
@@ -206,18 +202,19 @@ Three tiers:
    | `models_convention/descriptive/` | `scripts/replay_models/rate/describe_visit_clocks.py` | the model-free event-start rates on the three visit clocks, per kind and animal (`visit_clock_curves.parquet`, with its `.provenance.json`) |
    | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all, the product of the outcome and the value in the model's form and raw (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
    | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/`, `fits/` (each fit whole and its records), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
+   | `models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/fit_mpfc_series.py`, `read_mpfc_series.py`, `assess_mpfc_series.py` | one run of the mPFC series ([mpfc_series.md](mpfc_series.md#how-to-run)), in the rate series' run layout |
    | `content_estimator_comparison/` | `scripts/replay_models/content/compare_content_estimators.py` | the three-estimator comparison ([design/content_estimator_comparison.md](design/content_estimator_comparison.md)) |
    | `stop_replay_summary.pkl`, `stage6_is_stay_{logistic,pooled_gee}{,_swr,_non_swr,_mua}.pkl` | `scripts/replay_models/choice/run_stay_leave.py` | the per-stop replay summary and the stay/leave models |
    | `stage5b_retrospective{,_swr_only,_non_swr_only}.pkl` | `scripts/replay_models/choice/run_retrospective_alignment.py` | the retrospective/prospective event-grain metrics against their visit-context shuffle |
 
-   Every rate, content and PFC fit is on the **well-anchored stop cohort**; a
+   Every rate and content fit is on the **well-anchored stop cohort**; a
    `*_allstops` or `*_intransit` suffix marks a sensitivity bundle
    ([design/cohort_and_timing_rules.md](design/cohort_and_timing_rules.md)). Each
    primary fit runner also writes a `<run>_cohort_audit.csv`
    ([models_table.md](models_table.md#cohort-audit-tables)), and the contrast runners a
    `<run>_term_diagnostics.csv`.
 
-   The upstream runs and the PFC bundles:
+   The upstream runs:
 
    | location | `paths.` | producer | holds |
    |---|---|---|---|
@@ -229,9 +226,6 @@ Three tiers:
    | `replay_detection_comparison/inventory/<run_id>/` | `inventory_comparison_root()` | `scripts/detector_comparison/run_inventory_comparison.py` | the detectors' inventories compared |
    | `replay_detection_comparison/event_features/<run_id>/` | `event_features_root()` | `scripts/detector_comparison/run_event_features.py` | per-event features for the comparison |
    | `contfrag_replay_content/` | `contfrag_replay_content_dir()` | `scripts/tables/prepare_contfrag_replay_content_data.py` | the replay-content tables built from the Continuous-Fragmented decodes |
-   | `{epoch_identifier}_mPFC_modulation.pkl` + five `*_modulation.npy` (root) | | `scripts/pfc/run_pfc_analysis_bandit.py` | the mPFC unit GLMs ([design/pfc_unit_glm_estimator.md](design/pfc_unit_glm_estimator.md), "The bundles") |
-   | `pfc_marked_kernels/` | | `scripts/pfc/run_pfc_marked_kernels.py` | the content-marked kernels ([design/pfc_marked_event_kernels.md](design/pfc_marked_event_kernels.md)); no bundle exists yet |
-   | `pfc_marked_model_family/` | | `scripts/pfc/run_pfc_marked_model_family.py` | the 2026-09-19 marked-family corpus, fit before the analyzed-time rule ([design/pfc_marked_model_family.md](design/pfc_marked_model_family.md), "Artifacts") |
 
 2. **Results**: the reported values (`paper/reported/<summary>.json`, listed in
    `paper/reported/questions.md`).
