@@ -1211,9 +1211,8 @@ def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
         raise ValueError("The curve has no point with a finite estimate.")
     if rows[point].duplicated().any():
         raise ValueError(f"The curve repeats a point of {point!r}: one line only.")
-    top = rows.sort_values(point).iloc[
-        int(np.argmax(rows.sort_values(point)["estimate"].to_numpy(dtype=float)))
-    ]
+    rows = rows.sort_values(point)
+    top = rows.iloc[int(np.argmax(rows["estimate"].to_numpy(dtype=float)))]
     return {
         "point": float(top[point]),
         "estimate": float(top["estimate"]),
