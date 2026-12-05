@@ -295,6 +295,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ratio_axis,
     read_summaries,
     set_title,
+    share_left_y_axis,
     state_key_handles,
     summaries_record,
     values_over_animals,
@@ -1119,8 +1120,7 @@ def draw_value(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
         draw_value_cell(
             ax, tables, "value_arm", model, VALUE_ODDS, "content", VALUE_TITLES[name]
         )
-    cells[1].set_ylabel("")
-    cells[1].tick_params(labelleft=False)
+    share_left_y_axis(cells[1])
     pair_title(cells, VALUE_PANEL_TITLE, "value|panel title", VALUE_TITLE_PT, False)
 
 
