@@ -2160,14 +2160,24 @@ def draw_reward_history(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 DRIFT_LAST_VISIT = 180
 
 
-def draw_drift(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`."""
+def draw_drift(
+    ax: Axes,
+    tables: Mapping[str, pd.DataFrame],
+    xlabel: str = "Visit number in the session",
+    axis: tuple[float, float, Sequence[float]] = (0.45, 2.2, [0.5, 0.75, 1, 1.5, 2]),
+    ylabel: str = "Rate ratio",
+    title: str = "Over the session",
+) -> None:
+    """The drift curve of each kind, to visit :data:`DRIFT_LAST_VISIT`, on
+    the ratio axis ``axis`` (its limits and ticks, :func:`ratio_axis`); the
+    labels and title by default the rate series' (the content series' S5d
+    gives its own)."""
     draw_both_kinds(ax, tables, "drift_curves", "point")
     ax.set_xlim(0, DRIFT_LAST_VISIT)
     ax.set_xticks([0, 60, 120, 180])
-    ax.set_xlabel("Visit number in the session")
-    ratio_axis(ax, 0.45, 2.2, [0.5, 0.75, 1, 1.5, 2])
-    set_title(ax, "Over the session")
+    ax.set_xlabel(xlabel)
+    ratio_axis(ax, *axis, ylabel)
+    set_title(ax, title)
 
 
 HISTORY_XLABEL = "Time since the past\nevent's end (s)"

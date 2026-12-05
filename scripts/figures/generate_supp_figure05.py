@@ -281,6 +281,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     check_complete,
     check_finite,
     draw_both_kinds,
+    draw_drift,
     draw_kind_legend,
     draw_term_gains,
     draw_value_cell,
@@ -679,8 +680,6 @@ STACKED_CLASSES = (
 #: The table of panel g.
 CALIBRATION = "calibration"
 
-#: The last visit number panel d shows, as Figure 4i (the curves run to 300).
-DRIFT_LAST_VISIT = 180
 #: Panel f's linear axes (share): end and tick step.
 CALIBRATION_AXIS = (1.0, 0.5)
 #: The first row's cells' relative widths: b's two cells, the block of its
@@ -776,13 +775,10 @@ def draw_history(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
 def draw_slow(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel d: the drift, the stay after a patch switch, and after a rule
     change."""
-    ax = axes["drift"]
-    draw_both_kinds(ax, tables, "drift_curves", "point")
-    ax.set_xlim(0, DRIFT_LAST_VISIT)
-    ax.set_xticks([0, 60, 120, 180])
-    ax.set_xlabel("Visit number")
-    ratio_axis(ax, 0.5, 2.5, [0.5, 1, 2], "Odds ratio")
-    set_title(ax, "Current arm,\nover the session")
+    draw_drift(
+        axes["drift"], tables, "Visit number", (0.5, 2.5, [0.5, 1, 2]), "Odds ratio",
+        "Current arm,\nover the session",
+    )  # fmt: skip
     ax = axes["patch_switch"]
     draw_both_kinds(ax, tables, PATCH_SWITCH, "visits_since_patch_entry")
     ax.set_xlabel("Visits since a patch switch")
