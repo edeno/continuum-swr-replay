@@ -118,8 +118,8 @@ layers below it, never from a layer above:
    imports `scripts/`.
 
 There are no package cycles. `tests/repository/test_import_layering.py` enforces every
-rule above, and keeps `data_loaders/` from importing `analysis/` and the covariate
-It has no allowlist: any violation fails.
+rule above, and keeps `data_loaders/` from importing `analysis/`. It has no
+allowlist: any violation fails.
 
 | Stage | Package (`analysis/`) | Owns | Does not own |
 |---|---|---|---|
