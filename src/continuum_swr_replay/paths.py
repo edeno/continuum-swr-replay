@@ -323,7 +323,8 @@ same days, models, settings and input tables), under
 of blocks of 5 visits, the penalties chosen by REML in each fold;
 ``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``), its summary at
 the animal unit (``summary/gain_summary`` and ``animal_gains``). The figure
-reads the run folder and finds the one settings folder in it. A draft."""
+and the summary both read the settings folder
+(``mpfc_series_io.heldout_summary``). A draft."""
 
 
 # The events measurements' folders, under the processed-data root: each is

@@ -267,6 +267,7 @@ def _heldout() -> dict[str, pd.DataFrame]:
                     "model": m,
                     "against": a,
                     "fit_by": "animal",
+                    "base": "B6",
                     "animal": animal,
                     "unit": animal,
                     "value": "gain_per_spike",
@@ -279,6 +280,7 @@ def _heldout() -> dict[str, pd.DataFrame]:
                 "model": m,
                 "against": a,
                 "fit_by": "animal",
+                "base": "B6",
                 "value": "gain_per_spike",
                 "estimate": mean,
                 "low": mean / 2,
@@ -294,9 +296,9 @@ def _heldout() -> dict[str, pd.DataFrame]:
     }
 
 
-def _write_heldout(run, settings: str, partial: bool = False) -> None:
+def _write_heldout(run, settings: str, partial: bool = False):
     """The held-out summary of :func:`_heldout` written in ``run`` under one
-    settings folder, with the completeness columns."""
+    settings folder, with the completeness columns; the settings folder."""
     folder = run / "heldout" / settings / "summary"
     folder.mkdir(parents=True)
     read = "a1,a2" if partial else ",".join(ANIMALS)
@@ -304,35 +306,29 @@ def _write_heldout(run, settings: str, partial: bool = False) -> None:
         table.assign(
             partial=partial, animals_planned=",".join(ANIMALS), animals_read=read
         ).to_parquet(folder / f"{name}.parquet")
+    return folder.parent
 
 
 def test_the_heldout_summary_is_read_when_whole(tmp_path):
-    assert fig6.read_heldout(tmp_path) is None
-    _write_heldout(tmp_path, "folds5_a")
-    heldout = fig6.read_heldout(tmp_path)
+    assert fig6.read_heldout(None) is None
+    assert fig6.read_heldout(tmp_path / "heldout" / "folds5_a") is None
+    heldout = fig6.read_heldout(_write_heldout(tmp_path, "folds5_a"))
     assert set(heldout) == {"animal_gains", "gain_summary"}
 
 
 def test_a_heldout_summary_without_the_animal_table_is_refused(tmp_path):
     """A summary folder made before the animal unit (2026-12-04) has no
     ``animal_gains``: it is refused with a word to rebuild it."""
-    _write_heldout(tmp_path, "folds5_a")
-    (tmp_path / "heldout" / "folds5_a" / "summary" / "animal_gains.parquet").unlink()
+    settings = _write_heldout(tmp_path, "folds5_a")
+    (settings / "summary" / "animal_gains.parquet").unlink()
     with pytest.raises(ValueError, match="animal_gains.*heldout_summary"):
-        fig6.read_heldout(tmp_path)
+        fig6.read_heldout(settings)
 
 
 def test_a_partial_heldout_summary_is_refused(tmp_path):
-    _write_heldout(tmp_path, "folds5_a", partial=True)
+    settings = _write_heldout(tmp_path, "folds5_a", partial=True)
     with pytest.raises(ValueError, match="partial"):
-        fig6.read_heldout(tmp_path)
-
-
-def test_two_heldout_settings_folders_are_refused_by_name(tmp_path):
-    _write_heldout(tmp_path, "folds5_a")
-    _write_heldout(tmp_path, "folds5_b")
-    with pytest.raises(ValueError, match="folds5_a.*folds5_b"):
-        fig6.read_heldout(tmp_path)
+        fig6.read_heldout(settings)
 
 
 EXPECTED_HELDOUT_F = [

@@ -85,9 +85,9 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         (``Q-kinds``), their difference (``k(E_swr) - k(E_noswr)``), and
         ripples without a non-local event (``k(E_lfp_only)``, ``Q-lfp-only``).
     f — the held-out summary: a labeled placeholder until the
-        cross-validation run's summary (``--heldout-run``,
-        ``heldout/<settings>/summary/``) exists; then each comparison of
-        :data:`HELDOUT_KIND_ENTRIES`' gain in nats per held-out spike, a row
+        cross-validation run's summary (``--heldout-dir``, the settings
+        folder ``<run>/heldout/<settings>``, its ``summary/``) exists; then
+        each comparison of :data:`HELDOUT_KIND_ENTRIES`' gain in nats per held-out spike, a row
         each (non-local events against the SWRs alone, then the two kinds and
         the SWRs without a non-local event), drawn as the rate and content
         series' held-out panels turned on their side, at their animal unit: a
@@ -165,6 +165,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_io as msio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
@@ -181,6 +184,7 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E4
 from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
     KIND_COLORS,
     RIPPLE_ONLY,
+    animal_mark,
     draw_animal_shares,
     draw_kernel_image,
     draw_kernels,
@@ -206,38 +210,30 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     check_drawn_summary,
     set_title,
 )
+from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
+from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 
-#: The model of the kinds (panels a to e) and of the weighted terms (g).
-KINDS_MODEL, JOINT, LFP_ONLY_MODEL = "Q-kinds", "joint", "Q-lfp-only"
+#: The model of the kinds (panels a to e), of the weighted terms (g) and of
+#: the SWRs without a non-local event (e), declared in
+#: ``mpfc_series_statistics`` with the terms (the mpfc summary reads them too).
+KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
 #: Each kind's kernel term and event set.
-KERNELS = {"No SWR": "k(E_noswr)", "SWR": "k(E_swr)"}
+KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
 EVENT_SETS = {"No SWR": "E_noswr", "SWR": "E_swr"}
-DIFFERENCE = "k(E_swr) - k(E_noswr)"
+DIFFERENCE = mss.KIND_DIFFERENCE
 #: The three kinds of the ripple-only examples (model ``joint``): each one's
 #: event set and kernel.
 RIPPLE_SETS = {**EVENT_SETS, RIPPLE_ONLY: "E_lfp_only"}
-RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: "k(E_lfp_only)"}
+RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: mss.LFP_ONLY_KERNEL}
 #: The curves of panel d's spread: (model, term) -> kind.
 SPREAD_KINDS = {
     (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
     (KINDS_MODEL, KERNELS["SWR"]): "SWR",
-    (LFP_ONLY_MODEL, RIPPLE_KERNELS[RIPPLE_ONLY]): RIPPLE_ONLY,
 }
 
-#: The summary tables read whole, and those read for some models only.
-SUMMARY_TABLES = (
-    "cells",
-    "kernel_curves",
-    "kernel_difference_curves",
-    "peak_times",
-    "kernel_curves__over_animals",
-    "kernel_curves__spread_over_days",
-    "responding_share__over_animals",
-    "responding_share__spread_over_days",
-)
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
 #: ``--gallery-dir``).
 FIGURE, GALLERY, EXAMPLES = (
@@ -264,16 +260,17 @@ SHARE_GROUPS = (
     (
         "SWR\nwithout a\nnon-local\nevent",
         LFP_ONLY_MODEL,
-        "k(E_lfp_only)",
+        mss.LFP_ONLY_KERNEL,
         REFERENCE_COLOR,
     ),
 )
-#: Panel g's pairs: label and the weighted kernels' suffix (``k(E_swr:<suffix>)``
-#: and ``k(E_noswr:<suffix>)`` of ``joint``). A weight the model gains (the
-#: arm of the previous well, the arms of the other patches) is one more line.
+#: Panel g's pairs: label and the weight of the weighted kernels
+#: (``mpfc_series_statistics.weighted_term``: ``k(E_swr:<weight>)`` and
+#: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
+#: the previous well, the arms of the other patches) is one more line.
 DEPENDENCE_PAIRS = (
-    ("Content on\nthe current\narm", "cur"),
-    ("Reward\non this\nvisit", "rew"),
+    ("Content on\nthe current\narm", mss.CONTENT_WEIGHT),
+    ("Reward\non this\nvisit", mss.REWARD_WEIGHT),
 )
 #: The held-out panels' comparisons when the held-out summary exists:
 #: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
@@ -322,38 +319,34 @@ HELDOUT_GROUP_GAP = 0.5
 
 
 def _read(
-    run_dir: Path, name: str, models: Sequence[str] | None = None
+    run_dir: Path,
+    name: str,
+    models: Sequence[str] | None = None,
+    terms: Iterable[str] | None = None,
 ) -> pd.DataFrame:
-    """A summary table of the run, its rows of ``models`` only, checked whole."""
+    """A summary table of the run, its rows of ``models`` and ``terms`` only
+    (every one when None), checked whole."""
     path = Path(run_dir) / "summaries" / f"{name}.parquet"
-    filters = [("model", "in", list(models))] if models else None
-    table = pd.read_parquet(path, filters=filters)
-    check_complete(table, name)
-    return table.drop(columns=["response", "run_id"], errors="ignore")
-
-
-def _read_terms(
-    run_dir: Path, name: str, model: str, terms: Iterable[str]
-) -> pd.DataFrame:
-    """A summary table's rows of one model and some terms, checked whole."""
-    path = Path(run_dir) / "summaries" / f"{name}.parquet"
-    filters = [("model", "==", model), ("term", "in", list(terms))]
-    table = pd.read_parquet(path, filters=filters)
+    filters = [("model", "in", list(models))] if models else []
+    if terms is not None:
+        filters.append(("term", "in", list(terms)))
+    table = pd.read_parquet(path, filters=filters or None)
     check_complete(table, name)
     return table.drop(columns=["response", "run_id"], errors="ignore")
 
 
 def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's summary tables the figure reads (:data:`SUMMARY_TABLES`)."""
+    """The run's summary tables the figure reads, by name (a table read for
+    another model than ``Q-kinds`` is named for it: ``joint_cells``, ...)."""
     models = [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
     return {
         "cells": _read(run_dir, "cells", [KINDS_MODEL]),
         "joint_cells": _read(run_dir, "cells", [JOINT]),
-        "joint_kernel_curves": _read_terms(
-            run_dir, "kernel_curves", JOINT, RIPPLE_KERNELS.values()
+        "joint_kernel_curves": _read(
+            run_dir, "kernel_curves", [JOINT], RIPPLE_KERNELS.values()
         ),
-        "joint_peak_times": _read_terms(
-            run_dir, "peak_times", JOINT, RIPPLE_KERNELS.values()
+        "joint_peak_times": _read(
+            run_dir, "peak_times", [JOINT], RIPPLE_KERNELS.values()
         ),
         "kernel_curves": _read(run_dir, "kernel_curves", [KINDS_MODEL]),
         "kernel_difference_curves": _read(
@@ -361,10 +354,10 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
         ),
         "peak_times": _read(run_dir, "peak_times", [KINDS_MODEL]),
         "kernel_curves__over_animals": _read(
-            run_dir, "kernel_curves__over_animals", [KINDS_MODEL, LFP_ONLY_MODEL]
+            run_dir, "kernel_curves__over_animals", [KINDS_MODEL]
         ),
         "kernel_curves__spread_over_days": _read(
-            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL, LFP_ONLY_MODEL]
+            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL]
         ),
         "responding_share__over_animals": _read(
             run_dir, "responding_share__over_animals", models
@@ -376,46 +369,32 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
 
 
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
-    """A day's checks piece of ``model``."""
-    return Path(run_dir) / "checks" / f"{animal}__{model}__{date}"
+    """A day's checks piece of ``model``, named as the runner names it
+    (``assess_mpfc_series.py``)."""
+    piece = rs.Piece("checks", animal, model=model, fit_by=date)
+    return Path(run_dir) / "checks" / piece.name
 
 
-def read_heldout(heldout_run: Path | None) -> dict[str, pd.DataFrame] | None:
-    """The cross-validation run's ``animal_gains`` and ``gain_summary``
-    (``heldout/<settings>/summary/``), each checked whole
-    (``check_complete``), or None while no summary exists.
+def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
+    """The cross-validation run's held-out summary of one settings folder
+    (``<run>/heldout/<settings>``; ``mpfc_series_io.heldout_summary``:
+    ``gain_summary`` and ``animal_gains``), each checked whole
+    (``check_complete``), or None while the folder has no summary.
 
     Raises
     ------
     ValueError
-        If the run holds the summaries of more than one settings folder
-        (naming them), the summary has no ``animal_gains`` (made before the
-        animal unit, 2026-12-04), or a summary is partial.
+        If the summary has no ``animal_gains`` (made before the animal unit,
+        2026-12-04) or a table is partial.
     """
-    if heldout_run is None:
+    if settings_dir is None:
         return None
-    found = sorted(Path(heldout_run).glob("heldout/*/summary/gain_summary.parquet"))
-    if not found:
+    if not (Path(settings_dir) / "summary" / "gain_summary.parquet").exists():
         return None
-    if len(found) > 1:
-        names = ", ".join(p.parent.parent.name for p in found)
-        raise ValueError(
-            f"The held-out run {Path(heldout_run).name!r} holds the summaries of "
-            f"{len(found)} settings folders ({names}): name one run with one."
-        )
-    folder = found[0].parent
-    if not (folder / "animal_gains.parquet").exists():
-        raise ValueError(
-            f"The held-out summary {folder} has no animal_gains: it was made "
-            "before the summary at the animal unit (2026-12-04). Rebuild it "
-            "with assess_mpfc_series.py heldout_summary --overwrite."
-        )
-    out = {}
-    for name in ("animal_gains", "gain_summary"):
-        table = pd.read_parquet(folder / f"{name}.parquet")
+    tables = msio.heldout_summary(settings_dir)
+    for name, table in tables.items():
         check_complete(table, f"heldout {name}")
-        out[name] = table
-    return out
+    return tables
 
 
 # --- The example cells ---------------------------------------------------------------
@@ -438,7 +417,9 @@ class Example:
 
 @dataclass
 class Inputs:
-    """What the figure draws: the summaries, the examples, the counts."""
+    """What the figure draws: the summaries, the examples, the counts; the
+    candidates' table and the figure's units (the examples table, written
+    beside the gallery)."""
 
     summaries: dict[str, pd.DataFrame]
     calls: pd.DataFrame
@@ -448,28 +429,33 @@ class Inputs:
     events_by_kind: dict[str, int]
     heldout: dict[str, pd.DataFrame] | None = None
     record: dict = field(default_factory=dict)
-
-
-def _day_key(animal: str, date: str) -> str:
-    return f"{animal}__{date}"
+    candidates: pd.DataFrame = field(default_factory=pd.DataFrame)
+    figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
 def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
-    """A day's cohort file, made ready as its models were (the support rule
-    on the epochs' baselines, ``mpfc_series.prepare_day``)."""
-    path = Path(run_dir) / "cohorts" / f"{_day_key(animal, date)}.pkl"
-    stored = pd.read_pickle(path)
+    """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
+    which refuses a file of another format), made ready as its models were
+    (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
+    stored = mrun.cohort_file(mrun.cohort_path(run_dir, animal, date))
     return ms.prepare_day(stored["day"])
 
 
-def _event_counts(day: ms.PreparedDay, cells: pd.DataFrame) -> pd.DataFrame:
-    """Each cell's events of each kind that reach a row of its fit: the
-    events reaching a row per epoch, summed over the epochs the cell is not
-    silent in."""
-    by_epoch = {
-        kind: er.events_reaching_by_epoch(day.rows, day.events[s])
+def _reaching_by_epoch(day: ms.PreparedDay) -> dict[str, pd.Series]:
+    """Each kind's events that reach a row of the day, per epoch
+    (``event_rasters.events_reaching_by_epoch``)."""
+    return {
+        kind: er.events_reaching_by_epoch(day.rows, day.events[s], day.slices)
         for kind, s in RIPPLE_SETS.items()
     }
+
+
+def _event_counts(
+    by_epoch: Mapping[str, pd.Series], cells: pd.DataFrame
+) -> pd.DataFrame:
+    """Each cell's events of each kind that reach a row of its fit: the
+    events reaching a row per epoch (:func:`_reaching_by_epoch`), summed over
+    the epochs the cell is not silent in."""
     out = []
     for _, cell in cells.iterrows():
         silent = set(er.silent_epochs(cell["silent_epochs"]))
@@ -488,47 +474,57 @@ def _event_counts(day: ms.PreparedDay, cells: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(out)
 
 
+#: A unit's key in the summary tables.
+KEY = ["animal", "session_date", "cell_id"]
+
+
+def _by_term(table: pd.DataFrame, value: str, **pivot: object) -> pd.DataFrame:
+    """``table``'s ``value`` with a column per term, a row per unit
+    (``pivot_table`` with ``pivot``)."""
+    return table.pivot_table(index=KEY, columns="term", values=value, **pivot)
+
+
+def _with_terms(
+    table: pd.DataFrame, wide: pd.DataFrame, names: Mapping[str, str]
+) -> pd.DataFrame:
+    """``table`` with the terms ``names`` of ``wide`` (:func:`_by_term`), each
+    renamed (term -> column), joined on the unit (a unit without one: NaN)."""
+    columns = wide[list(names)].rename(columns=names).reset_index()
+    return table.merge(columns, on=KEY, how="left")
+
+
+def _fit_kept(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` with ``fit_kept`` (its ``why_no_value`` empty) in place of
+    ``why_no_value``."""
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
 def example_table(
     summaries: Mapping[str, pd.DataFrame],
     calls: pd.DataFrame,
     event_counts: pd.DataFrame,
 ) -> pd.DataFrame:
     """One row per cell of the days with checks, in ``example_cells``' columns."""
-    cells = summaries["cells"]
-    key = ["animal", "session_date", "cell_id"]
-    peaks = summaries["peak_times"].pivot_table(
-        index=key, columns="term", values="peak_value", dropna=False
+    peaks = _by_term(summaries["peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
     )
-    wide = calls.pivot_table(index=key, columns="term", values="call", aggfunc="first")
-    table = (
-        cells[[*key, "n_spikes", "why_no_value"]]
-        .merge(event_counts, on=key, how="inner", validate="one_to_one")
-        .merge(
-            peaks[[KERNELS["SWR"], KERNELS["No SWR"]]]
-            .rename(
-                columns={KERNELS["SWR"]: "peak_swr", KERNELS["No SWR"]: "peak_noswr"}
-            )
-            .reset_index(),
-            on=key,
-            how="left",
-        )
-        .merge(
-            wide[[KERNELS["SWR"], KERNELS["No SWR"], DIFFERENCE]]
-            .rename(
-                columns={
-                    KERNELS["SWR"]: "call_swr",
-                    KERNELS["No SWR"]: "call_noswr",
-                    DIFFERENCE: "call_difference",
-                }
-            )
-            .reset_index(),
-            on=key,
-            how="left",
-        )
+    table = _with_terms(
+        table, peaks, {KERNELS["SWR"]: "peak_swr", KERNELS["No SWR"]: "peak_noswr"}
     )
-    return table.assign(fit_kept=table["why_no_value"] == "").drop(
-        columns="why_no_value"
+    table = _with_terms(
+        table,
+        wide,
+        {
+            KERNELS["SWR"]: "call_swr",
+            KERNELS["No SWR"]: "call_noswr",
+            DIFFERENCE: "call_difference",
+        },
     )
+    return _fit_kept(table)
 
 
 def make_example(
@@ -550,9 +546,13 @@ def make_example(
         & (cells["session_date"] == row["session_date"])
         & (cells["cell_id"] == cell)
     ].iloc[0]
-    keep = er.rows_in_cell_fit(day.rows, er.silent_epochs(info["silent_epochs"]))
-    rows = day.rows.loc[keep]
-    counts = np.asarray(day.counts)[keep, cell]
+    silent = er.silent_epochs(info["silent_epochs"])
+    if silent:
+        keep = er.rows_in_cell_fit(day.rows, silent)
+        rows, counts = day.rows.loc[keep], np.asarray(day.counts)[keep, cell]
+    else:  # every row of the day: no copy
+        rows, counts = day.rows, np.asarray(day.counts)[:, cell]
+    slices = er.cell_fit_slices(day.slices, silent)
     curves = summaries["joint_kernel_curves" if ripple else "kernel_curves"]
     mine = curves[
         (curves["animal"] == row["animal"])
@@ -567,7 +567,7 @@ def make_example(
         pattern=row["pattern"],
         n_spikes=int(info["n_spikes"]),
         rasters={
-            kind: er.event_raster(rows, counts, day.events[s])
+            kind: er.event_raster(rows, counts, day.events[s], slices=slices)
             for kind, s in sets.items()
         },
         observed={
@@ -591,28 +591,18 @@ def ripple_table(
 ) -> pd.DataFrame:
     """One row per cell, in ``example_cells.ripple_patterns``' columns, from
     the ``joint`` fits."""
-    key = ["animal", "session_date", "cell_id"]
     names = {"No SWR": "noswr", "SWR": "swr", RIPPLE_ONLY: "lfp_only"}
-    peaks = summaries["joint_peak_times"].pivot_table(
-        index=key, columns="term", values="peak_value", dropna=False
-    )
-    wide = calls.pivot_table(index=key, columns="term", values="call", aggfunc="first")
-    cells = summaries["joint_cells"]
-    table = cells[[*key, "n_spikes", "why_no_value"]].merge(
-        event_counts, on=key, how="inner", validate="one_to_one"
+    peaks = _by_term(summaries["joint_peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["joint_cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
     )
     for kind, term in RIPPLE_KERNELS.items():
-        table = table.merge(
-            peaks[term].rename(f"peak_{names[kind]}").reset_index(), on=key, how="left"
-        ).merge(
-            wide[term].rename(f"call_{names[kind]}").reset_index(), on=key, how="left"
-        )
-    table[[c for c in table if c.startswith("call_")]] = table[
-        [c for c in table if c.startswith("call_")]
-    ].fillna("")
-    return table.assign(fit_kept=table["why_no_value"] == "").drop(
-        columns="why_no_value"
-    )
+        table = _with_terms(table, peaks, {term: f"peak_{names[kind]}"})
+        table = _with_terms(table, wide, {term: f"call_{names[kind]}"})
+    called = [c for c in table if c.startswith("call_")]
+    table[called] = table[called].fillna("")
+    return _fit_kept(table)
 
 
 def strong_table(
@@ -624,26 +614,21 @@ def strong_table(
     the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
     spikes over seconds), its events of each kind, each kernel's strength and
     sign (``example_cells.response_strength`` of the stored kernel curves)."""
-    key = ["animal", "session_date", "cell_id"]
     strength = ex.response_strength(summaries["kernel_curves"])
+    strengths = _by_term(strength, "strength", dropna=False)
+    signs = _by_term(strength, "strength_sign", dropna=False)
     table = (
-        summaries["cells"][[*key, "why_no_value"]]
-        .merge(rates, on=key, how="left", validate="one_to_one")
-        .merge(event_counts, on=key, how="inner", validate="one_to_one")
+        summaries["cells"][[*KEY, "why_no_value"]]
+        .merge(rates, on=KEY, how="left", validate="one_to_one")
+        .merge(event_counts, on=KEY, how="inner", validate="one_to_one")
     )
     for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
-        mine = strength[strength["term"] == KERNELS[kind]][
-            [*key, "strength", "strength_sign"]
-        ].rename(
-            columns={"strength": f"strength_{name}", "strength_sign": f"sign_{name}"}
-        )
-        table = table.merge(mine, on=key, how="left", validate="one_to_one")
-    return table.assign(fit_kept=table["why_no_value"] == "").drop(
-        columns="why_no_value"
-    )
+        table = _with_terms(table, strengths, {KERNELS[kind]: f"strength_{name}"})
+        table = _with_terms(table, signs, {KERNELS[kind]: f"sign_{name}"})
+    return _fit_kept(table)
 
 
-def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
+def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
     summaries = read_summaries(run_dir)
     calls = pd.concat(
@@ -664,15 +649,14 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     counts, rates = [], []
     for animal, date in days:
         day = _load_day(run_dir, animal, date)
-        for kind, s in RIPPLE_SETS.items():
-            events_by_kind[kind] += int(
-                er.events_reaching_by_epoch(day.rows, day.events[s]).sum()
-            )
+        by_epoch = _reaching_by_epoch(day)
+        for kind, reaching in by_epoch.items():
+            events_by_kind[kind] += int(reaching.sum())
         if (animal, date) in with_checks:
             cells = summaries["cells"]
             mine = cells[(cells["animal"] == animal) & (cells["session_date"] == date)]
             counts.append(
-                _event_counts(day, mine).assign(animal=animal, session_date=date)
+                _event_counts(by_epoch, mine).assign(animal=animal, session_date=date)
             )
             for model in (KINDS_MODEL, JOINT):
                 checked = pd.read_parquet(
@@ -691,13 +675,12 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
     chosen = ex.candidates(table, per_pattern=PER_PATTERN)
     joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
     rate_table = pd.concat(rates, ignore_index=True)
-    key = ["animal", "session_date", "cell_id"]
 
     def _rate(model: str) -> pd.DataFrame:
-        return rate_table.loc[rate_table["model"] == model, [*key, "rate_hz"]]
+        return rate_table.loc[rate_table["model"] == model, [*KEY, "rate_hz"]]
 
     ripples = ripple_table(summaries, joint_calls, event_counts).merge(
-        _rate(JOINT), on=key, how="left", validate="one_to_one"
+        _rate(JOINT), on=KEY, how="left", validate="one_to_one"
     )
     ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
     strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
@@ -712,7 +695,7 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
             ripple_chosen.assign(_ripple=True),
         ],
         ignore_index=True,
-    ).drop_duplicates(["_ripple", *key])
+    ).drop_duplicates(["_ripple", *KEY])
     examples = {}
     for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
         day = _load_day(run_dir, animal, date)
@@ -790,7 +773,7 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
             [
                 "group",
                 "rank",
-                *key,
+                *KEY,
                 "rate_hz",
                 "n_events_swr",
                 "n_events_noswr",
@@ -799,11 +782,9 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
                 "strength",
             ]
         ].to_dict("records"),
-        "seventh_column": ripple_figure[[*key, "score"]]
-        .merge(_rate(JOINT), on=key, how="left")
+        "seventh_column": ripple_figure[[*KEY, "score"]]
+        .merge(_rate(JOINT), on=KEY, how="left")
         .to_dict("records"),
-        "candidates": pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
-        "figure": pd.concat([columns, ripple_figure], ignore_index=True),
     }
     return Inputs(
         summaries=summaries,
@@ -812,8 +793,10 @@ def read_inputs(run_dir: Path, heldout_run: Path | None = None) -> Inputs:
         figure_examples=figure,
         gallery=gallery,
         events_by_kind=events_by_kind,
-        heldout=read_heldout(heldout_run),
+        heldout=read_heldout(heldout_dir),
         record=record,
+        candidates=pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
+        figure_units=pd.concat([columns, ripple_figure], ignore_index=True),
     )
 
 
@@ -1087,10 +1070,9 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     per kind (``joint``)."""
     groups = []
     for _, weight in DEPENDENCE_PAIRS:
-        for kind, stem in (("No SWR", "E_noswr"), ("SWR", "E_swr")):
-            groups.append(
-                ("", *_share(inputs, JOINT, f"k({stem}:{weight})"), KINDS[kind])
-            )
+        for kind, color in KINDS.items():
+            term = mss.weighted_term(KERNELS[kind], weight)
+            groups.append(("", *_share(inputs, JOINT, term), color))
     draw_animal_shares(ax, groups)
     ax.set_xticks(
         [2 * k + 0.5 for k in range(len(DEPENDENCE_PAIRS))],
@@ -1102,14 +1084,6 @@ def draw_dependence(ax: Axes, inputs: Inputs) -> None:
     set_title(ax, "Response depends on")
 
 
-def heldout_animals(animals: pd.DataFrame) -> pd.Series:
-    """Each animal's held-out gain of one comparison, indexed by animal: its
-    pooled gain (``animal_gains``, the column its ``value`` names), the value
-    whose mean over the animals ``gain_summary`` gives at the animal unit."""
-    (column,) = animals["value"].unique()
-    return animals.set_index("animal")[column].astype(float)
-
-
 def draw_heldout(
     ax: Axes,
     inputs: Inputs,
@@ -1118,7 +1092,8 @@ def draw_heldout(
 ) -> None:
     """A held-out panel (f or h), a horizontal dot plot: a row per comparison
     of ``entries``, top to bottom, named at the axis' left, with a dot per
-    animal (:func:`heldout_animals`) and the mean over the animals with its
+    animal (its gain per held-out spike, ``mpfc_series_io.heldout_comparison``)
+    and the mean over the animals with its
     interval in black (``heldout_gain_panels.draw_animal_gain`` on its side),
     the gain on the symmetric log x axis ``axis`` with a dashed line at zero;
     or a labeled placeholder without a summary.
@@ -1142,24 +1117,13 @@ def draw_heldout(
             ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
         )  # fmt: skip
         return
-    summary = inputs.heldout["gain_summary"]
-    by_animal = inputs.heldout["animal_gains"]
     low, high = axis.limits
     ys = [
         k + HELDOUT_GROUP_GAP * (axis.group_end is not None and k > axis.group_end)
         for k in range(len(entries))
     ]
     for y, (label, model, against) in zip(ys, entries, strict=True):
-        rows = summary[(summary["model"] == model) & (summary["against"] == against)]
-        if len(rows) != 1:
-            raise ValueError(
-                f"{len(rows)} held-out summary rows of {model} against {against}; "
-                "expected one."
-            )
-        mine = by_animal[
-            (by_animal["model"] == model) & (by_animal["against"] == against)
-        ]
-        animals = heldout_animals(mine)
+        rows, animals = msio.heldout_comparison(inputs.heldout, model, against)
         check_drawn_summary(rows, len(animals), "gain_summary", "animal_gains")
         row = rows.iloc[0]
         values = [*animals, row["low"], row["high"]]
@@ -1168,17 +1132,11 @@ def draw_heldout(
                 f"A held-out gain of {model} against {against} is outside the "
                 f"axis {axis.limits}: {min(values):.3g} to {max(values):.3g}."
             )
-        mark = pd.Series(
-            {
-                "animals": animals.to_numpy(dtype=float),
-                "animal_names": list(animals.index),
-                "estimate": float(row["estimate"]),
-                "ci_low": float(row["low"]),
-                "ci_high": float(row["high"]),
-            }
-        )
         n_collections = len(ax.collections)
-        draw_animal_gain(ax, y, mark, NEUTRAL_DOTS, spread=True, horizontal=True)
+        draw_animal_gain(
+            ax, y, animal_mark(animals, row), NEUTRAL_DOTS, spread=True,
+            horizontal=True,
+        )  # fmt: skip
         ax.collections[n_collections].set_gid(f"{label}|animals")
     draw_zero_line(ax, vertical=True)
     ax.set_xscale("symlog", linthresh=axis.linear, linscale=1.0)
@@ -1266,15 +1224,6 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     return fig, panels
 
 
-def _pull(ax: Axes, share: float) -> None:
-    """Move an axes right by ``share`` of its width, narrowing it (room for
-    its y label)."""
-    box = ax.get_position()
-    ax.set_position(
-        [box.x0 + share * box.width, box.y0, (1 - share) * box.width, box.height]
-    )
-
-
 def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
     """The gallery: a page per pattern, its candidates drawn as panel a."""
     pages = []
@@ -1349,25 +1298,22 @@ def save(
             pdf.savefig(page)
             page.savefig(gallery_dir / f"{GALLERY}_page{k}.png", dpi=200)
             plt.close(page)
-    chosen = inputs.record["candidates"].assign(
+    chosen = inputs.candidates.assign(
         in_figure=lambda t: list(
             zip(t["animal"], t["session_date"], t["cell_id"], strict=True)
         )
     )
     figure_keys = set(
         zip(
-            inputs.record["figure"]["animal"],
-            inputs.record["figure"]["session_date"],
-            inputs.record["figure"]["cell_id"],
+            inputs.figure_units["animal"],
+            inputs.figure_units["session_date"],
+            inputs.figure_units["cell_id"],
             strict=True,
         )
     )
     chosen["in_figure"] = chosen["in_figure"].map(lambda k: k in figure_keys)
     chosen.to_csv(gallery_dir / f"{EXAMPLES}.csv", index=False)
-    record = {
-        k: v for k, v in inputs.record.items() if k not in ("candidates", "figure")
-    }
-    record |= {
+    record = inputs.record | {
         "mpfc_series_run": run_dir.name,
         "examples_table": str(gallery_dir / f"{EXAMPLES}.csv"),
         "produced_by": produced_by(__file__),
@@ -1397,10 +1343,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     root = paths.mpfc_series_root()
     parser.add_argument("--run-dir", type=Path, default=root / paths.MPFC_SERIES_RUN)
+    run, settings = paths.MPFC_SERIES_HELDOUT
     parser.add_argument(
-        "--heldout-run", type=Path, default=root / paths.MPFC_SERIES_HELDOUT[0],
-        help="The run whose held-out summary panels f and h read (placeholders "
-        "while it has none).",
+        "--heldout-dir", type=Path, default=root / run / "heldout" / settings,
+        help="The settings folder of the cross-validation run "
+        "(<run>/heldout/<settings>) whose held-out summary panels f and h read "
+        "(placeholders while it has none).",
     )  # fmt: skip
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/figure06")
@@ -1420,7 +1368,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)
-    inputs = read_inputs(args.run_dir, args.heldout_run)
+    inputs = read_inputs(args.run_dir, args.heldout_dir)
     save(inputs, args.output_dir, args.run_dir, args.gallery_dir, args.draft_over_limit)
 
 

@@ -1,6 +1,7 @@
 """What the mPFC series' runner stores and reads: the cells a run fits, the
 stored day fits, the reading tables of one fit, the summaries of a run, and the
-readings joined to their planted truth.
+readings joined to their planted truth, and the held-out summary of a
+cross-validation run.
 
 The runner's scripts (``scripts/replay_models/mpfc/``) call these; nothing
 here reads a file it was not given, or a database.
@@ -52,6 +53,8 @@ __all__ = [
     "CURVE_TABLES",
     "CellChoice",
     "FIT_FORMAT",
+    "HELDOUT_BASE",
+    "HELDOUT_TABLES",
     "READING_OF",
     "cell_rates_hz",
     "cell_table",
@@ -59,6 +62,8 @@ __all__ = [
     "choose_cells",
     "design_table",
     "given_cells",
+    "heldout_comparison",
+    "heldout_summary",
     "load_day_fit",
     "penalty_table",
     "population_truth",
@@ -800,3 +805,82 @@ def response_truth(
         truth, on=keys, how="left", validate="one_to_one", indicator=True
     )
     return _strict(merged, "cells' curves")
+
+
+# --- The held-out summary of a cross-validation run -------------------------------------
+
+#: The held-out summary's tables (``assess_mpfc_series.py heldout_summary``, in
+#: ``<run>/heldout/<settings>/summary/``), and the base its comparisons are
+#: read on (the full base).
+HELDOUT_TABLES = ("gain_summary", "animal_gains")
+HELDOUT_BASE = "B6"
+
+
+def heldout_summary(settings_dir: Path) -> dict[str, pd.DataFrame]:
+    """The held-out summary of one settings folder of a cross-validation run
+    (``<run>/heldout/<settings>``): its tables (:data:`HELDOUT_TABLES`), by
+    name, as stored (the caller checks they are whole).
+
+    Raises
+    ------
+    ValueError
+        If the summary has no ``animal_gains``: it was made before the
+        summary at the animal unit (2026-12-04).
+    FileNotFoundError
+        If it has no ``gain_summary``.
+    """
+    folder = Path(settings_dir) / "summary"
+    if not (folder / "animal_gains.parquet").exists():
+        raise ValueError(
+            f"The held-out summary {folder} has no animal_gains: it was made "
+            "before the summary at the animal unit (2026-12-04). Rebuild it "
+            "with assess_mpfc_series.py heldout_summary --overwrite."
+        )
+    return {
+        name: pd.read_parquet(folder / f"{name}.parquet") for name in HELDOUT_TABLES
+    }
+
+
+def heldout_comparison(
+    tables: Mapping[str, pd.DataFrame], model: str, against: str
+) -> tuple[pd.DataFrame, pd.Series]:
+    """One comparison of a held-out summary (:func:`heldout_summary`) on the
+    full base (:data:`HELDOUT_BASE`): its summary row over the animals and
+    each animal's gain per held-out spike (its units' summed gain over their
+    summed held-out spikes, every day), the values that row's mean is over.
+
+    Returns
+    -------
+    row : pd.DataFrame
+        ``gain_summary``'s one row of ``model`` against ``against``.
+    gains : pd.Series of float
+        ``animal_gains``' ``gain_per_spike`` of the comparison, by animal.
+
+    Raises
+    ------
+    ValueError
+        If the summary has not one row of the comparison, or its value is not
+        the gain per held-out spike.
+    """
+    summary, animals = tables["gain_summary"], tables["animal_gains"]
+    row = summary[
+        (summary["model"] == model)
+        & (summary["against"] == against)
+        & (summary["base"] == HELDOUT_BASE)
+    ]
+    if len(row) != 1:
+        raise ValueError(
+            f"{len(row)} held-out summary rows of {model} against {against} on "
+            f"the base {HELDOUT_BASE}; expected one."
+        )
+    if row["value"].iloc[0] != "gain_per_spike":
+        raise ValueError(
+            f"The held-out gain of {model} against {against} is "
+            f"{row['value'].iloc[0]}, not the gain per held-out spike."
+        )
+    mine = animals[
+        (animals["model"] == model)
+        & (animals["against"] == against)
+        & (animals["base"] == HELDOUT_BASE)
+    ]
+    return row, mine.set_index("animal")["gain_per_spike"].astype(float)

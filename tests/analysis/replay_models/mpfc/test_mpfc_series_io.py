@@ -7,6 +7,7 @@ import json
 import pickle
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
@@ -161,3 +162,54 @@ def test_a_partly_kept_term_reads_the_same_in_the_design_records_and_scores():
     left = scores["terms_left_out"].map(json.loads)
     assert all(set(t) == {ms.WELL_KEY} for t in left)
     assert left[scores["fold"] == 0].map(lambda t: t == {ms.WELL_KEY: reason}).all()
+
+
+def _heldout_tables():
+    """A held-out summary of one comparison on the full base and on B0."""
+    summary = pd.DataFrame(
+        {
+            "model": ["Q-kinds", "Q-kinds on B0"],
+            "against": ["Q-event", "Q-event on B0"],
+            "base": [mio.HELDOUT_BASE, "B0"],
+            "value": "gain_per_spike",
+            "estimate": [0.002, 9.0],
+        }
+    )
+    animals = pd.DataFrame(
+        {
+            "model": ["Q-kinds", "Q-kinds", "Q-kinds on B0"],
+            "against": ["Q-event", "Q-event", "Q-event on B0"],
+            "base": [mio.HELDOUT_BASE, mio.HELDOUT_BASE, "B0"],
+            "animal": ["a1", "a2", "a1"],
+            "value": "gain_per_spike",
+            "gain_per_spike": [0.001, 0.003, 9.0],
+        }
+    )
+    return {"gain_summary": summary, "animal_gains": animals}
+
+
+def test_a_heldout_comparison_is_its_row_and_animals_on_the_full_base():
+    row, gains = mio.heldout_comparison(_heldout_tables(), "Q-kinds", "Q-event")
+    assert len(row) == 1 and row["estimate"].iloc[0] == 0.002
+    assert gains.to_dict() == {"a1": 0.001, "a2": 0.003}
+
+
+def test_a_heldout_comparison_not_once_or_not_per_spike_is_refused():
+    tables = _heldout_tables()
+    with pytest.raises(ValueError, match="0 held-out summary rows"):
+        mio.heldout_comparison(tables, "Q-kinds", "B6")
+    tables["gain_summary"]["value"] = "gain_nats"
+    with pytest.raises(ValueError, match="not the gain per held-out spike"):
+        mio.heldout_comparison(tables, "Q-kinds", "Q-event")
+
+
+def test_a_heldout_summary_is_read_and_one_without_animals_refused(tmp_path):
+    folder = tmp_path / "summary"
+    folder.mkdir()
+    for name, table in _heldout_tables().items():
+        table.to_parquet(folder / f"{name}.parquet")
+    tables = mio.heldout_summary(tmp_path)
+    assert list(tables) == list(mio.HELDOUT_TABLES)
+    (folder / "animal_gains.parquet").unlink()
+    with pytest.raises(ValueError, match="no animal_gains"):
+        mio.heldout_summary(tmp_path)

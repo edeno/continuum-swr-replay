@@ -40,6 +40,7 @@ __all__ = [
     "KIND_COLORS",
     "RIPPLE_ONLY",
     "LAG_TICKS_MS",
+    "animal_mark",
     "draw_animal_shares",
     "draw_kernel_image",
     "draw_kernels",
@@ -296,6 +297,21 @@ def draw_peak_scatter(
         )  # fmt: skip
 
 
+def animal_mark(animals: pd.Series, summary: pd.Series) -> pd.Series:
+    """The animal mark ``heldout_gain_panels.draw_animal_gain`` draws: a dot
+    per animal (``animals``, each animal's value by animal) and the summary
+    over the animals (``summary``' ``estimate``, ``low``, ``high``)."""
+    return pd.Series(
+        {
+            "animals": animals.to_numpy(dtype=float),
+            "animal_names": list(animals.index),
+            "estimate": float(summary["estimate"]),
+            "ci_low": float(summary["low"]),
+            "ci_high": float(summary["high"]),
+        }
+    )
+
+
 def draw_animal_shares(
     ax: Axes,
     groups: Sequence[tuple[str, pd.Series, pd.Series, str]],
@@ -311,16 +327,7 @@ def draw_animal_shares(
         summary over the animals' ``estimate``, ``low``, ``high``.
     """
     for x, (_, animals, summary, color) in enumerate(groups):
-        row = pd.Series(
-            {
-                "animals": animals.to_numpy(dtype=float),
-                "animal_names": list(animals.index),
-                "estimate": float(summary["estimate"]),
-                "ci_low": float(summary["low"]),
-                "ci_high": float(summary["high"]),
-            }
-        )
-        draw_animal_gain(ax, x, row, color, spread=True)
+        draw_animal_gain(ax, x, animal_mark(animals, summary), color, spread=True)
     ax.set_xticks(range(len(groups)), [label for label, *_ in groups])
     ax.set_xlim(-0.5, len(groups) - 0.4)
 
@@ -331,13 +338,12 @@ def draw_population(
     animals: pd.DataFrame,
     reading: str,
     floor: str | None = None,
-    kinds: Sequence[str] = tuple(KINDS),
     ratio: bool = False,
 ) -> None:
     """One reading of the kernels over the cells by lag, both kinds: a thin
     line per animal (the mean of its days), the mean over the animals thick
     with its simultaneous band, and, with ``floor``, that reading's mean over
-    the animals dashed in gray (the noise floor of an SD).
+    the animals dashed in the kind's color (the noise floor of an SD).
 
     Parameters
     ----------
@@ -350,14 +356,12 @@ def draw_population(
         ``kernel_curves__spread_over_days`` of the same model, with
         ``kind_label``: ``animal``, ``reading``, ``lag_s``, ``day_mean``.
     reading, floor : str
-    kinds : sequence of str, optional
-        The kinds drawn, by ``kind_label`` (No SWR and SWR by default).
     ratio : bool, optional
         Draw ``exp`` of the values (a log rate change as the rate relative to
         baseline) on a log axis with ``×`` ticks and the dashed line at 1.
     """
     f = np.exp if ratio else np.asarray
-    for kind, color in ((k, KIND_COLORS[k]) for k in kinds):
+    for kind, color in KINDS.items():
         mine = animals[
             (animals["kind_label"] == kind) & (animals["reading"] == reading)
         ]
