@@ -1221,3 +1221,27 @@ The lead (2026-12-05): "you can retire the old simulation engine". The rate seri
 | the rest of `visit_rate_simulation.py` (`Config`, `QUICK`, `QUICK_COHORT`, `QUICK_CLOCKS`, `VALIDATION_COHORT`, `SCENARIOS`, `MODEL`, `PRIOR_SDS`, `FIT_BYS`, `DATA_SEED`, `DIFFERING_SEED`, `LOG_RATIO`, `FADE_S`, `DIFFERING_SD`, `RATE_TABLE_*`, `SMOOTHING`, `DESCRIPTIVE`, `TRUTH_FROM_REAL_COUNTS`, `simulation`, `table`, `model_name`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`) | removed | d4b35d7ee |
 | the rest of `visit_rate_scenarios.py` (`ESTIMAND`, `ARRIVAL_CELLS`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `interpolated_curve`, `no_effect`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`) | removed | d4b35d7ee |
 | `test_visit_rate_simulation.py` (the rest), `test_visit_rate_scenarios.py`; `tests/scripts/checks/test_run_simulations.py::test_a_config_file_is_passed_to_the_list`; the `visit_rate` entry of `scripts/checks/run_simulations.py` | removed | d4b35d7ee |
+
+## The older mPFC analysis removed, 2026-12-05
+
+The lead (2026-12-05): "we want a paper repo that is readable by an outside scientist who won't get confused
+by old code". The older mPFC/OFC unit-GLM analysis was removed: `analysis/pfc/`, `scripts/pfc/`,
+`visualization/glm_plots.py`, `reported/mpfc/{population,timing,swr_without_replay,followups,rate_cutoff}.py`
+and their tests, the `paths` names of its outputs, its design docs (`docs/design/pfc_unit_glm_estimator.md`,
+`pfc_marked_event_kernels.md`, `pfc_marked_model_family.md`) and question 4.1 (the series' 4.2 to 4.5 became
+4.1 to 4.4). It fit a ridge-penalized Poisson GLM per unit on 2 ms bins of the immobile stops, with
+peri-event spline kernels per event class, compared models by blocked held-out deviance against a null of
+duration-matched non-event control windows redrawn R times, and added a content-marked kernel family, a
+stop-context model and readings of response timing. The mPFC model series replaces it
+([../mpfc_series.md](../mpfc_series.md)); the mpfc summary now holds only the series' values. The series' theta
+test and matched windows are in `analysis/replay_models/mpfc/plain_responses.py`, and
+`swr_without_non_local` and `artifact_dropped_events` in `mpfc_rows.py`.
+
+What existed only there: event strength, ripple power and MUA rate as modifiers of the response; the next
+patch switch; the represented arm's recent reward and uncertainty as modifiers; an OFC option on the runners
+(no OFC result was ever reported); the matched-control null on real data.
+
+Its stored outputs stay on disk: `Processed-Data/*_mPFC_modulation*.pkl` with their `.npy` and
+`.provenance.json` files, `pfc_cohort_<area>.json`, `pfc_response_followups/`, `pfc_marked_kernels/` and
+`pfc_marked_model_family/`. The last commit holding the code is `8f61dac10` (branch `mpfc-series`):
+`git show 8f61dac10:src/continuum_swr_replay/analysis/pfc/` reads it.
