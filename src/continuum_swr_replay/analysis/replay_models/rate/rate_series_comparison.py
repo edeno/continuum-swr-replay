@@ -136,8 +136,10 @@ rows, its fit and its score.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Sequence
 from dataclasses import replace
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -165,7 +167,15 @@ from ..series_comparison import (
     Comparison,
     HeldoutSettings,
     day_spread,
+    select_terms,
     visit_folds,
+)
+from ..series_run_reader import (
+    BY_ANIMAL,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    check_same_fits,
+    read_heldout_scores,
 )
 from . import visit_rate as vr
 from .plain_rates import session_counts
@@ -179,10 +189,11 @@ from .visit_rate import (
 )
 
 __all__ = [
+    "heldout_tables",
+    "read_rate_heldout",
     "COLUMNS",
     "FIGURE3_HELDOUT_TERMS",
     "FIGURE6_HELDOUT_TERMS",
-    "select_terms",
     "COMPARISONS",
     "DROP_ONE",
     "GAIN_NOT_FINITE",
@@ -309,26 +320,6 @@ reward on this visit is B3 against B1 (the reward step and its change with
 the time since arrival together); the slow changes are the group's ``alone``
 form. The uncertainty is not among them (the lead's decision of 2026-12-03):
 it is in :data:`SUPPLEMENT_HELDOUT_TERMS`."""
-
-
-def select_terms(
-    terms: Sequence[tuple[str, object]], labels: Sequence[str]
-) -> tuple[tuple[str, object], ...]:
-    """The entries of ``terms`` (each a label and its comparison) whose
-    labels are ``labels``, in the order of ``labels``: a figure's subset of a
-    full list, declared by label.
-
-    Raises
-    ------
-    ValueError
-        If a label is not one of ``terms``' (a term renamed in the full list
-        fails here, not silently).
-    """
-    by_label = dict(terms)
-    missing = [label for label in labels if label not in by_label]
-    if missing:
-        raise ValueError(f"Not terms of the full list: {missing}")
-    return tuple((label, by_label[label]) for label in labels)
 
 
 FIGURE3_HELDOUT_TERMS = select_terms(
@@ -626,3 +617,73 @@ def gain_summary(
     """Each comparison's gain over the units of each ``fit_by`` and kind
     (``series_comparison.gain_summary`` with the rate's columns)."""
     return sc.gain_summary(gains, COLUMNS, value=value, n_draws=n_draws, seed=seed)
+
+
+def heldout_tables(
+    scores: pd.DataFrame,
+    n_draws: int,
+    seed: int,
+    terms: Sequence[tuple[str, str]],
+) -> dict[str, pd.DataFrame]:
+    """The gains of the comparisons of ``terms`` whose two models the scores
+    hold, in each animal
+    unit (``rate_series_comparison.heldout_gains``) and over the animals
+    (``gain_summary``). A comparison of a model the run did not score (a
+    variant of the joint model in a run made before 2026-12-03) has no row:
+    panel j refuses its term, the supplement's held-out panel draws it
+    empty.
+
+    Parameters
+    ----------
+    scores : pd.DataFrame
+        The held-out scores (``rate_series_panels.read_heldout_scores``); the
+        day units are left out.
+    n_draws, seed : int
+        The held-out run's (``run.json``), for ``gain_summary``.
+    terms : sequence of (str, str)
+        Each term's label and comparison (``rate_series_comparison``'s
+        ``HELDOUT_TERMS``, S4p's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
+
+    Returns
+    -------
+    dict[str, pd.DataFrame]
+        :data:`HELDOUT_GAINS` and :data:`HELDOUT_SUMMARY` (with no row when
+        no comparison's models are scored).
+
+    Raises
+    ------
+    ValueError
+        If a term's comparison is not one of the series'.
+    """
+    declared = {c.name: c for c in COMPARISONS}
+    unknown = [name for _, name in terms if name not in declared]
+    if unknown:
+        raise ValueError(
+            f"The figure names comparisons the series does not have: {unknown}"
+        )
+    animal = scores[scores["fit_by"] == BY_ANIMAL]
+    scored = set(animal["model"])
+    comparisons = [
+        declared[name]
+        for _, name in terms
+        if {declared[name].model, declared[name].against} <= scored
+    ]
+    if not comparisons:
+        empty = pd.DataFrame(columns=["comparison", "fit_by", "kind"])
+        return {HELDOUT_GAINS: empty, HELDOUT_SUMMARY: empty}
+    gains = heldout_gains(animal, comparisons)
+    summary = gain_summary(gains, n_draws=n_draws, seed=seed)
+    return {HELDOUT_GAINS: gains, HELDOUT_SUMMARY: summary}
+
+
+def read_rate_heldout(
+    run_dir: Path, heldout: Path, terms: Sequence[tuple[str, str]]
+) -> dict[str, pd.DataFrame]:
+    """The held-out gains of ``terms`` from the held-out stage ``heldout``
+    (:func:`heldout_tables`), whose run must have the same fits as
+    ``run_dir`` (:func:`check_same_fits`)."""
+    heldout_run = Path(heldout).parents[1]
+    check_same_fits(run_dir, heldout_run)
+    plan = json.loads((heldout_run / "run.json").read_text())
+    scores = read_heldout_scores(heldout)
+    return heldout_tables(scores, plan["n_draws"], plan["seed"], terms)

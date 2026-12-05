@@ -1266,3 +1266,52 @@ names below moved; everything else of those families was removed. Paths are unde
 | `tests/analysis/regression/test_no_penalty_equals_current.py::test_content_rung_equals_current_fitter` | `::test_content_rung_equals_conditional_poisson` (against statsmodels' `ConditionalPoisson`) | 0d3562da5 |
 | `scripts/replay_models/rate/describe_visit_clocks.session_port_experiences` (read by two tests) | `event_tables/prepare_data.cached_port_experiences` | 0d3562da5 |
 | `replay_models/coefficient_statistics.py` (every function) | `group_range` only, the same module | 64077b042 |
+
+## The series panels split, 2026-12-05
+
+`visualization/rate_series_panels.py` read a series run, wrote a figure's record, held the
+standards every series figure shares and drew the rate panels; the summary builders kept their own
+copies of the reader's checks. Each job now has one home: one reader of a series run, used by the
+figures and the builders; one module of the series figures' standards; the rate panels. Every name
+kept its body, except where the row says. Paths are under `src/continuum_swr_replay/`. Branch
+`series-panels`.
+
+| Old place | New place |
+|---|---|
+| `visualization/rate_series_panels.py`: `SUMMARIES`, `BY_ANIMAL`, `COMPLETENESS`, `read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete` (its two messages now worded as the builders' were), `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `HELDOUT_GAINS`, `HELDOUT_SUMMARY` | `analysis/replay_models/series_run_reader.py`, the same names |
+| `visualization/rate_series_panels.py`: `heldout_tables`, `read_rate_heldout` | `analysis/replay_models/rate/rate_series_comparison.py`, the same names (a top-level `replay_models` module imports no family package) |
+| `visualization/rate_series_panels.py`: `pinned_heldout_dir()` | `paths.series_heldout_dir("rate")` |
+| `visualization/rate_series_panels.py`: `only_heldout_dir` (an import it passed on) | `analysis/replay_models/series_comparison.py`, where it is defined |
+| `visualization/rate_series_panels.py`: `JOINT`, `KINDS`, `WIDTH`, `AXES_HEIGHT`, `ROW_GAP`, `TOP`, `BOTTOM`, `LEFT_IN`, `RIGHT_IN`, `LEFT`, `RIGHT`, `COLUMN_GAP`, `ROW_WIDTH_IN`, `JOINED_GAP`, `ANIMAL_LW`, `ANIMAL_ALPHA`, `MEAN_LW`, `BAND_ALPHA`, `BAND_EDGE_LW`, `BAND_EDGE_STYLE`, `BAND_EDGE_ALPHA`, `draw_band`, `MEAN_CURVES`, `OFF_AXIS_MARKER_SIZE`, `MAX_DECADES`, `VALUE_GROUPS`, `over_animals`, `values_over_animals`, `select`, `check_finite`, `check_drawn_summary`, `rate_ratio`, `draw_curve`, `has_difference`, `draw_difference_curve`, `draw_both_kinds`, `animal_values`, `summary_value`, `draw_values`, `value_group_ticks`, `VALUE_CELL_WIDTH_IN`, `VALUE_YLABELS`, `draw_value_cell`, `fixed_ticks`, `ratio_axis`, `decade_ratio_axis`, `mark_off_axis`, `ANIMAL_OFF_AXIS_MARKER_SIZE`, `observed_means`, `animal_lines`, `mark_lines_off_axis`, `observed_axis`, `CLOCK_LABELS`, `VISIT_AXES`, `GROUP_LABELS`, `two_line_groups`, `visit_time_axis`, `linear_axis`, `not_in_run`, `share_left_y_axis`, `set_title`, `name_kinds`, `events_in_table`, `events_by_kind`, `KIND_LEGEND_GAP_PT`, `draw_kind_legend`, `grid_figure`, `letter_panels`, `cell_axes`, `TERM_STEP`, `KIND_STEP`, `READING_STEP`, `HELDOUT_AXIS`, `HELDOUT_YLABEL`, `HELDOUT_TITLES`, `GROUP_GAP`, `animal_fits`, `planned_animals`, `draw_term_gains`, `STATE_STYLES`, `state_key_handles` | `visualization/series_figure_standards.py`, the same names |
+| `visualization/content_series_panels.py`: `read_heldout(run_dir)`, `heldout_files_record(run_dir)` | `analysis/replay_models/series_run_reader.py`: `read_heldout(heldout)`, `heldout_files_record(heldout)`, given the held-out stage's settings folder |
+| `visualization/content_series_panels.py`: `FIGURE5_HELDOUT_ENTRIES`, `FIGURE6_HELDOUT_ENTRIES` | `analysis/replay_models/content/content_series_comparison.py`, the same names |
+| `analysis/replay_models/rate/rate_series_comparison.py`: `select_terms` | `analysis/replay_models/series_comparison.py`, the same name (the content family's lists use it) |
+| `reported/behavior/common.py`: `COMPLETENESS`, `_require_whole` (removed: one copy) | `series_run_reader.COMPLETENESS`, `series_run_reader.check_complete` (the same refusals) |
+| `reported/behavior/rate.py`: `_plan_fits` and the same-fits check in `read_rate_run`; the same check in `reported/mpfc/series.py:read_series_run` (removed: one copy) | `series_run_reader.check_same_fits` (the same refusals) |
+| The pinned held-out stage built by hand (`reported/behavior/inputs.py`, `reported/mpfc/inputs.py`, `scripts/figures/generate_figure07.py`) or found by `series_comparison.only_heldout_dir` for the pinned content run (Figures 5, 6, S5, `reported/behavior/content_series.py`) | `paths.series_heldout_dir(family)`, with the content family's pin `paths.CONTENT_SERIES_HELDOUT` (the stage `only_heldout_dir` found); `only_heldout_dir` stays for a run named on the command line |
+| `tests/visualization/test_rate_series_panels.py` | split: `tests/visualization/test_series_figure_standards.py`, `tests/analysis/replay_models/test_series_run_reader.py`, `tests/visualization/test_rate_series_panels.py` (the support marks and the wells) |
+
+## The series' runner leaves the scripts, 2026-12-05
+
+The runner of all three model series was a script named for one family,
+`scripts/replay_models/rate/_rate_series_run.py`, which `src/` could not import. Its parts that
+need no model went to the run infrastructure, the rest to `analysis/replay_models/` as the
+series' runner, which imports no family package; each family registers its `Family` in the
+runner's `FAMILIES`. Paths are under `src/continuum_swr_replay/` unless they start with
+`scripts/` or `tests/`. Branch `series-runner`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `rate/visit_rate.KIND_GIVEN_AN_EVENT` (`replay_models/`) | `replay_models/visit_design.KIND_GIVEN_AN_EVENT` | b0487fd11 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `ALLOW_REAL`, `truth_path`, `write_pickle`, `read_cohort`, `safe`, `analyzed_sessions`, `plan_path`, `REPO`, `code_state`, `STAGES`, `STAGES_OF_STORED_OUTPUTS`, `Piece`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `claim_alive`, `clear_claims`, `LABEL_COLUMNS`, `without_labels`, `setup_device`, `record_output`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `stage_parser`, `exit_on_failure` | `runs/series_pieces.py`, the same names | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: every other name but those below (`Response`, `Plan`, `Family`, `FAMILIES`, `KINDS`, `pieces`, `run_stage`, `provenance`, `make_plan`, `stage_main`, the shared stage functions, the held-out settings) | `analysis/replay_models/series_runner.py`, the same names; `FAMILIES` starts empty and each family registers itself | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `design_cohort`, `rate_fit` and `FAMILIES["rate"]` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `FAMILIES["content"]`, `FAMILIES["mpfc"]` and their helpers | `scripts/replay_models/_series_families.py` | 9b8d24242 |
+| `scripts/replay_models/rate/fit_rate_series.py`: `cohort_piece`, `simulated_cohort_piece`, `write_cohorts` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/rate/read_rate_series.py`: `CURVE_TABLES`, `reading_tables`, `drop_table`, `rates_piece`, `summaries` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/content/read_content_series.py`: `RATES_FIT_BY`, `CURVE_TABLES`, `reading_tables`, `FITTED_MODEL`, `FITTED_FIT_BY`, `fitted_share_tables`, `COMPARED`, `model_comparisons` | `analysis/replay_models/content/content_series_readings.py` | 9b8d24242 |
+| `analysis/replay_models/rate/series_io.records_path` | `runs/series_pieces.records_path` | 9b8d24242 |
+| `analysis/replay_models/rate/visit_tables.spread_sessions`, `WITHOUT_ROWS` | `runs/series_pieces.py`, the same names | 9b8d24242 |
+| `tests/analysis/replay_models/rate/test_visit_tables.py` | `tests/runs/test_series_pieces.py` | 9b8d24242 |
+| `tests/scripts/replay_models/rate/test_rate_series_runner_dependencies.py` | `tests/analysis/replay_models/test_series_runner_dependencies.py` | 9b8d24242 |
+| `tests/scripts/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_fitted_shares.py` | 9b8d24242 |

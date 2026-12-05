@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -28,12 +29,12 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
 from continuum_swr_replay.data_loaders import epoch_register
+from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from scripts.replay_models.mpfc import _mpfc_run as mrun
 from scripts.replay_models.mpfc import assess_mpfc_series as assess_script
 from scripts.replay_models.mpfc import fit_mpfc_series as fit_script
 from scripts.replay_models.mpfc import read_mpfc_series as read_script
-from scripts.replay_models.rate import _rate_series_run as rs
 from tests.analysis.replay_models.mpfc import mpfc_days
 
 COMMIT = "c0ffee" + "0" * 34
@@ -444,7 +445,7 @@ def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):
     # B0, the parent of Q-kinds on B0, is not planned: no dependency
     assert depends_on(plan, parent, "") == []
     _run(run_dir, fit_script, "cohort")
-    path = rs.status_path(run_dir, parent)
+    path = sp.status_path(run_dir, parent)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"status": "failed", "error": "planted failure"}))
     with pytest.raises(SystemExit):
@@ -738,12 +739,12 @@ def test_a_day_enters_the_heldout_summary_with_every_fold_or_not_at_all(run, tmp
     copy = tmp_path / run.name
     shutil.copytree(run, copy)
     tag = _tag(copy, *HELDOUT)
-    failed = rs.status_path(
+    failed = sp.status_path(
         copy, rs.Piece("heldout", "a2", fit_by="20200102", fold=2), tag
     )
     failed.write_text(json.dumps({"status": "failed", "error": "planted failure"}))
     # the copy's summary has not run (its status names the run's own files)
-    rs.status_path(copy, rs.Piece("heldout_summary"), tag).unlink()
+    sp.status_path(copy, rs.Piece("heldout_summary"), tag).unlink()
     _run(copy, assess_script, "heldout_summary", extra=[*HELDOUT, "--allow-partial"])
     folder = copy / "heldout" / tag / "summary"
     scores = pd.read_parquet(folder / "scores.parquet")

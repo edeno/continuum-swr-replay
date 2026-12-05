@@ -1176,7 +1176,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | `checks` | `assess_rate_series.py` | an animal, rate kind, model and unit | `checks/<piece>/`: the time-rescaling test, the residual tables and the visit-influence table |
 | `checks_summary` | `assess_rate_series.py` | the run | `checks/summary/` |
 
-The stage functions are one set for every family (`_rate_series_run.fit_piece`, `read_piece`,
+The stage functions are one set for every family (`series_runner.fit_piece`, `read_piece`,
 `summarize_piece`, `checks_piece`, `checks_summary_piece`, run by `stage_main`): a family is a `Family` record
 that names its models, its fit, how a fit is stored and read, its reading and checks tables, its scripts and
 its planted truth files; a stage whose field the family leaves empty refuses, naming the field. A family may

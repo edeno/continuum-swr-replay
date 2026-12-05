@@ -84,7 +84,7 @@ The summary panels follow:
         ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
         panel p's axis and from its held-out stage
-        (``rate_series_panels.heldout_tables``, ``draw_term_gains``); a variant the stage did not
+        (``rate_series_comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not
         score (a run made before 2026-12-03) keeps its place and label with
         nothing drawn.
 
@@ -161,6 +161,20 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
+    read_rate_heldout,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    SUMMARIES,
+    figure_record,
+    heldout_record,
+    rates_record,
+    read_summaries,
+    summaries_record,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file, write_json
@@ -180,49 +194,40 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
+    draw_drift,
+    draw_leaving,
+    draw_reward_history,
+    draw_wells,
+    heldout_animals,
+    mark_support,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    draw_heldout as draw_terms_heldout,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
     KINDS,
     LEFT,
     RIGHT,
-    SUMMARIES,
     WIDTH,
     cell_axes,
     decade_ratio_axis,
     draw_both_kinds,
-    draw_drift,
     draw_kind_legend,
-    draw_leaving,
-    draw_reward_history,
     draw_term_gains,
     draw_value_cell,
     draw_values,
-    draw_wells,
     events_by_kind,
-    figure_record,
     grid_figure,
-    heldout_animals,
-    heldout_record,
     letter_panels,
-    mark_support,
     not_in_run,
-    only_heldout_dir,
     over_animals,
-    pinned_heldout_dir,
-    rates_record,
     ratio_axis,
-    read_rate_heldout,
-    read_summaries,
     set_title,
-    summaries_record,
     two_line_groups,
     value_group_ticks,
     values_over_animals,
     visit_time_axis,
-)
-from continuum_swr_replay.visualization.rate_series_panels import (
-    draw_heldout as draw_terms_heldout,
 )
 from scripts.figures._covariate_stretch import (  # noqa: E402
     read_decode_frame,
@@ -296,12 +301,12 @@ def read_inputs(
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default the pinned one, ``pinned_heldout_dir``), whose run must
+    default the pinned one, ``paths.series_heldout_dir("rate")``), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = pinned_heldout_dir()
+        heldout = paths.series_heldout_dir("rate")
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
     tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
@@ -645,11 +650,11 @@ def read_page3_inputs(
     """The third page's tables: :data:`PAGE3_TABLES` of the run ``run_dir``
     (by default ``paths.RATE_SERIES_RUN``) and the held-out gains of
     ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
-    ``pinned_heldout_dir``), whose run must have the same fits as ``run_dir``."""
+    ``paths.series_heldout_dir("rate")``), whose run must have the same fits as ``run_dir``."""
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = pinned_heldout_dir()
+        heldout = paths.series_heldout_dir("rate")
     return read_summaries(run_dir, PAGE3_TABLES) | read_rate_heldout(
         run_dir, heldout, HELDOUT_TERMS
     )
@@ -707,7 +712,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir = args.run_dir or paths.rate_series_run_dir()
-    heldout = only_heldout_dir(run_dir) if args.run_dir else pinned_heldout_dir()
+    heldout = (
+        only_heldout_dir(run_dir) if args.run_dir else paths.series_heldout_dir("rate")
+    )
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)

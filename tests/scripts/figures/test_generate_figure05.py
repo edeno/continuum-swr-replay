@@ -26,7 +26,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     LEFT,
     RIGHT,
 )
@@ -151,7 +151,7 @@ def test_c_is_the_current_arm_d_the_arms_visited_recently_e_reward(figure, drawn
     quantity against the same reference arms), then the recency curve on
     its own labeled axis; e: the reward cell on its own labeled odds axis,
     0.25 to 4; the value cells all ``VALUE_CELL_WIDTH_IN`` wide."""
-    from continuum_swr_replay.visualization.rate_series_panels import (
+    from continuum_swr_replay.visualization.series_figure_standards import (
         VALUE_CELL_WIDTH_IN,
         VALUE_YLABELS,
     )
@@ -229,12 +229,15 @@ def test_the_rows_are_the_content_figures_panels(figure):
 def test_a_rates_table_not_read_whole_is_refused(figure, tmp_path):
     tables = _content(figure)
     run_dir = _write_heldout(write_run(tmp_path / "run", tables), tables)
-    read = figure.read_content_inputs(run_dir)
+    heldout = run_dir / "heldout" / "settings"
+    read = figure.read_content_inputs(run_dir, heldout=heldout)
     assert set(read) == set(tables)
     rates = {k: tables[k].copy() for k in figure.RATE_TABLES}
     rates["observed_shares"]["partial"] = True
     with pytest.raises(ValueError, match="partial"):
-        figure.read_content_inputs(run_dir, write_run(tmp_path / "rates", rates))
+        figure.read_content_inputs(
+            run_dir, write_run(tmp_path / "rates", rates), heldout
+        )
 
 
 def test_main_records_the_content_run_it_read(
@@ -247,6 +250,7 @@ def test_main_records_the_content_run_it_read(
         _content(figure),
     )
     monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", run.name)
+    monkeypatch.setattr(paths, "CONTENT_SERIES_HELDOUT", (run.name, "settings"))
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure05.png").is_file()

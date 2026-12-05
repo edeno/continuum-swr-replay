@@ -283,21 +283,6 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
 # --------------------------------------------------------------------------
 
 
-def test_the_content_occupancy_scan_reads_the_sources_labels(
-    source, monkeypatch, tmp_path
-):
-    import scripts.replay_models.content.analyze_content_occupancy as occupancy
-
-    decode_frame().to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
-    seen: list = []
-    monkeypatch.setattr(occupancy, "validate_dot_event_contract", recorder(seen))
-
-    with pytest.raises(_Stop):
-        occupancy.session_content_distances(EPOCH_ID)
-
-    assert_source_labels(seen[0])
-
-
 def test_the_spike_evidence_scan_reads_the_sources_labels(
     source, monkeypatch, tmp_path
 ):
@@ -311,38 +296,6 @@ def test_the_spike_evidence_scan_reads_the_sources_labels(
         spike_evidence.analyze_session(EPOCH_ID, tmp_path, n_sample=1)
 
     assert_source_labels(seen[0])
-
-
-def test_the_overlap_geometry_count_reads_the_event_tables_classes(
-    source, offline, tmp_path
-):
-    """The script counts the canonical events and classes, the session's rows
-    of the event table, rather than re-detecting events from the posterior."""
-    script = offline("scripts.replay_models.content.quantify_swr_overlap_geometry")
-    table = tmp_path / "event_table.parquet"
-    rows = pd.DataFrame(
-        {
-            "animal": ["j16", "j16", "j16"],
-            "session_date": [20210706, 20210706, 20210707],
-            "epoch": [EPOCH, EPOCH, EPOCH],
-            "non_local_event": [2, 1, 1],
-            "event_id": ["b", "a", "c"],
-            "event_start_s": [101.5, 100.1, 100.1],
-            "event_end_s": [101.6, 100.2, 100.2],
-            "event_duration_s": [0.102, 0.102, 0.102],
-            "overlap_class": ["non_swr", "swr_partial", "non_swr"],
-            "overlap_subclass": ["no_overlap", "single_swr_partial", "no_overlap"],
-            "n_swrs_overlapping": [0, 1, 0],
-        }
-    )
-    write_table(analyzed_time.stamp_swr_source(rows), table)
-
-    geom = script.quantify_session(NWB, EPOCH, event_table=table)
-
-    assert geom["event_id"].tolist() == ["a", "b"]
-    assert geom["overlap_subclass"].tolist() == ["single_swr_partial", "no_overlap"]
-    np.testing.assert_array_equal(geom["start_time"], [100.1, 101.5])
-    assert set(geom["nwb_file_name"]) == {NWB}
 
 
 # --------------------------------------------------------------------------
@@ -448,26 +401,6 @@ def test_the_stop_shard_assembly_needs_every_shard_from_the_source(
         assert assembled.attrs["swr_source"] == swr_source.swr_source_name()
 
 
-def test_the_content_occupancy_refuses_an_arm_table_from_another_source(
-    source, monkeypatch, tmp_path
-):
-    import scripts.replay_models.content.analyze_content_occupancy as occupancy
-
-    folder = tmp_path / "replay_content"
-    folder.mkdir()
-    arm = pd.DataFrame(
-        {"is_swr": [True], "candidate_arm": [0], "arm_posterior_mass": [1.0]}
-    )
-    arm.attrs["swr_source"] = STALE
-    write_table(arm, folder / "event_arm_table.parquet")
-    monkeypatch.setattr(
-        occupancy, "require_covariate_schema", lambda frame, table: None
-    )
-
-    with pytest.raises(SwrSourceError, match="an_earlier_run"):
-        occupancy.arm_occupancy()
-
-
 def test_the_widloski_runner_stamps_its_table(source):
     # The runner stamps its events table as the canonical tables are stamped;
     # its own run is tested in test_run_memoryless_detection.py.
@@ -481,40 +414,12 @@ def test_the_widloski_runner_stamps_its_table(source):
 # --------------------------------------------------------------------------
 
 
-def test_the_event_gallery_catalogs_against_the_source(source, tmp_path, offline):
-    gallery = offline("scripts.figures.generate_event_gallery")
-    nonlocal_event = np.zeros(TIME.size, dtype=int)
-    nonlocal_event[(TIME >= 101.01) & (TIME <= 101.03)] = 1  # inside source SWR 2
-    nonlocal_event[(TIME >= 103.02) & (TIME <= 103.06)] = 2  # inside the stored one
-    probability = np.where(nonlocal_event > 0, 0.95, 0.0)
-    path = tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl"
-    decode_frame(
-        non_local_event=nonlocal_event, **{"Non-Local_Continuous_prob": probability}
-    ).to_pickle(path)
-
-    catalog = gallery._catalog_one_epoch(path)
-
-    by_category = catalog.groupby("category")["event_label"].apply(sorted).to_dict()
-    # NL 1 is SWR-contained, NL 2 non-SWR; source SWR 1 overlaps no NL event,
-    # source SWR 3 was dropped by the artifact, and the stored ripple is unseen.
-    assert by_category == {
-        "swr_contained": [1],
-        "non_swr": [2],
-        "swr_not_nonlocal": [1],
-    }
-
-
 #: Each figure script, the file that builds its ``data``, and the call there.
 FIGURE_SCRIPTS = (
     (
         "scripts/figures/generate_figure02.py",
         "src/continuum_swr_replay/reported/inputs.py",
         "read_example_decode(",
-    ),
-    (
-        "scripts/figures/generate_event_gallery.py",
-        "scripts/figures/generate_event_gallery.py",
-        None,
     ),
 )
 
@@ -525,9 +430,8 @@ def test_the_figures_draw_the_sources_intervals(script, builder, call):
     built = (REPO / builder).read_text()
 
     # The plotted ``data["ripple_times"]`` is the session's source intervals from
-    # the source-read frame, before anything draws or gates it: the gallery
-    # replaces ``load_data``'s entry, and Figure 2, which reads stored outputs
-    # alone, takes its ``data`` from ``reported.inputs.read_example_decode``,
+    # the source-read frame, before anything draws or gates it: Figure 2, which
+    # reads stored outputs alone, takes its ``data`` from ``reported.inputs.read_example_decode``,
     # which builds it with them ...
     if call is not None:
         assert call in text
@@ -582,7 +486,6 @@ STORED_RIPPLE_READERS = {
     # The figures set ``data["ripple_times"]`` from the source before drawing
     # (test_the_figures_draw_the_sources_intervals pins that).
     "scripts/figures/generate_figure02.py": "replaced by swr_intervals",
-    "scripts/figures/generate_event_gallery.py": "replaced by swr_intervals",
     # the example session of the example-event columns (Figure 3's supplement):
     # its ``ripple_times`` is ``swr_intervals`` of the source-read frame
     "src/continuum_swr_replay/reported/inputs.py": "replaced by swr_intervals",

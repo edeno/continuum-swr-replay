@@ -59,18 +59,20 @@ from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics imp
     LFP_ONLY_KERNEL,
     LFP_ONLY_MODEL,
 )
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    check_complete,
+    check_same_fits,
+)
 from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     _finite,
     _one_row,
-    _require_whole,
     _summary_values,
     _without_value_note,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
-from continuum_swr_replay.reported.behavior.rate import _plan_fits
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.mpfc.common import TAGS
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
@@ -182,18 +184,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
             f"{run_dir.name!r} or its held-out stage lacks {', '.join(missing)}."
         )
     plan = json.loads((run_dir / "run.json").read_text())
-    other = json.loads((heldout_run / "run.json").read_text())
-    fits, other_fits = (
-        _plan_fits(plan, run_dir.name),
-        _plan_fits(other, heldout_run.name),
-    )
-    differ = [key for key in fits if fits[key] != other_fits[key]]
-    if differ:
-        raise ValueError(
-            f"The held-out stage's run {heldout_run.name!r} and the mPFC series run "
-            f"{run_dir.name!r} differ in {', '.join(differ)}: they are not the same "
-            "fits."
-        )
+    check_same_fits(run_dir, heldout_run)
     tables = {
         name: pd.read_parquet(
             path,
@@ -205,7 +196,7 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     }
     heldout = msio.heldout_summary(heldout_dir)
     for name, table in [*tables.items(), *heldout.items()]:
-        _require_whole(table, name)
+        check_complete(table, name)
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
     return SeriesRun(
         plan=plan,

@@ -1,5 +1,5 @@
 """Not a script: what the mPFC series' family in the shared series runner
-(``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``)
+(``analysis/replay_models/series_runner.py``, ``FAMILIES["mpfc"]``)
 needs beside its entry: its pieces, where its outputs are, its real inputs and
 the prepared day a worker keeps; imported by the entry (its pieces) and by
 ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
@@ -40,13 +40,13 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as cmp,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
-from scripts.replay_models.rate import _rate_series_run as rs
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
@@ -100,7 +100,7 @@ def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
     full-fit pieces of its day (:func:`heldout_full_models`; none under
     ``"reml"``); a ``heldout`` full-fit piece, its parent's full-fit piece of
     the same day when that is one (:func:`heldout_full_parent`); any other
-    piece, none. The shared worker loop (``_rate_series_run.run_stage``) runs
+    piece, none. The shared worker loop (``series_runner.run_stage``) runs
     the piece only when those are ``ok``: it waits while one is still to run
     or runs in a live worker, and fails the piece, naming the one it waits
     for, when that failed, has not run or its worker is gone."""

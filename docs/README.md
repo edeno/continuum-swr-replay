@@ -77,12 +77,9 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [known_issues/](known_issues/) — *reference*: documented data and pipeline issues.
   - [reported_statistics_choices.md](known_issues/reported_statistics_choices.md) — *open*: undecided choices of the reported statistics.
   - [2026-10-12-full-redecode-r11.md](known_issues/2026-10-12-full-redecode-r11.md) — the October re-decode: what changed and what stays stale.
-  - [three_sessions_blocked_by_nwb_checksum.md](known_issues/three_sessions_blocked_by_nwb_checksum.md) — *resolved*: three sessions once blocked by an NWB checksum.
   - [wilbur20210404_missing_ca1_ripples.md](known_issues/wilbur20210404_missing_ca1_ripples.md) — a depletion session with no CA1 ripples.
-  - [swr_mua_count_conventions.md](known_issues/swr_mua_count_conventions.md) — stop-level and bin-level SWR/MUA counts differ.
   - [current_arm_trunk_fallback.md](known_issues/current_arm_trunk_fallback.md) — the destination fallback (fixed; regeneration pending).
   - [contains_path_length_confound.md](known_issues/contains_path_length_confound.md) — `contains_path_to_next` depends on trip length.
-  - [degenerate_mua_events.md](known_issues/degenerate_mua_events.md) — *open*: a few ContFrag MUA events span seconds.
   - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum is 7 samples.
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
@@ -132,7 +129,7 @@ allowlist: any violation fails.
 | Describe | `event_properties/` | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | the behavioral models |
 | Task | `behavior/` | what the animal did and what the behavioral model says: covariates, design constants, track lookups | the tables and the models |
 | Join | `event_tables/` | the canonical event, arm, patch and stop tables and their contracts | fitting |
-| Model | `replay_models/` | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), and the form, readings and held-out comparison they share | the tables |
+| Model | `replay_models/` | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), the form, readings and held-out comparison they share, their runner (`series_runner.py`: the plan, the families, the shared stages) and the run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) | the tables; the run's bookkeeping that needs no model (`runs/series_pieces.py`) |
 
 | Paper part | Packages | Scripts | Summary |
 |---|---|---|---|
@@ -148,8 +145,9 @@ two.
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
 other, and the top-level modules (`series_form.py`, `series_readings.py`,
-`series_comparison.py`, `visit_design.py`, the covariate and timing modules)
-import none of them. The layering
+`series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `visit_design.py`,
+the covariate and timing modules) import none of them: a family registers itself in
+the runner's `FAMILIES` (the rate series from `rate/rate_series_family.py`). The layering
 test checks these too.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in

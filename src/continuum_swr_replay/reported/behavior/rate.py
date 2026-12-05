@@ -75,7 +75,6 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
-from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
@@ -85,6 +84,10 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     curve_peak,
     nearest_points,
     summarize_curve_contrasts,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    check_complete,
+    check_same_fits,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
@@ -101,7 +104,6 @@ from continuum_swr_replay.reported.behavior.common import (
     _bounded,
     _not_stored_value,
     _one_row,
-    _require_whole,
     _rows_where,
     _summary_values,
     read_series_summaries,
@@ -122,7 +124,7 @@ BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
 """The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
-"""The kind model's ``kind`` in the curve tables (``visit_rate.KIND_GIVEN_AN_EVENT``)."""
+"""The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
 #: What each line of a curve is, by its key word (:attr:`Curve.lines`).
 LINE_TEXT = {
@@ -648,15 +650,6 @@ def variant_table_names() -> list[str]:
     return _values_tables(set(VARIANTS))
 
 
-def _plan_fits(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
-    missing = [key for key in (*FIT_PLAN, "inputs") if key not in plan]
-    if missing:
-        raise ValueError(f"The plan of the rate series run {name!r} lacks {missing}.")
-    fits = {key: plan[key] for key in FIT_PLAN}
-    fits["inputs"] = {k: entry["sha256"] for k, entry in plan["inputs"].items()}
-    return fits
-
-
 def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     """Read the summary tables of the rate series run ``run_dir`` and the gains
     of its held-out stage ``heldout_dir`` (``<run>/heldout/<settings>``).
@@ -688,21 +681,10 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
             f"{run_dir.name!r} or its held-out stage lacks {', '.join(missing)}."
         )
     plan = json.loads((run_dir / "run.json").read_text())
-    other = json.loads((heldout_run / "run.json").read_text())
-    fits, other_fits = (
-        _plan_fits(plan, run_dir.name),
-        _plan_fits(other, heldout_run.name),
-    )
-    differ = [key for key in fits if fits[key] != other_fits[key]]
-    if differ:
-        raise ValueError(
-            f"The held-out stage's run {heldout_run.name!r} and the rate series run "
-            f"{run_dir.name!r} differ in {', '.join(differ)}: they are not the same "
-            "fits."
-        )
+    check_same_fits(run_dir, heldout_run)
     tables = read_series_summaries(folder, table_names(), variant_table_names())
     gains = pd.read_parquet(gains_path)
-    _require_whole(gains, "gain_summary")
+    check_complete(gains, "gain_summary")
     variants = [
         folder / f"{name}.parquet" for name in variant_table_names() if name in tables
     ]

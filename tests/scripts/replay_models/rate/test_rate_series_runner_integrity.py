@@ -14,10 +14,12 @@ import subprocess
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
 )
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
+from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from scripts.replay_models.rate import launch_rate_series as launch
@@ -44,7 +46,7 @@ def test_a_failed_rerun_removes_its_old_outputs_and_a_reader_refuses_it(
 ):
     run_dir = _plan(tmp_path, *ONE, models=("B0",))
     _run(run_dir, "cohort", "fit", "read")
-    day = rs.fit_path(run_dir, "chimi", "swr", "B0", "day")
+    day = sp.fit_path(run_dir, "chimi", "swr", "B0", "day")
     assert day.exists()
     real_fit = rs.FAMILIES["rate"].fit
 
@@ -75,26 +77,26 @@ def test_a_reader_refuses_a_source_changed_or_finished_after_it_started(
 ):
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     _run(run_dir, "cohort", "fit")
-    path = rs.fit_path(run_dir, "j16", "swr", "B0", "animal")
+    path = sp.fit_path(run_dir, "j16", "swr", "B0", "animal")
     path.write_bytes(path.read_bytes() + b"\0")  # not the file the fit wrote
     with pytest.raises(SystemExit):
         read_script.main(["read", "--run-dir", str(run_dir)])
     status = _status(run_dir, "read")
     assert status["chimi__swr__B0__animal"]["status"] == "ok"
     assert "not the file" in status["j16__swr__B0__animal"]["error"]
-    source = rs.Piece("fit", "chimi", "swr", "B0")
-    record = json.loads(rs.status_path(run_dir, source).read_text())
-    with pytest.raises(rs.SourceNotReady, match="chimi__swr__B0"):
-        rs.require_source(
+    source = sp.Piece("fit", "chimi", "swr", "B0")
+    record = json.loads(sp.status_path(run_dir, source).read_text())
+    with pytest.raises(sp.SourceNotReady, match="chimi__swr__B0"):
+        sp.require_source(
             run_dir,
             source,
-            rs.fit_path(run_dir, "chimi", "swr", "B0", "animal"),
+            sp.fit_path(run_dir, "chimi", "swr", "B0", "animal"),
             started="1970-01-01T00:00:00+00:00",
         )
-    rs.require_source(
+    sp.require_source(
         run_dir,
         source,
-        rs.fit_path(run_dir, "chimi", "swr", "B0", "animal"),
+        sp.fit_path(run_dir, "chimi", "swr", "B0", "animal"),
         started=record["finished"],
     )
 
@@ -104,7 +106,7 @@ def test_every_output_is_recorded_with_its_size_and_digest(simulated, tmp_path):
     _run(run_dir, "cohort", "fit")
     (status,) = [s for n, s in _status(run_dir, "fit").items() if n.startswith("chimi")]
     (output,) = [o for o in status["outputs"] if o["path"].endswith(".pkl")]
-    path = rs.fit_path(run_dir, "chimi", "swr", "B0", "animal")
+    path = sp.fit_path(run_dir, "chimi", "swr", "B0", "animal")
     assert output["path"] == str(path) and output["bytes"] == path.stat().st_size
     assert output["sha256"] == rs.sha256_file(path)
 
@@ -182,15 +184,15 @@ def test_a_real_run_refuses_a_dirty_tree_or_another_commit(
 ):
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": True})
     with pytest.raises(SystemExit, match="dirty"):
-        _plan(tmp_path, rs.ALLOW_REAL, response="real")
+        _plan(tmp_path, sp.ALLOW_REAL, response="real")
     synthetic = _plan(tmp_path, *ONE, models=("B0",))
     assert "warning" in capsys.readouterr().err
     assert rs.read_plan(synthetic).code["dirty"] is True
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    run_dir = _plan(tmp_path, rs.ALLOW_REAL, response="real")
+    run_dir = _plan(tmp_path, sp.ALLOW_REAL, response="real")
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": "f" * 40, "dirty": False})
     with pytest.raises(SystemExit, match="commit"):
-        fit_script.main(["cohort", "--run-dir", str(run_dir), rs.ALLOW_REAL])
+        fit_script.main(["cohort", "--run-dir", str(run_dir), sp.ALLOW_REAL])
 
 
 def test_a_real_run_s_stored_fits_may_be_read_at_a_later_clean_commit(
@@ -202,12 +204,12 @@ def test_a_real_run_s_stored_fits_may_be_read_at_a_later_clean_commit(
     not (the lead, 2026-12-03: a new reading must not force a refit of a
     draft)."""
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    plan = rs.read_plan(_plan(tmp_path, rs.ALLOW_REAL, response="real"))
+    plan = rs.read_plan(_plan(tmp_path, sp.ALLOW_REAL, response="real"))
     later = {"commit": "f" * 40, "dirty": False}
-    for stage in rs.STAGES_OF_STORED_OUTPUTS:
+    for stage in sp.STAGES_OF_STORED_OUTPUTS:
         rs.require_code(plan, later, stage)
         assert "not the plan's" in capsys.readouterr().err
-    assert set(rs.STAGES_OF_STORED_OUTPUTS) == {
+    assert set(sp.STAGES_OF_STORED_OUTPUTS) == {
         "read", "rates", "summarize", "checks", "checks_summary", "heldout_summary"
     }  # fmt: skip
     for stage in ("cohort", "fit", "heldout", None):
@@ -228,11 +230,11 @@ def test_untracked_files_under_src_or_scripts_make_the_tree_dirty(tmp_path):
     (tmp_path / "a.py").write_text("")
     git("add", "a.py")
     git("commit", "-q", "-m", "a")
-    assert rs.code_state(tmp_path)["dirty"] is False
+    assert sp.code_state(tmp_path)["dirty"] is False
     (tmp_path / "notes.txt").write_text("")
-    assert rs.code_state(tmp_path)["dirty"] is False
+    assert sp.code_state(tmp_path)["dirty"] is False
     (tmp_path / "scripts" / "new.py").write_text("")
-    assert rs.code_state(tmp_path)["dirty"] is True
+    assert sp.code_state(tmp_path)["dirty"] is True
 
 
 # --- M3: the inputs a cohort piece reads ---------------------------------------------------
@@ -243,14 +245,14 @@ def test_a_cohort_piece_refuses_inputs_changed_since_the_plan(
 ):
     table = tmp_path / "stop_table.parquet"
     pd.DataFrame({"a": [1, 2]}).to_parquet(table)
-    tables = rs.Tables(
+    tables = vt.Tables(
         **{
             **simulated.__dict__,
             "inputs": {"stop_table": table},
             "source": {"session_cache": {"digest": "one"}},
         }
     )
-    monkeypatch.setattr(rs, "load_tables", lambda: tables)
+    monkeypatch.setattr(vt, "load_tables", lambda: tables)
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     plan = rs.read_plan(run_dir)
     assert plan.inputs["stop_table"]["sha256"] == rs.sha256_file(table)
@@ -274,8 +276,8 @@ def test_the_provenance_records_the_input_hashes_and_the_commit(
 ):
     table = tmp_path / "stop_table.parquet"
     pd.DataFrame({"a": [1, 2]}).to_parquet(table)
-    tables = rs.Tables(**{**simulated.__dict__, "inputs": {"stop_table": table}})
-    monkeypatch.setattr(rs, "load_tables", lambda: tables)
+    tables = vt.Tables(**{**simulated.__dict__, "inputs": {"stop_table": table}})
+    monkeypatch.setattr(vt, "load_tables", lambda: tables)
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     _run(run_dir, "cohort", "fit")
     sidecars = list((run_dir / "fits").glob("*.provenance.json"))
@@ -291,14 +293,14 @@ def test_the_provenance_records_the_input_hashes_and_the_commit(
 
 def test_the_cpu_is_set_without_condition_and_checked(monkeypatch):
     monkeypatch.setenv("JAX_PLATFORMS", "cuda")
-    record = rs.setup_device("cpu", None, 0.5)
+    record = sp.setup_device("cpu", None, 0.5)
     assert os.environ["JAX_PLATFORMS"] == "cpu"
     assert record["backend"] == "cpu" and "cpu" in record["jax_device"].lower()
     import jax
 
     monkeypatch.setattr(jax, "default_backend", lambda: "gpu")
     with pytest.raises(SystemExit, match="backend"):
-        rs.setup_device("cpu", None, 0.5)
+        sp.setup_device("cpu", None, 0.5)
 
 
 # --- Low ---------------------------------------------------------------------------------------
@@ -308,10 +310,10 @@ def test_a_piece_finished_by_another_worker_just_before_the_claim_is_skipped(
     simulated, tmp_path, monkeypatch
 ):
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
-    claim = rs._claim
+    claim = sp._claim
 
     def finished_meanwhile(run_dir_, piece, tag):
-        path = rs.status_path(run_dir_, piece, tag)
+        path = sp.status_path(run_dir_, piece, tag)
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps({"status": "ok", "finished": "9999"}))
         return claim(run_dir_, piece, tag)
@@ -328,16 +330,16 @@ def test_clear_claims_can_keep_the_claims_of_live_processes(simulated, tmp_path)
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
     host = os.uname().nodename
     live, dead, other = (
-        rs.claim_path(run_dir, rs.Piece("fit", a, "swr", "B0"))
+        sp.claim_path(run_dir, sp.Piece("fit", a, "swr", "B0"))
         for a in ("chimi", "j16", "peanut")
     )
     live.parent.mkdir(parents=True)
     live.write_text(f"{host} {os.getpid()}\n")
     dead.write_text(f"{host} 999999999\n")
     other.write_text(f"another-host {os.getpid()}\n")
-    rs.clear_claims(run_dir, "fit", stale_only=True)
+    sp.clear_claims(run_dir, "fit", stale_only=True)
     assert live.exists() and other.exists() and not dead.exists()
-    rs.clear_claims(run_dir, "fit")
+    sp.clear_claims(run_dir, "fit")
     assert not live.exists()
 
 
@@ -364,7 +366,7 @@ def test_the_heldout_stage_fits_every_model_of_every_gain_by_default(tmp_path):
     """With no --models the held-out stage scores every model a gain reads,
     the rival's and the group's included, and the summary then has every
     gain (it keeps the comparisons whose two models were scored)."""
-    args = rs.stage_parser("t", assess.STAGES)
+    args = sp.stage_parser("t", assess.STAGES)
     rs.add_heldout_arguments(args)
     parsed = args.parse_args(["heldout", "--run-dir", str(tmp_path)])
     _, models, _ = rs.heldout_settings(parsed, "rate")
@@ -400,13 +402,13 @@ def test_the_launcher_refuses_a_card_twice_and_cores_the_machine_lacks(
 
 def test_the_launcher_passes_the_real_flag_only_when_given(simulated, tmp_path):
     run_dir = _plan(tmp_path, *ONE, "--fit-by", "animal", models=("B0",))
-    for given in ([], [rs.ALLOW_REAL]):
+    for given in ([], [sp.ALLOW_REAL]):
         args = launch.parser().parse_args(
             ["--run-dir", str(run_dir), "--stages", "fit", *given]
         )
         args.started = "2026-01-01T00:00:00+00:00"
         (command, *_) = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
-        assert (rs.ALLOW_REAL in command) == bool(given)
+        assert (sp.ALLOW_REAL in command) == bool(given)
 
 
 def test_every_reading_and_summary_table_says_its_response_and_run(simulated, tmp_path):

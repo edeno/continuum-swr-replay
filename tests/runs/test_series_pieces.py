@@ -1,10 +1,8 @@
-"""The visit rate and content series' input tables (``rate/visit_tables.py``)."""
+"""The bookkeeping of a model series' run (``runs/series_pieces.py``)."""
 
 from __future__ import annotations
 
-from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
-    spread_sessions,
-)
+from continuum_swr_replay.runs.series_pieces import spread_sessions
 
 
 def test_sessions_spread_over_each_animal() -> None:

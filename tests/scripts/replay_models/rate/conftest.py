@@ -10,8 +10,13 @@ import json
 
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models.rate import (
+    rate_series_family as rate_family,
+)
+from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
-from scripts.replay_models.rate import _rate_series_run as rs
+from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import fit_rate_series as fit_script
 from tests.support._event_history_simulation import simulate_session
 
@@ -27,11 +32,11 @@ KEYS = [
 
 
 @pytest.fixture(scope="module")
-def tables() -> rs.Tables:
+def tables() -> vt.Tables:
     sessions = {
         key: simulate_session(key, n_visits=30, seed=i) for i, key in enumerate(KEYS)
     }
-    return rs.Tables(
+    return vt.Tables(
         stops={k: s.stop_table for k, s in sessions.items()},
         events={k: s.events for k, s in sessions.items()},
         # the last session has no excluded time: no row, as in the real table
@@ -62,10 +67,10 @@ def write_register(path, first_exposure=None):
 def simulated(tables, monkeypatch, tmp_path_factory):
     register = tmp_path_factory.mktemp("register") / "epoch_register.csv"
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
-    monkeypatch.setattr(rs, "load_tables", lambda: tables)
+    monkeypatch.setattr(vt, "load_tables", lambda: tables)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    rs._COHORT.clear()
-    rs._DESIGNS.clear()
+    sp._COHORT.clear()
+    rate_family._DESIGNS.clear()
     return tables
 
 

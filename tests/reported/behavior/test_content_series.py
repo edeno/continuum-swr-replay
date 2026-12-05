@@ -15,6 +15,9 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
 from continuum_swr_replay.reported.behavior import content_series as c
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.questions import tag_problems
@@ -149,9 +152,8 @@ def tables():
 
 
 def build(tmp_path, found=None, heldout=None):
-    run = c.read_content_run(
-        write_run(tmp_path, tables() if found is None else found, heldout)
-    )
+    run_dir = write_run(tmp_path, tables() if found is None else found, heldout)
+    run = c.read_content_run(run_dir, only_heldout_dir(run_dir))
     return {v.key: v for v in c.content_series_values(run)}
 
 

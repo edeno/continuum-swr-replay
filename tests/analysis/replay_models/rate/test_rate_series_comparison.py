@@ -39,6 +39,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_RULE_CHANGE,
     VALUE,
 )
+from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     Planted,
@@ -1552,7 +1553,7 @@ def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
     assert len(held[key]) == int((folds[key] == 0).sum())
     kind_rows = {
         key: vr.CohortRows(
-            vr.KIND_GIVEN_AN_EVENT,
+            KIND_GIVEN_AN_EVENT,
             cohort[key].rows,
             {},
             design_rows=cohort[key].rows,

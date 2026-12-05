@@ -5,7 +5,7 @@ The series is ``mpfc_series.MODELS`` and its variants on the other bases
 (``mpfc_series.VARIANTS``): one Poisson model per medial-prefrontal cell per
 recording day. The run folder, the plan, the pieces' claims and status, the
 response switch, the code state, the manifest and the launcher are the shared
-series runner's (``scripts/replay_models/rate/_rate_series_run.py``; the
+series runner's (``analysis/replay_models/series_runner.py``; the
 family ``mpfc``, ``_mpfc_run.py``); this script makes the days and the fits,
 and ``read_mpfc_series.py`` the readings.
 
@@ -90,6 +90,9 @@ from continuum_swr_replay.analysis.regression.responses import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_readings as srd,
 )
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series as ms,
 )
@@ -108,8 +111,8 @@ from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
 )
 from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
 from continuum_swr_replay.runs.fit_provenance import record_inputs  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = mrun.NAME
 #: The stages this script runs.
@@ -221,7 +224,7 @@ def planned_days(
     """The epoch register's analyzed epochs of the NWB files with cortical
     sorting, as session keys, and those files' other epochs by register
     reason, the reasons in sorted order (the register's split,
-    ``_rate_series_run.analyzed_sessions``, of every epoch the register lists
+    ``runs.series_pieces.analyzed_sessions``, of every epoch the register lists
     for those files)."""
     sorted_names = set(sorted_names)
     keys = []

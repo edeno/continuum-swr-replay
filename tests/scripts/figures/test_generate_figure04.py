@@ -179,7 +179,7 @@ def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
 
 
 def test_the_inputs_count_each_kind_in_the_event_table():
-    from continuum_swr_replay.visualization.rate_series_panels import (
+    from continuum_swr_replay.visualization.series_figure_standards import (
         events_in_table,
     )
 

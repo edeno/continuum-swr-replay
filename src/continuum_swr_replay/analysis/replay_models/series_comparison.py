@@ -91,6 +91,7 @@ from . import series_form as sf
 
 __all__ = [
     "only_heldout_dir",
+    "select_terms",
     "BLOCK_VISITS",
     "FIT_PLAN",
     "FOLD_FIT_REFUSALS",
@@ -1790,7 +1791,7 @@ def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.Data
 #: response; with each input table's ``sha256`` (``inputs``). The run id, the
 #: commit and when the inputs were hashed do not. A held-out stage is read
 #: with its run only when the two plans agree on these
-#: (``visualization.rate_series_panels.check_same_fits``, the rate values).
+#: (``series_run_reader.check_same_fits``, the figures and the rate and mPFC values).
 FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
 
 
@@ -1811,3 +1812,23 @@ def only_heldout_dir(run_dir: Path) -> Path:
             f"({[p.name for p in folders]}); one is read."
         )
     return folders[0]
+
+
+def select_terms(
+    terms: Sequence[tuple[str, object]], labels: Sequence[str]
+) -> tuple[tuple[str, object], ...]:
+    """The entries of ``terms`` (each a label and its comparison) whose
+    labels are ``labels``, in the order of ``labels``: a figure's subset of a
+    full list, declared by label.
+
+    Raises
+    ------
+    ValueError
+        If a label is not one of ``terms``' (a term renamed in the full list
+        fails here, not silently).
+    """
+    by_label = dict(terms)
+    missing = [label for label in labels if label not in by_label]
+    if missing:
+        raise ValueError(f"Not terms of the full list: {missing}")
+    return tuple((label, by_label[label]) for label in labels)

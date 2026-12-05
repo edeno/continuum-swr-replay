@@ -147,6 +147,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
 )
 
 from ..declared_tests import KINDS
+from ..visit_design import KIND_GIVEN_AN_EVENT
 from . import visit_rate as vr
 
 __all__ = [
@@ -164,7 +165,7 @@ __all__ = [
 ]
 
 #: The ``kind`` of a fit of the kind model and of its rows and records.
-KIND = vr.KIND_GIVEN_AN_EVENT
+KIND = KIND_GIVEN_AN_EVENT
 #: The response: 1 for an SWR event, 0 for a No SWR event.
 KIND_RESPONSE = "is_swr"
 #: The history curve of a past SWR event (the series' "same kind" term on

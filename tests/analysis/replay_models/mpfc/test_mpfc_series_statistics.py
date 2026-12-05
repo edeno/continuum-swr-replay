@@ -172,7 +172,7 @@ def test_the_responding_share_splits_above_below_and_both():
     call = per_cell.set_index(mr.CELL)["call"].to_dict()
     assert call == {0: "above", 1: "below", 2: "both", 3: "none", 4: ""}
     # the per-cell call is not named ``response``: the run's label column of
-    # that name (``_rate_series_run.LABEL_COLUMNS``) overwrote it when stored
+    # that name (``series_pieces.LABEL_COLUMNS``) overwrote it when stored
     assert "response" not in per_cell
     assert per_cell.set_index(mr.CELL).loc[4, "why_no_value"] == NOT_KEPT
     shares = mss.responding_share_by_day(per_cell).set_index("estimand_id")

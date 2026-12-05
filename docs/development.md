@@ -271,12 +271,10 @@ Event-level `is_swr` means strict positive-duration overlap, not the old
 inclusive `any SWR_event > 0`. (The stop-level `is_swr_stop` flag in
 `build_stop_table` deliberately still uses the inclusive per-timebin rule —
 the two flags do not share a convention.) Because of that dual convention
-the stop-level `n_SWR`/`n_MUA` totals still differ slightly from the
-bin/onset counts, so the count must **not** be cross-substituted between
-the stop-level and bin-level tables — see
-[docs/known_issues/swr_mua_count_conventions.md](known_issues/swr_mua_count_conventions.md).
-The previously recorded Δ82/Δ250 magnitudes predate the unified speed
-gating and **must be re-derived** before being cited.
+the stop-level `n_SWR`/`n_MUA` totals, which count by the inclusive
+per-time-bin rule, differ slightly from the counts of events by onset, so the
+count must **not** be cross-substituted between the stop-level and bin-level
+tables.
 
 The replay-content `build_event_table` in
 `analysis/event_tables/event_table.py` builds on
@@ -591,7 +589,7 @@ still compute a reported statistic themselves are listed in `TODO.md`.
 9. **Model comparison**: the series compare models by held-out gains, each with its own sign (`series_comparison.py`). (This item was the rule for the AIC and BIC differences between the rungs of the model ladders retired on 2026-12-05; it keeps its number so that conventions 10 and 11, which the figure scripts cite, keep theirs.)
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
-12. **Figure standards**: Figures 3 to 6 and their supplements share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/rate_series_panels.py`, the width of `publication_style` and `panel_layout`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).
+12. **Figure standards**: Figures 3 to 6 and their supplements share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/series_figure_standards.py`, the width of `publication_style` and `panel_layout`; a run's tables are read by `analysis/replay_models/series_run_reader.py`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).
 
 ## Notes on Data Quality
 

@@ -87,20 +87,21 @@ Each is over the events that start inside a well visit and the time inside one
 - `build_qvals_table.py` — build the per-stop behavioral-model covariate table (`qvals_table`).
 
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
-`analysis/replay_models/`.
+`analysis/replay_models/`. Their scripts run the stages of the series' runner
+(`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`):
+`_series_families.py` (not a script) registers the content and mPFC families there and
+imports the rate family (`analysis/replay_models/rate/rate_series_family.py`); every
+series script imports it.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
 - `fit_rate_series.py` — the rate series' runner: `plan` a run (its response, animals, kinds, models, units of the fit and settings), make each animal's cohort rows once (`cohort`), and fit each animal, kind and model at the animal and at the day (`fit`; a day holds the penalties of the animal fit of the same run); stores the fits whole under `models_rate_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. The response `simulated:<scenario>:<seed>` draws events on the real visits from a planted truth (`simulated_response`); `real` is refused without `--allow-real-response`.
 - `read_rate_series.py` — from the stored fits, without a new fit: the unit tables (`read`), the plain rates and the event rule's drop (`rates`), and the readings over animals and over days (`summarize`).
 - `assess_rate_series.py` — the held-out comparison (`heldout`, `heldout_summary`; folds, blocks of visits and penalties are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
-- `launch_rate_series.py` — runs a run's stages in tmux, with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
-- `_rate_series_run.py` — not a script: the run folder, the pieces, the response switch and the device setup that the four share, imported as `scripts.replay_models.rate._rate_series_run`.
+- `launch_rate_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
 - `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.
-- `analyze_content_occupancy.py` — where content sits relative to the animal and the reward wells, with its own plots (wells placed at the animal's median stopped position on each leaf arm). The events summary reads `scripts/event_properties/measure_content_along_arms.py`'s output instead, whose wells are the track graph's end points.
-- `quantify_swr_overlap_geometry.py` — a one-session scan of the overlap subclasses of the canonical event table.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
 - `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
@@ -116,11 +117,9 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 - `generate_figure06.py` — from one event to the next: the rate after a past event and the kind of the next event (the rate series), and the overlap of successive events and the previous event's arm (the content series), and the held-out gains of those terms in both series.
 - `generate_supp_figure04.py` — the rate series' supplement (S4): the rate models' covariates, their other effects and the variants' held-out gains; the event rasters (second page); the leaving curve, the reward on earlier visits, the drift over the session and the terms' held-out gains (third page).
 - `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm, the held-out gains and value (third page).
-- `generate_supp_*.py`, `generate_event_gallery.py`, `run_event_gallery.sh`.
+- `generate_supp_*.py`.
 - `generate_supp_figure01.py` — supplemental figure: the Widloski & Foster detector against the state-space detector in simulation.
 - `generate_supp_figure02.py` — Figure 2's supplement (S2), twelve panels in five rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal (reads every analyzed epoch's decode frame with `--workers` processes, 4 by default).
-- `generate_inventory_examples.py` — seeded example events from each cell of one inventory comparison run.
-- `generate_event_feature_examples.py` — seeded comparator-only and ours-only example events from one event features run.
 
 ## `workflows/` — runners that run other scripts
 - `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--with-tables --dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.

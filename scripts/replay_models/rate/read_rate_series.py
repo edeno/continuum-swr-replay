@@ -55,7 +55,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   the piece fails.
 
 A piece reads only a source piece that is ok, finished before it started and
-unchanged (``_rate_series_run.require_source``). Every output has a
+unchanged (``series_pieces.require_source``). Every output has a
 ``.provenance.json`` sidecar with the run's response; every table carries
 ``response`` and ``run_id``.
 
@@ -72,180 +72,16 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pandas as pd
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models import series_readings  # noqa: E402
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    event_rasters as er,
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    series_runner as rs,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    event_rule_drop as erd,
+    rate_series_family as rate,
 )
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    plain_rates as pr,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    visit_rate as vr,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    visit_rate_statistics as vst,
-)
-from continuum_swr_replay.tables.session_keys import (  # noqa: E402
-    unit_fields,
-    unit_key,
-)
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from scripts.replay_models import _series_families  # noqa: E402, F401
 
 STAGES = ("read", "rates", "summarize")
-
-#: The curve tables: name -> (the term keys of which the model needs one, the
-#: function of the fit that makes it).
-CURVE_TABLES = {
-    "clock_curves": ((vr.ARRIVAL_KEY, vr.LEAVING_KEY), vst.clock_curves),
-    "reward_effect_curves": ((vr.REWARD_EFFECT_KEY,), vst.reward_effect_curves),
-    "lag_curves": ((vr.REWARD_HISTORY_KEY,), vst.lag_curves),
-    "history_curves": (
-        (vr.HISTORY_SELF_KEY, vr.HISTORY_OTHER_KEY),
-        vst.history_curves,
-    ),
-    "drift_curves": ((vr.DRIFT_KEY,), vst.drift_curves),
-    "value_curves": ((vr.VALUE_SMOOTH_KEY,), vst.value_curves),
-    **{
-        f"count_effect_curves_{count}": (
-            (key,),
-            lambda fit, seed, count=count: vst.count_effect_curves(
-                fit, count, seed=seed
-            ),
-        )
-        for key, count in vr.COUNT_TERMS.items()
-    },
-}
-
-
-def reading_tables(
-    fit: vr.VisitRateFit, seed: int, cohort: dict[tuple, vr.CohortRows]
-) -> dict[str, pd.DataFrame]:
-    """Every unit table of one fit (module docstring), by name; ``cohort``:
-    the cohort rows the fit was made from (session key -> ``CohortRows``)."""
-    terms = set(fit.spec.terms)
-    out = {
-        "units": series_readings.units_table(fit),
-        "axis_counts": vst.axis_count_table(fit),
-    }
-    values = [
-        vst.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
-        for estimand in vst.model_estimands(fit)
-        for scale in vst.SCALES
-    ]
-    if values:
-        out["values"] = pd.concat(values, ignore_index=True)
-    for name, (keys, make) in CURVE_TABLES.items():
-        if terms & set(keys):
-            out[name] = make(fit, seed=seed)
-    return out
-
-
-def _units(cohort: dict, fit_by: str) -> dict[tuple, list[tuple]]:
-    out: dict[tuple, list[tuple]] = {}
-    for key in sorted(cohort):
-        out.setdefault(unit_key(key, fit_by), []).append(key)
-    return out
-
-
-def drop_table(stored: dict, kind: str, settings: vr.VisitRateSettings) -> pd.DataFrame:
-    """The event rule's drop on the leaving curve's cells in each unit of
-    ``settings.fit_by``, plain and centered (``event_rule_drop``)."""
-    cohort, rooms = stored["cohort"], stored["rooms"]
-    parts = []
-    for unit, keys in _units(cohort, settings.fit_by).items():
-        rows = pd.concat(
-            [pd.concat([cohort[k].rows, rooms[k]], axis=1) for k in keys],
-            ignore_index=True,
-        )
-        durations = pd.concat(
-            [pd.Series(stored["durations"][k], dtype=float) for k in keys]
-        ).to_numpy()
-        fields = dict(
-            zip(("animal", "session_date", "epoch"), unit_fields(unit), strict=True)
-        )
-        for center in (False, True):
-            drop = erd.expected_drop(rows, durations, settings=settings, center=center)
-            parts.append(
-                drop.assign(
-                    **fields,
-                    fit_by=settings.fit_by,
-                    kind=kind,
-                    centered=center,
-                    n_durations=len(durations),
-                )
-            )
-    return pd.concat(parts, ignore_index=True)
-
-
-def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
-    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
-    stored = rs.read_cohort(run_dir, piece.animal, piece.kind)
-    folder = Path(run_dir) / "readings" / piece.name
-    tables = {
-        "plain_rates": pr.plain_rates(stored["cohort"]),
-        "observed_rates": pd.concat(
-            [pr.observed_rates(stored["cohort"], axis=axis) for axis in pr.AXES],
-            ignore_index=True,
-        ).assign(fit_by="animal"),
-        **dict(
-            zip(
-                ("raster_visits", "raster_events"),
-                (t.assign(fit_by="animal") for t in er.visit_events(stored["cohort"])),
-                strict=True,
-            )
-        ),
-        "event_rule_drop": pd.concat(
-            [
-                drop_table(stored, rs.KINDS[piece.kind], plan.visit_settings(f))
-                for f in plan.fit_bys
-            ],
-            ignore_index=True,
-        ),
-    }
-    return rs.write_tables(plan, piece, folder, tables)
-
-
-def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dict]:
-    """The readings over units (module docstring), and the errors by name
-    (``series_readings.summaries`` with the rate series' curve tables and
-    its plain rates)."""
-    draws = {"n_draws": plan.n_draws, "seed": plan.seed}
-
-    def plain_rates(name, fit_by, part, table):
-        if name == "raster_events":
-            visits = tables["raster_visits"].drop_duplicates(
-                ["animal", "session_date", "epoch", "visit"]
-            )
-            return {
-                f"raster_density__{clock}": lambda c=clock: er.pool_density(
-                    visits, part, c
-                )
-                for clock in er.CLOCKS
-            }
-        if name == "observed_rates":
-            return {
-                f"observed_rates__over_animals__{fit_by}": lambda: (
-                    pr.summarize_observed_rates(part)
-                )
-            }
-        if name != "plain_rates":
-            return {}
-        return {
-            f"plain_rates__over_animals__{fit_by}": lambda: pr.summarize_plain_rates(
-                table, fit_by=fit_by, **draws
-            )
-        }
-
-    return series_readings.summaries(
-        tables, CURVE_TABLES, plain_rates, n_draws=plan.n_draws, seed=plan.seed
-    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -253,7 +89,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         argv,
         "rate",
         STAGES,
-        {"rates": rates_piece},
+        {"rates": rate.rates_piece},
         description=__doc__.splitlines()[0],
     )
 

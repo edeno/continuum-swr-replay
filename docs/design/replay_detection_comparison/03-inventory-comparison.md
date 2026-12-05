@@ -8,7 +8,7 @@ build coverage from recordings (`adapters.py`), Carey's runner
 (`scripts/detection/run_carey_detection.py`), the per-epoch runner
 (`scripts/detector_comparison/run_inventory_comparison.py`), the report
 (`scripts/detector_comparison/report_inventory_comparison.py`), the sampled examples
-(`scripts/figures/generate_inventory_examples.py`), and excluded time by reason for every
+(the script generate_inventory_examples.py, since removed), and excluded time by reason for every
 comparison. Run: Carey on all 242 analyzed epochs (run `fa6537e48bcf`), and the comparison
 on all 242 (run `afeb897d850f`, every epoch `ok`), with its report and examples. The
 Widloski columns are pending the Phase 2 pilot checks.*

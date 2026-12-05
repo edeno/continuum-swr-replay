@@ -1,6 +1,6 @@
 """Small made-up summary tables of a content series run, in the columns
 Figure 5 and the second page of its supplement read
-(``visualization/content_series_panels.py``, ``rate_series_panels.py``), for
+(``visualization/content_series_panels.py``, ``series_figure_standards.py``), for
 their tests. No real data.
 
 The curve and value tables are made as Figure 4's tests make theirs
