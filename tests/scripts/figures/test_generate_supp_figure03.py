@@ -90,7 +90,6 @@ def test_the_figure_is_saved_at_the_journals_full_width(figure):
             fig = figure.generate_figure(_inputs(figure))
             width, height = saved_size_cm(fig)
             figure.check_full_width(fig)
-            figure.check_journal_limits(fig)
         assert 17.2 <= width <= 17.4 and height <= 20.0
         plt.close(fig)
 

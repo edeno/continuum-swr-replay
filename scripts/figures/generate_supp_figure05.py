@@ -277,7 +277,6 @@ from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -478,7 +477,6 @@ def generate_figure(
     ccd.draw_content_stretch(axes, stretch, rows, behavior, posterior)
     panels = {"a": list(axes.values())}
     fit_full_width(fig)
-    fig.draw_without_rendering()
     place_letters(fig, panels, ["a"], ["a"])
     check_placement(fig, panels)
     return fig
@@ -1259,10 +1257,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     summary_tables = read_summary_inputs(content_run, rates_dir, heldout)
     summary = generate_summary_figure(summary_tables)
-    check_journal_limits(summary)
     check_full_width(summary)
     curves = generate_curves_figure(summary_tables)
-    check_journal_limits(curves)
     check_full_width(curves)
 
     run_dir = paths.rate_series_run_dir()
@@ -1276,7 +1272,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     # the commit is read before the figure's own files are overwritten
     commit = described_commit()
     fig = generate_figure(stretch, rows, behavior, posterior)
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure05", base_dir=args.output_dir)

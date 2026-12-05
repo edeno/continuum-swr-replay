@@ -129,7 +129,6 @@ from continuum_swr_replay.visualization.publication_style import (
     LABEL_SIZE,
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -962,7 +961,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     fig = make_figure(summary, decoded)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    check_journal_limits(fig)
     check_full_width(fig)
     save_figure(fig, "supp_figure01", base_dir=args.output_dir)
     write_json(

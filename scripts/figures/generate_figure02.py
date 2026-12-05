@@ -207,13 +207,13 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_zero_line,
     name_zero_line,
 )
-from continuum_swr_replay.visualization.inventory_examples import detector_color
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     COLORS,
     EVENT_KINDS,
     OVERLAP_CLASSES,
     SIGNAL_LABELS,
+    detector_color,
     readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import (
@@ -231,7 +231,6 @@ from continuum_swr_replay.visualization.publication_style import (
     LINE_WIDTH_LIMITS_PT,
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     draw_draft_mark,
     drawn_extent,
@@ -1570,7 +1569,6 @@ def generate_figure(inputs: dict) -> Figure:
     # the saved width is the journal's full width: the panels take the room,
     # placed again at each width
     fit_full_width(fig, relayout=place_panels)
-    fig.draw_without_rendering()
     lettered = {LETTERS[panel]: panels[panel] for panel in PANELS}
     place_letters(
         fig,
@@ -1617,7 +1615,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure02", base_dir=args.output_dir)

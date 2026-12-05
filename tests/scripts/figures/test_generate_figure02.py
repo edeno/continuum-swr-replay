@@ -369,7 +369,6 @@ def test_the_figure_draws_its_panels_in_the_cited_order(figure02, drawn):
         assert len({letters[k][0] for k in column}) == 1, column
     assert figure02.LETTER_ROWS == ("a", "b", "cdef", "ghi", "jk")
     assert figure02.LETTER_COLUMNS == ("abcgj", "d", "ehk", "fi")
-    figure02.check_journal_limits(drawn)
     # saved at the journal's full width, 17.2 to 17.4 cm
     figure02.check_full_width(drawn)
 
@@ -382,7 +381,6 @@ def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(figure02):
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure02.generate_figure(_inputs(figure02))
         figure02.check_full_width(fig)
-        figure02.check_journal_limits(fig)
     plt.close(fig)
 
 

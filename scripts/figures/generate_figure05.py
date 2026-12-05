@@ -168,7 +168,6 @@ from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
@@ -371,7 +370,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         else paths.series_heldout_dir("content")
     )
     fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)

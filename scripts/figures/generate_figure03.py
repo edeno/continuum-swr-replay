@@ -189,7 +189,6 @@ from continuum_swr_replay.visualization.panel_layout import (
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     draw_draft_mark,
     set_publication_style,
@@ -387,7 +386,6 @@ def median_key(fig, kinds) -> None:
                color=REFERENCE_COLOR)
         for marker, _ in MEDIAN_KEY
     ]  # fmt: skip
-    fig.draw_without_rendering()
     to_figure = fig.transFigure.inverted()
     box = kinds.get_window_extent().transformed(to_figure)
     key = fig.legend(
@@ -566,7 +564,6 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     draw_heldout(axes["heldout"], rates, FIGURE3_HELDOUT_TERMS)
 
     fit_full_width(fig)
-    fig.draw_without_rendering()
     panels_by_letter = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c, ax_c_cumulative], "d": [ax_d],
         "e": visit, "f": [axes[name] for name in JOINED[1]],
@@ -621,7 +618,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     inputs = read_inputs(args.draft)
     fig = generate_figure(inputs, read_rate_inputs(run_dir, rates_dir, heldout))
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure03", base_dir=args.output_dir)

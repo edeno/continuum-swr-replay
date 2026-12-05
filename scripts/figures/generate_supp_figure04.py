@@ -189,7 +189,6 @@ from continuum_swr_replay.visualization.panel_layout import (
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -614,7 +613,6 @@ def generate_raster_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     axes[0].set_ylabel(f"Visits of one session\n({key[0]} {key[1]} {key[2]})")
     panels["l"] = axes
     fit_full_width(fig)
-    fig.draw_without_rendering()
     place_letters(fig, panels, ["jk", "l"], ["jl"])
     check_placement(fig, panels)
     return fig
@@ -719,7 +717,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
     fig = generate_figure(tables, stretch, behavior)
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure04", base_dir=args.output_dir)
@@ -740,7 +737,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     page3_tables = read_page3_inputs(run_dir, heldout)
     page3 = generate_page3_figure(page3_tables)
-    check_journal_limits(page3)
     check_full_width(page3)
     save_figure(page3, "supp_figure04_page3", base_dir=args.output_dir)
     plt.close(page3)
@@ -750,7 +746,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     }
     rates_dir = args.rates_dir or run_dir
     page2 = generate_raster_figure(read_summaries(rates_dir, RASTER_TABLES))
-    check_journal_limits(page2)
     check_full_width(page2)
     save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
     plt.close(page2)

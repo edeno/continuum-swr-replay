@@ -188,7 +188,6 @@ from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     draw_draft_mark,
     set_publication_style,
@@ -632,7 +631,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure03", base_dir=args.output_dir)

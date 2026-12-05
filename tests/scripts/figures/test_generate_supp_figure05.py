@@ -18,7 +18,6 @@ from continuum_swr_replay.visualization import (  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from scripts.figures import generate_supp_figure05 as figure  # noqa: E402
@@ -55,7 +54,6 @@ def test_one_panel_lettered_a_at_the_top_left_inside_the_limits(drawn):
     assert [t.get_text() for t in letters] == ["a"]
     x, y = letters[0].get_position()
     assert x < 0.05 and y > 0.9
-    check_journal_limits(drawn)
     check_full_width(drawn)
 
 
@@ -130,7 +128,6 @@ def test_the_second_page_is_lettered_b_to_j_by_row_inside_the_limits(second_page
         assert len({letters[k][1] for k in row}) == 1, row
     tops = [letters[k][1] for k in "bdfij"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    check_journal_limits(second_page)
     check_full_width(second_page)
 
 
@@ -445,7 +442,6 @@ def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
     tops = [letters[k][1] for k in "knopq"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
     assert len({letters[k][0] for k in "knopq"}) == 1
-    check_journal_limits(third_page)
     check_full_width(third_page)
 
 

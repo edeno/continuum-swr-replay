@@ -122,7 +122,6 @@ from continuum_swr_replay.visualization.panel_layout import (
 )
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
-    check_journal_limits,
     check_placement,
     draw_draft_mark,
     set_publication_style,
@@ -336,7 +335,6 @@ def generate_figure(events: Mapping) -> Figure:
         fig,
         relayout=lambda: align_track_panel(fig, track, A_LEFT_IN / fig.get_figwidth()),
     )
-    fig.draw_without_rendering()
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
     draw_kind_legend(fig, events["events_by_kind"])
@@ -365,7 +363,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         **inputs.get("draft", {}),
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)

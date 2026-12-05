@@ -956,7 +956,8 @@ def draw_kind_legend(
     key above them), the same distance in every figure. The numbers are the
     caller's: each figure counts the events of the source its panels read
     (the event table, or a run's stored table). Call it last, after the
-    letters are placed. Returns the legend.
+    letters are placed, on a figure already drawn (by ``fit_full_width`` or
+    ``check_placement``); the figure is left drawn. Returns the legend.
 
     Parameters
     ----------
@@ -973,7 +974,6 @@ def draw_kind_legend(
     ValueError
         If the figure has no room above its panels for the legend.
     """
-    fig.draw_without_rendering()
     to_figure = fig.transFigure.inverted()
     renderer = fig.canvas.get_renderer()
     boxes = [ax.get_tightbbox(renderer) for ax in fig.axes if ax.get_visible()]
@@ -1156,7 +1156,6 @@ def letter_panels(
         rows.insert(0, "".join(panels))
     for panel in _panels(layout):
         panels.setdefault(letters[panel], []).append(axes[panel])
-    fig.draw_without_rendering()
     place_letters(fig, panels, rows, list(columns.values()))
     check_placement(fig, panels)
     return panels
