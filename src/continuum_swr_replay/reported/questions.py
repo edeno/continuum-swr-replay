@@ -180,18 +180,6 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_supp_figure05.py",
         "abcdefghijklmnopq",
     ),
-    "content_estimators": Figure(
-        "Content models under three estimators",
-        "scripts/replay_models/content/compare_content_estimators.py",
-    ),
-    "uncertainty_content": Figure(
-        "Content against reward-belief uncertainty",
-        "scripts/figures/generate_uncertainty_content_figure.py",
-    ),
-    "swr_contrast": Figure(
-        "SWR against non-SWR content coefficients",
-        "scripts/figures/plot_swr_contrast_coefs.py",
-    ),
 }
 """Every figure a value may name, by id: the main figures (``"2"``) and the
 supplement of each (``"S2"``, ``scripts/figures/generate_supp_figure02.py``),
@@ -251,6 +239,11 @@ _CONTENT_SERIES_NOTE = (
     "draft run"
 )
 """The note every question of the content series values opens with."""
+_RETIRED_REASON = (
+    "the older analysis that answered it was retired on 2026-12-05 "
+    "(docs/history/2026-12-retired-model-families.md)"
+)
+"""The reason of every question whose values the retired model families gave."""
 
 QUESTIONS: tuple[Question, ...] = (
     Question(
@@ -400,14 +393,14 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.1",
         "Which arms does content over-represent, and does that differ between SWR and non-SWR events once each kind's arm baseline is accounted for?",
-        status="partly computed",
-        reason="the re-decode with a wider Local kernel (question 2c.6) is pending",
-        figures=("content_estimators", "swr_contrast"),
+        status="not computed",
+        reason=_RETIRED_REASON,
     ),
     Question(
         "3.2",
         "Is non-SWR content selective for recently rewarded arms (realized reward fraction)?",
-        figures=("swr_contrast",),
+        status="not computed",
+        reason=_RETIRED_REASON,
     ),
     Question(
         "3.3",
@@ -418,28 +411,39 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.4",
         "Does content correlate with the upcoming choice once behavior is in the model, with or without SWR?",
+        status="not computed",
+        reason=_RETIRED_REASON,
     ),
-    Question("3.5", "Does non-SWR content predict staying or leaving?"),
+    Question(
+        "3.5",
+        "Does non-SWR content predict staying or leaving?",
+        status="not computed",
+        reason=_RETIRED_REASON,
+    ),
     Question(
         "3.6",
         "How does SWR against non-SWR content depend on the arm's reward fraction (CS4) and, separately, on its value (CS5), as direct (length-adjusted) and total effects?",
-        status="partly computed",
-        reason="an interaction-block refit is pending",
-        figures=("content_estimators", "swr_contrast"),
+        status="not computed",
+        reason=_RETIRED_REASON,
         note='The retired claims table\'s "high-value" covers both, and its dropped list calls the CS4 total effect avoidance of recently rewarded arms. Keep the two apart or merge them.',
     ),
     Question(
         "3.7",
         "Does content over-represent arms the animal is uncertain about, or arms of high value?",
-        figures=("content_estimators", "uncertainty_content", "swr_contrast"),
+        status="not computed",
+        reason=_RETIRED_REASON,
     ),
     Question(
         "3.8",
         "Does the ripple power of events depend on the recent patch-switch rate, the previous trial's reward outcome or the post-outcome reward prediction error?",
+        status="not computed",
+        reason=_RETIRED_REASON,
     ),
     Question(
         "3.11",
         "How long does the animal stay immobile at a well after a reward, and after an omission?",
+        status="not computed",
+        reason=_RETIRED_REASON,
         note="Its values were read under question 3.3 until the old rate models were retired (2026-11-29); the question and its wording are new and wait for the lead.",
     ),
     Question(
