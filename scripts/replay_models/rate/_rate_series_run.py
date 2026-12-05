@@ -1123,27 +1123,15 @@ def summarize_checks(
     ``checks/summary/<name>.parquet``, with ``partial``."""
     folder = Path(run_dir) / "checks"
     read, complete = completeness(run_dir, plan, ("checks",), args.allow_partial)
-    outputs = []
+    made = {}
     for name in names:
         parts = [
             without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
             for p in read
         ]
         parts = [p for p in parts if len(p)] or parts
-        path = folder / "summary" / f"{name}.parquet"
-        table = pd.concat(parts, ignore_index=True).assign(**complete["columns"])
-        write_parquet(path, table, plan)
-        provenance(
-            plan,
-            piece,
-            path,
-            {
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-            },
-        )
-        outputs.append(path)
-    return outputs
+        made[name] = pd.concat(parts, ignore_index=True)
+    return write_summaries(plan, piece, folder / "summary", made, None, complete)
 
 
 # --- Where the outputs are ----------------------------------------------------------
@@ -2595,24 +2583,10 @@ def heldout_summary_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list
     day = gains[gains["fit_by"] == "day"]
     if len(day):
         tables["day_spread"] = sc.day_spread(day)
-    outputs = []
-    for name, table in tables.items():
-        path = folder / "summary" / f"{name}.parquet"
-        write_parquet(path, table.assign(**complete["columns"]), plan)
-        provenance(
-            plan,
-            piece,
-            path,
-            {
-                "heldout": settings.record(),
-                "models": models,
-                "partial": complete["columns"]["partial"],
-                "pieces_not_read": complete["pieces_not_read"],
-                "units_left_out": left_out,
-            },
-        )
-        outputs.append(path)
-    return outputs
+    extra = {"heldout": settings.record(), "models": models, "units_left_out": left_out}
+    return write_summaries(
+        plan, piece, folder / "summary", tables, None, complete, extra
+    )
 
 
 def require_planned_models(plan: Plan) -> None:
@@ -2791,12 +2765,14 @@ def write_summaries(
     piece: Piece,
     folder: Path,
     made: Mapping[str, pd.DataFrame],
-    errors: Mapping[str, str],
+    errors: Mapping[str, str] | None,
     complete: Mapping,
+    extra: Mapping | None = None,
 ) -> list[Path]:
     """Write a summary piece's tables, each with its completeness columns and
-    provenance (``completeness``), and ``errors.json``; returns the tables'
-    files.
+    provenance (``completeness``, and ``extra``), and, with ``errors`` (None
+    for a piece that makes no summary that may fail), ``errors.json``;
+    returns the tables' files.
 
     Raises
     ------
@@ -2815,9 +2791,12 @@ def write_summaries(
             {
                 "partial": complete["columns"]["partial"],
                 "pieces_not_read": complete["pieces_not_read"],
+                **dict(extra or {}),
             },
         )
         outputs.append(path)
+    if errors is None:
+        return outputs
     write_json(folder / "errors.json", errors, indent=2)
     record_output(folder / "errors.json")
     if errors:
