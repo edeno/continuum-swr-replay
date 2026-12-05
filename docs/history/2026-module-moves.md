@@ -357,7 +357,8 @@ of their date.
   — the mPFC unit GLM moved onto that cohort, then rerun on the canonical event table.
 - [2026-09-19-pfc-marked-family-summary.md](../../.claude/docs/reviews/2026-09-19-pfc-marked-family-summary.md)
   — the population summary of the 2026-09-19 marked-family corpus
-  ([../design/pfc_marked_model_family.md](../design/pfc_marked_model_family.md), "Artifacts").
+  (`docs/design/pfc_marked_model_family.md`, "Artifacts"; that doc was removed with the older mPFC
+  analysis on 2026-12-05, see the last section).
 
 ## Package modules, 2026-11-13
 
