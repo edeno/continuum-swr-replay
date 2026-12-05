@@ -262,7 +262,6 @@ def test_a_cohort_piece_refuses_inputs_changed_since_the_plan(
     if rs.sha256_file(table) != plan.inputs["stop_table"]["sha256"]:
         pytest.skip("parquet bytes not reproducible")
     tables.source = {"session_cache": {"digest": "two"}}
-    fit_script._TABLES.clear()
     with pytest.raises(SystemExit):
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     assert all(

@@ -94,13 +94,14 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_tables as vt,
+)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noqa: E402
     CohortRows,
 )
-from continuum_swr_replay.runs.io import (
-    sha256_file,  # noqa: E402
-)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
+from scripts.replay_models.content import fit_content_series as fc  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -273,11 +274,7 @@ def rate_tables(
     }
 
 
-#: This process's rate series tables (read once).
-_RATE_TABLES: list = []
-
-
-def session_bins(tables: rs.Tables, key: tuple, kind: str) -> CohortRows:
+def session_bins(tables: vt.Tables, key: tuple, kind: str) -> CohortRows:
     """A session's bins of ``kind`` as the rate series' cohort step makes them
     (``visit_rate.cohort_rows`` on its tables of the session; the visits'
     value covariates are not read, as no bin's count or time depends on them)."""
@@ -289,22 +286,19 @@ def session_bins(tables: rs.Tables, key: tuple, kind: str) -> CohortRows:
 
 def bins_source(plan: rs.Plan):
     """(session key, kind) -> the rate design's bins (:func:`session_bins`)
-    on the rate series' tables under the data root, read once.
+    on the rate series' tables under the data root (read once per process),
+    once the content series' tables are those the plan recorded
+    (``_rate_series_run.check_inputs``).
 
     Raises
     ------
     ValueError
-        If a table is not the bytes the plan recorded.
+        If a table is not the bytes the plan recorded, or a source record (the
+        session cache's, the register's analyzed epochs without rows) is not
+        the plan's.
     """
-    if not _RATE_TABLES:
-        _RATE_TABLES.append(rs.load_tables())
-    tables = _RATE_TABLES[0]
-    for name, path in tables.inputs.items():
-        if sha256_file(path) != plan.inputs[name]["sha256"]:
-            raise ValueError(
-                f"{name} ({path}) has changed since the plan was written: its "
-                "bins are not those of the run's events"
-            )
+    rs.check_inputs(plan, fc.load_tables())
+    tables = vt.load_tables()
     return lambda key, kind: session_bins(tables, key, kind)
 
 

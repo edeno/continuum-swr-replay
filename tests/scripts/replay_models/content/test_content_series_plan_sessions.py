@@ -50,7 +50,6 @@ def gappy(monkeypatch, tmp_path_factory):
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", write_register(register))
     monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    fit_script._TABLES.clear()
     return tables
 
 

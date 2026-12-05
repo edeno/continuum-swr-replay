@@ -71,6 +71,7 @@ Usage (from the repository root, with the data root set)::
 
 from __future__ import annotations
 
+import functools
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
@@ -89,6 +90,9 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
+from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+    visit_tables as vt,
+)
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -96,7 +100,7 @@ FAMILY = "content"
 STAGES = ("cohort", "fit")
 #: The key, in the tables' ``source`` (and so in the plan's), of the
 #: register's analyzed epochs that have no row of the event-arm table.
-WITHOUT_TABLE_ROWS = f"{rs.WITHOUT_ROWS}event_arm_rows"
+WITHOUT_TABLE_ROWS = f"{vt.WITHOUT_ROWS}event_arm_rows"
 
 
 @dataclass
@@ -132,7 +136,7 @@ class ContentTables:
     def session_keys(self) -> list[tuple]:
         """The register's analyzed epochs and the table's sessions (the plan
         keeps those the register analyzes)."""
-        return sorted(set(self.event_arms) | set(rs.register_analyzed_keys()))
+        return sorted(set(self.event_arms) | set(vt.register_analyzed_keys()))
 
     @property
     def source(self) -> dict:
@@ -141,11 +145,11 @@ class ContentTables:
         event-arm table (:data:`WITHOUT_TABLE_ROWS`, names and count)."""
         return {
             **self.rate_source,
-            WITHOUT_TABLE_ROWS: rs.analyzed_without_rows(self.event_arms),
+            WITHOUT_TABLE_ROWS: vt.analyzed_without_rows(self.event_arms),
         }
 
 
-def session_not_at_risk(tables: rs.Tables, key: tuple, kind: str) -> pd.DataFrame:
+def session_not_at_risk(tables: vt.Tables, key: tuple, kind: str) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
     count (``visit_rate.not_at_risk_starts`` on the rate series' tables of the
     session, as its cohort step reads them)."""
@@ -155,38 +159,21 @@ def session_not_at_risk(tables: rs.Tables, key: tuple, kind: str) -> pd.DataFram
     )
 
 
+@functools.cache
 def load_tables() -> ContentTables:
     """The event-arm table, the rate series' tables (for the visits) and the
-    session cache's port experiences under the data root (no database)."""
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        read_swr_table,
-    )
-    from continuum_swr_replay.paths import table_path
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-
-    rate = rs.load_tables()
-    path = table_path("event_arm_table")
-    table = read_swr_table(path)
-    for column in SESSION_COLUMNS:
-        table[column] = table[column].astype(str)
+    session cache's port experiences under the data root (no database); read
+    once per process."""
+    rate = vt.load_tables()
+    path, event_arms = vt.read_event_arms()
     return ContentTables(
-        event_arms=dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True))),
+        event_arms=event_arms,
         experiences_of=rate.experiences_of,
         visits_of=rate.visits,
         not_at_risk_of=partial(session_not_at_risk, rate),
         inputs={**rate.inputs, "event_arm_table": path},
         rate_source=rate.source,
     )
-
-
-#: This process's tables (read once).
-_TABLES: list = []
-
-
-def _tables() -> ContentTables:
-    if not _TABLES:
-        _TABLES.append(load_tables())
-    return _TABLES[0]
 
 
 def make_plan(argv: Sequence[str]) -> Path:
@@ -196,7 +183,7 @@ def make_plan(argv: Sequence[str]) -> Path:
 
 def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """One animal's rows of every kind of the run (module docstring)."""
-    tables = _tables()
+    tables = load_tables()
     rs.check_inputs(plan, tables)
     planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
     present = [k for k in planned if k in tables.event_arms]

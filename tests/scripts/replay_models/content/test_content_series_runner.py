@@ -156,7 +156,6 @@ def simulated(tables, monkeypatch, tmp_path_factory):
     monkeypatch.setattr(fit_script, "load_tables", lambda: tables)
     monkeypatch.setattr(read_script, "bins_source", lambda plan: bins)
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    fit_script._TABLES.clear()
     return tables
 
 

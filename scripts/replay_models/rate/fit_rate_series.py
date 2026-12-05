@@ -101,20 +101,11 @@ def make_plan(argv: Sequence[str]) -> Path:
 
 # --- The stages -------------------------------------------------------------------
 
-#: This process's tables (read once).
-_TABLES: list = []
-
-
-def _tables() -> rs.Tables:
-    if not _TABLES:
-        _TABLES.append(rs.load_tables())
-    return _TABLES[0]
-
 
 def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """Every kind's cohort rows of one animal, the bins' rooms and the
     events' durations."""
-    tables = _tables()
+    tables = rs.load_tables()
     rs.check_inputs(plan, tables)
     response = plan.parsed_response
     if response.simulated:
@@ -170,7 +161,7 @@ def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> lis
     (``_rate_series_run.simulated_cohort``), the bins' rooms, the drawn
     events' durations, and the planted truth (``truth/<animal>.parquet``).
     No real event is read."""
-    tables = _tables()
+    tables = rs.load_tables()
     response = plan.parsed_response
     keys = plan.session_keys(piece.animal)
     sessions = {key: tables.session(key) for key in keys}

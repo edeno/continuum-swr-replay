@@ -16,6 +16,7 @@ from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.data_loaders import epoch_register
 from scripts.replay_models.rate import _rate_series_run as rs
 from scripts.replay_models.rate import assess_rate_series as assess
@@ -203,7 +204,7 @@ def test_a_plan_reports_the_analyzed_epochs_absent_from_the_tables(
     with register.open("a") as handle:
         handle.write(f"{absent[0]}{absent[1]}_.nwb,{absent[2]},analyzed,,,False\n")
     monkeypatch.setattr(epoch_register, "REGISTER_PATH", register)
-    assert rs.analyzed_without_rows(simulated.stops) == {
+    assert vt.analyzed_without_rows(simulated.stops) == {
         "sessions": ["/".join(absent)],
         "n": 1,
     }
@@ -211,18 +212,18 @@ def test_a_plan_reports_the_analyzed_epochs_absent_from_the_tables(
     tables = rs.Tables(
         **{
             **simulated.__dict__,
-            "source": {rs.WITHOUT_STOP_ROWS: rs.analyzed_without_rows(simulated.stops)},
+            "source": {vt.WITHOUT_STOP_ROWS: vt.analyzed_without_rows(simulated.stops)},
         }
     )
     monkeypatch.setattr(rs, "load_tables", lambda: tables)
     plan = rs.read_plan(_plan(tmp_path))
-    assert plan.source[rs.WITHOUT_STOP_ROWS] == {"sessions": ["/".join(absent)], "n": 1}
+    assert plan.source[vt.WITHOUT_STOP_ROWS] == {"sessions": ["/".join(absent)], "n": 1}
     assert plan.sessions == {
         "chimi": [list(KEYS[0]), list(KEYS[1])],
         "j16": [list(KEYS[2]), list(KEYS[3])],
     }
     out = capsys.readouterr().out
-    assert f"{rs.WITHOUT_STOP_ROWS}: 1 epochs the register analyzes" in out
+    assert f"{vt.WITHOUT_STOP_ROWS}: 1 epochs the register analyzes" in out
     assert "/".join(absent) in out
 
 

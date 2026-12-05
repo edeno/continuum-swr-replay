@@ -73,12 +73,17 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation impo
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
+from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
+    WITHOUT_ROWS,
+    Tables,
+    load_tables,
+)
 from continuum_swr_replay.data_loaders.epoch_register import (
     Status,
     read_register,
     register_entry,
 )
-from continuum_swr_replay.decoding.identifiers import nwb_file_name, parse_nwb_filename
+from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import content_series_root, rate_series_root
 from continuum_swr_replay.runs.cli import parse_run_id
 from continuum_swr_replay.runs.fit_provenance import (
@@ -88,7 +93,6 @@ from continuum_swr_replay.runs.fit_provenance import (
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.tables.io import write_atomically
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 # --- The response ----------------------------------------------------------------
 
@@ -877,36 +881,6 @@ def analyzed_sessions(
     return analyzed, not_analyzed
 
 
-#: The start of the keys, in a family's tables' ``source`` (and so in its
-#: plans'), of the epochs the register analyzes that have no row in one of
-#: its tables (:func:`analyzed_without_rows`); a plan prints each.
-WITHOUT_ROWS = "analyzed_epochs_without_"
-#: The rate series' key: the analyzed epochs with no row of the stop table.
-WITHOUT_STOP_ROWS = f"{WITHOUT_ROWS}stop_rows"
-
-
-def register_analyzed_keys() -> list[tuple[str, str, str]]:
-    """The epochs the epoch register analyzes, as session keys
-    ``(animal, session_date, epoch)``, sorted (the register alone, no
-    database)."""
-    register = read_register()
-    analyzed = register.index[register["status"] == Status.ANALYZED]
-    keys = []
-    for name, epoch in analyzed:
-        animal, date = parse_nwb_filename(name)
-        keys.append((animal, str(date), str(epoch)))
-    return sorted(keys)
-
-
-def analyzed_without_rows(keys: Iterable[tuple]) -> dict:
-    """The epochs the register analyzes that are not among a table's
-    sessions ``keys``: ``sessions`` (``animal/session_date/epoch``) and
-    ``n``, as a plan's ``source`` records them."""
-    present = {tuple(k) for k in keys}
-    absent = ["/".join(k) for k in register_analyzed_keys() if k not in present]
-    return {"sessions": absent, "n": len(absent)}
-
-
 def run_folder(
     run_id: str, response: Response, root: Path | None = None, family: str = "rate"
 ) -> Path:
@@ -1270,121 +1244,6 @@ def without_labels(table: pd.DataFrame) -> pd.DataFrame:
 
 
 # --- The input tables ----------------------------------------------------------------
-
-
-@dataclass
-class Tables:
-    """The rows' inputs, by session.
-
-    Attributes
-    ----------
-    stops, events, excluded : dict of (animal, session_date, epoch) to DataFrame
-    qvals : pd.DataFrame or None
-    experiences_of : callable
-        Session key -> its port experiences.
-    inputs : dict of str to Path
-        The table files read (hashed into the plan).
-    source : dict
-        What else the rows were read from, for the plan: the session cache's
-        record and the register's analyzed epochs with no row of the stop
-        table (:data:`WITHOUT_STOP_ROWS`).
-    """
-
-    stops: dict
-    events: dict
-    excluded: dict
-    qvals: pd.DataFrame | None
-    experiences_of: Callable
-    inputs: dict
-    source: dict = field(default_factory=dict)
-
-    def session_keys(self) -> list[tuple]:
-        """The sessions the tables hold (a plan's sessions are those the epoch
-        register analyzes of these)."""
-        return list(self.stops)
-
-    def session(self, key: tuple) -> tuple:
-        """A session's stops, events, port experiences and excluded time (no
-        row where the session has none)."""
-        some_events = next(iter(self.events.values()))
-        none_excluded = pd.DataFrame(
-            {
-                **{c: pd.Series(dtype=object) for c in SESSION_COLUMNS},
-                "start_time": pd.Series(dtype=float),
-                "end_time": pd.Series(dtype=float),
-            }
-        )
-        return (
-            self.stops[key],
-            self.events.get(key, some_events.iloc[:0]),
-            self.experiences_of(key),
-            self.excluded.get(key, none_excluded),
-        )
-
-    def visits(self, key: tuple) -> pd.DataFrame:
-        """A session's visit covariates: those of its in-visit bins with no
-        event counted (every analyzed visit, whatever the kind). The content
-        series' rows and Figure S5a read them."""
-        from continuum_swr_replay.analysis.replay_models.visit_covariates import (
-            visit_covariates,
-        )
-
-        stops, events, experiences, excluded = self.session(key)
-        bins = vr.cohort_rows(
-            stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
-        ).rows
-        return visit_covariates(bins, experiences, self.qvals)
-
-
-def load_tables() -> Tables:
-    """The canonical stop, event and qvals tables under the data root, with
-    the excluded time of each session and its port experiences from the
-    session cache only (no database)."""
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        excluded_intervals_by_session,
-        read_swr_table,
-    )
-    from continuum_swr_replay.analysis.event_tables import prepare_data
-    from continuum_swr_replay.decoding.identifiers import (
-        format_epoch_identifier,
-        nwb_file_name,
-    )
-    from continuum_swr_replay.paths import table_path
-    from continuum_swr_replay.tables.io import read_table
-
-    inputs = {
-        name: table_path(name) for name in ("stop_table", "event_table", "qvals_table")
-    }
-    stops = read_swr_table(inputs["stop_table"])
-    events = read_swr_table(inputs["event_table"])
-    for table in (stops, events):
-        for column in SESSION_COLUMNS:
-            table[column] = table[column].astype(str)
-    keys = list(SESSION_COLUMNS)
-    excluded = excluded_intervals_by_session(stops)
-
-    def experiences_of(key):
-        return prepare_data.cached_port_experiences(
-            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
-        )
-
-    by_session = dict(tuple(stops.groupby(keys, sort=True, observed=True)))
-    epoch_ids = [
-        format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC")
-        for k in by_session
-    ]
-    return Tables(
-        stops=by_session,
-        events=dict(tuple(events.groupby(keys, sort=False, observed=True))),
-        excluded=dict(tuple(excluded.groupby(keys, sort=False, observed=True))),
-        qvals=read_table(inputs["qvals_table"]),
-        experiences_of=experiences_of,
-        inputs=inputs,
-        source={
-            "session_cache": prepare_data.session_cache_record(epoch_ids),
-            WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),
-        },
-    )
 
 
 def input_hashes(plan: Plan) -> dict[str, str]:
@@ -2281,7 +2140,7 @@ def make_plan(
         The series (``_rate_series_run.FAMILIES``).
     load : callable, optional
         () -> the family's input tables (with ``session_keys()``, ``inputs``
-        and ``source``); default ``_rate_series_run.load_tables``.
+        and ``source``); default ``visit_tables.load_tables``.
     """
     args = plan_parser(family).parse_args(argv)
     require_response_allowed(args.response, args.allow_real_response)
@@ -3101,10 +2960,8 @@ __all__ = [
     "SourceNotReady",
     "Tables",
     "WITHOUT_ROWS",
-    "WITHOUT_STOP_ROWS",
     "add_heldout_arguments",
     "analyzed_sessions",
-    "analyzed_without_rows",
     "animal_truth",
     "check_inputs",
     "checks_piece",
@@ -3152,7 +3009,6 @@ __all__ = [
     "read_plan",
     "read_tag_models",
     "record_output",
-    "register_analyzed_keys",
     "remove_outputs",
     "require_code",
     "STAGES_OF_STORED_OUTPUTS",
