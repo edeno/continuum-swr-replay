@@ -1279,26 +1279,25 @@ _REGION_SCORES: tuple[str, ...] = tuple(
 )
 
 
-def _region_gains(row: pd.Series, with_gain: int) -> dict:
-    """A cell's gain in each region (:data:`REGIONS`) from its summed score
-    columns, beside its gain over all its held-out rows."""
-    out = {}
-    for r in REGIONS:
-        gain = (
-            float(row[f"_log_likelihood{r}"] - row[f"_log_likelihood{r}_against"])
-            if with_gain
-            else np.nan
-        )
-        spikes, seconds = float(row[f"_n_spikes{r}"]), float(row[f"_held_out_s{r}"])
-        out |= {
-            f"gain_nats{r}": gain,
-            f"gain_per_spike{r}": gain / spikes if spikes > 0 else np.nan,
-            f"gain_per_second{r}": gain / seconds if seconds > 0 else np.nan,
-            f"n_events{r}": spikes,
-            f"held_out_s{r}": seconds,
-            f"n_rows{r}": int(row[f"_n_rows{r}"]),
-        }
-    return out
+def _gains(row: pd.Series, with_gain: int, region: str) -> dict:
+    """A cell's gain over its held-out rows (``region`` ``""``) or over one
+    region's (:data:`REGIONS`) from its summed score columns: in nats, per
+    held-out spike, per held-out second, and the spikes, seconds and rows."""
+    gain = (
+        float(row[f"_log_likelihood{region}"] - row[f"_log_likelihood{region}_against"])
+        if with_gain
+        else np.nan
+    )
+    spikes = float(row[f"_n_spikes{region}"])
+    seconds = float(row[f"_held_out_s{region}"])
+    return {
+        f"gain_nats{region}": gain,
+        f"gain_per_spike{region}": gain / spikes if spikes > 0 else np.nan,
+        f"gain_per_second{region}": gain / seconds if seconds > 0 else np.nan,
+        f"n_events{region}": spikes,
+        f"held_out_s{region}": seconds,
+        f"n_rows{region}": int(row[f"_n_rows{region}"]),
+    }
 
 
 def heldout_gains(
@@ -1475,12 +1474,6 @@ def heldout_gains(
         for key, row in sums.iterrows():
             fields = dict(zip(_CELL, key, strict=True))
             with_gain = int(row["_has"])
-            gain = (
-                float(row["_log_likelihood"] - row["_log_likelihood_against"])
-                if with_gain
-                else np.nan
-            )
-            spikes, seconds = float(row["_n_spikes"]), float(row["_held_out_s"])
             by_reason, kinds_of = why[key]
             out.append(
                 {
@@ -1490,12 +1483,7 @@ def heldout_gains(
                     "base": _BASE_OF.get(comparison.name, ""),
                     **fields,
                     "epoch": "",
-                    "gain_nats": gain,
-                    "gain_per_spike": gain / spikes if spikes > 0 else np.nan,
-                    "gain_per_second": gain / seconds if seconds > 0 else np.nan,
-                    "n_events": spikes,
-                    "held_out_s": seconds,
-                    "n_rows": int(row["_n_rows"]),
+                    **_gains(row, with_gain, ""),
                     "n_visits": int(row["_n_visits"]),
                     "log_likelihood": float(row["_log_likelihood"]),
                     "log_likelihood_against": float(row["_log_likelihood_against"]),
@@ -1508,7 +1496,11 @@ def heldout_gains(
                     "why_no_gain": "" if with_gain else "; ".join(kinds_of),
                     "n_rows_not_common": int(row["n_rows_not_common"]),
                     "n_train_rows_not_common": int(row["n_train_rows_not_common"]),
-                    **_region_gains(row, with_gain),
+                    **{
+                        k: v
+                        for r in REGIONS
+                        for k, v in _gains(row, with_gain, r).items()
+                    },
                 }
             )
     frame = pd.DataFrame(out)
