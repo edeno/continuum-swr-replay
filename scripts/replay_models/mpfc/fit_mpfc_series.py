@@ -109,6 +109,7 @@ from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
     nwb_file_name,
     parse_nwb_filename,
 )
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
 from continuum_swr_replay.runs.fit_provenance import record_inputs  # noqa: E402
 from scripts.replay_models import _series_families  # noqa: E402, F401
@@ -145,7 +146,7 @@ def plan_parser() -> argparse.ArgumentParser:
         help=f"'simulated:<scenario>:<seed>' ({rs.FAMILIES[mrun.NAME].response_help}; a "
         f"scenario of {list(sim.SCENARIOS)}) or 'real'.",
     )
-    parser.add_argument(rs.ALLOW_REAL, action="store_true")
+    parser.add_argument(sp.ALLOW_REAL, action="store_true")
     parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
     parser.add_argument(
         "--days", nargs="*", default=None, help="NWB file names (default: all days)."
@@ -232,7 +233,7 @@ def planned_days(
         if nwb in sorted_names:
             animal, date = parse_nwb_filename(nwb)
             keys.append((animal, str(date), str(epoch)))
-    analyzed, not_analyzed = rs.analyzed_sessions(keys)
+    analyzed, not_analyzed = sp.analyzed_sessions(keys)
     return analyzed, dict(sorted(not_analyzed.items()))
 
 
@@ -355,7 +356,7 @@ def cell_choice(plan: rs.Plan, day, nwb: str) -> mio.CellChoice:
     return mio.choose_cells(day, n, seed=settings["cells_seed"])
 
 
-def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One day's rows, cells, counts and event sets (module docstring)."""
     inputs = mrun.inputs()
     all_keys = [tuple(k) for keys in plan.sessions.values() for k in keys]
@@ -405,7 +406,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
             outputs.append(path)
     path = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
     clock = time.perf_counter()
-    rs.write_pickle(path, {"format": mrun.COHORT_FORMAT, "day": day, **stored})
+    sp.write_pickle(path, {"format": mrun.COHORT_FORMAT, "day": day, **stored})
     seconds["write"] = time.perf_counter() - clock
     rs.provenance(
         plan,
@@ -429,20 +430,20 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pa
 # --- The fit -------------------------------------------------------------------------------
 
 
-def fit_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One day's and model's fit over the day's cells (module docstring)."""
     cohort = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
-    rs.require_source(
-        run_dir, rs.Piece("cohort", piece.animal, fit_by=piece.fit_by), cohort
+    sp.require_source(
+        run_dir, sp.Piece("cohort", piece.animal, fit_by=piece.fit_by), cohort
     )
     parent_name = mrun.planned_parent(plan, piece.model)
     parent, parent_path = None, None
     if parent_name is not None:
         # the worker loop ran this piece only after its parent's was ok
         # (_mpfc_run.depends_on)
-        source = rs.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
+        source = sp.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
         parent_path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
-        rs.require_source(run_dir, source, parent_path)
+        sp.require_source(run_dir, source, parent_path)
         parent = mio.load_day_fit(parent_path)
     prepared = mrun.prepared_day(cohort)
     clock = time.perf_counter()

@@ -132,6 +132,7 @@ summary builders read a series run through one reader,
 whole (`check_complete`) or a held-out stage of other fits (`check_same_fits`).
 Each family's pinned held-out stage is `paths.series_heldout_dir`; a run named
 on the command line has its one stage (`series_comparison.only_heldout_dir`).
+A figure takes both from `series_comparison.series_run`.
 
 - The width: every figure and every page is saved at the journal's full page
   width, 17.2 to 17.4 cm (Neuron: 17.4 cm; the lead, 2026-12-05). A figure is

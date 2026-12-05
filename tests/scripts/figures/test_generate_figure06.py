@@ -278,7 +278,7 @@ def test_a_missing_table_is_refused_by_name(tmp_path, tables):
     )
     content = write_run(tmp_path / "content", tables[1])
     with pytest.raises(FileNotFoundError, match="'history_curves'"):
-        figure.read_inputs(rate, content)
+        figure.read_inputs(rate, content, None, rate / "heldout", content / "heldout")
 
 
 def test_main_reads_both_runs_and_records_what_it_read(

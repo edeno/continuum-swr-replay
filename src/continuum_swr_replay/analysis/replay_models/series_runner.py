@@ -4,7 +4,8 @@ run, the families, and the stages every family shares. Each family's scripts
 call it: a plan names its family (:data:`FAMILIES`), which sets its stages,
 its models, its simulated scenarios and its root; everything else is the same
 code. The bookkeeping that needs no model (the pieces, their claims and
-status, the device, the stage command's options) is ``runs.series_pieces``.
+status, the loop that runs a stage's pieces, the device, the stage command's
+options) is ``runs.series_pieces``.
 
 A run is one folder under the family's root (``paths.rate_series_root()``
 and the others), named ``<run id>__response-<response>``: ``response-real``
@@ -45,10 +46,8 @@ import hashlib
 import importlib
 import json
 import re
-import resource
 import sys
 import time
-import traceback
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -63,6 +62,7 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
     VisitRateSettings,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import settings_id
+from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMARIES
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
@@ -75,33 +75,25 @@ from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.series_pieces import (
     _CURRENT,
     _DEVICE,
-    _WAIT,
     ALLOW_REAL,
     STAGES,
     STAGES_OF_STORED_OUTPUTS,
     WITHOUT_ROWS,
     Piece,
     SourceNotReady,
-    _claim,
-    _dependency,
-    _gpu_peak_bytes,
-    _next_piece,
     _status,
     _without_times,
-    _write_status,
     analyzed_sessions,
-    claim_path,
     clear_claims,
     code_state,
     cohort_path,
     exit_on_failure,
-    finished,
     fit_path,
     plan_path,
     read_cohort,
     record_output,
-    remove_outputs,
     require_source,
+    run_pieces,
     safe,
     setup_device,
     spread_sessions,
@@ -796,7 +788,7 @@ def provenance(
                     for fit_by in plan.fit_bys
                 },
                 "device": dict(_DEVICE),
-                # the stage's (run_stage), read once for all its outputs
+                # the stage's (series_pieces.run_pieces), read once for all its outputs
                 "code": _CURRENT["record"]["code"] if _CURRENT else code_state(),
                 **dict(extra or {}),
             }
@@ -880,11 +872,6 @@ def gathered(run_dir: Path, sources: list[Piece]) -> dict[str, pd.DataFrame]:
     }
 
 
-#: The seconds a worker waits before it looks again at the pieces a piece
-#: depends on that another worker runs (:func:`run_stage`).
-DEPENDENCY_POLL_S = 5.0
-
-
 def run_stage(
     run_dir: Path,
     stage: str,
@@ -896,23 +883,9 @@ def run_stage(
     tag: str = "",
     options: Mapping | None = None,
 ) -> dict[str, int]:
-    """Run each piece of a stage that is not finished and that no other
-    worker holds; record each piece's status.
-
-    A piece first removes the outputs its last status records
-    (:func:`remove_outputs`), so that no output of an earlier run is left to
-    be read; its status records each output as it is written, with its size
-    and digest (:func:`record_output`), the code (:func:`code_state`), the
-    response and the device.
-
-    A piece that depends on others of the stage (:attr:`Family.depends_on`)
-    runs only when they are ok: while one is still to run in this worker or
-    runs in a live worker (:func:`claim_alive`) it waits (the worker takes
-    the other pieces meanwhile, and looks again every
-    :data:`DEPENDENCY_POLL_S` seconds when none is left); when one failed,
-    is not planned, has not run with no worker holding it, or its worker is
-    gone, the piece fails, naming it. With :attr:`Family.affinity`, a worker
-    takes next the free piece of the same key as the one it ran last.
+    """Run each piece of a stage of the run ``run_dir`` that is not finished
+    and that no other worker holds (``series_pieces.run_pieces``, with the
+    family's :attr:`Family.depends_on` and :attr:`Family.affinity`).
 
     Parameters
     ----------
@@ -920,21 +893,8 @@ def run_stage(
     stage : str
     work : callable
         (plan, piece) -> the outputs it wrote.
-    only : sequence of str
-        Piece names to run (empty: every piece).
-    overwrite : bool
-        Run again the pieces finished before ``overwrite_before`` (default:
-        this call's start), once: a piece another worker ran again since is
-        finished.
-    overwrite_before : str, optional
-        An ISO time (UTC); the launcher gives its start, so that the workers
-        of one launch run each piece once.
-    tag : str
-        The settings of a stage that can run with several (its status and
-        claims are kept apart by it; a family's own pieces read it).
-    options : mapping, optional
-        The stage's options that change what a piece stores (the fit stage's
-        ``collinearity``), recorded in each piece's status (``options``).
+    only, overwrite, overwrite_before, tag, options
+        As ``series_pieces.run_pieces``.
 
     Returns
     -------
@@ -944,117 +904,22 @@ def run_stage(
     """
     plan = read_plan(run_dir)
     family = FAMILIES[plan.family]
-    out = {"ok": 0, "failed": 0, "skipped": 0, "held": 0}
-    before = None
-    if overwrite:
-        before = overwrite_before or datetime.now(UTC).isoformat()
-    code = code_state()
-    planned = pieces(plan, stage, tag)
-    pending = [p for p in planned if not only or p.name in only]
-    waiting, last, progressed = [], None, False
-    while pending:
-        piece = _next_piece(pending, family.affinity, last)
-        pending.remove(piece)
-        if finished(run_dir, piece, tag, before):
-            out["skipped"] += 1
-        else:
-            blocked = None
-            for parent in family.depends_on(plan, piece, tag):
-                blocked = _dependency(
-                    run_dir, parent, planned, pending + waiting, tag, before
-                )
-                if blocked is not None:
-                    break
-            if blocked is _WAIT:
-                waiting.append(piece)
-            elif not _claim(run_dir, piece, tag):
-                out["held"] += 1
-            elif finished(run_dir, piece, tag, before):  # finished while we claimed it
-                claim_path(run_dir, piece, tag).unlink(missing_ok=True)
-                out["skipped"] += 1
-            else:
-                run = (
-                    work
-                    if blocked is None
-                    else partial(_refuse, f"the piece {piece.name} {blocked}")
-                )
-                out[_run_piece(run_dir, plan, piece, run, tag, code, options)] += 1
-                last, progressed = piece, True
-        if not pending and waiting:
-            if not progressed:
-                time.sleep(DEPENDENCY_POLL_S)
-            pending, waiting, progressed = waiting, [], False
+    out = run_pieces(
+        run_dir,
+        plan,
+        pieces(plan, stage, tag),
+        work,
+        depends_on=family.depends_on,
+        affinity=family.affinity,
+        code=code_state(),
+        only=only,
+        overwrite=overwrite,
+        overwrite_before=overwrite_before,
+        tag=tag,
+        options=options,
+    )
     print(f"[{stage}] {out}", flush=True)
     return out
-
-
-def _refuse(message: str, plan: Plan, piece: Piece) -> None:
-    raise SourceNotReady(message)
-
-
-def _run_piece(
-    run_dir: Path,
-    plan: Plan,
-    piece: Piece,
-    work: Callable[[Plan, Piece], Sequence[Path]],
-    tag: str,
-    code: Mapping,
-    options: Mapping | None,
-) -> str:
-    """Run one claimed piece and record its status; returns ``"ok"`` or
-    ``"failed"``."""
-    stage = piece.stage
-    old = _status(run_dir, piece, tag) or {}
-    removed = remove_outputs(old)
-    started = datetime.now(UTC).isoformat()
-    clock = time.perf_counter()
-    record = {
-        "piece": dataclasses.asdict(piece),
-        "name": piece.name,
-        "tag": tag,
-        "status": "running",
-        "started": started,
-        "removed_before_start": removed,
-        "code": code,
-        "commit": code["commit"],
-        "response": plan.response,
-        "options": dict(options or {}),
-    }
-    _CURRENT.clear()
-    _CURRENT.update(
-        run_dir=run_dir,
-        piece=piece,
-        tag=tag,
-        started=started,
-        outputs=[],
-        record=record,
-    )
-    _write_status({**record, "outputs": []})
-    try:
-        print(f"[{stage}] {piece.name} ...", flush=True)
-        work(plan, piece)
-        record |= {"status": "ok"}
-    except Exception as error:  # a failed piece is recorded; the others run
-        record |= {
-            "status": "failed",
-            "error": f"{type(error).__name__}: {error}",
-            "traceback": traceback.format_exc(),
-        }
-        print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
-    finally:
-        record |= {
-            "outputs": _CURRENT["outputs"],
-            "finished": datetime.now(UTC).isoformat(),
-            "seconds": time.perf_counter() - clock,
-            "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-            / 1e6,
-            "gpu_peak_bytes": _gpu_peak_bytes(),
-            "device": dict(_DEVICE),
-        }
-        _write_status(record)
-        _CURRENT.clear()
-        claim_path(run_dir, piece, tag).unlink(missing_ok=True)
-    return record["status"]
 
 
 def manifest(run_dir: Path) -> dict:
@@ -1907,7 +1772,7 @@ def summarize_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]
     summarize = FAMILIES[plan.family].hook("summaries")
     read, complete = completeness(run_dir, plan, ("read", "rates"), args.allow_partial)
     made, errors = summarize(gathered(run_dir, read), plan)
-    folder = Path(run_dir) / "summaries"
+    folder = Path(run_dir) / SUMMARIES
     return write_summaries(plan, piece, folder, made, errors, complete)
 
 

@@ -205,13 +205,12 @@ from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  
     LENGTH_CELLS,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (  # noqa: E402
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    SUMMARIES,
     check_complete,
     rates_record,
     read_heldout,
@@ -687,39 +686,29 @@ CLOCK_LABEL_IN = 0.12
 
 
 def read_summary_inputs(
-    run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    heldout: Path | None = None,
+    run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
-    """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
-    default ``paths.CONTENT_SERIES_RUN``), the current arm's curves
+    """The second page's tables: :data:`TABLES` of the run ``run_dir``
+    (``series_comparison.series_run``), the current arm's curves
     (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
-    :data:`RATE_TABLES` from
-    ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial) and the held-out gains and their summary of the
-    stage ``heldout``, by default the pinned one
-    (``series_run_reader.read_heldout``, ``paths.series_heldout_dir``)."""
-    if run_dir is None:
-        run_dir = paths.content_series_run_dir()
-    current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
-    optional = [
-        name
-        for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
-        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
-        for name in names
-    ]
-    tables = read_summaries(run_dir, (*TABLES, *optional)) | read_summaries(
+    :data:`RATE_TABLES` from ``rates_dir`` (None: the run), the checks
+    summary's calibration (refused when partial) and the held-out gains and
+    their summary of the stage ``heldout``
+    (``series_run_reader.read_heldout``)."""
+    optional = (
+        CURRENT_ARM_CURVES,
+        over_animals(CURRENT_ARM_CURVES),
+        *FITTED_BY_SECOND_TABLES,
+        *FITTED_RECENCY_TABLES,
+    )
+    tables = read_summaries(run_dir, TABLES, optional) | read_summaries(
         rates_dir or run_dir, RATE_TABLES
     )
     calibration = pd.read_parquet(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
     check_complete(calibration, CALIBRATION)
-    return (
-        tables
-        | {CALIBRATION: calibration}
-        | read_heldout(heldout or paths.series_heldout_dir("content"))
-    )
+    return tables | {CALIBRATION: calibration} | read_heldout(heldout)
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1248,13 +1237,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    content_run = args.run_dir or paths.content_series_run_dir()
+    content_run, heldout = series_run("content", args.run_dir)
     rates_dir = args.rates_dir or content_run
-    heldout = (
-        only_heldout_dir(content_run)
-        if args.run_dir
-        else paths.series_heldout_dir("content")
-    )
     summary_tables = read_summary_inputs(content_run, rates_dir, heldout)
     summary = generate_summary_figure(summary_tables)
     check_full_width(summary)

@@ -71,15 +71,21 @@ planned piece was not read, and ``animals_read`` lists the animals all of
 whose planned pieces were read, beside ``animals_planned``."""
 
 
-def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFrame]:
-    """Read the summary tables ``names`` of the run ``run_dir``.
+def read_summaries(
+    run_dir: Path, names: Iterable[str], optional: Iterable[str] = ()
+) -> dict[str, pd.DataFrame]:
+    """Read the summary tables ``names`` of the run ``run_dir``, and those of
+    ``optional`` it holds.
 
     Parameters
     ----------
     run_dir : Path
-        The run's folder (``paths.rate_series_run_dir()``).
+        The run's folder (``paths.rate_series_run_dir()`` and the others).
     names : iterable of str
         The tables, by the stem of their file in ``summaries/``.
+    optional : iterable of str
+        Tables read when the run holds them (a run made before they were
+        added has not).
 
     Returns
     -------
@@ -89,23 +95,25 @@ def read_summaries(run_dir: Path, names: Iterable[str]) -> dict[str, pd.DataFram
     Raises
     ------
     FileNotFoundError
-        If the run has no summaries folder, or naming every table it lacks.
+        If the run has no summaries folder, or naming every table of
+        ``names`` it lacks.
     ValueError
         If a table was not made from the whole run (:func:`check_complete`).
     """
     folder = Path(run_dir) / SUMMARIES
+    run = f"{Path(run_dir).parent.name}/{Path(run_dir).name}"
     if not folder.is_dir():
         raise FileNotFoundError(
-            f"The rate series run {Path(run_dir).name!r} has no summaries "
-            f"({folder}); paths.RATE_SERIES_RUN names the run the figures read."
+            f"The series run {run!r} has no summaries ({folder}); the pins "
+            "paths.*_SERIES_RUN name the runs the figures read."
         )
     names = list(names)
     missing = [name for name in names if not (folder / f"{name}.parquet").is_file()]
     if missing:
         raise FileNotFoundError(
-            f"The rate series run {Path(run_dir).name!r} lacks the summary "
-            f"tables {missing} in {folder}."
+            f"The series run {run!r} lacks the summary tables {missing} in {folder}."
         )
+    names += [name for name in optional if (folder / f"{name}.parquet").is_file()]
     tables = {name: pd.read_parquet(folder / f"{name}.parquet") for name in names}
     for name, table in tables.items():
         check_complete(table, name)
@@ -268,7 +276,7 @@ def summaries_record(
     """
     out = {}
     for name in names:
-        path = Path(folder) / "summaries" / f"{name}.parquet"
+        path = Path(folder) / SUMMARIES / f"{name}.parquet"
         sidecar = fit_provenance_path(path)
         out[name] = {
             "sha256": sha256_file(path),

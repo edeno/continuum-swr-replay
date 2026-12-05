@@ -1,6 +1,7 @@
 """The bookkeeping of a model series' run that needs nothing of the models:
-its pieces, where their outputs are, their claims and status, the device a
-worker computes on and the options of a stage command. The series' runner
+its pieces, where their outputs are, their claims and status, the loop that
+runs a stage's pieces (:func:`run_pieces`), the device a worker computes on and
+the options of a stage command. The series' runner
 (``analysis/replay_models/series_runner.py``: the plan, the families, the
 stages) builds on it; it reads no model.
 
@@ -19,11 +20,17 @@ started and unchanged (:func:`require_source`).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
 import os
 import re
+import resource
+import time
+import traceback
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -319,7 +326,7 @@ def without_labels(table: pd.DataFrame) -> pd.DataFrame:
 _DEVICE: dict = {}
 
 
-#: The piece this process runs now (:func:`run_stage`): its run folder,
+#: The piece this process runs now (:func:`run_pieces`): its run folder,
 #: piece, tag, start and the outputs it has written so far.
 _CURRENT: dict = {}
 
@@ -596,6 +603,191 @@ def _next_piece(
     if affinity is not None and last is not None:
         return next((p for p in pending if affinity(p) == affinity(last)), pending[0])
     return pending[0]
+
+
+#: The seconds a worker waits before it looks again at the pieces a piece
+#: depends on that another worker runs (:func:`run_pieces`).
+DEPENDENCY_POLL_S = 5.0
+
+
+def run_pieces(
+    run_dir: Path,
+    plan: object,
+    planned: Sequence[Piece],
+    work: Callable[[object, Piece], Sequence[Path]],
+    *,
+    depends_on: Callable[[object, Piece, str], Sequence[Piece]],
+    affinity: Callable[[Piece], object] | None,
+    code: Mapping,
+    only: Sequence[str] = (),
+    overwrite: bool = False,
+    overwrite_before: str | None = None,
+    tag: str = "",
+    options: Mapping | None = None,
+) -> dict[str, int]:
+    """Run each piece of ``planned`` (one stage's) that is not finished and
+    that no other worker holds; record each piece's status.
+
+    A piece first removes the outputs its last status records
+    (:func:`remove_outputs`), so that no output of an earlier run is left to
+    be read; its status records each output as it is written, with its size
+    and digest (:func:`record_output`), the code (:func:`code_state`), the
+    response and the device.
+
+    A piece that depends on others of the stage (``depends_on``) runs only when they are ok: while one is still to run in this worker or
+    runs in a live worker (:func:`claim_alive`) it waits (the worker takes
+    the other pieces meanwhile, and looks again every
+    :data:`DEPENDENCY_POLL_S` seconds when none is left); when one failed,
+    is not planned, has not run with no worker holding it, or its worker is
+    gone, the piece fails, naming it. With an ``affinity``, a worker takes
+    next the free piece of the same key as the one it ran last.
+
+    Parameters
+    ----------
+    run_dir : Path
+    plan : object
+        The run's plan (``series_runner.Plan``), given to ``work`` and
+        ``depends_on``; its ``response`` is recorded in each status.
+    planned : sequence of Piece
+        The stage's planned pieces (``series_runner.pieces``).
+    work : callable
+        (plan, piece) -> the outputs it wrote.
+    depends_on : callable
+        (plan, piece, tag) -> the pieces that must be ``ok`` before it runs.
+    affinity : callable or None
+        piece -> a key; a worker takes next a piece of the key it ran last.
+    code : mapping
+        The code the pieces run (:func:`code_state`), recorded in each status.
+    only : sequence of str
+        Piece names to run (empty: every piece).
+    overwrite : bool
+        Run again the pieces finished before ``overwrite_before`` (default:
+        this call's start), once: a piece another worker ran again since is
+        finished.
+    overwrite_before : str, optional
+        An ISO time (UTC); the launcher gives its start, so that the workers
+        of one launch run each piece once.
+    tag : str
+        The settings of a stage that can run with several (its status and
+        claims are kept apart by it; a family's own pieces read it).
+    options : mapping, optional
+        The stage's options that change what a piece stores (the fit stage's
+        ``collinearity``), recorded in each piece's status (``options``).
+
+    Returns
+    -------
+    dict
+        The pieces ``ok``, ``failed``, ``skipped`` (finished) and ``held``
+        (another worker's), in this call.
+    """
+    out = {"ok": 0, "failed": 0, "skipped": 0, "held": 0}
+    before = None
+    if overwrite:
+        before = overwrite_before or datetime.now(UTC).isoformat()
+    pending = [p for p in planned if not only or p.name in only]
+    waiting, last, progressed = [], None, False
+    while pending:
+        piece = _next_piece(pending, affinity, last)
+        pending.remove(piece)
+        if finished(run_dir, piece, tag, before):
+            out["skipped"] += 1
+        else:
+            blocked = None
+            for parent in depends_on(plan, piece, tag):
+                blocked = _dependency(
+                    run_dir, parent, planned, pending + waiting, tag, before
+                )
+                if blocked is not None:
+                    break
+            if blocked is _WAIT:
+                waiting.append(piece)
+            elif not _claim(run_dir, piece, tag):
+                out["held"] += 1
+            elif finished(run_dir, piece, tag, before):  # finished while we claimed it
+                claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+                out["skipped"] += 1
+            else:
+                run = (
+                    work
+                    if blocked is None
+                    else partial(_refuse, f"the piece {piece.name} {blocked}")
+                )
+                out[_run_piece(run_dir, plan, piece, run, tag, code, options)] += 1
+                last, progressed = piece, True
+        if not pending and waiting:
+            if not progressed:
+                time.sleep(DEPENDENCY_POLL_S)
+            pending, waiting, progressed = waiting, [], False
+    return out
+
+
+def _refuse(message: str, plan: object, piece: Piece) -> None:
+    raise SourceNotReady(message)
+
+
+def _run_piece(
+    run_dir: Path,
+    plan: object,
+    piece: Piece,
+    work: Callable[[object, Piece], Sequence[Path]],
+    tag: str,
+    code: Mapping,
+    options: Mapping | None,
+) -> str:
+    """Run one claimed piece and record its status; returns ``"ok"`` or
+    ``"failed"``."""
+    stage = piece.stage
+    old = _status(run_dir, piece, tag) or {}
+    removed = remove_outputs(old)
+    started = datetime.now(UTC).isoformat()
+    clock = time.perf_counter()
+    record = {
+        "piece": dataclasses.asdict(piece),
+        "name": piece.name,
+        "tag": tag,
+        "status": "running",
+        "started": started,
+        "removed_before_start": removed,
+        "code": code,
+        "commit": code["commit"],
+        "response": plan.response,
+        "options": dict(options or {}),
+    }
+    _CURRENT.clear()
+    _CURRENT.update(
+        run_dir=run_dir,
+        piece=piece,
+        tag=tag,
+        started=started,
+        outputs=[],
+        record=record,
+    )
+    _write_status({**record, "outputs": []})
+    try:
+        print(f"[{stage}] {piece.name} ...", flush=True)
+        work(plan, piece)
+        record |= {"status": "ok"}
+    except Exception as error:  # a failed piece is recorded; the others run
+        record |= {
+            "status": "failed",
+            "error": f"{type(error).__name__}: {error}",
+            "traceback": traceback.format_exc(),
+        }
+        print(f"[{stage}] {piece.name} FAILED: {record['error']}", flush=True)
+    finally:
+        record |= {
+            "outputs": _CURRENT["outputs"],
+            "finished": datetime.now(UTC).isoformat(),
+            "seconds": time.perf_counter() - clock,
+            "process_max_rss_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+            / 1e6,
+            "gpu_peak_bytes": _gpu_peak_bytes(),
+            "device": dict(_DEVICE),
+        }
+        _write_status(record)
+        _CURRENT.clear()
+        claim_path(run_dir, piece, tag).unlink(missing_ok=True)
+    return record["status"]
 
 
 # --- The command line every stage shares ----------------------------------------------
