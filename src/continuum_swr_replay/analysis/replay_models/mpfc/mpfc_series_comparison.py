@@ -695,6 +695,11 @@ def _cell_reason(fit: ms.DayFit, b: int) -> str:
     return f"{TRAINING_FIT_FAILED}: {fit.why_not_kept(b)}"
 
 
+#: The most bytes of own-history columns a fold's scores make on the device
+#: at once (``_HeldOut.own_columns``: a chunk of cells at a time).
+_OWN_CHUNK_BYTES = 2**28
+
+
 class _HeldOut:
     """The held-out rows of one fold and what every model's score reads of
     them, made once per fold: the rows, counts and offsets, each epoch's
@@ -797,11 +802,20 @@ class _HeldOut:
 
     def own_columns(self, b: int) -> np.ndarray:
         """Cell position ``b``'s own-history columns on the scored rows: the
-        day's (``OwnHistory`` of the day at those rows), made once per fold."""
-        if b not in self._own_columns:
-            self._own_columns[b] = self.prepared.own_history().columns(
-                b, self.scored_index
+        day's (``OwnHistory`` of the day at those rows), made once per fold
+        for every cell, on the device a chunk of cells at a time (at most
+        :data:`_OWN_CHUNK_BYTES` of columns each)."""
+        if not self._own_columns:
+            own = self.prepared.own_history()
+            n = self.cells.size
+            size = max(
+                1, _OWN_CHUNK_BYTES // (8 * own.q * max(1, self.scored_index.size))
             )
+            for start in range(0, n, size):
+                indices = np.arange(start, min(start + size, n))
+                block = np.asarray(own(indices, self.scored_index))
+                for i, c in enumerate(indices.tolist()):
+                    self._own_columns[c] = block[i]
         return self._own_columns[b]
 
 
