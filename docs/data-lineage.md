@@ -34,7 +34,7 @@ hand-joined string. Nothing under the root is committed.
 | Canonical tables | `replay_content/{event,event_arm,event_patch,event_sequence,stop,qvals,event_onset}_table.parquet`; ContFrag tables under `contfrag_replay_content/` | `scripts/tables/` and `scripts/behavior/` (order in [reproduce.md](reproduce.md#the-full-rebuild)) |
 | Part 3 fits | `replay_content/models*/` and the other result folders under `replay_content/` | `scripts/replay_models/` (`rate/`, `content/`, `coupling/`, `choice/`), all run by `scripts/workflows/run_refits.py` |
 | Detector comparison | `replay_detection_comparison/{memoryless,carey,inventory,event_features}/<run id>/` | `scripts/detection/` (the detectors), `scripts/detector_comparison/` (the comparison and event features) |
-| Part 4 fits (mPFC) | `{epoch_id}_mPFC_modulation.pkl` and its `.npy` arrays | `scripts/pfc/run_pfc_analysis_bandit.py` |
+| Part 4 fits (mPFC) | `replay_content/models_mpfc_series/<run id>__response-<response>/` | `scripts/replay_models/mpfc/` |
 
 Two settings tie the decodes to the detector runs:
 `ARTIFACT_INTERVALS_RUN` and `SWR_INVENTORY_RUN` in
