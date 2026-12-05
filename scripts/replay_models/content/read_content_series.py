@@ -100,7 +100,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate import (  # noq
 from continuum_swr_replay.runs.io import (
     sha256_file,  # noqa: E402
 )
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 FAMILY = "content"
@@ -188,28 +187,39 @@ def fitted_share_tables(
     ``"animal"``. The events are those of the fit's rows; none without them.
     """
     sessions = {
-        tuple(key): rows
+        key: rows
         for frame in fitted.values()
         if len(frame)
-        for key, rows in frame.groupby(list(SESSION_COLUMNS), sort=True)
+        for key, rows in cs.session_rows(frame).items()
     }
     if not sessions:
         return {}
-    share = {"share": checks.PREDICTED}
+    shares = _share_tables(sessions, checks.PREDICTED)
+    return {f"fitted_{name}": table for name, table in shares.items()}
+
+
+def _share_tables(
+    sessions: Mapping[tuple, pd.DataFrame], share: str
+) -> dict[str, pd.DataFrame]:
+    """The shares of ``share`` in the observed shares' cells, ``fit_by``
+    ``"animal"``: ``shares`` (both clocks and the length,
+    ``plain_shares.observed_shares``), ``shares_by_second`` (the time since
+    arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``) and
+    ``recency_shares`` (``plain_shares.observed_recency_shares``)."""
     return {
-        "fitted_shares": pd.concat(
+        "shares": pd.concat(
             [
-                ps.observed_shares(sessions, axis, **share)
+                ps.observed_shares(sessions, axis, share=share)
                 for axis in (*ps.AXES, ps.LENGTH)
             ],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
-        "fitted_shares_by_second": ps.observed_shares(
-            sessions, "arrival", width=ps.WIDE_ARRIVAL_CELL_S, **share
+        "shares_by_second": ps.observed_shares(
+            sessions, "arrival", width=ps.WIDE_ARRIVAL_CELL_S, share=share
         ).assign(fit_by=RATES_FIT_BY),
-        "fitted_recency_shares": ps.observed_recency_shares(
-            sessions, share=checks.PREDICTED
-        ).assign(fit_by=RATES_FIT_BY),
+        "recency_shares": ps.observed_recency_shares(sessions, share=share).assign(
+            fit_by=RATES_FIT_BY
+        ),
     }
 
 
@@ -248,11 +258,9 @@ def rate_tables(
         with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
+    observed = _share_tables(cohort, cs.RESPONSE)
     return {
-        "observed_shares": pd.concat(
-            [ps.observed_shares(cohort, axis) for axis in (*ps.AXES, ps.LENGTH)],
-            ignore_index=True,
-        ).assign(fit_by=RATES_FIT_BY),
+        "observed_shares": observed["shares"],
         "content_weighted_rates": pd.concat(
             [
                 cwr.content_weighted_rates(bins, shares, ps.ARM_CLASSES, axis=axis)
@@ -260,12 +268,8 @@ def rate_tables(
             ],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
-        "observed_recency_shares": ps.observed_recency_shares(cohort).assign(
-            fit_by=RATES_FIT_BY
-        ),
-        "observed_shares_by_second": ps.observed_shares(
-            cohort, "arrival", width=ps.WIDE_ARRIVAL_CELL_S
-        ).assign(fit_by=RATES_FIT_BY),
+        "observed_recency_shares": observed["recency_shares"],
+        "observed_shares_by_second": observed["shares_by_second"],
         "previous_arm_ratio": ps.previous_arm_ratio(cohort).assign(fit_by=RATES_FIT_BY),
         "successive_overlap": checks.successive_overlap(cohort).assign(
             fit_by=RATES_FIT_BY
