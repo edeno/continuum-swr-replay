@@ -1,7 +1,8 @@
 """Folds of whole trials, balanced by destination well, long stays cut into pieces.
 
-The project's one fold rule, for the regression models and the held-out scores
-of the event evidence alike. Inside an epoch each row (a time bin, or an event
+The fold rule of the held-out scores of the event evidence. The behavior
+series fold blocks of visits instead (``replay_models.series_comparison.visit_folds``)
+and take only :data:`N_FOLDS` from here. Inside an epoch each row (a time bin, or an event
 placed by its start time) belongs to a trial segment: from a
 trial's departure from a well to the next departure, so the run to a well and
 the whole stay there are one segment, its class the destination well

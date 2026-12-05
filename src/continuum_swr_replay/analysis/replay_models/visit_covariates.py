@@ -1,4 +1,5 @@
-"""The visit covariates of the rate series: one row per analyzed well visit.
+"""The visit covariates of the rate and content series: one row per analyzed
+well visit.
 
 :func:`visit_covariates` gives, for the analyzed visits of one session (the
 visits with an in-visit bin of ``visit_design.visit_timebins``), four
@@ -11,7 +12,7 @@ series' names (:data:`SERIES_COLUMNS`) and the columns:
   probability squared.
 - ``trial``: :data:`TRIAL`, the visit's place among the session's port
   experiences (``experience_id``, 0 the initial one). Its one producer is
-  ``visit_rate.outcome_columns``; this module only names it.
+  ``series_form.outcome_columns``; this module only names it.
   ``qvals_table``'s ``trial_number_by_epoch`` is the same count plus a
   constant in each session (in some sessions the behavioral model's trials
   start above 0); it is kept beside, as a check.
@@ -120,7 +121,7 @@ VALUE = "reward_belief_mean_chosen_arm_preoutcome"
 #: The variance of that belief.
 UNCERTAINTY = "reward_belief_variance_chosen_arm_preoutcome"
 #: The visit's place among the session's port experiences (made by
-#: ``visit_rate.outcome_columns``).
+#: ``series_form.outcome_columns``).
 TRIAL = "visit_index"
 #: The trials since the contingency block began (``qvals_table``).
 SINCE_RULE_CHANGE = "trials_since_block_change"

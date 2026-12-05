@@ -652,7 +652,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.GOAL_ARRIVAL,
             availability=Availability.PRE_OUTCOME,
             support="every well visit",
-            producer="replay_models.rate.visit_rate.outcome_columns",
+            producer="replay_models.series_form.outcome_columns",
             missingness="none",
         ),
         _definition(
@@ -680,7 +680,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.GOAL_ARRIVAL,
             availability=Availability.POST_CHOICE,
             support="every well visit",
-            producer="replay_models.rate.visit_rate.outcome_columns",
+            producer="replay_models.series_form.outcome_columns",
             missingness="none",
         ),
         _definition(
@@ -695,7 +695,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.VISIT_BIN,
             availability=Availability.POST_OUTCOME,
             support="in-visit bins of the visit rate series",
-            producer="replay_models.rate.visit_rate.outcome_columns",
+            producer="replay_models.series_form.outcome_columns",
             missingness="none",
         ),
         *(
@@ -935,7 +935,7 @@ for lag in range(1, N_REWARD_LAGS + 1):
             clock=QueryClock.GOAL_ARRIVAL,
             availability=Availability.PRE_OUTCOME,
             support="in-visit bins of the visit rate series",
-            producer="replay_models.rate.visit_rate.outcome_columns",
+            producer="replay_models.series_form.outcome_columns",
             window=f"port-experience lag {lag}",
             missingness="none; 0 before the session's first visits",
         )
