@@ -200,11 +200,10 @@ def validate_required_session_data_keys(
 ) -> None:
     """Refuse to aggregate when ``data`` is missing required keys.
 
-    Both ``get_data_over_time`` (this module) and
-    :func:`continuum_swr_replay.analysis.contfrag.data_aggregation.get_contfrag_data_over_time`
-    require the same set of session-data keys (position, theta,
-    ripple, MUA, …). Routing both call sites through this helper
-    keeps the contract — and the error message — in one place so a
+    ``get_data_over_time`` (this module) requires a set of session-data keys
+    (position, theta, ripple, MUA, …). (The retired ContFrag aggregation
+    required the same set.) Routing the call through this helper keeps the
+    contract — and the error message — in one place so a
     test can pin the validator behavior directly without
     instantiating the full aggregation pipeline.
     """
@@ -224,9 +223,7 @@ def validate_results_position_time_alignment(
     """Refuse to attach decoder outputs to position rows on a
     different timebase.
 
-    The aggregations in this module and in
-    :mod:`continuum_swr_replay.analysis.contfrag.data_aggregation`
-    build ``data_over_time`` on ``position_info.index`` while pulling
+    The aggregation in this module builds ``data_over_time`` on ``position_info.index`` while pulling
     column values from ``results.time``-indexed arrays. A length-only
     check passes when the two axes share row count but are time-
     shifted, silently attaching event labels / probabilities / MAP
@@ -738,9 +735,7 @@ def get_data_over_time(
 def load_data_over_time(data_dir: Path) -> pd.DataFrame:
     """Load and concatenate the analyzed epochs' NonLocal processed data.
 
-    This loads data from the 4-state NonLocal detector only. For
-    ContFrag (2-state) data, use
-    :func:`continuum_swr_replay.analysis.contfrag.load_contfrag_data_over_time`.
+    This loads data from the 4-state NonLocal detector only.
 
     The epochs are the epoch register's analyzed ones
     (``epoch_register.analyzed_decode_files``), never a glob of `data_dir`, so a

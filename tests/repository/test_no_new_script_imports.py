@@ -23,13 +23,7 @@ from tests.support._imports import REPO, imported_modules, module_index
 SCRIPTS = REPO / "scripts"
 
 #: (importing file relative to the repo, target module) -> why it is allowed.
-ALLOWED: dict[tuple[str, str], str] = {
-    (
-        "scripts/exploratory/_content_cohort_control.py",
-        "scripts.replay_models.content.fit_swr_contrast_content",
-    ): "an unsupported one-off that drives the runner's main with the cohort "
-    "rule bypassed",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
 
 def _script_imports(path: Path, root: Path = SCRIPTS) -> set[str]:

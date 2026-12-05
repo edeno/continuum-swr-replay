@@ -27,13 +27,12 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
-from continuum_swr_replay.analysis.regression import simulation as engine
-from continuum_swr_replay.analysis.regression.contrasts import coefficient_contrast
+from continuum_swr_replay.analysis.event_tables.prepare_data import (
+    cached_port_experiences,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.record import PenaltySet
 from continuum_swr_replay.analysis.regression.sessions import (
-    PENALTY_RULES,
     fit_sessions,
     held_from,
 )
@@ -50,8 +49,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     unit_estimands,
 )
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
+from continuum_swr_replay.decoding.identifiers import (
+    format_epoch_identifier,
+    nwb_file_name,
+)
 from continuum_swr_replay.paths import table_path
-from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
 from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,
@@ -1215,7 +1217,7 @@ def test_no_old_name_remains() -> None:
     """The forms before the series and their fixed declared penalties are
     gone (models A and D, the by-outcome form, the calibration), and so are
     the window names of the thirty-first round."""
-    from continuum_swr_replay.analysis.regression import simulation, terms
+    from continuum_swr_replay.analysis.regression import terms
     from continuum_swr_replay.analysis.replay_models import declared_tests
     from continuum_swr_replay.analysis.replay_models.rate import (
         visit_rate_statistics,
@@ -1272,7 +1274,6 @@ def test_no_old_name_remains() -> None:
     fields = {f.name for f in dataclasses.fields(vr.VisitRateSettings)}
     assert not fields & {"clock_penalty", "reward_form", "calibrated_penalties"}
     assert "center_on" not in {f.name for f in dataclasses.fields(terms.Smooth)}
-    assert "share_below_support" not in simulation.SUMMARY_COLUMNS
 
 
 @pytest.mark.real_data
@@ -1292,7 +1293,13 @@ def test_one_real_session_of_each_kind() -> None:
 
     stops, events = _read("stop_table"), _read("event_table")
     excluded = excluded_intervals_by_session(stops)
-    experiences = session_port_experiences(**session)
+    experiences = cached_port_experiences(
+        format_epoch_identifier(
+            nwb_file_name(session["animal"], session["session_date"]),
+            session["epoch"],
+            "HPC",
+        )
+    )
     for kind in ("SWR", "No SWR"):
         rows = vr.cohort_rows(
             stops, events, experiences, kind=kind, excluded_intervals=excluded
@@ -1351,46 +1358,3 @@ def _small_cohort(kind: str) -> dict[tuple, vr.CohortRows]:
                 rows["count"] = rng.poisson(truth.expected).astype(float)
                 out[key] = cohorts.synthetic_cohort_rows(rows, kind)
     return out
-
-
-@pytest.mark.parametrize("fit_by", ["animal", "day", "session"])
-def test_the_engine_fits_each_unit_as_the_real_fit_does(fit_by) -> None:
-    """At every unit, the simulation engine (``regression.simulation``) fits
-    B2 at each unit with its own design and the real penalty rule (REML at
-    the animal; at a day or a session, the penalties the animal's fit of the
-    same data chose, held), so its records equal the real fit's
-    (``visit_rate.fit_visit_rate``) on the same rows and counts: coefficients
-    and penalties, with how each was set."""
-    cohort = _small_cohort("SWR")
-    settings = vr.VisitRateSettings(fit_by=fit_by, weak_prior_sd=2.0)
-    sessions = {
-        key: vr.model_rows(rows.rows, "B2", vr.VisitRateSettings())[0]
-        for key, rows in cohort.items()
-    }
-    pooled = pd.concat(sessions.values(), ignore_index=True)
-    design = vr.build_visit_rate_design("B2", pooled, settings)
-    model = engine.Model(
-        f"{fit_by}_sd2",
-        design,
-        Poisson(),
-        vr.RESPONSE,
-        vr.UNIT,
-        {"rew": coefficient_contrast(design.coef_names, (vr.REWARD,))},
-        fit_by=fit_by,
-        reml_terms=vr.curve_terms(vr.model_terms("B2", settings)),
-        unit_design=partial(vr.build_visit_rate_design, "B2", settings=settings),
-        penalties_from_animal=PENALTY_RULES[fit_by] == PenaltySet.HELD_FROM_ANIMAL,
-    )
-    engine_records = engine.fit_model(model, sessions, kind="SWR")
-    real = vr.fit_visit_rate(
-        cohort,
-        model="B2",
-        kind="SWR",
-        settings=vr.VisitRateSettings(fit_by=fit_by),
-    )
-    assert len(engine_records) == len(real.records)
-    for a, b in zip(engine_records, real.records, strict=True):
-        assert a.unit_key == b.unit_key
-        np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
-        assert a.log_penalty[vr.ARRIVAL_TERM] == b.log_penalty[vr.ARRIVAL_TERM]
-        assert a.log_penalty[vr.ARRIVAL_TERM]["set"] == PENALTY_RULES[fit_by]

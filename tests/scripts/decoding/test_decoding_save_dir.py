@@ -1,9 +1,9 @@
-"""Both HPC decoders stage, resume safely, refuse a CPU fallback, log provenance
-and take their masks and SWR labels from the SWR source.
+"""The HPC decoder stages, resumes safely, refuses a CPU fallback, logs provenance
+and takes its masks and SWR labels from the SWR source.
 
-``run_decoding_bandit.py`` (NonLocal) and ``run_decoding_contfrag.py``
-(ContFrag) share their flow (``scripts/decoding/_decode_runner.py``), each with
-its own ``RUNNER`` record, and write into ``--save_dir``, which defaults to ``Processed-Data``. A
+``run_decoding_bandit.py`` (NonLocal) runs the shared flow
+(``scripts/decoding/_decode_runner.py``) with its ``RUNNER`` record (the
+ContFrag decoder that shared it was retired on 2026-12-05), and writes into ``--save_dir``, which defaults to ``Processed-Data``. A
 rerun over the same folder resumes from it: the results are read back from that
 folder, never the canonical one, and only ``data_over_time`` is rewritten,
 because the reopened ``results.nc`` is still open lazily (Review Focus 1 of the
@@ -66,7 +66,6 @@ import pytest
 import xarray as xr
 
 from continuum_swr_replay import paths
-from continuum_swr_replay.analysis.contfrag import result_loading as contfrag_loading
 from continuum_swr_replay.analysis.event_definition import (
     analyzed_time,
     decode_masks,
@@ -137,11 +136,6 @@ DECODERS = {
         data_over_time_name="testrat20990101_02_r1_HPC_80_data_over_time.pkl",
         save_kwargs={"non_local_threshold": 0.8},
         run_kwargs={"create_figurl": False},
-    ),
-    "contfrag": Decoder(
-        module_name="scripts.decoding.run_decoding_contfrag",
-        epoch_identifier="testrat20990101_02_r1_HPC_contfrag",
-        data_over_time_name="testrat20990101_02_r1_HPC_contfrag_data_over_time.pkl",
     ),
 }
 
@@ -648,24 +642,6 @@ def test_load_results_reads_from_root(monkeypatch, tmp_path, processed_data_root
 
     reads.clear()
     hpc_loading.load_results(NWB_FILE_NAME, EPOCH_NAME)
-    assert [path.parent for path in reads] == [processed_data_root] * 2
-
-
-def test_load_contfrag_results_reads_from_root(
-    monkeypatch, tmp_path, processed_data_root
-):
-    reads = _record_reads(monkeypatch)
-    stem = DECODERS["contfrag"].epoch_identifier
-
-    *_, env = contfrag_loading.load_contfrag_results(
-        NWB_FILE_NAME, EPOCH_NAME, root=tmp_path
-    )
-
-    assert reads == [tmp_path / f"{stem}_results.nc", tmp_path / f"{stem}_detector.pkl"]
-    assert env == "environment"
-
-    reads.clear()
-    contfrag_loading.load_contfrag_results(NWB_FILE_NAME, EPOCH_NAME)
     assert [path.parent for path in reads] == [processed_data_root] * 2
 
 
@@ -1438,12 +1414,6 @@ def test_each_runner_aggregates_and_reloads_with_its_own_decode_functions(
     """A runner whose ``aggregate`` or ``load_saved`` were swapped would build
     its frame from, or resume on, the other decode's results without a word.
     Each runner's record is pinned by name."""
-    from continuum_swr_replay.analysis.contfrag.data_aggregation import (
-        get_contfrag_data_over_time,
-    )
-    from continuum_swr_replay.analysis.contfrag.result_loading import (
-        load_contfrag_results,
-    )
     from continuum_swr_replay.analysis.detection.nonlocal_events import (
         get_data_over_time,
     )
@@ -1453,12 +1423,6 @@ def test_each_runner_aggregates_and_reloads_with_its_own_decode_functions(
 
     expected = {
         "nonlocal": (get_data_over_time, load_results, "", True),
-        "contfrag": (
-            get_contfrag_data_over_time,
-            load_contfrag_results,
-            "_contfrag",
-            False,
-        ),
     }[key]
     runner = decoders.modules[key].RUNNER
     assert (

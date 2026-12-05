@@ -20,11 +20,18 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
+from continuum_swr_replay.analysis.event_tables.prepare_data import (
+    cached_port_experiences,
+)
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     EVENT_KINDS,
     VISIT_BIN_COLUMNS,
     past_events_in_visit,
     visit_timebins,
+)
+from continuum_swr_replay.decoding.identifiers import (
+    format_epoch_identifier,
+    nwb_file_name,
 )
 from continuum_swr_replay.intervals import intersect, subtract, total_duration
 from continuum_swr_replay.parameters import (
@@ -34,7 +41,6 @@ from continuum_swr_replay.parameters import (
 )
 from continuum_swr_replay.paths import table_path
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-from scripts.replay_models.rate.describe_visit_clocks import session_port_experiences
 from tests.support._visit_design_session import (
     BIN_S,
     EXCLUDED,
@@ -869,7 +875,13 @@ def test_one_real_epoch() -> None:
         .drop_duplicates()
         .to_numpy(dtype=float)
     )
-    experiences = session_port_experiences(**session)
+    experiences = cached_port_experiences(
+        format_epoch_identifier(
+            nwb_file_name(session["animal"], session["session_date"]),
+            session["epoch"],
+            "HPC",
+        )
+    )
     for kind, is_swr in EVENT_KINDS.items():
         bins = visit_timebins(stops, events, experiences, kind=kind)
         kind_events = events[events["is_swr"] == is_swr]

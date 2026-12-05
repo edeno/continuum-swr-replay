@@ -182,9 +182,8 @@ def _load_saved_decode(
 ) -> tuple[xr.Dataset, Any | None, Environment | None]:
     """Read one saved decode's results and, optionally, its fitted model.
 
-    Shared by :func:`load_results` and
-    :func:`~continuum_swr_replay.analysis.contfrag.result_loading.load_contfrag_results`,
-    which differ only in ``epoch_stem``. The detector is read by
+    Read by :func:`load_results` (and, until it was retired on 2026-12-05, by
+    the ContFrag loader, which differed only in ``epoch_stem``). The detector is read by
     :func:`~continuum_swr_replay.decoding.results.load_saved_detector`.
 
     Parameters
@@ -198,7 +197,7 @@ def _load_saved_decode(
     Returns
     -------
     results : xr.Dataset
-    detector : NonLocalClusterlessDetector, ContFragClusterlessClassifier or None
+    detector : NonLocalClusterlessDetector or None
     env : Environment or None
     """
     epoch_identifier = decode_identifier(

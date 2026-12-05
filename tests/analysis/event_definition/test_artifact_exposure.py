@@ -2,7 +2,7 @@
 
 Excluded time is not analyzed, so it is no one's exposure:
 
-- a stop's immobility exposure (the ContFrag stop table's too) falls by exactly the excluded seconds inside the stop, and nothing else
+- a stop's immobility exposure falls by exactly the excluded seconds inside the stop, and nothing else
   about the stop changes;
 - with no artifact run configured, every one of these is what it was.
 
@@ -21,7 +21,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.contfrag.tables import build_contfrag_stop_table
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
 from continuum_swr_replay.tables.io import SWR_SOURCE_TABLES
@@ -125,12 +124,11 @@ def _stop_tables() -> dict[str, pd.DataFrame]:
     experiences = port_experiences_from_trials(trials, prepend_initial=True)
     return {
         "nonlocal": build_stop_table(_dot(), trials, experiences, _graph()),
-        "contfrag": build_contfrag_stop_table(_dot(), trials, experiences, _graph()),
     }
 
 
 class TestStopExposure:
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_falls_by_exactly_the_excluded_time_inside_the_stop(self, masked, table):
         stops = _stop_tables()[table]
 
@@ -142,7 +140,7 @@ class TestStopExposure:
             span - stops["immobility_duration_s"].to_numpy(), [3.6, 0.35]
         )
 
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_only_exposure_and_location_change(self, tmp_path, monkeypatch, table):
         unmasked = _stop_tables()[table]
         directory = write_artifact_run(tmp_path, {EPOCH_ID: CORES})
@@ -158,7 +156,7 @@ class TestStopExposure:
             unmasked.drop(columns=changed, errors="ignore"),
         )
 
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_with_no_artifact_run_it_is_the_stops_span(self, table):
         stops = _stop_tables()[table]
 
@@ -207,16 +205,13 @@ class TestPeriEventWindows:
 class TestNoArtifactsChangeNothing:
     """With no artifact run configured, and with a run that has no cores for
     the epoch, every output of the chain is the same, value for value: the
-    source's frame, the classified event table, the stop table and the onset
-    table."""
+    source's frame, the classified event table and the stop table. (The onset
+    table was one of them until it was retired on 2026-12-05.)"""
 
     @staticmethod
     def _outputs(tmp_path) -> dict[str, pd.DataFrame]:
         from continuum_swr_replay.analysis.event_definition.classified_table import (
             build_classified_nonlocal_event_table,
-        )
-        from continuum_swr_replay.analysis.event_tables.timebin_tables import (
-            build_event_onset_table,
         )
 
         dot = _dot()
@@ -234,12 +229,10 @@ class TestNoArtifactsChangeNothing:
         trials = _trials()
         experiences = port_experiences_from_trials(trials, prepend_initial=True)
         stops = build_stop_table(read, trials, experiences, _graph())
-        onsets = build_event_onset_table(read, np.array([1.0]))
         return {
             "frame": read,
             "events": build_classified_nonlocal_event_table(read),
             "stops": stops,
-            "onsets": onsets,
         }
 
     def test_every_output_is_the_same(self, tmp_path, monkeypatch):
@@ -298,8 +291,6 @@ class TestNoArtifactsChangeNothing:
         assert before["stops"]["n_swr_events"].tolist() == [3, 0]
         assert after["stops"]["n_mua_events"].tolist() == [1, 0]
         assert before["stops"]["n_mua_events"].tolist() == [2, 0]
-        counts = after["onsets"].groupby("event_type").size().to_dict()
-        assert counts == {"MUA": 1, "SWR": 2, "non_local": 2}
 
 
 # --------------------------------------------------------------------------
@@ -307,17 +298,6 @@ class TestNoArtifactsChangeNothing:
 # --------------------------------------------------------------------------
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
-# The content contrast scripts read their tables through this module's
-# ``assemble_arm`` / ``assemble_patch``, so the checks are made there.
-CONTRAST_ASSEMBLY = (
-    SCRIPTS.parent
-    / "src"
-    / "continuum_swr_replay"
-    / "analysis"
-    / "replay_models"
-    / "contrast_aggregation.py"
-)
-
 #: The SWR-derived columns a fit or analysis reads from a stored table.
 SWR_COLUMNS = re.compile(
     r"\b(is_swr|is_swr_stop|n_swr_events|n_nonlocal_swr_events"
@@ -334,7 +314,7 @@ def _supported_scripts() -> list[Path]:
 
 
 def _fit_runners() -> list[Path]:
-    """The rate and content runners: ``replay_models/rate/fit_*`` (none today),
+    """The rate and content runners: ``replay_models/rate/fit_*``,
     ``replay_models/content/*fit*`` and ``replay_models/content/analyze_*content*``."""
     return sorted(
         {
@@ -415,22 +395,19 @@ def test_every_script_checks_the_source_of_the_swr_tables_it_reads():
 
 
 def test_every_fit_runner_reading_swr_columns_checks_its_tables_source():
-    """The content runners: a runner that names an
+    """The rate and content runners: a runner that names an
     SWR-derived column reads it from a schema-checked SWR table, whose source the
-    test above requires it to check."""
+    test above requires it to check. (Until 2026-12-05 the runners named here
+    were the retired content ladders'.)"""
     runners = _fit_runners()
     assert {path.name for path in runners} >= {
-        "fit_replay_content_models.py",
-        "fit_swr_contrast_content.py",
-        "analyze_uncertainty_content.py",
+        "fit_rate_series.py",
+        "fit_content_series.py",
     }
     for path in runners:
         text = path.read_text()
         if not SWR_COLUMNS.search(text):
             continue
-        readers = [path, *([CONTRAST_ASSEMBLY] if "assemble_arm(" in text else [])]
-        read_text = "".join(reader.read_text() for reader in readers)
-        assert "require_covariate_schema(" in read_text, path.name
-        assert "require_swr_source(" in read_text, path.name
-        for reader in readers:
-            assert _swr_tables_read_unchecked(reader) == [], (path.name, reader.name)
+        assert "require_covariate_schema(" in text, path.name
+        assert "require_swr_source(" in text, path.name
+        assert _swr_tables_read_unchecked(path) == [], path.name

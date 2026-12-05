@@ -7,7 +7,7 @@ source, so they live above it, in ``analysis.event_definition.decode_masks``.
 
 - ``config``: the encoding-likelihood configs (``DecodingConfig``,
   ``NonLocalDecodingConfig``) and the detector class that decodes each brain
-  area (``nonlocal_detector_classes``, ``contfrag_classifier_classes``).
+  area (``nonlocal_detector_classes``).
 - ``transitions``: the decoders' discrete-transition settings.
 - ``identifiers``: the epoch identifier, built (``format_epoch_identifier``,
   ``decode_identifier``) and read back (``parse_epoch_identifier``), with the

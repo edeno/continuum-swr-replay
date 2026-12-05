@@ -1,12 +1,12 @@
-"""Without a penalty the shared fitter gives statsmodels' and the content fitter's fits.
+"""Without a penalty the shared fitter gives statsmodels' fits.
 
 On a small synthetic Poisson design (a factor, a spline term, a slope and an
 offset) the shared fitter's Poisson likelihood gives statsmodels' Poisson GLM:
 the same coefficients, standard errors and log likelihood. On a small synthetic
-content design the grouped softmax equals the current content fitter
-(``fit_conditional_poisson``) on ``M0a``; that comparison is the one of
-``scripts/checks/compare_regression_to_current_fitters.py``, which runs it on
-real sessions.
+content design (the eight arm indicators of the retired content ladder's arm
+rung) the grouped softmax gives statsmodels' ``ConditionalPoisson``, the
+likelihood the retired content fitter maximized (until 2026-12-05 the test
+compared with that fitter).
 """
 
 from __future__ import annotations
@@ -16,17 +16,24 @@ import pandas as pd
 import patsy
 import statsmodels.api as sm
 from scipy.special import gammaln
+from statsmodels.discrete.conditional_models import ConditionalPoisson
 
-from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.newton import penalized_newton
-from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_HIERARCHY
-from scripts.checks.compare_regression_to_current_fitters import (
-    content_coefficients,
-    largest_relative_difference,
+from continuum_swr_replay.analysis.regression.likelihoods import (
+    GroupedSoftmax,
+    Poisson,
 )
+from continuum_swr_replay.analysis.regression.newton import penalized_newton
 
 #: Largest relative difference allowed between the two fits.
 TOLERANCE = 1e-6
+
+#: The arm indicators of the content design (every arm but the last).
+ARM_PREDICTORS = tuple(f"is_candidate_arm_{a}" for a in range(8))
+
+
+def largest_relative_difference(ours: pd.Series, current: pd.Series) -> float:
+    """``max |ours - current| / |current|`` over the coefficients."""
+    return float(np.max(np.abs(ours - current) / np.abs(current)))
 
 
 def _poisson_design(n_rows: int = 20_000, seed: int = 0) -> pd.DataFrame:
@@ -105,8 +112,27 @@ def test_poisson_fit_equals_statsmodels() -> None:
     assert abs(llf - current.llf) / abs(current.llf) < TOLERANCE
 
 
-def test_content_rung_equals_current_fitter() -> None:
-    design = _content_design()
-    ours, current = content_coefficients(design, MODEL_HIERARCHY["M0a"].predictors)
+def test_content_rung_equals_conditional_poisson() -> None:
+    design = _content_design().sort_values("event_id", kind="stable")
+    predictors = list(ARM_PREDICTORS)
+    X = design[predictors].to_numpy(dtype=float)
+    y = design["arm_fraction"].to_numpy(dtype=float)
+    groups = design["event_id"].to_numpy()
+    current = ConditionalPoisson(y, X, groups=groups).fit(
+        method="newton", maxiter=100, tol=1e-12, disp=False
+    )
+    fit = penalized_newton(
+        GroupedSoftmax(),
+        X,
+        y,
+        groups,
+        np.zeros((len(predictors), len(predictors))),
+        np.zeros(len(predictors)),
+    )
+    assert fit.converged
+    ours = pd.Series(fit.beta, index=predictors)
     assert len(ours) == 8
-    assert largest_relative_difference(ours, current) < TOLERANCE
+    assert (
+        largest_relative_difference(ours, pd.Series(current.params, index=predictors))
+        < TOLERANCE
+    )

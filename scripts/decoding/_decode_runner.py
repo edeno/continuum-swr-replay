@@ -1,15 +1,15 @@
-"""The flow both decode runners share, and the record of what differs.
+"""The flow of a decode runner, and the record of what a runner sets.
 
-Not a script. ``run_decoding_bandit.py`` (the NonLocal 4-state detector) and
-``run_decoding_contfrag.py`` (the ContFrag 2-state classifier) import it as
-``scripts.decoding._decode_runner``, after putting the repo root on
-``sys.path``. Each runner holds a ``decoding.fit.DecodeRunner`` naming its
+Not a script. ``run_decoding_bandit.py`` (the NonLocal 4-state detector)
+imports it as ``scripts.decoding._decode_runner``, after putting the repo root
+on ``sys.path`` (the ContFrag 2-state classifier's runner shared it until it
+was retired on 2026-12-05). The runner holds a ``decoding.fit.DecodeRunner`` naming its
 detector classes and arguments, its config, its aggregation and loader, its
 file suffix and its log lines, and hands it to :func:`run_decode`. The fit
 itself is the package's (``decoding.fit.perform_decoding``); what is here is
 an epoch's decode around it.
 
-An HPC decode, in either runner, reads the SWR source (``swr_source``): it
+An HPC decode reads the SWR source (``swr_source``): it
 refuses to start unless the source names both its Kay inventory and its
 artifact run (``hpc_artifact_intervals``, and ``parse_decode_args`` before a
 batch), masks MUA detection and ``is_missing`` with the artifact run, leaves

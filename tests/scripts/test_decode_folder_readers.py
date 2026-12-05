@@ -25,9 +25,6 @@ import scripts.checks.run_quality_metrics as quality_metrics
 import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
 import scripts.figures.generate_event_gallery as event_gallery
 import scripts.replay_models.content.analyze_content_occupancy as content_occupancy
-from continuum_swr_replay.analysis.contfrag.data_aggregation import (
-    load_contfrag_data_over_time,
-)
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     load_data_over_time,
 )
@@ -110,18 +107,6 @@ def test_the_nonlocal_loader_refuses_a_missing_analyzed_epoch(tmp_path):
 
     with pytest.raises(FileNotFoundError, match=ANALYZED[1]):
         load_data_over_time(folder)
-
-
-def test_the_contfrag_loader_reads_only_the_analyzed_epochs(tmp_path):
-    folder = _folder(tmp_path, "_contfrag_data_over_time.pkl")
-
-    data = load_contfrag_data_over_time(folder)
-
-    assert sorted(set(data["epoch_id"])) == list(ANALYZED)
-    with pytest.raises(FileNotFoundError, match=ANALYZED[0]):
-        load_contfrag_data_over_time(
-            _folder(tmp_path / "other", "_contfrag_data_over_time.pkl", (PENDING,))
-        )
 
 
 def test_quality_metrics_load_only_the_analyzed_epochs(tmp_path):

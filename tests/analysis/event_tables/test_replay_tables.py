@@ -473,21 +473,16 @@ def test_event_arm_table_emits_time_local_novelty_and_swr_interaction(tiny_sessi
 
 
 def test_value_block_predictors_resolve_and_populate(tiny_session):
-    """Mv/Pv predictors resolve to builder columns, and the contingency
-    join populates them end-to-end.
+    """The value-block columns the content series reads resolve to builder
+    columns, and the contingency join populates them end-to-end.
 
     Guards the central rename-desync risk of the harmonization PR: a model
-    spec naming a column the builders no longer emit, and the NonLocal
+    naming a column the builders no longer emit, and the NonLocal
     contingency join (build_event_arm_table(contingency=...)) producing values
-    rather than silently staying NaN.
+    rather than silently staying NaN. (Until 2026-12-05 it read the retired
+    arm and patch ladders' value rungs, Mv and Pv.)
     """
-    from continuum_swr_replay.analysis.behavior.design_constants import (
-        ARM_FE_PREDICTORS,
-    )
-    from continuum_swr_replay.analysis.replay_models.model_specs import (
-        MODEL_HIERARCHY,
-        MODEL_PATCH,
-    )
+    from continuum_swr_replay.analysis.replay_models.content import content_series
 
     dot, env, trials, graph = tiny_session
     et = build_event_table(dot, env, trials, graph)
@@ -502,15 +497,14 @@ def test_value_block_predictors_resolve_and_populate(tiny_session):
     ):
         assert col in eat.columns
 
-    # every Mv predictor (bar the fit-time arm fixed effects) resolves
-    arm_fe = set(ARM_FE_PREDICTORS)
-    mv = {p for p in MODEL_HIERARCHY["Mv"].predictors if p not in arm_fe}
-    assert mv <= set(eat.columns), f"Mv predictors absent: {mv - set(eat.columns)}"
-
-    # patch table emits the patch value aggregates; every Pv predictor resolves
-    ept = build_event_patch_table(et, eat)
-    pv = {p for p in MODEL_PATCH["Pv"].predictors if p not in arm_fe}
-    assert pv <= set(ept.columns), f"Pv predictors absent: {pv - set(ept.columns)}"
+    # every candidate-arm column the content series reads resolves
+    read = {
+        "visit_recency_trials",
+        "is_candidate_arm_never_visited",
+        content_series.VALUE_ARM,
+        content_series.UNCERT_ARM,
+    }
+    assert read <= set(eat.columns), f"columns absent: {read - set(eat.columns)}"
 
     # contingency join routes each leaf arm to ITS OWN port value (distinct per
     # port -> catches a broadcast/transpose bug that `.notna().any()` would miss)

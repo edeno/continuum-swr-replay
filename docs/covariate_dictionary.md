@@ -3,6 +3,14 @@
 Single source of truth for how each behavioral covariate is defined and how it
 enters each model family, so coefficients are **comparable across rate / content /
 choice / coupling**. Agreed decisions D1–D5 (2026-06-29) are recorded at the end.
+
+**Retired families (2026-12-05).** Of the families named on this page, only the rate
+and content series ([rate_series.md](rate_series.md), [content_series.md](content_series.md))
+are code today. The content ladders and contrasts (including the Dirichlet-multinomial
+fits), the choice models, stay/leave and the coupling (ripple-power) model were retired
+([history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md)); where
+this page names one of them as the user of a covariate, it records what that model read,
+and the covariate itself stays in the tables and the catalog.
 This is the target the model specs and covariate-computation layer implement
 against; the harmonization refactor brings the code to this spec.
 
@@ -232,7 +240,7 @@ rate — not the location-cohort rule — is the ceiling on their support.
 ### 5. Time / event history — rate-only
 
 The visit clocks (§F.5) and the event history are terms of the rate model only
-(`analysis/replay_models/rate/visit_rate.py`; [rate_models.md](rate_models.md));
+(`analysis/replay_models/rate/visit_rate.py`; [rate_series.md](rate_series.md));
 conditional models access within-stop time only through an explicit current-arm
 interaction when a within-stop content effect is tested.
 
@@ -293,9 +301,10 @@ families' columns were removed with them on 2026-11-29.
   value, ΔV / Stay / Switch, value updates, Beta variance, beta belief entropy) live
   in a separate per-stop table; see
   [`behavior_model_covariates.md`](behavior_model_covariates.md).
-- Every regression model that consumes these covariates, in R formula notation, per
-  family: [`models_table.md`](models_table.md). The record of which rungs changed or
-  held parity across refits lives in [`design/model_history.md`](design/model_history.md).
+- The models that consume these covariates today: the rate series' table
+  ([`rate_series.md`](rate_series.md)) and the content series' ([`content_series.md`](content_series.md)).
+  The catalog of the retired ladders (`docs/models_table.md`) and their record
+  (`docs/design/model_history.md`) are in the repository's history at `e68b34815`.
 
 ## F. Temporal causality (pre- vs post-outcome) — leakage audit
 
@@ -456,7 +465,7 @@ Two consequences to state wherever those contrasts are reported:
 
 `event_table.time_since_stop_start_s` is the **median over the event's bins**, i.e.
 the event *midpoint* minus `stop_start`, and
-`event_onset_table.t_since_stop_onset` is the event *start* minus
+`event_onset_table.t_since_stop_onset` (a table retired on 2026-12-05) is the event *start* minus
 `stop_start`. They agree on **0 of 65,913 events**, differing by exactly
 `event_duration_s / 2` (median 31 ms, max 1.71 s). Negligible for
 time-by-current-arm interactions, but they are not one construct.
@@ -891,8 +900,8 @@ result):
   `log_phi_log_n_nonlocal_bins_z` = **+0.522 per SD** (5/5, q = 2.7e-37).
   About a sixth of the total runs through event length and the effect survives
   the adjustment. Full per-rung table and the estimand the recommendation cites:
-  [`design/content_estimator_comparison.md`](design/content_estimator_comparison.md)
-  §7.1.
+  `docs/design/content_estimator_comparison.md` §7.1 (retired with the estimator
+  comparison on 2026-12-05; in the repository's history at `e68b34815`).
 - `log_phi_log_n_nonlocal_bins_z` — the additive shift of the log concentration
   **per SD of `log n_nonlocal_bins`**, present only in `_dm_len` fits. Positive
   (+0.43 … +0.53 across rungs, 5/5 animals on every one) means a longer event's

@@ -1,18 +1,16 @@
-# Cohort and covariate-timing rules
+# Cohort rules
 
-Three cross-cutting rules that every fit runner enforces, moved out of the
-model catalog so that file stays a catalog:
-
-1. **Shared stop cohort** — which stops (and therefore which events) the rate
-   and content families are both about.
-2. **Covariate causal hygiene** — which covariates may be a forward predictor,
-   and which rungs are retained only under an explicitly *descriptive* claim.
-3. **Cohort-audit tables** — the `<run>_cohort_audit.csv` schema, its
-   mutually-exclusive drop buckets, and its reconciliation invariant.
-
-The rungs themselves, in R notation, are in
-[`../models_table.md`](../models_table.md); the covariate definitions are in
-[`../covariate_dictionary.md`](../covariate_dictionary.md).
+**Since 2026-12-05 this page holds only the shared stop cohort.** The rule
+(`cohort_selection.select_stop_cohort` and `select_event_cohort`) is read today
+by the older mPFC code; the rate and content series select their events and
+bins with `select_visit_context` instead (see `docs/development.md`, "One
+well-visit label, one selection"). The page's other two sections went: the
+covariate timing rule is described, for the code that stays, in
+[../rate_series.md](../rate_series.md) ("Covariate timing"), and the
+cohort-audit tables were made by the model ladders retired on 2026-12-05
+([../history/2026-12-retired-model-families.md](../history/2026-12-retired-model-families.md)).
+The section below was written for those ladders, and its runner names are
+theirs; the rule itself is unchanged.
 
 ## Shared stop cohort
 
@@ -124,73 +122,3 @@ The restriction is not balanced across the SWR contrast (in the same 2026-09-12
 measurement, 3.3% of SWR events were off-well against 13.0% of non-SWR events) — expected, since SWR events
 concentrate at wells — so the cohort belongs in Methods.
 
-## Covariate causal hygiene
-
-Every ladder runner enforces covariate timing at model-build via
-`analysis.replay_models.covariate_timing.assert_predictor_timing`; a rung whose
-predictor is post-outcome or future-referencing must be **declared
-descriptive**, else the run fails.
-
-- **Descriptive rungs** are retained under an explicit *association* /
-  *peri-switch alignment* claim, **not** a forward prediction. The allowlists
-  are `DESCRIPTIVE_CONTENT_RUNGS` in
-  `model_specs.py`, and the catalog enumerates them under "Descriptive rungs".
-  A new rung that introduces a leaky covariate but is not on an allowlist fails
-  the timing assertion rather than being silently promoted to a predictive
-  claim. Two kinds of leak are covered:
-  - **Future-referencing.** `periswitch_index_trials` and `is_periswitch_post`
-    sign toward the *next* switch, so they can only ever be descriptive.
-  - **Post-outcome.** `rpe_postoutcome` and
-    `reward_belief_mean_update_l1_all_ports_postoutcome` embed the current
-    trial's reward. They were relabeled descriptive here rather than gated.
-- **Never-visited encoding.** An unvisited leaf's
-  `reward_fraction_candidate_arm_last10_visits` is `0.0` (not NaN), while
-  `is_candidate_arm_never_visited` explicitly identifies novelty. The two enter
-  together wherever recency/reward history is modeled.
-- The stay/leave model `is_stay ~ outcome * content`
-  (`scripts/replay_models/choice/run_stay_leave.py`) legitimately uses the post-outcome
-  `is_omitted_outcome`: its modeled unit (the stay/leave decision) is
-  post-outcome by construction, so the timing gate does not apply.
-
-## Cohort-audit tables
-
-The **primary** fit runners emit a `<run>_cohort_audit.csv` next to their
-outputs: **one row per (model, population)** stating who entered the model and
-who was dropped, so complete-case filtering is visible rather than implied.
-Covered runners: `fit_replay_content_models.py` (content base ladder, common
-cohort) and `fit_swr_contrast_content.py` (the `is_swr`-contrast ladders). The
-emitter is `analysis.replay_models.cohort_audit`. Counts are in the row's
-`grain` (`event` for content). Drops are **mutually exclusive**,
-assigned by priority:
-
-`n_drop_qvals_gap` (mechanism B — the stop has no `qvals_table` row, the
-unmapped stop tail, and one of this model's own qvals-sourced covariates is NaN
-there; decided per row, so a qvals column masked on a stop that does have a row
-is not the gap) → `n_drop_own_predictor_missing` (this model's own predictor NaN
-otherwise, e.g. an early-session reward-history gap) → `n_drop_nonfinite` (a required
-value is present but invalid, such as ±Inf) → `n_drop_zero_response`
-(Σcount == 0) → `n_drop_common_cohort_other` (union complete-case: dropped only
-for *another* rung's predictor) → `n_excluded_session` (data-level
-`min_*`/rank gates).
-
-**Reconciliation invariant (asserted, fail-loud):**
-`n_in − Σ n_drop_* == n_modeled`. Convergence/separation counts
-(`n_sessions_flagged_*`) and the `|coef| >= 10` quasi-separation counts (the
-separate `<run>_term_diagnostics.csv`) are **session/term-level** and excluded
-from the reconciliation. `scripts/checks/summarize_cohort_audits.py` stacks every
-audit CSV and flags low-retention (`n_modeled/n_in < 0.9`) or biased
-(mechanism-A early / mechanism-B qvals-tail) drops.
-
-Also covered: `compare_event_source_models.py` maps its native
-`common_cohort.freeze_session_cohort` provenance (the patch and **choice**
-blocks) onto the standardized schema via
-`records_from_common_cohort_provenance`, writing
-`*_comparison_fits_cohort_audit.csv`. **This audit is block-grained, not
-per-rung:** every model in a block shares ONE frozen common cohort, so it emits
-one row per block with `model` = the block/analysis name (`choice`,
-`choice_swr_split`, `patch_hierarchy`, …) rather than duplicating identical
-counts per rung. The block's up-front selection — e.g. choice's
-valid-replay-stop filter — is *definitional*, so `n_in` is the post-selection
-candidate count. The qvals-merging auxiliary runner `fit_swr_power_model.py`
-(left join + per-session dropna on qvals-derived predictors →
-`n_drop_qvals_gap`) emits its own cohort audit.

@@ -73,10 +73,9 @@ src/continuum_swr_replay/
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
 ├── analysis/              # Analysis modules
 │   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table), design constants, track lookups
-│   ├── event_tables/      #   the canonical event, arm, patch, stop and time-bin tables and their contracts
-│   ├── replay_models/     #   the Part 3 models: rate/, content/, coupling/, choice/, and the shared model ladders, fitters and fit statistics
+│   ├── event_tables/      #   the canonical event, arm, patch and stop tables and their contracts
+│   ├── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
 │   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
-│   ├── contfrag/          #   Continuous-Fragmented classifier analysis
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
 │   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
 │   ├── detector_comparison/ # the inventories compared on the same recordings
@@ -98,8 +97,7 @@ src/continuum_swr_replay/
 └── data_types.py          # shared type definitions
 
 scripts/                   # Analysis scripts, grouped by domain — see scripts/README.md
-├── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,coupling,choice,mpfc}/  figures/  workflows/  checks/  reported/
-└── exploratory/           #   unsupported one-offs (_*.py)
+└── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,mpfc}/  figures/  workflows/  checks/  reported/
 paper/                     # The manuscript — see paper/README.md
 ├── main.tex  main.pdf     #   LaTeX source and the built PDF (make manuscript)
 ├── reported/              #   <summary>.json summaries every reported number is read from
@@ -123,13 +121,15 @@ tests/                     # pytest suite — see tests/README.md
 > docs live in `docs/` (incl. design specs in `docs/design/`); agent-process/scratch under `.claude/`.
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
-> **The content, choice and is_swr-contrast ladders are defined in one place —
-> `src/continuum_swr_replay/analysis/replay_models/model_specs.py`** (the single source of truth;
-> `docs/models_table.md` mirrors it, its rung sets enforced by
-> `tests/repository/test_models_table_mirrors_specs.py` — the formulas themselves are not
-> pinned by that test). The rate model's terms are in
-> `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`. Where fitted outputs / figures land is in
-> [docs/README.md](README.md) ("Where results live" / "Figure outputs").
+> **Each series' models are one table in its module**: the rate series'
+> `visit_rate.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`,
+> mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content_series.MODELS`
+> (`src/continuum_swr_replay/analysis/replay_models/content/content_series.py`,
+> [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/mpfc_series.py`,
+> [docs/mpfc_series.md](mpfc_series.md)). The older behavior model families (the content ladders and
+> contrasts, choice, stay/leave, the ripple-power model, the stop statistics) were retired on 2026-12-05
+> ([docs/history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md)). Where
+> fitted outputs / figures land is in [docs/README.md](README.md) ("Where results live" / "Figure outputs").
 
 ## Key Architecture Concepts
 
@@ -304,8 +304,8 @@ stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the valu
 and the two 10 cm radii are in `analysis/constants.py`): `in_visit` exactly when
 `occupancy_state == "at_well"`, and otherwise where the window lies (across a visit
 boundary, still next to the well just left, on the track, before the first visit).
-The event, event × arm, event × patch and stop tables carry it, the non-local tables
-and the ContFrag tables (SWR and MUA events) alike, with the visit's id and the times
+The event, event × arm, event × patch and stop tables carry it (as the ContFrag tables
+of SWR and MUA events did until they were retired on 2026-12-05), with the visit's id and the times
 since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
 is dropped for its label: the analyses read the events and stops that start inside a well
@@ -377,8 +377,10 @@ Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit choos
 each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
-[docs/rate_models.md](rate_models.md) for the model and its point-process checks
-(`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`).
+[docs/rate_series.md](rate_series.md) for the models and their point-process checks
+(`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`), and
+[docs/content_series.md](content_series.md) for the content series. Both series are launched by
+`scripts/replay_models/rate/launch_rate_series.py`.
 
 ### Loading data for a session
 
@@ -538,11 +540,7 @@ Each builder's statistics:
 - detection: `analysis/detection/memoryless_sequence/sweep_statistics.py` (the replay sweep),
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
-- behavior: `analysis/replay_models/coefficient_statistics.py` (a per-session fit summarized over sessions and
-  animals; the other modules build on it), `rate/stop_statistics.py` (time at the well by outcome),
-  `content/content_statistics.py`, `content/estimator_comparison.py` (the three content estimators
-  compared), `coupling/swr_power.py` (the per-event ripple-power fit and its statistics),
-  and the stay/leave summaries in `choice/stay_leave.py`. The rate series' values
+- behavior: the rate and the content series. The rate series' values
   (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
   (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
   (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
@@ -591,7 +589,7 @@ still compute a reported statistic themselves are listed in `TODO.md`.
 6. **Track graph**: NetworkX graph of 10 nodes, where nodes 0–5 are wells (6–8 patch junctions, 9 the center) and edges are track segments
 7. **Index/time alignment**: Use `.loc[start:end]` for time-based slicing, not `.iloc`
 8. **Data roots**: every root is read at call time from `$CSR_PROCESSED_DATA_DIR` through `paths`. In tests that variable is the one patch point (the `processed_data_root` fixture); the suite starts with a sentinel root that cannot be read or written
-9. **AIC and BIC differences**: the child rung's minus the parent rung's, within session; negative means the child is better (`analysis/replay_models/coefficient_statistics.aic_difference_statistics`, `analysis/replay_models/content/model_comparison.compare_nested_models`). Both compare a session only when its two fits can be compared (`analysis/replay_models/fit_comparability.why_not_comparable`: the same numbers of events, bins and stops, the same clock and stop cohort, likelihoods on the same constants). Likelihood-ratio statistics and held-out gains keep their own signs
+9. **Model comparison**: the series compare models by held-out gains, each with its own sign (`series_comparison.py`). (This item was the rule for the AIC and BIC differences between the rungs of the model ladders retired on 2026-12-05; it keeps its number so that conventions 10 and 11, which the figure scripts cite, keep theirs.)
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
 12. **Figure standards**: Figures 3 to 6 and their supplements share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/rate_series_panels.py`, the width of `publication_style` and `panel_layout`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).

@@ -4,16 +4,14 @@ from __future__ import annotations
 
 import pytest
 
-from continuum_swr_replay.analysis.replay_models import model_specs as ms
-from continuum_swr_replay.analysis.replay_models.content.uncertainty_content import (
-    HORSERACE_PREDICTORS,
-)
+from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     ABSOLUTE_SESSION_CLOCKS,
     KNOWN_ATOMS,
     assert_predictor_timing,
     timing_of,
 )
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 
 
 def test_rejects_derived_post_outcome():
@@ -127,34 +125,38 @@ def test_descriptive_whitelists_both_leak_types():
     )  # no raise
 
 
+#: The columns the content series makes itself, from an event's roles and the
+#: session's port experiences (``content_series.content_rows``): not covariates
+#: of the catalog.
+_CONTENT_SERIES_OWN_COLUMNS = frozenset(
+    (
+        cs.ARM,
+        cs.ROLE,
+        cs.CUR,
+        cs.LEAF,
+        cs.REW_X_CUR,
+        cs.SINCE_VISIT,
+        cs.OTH_VISITED,
+        cs.RULE_CHANGE_APPLIES,
+        cs.PATCH_SWITCH_APPLIES,
+        *cs.ARM_REWARD_LAGS,
+        *cs.ARM_VISIT_LAGS,
+    )
+)
+
+
 def _all_ladder_predictors():
+    """Every column a model of the rate series (``visit_rate.MODELS``) or of the
+    content series (``content_series.MODELS``) reads, less the content series'
+    own columns. (Until 2026-12-05 this enumerated the retired content, patch
+    and choice ladders.)"""
+    settings = vr.VisitRateSettings()
     preds: set[str] = set()
-    for lad in (
-        ms.SWR_CONTRAST_CONTENT_ARM_LADDER,
-        ms.SWR_CONTRAST_CONTENT_PATCH_LADDER,
-    ):
-        for _name, (pr, _scope) in lad.items():
-            preds.update(pr)
-    for family in (
-        ms.MODEL_HIERARCHY,
-        ms.MODEL_HIERARCHY_SWR,
-        ms.MODEL_HIERARCHY_MUA,
-        # Previously unenumerated: the patch, switch and choice families are
-        # shipped and fitted, so an unclassified atom in any of them must fail
-        # here rather than at whichever runner happens to load it.
-        ms.MODEL_PATCH,
-        ms.MODEL_PATCH_SWR,
-        ms.MODEL_PATCH_MUA,
-        ms.MODEL_PATCH_SWITCH,
-        ms.MODEL_CHOICE,
-    ):
-        for _name, spec in family.items():
-            preds.update(spec.predictors)
-    # The within-arm horse-race is not a ModelSpec ladder, so enumerating the
-    # spec families misses it -- and its coefficients are cited. Include it, or a
-    # leaky predictor added there stays invisible to every completeness check.
-    preds.update(HORSERACE_PREDICTORS)
-    return preds
+    for model in vr.MODELS:
+        preds.update(vr.timing_atoms(vr.model_terms(model, settings)))
+    for model in cs.MODELS:
+        preds.update(vr.timing_atoms(cs.model_terms(model, settings)))
+    return preds - _CONTENT_SERIES_OWN_COLUMNS
 
 
 def test_every_ladder_predictor_resolvable():
@@ -263,3 +265,14 @@ def test_the_bin_clock_outcome_passes_only_on_the_visit_bins():
     for whole_visit in ("is_rewarded_outcome", "completed_trial_reward"):
         with pytest.raises(ValueError, match="post-outcome"):
             assert_predictor_timing([whole_visit], in_visit_bin=True)
+
+
+# Moved from test_recency_novelty_model_specs.py (2026-12-05), whose ladders were retired.
+def test_novelty_timing_is_past_only():
+    assert timing_of("is_candidate_arm_never_visited") == [
+        "is_candidate_arm_never_visited"
+    ]
+    assert timing_of("is_patch_never_visited") == ["is_patch_never_visited"]
+    assert timing_of("swr_x_is_candidate_arm_never_visited") == [
+        "is_candidate_arm_never_visited"
+    ]

@@ -24,36 +24,9 @@ SCRIPTS: dict[str, tuple[str, list[str]]] = {
         "assemble_replay_content_shards",
         ["shard", "--output-dir", "out", "--contingency-dir", "contingency"],
     ),
-    "assemble_contfrag_shards": (
-        "assemble_contfrag_shards",
-        [
-            "shard",
-            "--output-dir",
-            "out",
-            "--event-source",
-            "SWR",
-            "--brain-area",
-            "HPC",
-        ],
-    ),
-    "refresh_contfrag_behavioral_covariates": (
-        "refresh_contfrag_behavioral_covariates",
-        [
-            "--source-dir",
-            "source",
-            "--output-dir",
-            "out",
-            "--replay-content-dir",
-            "replay",
-            "--event-source",
-            "SWR",
-            "--brain-area",
-            "HPC",
-        ],
-    ),
     "write_regeneration_manifest": (
         "write_manifest",
-        ["--replay-root", "replay", "--contfrag-root", "contfrag", "--output", "out"],
+        ["--replay-root", "replay", "--output", "out"],
     ),
 }
 """Script (under ``scripts/tables``) -> the function its ``main`` hands

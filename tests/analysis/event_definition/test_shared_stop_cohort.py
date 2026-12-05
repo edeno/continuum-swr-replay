@@ -15,7 +15,6 @@ rate model selects its bins with ``select_visit_context`` instead.
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     STOP_COHORT_RULES,
@@ -23,9 +22,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_stop_cohort,
     stop_cohort_suffix,
 )
-from continuum_swr_replay.analysis.replay_models import contrast_aggregation
-from continuum_swr_replay.analysis.replay_models.content import cohort as content_cohort
-from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_HIERARCHY
 
 
 def _synthetic_session() -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -176,35 +172,6 @@ def test_at_well_events_are_the_location_predictor_complete_case():
     ]
 
     assert set(by_cohort["event_id"]) == set(complete_case["event_id"])
-
-
-def test_content_runners_route_through_the_shared_rule():
-    """Both content cohorts hold the shared function, not a private copy."""
-    assert content_cohort.select_event_cohort is select_event_cohort
-    assert contrast_aggregation.select_event_cohort is select_event_cohort
-
-
-def test_content_runner_cohort_step_refuses_a_table_without_the_column():
-    """A stale table cannot quietly fit the whole corpus.
-
-    The content cohort calls its cohort step unconditionally, so a frame missing
-    ``occupancy_state`` raises there. The canonical-schema gate upstream refuses
-    such a table first; this is the second line of defense, and the reason the
-    selection carries no ``column in frame`` guard.
-    """
-    frame = pd.DataFrame({"event_id": ["e0"], "candidate_arm": [0]})
-
-    with pytest.raises(ValueError, match="occupancy_state"):
-        content_cohort.select_event_cohort(frame, cohort="at_well")
-
-    with pytest.raises(ValueError, match="occupancy_state"):
-        content_cohort.prepare_canonical_fit_request(
-            frame,
-            hierarchy=MODEL_HIERARCHY,
-            model_names=["M0"],
-            hierarchy_kind="arm",
-            table_label="synthetic",
-        )
 
 
 def test_cohort_suffixes_keep_the_canonical_names_unsuffixed():
