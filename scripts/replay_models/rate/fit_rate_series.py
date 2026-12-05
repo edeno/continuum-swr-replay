@@ -22,7 +22,7 @@ Commands:
   (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
   from them (``series_io.kind_cohort_from``); with a simulated response the
   rows are made from events drawn on the real visits
-  (``_rate_series_run.simulated_cohort``) and the planted truth is stored.
+  (``simulated_response.simulated_cohort``) and the planted truth is stored.
   Also each bin's room to its limit and the events' durations (the event
   rule's drop, ``event_rule_drop``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
@@ -101,30 +101,21 @@ def make_plan(argv: Sequence[str]) -> Path:
 
 # --- The stages -------------------------------------------------------------------
 
-#: This process's tables (read once).
-_TABLES: list = []
-
-
-def _tables() -> rs.Tables:
-    if not _TABLES:
-        _TABLES.append(rs.load_tables())
-    return _TABLES[0]
-
 
 def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """Every kind's cohort rows of one animal, the bins' rooms and the
     events' durations."""
-    tables = _tables()
+    tables = rs.load_tables()
     rs.check_inputs(plan, tables)
     response = plan.parsed_response
     if response.simulated:
         return simulated_cohort_piece(plan, piece, run_dir)
-    by_kind: dict[str, dict] = {k: {} for k in rs.KINDS}
+    rate: dict[str, dict] = {"SWR": {}, "No SWR": {}}
     rooms, durations = {}, {}
     for key in plan.session_keys(piece.animal):
         stops, events, experiences, excluded = tables.session(key)
-        rate = {
-            kind: vr.cohort_rows(
+        for kind in rate:
+            rate[kind][key] = vr.cohort_rows(
                 stops,
                 events,
                 experiences,
@@ -132,54 +123,28 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 excluded_intervals=excluded,
                 qvals=tables.qvals,
             )
-            for kind in ("SWR", "No SWR")
-        }
-        by_kind["swr"][key] = rate["SWR"]
-        by_kind["no_swr"][key] = rate["No SWR"]
-        by_kind["kind"][key] = series_io.kind_cohort_from(rate["SWR"], rate["No SWR"])
-        rooms[key] = erd.bin_rooms(rate["SWR"].rows, stops, excluded)
-        durations[key] = {
-            kind: erd.event_durations(events, kind) for kind in ("SWR", "No SWR")
-        }
-    outputs = []
-    for kind in plan.kinds:
-        path = rs.cohort_path(run_dir, piece.animal, kind)
-        stored = {"cohort": by_kind[kind]}
-        if kind in rs.RATE_KINDS:
-            stored |= {
-                "rooms": rooms,
-                "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
-            }
-        rs.write_pickle(path, stored)
-        rs.provenance(
-            plan,
-            piece,
-            path,
-            {
-                "n_sessions": len(by_kind[kind]),
-                "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
-            },
-        )
-        outputs.append(path)
-    return outputs
+        rooms[key] = erd.bin_rooms(rate["SWR"][key].rows, stops, excluded)
+        durations[key] = {kind: erd.event_durations(events, kind) for kind in rate}
+    return write_cohorts(plan, piece, run_dir, rate, rooms, durations)
 
 
 def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """The cohort piece of a simulated response: every kind's cohort rows of
     one animal made from events drawn on its real visits
-    (``_rate_series_run.simulated_cohort``), the bins' rooms, the drawn
+    (``simulated_response.simulated_cohort``), the bins' rooms, the drawn
     events' durations, and the planted truth (``truth/<animal>.parquet``).
     No real event is read."""
-    tables = _tables()
+    tables = rs.load_tables()
     response = plan.parsed_response
     keys = plan.session_keys(piece.animal)
     sessions = {key: tables.session(key) for key in keys}
     no_events = next(iter(tables.events.values())).iloc[:0]
-    rate, events, truth = rs.simulated_cohort(
+    rate, events, truth = sr.simulated_cohort(
         {key: (s[0], s[2], s[3]) for key, s in sessions.items()},
         no_events,
         tables.qvals,
-        response,
+        response.scenario,
+        response.seed,
         animal=piece.animal,
         fit_bys=plan.fit_bys,
         settings=plan.visit_settings("animal"),
@@ -196,42 +161,58 @@ def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> lis
         for name in ("n_dropped_by_event_rule", "n_starts_on_piece_end_not_kept")
     }
     rs.provenance(plan, piece, path, counts)
-    outputs = [events_path, path]
+    rooms = {
+        key: erd.bin_rooms(rate["SWR"][key].rows, s[0], s[3])
+        for key, s in sessions.items()
+    }
+    durations = {
+        key: {
+            kind: erd.event_durations(sr.table_events(events[key]), kind)
+            for kind in rate
+        }
+        for key in keys
+    }
+    return [
+        events_path,
+        path,
+        *write_cohorts(plan, piece, run_dir, rate, rooms, durations),
+    ]
+
+
+def write_cohorts(
+    plan: rs.Plan,
+    piece: rs.Piece,
+    run_dir: Path,
+    rate: dict[str, dict],
+    rooms: dict,
+    durations: dict,
+) -> list[Path]:
+    """Store one animal's cohort of every kind of the run: the two rates'
+    rows (``rate``: ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows),
+    the kind model's rows made from them (``series_io.kind_cohort_from``),
+    and with a rate kind's the bins' rooms and the events' durations
+    (``durations``: session key -> kind -> durations)."""
     by_kind = {
         "swr": rate["SWR"],
         "no_swr": rate["No SWR"],
         "kind": {
             key: series_io.kind_cohort_from(rate["SWR"][key], rate["No SWR"][key])
-            for key in keys
+            for key in rate["SWR"]
         },
     }
+    outputs = []
     for kind in plan.kinds:
-        path = rs.cohort_path(run_dir, piece.animal, kind)
         stored = {"cohort": by_kind[kind]}
         if kind in rs.RATE_KINDS:
             stored |= {
-                "rooms": {
-                    key: erd.bin_rooms(rate["SWR"][key].rows, s[0], s[3])
-                    for key, s in sessions.items()
-                },
-                "durations": {
-                    key: erd.event_durations(
-                        sr.table_events(events[key]), rs.KINDS[kind]
-                    )
-                    for key in keys
-                },
+                "rooms": rooms,
+                "durations": {k: d[rs.KINDS[kind]] for k, d in durations.items()},
             }
-        rs.write_pickle(path, stored)
-        rs.provenance(
-            plan,
-            piece,
-            path,
-            {
-                "n_sessions": len(by_kind[kind]),
-                "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
-            },
-        )
-        outputs.append(path)
+        extra = {
+            "n_sessions": len(by_kind[kind]),
+            "n_rows": int(sum(len(c.rows) for c in by_kind[kind].values())),
+        }
+        outputs.append(rs.write_cohort(plan, piece, run_dir, kind, stored, extra))
     return outputs
 
 

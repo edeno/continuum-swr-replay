@@ -262,7 +262,6 @@ def test_a_cohort_piece_refuses_inputs_changed_since_the_plan(
     if rs.sha256_file(table) != plan.inputs["stop_table"]["sha256"]:
         pytest.skip("parquet bytes not reproducible")
     tables.source = {"session_cache": {"digest": "two"}}
-    fit_script._TABLES.clear()
     with pytest.raises(SystemExit):
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     assert all(
@@ -406,7 +405,7 @@ def test_the_launcher_passes_the_real_flag_only_when_given(simulated, tmp_path):
             ["--run-dir", str(run_dir), "--stages", "fit", *given]
         )
         args.started = "2026-01-01T00:00:00+00:00"
-        (command, *_) = launch.worker_commands(args, "fit", "")
+        (command, *_) = launch.worker_commands(args, rs.read_plan(run_dir), "fit", "")
         assert (rs.ALLOW_REAL in command) == bool(given)
 
 
@@ -423,3 +422,43 @@ def test_every_reading_and_summary_table_says_its_response_and_run(simulated, tm
         if len(table):
             assert set(table["response"]) == {"simulated:nothing_planted:3"}, path
             assert set(table["run_id"]) == {"t"}, path
+
+
+# --- The input check: a stage that reads tables only checks their bytes -------------
+
+
+def _plan_and_tables(tmp_path, cache_path="/a/checkout"):
+    from types import SimpleNamespace
+
+    from continuum_swr_replay.runs.io import sha256_file
+
+    table = tmp_path / "stop_table.parquet"
+    table.write_bytes(b"the stops")
+    plan = SimpleNamespace(
+        source={"session_cache": {"path": "/a/checkout", "n_files": 3}},
+        inputs={"stop_table": {"sha256": sha256_file(table)}},
+    )
+    tables = SimpleNamespace(
+        source={"session_cache": {"path": cache_path, "n_files": 3}},
+        inputs={"stop_table": table},
+    )
+    return plan, tables, table
+
+
+def test_the_input_check_refuses_a_source_record_that_is_not_the_plans(tmp_path):
+    plan, tables, _ = _plan_and_tables(tmp_path, cache_path="/another/checkout")
+    with pytest.raises(ValueError, match="session_cache record has changed"):
+        rs.check_inputs(plan, tables)
+
+
+def test_a_stage_that_checks_the_tables_bytes_only_reads_from_another_checkout(
+    tmp_path,
+):
+    """The content ``rates`` stage reads tables; it checks their bytes, as it did
+    before it called ``check_inputs``, and not the source records (the session
+    cache's record holds its checkout's path)."""
+    plan, tables, table = _plan_and_tables(tmp_path, cache_path="/another/checkout")
+    rs.check_inputs(plan, tables, sources=False)
+    table.write_bytes(b"other stops")
+    with pytest.raises(ValueError, match="stop_table .* has changed"):
+        rs.check_inputs(plan, tables, sources=False)

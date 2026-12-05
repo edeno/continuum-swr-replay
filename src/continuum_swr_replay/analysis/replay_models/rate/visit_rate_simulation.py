@@ -99,6 +99,7 @@ from continuum_swr_replay.runs.threads import pool_context
 
 from . import visit_rate as vr
 from . import visit_rate_scenarios as sc
+from .visit_tables import load_tables
 
 __all__ = [
     "Config",
@@ -403,48 +404,10 @@ def spread_sessions(keys: Sequence[SessionKey], per_animal: int) -> list[Session
     return out
 
 
-#: A worker's tables, set once by the pool's initializer.
-_TABLES: dict = {}
-
-
-def _load_tables() -> None:
-    from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-        excluded_intervals_by_session,
-        read_swr_table,
-    )
-    from continuum_swr_replay.paths import table_path
-    from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-
-    stops = read_swr_table(table_path("stop_table"))
-    events = read_swr_table(table_path("event_table"))
-    for table in (stops, events):
-        for column in SESSION_COLUMNS:
-            table[column] = table[column].astype(str)
-    keys = list(SESSION_COLUMNS)
-    excluded = excluded_intervals_by_session(stops)
-    _TABLES["stops"] = dict(tuple(stops.groupby(keys, sort=True, observed=True)))
-    _TABLES["events"] = dict(tuple(events.groupby(keys, sort=False, observed=True)))
-    _TABLES["excluded"] = dict(tuple(excluded.groupby(keys, sort=False, observed=True)))
-    _TABLES["empty"] = (events.iloc[:0], excluded.iloc[:0])
-
-
 def _session_rows(key: SessionKey, kind: str) -> vr.CohortRows:
-    from continuum_swr_replay.analysis.event_tables import prepare_data
-    from continuum_swr_replay.decoding.identifiers import (
-        format_epoch_identifier,
-        nwb_file_name,
-    )
-
-    empty_events, empty_excluded = _TABLES["empty"]
-    experiences = prepare_data.cached_port_experiences(
-        format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
-    )
+    stops, events, experiences, excluded = load_tables().session(key)
     return vr.cohort_rows(
-        _TABLES["stops"][key],
-        _TABLES["events"].get(key, empty_events),
-        experiences,
-        kind=kind,
-        excluded_intervals=_TABLES["excluded"].get(key, empty_excluded),
+        stops, events, experiences, kind=kind, excluded_intervals=excluded
     )
 
 
@@ -466,12 +429,11 @@ def real_cohort(
     from continuum_swr_replay.runs.io import sha256_file
     from continuum_swr_replay.runs.provenance import described_commit
 
-    _load_tables()
-    keys = list(_TABLES["stops"])
+    keys = load_tables().session_keys()
     if sessions_per_animal is not None:
         keys = spread_sessions(keys, sessions_per_animal)
     if workers > 1:
-        with pool_context().Pool(workers, _load_tables) as pool:
+        with pool_context().Pool(workers, load_tables) as pool:
             rows = pool.starmap(_session_rows, [(key, kind) for key in keys])
     else:
         rows = [_session_rows(key, kind) for key in keys]

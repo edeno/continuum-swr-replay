@@ -340,24 +340,16 @@ class ContentRows:
     cohort stage reads (``scripts/replay_models/content/fit_content_series.py``):
     the event-arm table (``paths.table_path("event_arm_table")``), the rate
     series' visit covariates of the session (the rate tables' ``visits``)
-    and the cached port experiences (``_rate_series_run.load_tables``); then
+    and the cached port experiences (``visit_tables.load_tables``); then
     ``content_series.content_rows``. ``len`` is read against the session's
     own median duration (the runner's is the cohort's); the figure does not
     draw it. Nothing is fitted or written."""
 
     def __init__(self) -> None:
-        from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-            read_swr_table,
-        )
-        from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-        from scripts.replay_models.rate import _rate_series_run as rs
+        from continuum_swr_replay.analysis.replay_models.rate import visit_tables
 
-        self.rate = rs.load_tables()
-        self.table_file = paths.table_path("event_arm_table")
-        table = read_swr_table(self.table_file)
-        for column in SESSION_COLUMNS:
-            table[column] = table[column].astype(str)
-        self.tables = dict(tuple(table.groupby(list(SESSION_COLUMNS), sort=True)))
+        self.rate = visit_tables.load_tables()
+        self.table_file, self.tables = visit_tables.read_event_arms()
 
     def __call__(self, key: tuple[str, str, str]) -> pd.DataFrame | None:
         """The session's rows (every kind), None for a session with no event
