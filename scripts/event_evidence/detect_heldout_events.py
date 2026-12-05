@@ -118,12 +118,9 @@ from continuum_swr_replay.paths import (
     NONLOCAL_RESTRICTION_BINS_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest
 from continuum_swr_replay.runs.io import (
     json_ready,
-    ok_epochs,
     output_path,
-    read_manifest,
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -140,6 +137,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     cpu_pool,
     event_table_path,
     file_input,
+    gather,
     restriction_bin_columns,
     restriction_run_dir,
     run,
@@ -397,15 +395,11 @@ def main(argv: list[str] | None = None) -> None:
         },
     }
     if args.gather:
-        gather_manifest(output, HELDOUT_EVENTS_NAME, header)
+        gather(output, HELDOUT_EVENTS_NAME, header)
         return
     max_workers, pool_options = cpu_pool(args)
     run(
-        epochs=select_epochs(
-            args.epochs or ok_epochs(read_manifest(restriction)),
-            args.shards,
-            args.n_shards,
-        ),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(event_table, data_dir, output, restriction, facts_dir),
         output=output,

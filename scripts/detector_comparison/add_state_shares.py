@@ -46,7 +46,7 @@ from continuum_swr_replay.analysis.detector_comparison.features import (
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.paths import event_features_root
 from continuum_swr_replay.runs.io import (
-    ok_epochs,
+    analyzed_run_epochs,
     output_path,
     read_manifest,
     write_json,
@@ -143,7 +143,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if manifest_path.exists()
         else {}
     )
-    ok = ok_epochs(run_manifest)
+    ok = analyzed_run_epochs(run_manifest, str(run_dir))
     todo = [
         i
         for i in ok

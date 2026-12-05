@@ -146,7 +146,6 @@ from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.parameters import (
@@ -159,7 +158,7 @@ from continuum_swr_replay.paths import (
     NONLOCAL_RESTRICTION_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest, read_record
+from continuum_swr_replay.runs.epoch_records import read_record
 from continuum_swr_replay.runs.io import json_ready, output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -172,6 +171,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     add_run_arguments,
     epoch_inputs,
     file_input,
+    gather,
     gpu_pool,
     run,
     run_input,
@@ -524,13 +524,11 @@ def main(argv: list[str] | None = None) -> None:
         "inputs": {} if stored_dir is None else {"stored_fit": run_input(stored_dir)},
     }
     if args.gather:
-        gather_manifest(output, NONLOCAL_RESTRICTION_NAME, header)
+        gather(output, NONLOCAL_RESTRICTION_NAME, header)
         return
     max_workers, pool_options = gpu_pool(parser, args)
     run(
-        epochs=select_epochs(
-            args.epochs or analyzed_epoch_ids(), args.shards, args.n_shards
-        ),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(data_dir, output)
         if stored_dir is None

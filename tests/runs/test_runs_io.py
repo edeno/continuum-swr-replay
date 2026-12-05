@@ -258,3 +258,54 @@ def test_read_complete_run_reads_every_epoch_and_refuses_a_failed_one(tmp_path):
     manifest.write_text(json.dumps({"epochs": epochs}))
     with pytest.raises(ValueError, match="1 epochs"):
         read_complete_run(tmp_path, "scores")
+
+
+def test_a_complete_run_removes_the_files_of_epochs_outside_the_cohort(
+    tmp_path, monkeypatch, caplog
+):
+    """Every file named for an epoch outside the cohort goes, and is named in
+    the log; the analyzed epochs' files and the run's own files stay."""
+    import continuum_swr_replay.runs.io as runs_io
+
+    monkeypatch.setattr(runs_io, "analyzed_epoch_ids", lambda: ["a_1_r1_HPC"])
+    names = [
+        "a_1_r1_HPC.parquet",
+        "a_1_r1_HPC_reference.json",
+        "b_1_r1_HPC.parquet",
+        "b_1_r1_HPC_reference.json",
+        "b_1_r1_HPC.parquet.tmp",
+        "manifest.json",
+    ]
+    for name in names:
+        (tmp_path / name).touch()
+    (tmp_path / "b_1_r1_HPC").mkdir()
+    (tmp_path / "b_1_r1_HPC" / "metrics.parquet").touch()
+
+    with caplog.at_level("WARNING"):
+        removed = runs_io.remove_unanalyzed_epoch_files(tmp_path, "*.parquet")
+
+    assert removed == ["b_1_r1_HPC"]
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "a_1_r1_HPC.parquet",
+        "a_1_r1_HPC_reference.json",
+        "manifest.json",
+    ]
+    assert "b_1_r1_HPC" in caplog.text
+    assert runs_io.remove_unanalyzed_epoch_files(tmp_path, "*.parquet") == []
+
+
+def test_a_writer_makes_the_analyzed_epochs_its_upstream_run_marks_ok(monkeypatch):
+    import continuum_swr_replay.runs.io as runs_io
+
+    monkeypatch.setattr(runs_io, "analyzed_epoch_ids", lambda: ["a", "b"])
+    manifest = {"epochs": {e: {"status": "ok"} for e in ("a", "b", "c")}}
+    assert runs_io.analyzed_run_epochs(manifest, "run") == ["a", "b"]
+    assert runs_io.analyzed_run_epochs(manifest, "run", ["b"]) == ["b"]
+    with pytest.raises(ValueError, match=r"not analyzed epochs: \['c'\]"):
+        runs_io.analyzed_run_epochs(manifest, "run", ["c"])
+    manifest["epochs"]["b"] = {"status": "failed"}
+    with pytest.raises(ValueError, match=r"run does not mark 1 analyzed epochs ok"):
+        runs_io.analyzed_run_epochs(manifest, "run")
+    del manifest["epochs"]["b"]
+    with pytest.raises(ValueError, match=r"\['b'\]"):
+        runs_io.analyzed_run_epochs(manifest, "run")

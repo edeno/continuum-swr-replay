@@ -58,6 +58,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
+    event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
@@ -80,7 +81,6 @@ from continuum_swr_replay.paths import (
     PARTICIPATION_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest
 from continuum_swr_replay.runs.io import output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -92,6 +92,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     add_run_arguments,
     event_table_path,
     file_input,
+    gather,
     run,
     select_epochs,
 )
@@ -219,7 +220,7 @@ def main(argv: list[str] | None = None) -> None:
     data_dir = args.data_dir or processed_data_dir()
     output = args.output_dir or data_dir / EVENT_PARTICIPATION_DIR
     event_table = event_table_path(data_dir)
-    every_epoch = sorted(set(event_epoch_ids(read_swr_table(event_table))))
+    every_epoch = event_table_epochs(read_swr_table(event_table), str(event_table))
     header = {
         "produced_by": PRODUCED_BY,
         "provenance": provenance_record(ROOT_DIR),
@@ -236,10 +237,10 @@ def main(argv: list[str] | None = None) -> None:
         },
     }
     if args.gather:
-        gather_manifest(output, PARTICIPATION_NAME, header)
+        gather(output, PARTICIPATION_NAME, header)
         return
     run(
-        epochs=select_epochs(args.epochs or every_epoch, args.shards, args.n_shards),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(event_table, data_dir, output),
         output=output,

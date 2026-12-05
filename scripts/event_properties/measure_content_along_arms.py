@@ -21,17 +21,17 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import sys
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
-from continuum_swr_replay.analysis.event_definition.swr_source import (
-    swr_epoch_id_of_session,
-)
+from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     arm_positions,
     check_arm_orientation,
@@ -41,14 +41,20 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     CONTENT_ALONG_ARMS_DIR,
     STATE_SPACE_FEATURES_RUN,
-    event_features_root,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import read_manifest, sha256_file, write_json
+from continuum_swr_replay.runs.io import (
+    remove_unanalyzed_epoch_files,
+    sha256_file,
+    write_json,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.tables.io import write_table
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
 
 
 def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:
@@ -105,7 +111,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--n-workers", type=int, default=1)
     parser.add_argument("--epochs", nargs="*")
     args = parser.parse_args(argv)
-    manifest = read_manifest(event_features_root() / STATE_SPACE_FEATURES_RUN)
     event_table = table_path("event_table", replay_content_dir())
     sequence_table = table_path("event_sequence_table", replay_content_dir())
     events = read_swr_table(event_table, columns=["event_id"])
@@ -115,21 +120,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     if set(bins["event_id"].unique()) != set(events["event_id"]):
         raise ValueError("the sequence table's events are not the event table's")
     sessions = bins[["animal", "session_date", "epoch"]].drop_duplicates()
-    sessions["epoch_id"] = [
-        swr_epoch_id_of_session(animal, day, epoch)
-        for animal, day, epoch in sessions.itertuples(index=False)
-    ]
+    sessions["epoch_id"] = event_epoch_ids(sessions)
     bins = bins.merge(sessions, on=["animal", "session_date", "epoch"], validate="m:1")
     by_epoch = dict(tuple(bins.groupby("epoch_id")))
-    identifiers = sorted(by_epoch)
-    if args.epochs:
-        identifiers = [i for i in identifiers if i in set(args.epochs)]
     jobs = []
-    for identifier in identifiers:
-        record = manifest["epochs"][identifier]
-        if record["status"] != "ok":
-            raise ValueError(f"{identifier}: event features status {record['status']}")
-        jobs.append((identifier, record["decode"]["sha256"], by_epoch[identifier]))
+    for identifier, decode_sha256 in epochs_to_measure(
+        sessions["epoch_id"], str(sequence_table), args.epochs
+    ):
+        jobs.append((identifier, decode_sha256, by_epoch[identifier]))
     folder = processed_data_dir() / CONTENT_ALONG_ARMS_DIR
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
@@ -138,6 +136,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             write_table(table, folder / f"{identifier}.parquet")
             print(f"{identifier}: {len(table)} bins", flush=True)
     if not args.epochs:
+        remove_unanalyzed_epoch_files(folder, "*.parquet")
         write_json(
             folder / "manifest.json",
             {
@@ -153,6 +152,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "sha256": sha256_file(sequence_table),
                 },
                 "n_epochs": len(jobs),
+                "epochs": [identifier for identifier, *_ in jobs],
                 "n_bins": len(bins),
                 "position": "the decode's map_estimate at each event bin, on its "
                 "nearest real place bin (edge_id >= 0); fraction 0 at the arm's first "

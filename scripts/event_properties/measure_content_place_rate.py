@@ -65,7 +65,6 @@ from continuum_swr_replay.paths import (
     EVENT_CONTENT_PLACE_RATE_DIR,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest
 from continuum_swr_replay.runs.io import json_ready, output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -79,6 +78,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     cpu_pool,
     event_table_path,
     file_input,
+    gather,
     run,
     select_epochs,
 )
@@ -160,7 +160,8 @@ def main(argv: list[str] | None = None) -> None:
     data_dir = args.data_dir or processed_data_dir()
     output = args.output_dir or data_dir / EVENT_CONTENT_PLACE_RATE_DIR
     event_table = event_table_path(data_dir)
-    every_epoch = event_table_epochs(
+    # the event table must hold the analyzed epochs, the epochs the run makes
+    event_table_epochs(
         read_swr_table(event_table, columns=EVENT_COLUMNS[:3]), str(event_table)
     )
     header = {
@@ -178,11 +179,11 @@ def main(argv: list[str] | None = None) -> None:
         "inputs": {"event_table": file_input(event_table)},
     }
     if args.gather:
-        gather_manifest(output, CONTENT_PLACE_RATE_NAME, header)
+        gather(output, CONTENT_PLACE_RATE_NAME, header)
         return
     max_workers, pool_options = cpu_pool(args)
     run(
-        epochs=select_epochs(args.epochs or every_epoch, args.shards, args.n_shards),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(event_table, data_dir, output),
         output=output,

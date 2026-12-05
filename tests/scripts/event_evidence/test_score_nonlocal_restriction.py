@@ -349,7 +349,7 @@ def test_the_run_writes_to_the_canonical_folder(tmp_path, monkeypatch):
     gathered = {}
     monkeypatch.setattr(
         runner,
-        "gather_manifest",
+        "gather",
         lambda output, name, header: gathered.update(output=output, header=header),
     )
     runner.main(["--gather", "--data-dir", str(tmp_path)])
@@ -456,7 +456,7 @@ def test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own(
     gathered = {}
     monkeypatch.setattr(
         runner,
-        "gather_manifest",
+        "gather",
         lambda output, name, header: gathered.update(output=output, header=header),
     )
     stored = tmp_path / "stored_run"

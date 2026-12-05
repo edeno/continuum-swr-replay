@@ -24,6 +24,7 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import output_path
 from scripts.event_evidence import sum_nonlocal_restriction_windows as runner
+from tests.support._analyzed_epochs import analyze
 from tests.support._restriction_tables import bin_facts_table, restriction_bins
 
 EPOCH = "wilbur20210329_02_r1_HPC"
@@ -277,7 +278,8 @@ def _main_header(
     monkeypatch.setattr(runner, "provenance_record", lambda root: {})
     monkeypatch.setattr(runner, "read_manifest", lambda folder: manifests[folder.name])
     monkeypatch.setattr(runner, "run", lambda **kwargs: ran.update(kwargs))
-    monkeypatch.setattr(runner, "gather_manifest", lambda *args: ran.update(gather=1))
+    monkeypatch.setattr(runner, "gather", lambda *args: ran.update(gather=1))
+    analyze(monkeypatch, [EPOCH])
     runner.main(["--data-dir", str(tmp_path), *argv])
     assert ran["epochs"] == [EPOCH]
     return ran["header"]

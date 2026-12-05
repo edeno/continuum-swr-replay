@@ -25,9 +25,11 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import sys
 import zlib
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -39,9 +41,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import (
-    swr_epoch_id_of_session,
-)
+from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.analysis.event_properties.start_and_rest_theta import (
     start_and_rest_theta,
@@ -54,13 +54,19 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     EVENT_START_REST_THETA_DIR,
     STATE_SPACE_FEATURES_RUN,
-    event_features_root,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import read_manifest, sha256_file, write_json
+from continuum_swr_replay.runs.io import (
+    remove_unanalyzed_epoch_files,
+    sha256_file,
+    write_json,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
 
 SEED = 20261028
 
@@ -96,7 +102,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--n-windows", type=int, default=10)
     parser.add_argument("--epochs", nargs="*")
     args = parser.parse_args(argv)
-    manifest = read_manifest(event_features_root() / STATE_SPACE_FEATURES_RUN)
     event_table = table_path("event_table", replay_content_dir())
     table = read_swr_table(
         event_table,
@@ -110,29 +115,15 @@ def main(argv: Sequence[str] | None = None) -> None:
         ],
     )
     events = select_visit_context(table)
-    events["epoch_id"] = [
-        swr_epoch_id_of_session(animal, day, epoch)
-        for animal, day, epoch in zip(
-            events.animal, events.session_date, events.epoch, strict=True
+    events["epoch_id"] = event_epoch_ids(events)
+    by_epoch = dict(tuple(events.groupby("epoch_id")))
+    jobs = [
+        (identifier, decode_sha256, by_epoch[identifier], args.n_windows)
+        for identifier, decode_sha256 in epochs_to_measure(
+            events["epoch_id"], str(event_table), args.epochs
         )
     ]
-    by_epoch = dict(tuple(events.groupby("epoch_id")))
-    identifiers = sorted(by_epoch)
-    if args.epochs:
-        identifiers = [i for i in identifiers if i in set(args.epochs)]
-    jobs = []
-    for identifier in identifiers:
-        record = manifest["epochs"][identifier]
-        if record["status"] != "ok":
-            raise ValueError(f"{identifier}: event features status {record['status']}")
-        jobs.append(
-            (
-                identifier,
-                record["decode"]["sha256"],
-                by_epoch[identifier],
-                args.n_windows,
-            )
-        )
+    identifiers = [identifier for identifier, *_ in jobs]
     folder = processed_data_dir() / EVENT_START_REST_THETA_DIR
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
@@ -143,6 +134,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             tmp.replace(folder / f"{identifier}.parquet")
             print(f"{identifier}: {len(measured)} events", flush=True)
     if not args.epochs:
+        remove_unanalyzed_epoch_files(folder, "*.parquet")
         write_json(
             folder / "manifest.json",
             {
@@ -160,6 +152,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     for label, n in count_visit_context(table)["n"].items()
                 },
                 "n_epochs": len(jobs),
+                "epochs": identifiers,
                 "n_windows": args.n_windows,
                 "seed": SEED,
                 "start_distance": "track-graph distance (env.distance_between_nodes_) "

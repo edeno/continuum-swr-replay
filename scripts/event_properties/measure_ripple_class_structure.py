@@ -41,6 +41,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -71,7 +72,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (  # noqa: E402
-    swr_epoch_id_of_session,
+    event_epoch_ids,
 )
 from continuum_swr_replay.analysis.event_evidence.spike_evidence import (  # noqa: E402
     SPIKE_EVIDENCE_METRICS,
@@ -92,7 +93,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import (  # noqa: E402
     files_sha256,
     ok_table_paths,
-    read_manifest,
+    remove_unanalyzed_epoch_files,
     sha256_file,
     write_json,
 )
@@ -101,6 +102,9 @@ from continuum_swr_replay.runs.provenance import (  # noqa: E402
     produced_by,
 )
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
 
 SEED = 20261027
 
@@ -141,30 +145,21 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:
     )
 
 
-def epoch_identifier(row: pd.Series) -> str:
-    return swr_epoch_id_of_session(row.animal, row.session_date, row.epoch)
-
-
 def run_measure(args: argparse.Namespace) -> None:
-    manifest = read_manifest(event_features_root() / STATE_SPACE_FEATURES_RUN)
-    events = read_swr_table(table_path("event_table", replay_content_dir()))
-    events = events.assign(epoch_id=events.apply(epoch_identifier, axis=1))
+    event_table = table_path("event_table", replay_content_dir())
+    events = read_swr_table(event_table)
+    events = events.assign(epoch_id=event_epoch_ids(events))
     by_epoch = dict(tuple(events.groupby("epoch_id")))
-    identifiers = sorted(by_epoch)
-    if args.epochs:
-        identifiers = [i for i in identifiers if i in set(args.epochs)]
-    jobs = []
-    for identifier in identifiers:
-        record = manifest["epochs"][identifier]
-        if record["status"] != "ok":
-            raise ValueError(f"{identifier}: event features status {record['status']}")
-        jobs.append(
-            (
-                identifier,
-                record["decode"]["sha256"],
-                by_epoch[identifier][["event_id", "event_start_s", "event_end_s"]],
-            )
+    jobs = [
+        (
+            identifier,
+            decode_sha256,
+            by_epoch[identifier][["event_id", "event_start_s", "event_end_s"]],
         )
+        for identifier, decode_sha256 in epochs_to_measure(
+            events["epoch_id"], str(event_table), args.epochs
+        )
+    ]
     folder = out_dir() / "criterion"
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
@@ -174,6 +169,8 @@ def run_measure(args: argparse.Namespace) -> None:
             table.to_parquet(tmp, index=False)
             tmp.replace(folder / f"{identifier}.parquet")
             print(f"{identifier}: {len(table)} events", flush=True)
+    if not args.epochs:
+        remove_unanalyzed_epoch_files(folder, "*.parquet")
 
 
 # --- stage analyze: inputs -------------------------------------------------------

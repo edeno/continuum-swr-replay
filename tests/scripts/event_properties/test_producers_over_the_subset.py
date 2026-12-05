@@ -36,6 +36,7 @@ from scripts.event_properties import measure_event_gamma as gamma
 from scripts.event_properties import measure_nonlocal_by_signal as power
 from scripts.event_properties import measure_ripple_class_structure as structure
 from scripts.event_properties import measure_trigger_windows as trigger
+from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
 
 EPOCH = "j1620210706_02_r1_HPC"
@@ -95,6 +96,7 @@ def decoded(processed_data_root, monkeypatch):
         )
         monkeypatch.setattr(module, "well_visit_times", lambda identifier: VISITS)
         monkeypatch.setattr(module, "ProcessPoolExecutor", ThreadPoolExecutor)
+    analyze(monkeypatch, [EPOCH])
     return write_session_cache_entries([EPOCH])
 
 
@@ -186,6 +188,7 @@ def gamma_inputs(processed_data_root, monkeypatch):
         return table, reference, pd.DataFrame({"time": TIME})
 
     monkeypatch.setattr(gamma, "epoch_gamma", measured)
+    analyze(monkeypatch, [EPOCH])
     return calls, event_table_sha256, write_session_cache_entries([EPOCH])
 
 
