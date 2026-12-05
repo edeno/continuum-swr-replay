@@ -67,13 +67,12 @@ the wells are their end points.
             each new level; the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
             d; one y axis from 0 to at least 0.75.
-        f — the model's summaries in one row (``joint``, animal fits), on
-            one odds axis labeled once ("Odds ratio of content"; 0.25 to 16,
-            the leaving curve's range), each cell's title the contrast in
-            plain words (``content_series_panels.SUMMARY_TITLES``): the arm of
-            the current well and the arm of the previous well, each against
-            the reference arms, the other wells' arms (``role_current``,
-            ``role_previous``); the current well's arm against another well's
+        f — the current well's arm, the model (``joint``, animal fits): three
+            cells on one odds axis labeled once ("Odds ratio of content";
+            0.25 to 16, the leaving curve's range), each title the contrast in
+            plain words (``content_series_panels.SUMMARY_TITLES``): its level
+            against the reference arms, the other wells' arms
+            (``role_current``); the current well's arm against another well's
             arm by the time until leaving, 3 s to 0, the model's curve (the
             current role's level plus the current arm's leaving curve, with
             no reward and the other curves at their means:
@@ -87,22 +86,30 @@ the wells are their end points.
             before the pump onset). The coefficient cells are for No SWR,
             SWR and their ratio, SWR over No SWR
             (``rate_series_panels.draw_values``; the ratio's tick label
-            "Ratio, SWR to No SWR"). The times and "at the
-            events' times" are left to the caption.
-        g — the longer history, the model (the lead, 2026-12-04: the row of
-            f and g the model's results): the model's recency curve, the
-            effect of the trials since an arm's well was last visited on the
-            odds of content on that other well's arm (the visited ones only,
-            decision C11; ``recency_curves``, the term
+            "Ratio, SWR to No SWR"). The times and "at the events' times" are
+            left to the caption.
+        g — the arms visited recently, the model (the lead, 2026-12-04: the
+            previous arm's suppression is part of the recency effect; the
+            previous well's arm is the most recently visited other arm, 2
+            trials in the model's count, every other visited arm 3 or more):
+            first the previous well's arm's level against the reference arms
+            (``role_previous``; dots as f's, on its own odds axis, 0.25 to 4),
+            then the model's recency curve, the effect of the trials since an
+            arm's well was last visited on the odds of content on that other
+            well's arm (the visited ones only, decision C11;
+            ``recency_curves``, the term
             ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``,
             animal fits), as odds against the curve's mean over the unit's
             visited other-leaf rows (the curve sums to zero there), both
             kinds overlaid, each animal thin, the mean and its simultaneous
             band, 0 to 20 trials, where the curve rises (the stored grid runs
-            from 2 to 200; the curve is flat after), on a log axis from 0.4
-            to 2.5 (``content_series_panels.draw_recency_model``).
-            The observed share by the same count, with the model's fitted
-            share, and the curve of SWR over No SWR are S5n.
+            from 2 to 200; the curve is flat after, and 2 holds no row), on
+            its own log axis from 0.4 to 2.5
+            (``content_series_panels.draw_recency_model``). The two cells keep
+            their own axes: the level is against the other wells' arms' role,
+            the curve against its own mean over the visited ones. The observed
+            share by the same count, with the model's fitted share, and the
+            curve of SWR over No SWR are S5n.
         h — prediction of held-out events, across the figure's width: the
             gain of the terms d to g test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
@@ -201,6 +208,7 @@ from continuum_swr_replay.visualization.content_series_panels import (
     FIGURE4_HELDOUT_ENTRIES,
     OBSERVED_SHARES,
     RECENCY_CURVES,
+    RECENT_CELLS,
     STACK_CELLS,
     SUMMARY_CELLS,
     draw_classes,
@@ -308,19 +316,21 @@ def read_content_inputs(
 LAYOUT = (
     (*STACK_CELLS, None),
     CLASS_CELLS,
-    (*SUMMARY_CELLS, "recency"),
+    (*SUMMARY_CELLS, *RECENT_CELLS),
     ("heldout",),
 )
 """The rows under the track row, each its cells left to right: d, a pair of
 clocks per kind (the empty cell at the row's end holds the classes' legend);
-e, a pair of clocks per class; f, the model's four summaries, then g; h,
+e, a pair of clocks per class; f, the model's three cells on the current
+well's arm, then g, the arms visited recently (two cells); h,
 the held-out gains of the terms the text tests, across the width."""
 
-JOINED = (STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS)
+JOINED = (STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS)
 """The cells that make one lettered panel."""
 
-CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), *pairs(SUMMARY_CELLS))
-"""The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``)."""
+CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
+"""The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
+f's three; g's two have their own y axes (:data:`G_INNER_GAP`)."""
 
 #: The heights (in) of the track row's axes and of the gap under it (b's
 #: names of the arms, c's two-line x label, d's kind titles), of the lower
@@ -334,17 +344,17 @@ ROW_GAPS = {0: 0.72, 1: 0.78, 2: 0.8}
 HELDOUT_HEIGHT = 0.7
 #: The lower rows' cells' relative widths: a clock since arrival (8 s) wider
 #: than until leaving (3 s); d's legend in the empty cell at its end; f's four
-#: model cells (three points each) and g.
+#: model cells and g's two.
 _CLOCK_WIDTHS = (1.45, 1.0)
 ROW_WIDTHS = {
     0: _CLOCK_WIDTHS * 2 + (1.75,),
     1: _CLOCK_WIDTHS * 3,
-    2: (1.0, 1.0, 1.0, 1.0, 0.8),
+    2: (1.0, 1.1, 1.0, 1.0, 0.95),
 }
 #: The gaps between groups of cells (shares of a cell's width): d's two
-#: kinds; e's classes; f's two pairs (one y axis for the four cells, labeled at the first);
-#: f and g (room for g's y label).
-D_GAP, E_GAP, F_GAP, F_G_GAP = 0.45, 0.4, 0.3, 0.75
+#: kinds; e's classes; f and g (room for g's first y label); g's two cells
+#: (room for the recency curve's own y label).
+D_GAP, E_GAP, F_G_GAP, G_INNER_GAP = 0.45, 0.4, 0.8, 0.75
 #: The gap between the two cells of d's and e's pairs of clocks (a share of
 #: a cell's width): room between one cell's last tick label and the next's
 #: first.
@@ -457,11 +467,11 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         LAYOUT,
         above=TRACK_HEIGHT + TRACK_GAP,
         axes_height=AXES_HEIGHT,
-        column_gaps={0: D_GAP, 1: E_GAP, 2: F_GAP},
+        column_gaps={0: D_GAP, 1: E_GAP, 2: F_G_GAP},
         row_gaps=ROW_GAPS,
         pair_gaps={
             (STACK_CELLS[-1], None): D_GAP,
-            (SUMMARY_CELLS[-1], "recency"): F_G_GAP,
+            RECENT_CELLS: G_INNER_GAP,
             **dict.fromkeys((*pairs(STACK_CELLS), *pairs(CLASS_CELLS)), PAIR_INNER_GAP),
         },
         cell_widths=ROW_WIDTHS,
@@ -490,7 +500,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         "d": [axes[name] for name in STACK_CELLS],
         "e": [axes[name] for name in CLASS_CELLS],
         "f": [axes[name] for name in SUMMARY_CELLS],
-        "g": [axes["recency"]],
+        "g": [axes[name] for name in RECENT_CELLS],
         "h": [axes["heldout"]],
     }
     place_letters(fig, letters, LETTER_ROWS, LETTER_COLUMNS)

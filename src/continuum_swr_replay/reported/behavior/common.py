@@ -64,7 +64,7 @@ TAGS = {
     "content_series_where": Tags(("3.22",), ("4d",)),
     "content_series_even": Tags(("3.22",), ("4e",)),
     "content_series_current": Tags(("3.22",), ("4f",)),
-    "content_series_previous": Tags(("3.23",), ("4f",)),
+    "content_series_previous": Tags(("3.23",), ("4g",)),
     "content_series_reward": Tags(("3.24",), ("4f",)),
     "content_series_successive": Tags(("3.25",), ("5d",)),
     "content_series_heldout": Tags(("3.26",), ("S5p",)),

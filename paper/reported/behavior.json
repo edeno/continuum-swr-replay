@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "2f09deb2ee17",
+ "commit": "457220d1ff7e",
  "code": {
-  "head": "2f09deb2ee17ed55c4d0bc78289a9fa56113474d",
+  "head": "457220d1ff7e66b143fac8721c24b2ab02637f66",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -455,8 +455,8 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "8cc8b96ff6d126b275a8000cdb905b9fa1743f9115a536cee0ac544f0176e25e",
-    "code_sha256": "086c15eea52762a7fcedffe5baa97b1155163bf33eb4ae423249b968d95bbb72"
+    "sha256": "65db2536f2041b2f74c20b737a8e389ee6694ff660cbdc1f8ac3af85b695849d",
+    "code_sha256": "3bbe4e00133dfa706293d61ea49ab581d6e9e7e25600ad0e8ff8add70d1b66f4"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
@@ -4415,7 +4415,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4431,7 +4431,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4447,7 +4447,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4463,7 +4463,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4479,7 +4479,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4495,7 +4495,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4511,7 +4511,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4527,7 +4527,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4543,7 +4543,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4559,7 +4559,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4575,7 +4575,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4591,7 +4591,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4607,7 +4607,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4623,7 +4623,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
@@ -4639,7 +4639,7 @@
     "3.23"
    ],
    "figures": [
-    "4f"
+    "4g"
    ],
    "source": "Processed-Data/replay_content/models_content_series/real-draft5__response-real/summaries (the content series run's summaries)",
    "function": "model_values",
