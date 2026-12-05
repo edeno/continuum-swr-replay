@@ -69,9 +69,8 @@ def _session_tables() -> tuple[list, list, list, list]:
     return [events], [event_arms], [stops], []
 
 
-@pytest.fixture
-def published(monkeypatch, tmp_path):
-    """Run ``run_prepare_data`` on that session and return its output folder.
+def _run_prepare(monkeypatch, tmp_path, tables):
+    """Run ``run_prepare_data`` on one session's ``tables`` into ``tmp_path``.
 
     The Spyglass-backed steps (finding sessions, reading the contingency
     table, building each session, the pooled standardization) are replaced;
@@ -86,7 +85,7 @@ def published(monkeypatch, tmp_path):
     monkeypatch.setattr(
         prepare_cli,
         "_build_all_session_tables",
-        lambda sessions, contingency, *, from_cache, t0: _session_tables(),
+        lambda sessions, contingency, *, from_cache, t0: tables,
     )
     monkeypatch.setattr(
         prepare_cli,
@@ -112,7 +111,23 @@ def published(monkeypatch, tmp_path):
         stop_only=False,
     )
     prepare_cli.run_prepare_data(args)
+
+
+@pytest.fixture
+def published(monkeypatch, tmp_path):
+    """Run ``run_prepare_data`` on that session and return its output folder."""
+    _run_prepare(monkeypatch, tmp_path, _session_tables())
     return tmp_path
+
+
+def test_a_count_that_does_not_add_up_fails_the_build(monkeypatch, tmp_path):
+    """The stops must count the events the event table holds; a build whose
+    tables disagree raises (a non-zero exit) and publishes nothing."""
+    events, event_arms, stops, sequences = _session_tables()
+    stops[0]["n_selected_events"] = 2
+    with pytest.raises(RuntimeError, match="n_selected_events"):
+        _run_prepare(monkeypatch, tmp_path, (events, event_arms, stops, sequences))
+    assert not list(tmp_path.glob("*.parquet"))
 
 
 def test_an_empty_event_sequence_table_is_published(published):

@@ -442,13 +442,11 @@ def run_prepare_data(args: argparse.Namespace) -> None:
     # guard for the concat path.
     sum_n_events = int(stop_table_all["n_selected_events"].sum())
     if sum_n_events != len(event_table_all):
-        logging.error(
-            "cross-table drift: Σ stop_table.n_selected_events = %d, "
-            "len(event_table) = %d — refusing to write output",
-            sum_n_events,
-            len(event_table_all),
+        raise RuntimeError(
+            "the tables disagree and are not written: the stop table's "
+            f"n_selected_events sum to {sum_n_events}, the event table holds "
+            f"{len(event_table_all)} events"
         )
-        return
     logging.info(
         "cross-table invariant OK: Σ n_selected_events == len(event_table) == %d",
         len(event_table_all),
