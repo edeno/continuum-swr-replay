@@ -63,6 +63,7 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
     VisitRateSettings,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import settings_id
+from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMARIES
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
@@ -1907,7 +1908,7 @@ def summarize_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]
     summarize = FAMILIES[plan.family].hook("summaries")
     read, complete = completeness(run_dir, plan, ("read", "rates"), args.allow_partial)
     made, errors = summarize(gathered(run_dir, read), plan)
-    folder = Path(run_dir) / "summaries"
+    folder = Path(run_dir) / SUMMARIES
     return write_summaries(plan, piece, folder, made, errors, complete)
 
 
