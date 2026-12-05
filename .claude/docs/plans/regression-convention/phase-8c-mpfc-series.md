@@ -234,6 +234,28 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   known limit, not on the runs' path: with `--search nested` a fit that reaches the step limit is not
   continued (the interleaved search, which every run uses, continues it).
 
+- The mPFC figure is Figure 7 since 2026-12-04 (the regression session split Figure 4 in two on
+  `content-series`; told to this session 19:37 PST; the decision rows above keep the number the figure had
+  when they were written). Renamed here before merging `origin/content-series` with that change: the script,
+  its test, the output folder, the tags 7a to 7h. Left for that merge: the mPFC results text's "Figs. 3 to 5"
+  becomes "Figs. 3 to 6" (the block of Figure 6 does not exist on this branch before it), and in `main.tex`
+  this branch's caption is kept for the Figure 7 block and the other session's text for Figures 3 to 6.
+- The merge into master: `content-series` first, then this branch (agreed with the regression session
+  2026-12-04). It needs the lead's explicit yes in this session.
+- From the second simplify pass (2026-12-04; four reviewers over the code added since the pass of
+  2026-12-02; the fixes are merged from `mpfc-simplify2-figure` and `mpfc-simplify2-heldout`, with Figure 7's
+  pixels, the 668 values and the stored draft scores' gain tables unchanged). Left, with the next run because
+  each changes a stored table or needs a run: the kind-similarity statistic stored by the run's summary stage
+  (`mpfc_series_io.summary_tables`) so the figure and the values read it instead of each computing it; the
+  peak-time medians read from the stored `peak_times__over_animals`; the held-out stage's `fold_starts` as
+  part of the settings folder's name instead of a module-level setting checked twice; each day read and
+  prepared twice by the figure. Needs the regression session's shared files (the list was sent to it
+  2026-12-04; none taken up): the mPFC held-out gain and its pooling as one call of
+  `series_comparison.heldout_gains` (it needs key columns inside a session-fold and the event-window split),
+  the shared runner's held-out summary piece with a family hook, `GainColumns`' rule that two reasons are
+  listed together, `_why_no_gain` public, one animal mark and one completeness check. A question for the
+  lead: `mpfc_series_statistics.kernel_resemblance` has no caller outside its test.
+
 ## Rules that came from the other families and hold here
 
 - Figure 6 and its supplement (relayed by the session `continuum-swr-regression`, 2026-12-02 13:55, as the
