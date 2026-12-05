@@ -203,8 +203,8 @@
     "SWR": 1561
   },
   "mpfc_series_run": "draft1__response-real",
-  "examples_table": ".claude/research/2026-12-03-mpfc-series/figure06_draft/figure06_draft_examples.csv",
-  "produced_by": "scripts/figures/generate_figure06.py",
+  "examples_table": ".claude/research/2026-12-03-mpfc-series/figure07_draft/figure07_draft_examples.csv",
+  "produced_by": "scripts/figures/generate_figure07.py",
   "heldout": "drawn",
   "heldout_panels": {
     "f": [
