@@ -247,7 +247,10 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (668 values, none changed), and survey, detection and behavior are rebuilt because each records
   `paths.py` (no value changed in any field). The release check then reports only what is expected: events
   stale until the planned table rebuild, and the pending draft values the manuscript cites (behavior, mpfc).
-- The merge of this branch into master needs the lead's explicit yes in this session (not yet given).
+- In master: the lead's yes of 2026-12-05 01:42 ("Coordinate with the other session on the merge but merge");
+  `origin/master` fast-forwarded 012ef5c8f -> e68b34815 (this branch's tip) after telling the regression
+  session. The main checkout's local master was not touched. Work after this (the next run's branch
+  `mpfc-arm-weights`, the parked `visit-and-tracking-rules`) is again outside master until a new yes.
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and
