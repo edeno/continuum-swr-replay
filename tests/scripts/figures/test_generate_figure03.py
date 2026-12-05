@@ -185,17 +185,31 @@ def test_the_off_axis_marks_and_the_median_marks_are_keyed_once(figure, drawn):
     ]
 
 
-def test_f_draws_the_unrewarded_state_as_its_mean_only(figure, drawn):
-    """f: every animal's line is the rewarded state's; the unrewarded state
-    is its mean (the review, 2026-12-04: the dashed animal lines hid the
-    comparison)."""
+def test_f_draws_each_animals_line_of_both_states(figure, drawn):
+    """f: a thin line per animal of the rewarded and of the unrewarded state
+    (dashed), beside the two means, in both cells: the project's standard,
+    an animal line for every state drawn (the lead, 2026-12-05)."""
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        ANIMAL_LW,
+        RATE_PANELS,
+    )
+
     for name in figure.JOINED[1]:
-        gids = [line.get_gid() or "" for line in figure.panel_axes(drawn, name).lines]
-        unrewarded = [
-            g for g in gids if "|unrewarded|" in g and not g.endswith("off axis")
-        ]
-        assert unrewarded and all(g.endswith("|unrewarded|mean") for g in unrewarded)
-        assert any("|rewarded|" in g and not g.endswith("|mean") for g in gids)
+        kind = RATE_PANELS[name]
+        lines = {
+            line.get_gid(): line
+            for line in figure.panel_axes(drawn, name).lines
+            if line.get_gid() and not line.get_gid().endswith("off axis")
+        }
+        for state, style in (("rewarded", "-"), ("unrewarded", "--")):
+            animals = [
+                line for gid, line in lines.items()
+                if gid.startswith(f"{kind}|{state}|") and not gid.endswith("|mean")
+            ]  # fmt: skip
+            assert len(animals) >= 2, (name, state)
+            assert all(line.get_linestyle() == style for line in animals)
+            assert all(line.get_linewidth() == ANIMAL_LW for line in animals)
+            assert f"{kind}|{state}|mean" in lines
 
 
 def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
@@ -222,9 +236,19 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     assert ax.get_title() == "Prediction of held-out visits"
 
 
-def test_the_kinds_are_named_without_numbers(drawn):
+def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
+    """The legend counts each kind's events in the event table a to d read,
+    as before the split."""
+    events = _events()
+    n = {
+        kind: int((events["is_swr"] == (kind == "SWR")).sum())
+        for kind in ("No SWR", "SWR")
+    }
     legend = drawn.legends[0]
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"No SWR (n = {n['No SWR']:,} events)",
+        f"SWR (n = {n['SWR']:,} events)",
+    ]
 
 
 def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):

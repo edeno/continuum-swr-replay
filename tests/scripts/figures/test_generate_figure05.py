@@ -196,9 +196,18 @@ def test_d_draws_the_models_recency_curve(figure, drawn):
     assert not [line for line in ax.lines if (line.get_gid() or "").endswith("|model")]
 
 
-def test_the_kinds_are_named_without_numbers(drawn):
+def test_the_kinds_are_named_with_the_content_fits_numbers(figure, drawn):
+    """The legend counts each kind's events in the joint model's animal fits,
+    the content run's ``units`` table (``events_in_fits``)."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        events_in_fits,
+    )
+
+    n = events_in_fits(_content(figure)["units"], figure.JOINT)
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
 
 
 def test_the_rows_are_the_content_figures_panels(figure):

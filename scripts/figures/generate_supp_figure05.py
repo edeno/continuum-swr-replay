@@ -242,6 +242,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     draw_reward_curve,
     draw_reward_shares,
     draw_stacked_rates,
+    events_in_fits,
     label_points,
     leaves_cue,
     merged_share_tables,
@@ -1149,7 +1150,7 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
     draw_value(axes, tables)
     letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 
@@ -1194,7 +1195,7 @@ def generate_summary_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     for draw in SUMMARY_DRAW:
         draw(axes, tables)
     letter_panels(fig, axes, SUMMARY_LAYOUT, joined=SUMMARY_JOINED, start="b")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 

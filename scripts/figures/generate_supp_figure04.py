@@ -194,6 +194,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_value_cell,
     draw_values,
     draw_wells,
+    events_by_kind,
     figure_record,
     grid_figure,
     heldout_animals,
@@ -512,7 +513,7 @@ def generate_figure(
         draw(axes[panel], tables)
     first = draw_diagram(fig, stretch, behavior)
     letter_panels(fig, axes, LAYOUT, first=[first])
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     return fig
 
 
@@ -666,7 +667,7 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_drift(axes["drift"], tables)
     draw_terms_heldout(axes["heldout_terms"], tables)
     letter_panels(fig, axes, PAGE3_LAYOUT, start="m")
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_by_kind(tables["plain_rates"]))
     return fig
 
 

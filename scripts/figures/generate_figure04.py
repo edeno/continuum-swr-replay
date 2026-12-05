@@ -6,7 +6,8 @@ The immobile non-local events of the canonical event table that start inside
 a well visit (selected once, where the table is read, by
 ``cohort_selection.select_visit_context``), split by whether they overlap an
 SWR. The two kinds are drawn apart in their colors (``palettes.COLORS``),
-named once in the strip above the panels (their numbers are the caption's);
+named once in the strip above the panels with their numbers of events in the
+event table, as Figure 3 counts them (``rate_series_panels.events_in_table``);
 a thin line per animal and the mean over the animals. Content is on arms, the
 track segments; the wells are their end points. The lead split the content
 figure in two (2026-12-04: a figure is at most 6.5 x 8 in): this figure is
@@ -118,6 +119,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     RIGHT,
     WIDTH,
     draw_kind_legend,
+    events_in_table,
     set_title,
 )
 
@@ -142,6 +144,7 @@ def read_event_inputs() -> dict:
     even = even_content(along, AT_WELL_CM)
     env = pd.read_pickle(decode_paths(TRACK_EPOCH, processed_data_dir()).environment)
     return {
+        "events_by_kind": events_in_table(events),
         "distance": distance,
         "place_shares": place_share_statistics(content_place_shares(along))["means"],
         "profiles": leaf_and_trunk_profiles(density),
@@ -269,7 +272,7 @@ def generate_figure(events: Mapping) -> Figure:
     fig.draw_without_rendering()
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events["events_by_kind"])
     return fig
 
 

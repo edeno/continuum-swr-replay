@@ -6,9 +6,9 @@ This figure holds the rate after a past event and the kind of the next event
 (the rate series), and what successive events represent (the content
 series); it was Figure 5 until the lead split the content figure in two
 (2026-12-04), its letters unchanged. The two kinds are drawn in their colors
-(``palettes.COLORS``), named once in the strip above the panels (their
-numbers, the rate series' rows' (``plain_rates``) and the content fits', are
-the caption's). Color always names the kind of the event whose rate, odds or
+(``palettes.COLORS``), named once in the strip above the panels with their
+numbers of events in the rate series' rows (``plain_rates``,
+``rate_series_panels.events_by_kind``), as before the split. Color always names the kind of the event whose rate, odds or
 content a curve or a dot draws; the kind of a past event is said in words (a's
 titles) or by a line style (b). A thin line or a dot per animal and the mean
 over the animals; a model's reading on a log axis, with the simultaneous 95 %
@@ -120,6 +120,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     draw_next_kind,
     draw_value_cell,
+    events_by_kind,
     figure_record,
     grid_figure,
     heldout_record,
@@ -165,7 +166,7 @@ SUCCESSIVE = "successive_overlap"
 RATE_TABLES = ("plain_rates", "history_curves", over_animals("history_curves"))
 
 """The summary tables of the rate run (``plain_rates`` for each kind's number
-of events in the series' rows, the caption's, and the run's animals)."""
+of events in the series' rows, the legend's, and the run's animals)."""
 
 CONTENT_TABLES = ("units", "values", values_over_animals(PREVIOUS_EVENT))
 """The summary tables of the content run that d reads."""
@@ -283,6 +284,15 @@ ROW_WIDTHS = {
 }
 
 
+#: Panel e's two cells' titles: each family's held-out title
+#: (``rate_series_panels.HELDOUT_TITLES``) under the family's name, since one
+#: panel holds both families and the standard titles alone do not say which.
+FAMILY_TITLES = {
+    "rate": "Rate of events:\nprediction of held-out visits",
+    "content": "Content:\nprediction of held-out events",
+}
+
+
 def draw_heldout_pair(
     cells: Sequence[Axes],
     rate: Mapping[str, pd.DataFrame],
@@ -293,11 +303,13 @@ def draw_heldout_pair(
     content model's of ``FIGURE6_HELDOUT_ENTRIES``
     (``content_series_panels.draw_heldout_entries``), two close cells on the
     held-out axis every figure shares, labeled once, each cell under its
-    family's title (``rate_series_panels.HELDOUT_TITLES``)."""
+    family's name and held-out title (:data:`FAMILY_TITLES`)."""
     rate_cell, content_cell = cells
     draw_heldout(rate_cell, rate, FIGURE6_HELDOUT_TERMS)
     draw_heldout_entries(content_cell, content, FIGURE6_HELDOUT_ENTRIES, ())
     share_left_y_axis(content_cell)
+    for cell, family in zip(cells, FAMILY_TITLES, strict=True):
+        set_title(cell, FAMILY_TITLES[family])
 
 
 def generate_figure(
@@ -330,7 +342,7 @@ def generate_figure(
     draw_previous_event(axes, content)
     draw_heldout_pair([axes[name] for name in _E_CELLS], rate, content)
     letter_panels(fig, axes, LAYOUT, joined=JOINED)
-    draw_kind_legend(fig)
+    draw_kind_legend(fig, events_by_kind(rate["plain_rates"]))
     return fig
 
 

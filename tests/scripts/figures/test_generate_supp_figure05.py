@@ -131,6 +131,23 @@ def test_the_second_page_is_lettered_b_to_j_by_row_inside_the_limits(second_page
     check_journal_limits(second_page)
 
 
+@pytest.mark.parametrize("page", ["second_page", "third_page"])
+def test_the_kinds_are_named_with_the_content_fits_numbers(
+    page, summary_tables, request
+):
+    """Both pages count each kind's events in the joint model's animal fits,
+    the run's ``units`` table, as before the split."""
+    from continuum_swr_replay.visualization.content_series_panels import (
+        events_in_fits,
+    )
+
+    n = events_in_fits(summary_tables["units"], figure.JOINT)
+    (legend,) = request.getfixturevalue(page).legends
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
+
+
 def test_panel_i_draws_the_two_way_rates_by_reward_state(second_page, summary_tables):
     """i (Figure 5a of the seventh draft): each kind's rate of content about
     the current arm and the remote arms, rewarded solid, unrewarded dashed,

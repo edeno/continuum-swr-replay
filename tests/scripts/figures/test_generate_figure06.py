@@ -223,8 +223,10 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
     assert rate.get_ylim() == content.get_ylim() == HELDOUT_AXIS[1]
     assert rate.get_yscale() == content.get_yscale() == "symlog"
     assert rate.get_ylabel() == HELDOUT_YLABEL and not content.get_ylabel()
-    assert rate.get_title() == HELDOUT_TITLES["rate"]
-    assert content.get_title() == HELDOUT_TITLES["content"]
+    assert rate.get_title() == "Rate of events:\n" + _lower_first(
+        HELDOUT_TITLES["rate"]
+    )
+    assert content.get_title() == "Content:\n" + _lower_first(HELDOUT_TITLES["content"])
     for ax, terms in (
         (
             rate,
@@ -251,9 +253,22 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
     assert 0 < gap < 0.3 * content.get_position().width
 
 
-def test_the_kinds_are_named_without_numbers(drawn):
+def _lower_first(text):
+    return text[0].lower() + text[1:]
+
+
+def test_the_kinds_are_named_with_the_rate_series_numbers(drawn, tables):
+    """The legend counts each kind's events in the rate series' rows
+    (``plain_rates``), as before the split."""
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        events_by_kind,
+    )
+
+    n = events_by_kind(tables[0]["plain_rates"])
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        f"{kind} (n = {n[kind]:,} events)" for kind in ("No SWR", "SWR")
+    ]
 
 
 def test_a_missing_table_is_refused_by_name(tmp_path, tables):

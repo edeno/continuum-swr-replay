@@ -8,8 +8,8 @@ once, where the table is read, by ``cohort_selection.select_visit_context``),
 split by whether they overlap an SWR (Kay's detector, the SWR source). The
 starting hypothesis is that the two are different kinds of event, so every
 panel draws them separately and none pools them; the legend above the panels
-names the kinds (``rate_series_panels.draw_kind_legend``; their numbers in the
-event table and in the rate series' rows differ, and are the caption's). The lead regrouped
+names the kinds with their numbers of events in the event table, the events
+of a to d (``rate_series_panels.draw_kind_legend``, ``events_in_table``). The lead regrouped
 Figures 3 to 5 by subject (2026-12-04): this figure holds the single event
 (Figure 3a to d before) and when the events occur in a visit (Figure 4a to d
 before); where the content lies is Figure 4 now (``generate_figure04.py``).
@@ -41,11 +41,11 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             (``rate_series_panels.off_axis_key``).
         f — reward, the data: two cells close on one y axis (No SWR, SWR),
             rewarded (a rewarded visit from its pump onset on) solid and
-            unrewarded (an omission) dashed, a thin line per animal of the
-            rewarded state (the unrewarded state's mean alone: its animals'
-            dashed lines hid the comparison, and a line thinner than an
-            animal's is under the journal's thinnest), and the mean over the
-            animals that have a rate; the time of a rewarded
+            unrewarded (an omission) dashed, a thin line per animal of each
+            state (dashed for the unrewarded visits; the project's standard,
+            the lead, 2026-12-05) and the mean over the animals that have a
+            rate, an animal's line above the axis marked at its edge; the
+            time of a rewarded
             visit before its pump onset is not drawn. After about 2 s the
             unrewarded lines rest on the few unrewarded visits that last that
             long (an unrewarded visit's median length is under about 1 s;
@@ -184,6 +184,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
+    events_in_table,
     figure_record,
     grid_figure,
     heldout_record,
@@ -506,7 +507,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     }  # fmt: skip
     place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, panels_by_letter)
-    median_key(fig, draw_kind_legend(fig))
+    median_key(fig, draw_kind_legend(fig, events_in_table(events)))
     return fig
 
 

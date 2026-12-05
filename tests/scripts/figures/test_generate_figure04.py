@@ -71,6 +71,7 @@ def _events():
         dict.fromkeys(("a", "b"), profiles), names=["animal"]
     ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
     return {
+        "events_by_kind": {"No SWR": 1234, "SWR": 567},
         "distance": _distance(),
         "place_shares": pd.DataFrame({"at_well": [0.5, 0.2]}, index=[False, True]),
         "profiles": profiles,
@@ -167,9 +168,21 @@ def test_b_names_its_zones_and_c_its_lines_and_its_distance(drawn):
     ]
 
 
-def test_the_kinds_are_named_without_numbers(drawn):
+def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
     (legend,) = drawn.legends
-    assert [t.get_text() for t in legend.get_texts()] == ["No SWR", "SWR"]
+    assert [t.get_text() for t in legend.get_texts()] == [
+        "No SWR (n = 1,234 events)",
+        "SWR (n = 567 events)",
+    ]
+
+
+def test_the_inputs_count_each_kind_in_the_event_table():
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        events_in_table,
+    )
+
+    events = pd.DataFrame({"is_swr": [True, False, False, True, False]})
+    assert events_in_table(events) == {"No SWR": 3, "SWR": 2}
 
 
 def test_main_saves_the_figure(figure, monkeypatch, tmp_path):
