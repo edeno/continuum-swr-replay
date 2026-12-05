@@ -279,6 +279,7 @@ __all__ = [
     "COUNT_BASES",
     "COUNT_CURVE_TERMS",
     "COUNT_GRID",
+    "COUNT_AFTER",
     "COUNT_TERMS",
     "CohortRows",
     "DERIVED_TIMING",
@@ -355,6 +356,7 @@ __all__ = [
     "coefficient_left_out",
     "cohort_rows",
     "count_effect_rows",
+    "curve_applies",
     "curve_terms",
     "drift_grid",
     "fit_not_kept",
@@ -440,7 +442,23 @@ APPLIES: dict[str, str] = {
     SINCE_RULE_CHANGE: "rule_change_curve_applies",
     SINCE_PATCH_SWITCH: "patch_switch_curve_applies",
 }
-_AFTER = {SINCE_RULE_CHANGE: AFTER_RULE_CHANGE, SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH}
+#: Each count's column that is 1 on a visit after the session's first real
+#: change or switch.
+COUNT_AFTER: dict[str, str] = {
+    SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
+    SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
+}
+
+
+def curve_applies(rows: pd.DataFrame, count: str) -> np.ndarray:
+    """Where the count curve of ``count`` applies, shape ``(n_rows,)``: the
+    count is known and the visit is after the session's first real change
+    or switch (:data:`COUNT_AFTER` is 1)."""
+    return rows[count].notna().to_numpy() & (
+        rows[COUNT_AFTER[count]].to_numpy(dtype=float) == 1
+    )
+
+
 #: The term key of each count curve.
 COUNT_TERMS: dict[str, str] = {
     RULE_CHANGE_KEY: SINCE_RULE_CHANGE,
@@ -461,10 +479,6 @@ class NotBuiltError(ValueError):
 #: ``rew`` as the ``by`` of the reward-effect curve (a category used only as
 #: a ``by``, so not a term: its penalty is not read).
 _REW = Category(REWARD, (0, 1), 0, "none")
-
-
-def _not_built(what: str) -> str:
-    return f"not built yet: {what}"
 
 
 #: Every term of the series, by its key.
@@ -1943,7 +1957,7 @@ def unit_rows(
     pooled_reads = list(filled_columns)
     for key, count in COUNT_TERMS.items():
         if key in terms:
-            pooled_reads += [count, _AFTER[count]]
+            pooled_reads += [count, COUNT_AFTER[count]]
     if not pooled_reads:
         return dict(sessions), record
     out = {key: rows.copy() for key, rows in sessions.items()}
@@ -2036,12 +2050,10 @@ def _add_count_columns(
     whose count is missing and those where the curve does not apply
     (:func:`_filled_counts` of each)."""
     for rows in out.values():
-        known = rows[count].notna().to_numpy()
-        applies = known & (rows[_AFTER[count]].to_numpy(dtype=float) == 1)
         rows[LOG_COUNT[count]] = np.log1p(rows[count].fillna(0.0).to_numpy(dtype=float))
-        rows[APPLIES[count]] = applies.astype(float)
+        rows[APPLIES[count]] = curve_applies(rows, count).astype(float)
     known = pooled[count].notna().to_numpy()
-    not_applied = ~known | (pooled[_AFTER[count]].to_numpy(dtype=float) != 1)
+    not_applied = ~curve_applies(pooled, count)
     return {
         "missing": _filled_counts(pooled, ~known),
         "not_applied": _filled_counts(pooled, not_applied),

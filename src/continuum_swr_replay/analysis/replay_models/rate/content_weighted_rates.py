@@ -38,14 +38,15 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
-from ..series_form import STATES, observed_cells
+from ..series_form import STATES
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .plain_rates import (
     AXES,
     MIN_AT_RISK_S,
+    axis_cells,
     bin_cells,
     cell_totals,
-    no_rate_reasons,
+    with_rates,
 )
 from .visit_rate import RESPONSE, CohortRows
 
@@ -71,25 +72,6 @@ SUM_TOLERANCE = 1e-8
 EVENT_START = "event_start_s"
 #: The event's identifier on the content side.
 EVENT_ID = "event_id"
-
-
-def axis_cells(axis: str) -> tuple[np.ndarray, np.ndarray]:
-    """An axis' points and cells (s), those of ``plain_rates.observed_rates``
-    (``series_form.observed_cells``: equal cells on a linear axis, the last
-    open-ended, its point NaN).
-
-    Parameters
-    ----------
-    axis : {"arrival", "leaving"}
-
-    Returns
-    -------
-    points : np.ndarray, shape (n_cells,)
-    edges : np.ndarray, shape (n_cells + 1,)
-    """
-    if axis not in AXES:
-        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
-    return observed_cells(AXES[axis])
 
 
 def match_events_to_bins(
@@ -293,18 +275,11 @@ def content_weighted_rates(
                         content_events=mass[name].to_numpy(),
                     )
                 )
-    table = pd.concat(out, ignore_index=True)
-    at_risk = table["at_risk_s"].to_numpy(dtype=float)
-    open_ended = ~np.isfinite(table["cell_end_s"].to_numpy(dtype=float))
-    table["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
-    has = table["why_no_rate"].to_numpy() == ""
-    for column, numerator in (("event_rate", "events"), ("rate", "content_events")):
-        table[column] = np.divide(
-            table[numerator].to_numpy(dtype=float),
-            at_risk,
-            out=np.full(len(table), np.nan),
-            where=has,
-        )
+    table = with_rates(
+        pd.concat(out, ignore_index=True),
+        {"event_rate": "events", "rate": "content_events"},
+        min_at_risk_s,
+    )
     table["kind"] = kinds[0]
     table["axis"] = axis
     return table[

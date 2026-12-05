@@ -65,6 +65,7 @@ __all__ = [
     "NO_AT_RISK_TIME",
     "OBSERVED_STATES",
     "OPEN_ENDED_CELL",
+    "axis_cells",
     "bin_cells",
     "cell_rate_ratios",
     "cell_totals",
@@ -82,7 +83,9 @@ COUNT_COLUMNS: tuple[str, ...] = ("events", "at_risk_s", "visits", "bins")
 NO_AT_RISK_TIME = "no at-risk time"
 
 
-def _session_counts(rows: pd.DataFrame) -> dict[str, float]:
+def session_counts(rows: pd.DataFrame) -> dict[str, float]:
+    """One session's (or any rows') counts: the event starts, the at-risk
+    seconds, the visits and the bins (:data:`COUNT_COLUMNS`)."""
     return {
         "events": int(rows[RESPONSE].sum()),
         "at_risk_s": float(rows[EXPOSURE].sum()),
@@ -127,7 +130,7 @@ def plain_rates(cohort: Mapping[SessionKey, CohortRows]) -> pd.DataFrame:
         )
     sessions = pd.DataFrame(
         [
-            {**dict(zip(SESSION_COLUMNS, key, strict=True)), **_session_counts(r.rows)}
+            {**dict(zip(SESSION_COLUMNS, key, strict=True)), **session_counts(r.rows)}
             for key, r in cohort.items()
         ]
     )
@@ -260,6 +263,46 @@ def no_rate_reasons(at_risk: np.ndarray, open_ended: np.ndarray, min_at_risk_s: 
     )
 
 
+def with_rates(
+    table: pd.DataFrame, numerators: Mapping[str, str], min_at_risk_s: float
+) -> pd.DataFrame:
+    """``table`` (cells with ``at_risk_s`` and ``cell_end_s``), in place,
+    with each cell's ``why_no_rate`` (:func:`no_rate_reasons`) and, for each
+    rate column of ``numerators`` (rate column -> its numerator column), the
+    numerator per at-risk second (NaN without a rate)."""
+    at_risk = table["at_risk_s"].to_numpy(dtype=float)
+    open_ended = ~np.isfinite(table["cell_end_s"].to_numpy(dtype=float))
+    table["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
+    has = table["why_no_rate"].to_numpy() == ""
+    for column, numerator in numerators.items():
+        table[column] = np.divide(
+            table[numerator].to_numpy(dtype=float),
+            at_risk,
+            out=np.full(len(table), np.nan),
+            where=has,
+        )
+    return table
+
+
+def axis_cells(axis: str) -> tuple[np.ndarray, np.ndarray]:
+    """An axis' points and cells (s), those of :func:`observed_rates`
+    (``series_form.observed_cells``: equal cells on a linear axis, the last
+    open-ended, its point NaN).
+
+    Parameters
+    ----------
+    axis : {"arrival", "leaving"}
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_cells,)
+    edges : np.ndarray, shape (n_cells + 1,)
+    """
+    if axis not in AXES:
+        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
+    return observed_cells(AXES[axis])
+
+
 def bin_cells(rows: pd.DataFrame, edges: np.ndarray, clock: str) -> pd.DataFrame:
     """One session's cohort rows (bins), each with its cell of ``clock``
     (cell ``j`` is ``[edges[j], edges[j + 1])``) and its reward state (its
@@ -363,9 +406,7 @@ def observed_rates(
     kinds = sorted({rows.kind for rows in cohort.values()})
     if len(kinds) != 1 or kinds[0] not in EVENT_KINDS:
         raise ValueError(f"the sessions of one event kind, not {kinds}")
-    if axis not in AXES:
-        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
-    points, edges = observed_cells(AXES[axis])
+    points, edges = axis_cells(axis)
     out = []
     for animal in sorted({key[0] for key in cohort}):
         sessions = [
@@ -379,15 +420,8 @@ def observed_rates(
             : points.size
         ]
         out.append(pooled.assign(state=ALL_VISITS, animal=animal))
-    out = pd.concat(out, ignore_index=True)
-    at_risk = out["at_risk_s"].to_numpy(dtype=float)
-    open_ended = ~np.isfinite(out["cell_end_s"].to_numpy(dtype=float))
-    out["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
-    out["rate"] = np.divide(
-        out["events"].to_numpy(dtype=float),
-        at_risk,
-        out=np.full(len(out), np.nan),
-        where=out["why_no_rate"].to_numpy() == "",
+    out = with_rates(
+        pd.concat(out, ignore_index=True), {"rate": "events"}, min_at_risk_s
     )
     out["kind"] = kinds[0]
     out["axis"] = axis

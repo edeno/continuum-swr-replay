@@ -104,8 +104,9 @@ def _cohort(effect, seed: int = 3) -> dict:
 
 
 def _gains(cohort: dict) -> dict[str, float]:
-    scores = rc.heldout_scores(
+    scores = sc.heldout_scores(
         cohort,
+        family=rc.RATE,
         models=[LINE, SMOOTH, LINE_UNC, SMOOTH_UNC],
         kind="SWR",
         settings=ANIMAL,
@@ -277,8 +278,9 @@ def test_a_replaced_term_must_be_the_smaller_models_alone():
 @pytest.mark.slow
 def test_each_variant_comparison_gives_a_gain_on_a_small_cohort():
     cohort = drawn_cohort(KEYS[:2], seed=5, n_visits=60, covariates={"first_switch": 3})
-    scores = rc.heldout_scores(
+    scores = sc.heldout_scores(
         cohort,
+        family=rc.RATE,
         models=["joint", *vr.VARIANTS],
         kind="SWR",
         settings=ANIMAL,

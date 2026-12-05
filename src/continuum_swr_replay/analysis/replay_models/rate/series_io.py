@@ -21,12 +21,8 @@ and read by the same two functions with its :class:`FitFamily`: the header
 names that family and the digest of its table of models
 (:func:`models_digest`), and the fit read back must be of its class.
 
-The kind model's rows (``event_kind_model.kind_cohort_rows``) are built from
-the stop, event and port tables, by the cohort step of each kind.
-:func:`kind_cohort_from` builds the same rows from the two kinds' cohort rows
-already made (``visit_rate.cohort_rows``), so that a runner makes each
-kind's cohort rows once and reads the kind model's rows from them; with the
-rows of the cohort step it gives exactly what ``kind_cohort_rows`` gives.
+The kind model's rows from the two kinds' cohort rows already made
+(``event_kind_model.kind_cohort_from``) are read from here too, by the runner.
 """
 
 from __future__ import annotations
@@ -39,13 +35,12 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
-import numpy as np
-
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 
 from . import event_kind_model as ekm
 from . import visit_rate as vr
+from .event_kind_model import kind_cohort_from
 
 __all__ = [
     "FIT_FORMAT",
@@ -229,72 +224,3 @@ def _with_module_family(fit: vr.VisitRateFit) -> vr.VisitRateFit:
         raise ValueError(f"a fit of an unknown family: {fit.family.name!r}")
     animal_fit = None if fit.animal_fit is None else _with_module_family(fit.animal_fit)
     return fit._replace(family=_FAMILIES[fit.family.name], animal_fit=animal_fit)
-
-
-def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows:
-    """One session's rows of the kind model, from its two kinds' cohort rows.
-
-    The rule of ``event_kind_model.kind_cohort_rows``: the two kinds' rows
-    are the same bins (checked); each bin gives one row for each of its SWR
-    starts (``is_swr`` 1) and one for each of its No SWR starts (``is_swr``
-    0), in the bins' order, with every column of the SWR rows but the count;
-    the design rows are the SWR rows.
-
-    Parameters
-    ----------
-    swr, no_swr : CohortRows
-        One session's cohort rows of SWR and of No SWR
-        (``visit_rate.cohort_rows``, the same bins). The visit covariates are
-        read from the SWR rows.
-
-    Returns
-    -------
-    CohortRows
-        As ``kind_cohort_rows`` returns it: ``rows`` of shape
-        ``(n_starts, n_columns)``, ``design_rows`` the SWR rows, ``counts``
-        with ``SWR``, ``No SWR``, ``rows``, ``starts_swr``, ``starts_no_swr``
-        and, where the SWR rows have them, ``visit_covariates``.
-
-    Raises
-    ------
-    ValueError
-        If the rows are not of SWR and No SWR, the two kinds' bins differ, a
-        count is not a whole number, or the starts are not the kinds'
-        ``events_selected``.
-    """
-    if (swr.kind, no_swr.kind) != ("SWR", "No SWR"):
-        raise ValueError(f"rows of SWR and No SWR, not {swr.kind!r}, {no_swr.kind!r}")
-    a, b = swr.rows, no_swr.rows
-    same = ("bin_start_s", vr.UNIT, vr.EXPOSURE)
-    if len(a) != len(b) or not all(
-        np.array_equal(a[c].to_numpy(), b[c].to_numpy()) for c in same
-    ):
-        raise ValueError("the SWR and No SWR cohort rows are not the same bins")
-    n_swr = a[vr.RESPONSE].to_numpy(dtype=float)
-    n_no_swr = b[vr.RESPONSE].to_numpy(dtype=float)
-    if not all(
-        np.array_equal(n, np.round(n)) and (n >= 0).all() for n in (n_swr, n_no_swr)
-    ):
-        raise ValueError("a bin's count of starts is not a whole number")
-    n_swr, n_no_swr = n_swr.astype(np.int64), n_no_swr.astype(np.int64)
-    position = np.arange(len(a))
-    bin_of = np.concatenate([np.repeat(position, n_swr), np.repeat(position, n_no_swr)])
-    is_swr = np.concatenate([np.ones(n_swr.sum()), np.zeros(n_no_swr.sum())])
-    order = np.lexsort((-is_swr, bin_of))
-    rows = a.iloc[bin_of[order]].reset_index(drop=True)
-    rows = rows.drop(columns=[vr.RESPONSE])
-    rows[ekm.KIND_RESPONSE] = is_swr[order]
-    counts = {
-        "SWR": swr.counts,
-        "No SWR": no_swr.counts,
-        "rows": len(rows),
-        "starts_swr": int(n_swr.sum()),
-        "starts_no_swr": int(n_no_swr.sum()),
-    }
-    if counts["starts_swr"] != swr.counts["events_selected"] or (
-        counts["starts_no_swr"] != no_swr.counts["events_selected"]
-    ):
-        raise ValueError("the rows are not the two kinds' counted starts")
-    if "visit_covariates" in swr.counts:
-        counts["visit_covariates"] = swr.counts["visit_covariates"]
-    return vr.CohortRows(ekm.KIND, rows, counts, design_rows=a)

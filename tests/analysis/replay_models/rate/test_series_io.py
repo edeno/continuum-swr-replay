@@ -1,5 +1,5 @@
-"""A fit stored and read back whole, and the kind model's rows from the two
-kinds' cohort rows. Every fitted number is a simulation number."""
+"""A fit stored and read back whole. Every fitted number is a simulation
+number."""
 
 from __future__ import annotations
 
@@ -10,16 +10,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import series_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     unit_estimands,
 )
-from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE
 from tests.support._event_history_simulation import simulate_session
-from tests.support._visit_rate_cohorts import with_visit_covariates
 
 KEYS = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
 
@@ -40,33 +37,6 @@ def _both_kinds(session):
         )
         for kind in ("SWR", "No SWR")
     ]
-
-
-def test_the_kind_rows_from_the_two_kinds_are_those_of_the_tables(sessions):
-    for session in sessions:
-        given = ekm.kind_cohort_rows(
-            session.stop_table,
-            session.events,
-            session.port_experiences,
-            excluded_intervals=session.excluded_intervals,
-        )
-        built = series_io.kind_cohort_from(*_both_kinds(session))
-        assert built.kind == given.kind
-        assert built.counts == given.counts
-        pd.testing.assert_frame_equal(built.rows, given.rows)
-        pd.testing.assert_frame_equal(built.design_rows, given.design_rows)
-
-
-def test_the_kind_rows_refuse_other_bins_and_other_counts(sessions):
-    swr, no_swr = _both_kinds(sessions[0])
-    with pytest.raises(ValueError, match="SWR and No SWR"):
-        series_io.kind_cohort_from(no_swr, swr)
-    shorter = vr.CohortRows("No SWR", no_swr.rows.iloc[1:], no_swr.counts)
-    with pytest.raises(ValueError, match="same bins"):
-        series_io.kind_cohort_from(swr, shorter)
-    counts = {**swr.counts, "events_selected": swr.counts["events_selected"] + 1}
-    with pytest.raises(ValueError, match="counted starts"):
-        series_io.kind_cohort_from(vr.CohortRows("SWR", swr.rows, counts), no_swr)
 
 
 def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
@@ -132,31 +102,3 @@ def test_a_fit_whose_class_moved_is_refused_with_a_message(sessions, tmp_path):
     path.write_bytes(pickle.dumps(header) + b"cno_such_module_now\nVisitRateFit\n.")
     with pytest.raises(ValueError, match="moved"):
         series_io.load_fit(path)
-
-
-def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin(
-    sessions,
-):
-    swr, no_swr = _both_kinds(sessions[0])
-    rows = [with_visit_covariates(c.rows, seed=1) for c in (swr, no_swr)]
-    j = len(rows[0]) // 2
-    counts = [np.zeros(len(rows[0])), np.zeros(len(rows[0]))]
-    counts[0][[0, j]] = [1, 2]  # two SWR starts in bin j
-    counts[1][j] = 1  # and one No SWR start
-    given = [
-        vr.CohortRows(
-            c.kind,
-            r.assign(**{vr.RESPONSE: n}),
-            {"events_selected": int(n.sum()), "visit_covariates": {"n_visits": 30}},
-        )
-        for c, r, n in zip((swr, no_swr), rows, counts, strict=True)
-    ]
-    kind = series_io.kind_cohort_from(*given)
-    assert len(kind.rows) == 4
-    assert kind.rows[ekm.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0]
-    in_j = kind.rows.iloc[1:]
-    assert (in_j["bin_start_s"] == rows[0]["bin_start_s"].iloc[j]).all()
-    assert (in_j[VALUE] == rows[0][VALUE].iloc[j]).all()
-    assert kind.counts["visit_covariates"] == {"n_visits": 30}
-    assert (kind.counts["starts_swr"], kind.counts["starts_no_swr"]) == (3, 1)
-    pd.testing.assert_frame_equal(kind.design_rows, given[0].rows)

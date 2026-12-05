@@ -68,7 +68,7 @@ from ..series_form import (
     HISTORY_AXIS_CONSTANT_S,
     HISTORY_AXIS_CONSTANT_SENSITIVITY_S,
 )
-from ..visit_design import EVENT_KINDS, past_events_in_visit
+from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S, past_events_in_visit
 
 __all__ = [
     "HISTORY_AXIS_CONSTANT_S",
@@ -136,9 +136,6 @@ _LIST_TYPE = pa.list_(pa.float64())
 #: event's end is read back as a bin's first at-risk instant, ``risk_start_s``,
 #: less its lag; distinct events end at least a few milliseconds apart).
 SAME_END_S = 1e-4
-
-#: Seconds below which two times are one (``visit_design``'s tolerance).
-_TOLERANCE_S = 1e-5
 
 
 def lag_lists(values: np.ndarray, lengths: np.ndarray, index=None) -> pd.Series:
@@ -245,7 +242,7 @@ def history_columns(
     position = pd.Index(bins.index).get_indexer(past["bin_index"])
     same = past["is_swr"].to_numpy(dtype=bool) == EVENT_KINDS[kind]
     lag = past["lag_from_end_s"].to_numpy(dtype=float)
-    if np.any(lag < MIN_LAG_S - _TOLERANCE_S):
+    if np.any(lag < MIN_LAG_S - TIME_TOLERANCE_S):
         raise ValueError(
             f"a past event's lag ({lag.min():.6f} s) is shorter than the dead "
             f"time ({MIN_LAG_S} s): the bins' risk_start_s is not that of "

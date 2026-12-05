@@ -329,7 +329,7 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
         n, value = _curve(truth, f"count_effect_curves_{count}")
         np.testing.assert_allclose(value, sr.EFFECTS[key](n))
         # the level after the change: the curve's mean over the applied bins
-        applies = sr._applies(pooled, count)
+        applies = vr.curve_applies(pooled, count)
         level = sr.EFFECTS[key](pooled.loc[applies, count].to_numpy()).mean()
         assert _value(truth, vr.APPLIES[count]) == pytest.approx(level)
         assert level > 0.01
@@ -482,7 +482,7 @@ def _predictor(term, rows, truth, scales):
         count = vr.COUNT_TERMS[term]
         n, value = _curve(truth, f"count_effect_curves_{count}")
         x = np.interp(rows[count].fillna(0.0).to_numpy(dtype=float), n, value)
-        return np.where(sr._applies(rows, count), x, 0.0)
+        return np.where(vr.curve_applies(rows, count), x, 0.0)
     name, column = {
         vr.VALUE_KEY: (VALUE, VALUE),
         vr.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
