@@ -93,6 +93,7 @@ from continuum_swr_replay.runs.fit_provenance import (
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
+from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
 from continuum_swr_replay.tables.io import write_atomically
 
 # --- The response ----------------------------------------------------------------
@@ -1224,10 +1225,7 @@ def setup_device(
         "backend": backend,
         "jax_device": str(jax.devices()[0]),
         "cpus": sorted(os.sched_getaffinity(0)),
-        "threads": {
-            name: os.environ.get(name)
-            for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
-        },
+        "threads": {name: os.environ.get(name) for name in BLAS_THREAD_VARIABLES},
         "host": os.uname().nodename,
         "workers_per_card": workers_per_gpu if device == "gpu" else 1,
         "allocator": os.environ.get("XLA_PYTHON_CLIENT_ALLOCATOR", "default"),
