@@ -51,16 +51,16 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
-)
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    COMPLETENESS,
+    check_complete,
+)
 from continuum_swr_replay.reported.behavior.common import (
     BY_ANIMAL,
-    COMPLETENESS,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     JOINT,
@@ -72,7 +72,6 @@ from continuum_swr_replay.reported.behavior.common import (
     _bounded,
     _not_stored_value,
     _one_row,
-    _require_whole,
     _summary_values,
     _without_value_note,
     read_series_summaries,
@@ -322,15 +321,15 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
                 )
 
 
-def read_content_run(run_dir: Path) -> ContentRun:
+def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
     """Read the summary tables of the content series run ``run_dir`` and the
-    gains of its one held-out stage (``series_comparison.only_heldout_dir``).
+    gains of its held-out stage ``heldout_dir`` (``<run>/heldout/<settings>``;
+    ``paths.series_heldout_dir("content")``).
 
     Raises
     ------
     FileNotFoundError
-        Naming every file the run lacks, or if the run has not one held-out
-        stage.
+        Naming every file the run or the stage lacks.
     ValueError
         If a summary table is partial or not over every planned animal, or
         the held-out stage's animal units are not whole
@@ -338,7 +337,7 @@ def read_content_run(run_dir: Path) -> ContentRun:
     """
     run_dir = Path(run_dir)
     folder = run_dir / "summaries"
-    heldout = only_heldout_dir(run_dir) / "summary"
+    heldout = Path(heldout_dir) / "summary"
     gains_path, summary_path = (
         heldout / "gains.parquet",
         heldout / "gain_summary.parquet",
@@ -365,7 +364,7 @@ def read_content_run(run_dir: Path) -> ContentRun:
         _require_animal_units(gains, summary)
     else:
         for name, table in (("gains", gains), ("gain_summary", summary)):
-            _require_whole(table, name)
+            check_complete(table, name)
     return ContentRun(
         plan=json.loads((run_dir / "run.json").read_text()),
         tables=tables,

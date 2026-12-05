@@ -114,7 +114,7 @@ coefficient), a thin line or a dot per animal.
         uncertainty slope); No SWR then SWR, a
         dot per animal and the mean over the animals with its interval
         (``gains.parquet``, ``gain_summary.parquet`` of the run's held-out
-        stage; ``rate_series_panels.draw_term_gains``); the symmetric log
+        stage; ``series_figure_standards.draw_term_gains``); the symmetric log
         axis linear within 0.001 nats per event of zero.
     j — the rate of content about the current arm and the remote arms
         (``content_weighted_rates``: the events' summed share on the class
@@ -164,7 +164,7 @@ coefficient), a thin line or a dot per animal.
         nothing is found): the odds that content is on an arm whose well has
         value 1 against one whose well has value 0 (``value_arm``, per raw
         unit, animal fits), two close value cells on one odds axis labeled
-        once (``rate_series_panels.draw_value_cell``: No SWR, SWR and their
+        once (``series_figure_standards.draw_value_cell``: No SWR, SWR and their
         ratio, a dot per animal, the mean and its 95 % interval): value
         alone on the base model (``Q-value``) and with every other term
         (``joint``). The rows the behavior summary reads for its
@@ -204,6 +204,20 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 )
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
     LENGTH_CELLS,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (  # noqa: E402
+    only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
+    BY_ANIMAL,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    SUMMARIES,
+    check_complete,
+    rates_record,
+    read_heldout,
+    read_summaries,
+    summaries_record,
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import (  # noqa: E402
@@ -249,7 +263,6 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     name_time_once,
     pair_title,
     pairs,
-    read_heldout,
     stored_terms,
     supported_curve,
 )
@@ -269,22 +282,19 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    draw_drift,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    BY_ANIMAL,
     CLOCK_LABELS,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
     JOINT,
     KINDS,
     ROW_WIDTH_IN,
-    SUMMARIES,
     VALUE_CELL_WIDTH_IN,
     animal_fits,
-    check_complete,
     check_finite,
     draw_both_kinds,
-    draw_drift,
     draw_kind_legend,
     draw_term_gains,
     draw_value_cell,
@@ -295,13 +305,10 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     observed_axis,
     over_animals,
     planned_animals,
-    rates_record,
     ratio_axis,
-    read_summaries,
     set_title,
     share_left_y_axis,
     state_key_handles,
-    summaries_record,
     values_over_animals,
     visit_time_axis,
 )
@@ -598,7 +605,7 @@ CLOSE = (
     SUMMARY_JOINED[-1],
 )
 """The panels whose cells share one y axis, labeled once: they sit close
-(``rate_series_panels.JOINED_GAP``); a panel whose cells have their own y
+(``series_figure_standards.JOINED_GAP``); a panel whose cells have their own y
 axes (the history, the slow changes, the clocks) keeps the row's gap."""
 
 TABLES = (
@@ -676,21 +683,24 @@ SPLIT_LABEL_ROTATION = 40
 #: The summary rows' axes height (in).
 SUMMARY_AXES_HEIGHT = 0.72
 #: The gap (in) between the summary rows, and what the rows of b and of e
-#: add for their clocks' two-line x labels (``rate_series_panels.CLOCK_LABELS``).
+#: add for their clocks' two-line x labels (``series_figure_standards.CLOCK_LABELS``).
 SUMMARY_ROW_GAP = 0.6
 CLOCK_LABEL_IN = 0.12
 
 
 def read_summary_inputs(
-    run_dir: Path | None = None, rates_dir: Path | None = None
+    run_dir: Path | None = None,
+    rates_dir: Path | None = None,
+    heldout: Path | None = None,
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir`` (by
     default ``paths.CONTENT_SERIES_RUN``), the current arm's curves
     (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
     :data:`RATE_TABLES` from
     ``rates_dir`` (by default the run), the checks summary's calibration
-    (refused when partial) and the held-out gains and their summary
-    (``content_series_panels.read_heldout``)."""
+    (refused when partial) and the held-out gains and their summary of the
+    stage ``heldout``, by default the pinned one
+    (``series_run_reader.read_heldout``, ``paths.series_heldout_dir``)."""
     if run_dir is None:
         run_dir = paths.content_series_run_dir()
     current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
@@ -707,7 +717,11 @@ def read_summary_inputs(
         Path(run_dir) / "checks" / "summary" / f"{CALIBRATION}.parquet"
     )
     check_complete(calibration, CALIBRATION)
-    return tables | {CALIBRATION: calibration} | read_heldout(run_dir)
+    return (
+        tables
+        | {CALIBRATION: calibration}
+        | read_heldout(heldout or paths.series_heldout_dir("content"))
+    )
 
 
 def draw_stacked(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
@@ -1110,7 +1124,7 @@ VALUE_TITLE_PT = 14
 def draw_value(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Panel q: ``value_arm`` per raw unit, value alone (``Q-value``) then
     with every other term (``joint``), each a value cell
-    (``rate_series_panels.draw_value_cell``) on :data:`VALUE_ODDS`, the two
+    (``series_figure_standards.draw_value_cell``) on :data:`VALUE_ODDS`, the two
     on one y axis labeled once, the contrast over both."""
     cells = [axes[name] for name in VALUE_CELLS]
     for ax, (name, model) in zip(cells, VALUE_CELLS.items(), strict=True):
@@ -1238,7 +1252,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     content_run = args.run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
-    summary_tables = read_summary_inputs(content_run, rates_dir)
+    heldout = (
+        only_heldout_dir(content_run)
+        if args.run_dir
+        else paths.series_heldout_dir("content")
+    )
+    summary_tables = read_summary_inputs(content_run, rates_dir, heldout)
     summary = generate_summary_figure(summary_tables)
     check_journal_limits(summary)
     check_full_width(summary)

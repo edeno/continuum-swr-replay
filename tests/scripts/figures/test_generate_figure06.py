@@ -44,7 +44,9 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 
 @pytest.fixture(scope="module")
 def tables():
-    from continuum_swr_replay.visualization.rate_series_panels import heldout_tables
+    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+        heldout_tables,
+    )
 
     rate = summary_tables() | heldout_tables(
         heldout_scores(), 0, 0, figure.FIGURE6_HELDOUT_TERMS
@@ -153,10 +155,8 @@ def test_b_draws_the_kind_model_in_neutral_grays_named_by_the_past_kind(drawn, t
     b's two curves, both the odds of a SWR event, are drawn in neutral grays
     with two line styles and named "after a SWR event" and "after a No SWR
     event" in the panel."""
-    from continuum_swr_replay.visualization.rate_series_panels import (
-        KINDS,
-        PAST_KIND_STYLES,
-    )
+    from continuum_swr_replay.visualization.rate_series_panels import PAST_KIND_STYLES
+    from continuum_swr_replay.visualization.series_figure_standards import KINDS
 
     ax = figure.panel_axes(drawn, "next_kind")
     assert ax.get_title() == "Kind of the next event"
@@ -216,7 +216,7 @@ def test_e_draws_each_familys_held_out_gains_on_one_axis(drawn):
     assert [t.get_text().replace("\n", " ") for t in content.get_xticklabels()] == [
         "Previous event"
     ]
-    from continuum_swr_replay.visualization.rate_series_panels import (
+    from continuum_swr_replay.visualization.series_figure_standards import (
         HELDOUT_AXIS,
         HELDOUT_TITLES,
         HELDOUT_YLABEL,
@@ -262,7 +262,7 @@ def _lower_first(text):
 def test_the_kinds_are_named_with_the_rate_series_numbers(drawn, tables):
     """The legend counts each kind's events in the rate series' rows
     (``plain_rates``), as before the split."""
-    from continuum_swr_replay.visualization.rate_series_panels import (
+    from continuum_swr_replay.visualization.series_figure_standards import (
         events_by_kind,
     )
 
@@ -298,6 +298,7 @@ def test_main_reads_both_runs_and_records_what_it_read(
     monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
     monkeypatch.setattr(paths, "RATE_SERIES_RUN", rate.name)
     monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", content.name)
+    monkeypatch.setattr(paths, "CONTENT_SERIES_HELDOUT", (content.name, "settings"))
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()

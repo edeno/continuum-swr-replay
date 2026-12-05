@@ -16,7 +16,7 @@ from matplotlib.colors import LinearSegmentedColormap
 
 from continuum_swr_replay.analysis.replay_models.rate.event_rasters import CLOCKS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     KINDS,
     MEAN_LW,
     STATE_STYLES,

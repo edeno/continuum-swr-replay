@@ -1476,7 +1476,7 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 
 The held-out log likelihood of the models of the rate series, and the gains.
 
-`select_terms`, `compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`
+`compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`, `heldout_tables`, `read_rate_heldout`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
@@ -1530,7 +1530,7 @@ The visit rate and content series' input tables under the data root, read once p
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
@@ -1543,6 +1543,12 @@ The form both behavior model series share: the rate series (``rate.visit_rate``)
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
 `FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`
+
+### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
+
+The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
+
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 

@@ -62,6 +62,22 @@ def test_every_root_follows_the_environment_when_called(monkeypatch, tmp_path):
     )
 
 
+def test_each_familys_pinned_heldout_stage_is_its_pins_settings_folder():
+    """The one way a figure or a builder finds a family's pinned held-out
+    stage: ``<root>/<run>/heldout/<settings>`` from the family's pin."""
+    for family, root, pin in (
+        ("rate", "models_rate_series", paths.RATE_SERIES_HELDOUT),
+        ("content", "models_content_series", paths.CONTENT_SERIES_HELDOUT),
+        ("mpfc", "models_mpfc_series", paths.MPFC_SERIES_HELDOUT),
+    ):
+        run, settings = pin
+        assert paths.series_heldout_dir(family) == (
+            RC / root / run / "heldout" / settings
+        ), family
+    with pytest.raises(KeyError):
+        paths.series_heldout_dir("choice")
+
+
 def test_without_the_variable_the_root_is_the_checkouts(monkeypatch):
     monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
 

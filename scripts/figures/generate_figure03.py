@@ -9,7 +9,7 @@ split by whether they overlap an SWR (Kay's detector, the SWR source). The
 starting hypothesis is that the two are different kinds of event, so every
 panel draws them separately and none pools them; the legend above the panels
 names the kinds with their numbers of events in the event table, the events
-of a to d (``rate_series_panels.draw_kind_legend``, ``events_in_table``). The lead regrouped
+of a to d (``series_figure_standards.draw_kind_legend``, ``events_in_table``). The lead regrouped
 Figures 3 to 5 by subject (2026-12-04): this figure holds the single event
 (Figure 3a to d before) and when the events occur in a visit (Figure 4a to d
 before); where the content lies is Figure 4 now (``generate_figure04.py``).
@@ -57,7 +57,7 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             values), a dot per animal and the mean with its 95 % interval, for
             No SWR, SWR and their ratio, SWR over No SWR, as a rate ratio on a
             log axis, drawn as every value cell
-            (``rate_series_panels.draw_value_cell``).
+            (``series_figure_standards.draw_value_cell``).
         h — prediction of held-out visits, beside g (the two model summaries
             in one row, the data's e and f in the row above): the
             gain of the terms e to g test (the lead, 2026-12-04), in the order
@@ -74,7 +74,7 @@ The observed rates of e and f are each animal's events of a kind over its
 at-risk seconds in each cell of a visit clock, nothing adjusted, as the run's
 ``rates`` stage stores them (``plain_rates.observed_rates``; no threshold, a
 cell with at-risk time and no event a rate of 0; the lead's decision D51); the
-y axis spans the mean lines (``rate_series_panels.observed_axis``), an
+y axis spans the mean lines (``series_figure_standards.observed_axis``), an
 animal's line that leaves it marked at the axis' edge. The rate panels'
 events are those of the series' rows (at risk, in a well visit), so their
 numbers are not the legend's. The model's leaving curve, the reward on earlier
@@ -111,7 +111,7 @@ The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
 held-out stage :data:`paths.RATE_SERIES_HELDOUT`, or the named run's one
 stage, refused when its fits are not the run's). The
 figure refuses a run that was not read whole, or a summary that is not over
-every animal drawn beside it (``rate_series_panels.check_complete``,
+every animal drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself the rate run's tables it
 read (``figure03.provenance.json``).
 
@@ -161,6 +161,16 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
 )
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     FIGURE3_HELDOUT_TERMS,
+    read_rate_heldout,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    figure_record,
+    heldout_record,
+    rates_record,
+    read_summaries,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
@@ -185,28 +195,23 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    JOINT,
     KEY_ABOVE_PT,
-    LEFT,
     OBSERVED_TABLES,
-    RIGHT,
-    ROW_WIDTH_IN,
-    VALUE_CELL_WIDTH_IN,
     draw_heldout,
-    draw_kind_legend,
     draw_rates,
     draw_reward_events,
     draw_visit_rates,
-    events_in_table,
-    figure_record,
-    grid_figure,
-    heldout_record,
     off_axis_key,
-    only_heldout_dir,
-    pinned_heldout_dir,
-    rates_record,
-    read_rate_heldout,
-    read_summaries,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
+    JOINT,
+    LEFT,
+    RIGHT,
+    ROW_WIDTH_IN,
+    VALUE_CELL_WIDTH_IN,
+    draw_kind_legend,
+    events_in_table,
+    grid_figure,
     values_over_animals,
 )
 
@@ -298,7 +303,7 @@ def read_rate_inputs(
     (``rate_series_panels.OBSERVED_TABLES``) from ``rates_dir``'s
     ``summaries/`` (by default the run's) and panel h's held-out gains
     (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the held-out
-    stage ``heldout`` (by default :func:`pinned_heldout_dir`), whose run must
+    stage ``heldout`` (by default ``paths.series_heldout_dir("rate")``), whose run must
     have the same fits as ``run_dir``."""
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
@@ -306,7 +311,7 @@ def read_rate_inputs(
         read_summaries(run_dir, RATE_TABLES)
         | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
         | read_rate_heldout(
-            run_dir, heldout or pinned_heldout_dir(), FIGURE3_HELDOUT_TERMS
+            run_dir, heldout or paths.series_heldout_dir("rate"), FIGURE3_HELDOUT_TERMS
         )
     )
 
@@ -474,12 +479,12 @@ DATA_ROW = ("arrival_rates", "leaving_rates", "no_swr_rates", "swr_rates")
 #: together.
 MODEL_ROW = ("reward_events", "heldout")
 #: The cells of one lettered panel, joined (e: the two clocks on one y axis;
-#: f: the two kinds on one y axis, rate_series_panels.JOINED_GAP).
+#: f: the two kinds on one y axis, series_figure_standards.JOINED_GAP).
 JOINED = (("arrival_rates", "leaving_rates"), ("no_swr_rates", "swr_rates"))
 #: The data row's cells' widths: a clock since arrival (8 s) wider than
 #: until leaving (3 s), as Figure 5a's pairs; f's two cells. The model row's
 #: widths and its gap are in inches: g the value cells' width
-#: (``rate_series_panels.VALUE_CELL_WIDTH_IN``), the gap room for h's
+#: (``series_figure_standards.VALUE_CELL_WIDTH_IN``), the gap room for h's
 #: two-line y label, h the rest of the row.
 DATA_WIDTHS = (1.3, 0.85, 1.15, 1.15)
 G_H_GAP = 0.75
@@ -491,7 +496,7 @@ CLOCK_PAIR_GAP = 0.15
 #: and the first of the next.
 KIND_PAIR_GAP = 0.18
 #: The room (in) above the upper row: titles and letters, and the kinds'
-#: legend above them (``rate_series_panels.draw_kind_legend``).
+#: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.44
 #: The heights (in) of the upper row's axes, of the gap between the rows
 #: (a to d's x labels, d's slanted state names, e and f's titles) and of the
@@ -513,7 +518,7 @@ LETTER_COLUMNS = ("aeg",)
 def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     """Build Figure 3 from :func:`read_inputs` (panels a to d) and
     :func:`read_rate_inputs` (e to h): the data and the model rows laid out by
-    ``rate_series_panels.grid_figure``, the upper row in the room above it,
+    ``series_figure_standards.grid_figure``, the upper row in the room above it,
     its saved width fitted to the journal's full width
     (``panel_layout.fit_full_width``), its letters placed and its placement
     checked, the kinds named above the panels and, for a draft
@@ -609,7 +614,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir = args.rate_run_dir or paths.rate_series_run_dir()
     rates_dir = args.rates_dir or run_dir
-    heldout = only_heldout_dir(run_dir) if args.rate_run_dir else pinned_heldout_dir()
+    heldout = (
+        only_heldout_dir(run_dir)
+        if args.rate_run_dir
+        else paths.series_heldout_dir("rate")
+    )
     inputs = read_inputs(args.draft)
     fig = generate_figure(inputs, read_rate_inputs(run_dir, rates_dir, heldout))
     check_journal_limits(fig)

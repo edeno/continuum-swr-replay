@@ -132,7 +132,7 @@ allowlist: any violation fails.
 | Describe | `event_properties/` | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | the behavioral models |
 | Task | `behavior/` | what the animal did and what the behavioral model says: covariates, design constants, track lookups | the tables and the models |
 | Join | `event_tables/` | the canonical event, arm, patch and stop tables and their contracts | fitting |
-| Model | `replay_models/` | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), and the form, readings and held-out comparison they share | the tables |
+| Model | `replay_models/` | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), and the form, readings, held-out comparison and run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) they share | the tables |
 
 | Paper part | Packages | Scripts | Summary |
 |---|---|---|---|
@@ -148,8 +148,8 @@ two.
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
 other, and the top-level modules (`series_form.py`, `series_readings.py`,
-`series_comparison.py`, `visit_design.py`, the covariate and timing modules)
-import none of them. The layering
+`series_comparison.py`, `series_run_reader.py`, `visit_design.py`, the
+covariate and timing modules) import none of them. The layering
 test checks these too.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in

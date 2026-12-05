@@ -6,11 +6,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from continuum_swr_replay.paths import (
-    MPFC_SERIES_HELDOUT,
-    mpfc_series_root,
-    mpfc_series_run_dir,
-)
+from continuum_swr_replay.paths import mpfc_series_run_dir, series_heldout_dir
 
 
 @dataclass(frozen=True)
@@ -24,8 +20,5 @@ class MpfcInputs:
 def default_inputs() -> MpfcInputs:
     return MpfcInputs(
         series_run=mpfc_series_run_dir(),
-        series_heldout=mpfc_series_root()
-        / MPFC_SERIES_HELDOUT[0]
-        / "heldout"
-        / MPFC_SERIES_HELDOUT[1],
+        series_heldout=series_heldout_dir("mpfc"),
     )

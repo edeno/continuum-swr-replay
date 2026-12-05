@@ -125,6 +125,8 @@ __all__ = [
     "GROUP",
     "LEFT_OUT",
     "LENGTH_GROUP",
+    "FIGURE5_HELDOUT_ENTRIES",
+    "FIGURE6_HELDOUT_ENTRIES",
     "HELDOUT_ENTRIES",
     "NOT_VISITED_RECENTLY",
     "NOT_VISITED_RECENTLY_ENTRY",
@@ -628,3 +630,22 @@ HELDOUT_ENTRIES: tuple[tuple[str, str], ...] = (
     ("Previous event", "joint:prev against joint"),
     ("Event length", "joint:len against joint"),
 )
+
+FIGURE5_HELDOUT_ENTRIES = sc.select_terms(
+    HELDOUT_ENTRIES,
+    (
+        "Arm role",
+        "Since arrival",
+        "Until leaving",
+        NOT_VISITED_RECENTLY_ENTRY[0],
+        "Reward on this visit",
+    ),
+)
+"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5f
+draws, those its paragraphs test, in the order the text makes its claims
+(the lead, 2026-12-04). The supplement (S5p) draws the full list."""
+
+FIGURE6_HELDOUT_ENTRIES = sc.select_terms(HELDOUT_ENTRIES, ("Previous event",))
+"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 6e draws
+beside the rate models' clustering and other kind's events (the lead,
+2026-12-04). The supplement (S5p) draws the full list."""

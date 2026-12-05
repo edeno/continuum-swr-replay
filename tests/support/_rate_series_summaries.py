@@ -1,6 +1,7 @@
 """Small made-up summary tables of a rate series run, in the columns the
-figures read (``visualization/rate_series_panels.py``), for the tests of
-Figure 4 and its supplement. No real data.
+figures read (``visualization/rate_series_panels.py``,
+``series_figure_standards.py``, ``analysis/replay_models/series_run_reader.py``),
+for the tests of Figure 4 and its supplement. No real data.
 
 Each animal's curve and value differs from the others and from the summary
 over the animals, so a test can tell which row a drawn line comes from. Every

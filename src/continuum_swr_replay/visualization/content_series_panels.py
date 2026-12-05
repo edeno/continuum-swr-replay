@@ -21,7 +21,6 @@ parted by white lines and named in order.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import matplotlib.transforms as mtransforms
@@ -43,27 +42,25 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     ARM_CLASSES,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    select_terms,
-)
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
 )
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    BY_ANIMAL,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+)
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
-from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.visualization.palettes import (
     ARM_CLASS_COLORS,
     REFERENCE_COLOR,
     readable_text_color,
 )
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    BY_ANIMAL,
     CLOCK_LABELS,
-    HELDOUT_GAINS,
-    HELDOUT_SUMMARY,
     HELDOUT_TITLES,
     JOINT,
     KINDS,
@@ -80,7 +77,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     linear_axis,
     not_in_run,
     observed_axis,
-    only_heldout_dir,
     over_animals,
     planned_animals,
     ratio_axis,
@@ -89,7 +85,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     state_key_handles,
     visit_time_axis,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     STATE_STYLES as REWARD_STYLES,
 )
 
@@ -125,7 +121,6 @@ __all__ = [
     "draw_even_share",
     "draw_kinds_over_cells",
     "stored_terms",
-    "read_heldout",
     "draw_recency_shares",
     "draw_reward_pair",
     "flat_first",
@@ -656,29 +651,6 @@ def draw_fitted_recency_shares(
     )  # fmt: skip
 
 
-def read_heldout(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's held-out gains and their summary
-    (``series_comparison.only_heldout_dir``), as stored; a partial stage is read, and its figures say so."""
-    folder = only_heldout_dir(run_dir) / "summary"
-    return {
-        HELDOUT_GAINS: pd.read_parquet(folder / "gains.parquet"),
-        HELDOUT_SUMMARY: pd.read_parquet(folder / "gain_summary.parquet"),
-    }
-
-
-def heldout_files_record(run_dir: Path) -> dict:
-    """What a figure read of the run's held-out stage (:func:`read_heldout`):
-    its settings folder and its two summary files' sha256."""
-    folder = only_heldout_dir(run_dir)
-    return {
-        "settings": folder.name,
-        **{
-            name: sha256_file(folder / "summary" / f"{name}.parquet")
-            for name in ("gains", "gain_summary")
-        },
-    }
-
-
 #: The group comparison of the overlapping terms (decision C12: the recency
 #: curve and the patch-switch curve together; the uncertainty slope, the
 #: group's third term before, left the joint model on 2026-12-03): its label
@@ -804,7 +776,7 @@ def draw_reward_pair(
     class's ``title`` in bold over the pair (:func:`pair_title`, ``gid``
     ``"<stem>|pair title"``, in ``title_color`` when given). The even share dashed at ``even``; ``flat`` as
     :func:`draw_observed_shares`'. The y axis is the caller's
-    (``rate_series_panels.observed_axis``)."""
+    (``series_figure_standards.observed_axis``)."""
     for ax, kind in zip(pair, KINDS, strict=True):
         draw_observed_shares(
             ax, tables, kind, "arrival", [(klass, state) for state in styles],
@@ -907,7 +879,7 @@ def draw_model_difference(
     **where: object,
 ) -> None:
     """The curve of SWR over No SWR of the curve table ``name``, beside the
-    curve (``rate_series_panels.draw_difference_curve``: each animal's
+    curve (``series_figure_standards.draw_difference_curve``: each animal's
     curve, the mean over the animals and its simultaneous band; the lead,
     2026-12-03) on the curve's odds axis, the dashed line at 1, no y label
     of its own. A run whose summaries lack the difference (summarized before
@@ -1054,11 +1026,11 @@ def has_fitted(tables: Mapping[str, pd.DataFrame], table: str) -> bool:
 
 
 #: The room above the highest mean drawn on an observed panel's axis, as a
-#: share of it (``rate_series_panels.observed_axis``).
+#: share of it (``series_figure_standards.observed_axis``).
 HEADROOM = 1.05
 
 #: Each shares table's drawn range on each clock (s): the clocks' axes
-#: (``rate_series_panels.VISIT_AXES``), and S5o's.
+#: (``series_figure_standards.VISIT_AXES``), and S5o's.
 SHARE_RANGES = {
     OBSERVED_SHARES: {clock: VISIT_AXES[clock][0] for clock in CLOCKS},
     BY_SECOND: {"arrival": 8.0},
@@ -1125,7 +1097,7 @@ def even_class_share(tables: Mapping[str, pd.DataFrame], klass: str) -> float:
 
 def clock_cell(ax: Axes, clock: str, joined_left: bool) -> None:
     """A cell of a pair of clocks (Figure 5a, b): the clock's linear axis
-    (``rate_series_panels.visit_time_axis``) labeled on two lines; the time
+    (``series_figure_standards.visit_time_axis``) labeled on two lines; the time
     until leaving, joined to the time since arrival at its left, without a
     y axis of its own."""
     visit_time_axis(ax, clock)
@@ -1343,7 +1315,7 @@ def draw_reward_model(
     the current well at the events' times (``rew_at_event_times``:
     ``rew:cur`` and its curve, the odds of content on the current arm against
     another well arm, after the reward against no reward yet), a dot per
-    animal, a value cell (``rate_series_panels.draw_value_cell``) on its own
+    animal, a value cell (``series_figure_standards.draw_value_cell``) on its own
     odds axis (:data:`CURVE_ODDS`), the contrast in its title
     (:data:`SUMMARY_TITLES`; the curve by the time since arrival is the
     supplement's, S5m)."""
@@ -1355,7 +1327,7 @@ def draw_reward_model(
 
 def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
     """Figure 5c's first cell and 5d's first, value cells
-    (``rate_series_panels.draw_value_cell``): the current well's arm's level
+    (``series_figure_standards.draw_value_cell``): the current well's arm's level
     against another well arm and the previous well's arm's, each on an odds
     axis of its own with the same limits (:data:`SUMMARY_ODDS`), No SWR, SWR
     and their ratio; the previous arm's cell has no y label (the same
@@ -1510,25 +1482,6 @@ HELDOUT_ENTRIES = csc.HELDOUT_ENTRIES
 #: The entries after which a group ends.
 HELDOUT_GROUP_ENDS = (3, 7)
 
-FIGURE5_HELDOUT_ENTRIES = select_terms(
-    HELDOUT_ENTRIES,
-    (
-        "Arm role",
-        "Since arrival",
-        "Until leaving",
-        NOT_VISITED_RECENTLY[0],
-        "Reward on this visit",
-    ),
-)
-"""The entries of :data:`HELDOUT_ENTRIES` whose held-out gains Figure 5f
-draws, those its paragraphs test, in the order the text makes its claims
-(the lead, 2026-12-04). The supplement (S5p) draws the full list."""
-
-FIGURE6_HELDOUT_ENTRIES = select_terms(HELDOUT_ENTRIES, ("Previous event",))
-"""The entry of :data:`HELDOUT_ENTRIES` whose held-out gain Figure 6e draws
-beside the rate models' clustering and other kind's events (the lead,
-2026-12-04). The supplement (S5p) draws the full list."""
-
 
 def heldout_terms(
     summary: pd.DataFrame, entries: Sequence[tuple[str, str]] = HELDOUT_ENTRIES
@@ -1548,7 +1501,7 @@ def draw_heldout_entries(
     """S5p (and Figures 5f and 6e, a subset: ``entries``, with no groups):
     each entry's held-out gain, No SWR then SWR, a dot per animal and the
     mean over the animals with its interval
-    (``rate_series_panels.draw_term_gains``, which refuses an animal unit
+    (``series_figure_standards.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
     shares, under the content family's title (``HELDOUT_TITLES``)."""
     gains, summary = (

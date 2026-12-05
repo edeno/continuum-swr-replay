@@ -112,7 +112,7 @@ def second_page(summary_tables):
 
 
 def _cell(fig, name):
-    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+    from continuum_swr_replay.visualization.series_figure_standards import cell_axes
 
     return cell_axes(fig, figure.SUMMARY_LAYOUT, name)
 
@@ -425,7 +425,7 @@ def third_page(summary_tables):
 
 
 def _curve_cell(fig, name):
-    from continuum_swr_replay.visualization.rate_series_panels import cell_axes
+    from continuum_swr_replay.visualization.series_figure_standards import cell_axes
 
     return cell_axes(fig, figure.CURVES_LAYOUT, name)
 
@@ -574,10 +574,14 @@ def test_the_current_arm_curve_is_read_only_when_the_run_has_it(
     rates = write_run(
         tmp_path / "rates", {k: summary_tables[k] for k in figure.RATE_TABLES}
     )
-    assert name in figure.read_summary_inputs(run_dir, rates)
+    assert name in figure.read_summary_inputs(
+        run_dir, rates, run_dir / "heldout" / "settings"
+    )
     for suffix in ("", "__over_animals__animal"):
         (run_dir / "summaries" / f"{name}{suffix}.parquet").unlink()
-    assert name not in figure.read_summary_inputs(run_dir, rates)
+    assert name not in figure.read_summary_inputs(
+        run_dir, rates, run_dir / "heldout" / "settings"
+    )
 
 
 def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_tables):
@@ -629,7 +633,7 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
         as_ratio,
     )
     from continuum_swr_replay.reported.behavior import content_series as reported
-    from continuum_swr_replay.visualization.rate_series_panels import (
+    from continuum_swr_replay.visualization.series_figure_standards import (
         VALUE_CELL_WIDTH_IN,
     )
     from tests.support._rate_series_summaries import assert_values, errorbar
