@@ -136,12 +136,6 @@ An epoch's run-speed baseline, shared by the decoders and the read path.
 
 `run_speed_baseline`
 
-### `src/continuum_swr_replay/analysis/event_definition/gallery_sample.py`
-
-The event gallery's sample: each event's category and ambiguity, and the draw.
-
-`event_catalog`, `stratified_sample`, `group_seed`, `select_events`
-
 ### `src/continuum_swr_replay/analysis/event_definition/immobility.py`
 
 Canonical whole-event immobility rules for neural event cohorts.
@@ -1214,12 +1208,6 @@ Centralized schema/version literals for the covariate pipeline.
 
 Modules under a mapped root that no stage pattern claims. A module landing here means `write_pipeline_map.py` needs a stage rule, not that the module is unused.
 
-### `scripts/replay_models/content/analyze_content_occupancy.py`
-
-Content occupancy of non-local events — where the decoded activity represents.
-
-`find_sessions`, `session_content_distances`, `arm_occupancy`, `analyze`, `group_shares`, `render`, `main`
-
 ### `scripts/replay_models/content/assess_content_series.py`
 
 Assess the stored fits of a content series run: the held-out comparison and the goodness-of-fit checks.
@@ -1231,12 +1219,6 @@ Assess the stored fits of a content series run: the held-out comparison and the 
 Fit the models of the content series, and store the fits.
 
 `make_plan`, `cohort_piece`, `main`
-
-### `scripts/replay_models/content/quantify_swr_overlap_geometry.py`
-
-Quantify the non-local/SWR overlap sub-cases on real data.
-
-`quantify_session`, `print_report`, `main`
 
 ### `scripts/replay_models/content/read_content_series.py`
 

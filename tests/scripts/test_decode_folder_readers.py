@@ -23,8 +23,6 @@ import pytest
 
 import scripts.checks.run_quality_metrics as quality_metrics
 import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
-import scripts.figures.generate_event_gallery as event_gallery
-import scripts.replay_models.content.analyze_content_occupancy as content_occupancy
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     load_data_over_time,
 )
@@ -121,17 +119,6 @@ def test_quality_metrics_load_only_the_analyzed_epochs(tmp_path):
         quality_metrics.load_all_sessions(animal="c", threshold=80)
 
 
-def test_the_content_scan_finds_only_analyzed_epochs(tmp_path, monkeypatch):
-    folder = tmp_path / "decodes"
-    for epoch_id in (*ANALYZED, PENDING):
-        (folder / f"{epoch_id}_environment.pkl").touch()
-        (folder / f"{epoch_id}_80_data_over_time.pkl").touch()
-    (folder / f"{ANALYZED[1]}_80_data_over_time.pkl").unlink()
-
-    assert content_occupancy.find_sessions(None) == [ANALYZED[0]]
-    assert content_occupancy.find_sessions("b") == []
-
-
 def test_the_spike_evidence_scan_finds_only_analyzed_epochs(tmp_path, monkeypatch):
     folder = tmp_path / "decodes"
     for epoch_id in (*ANALYZED, PENDING):
@@ -142,40 +129,7 @@ def test_the_spike_evidence_scan_finds_only_analyzed_epochs(tmp_path, monkeypatc
     assert spike_evidence.find_sessions("a") == [ANALYZED[0]]
 
 
-def test_the_event_gallery_catalogs_only_analyzed_epochs(tmp_path):
-    """The gallery read every ``*_HPC_80_data_over_time.pkl`` in the folder."""
-    folder = _folder(tmp_path, "_80_data_over_time.pkl")
-    _frame("z20990101_02_r1_HPC").to_pickle(
-        folder / "z20990101_02_r1_HPC_80_data_over_time.pkl"
-    )
-
-    pkls = event_gallery.list_epoch_pkls(folder)
-
-    assert pkls == [
-        folder / f"{epoch_id}_80_data_over_time.pkl" for epoch_id in ANALYZED
-    ]
-    assert [event_gallery.epoch_id_from_pkl(pkl) for pkl in pkls] == [
-        "a20200101_02_r1",
-        "b20200102_04_r2",
-    ]
-    with pytest.raises(FileNotFoundError, match="2 analyzed epochs missing"):
-        event_gallery.list_epoch_pkls(
-            _folder(tmp_path / "other", "_80_data_over_time.pkl", (PENDING,))
-        )
-
-
-def test_the_event_gallery_refuses_a_folder_missing_an_analyzed_epoch(tmp_path):
-    """It left the epoch out with a warning; a missing analyzed epoch is refused."""
-    folder = _folder(tmp_path, "_80_data_over_time.pkl", (ANALYZED[0], PENDING))
-
-    with pytest.raises(FileNotFoundError, match="1 analyzed epochs missing") as error:
-        event_gallery.list_epoch_pkls(folder)
-
-    assert ANALYZED[1] in str(error.value)
-    assert PENDING not in str(error.value)
-
-
-@pytest.mark.parametrize("script", [content_occupancy, spike_evidence])
+@pytest.mark.parametrize("script", [spike_evidence])
 def test_a_scan_names_the_file_its_threshold_validates(script, tmp_path):
     """The file a scan reads is the one the library's
     ``DEFAULT_NON_LOCAL_THRESHOLD`` names, the threshold the read then checks
@@ -193,49 +147,3 @@ def test_a_scan_names_the_file_its_threshold_validates(script, tmp_path):
     percent = non_local_threshold_percent(script.DEFAULT_NON_LOCAL_THRESHOLD)
     (folder / f"{ANALYZED[0]}_{percent}_data_over_time.pkl").touch()
     assert script.find_sessions(None) == [ANALYZED[0]]
-
-
-def test_the_event_gallery_renders_from_one_decode_folder(tmp_path, monkeypatch):
-    """An event's frame, results and posterior all come from ``--data-dir``,
-    never a frame from one decode and a posterior from another."""
-    gallery = tmp_path / "gallery"
-    gallery.mkdir()
-    pd.DataFrame({"epoch_id": ["a20200101_02_r1"], "category": ["non_swr"]}).to_parquet(
-        gallery / "_catalog.parquet"
-    )
-    data_dir = tmp_path / "staging"
-    read = {}
-
-    class _Stop(Exception):
-        pass
-
-    def load_conditional_posterior(path):
-        read["posterior"] = path
-        raise _Stop
-
-    monkeypatch.setattr(event_gallery, "load_data", lambda *a, **k: {})
-    monkeypatch.setattr(event_gallery, "ripple_power_inputs", lambda epoch_id: None)
-    monkeypatch.setattr(
-        event_gallery,
-        "load_results",
-        lambda *a, root, **k: read.setdefault("results", root) and (None, None, None),
-    )
-    monkeypatch.setattr(
-        event_gallery,
-        "read_dot_with_swr_source",
-        lambda path: read.setdefault("frame", path),
-    )
-    monkeypatch.setattr(event_gallery, "immobility_bout_intervals", lambda dot: None)
-    monkeypatch.setattr(event_gallery, "swr_intervals", lambda dot: None)
-    monkeypatch.setattr(
-        event_gallery, "load_conditional_posterior", load_conditional_posterior
-    )
-
-    with pytest.raises(_Stop):
-        event_gallery.render_epoch("a20200101_02_r1", data_dir, gallery, False)
-
-    assert read == {
-        "results": data_dir,
-        "frame": data_dir / "a20200101_02_r1_HPC_80_data_over_time.pkl",
-        "posterior": data_dir / "a20200101_02_r1_HPC_results.nc",
-    }

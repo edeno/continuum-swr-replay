@@ -20,7 +20,6 @@ from continuum_swr_replay.analysis.event_properties import (
     content_occupancy,  # noqa: E402
 )
 from continuum_swr_replay.visualization import figure_panels  # noqa: E402
-from scripts.figures import generate_event_gallery as gallery  # noqa: E402
 from scripts.figures import generate_supp_decoder_validation as supp  # noqa: E402
 from tests.support._excluded_time_frames import (  # noqa: E402
     rows_removed,
@@ -122,38 +121,3 @@ def test_a_filter_refuses_a_column_that_is_not_boolean(name):
 
     with pytest.raises(TypeError, match="in_excluded_time"):
         _drawn(STRICT[name], frame)
-
-
-# --------------------------------------------------------------------------
-# The event gallery shades excluded time in each window
-# --------------------------------------------------------------------------
-
-EXCLUDED = pd.DataFrame({"start_time": [1.0, 2.5, 5.0], "end_time": [2.0, 3.0, 6.0]})
-
-
-@pytest.mark.parametrize(
-    ("window", "spans"),
-    [
-        ((1.5, 2.7), [(1.5, 2.0), (2.5, 2.7)]),  # clipped to the window
-        ((0.2, 0.9), []),  # none
-        ((5.2, 5.8), [(5.2, 5.8)]),  # the window lies inside one
-        ((3.0, 4.0), []),  # touches one at a single instant
-        ((0.0, 10.0), [(1.0, 2.0), (2.5, 3.0), (5.0, 6.0)]),
-    ],
-)
-def test_the_gallery_finds_the_excluded_spans_inside_a_window(window, spans):
-    assert gallery._excluded_spans_in_window(EXCLUDED, *window) == spans
-
-
-def test_the_gallery_shades_each_span_behind_the_data():
-    fig, axes = plt.subplots(3, 1)
-    for ax in axes:
-        ax.plot([0.0, 1.0], [0.0, 1.0])
-
-    gallery._shade_excluded(list(axes), [(0.1, 0.2), (0.5, 0.6)])
-
-    for ax in axes:
-        bands = [p for p in ax.patches if p.get_label() == gallery.EXCLUDED_LABEL]
-        assert len(bands) == 2
-        assert all(band.get_zorder() < ax.get_lines()[0].get_zorder() for band in bands)
-    plt.close(fig)
