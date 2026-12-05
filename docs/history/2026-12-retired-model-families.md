@@ -166,3 +166,25 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
   term, which estimand the `:len` variants give) is in [../content_series.md](../content_series.md), "The
   form"; the covariate timing rule is in [../rate_series.md](../rate_series.md), "Covariate timing".
 - **Now.** All are in the repository's history at `e68b34815`.
+
+## The ContFrag chain (added to the retirement by the lead, 2026-12-05)
+
+- **What it was.** A second decoder, the two-state Continuous-Fragmented classifier (no Local or No-Spike
+  state), run on every epoch; its events were defined from outside, by the SWR or by high MUA, and it had its
+  own replay-content tables (event, event × arm, event × patch and stop tables for SWR- and MUA-labeled
+  events), built to compare the content of events found by another event source with that of the non-local
+  events.
+- **Code.** `analysis/contfrag/` (`data_aggregation.py`, `result_loading.py`, `posterior_analysis.py`,
+  `tables.py`, `prepare_data.py`); the decode runner `scripts/decoding/run_decoding_contfrag.py`; the table
+  scripts `scripts/tables/prepare_contfrag_replay_content_data.py`, `assemble_contfrag_shards.py` and
+  `refresh_contfrag_behavioral_covariates.py`; `decoding.config.contfrag_classifier_classes`,
+  `decoding.transitions.contfrag_transition_settings`; `paths.contfrag_replay_content_dir`; the
+  `tables.contfrag.*` runs of `scripts/workflows/run_refits.py` and the ContFrag parts of
+  `scripts/checks/table_parity.py` and `scripts/tables/write_regeneration_manifest.py`.
+- **Questions.** None of the question list; its tables were read only by the retired content ladders' event-source runs and the event-source suite.
+- **Now.** Not answered by the new code. The non-local decode's own Continuous and Fragmented states (Figure
+  3d reads `Non-Local_Fragmented_prob` of the non-local decode) are unaffected. The shared decode code
+  (`scripts/decoding/_decode_runner.py`, `decoding/fit.py`, `decoding/identifiers.py` with its `_contfrag`
+  suffix, `decoding/files.py`) and the table code's ContFrag branches (the event-table helpers that took an
+  event source) stay, because the non-local decode and tables run through them. The stored ContFrag decodes
+  and tables were left on disk. The code is in the repository's history at `e68b34815`.

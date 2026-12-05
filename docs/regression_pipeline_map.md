@@ -682,7 +682,7 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 ### `scripts/decoding/_decode_runner.py`
 
-The flow both decode runners share, and the record of what differs.
+The flow of a decode runner, and the record of what a runner sets.
 
 `save_results_and_model`, `organize_results`, `run_decode`, `parse_decode_args`
 
@@ -703,12 +703,6 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 Main script for running continuum neural decoding on spatial bandit task data.
 
 `generate_figurl`, `run_decode`, `main`
-
-### `scripts/decoding/run_decoding_contfrag.py`
-
-Run Continuous-Fragmented (ContFrag) decoding on spatial bandit task data.
-
-`contfrag_detector_kwargs`, `run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
@@ -732,13 +726,7 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 The runner parts the table drivers share.
 
-`find_sessions`, `find_contfrag_sessions`, `read_disjoint_shards`, `publish_replay_tables`, `publish_contfrag_tables`
-
-### `scripts/tables/assemble_contfrag_shards.py`
-
-Assemble disjoint per-animal ContFrag shards into one canonical bundle.
-
-`assemble_contfrag_shards`, `main`
+`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
 
 ### `scripts/tables/assemble_replay_content_shards.py`
 
@@ -752,23 +740,11 @@ Build the within-stop event-onset table over all sessions.
 
 `build_one`, `validate`, `main`
 
-### `scripts/tables/prepare_contfrag_replay_content_data.py`
-
-Build canonical replay-content tables from ContFrag decoding results.
-
-`build_contfrag_tables`, `build_parser`, `configure_paths`, `main`
-
 ### `scripts/tables/prepare_replay_content_data.py`
 
 Build the four canonical replay-content tables across all sessions.
 
 `populate_behavioral_context_cache`, `build_stop_table_scope`, `run_prepare_data`, `main`
-
-### `scripts/tables/refresh_contfrag_behavioral_covariates.py`
-
-Rebuild ContFrag tables while reusing immutable posterior aggregates.
-
-`refresh_contfrag_behavioral_covariates`, `main`
 
 ### `scripts/tables/write_regeneration_manifest.py`
 

@@ -3,11 +3,11 @@
 
 The parity check of a change that must not move any table. ``regen`` rebuilds
 every canonical table -- the replay tables (stop, qvals, event, event-arm,
-event-patch, event-sequence, event-onset) and the ContFrag SWR
-and MUA tables -- into a new root, with the same builders, flags and order as
-the 2026-10-11 rebuild the live tables come from: stop bootstrap -> qvals ->
-one replay shard per animal (beside the time-bin build) -> assemble -> ContFrag
-SWR and MUA. ``diff`` compares two roots table by table: values exactly on
+event-patch, event-sequence, event-onset) -- into a new root, with the same
+builders, flags and order as the 2026-10-11 rebuild the live tables come from:
+stop bootstrap -> qvals -> one replay shard per animal (beside the time-bin
+build) -> assemble. (The ContFrag SWR and MUA tables were built last until
+their code was retired on 2026-12-05.) ``diff`` compares two roots table by table: values exactly on
 each table's row key (``tables.parity.diff_table`` with ``atol=0``), and also
 the column list and order, every dtype, the on-disk row order and the attrs. It
 reports every missing, extra or differing table before failing.
@@ -20,7 +20,7 @@ full cohort's code path. Pooled quantities (the event-arm and qvals ``_z``
 columns and their standardization references) are pooled over the slice, so a
 slice is compared with a slice, not with the live tables.
 
-A root holds ``replay_content/`` and ``contfrag_replay_content/``, the layout of
+A root holds ``replay_content/``, the layout of
 ``Processed-Data`` itself, so the live tables are a valid ``--reference`` for a
 full-cohort ``regen``. Decodes are read from ``paths.processed_data_dir()``; nothing is
 written outside ``--root``. The behavioral cache entries are copied from the
@@ -69,21 +69,13 @@ import pandas as pd
 LOGGER = logging.getLogger(__name__)
 REPO = Path(__file__).resolve().parents[2]
 RC = "replay_content"
-CF = "contfrag_replay_content"
 CACHE = "_session_cache"
-#: The ContFrag tables, ``<table>_table_<source>_HPC``, by registry table key.
-CONTFRAG_TABLES = tuple(
-    (f"{table}_table_{source}_HPC", table)
-    for source in ("swr", "mua")
-    for table in ("event", "event_arm", "event_patch", "stop")
-)
 #: Files compared byte for byte, beside the keyed table comparison.
 REFERENCE_FILES = (
     f"{RC}/standardization_reference.json",
     f"{RC}/qvals_standardization_reference.json",
 )
 _PREPARE = "scripts/tables/prepare_replay_content_data.py"
-_CONTFRAG = "scripts/tables/prepare_contfrag_replay_content_data.py"
 
 
 def _slice_register(sessions: list[str]) -> pd.DataFrame:
@@ -202,9 +194,8 @@ def regen(root: Path, sessions: list[str] | None) -> None:
 
         animals = list(analyzed_animals())
     _copy_cache(sessions, root)
-    rc, cf, cache = root / RC, root / CF, str(root / CACHE)
+    rc, cache = root / RC, str(root / CACHE)
     rc.mkdir()
-    cf.mkdir()
     timings: dict[str, float] = {}
     t0 = time.time()
 
@@ -268,26 +259,6 @@ def regen(root: Path, sessions: list[str] | None) -> None:
                 "--contingency-dir",
                 str(rc),
             ],
-        )
-    )
-    run(
-        *(
-            (
-                f"contfrag_{source}",
-                _CONTFRAG,
-                [
-                    "--event-source",
-                    source,
-                    "--from-cache",
-                    "--output-dir",
-                    str(cf),
-                    "--replay-content-dir",
-                    str(rc),
-                    "--behavior-cache-dir",
-                    cache,
-                ],
-            )
-            for source in ("SWR", "MUA")
         )
     )
     timings["total"] = round(time.time() - t0, 1)
@@ -372,12 +343,11 @@ def frame_problems(
 
 
 def _root_files(root: Path) -> set[str]:
-    """The table and reference files at the top of a root's two table folders."""
+    """The table and reference files at the top of a root's table folder."""
     return {
-        f"{folder}/{path.name}"
-        for folder in (RC, CF)
+        f"{RC}/{path.name}"
         for pattern in ("*.parquet", "*.json")
-        for path in (root / folder).glob(pattern)
+        for path in (root / RC).glob(pattern)
     }
 
 
@@ -397,7 +367,6 @@ def diff(candidate: Path, reference: Path, restrict: bool) -> int:
     tables = [
         (f"{RC}/{name}", BASENAME_TO_TABLE[name]) for name in CANONICAL_TABLE_BASENAMES
     ]
-    tables += [(f"{CF}/{name}", table) for name, table in CONTFRAG_TABLES]
     expected = {f"{relative}.parquet" for relative, _ in tables} | set(REFERENCE_FILES)
     n_bad = 0
     for extra in sorted(_root_files(candidate) - expected):

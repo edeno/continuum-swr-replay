@@ -32,14 +32,14 @@ def test_no_dependents_selects_only_what_is_named():
 
 
 def test_a_prefix_selects_every_run_under_it():
-    names = {r.name for r in rr.select(["tables.contfrag"], False)}
-    assert names == {f"tables.contfrag.{s}" for s in ("swr", "mua")}
+    names = {r.name for r in rr.select(["tables"], False)}
+    assert names == set(TABLE_RUNS)
     assert {r.group for r in rr.select(["tables"], False)} == {"tables"}
 
 
 def test_a_prefix_must_end_at_a_dot():
     with pytest.raises(SystemExit):
-        rr.select(["tables.contf"])
+        rr.select(["tables.qv"])
 
 
 def test_the_environment_caps_threads_and_keeps_jax_on_cpu():
@@ -150,8 +150,6 @@ TABLE_RUNS = {
     "tables.qvals": ("tables.stop_bootstrap",),
     "tables.replay_content": ("tables.qvals",),
     "tables.timebin": (),
-    "tables.contfrag.swr": ("tables.qvals",),
-    "tables.contfrag.mua": ("tables.qvals",),
 }
 
 

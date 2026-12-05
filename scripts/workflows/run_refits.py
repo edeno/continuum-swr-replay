@@ -8,7 +8,7 @@ launcher, ``scripts/replay_models/rate/launch_rate_series.py``
 (``docs/rate_series.md``, ``docs/content_series.md``, ``docs/mpfc_series.md``).
 
 Every run belongs to one group (``GROUPS``). A run's name says what it is:
-``<group>.<analysis>[.<variant>]``, for example ``tables.contfrag.swr``.
+``<group>.<analysis>[.<variant>]``, for example ``tables.replay_content``.
 Each run is one command, the number of CPUs it gets and the runs it needs first.
 Selecting a run also selects every run that depends on it.
 
@@ -23,9 +23,7 @@ The table runs are opt-in (``--with-tables``), in the order their code requires:
    ``qvals_table``. It is the stop table's canonical producer (the bootstrap's
    table plus the SWR split);
 4. ``tables.timebin``: ``build_timebin_tables.py``, the event-onset table,
-   from the decodes alone;
-5. ``tables.contfrag.swr`` and ``tables.contfrag.mua``:
-   ``prepare_contfrag_replay_content_data.py``, which reads ``qvals_table``.
+   from the decodes alone.
 
 With ``--only``, ``--with-tables`` adds only the table runs the selected runs
 need. The tables are written where the fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
@@ -35,7 +33,7 @@ once and blocks every run after it.
 
 The prerequisites, not run here (GPUs or hours each), are listed in order in
 ``PREREQUISITES``: artifact detection, SWR detection, pinning both run IDs in
-``paths.py``, then the HPC and ContFrag decodes.
+``paths.py``, then the HPC decodes.
 
 Before a table run starts, a preflight checks they are on disk: both pinned run
 folders, the inventory masked with the pinned artifact run
@@ -108,11 +106,8 @@ def _run(name, cmd, cores, deps=(), threads=1, figure=False, optional=False):
 
 
 _PR = "scripts/tables/prepare_replay_content_data.py"
-_CF = "scripts/tables/prepare_contfrag_replay_content_data.py"
 _QV = "tables.qvals"
 _TRC = "tables.replay_content"
-_TCS = "tables.contfrag.swr"
-_TCM = "tables.contfrag.mua"
 
 # Cores: a run's worker count, or its thread cap for a run without workers.
 # fmt: off
@@ -122,8 +117,6 @@ RUNS: tuple[Run, ...] = (
     _run(_QV, "scripts/behavior/build_qvals_table.py --write", 1, ["tables.stop_bootstrap"]),
     _run(_TRC, _PR, 1, [_QV]),
     _run("tables.timebin", "scripts/tables/build_timebin_tables.py", 1),
-    _run(_TCS, f"{_CF} --event-source SWR", 1, [_QV]),
-    _run(_TCM, f"{_CF} --event-source MUA", 1, [_QV]),
 )
 # fmt: on
 
@@ -216,10 +209,6 @@ PREREQUISITES = (
         "in src/continuum_swr_replay/paths.py",
     ),
     ("scripts/decoding/run_decoding_bandit.py", "the HPC non-local decodes"),
-    (
-        "scripts/decoding/run_decoding_contfrag.py",
-        "the ContFrag decodes, for tables.contfrag.*",
-    ),
 )
 
 
@@ -229,8 +218,8 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
 
     Checks both pinned run folders, that the SWR inventory was masked with the
     pinned artifact run (``decode_masks.require_hpc_decode_sources``), and that
-    every analyzed epoch (from the epoch register) has its HPC decode files,
-    and its ContFrag ones when a ContFrag table run is selected. Reads files
+    every analyzed epoch (from the epoch register) has its HPC decode files.
+    Reads files
     only, never the database; imported here so the scheduler loads no package
     code.
     """
@@ -243,7 +232,6 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
     )
     from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
     from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import CONTFRAG_SUFFIX
     from continuum_swr_replay.paths import processed_data_dir
 
     problems = [
@@ -260,12 +248,6 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
         problems.append(str(error))
     # kind -> (epoch-id suffix, decode_paths naming, the files it needs)
     decodes = {"HPC": ("", {}, ("data_over_time", "environment", "results"))}
-    if names & {_TCS, _TCM}:
-        decodes["ContFrag"] = (
-            CONTFRAG_SUFFIX,
-            {"threshold_percent": None},
-            ("data_over_time", "environment"),
-        )
     epoch_ids = analyzed_epoch_ids()
     decode_dir = processed_data_dir()
     for kind, (suffix, naming, needed) in decodes.items():
@@ -452,15 +434,9 @@ def fit_roots() -> dict[str, Path]:
 
     Imported here, not at the top, so the scheduler loads no package code.
     """
-    from continuum_swr_replay.paths import (
-        contfrag_replay_content_dir,
-        replay_content_dir,
-    )
+    from continuum_swr_replay.paths import replay_content_dir
 
-    return {
-        "replay_content": replay_content_dir(),
-        "contfrag_replay_content": contfrag_replay_content_dir(),
-    }
+    return {"replay_content": replay_content_dir()}
 
 
 def check_provenance(log_dir: Path, before: dict[str, dict[Path, float]]) -> int:
@@ -532,7 +508,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--only",
-        help="comma-separated run names or name prefixes (tables, tables.contfrag, ...)",
+        help="comma-separated run names or name prefixes (tables, tables.qvals, ...)",
     )
     parser.add_argument(
         "--include-optional",

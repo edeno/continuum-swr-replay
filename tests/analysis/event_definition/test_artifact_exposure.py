@@ -2,7 +2,7 @@
 
 Excluded time is not analyzed, so it is no one's exposure:
 
-- a stop's immobility exposure (the ContFrag stop table's too) falls by exactly the excluded seconds inside the stop, and nothing else
+- a stop's immobility exposure falls by exactly the excluded seconds inside the stop, and nothing else
   about the stop changes;
 - a PFC fit bin that touches excluded time is dropped, and so is one whose
   peri-event window reaches it, and a matched control never lands on a
@@ -24,7 +24,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.contfrag.tables import build_contfrag_stop_table
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
 from continuum_swr_replay.analysis.pfc.event_sets import build_session_fit_mask
@@ -129,12 +128,11 @@ def _stop_tables() -> dict[str, pd.DataFrame]:
     experiences = port_experiences_from_trials(trials, prepend_initial=True)
     return {
         "nonlocal": build_stop_table(_dot(), trials, experiences, _graph()),
-        "contfrag": build_contfrag_stop_table(_dot(), trials, experiences, _graph()),
     }
 
 
 class TestStopExposure:
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_falls_by_exactly_the_excluded_time_inside_the_stop(self, masked, table):
         stops = _stop_tables()[table]
 
@@ -146,7 +144,7 @@ class TestStopExposure:
             span - stops["immobility_duration_s"].to_numpy(), [3.6, 0.35]
         )
 
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_only_exposure_and_location_change(self, tmp_path, monkeypatch, table):
         unmasked = _stop_tables()[table]
         directory = write_artifact_run(tmp_path, {EPOCH_ID: CORES})
@@ -162,7 +160,7 @@ class TestStopExposure:
             unmasked.drop(columns=changed, errors="ignore"),
         )
 
-    @pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+    @pytest.mark.parametrize("table", ["nonlocal"])
     def test_with_no_artifact_run_it_is_the_stops_span(self, table):
         stops = _stop_tables()[table]
 

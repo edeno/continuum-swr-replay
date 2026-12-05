@@ -229,32 +229,6 @@ def _validate_replay(root: Path, expected_sessions: int) -> dict[str, object]:
     }
 
 
-def _validate_contfrag(
-    root: Path, source: str, expected_sessions: int
-) -> dict[str, object]:
-    event = read_table(root / f"event_table_{source}_HPC")
-    arm = read_table(root / f"event_arm_table_{source}_HPC")
-    patch = read_table(root / f"event_patch_table_{source}_HPC")
-    stop = read_table(root / f"stop_table_{source}_HPC")
-    validate_event_arm_table(arm, event_table=event)
-    validate_event_patch_table(patch, event_table=event)
-    if _sessions(event) != expected_sessions or _sessions(stop) != expected_sessions:
-        raise ValueError(f"ContFrag {source} is missing sessions")
-    if len(arm) != 9 * len(event) or len(patch) != 3 * len(event):
-        raise ValueError(f"ContFrag {source} candidate multiplicity failed")
-    if int(stop["n_selected_events"].sum()) != len(event):
-        raise ValueError(f"ContFrag {source} stop/event conservation failed")
-    _validate_fraction_sum(arm, "arm_fraction")
-    _validate_fraction_sum(arm, "arm_fraction_posterior")
-    return {
-        "events": len(event),
-        "event_arm_rows": len(arm),
-        "event_patch_rows": len(patch),
-        "stops": len(stop),
-        "sessions": _sessions(event),
-    }
-
-
 # Candidate table -> key columns for the baseline parity diff.
 _BASELINE_PARITY_TABLES = {
     "event_table": ("event_id",),
@@ -310,10 +284,8 @@ def _inventory_files(
 def write_manifest(
     *,
     replay_root: Path,
-    contfrag_root: Path,
     output: Path,
     baseline_replay: Path | None,
-    baseline_contfrag: Path | None,
     expected_sessions: int,
     expected_drift_columns: set[str] | None = None,
 ) -> dict[str, object]:
@@ -325,10 +297,6 @@ def write_manifest(
     if tracked_dirty:
         raise ValueError("tracked working tree is dirty; refusing release manifest")
     replay_audit = _validate_replay(replay_root, expected_sessions)
-    contfrag_audit = {
-        source: _validate_contfrag(contfrag_root, source, expected_sessions)
-        for source in ("swr", "mua")
-    }
     # Promotion-blocking regression gate: the candidate must match the accepted
     # baseline everywhere except an explicitly declared set of changed columns.
     # Without this, a self-consistent but silently regressed candidate would
@@ -340,7 +308,7 @@ def write_manifest(
             baseline_replay,
             expected_drift_columns=expected_drift_columns or set(),
         )
-    roots = {"replay": replay_root, "contfrag": contfrag_root}
+    roots = {"replay": replay_root}
     swr_source = _require_one_swr_source(roots)
     files = _inventory_files(roots, output=output)
     untracked = git(repo, "ls-files", "--others", "--exclude-standard").splitlines()
@@ -359,7 +327,6 @@ def write_manifest(
         "swr_source": swr_source,
         "preserved_baselines": {
             "replay": str(baseline_replay) if baseline_replay else None,
-            "contfrag": str(baseline_contfrag) if baseline_contfrag else None,
         },
         "baseline_parity": {
             "verified": baseline_parity is not None,
@@ -372,7 +339,6 @@ def write_manifest(
         "methods": {
             "replay": "full 218-session v4-cache rebuild; five disjoint animal shards; pooled standardization",
             "qvals": "live 218-session model/timing rebuild against candidate stop table",
-            "contfrag": "all non-posterior quantities rebuilt; immutable posterior aggregates transferred by exact source-event/candidate keys",
             "carried_forward": "event_onset_table after exact stop/session key checks",
             "baseline_parity": (
                 "event/event_arm/stop diffed against the accepted baseline on "
@@ -384,7 +350,6 @@ def write_manifest(
         },
         "audits": {
             "replay": replay_audit,
-            "contfrag": contfrag_audit,
         },
         "files": files,
     }
@@ -396,10 +361,8 @@ def write_manifest(
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--replay-root", required=True, type=Path)
-    parser.add_argument("--contfrag-root", required=True, type=Path)
     parser.add_argument("--output", required=True, type=Path)
     parser.add_argument("--baseline-replay", type=Path)
-    parser.add_argument("--baseline-contfrag", type=Path)
     parser.add_argument(
         "--expected-sessions",
         type=int,
@@ -417,13 +380,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     write_manifest(
         replay_root=args.replay_root.resolve(),
-        contfrag_root=args.contfrag_root.resolve(),
         output=args.output.resolve(),
         baseline_replay=(
             args.baseline_replay.resolve() if args.baseline_replay else None
-        ),
-        baseline_contfrag=(
-            args.baseline_contfrag.resolve() if args.baseline_contfrag else None
         ),
         expected_sessions=args.expected_sessions,
         expected_drift_columns=set(args.expected_drift_columns),

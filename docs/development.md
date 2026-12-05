@@ -76,7 +76,6 @@ src/continuum_swr_replay/
 │   ├── event_tables/      #   the canonical event, arm, patch, stop and time-bin tables and their contracts
 │   ├── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
 │   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
-│   ├── contfrag/          #   Continuous-Fragmented classifier analysis
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
 │   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
 │   ├── detector_comparison/ # the inventories compared on the same recordings
@@ -307,8 +306,8 @@ stop carries `visit_context` (`analysis/event_tables/visit_context.py`; the valu
 and the two 10 cm radii are in `analysis/constants.py`): `in_visit` exactly when
 `occupancy_state == "at_well"`, and otherwise where the window lies (across a visit
 boundary, still next to the well just left, on the track, before the first visit).
-The event, event × arm, event × patch and stop tables carry it, the non-local tables
-and the ContFrag tables (SWR and MUA events) alike, with the visit's id and the times
+The event, event × arm, event × patch and stop tables carry it (as the ContFrag tables
+of SWR and MUA events did until they were retired on 2026-12-05), with the visit's id and the times
 since the last poke-out and until the next poke-in; the table contract
 (`table_contracts.require_visit_context_labels`) refuses a table without it. No row
 is dropped for its label: the analyses read the events and stops that start inside a well

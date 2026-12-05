@@ -37,8 +37,6 @@ event_tables
     contracts.
 replay_models
     The Part 3 rate, content and mPFC series and what they share.
-contfrag
-    The Continuous-Fragmented classifier analysis and its tables.
 pfc
     mPFC and OFC unit analysis.
 

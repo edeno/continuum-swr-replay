@@ -108,9 +108,9 @@ def _table(path: Path, table: str, swr_source: str | None) -> None:
 
 
 def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
-    roots = {"replay": tmp_path / "replay", "contfrag": tmp_path / "contfrag"}
+    roots = {"replay": tmp_path / "replay"}
     _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["contfrag"] / "stop_table_swr_HPC.parquet", "stop", swr_source_name())
+    _table(roots["replay"] / "stop_table.parquet", "stop", swr_source_name())
     _table(roots["replay"] / "qvals_table.parquet", "qvals", None)
 
     assert _require_one_swr_source(roots) == swr_source_name()
@@ -120,11 +120,11 @@ def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
 def test_a_release_with_a_table_from_another_swr_source_is_refused(
     tmp_path: Path, stamp
 ):
-    roots = {"replay": tmp_path / "replay", "contfrag": tmp_path / "contfrag"}
+    roots = {"replay": tmp_path / "replay"}
     _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["contfrag"] / "event_table_swr_HPC.parquet", "event", stamp)
+    _table(roots["replay"] / "stop_table.parquet", "stop", stamp)
 
-    with pytest.raises(ValueError, match="event_table_swr_HPC"):
+    with pytest.raises(ValueError, match="stop_table"):
         _require_one_swr_source(roots)
 
 

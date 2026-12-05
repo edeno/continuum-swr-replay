@@ -54,8 +54,7 @@ after a change to fitting code only, start at step 6.
      four SWR inventories).
    - Then set the two run ids the decoders read: `ARTIFACT_INTERVALS_RUN` and `SWR_INVENTORY_RUN` in
      `src/continuum_swr_replay/paths.py`. A decode refuses to start without them.
-3. **Decodes.** `decoding/run_decoding_bandit.py` (non-local detector) and `decoding/run_decoding_contfrag.py`
-   (ContFrag), on GPUs.
+3. **Decodes.** `decoding/run_decoding_bandit.py` (non-local detector), on GPUs.
 4. **Tables**, in this order:
    1. `behavior/fetch_spatial_bandit_behavior.sh`;
    2. `tables/prepare_replay_content_data.py --stop-only` (the stop table);
@@ -63,7 +62,6 @@ after a change to fitting code only, start at step 6.
    4. `tables/prepare_replay_content_data.py` (the event, event × arm, event × patch, sequence and stop
       tables; needs `qvals_table`);
    5. `tables/build_timebin_tables.py`;
-   6. `tables/prepare_contfrag_replay_content_data.py --event-source SWR` and `--event-source MUA`.
 5. **Parts 1 and 2** on the decodes: the checks, the detector comparison and the decode-only figures (Figures 1–3,
    the supplements). The runs behind Figure 2j and 2k and the restriction
    and held-out tetrode values of the events summary go in this order (in `scripts/event_evidence/` unless

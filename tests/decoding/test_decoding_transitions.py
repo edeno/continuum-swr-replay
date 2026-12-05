@@ -3,12 +3,12 @@
 The decoders used to leave these settings to ``non_local_detector``'s defaults,
 which changed after April (+32 % non-local events on identical inputs).
 ``decoding.transitions`` now holds every value: setting P30-B for the NonLocal
-detector (decision R10, ``docs/design/2026-10-04-decoder-transition-prior.md``)
-and, for the ContFrag classifier, the values C0 constructed. C0 is commit
-``de15650``, the decode code just before this pin. The last tests pin which
-class decodes each brain area (``decoding.config``).
+detector (decision R10, ``docs/design/2026-10-04-decoder-transition-prior.md``).
+The last tests pin which class decodes each brain area (``decoding.config``).
+(The ContFrag classifier's pinned values were tested here until its decode was
+retired on 2026-12-05.)
 
-Offline: both decoder scripts are imported with ``spyglass`` stubbed, as
+Offline: the decoder script is imported with ``spyglass`` stubbed, as
 ``test_decoding_save_dir.py`` does, so nothing they import reaches the database. No detector is fitted (``estimate_parameters``
 is replaced), nothing reads ``Processed-Data`` and nothing is written.
 """
@@ -26,23 +26,16 @@ import non_local_detector
 import numpy as np
 import pandas as pd
 import pytest
-from non_local_detector import (
-    ContFragClusterlessClassifier,
-    NonLocalClusterlessDetector,
-)
+from non_local_detector import NonLocalClusterlessDetector
 from non_local_detector.discrete_state_transitions import (
     DiscreteStationaryCustom,
-    DiscreteStationaryDiagonal,
     get_transition_prior,
 )
 
 from continuum_swr_replay.decoding.config import (
-    DecodingConfig,
-    contfrag_classifier_classes,
     nonlocal_detector_classes,
 )
 from continuum_swr_replay.decoding.transitions import (
-    contfrag_transition_settings,
     nonlocal_transition_settings,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
@@ -62,12 +55,10 @@ PINNED_KEYS = {
 
 _DECODER_MODULES = {
     "bandit": "scripts.decoding.run_decoding_bandit",
-    "contfrag": "scripts.decoding.run_decoding_contfrag",
 }
 #: The detector class each decoder's ``perform_decoding`` builds for HPC.
 _FITTED_CLASSES = {
     "bandit": NonLocalClusterlessDetector,
-    "contfrag": ContFragClusterlessClassifier,
 }
 _SHARED_MODULE = "scripts.decoding._decode_runner"
 """The flow both decoder scripts run, each with its ``RUNNER`` record."""
@@ -321,71 +312,6 @@ def test_perform_decoding_refuses_non_stationary(
     assert "#51" in str(refused.value)
 
 
-# --- ContFrag: the values C0 constructed ------------------------------------
-
-
-def test_contfrag_classifier_keeps_the_values_c0_constructed(
-    decoders, monkeypatch
-) -> None:
-    """The pinned values, literally, and equal to C0's classifier.
-
-    C0 passed ``discrete_transition_type=None`` and left every other transition
-    argument to ``non_local_detector`` (the version locked in ``uv.lock``). If
-    the second half fails after a library upgrade, the library's defaults have
-    moved; the decode keeps the pinned values of the first half.
-    """
-    captured = _capture_fit(monkeypatch, ContFragClusterlessClassifier)
-
-    _, classifier, env = _perform_decoding(decoders["contfrag"])
-
-    assert type(classifier) is ContFragClusterlessClassifier
-    assert captured["detector"] is classifier
-    assert captured["kwargs"]["discrete_transition_covariate_data"] is None
-    assert type(classifier.discrete_transition_type) is DiscreteStationaryDiagonal
-    np.testing.assert_array_equal(
-        classifier.discrete_transition_type.diagonal_values, [0.98, 0.98]
-    )
-    assert classifier.discrete_transition_concentration == 1.1
-    np.testing.assert_array_equal(classifier.discrete_transition_stickiness, [0.0, 0.0])
-    assert classifier.discrete_transition_prior_weight == 0.0
-    assert classifier.frozen_discrete_transition_rows is None
-
-    c0 = ContFragClusterlessClassifier(
-        environments=env,
-        clusterless_algorithm_params=DecodingConfig().to_clusterless_params(),
-        discrete_transition_type=None,
-    )
-    assert type(c0.discrete_transition_type) is type(
-        classifier.discrete_transition_type
-    )
-    np.testing.assert_array_equal(
-        c0.discrete_transition_type.diagonal_values,
-        classifier.discrete_transition_type.diagonal_values,
-    )
-    assert (
-        c0.discrete_transition_concentration
-        == classifier.discrete_transition_concentration
-    )
-    np.testing.assert_array_equal(
-        c0.discrete_transition_stickiness, classifier.discrete_transition_stickiness
-    )
-    assert (
-        c0.discrete_transition_prior_weight
-        == classifier.discrete_transition_prior_weight
-    )
-    assert (
-        c0.frozen_discrete_transition_rows == classifier.frozen_discrete_transition_rows
-    )
-
-
-def test_contfrag_settings_are_documented_values() -> None:
-    settings = contfrag_transition_settings()
-
-    assert set(settings) == PINNED_KEYS
-    stay = settings["discrete_transition_type"].diagonal_values
-    np.testing.assert_allclose(BIN_S / (1 - stay), [0.1, 0.1], rtol=1e-9)
-
-
 # --- Which class decodes each brain area -------------------------------------
 
 #: The class names and params types ``parameters.DETECTOR_CONFIG`` and
@@ -397,17 +323,12 @@ _CLASS_NAMES = {
         "mPFC": ("NonLocalSortedSpikesDetector", "sorted_spikes"),
         "OFC": ("NonLocalSortedSpikesDetector", "sorted_spikes"),
     },
-    "contfrag": {
-        "HPC": ("ContFragClusterlessClassifier", "clusterless"),
-        "mPFC": ("ContFragSortedSpikesClassifier", "sorted_spikes"),
-        "OFC": ("ContFragSortedSpikesClassifier", "sorted_spikes"),
-    },
 }
 
 
 @pytest.mark.parametrize(
     ("decoder", "classes"),
-    [("bandit", nonlocal_detector_classes), ("contfrag", contfrag_classifier_classes)],
+    [("bandit", nonlocal_detector_classes)],
 )
 def test_each_decoder_decodes_each_brain_area_with_the_named_class(
     decoders, decoder, classes

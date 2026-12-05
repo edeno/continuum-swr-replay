@@ -55,7 +55,6 @@ __all__ = [
     "artifact_intervals_root",
     "carey_root",
     "content_occupancy_dir",
-    "contfrag_replay_content_dir",
     "detection_comparison_dir",
     "event_features_root",
     "event_spike_evidence_dir",
@@ -131,11 +130,6 @@ def content_series_run_dir() -> Path:
     """The pinned content series run's folder (:data:`CONTENT_SERIES_RUN`
     under :func:`content_series_root`)."""
     return content_series_root() / CONTENT_SERIES_RUN
-
-
-def contfrag_replay_content_dir() -> Path:
-    """The ContFrag (SWR- and MUA-labeled) replay-content tables and their fits."""
-    return processed_data_dir() / "contfrag_replay_content"
 
 
 def detection_comparison_dir() -> Path:
@@ -512,7 +506,6 @@ def pfc_cohort_name(brain_area: str) -> str:
 
 _LEGACY_ROOTS: dict[str, Callable[[], Path]] = {
     "REPLAY_CONTENT_DIR": replay_content_dir,
-    "CONTFRAG_REPLAY_CONTENT_DIR": contfrag_replay_content_dir,
     "DETECTION_COMPARISON_DIR": detection_comparison_dir,
     "SWR_INVENTORY_ROOT": swr_inventory_root,
     "MEMORYLESS_ROOT": memoryless_root,

@@ -71,12 +71,9 @@ def test_every_probe_is_a_difference(probe):
 
 
 def _write_root(root: Path) -> None:
-    for folder in (tp.RC, tp.CF):
-        (root / folder).mkdir(parents=True)
+    (root / tp.RC).mkdir(parents=True)
     for name in CANONICAL_TABLE_BASENAMES:
         write_table(_frame(), root / tp.RC / name)
-    for name, _ in tp.CONTFRAG_TABLES:
-        write_table(_frame(), root / tp.CF / name)
     for relative in tp.REFERENCE_FILES:
         (root / relative).write_text(json.dumps({"x": {"mean": 0.0}}))
 
@@ -84,7 +81,6 @@ def _write_root(root: Path) -> None:
 def test_row_keys_of_the_fixture_are_unique():
     frame = _frame()
     tables = [BASENAME_TO_TABLE[n] for n in CANONICAL_TABLE_BASENAMES]
-    tables += [table for _, table in tp.CONTFRAG_TABLES]
     for table in tables:
         assert not frame.duplicated(list(row_keys(table=table))).any(), table
 
@@ -99,20 +95,18 @@ def test_missing_and_extra_tables_are_all_reported(tmp_path, capsys):
     _write_root(tmp_path / "cand")
     _write_root(tmp_path / "ref")
     (tmp_path / "cand" / tp.RC / "event_table.parquet").unlink()
-    (tmp_path / "cand" / tp.CF / "stop_table_mua_HPC.parquet").unlink()
     write_table(_frame(), tmp_path / "cand" / tp.RC / "surprise_table")
     write_table(
         _frame().astype({"count": "float64"}), tmp_path / "cand" / tp.RC / "stop_table"
     )
     n_bad = tp.diff(tmp_path / "cand", tmp_path / "ref", restrict=False)
     out = capsys.readouterr().out
-    assert n_bad == 4
+    assert n_bad == 3
     assert "MISSING  replay_content/event_table" in out
-    assert "MISSING  contfrag_replay_content/stop_table_mua_HPC" in out
     assert "EXTRA    replay_content/surprise_table.parquet" in out
     assert "DIFFERS  replay_content/stop_table" in out
     # the tables after the first missing one are still compared
-    assert "same     contfrag_replay_content/stop_table_swr_HPC" in out
+    assert "same     replay_content/qvals_table" in out
 
 
 def test_restrict_takes_the_sessions_from_the_slice_register(tmp_path):

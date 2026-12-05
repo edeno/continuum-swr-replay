@@ -27,7 +27,6 @@ them importable.
 
 ## `decoding/` — the decoders
 - `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).
-- `run_decoding_contfrag.py` — decoding for the ContFrag (SWR/MUA) event sources.
 - `_decode_runner.py` — not a script: the flow both decode runners share, imported as `scripts.decoding._decode_runner`.
 - `measure_decoder_quality.py` — each analyzed epoch's Local-state decoding error, state fractions (the immobile ones inside the well visits) and calibration curve, which the events summary reads.
 - `store_example_session.py` — one epoch's ripple trace (the SWR source's) and HPC spikes, read once from the lab database with `load_data` and stored whole (`Processed-Data/example_session/<epoch_id>`, default the example session of `parameters`), which Figure 2's panels a and b draw beside the epoch's decode.
@@ -86,9 +85,7 @@ Each is over the events that start inside a well visit and the time inside one
 ## `tables/` — the event, stop and time-bin tables
 - `prepare_replay_content_data.py` — build the canonical replay-content tables (event / event-arm / event-patch / event-sequence / stop).
 - `build_timebin_tables.py` — build the event-onset table.
-- `prepare_contfrag_replay_content_data.py` — assemble ContFrag content tables.
-- `assemble_replay_content_shards.py`, `assemble_contfrag_shards.py` — assemble per-animal table shards into one bundle.
-- `refresh_contfrag_behavioral_covariates.py` — rebuild the ContFrag tables, reusing a preserved bundle's posterior aggregates.
+- `assemble_replay_content_shards.py` — assemble per-animal table shards into one bundle.
 - `write_regeneration_manifest.py` — validate candidate covariate bundles and write the release manifest.
 - `_table_runner.py` — not a script: the session selection, shard reading and publishing the drivers above share.
 

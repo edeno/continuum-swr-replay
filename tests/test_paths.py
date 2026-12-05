@@ -24,7 +24,6 @@ RC = DATA_ROOT / "replay_content"
 
 ROOT_LITERALS = {
     "replay_content_dir": "replay_content",
-    "contfrag_replay_content_dir": "contfrag_replay_content",
     "detection_comparison_dir": "replay_detection_comparison",
     "swr_inventory_root": "replay_detection_comparison/swr",
     "memoryless_root": "replay_detection_comparison/memoryless",
@@ -74,7 +73,6 @@ def test_the_upper_case_names_resolve_when_read(monkeypatch, tmp_path):
     ``parameters.PROCESSED_DATA_DIR``, are the accessors' values at the read."""
     names = {
         "REPLAY_CONTENT_DIR": "replay_content_dir",
-        "CONTFRAG_REPLAY_CONTENT_DIR": "contfrag_replay_content_dir",
         "DETECTION_COMPARISON_DIR": "detection_comparison_dir",
         "SWR_INVENTORY_ROOT": "swr_inventory_root",
         "MEMORYLESS_ROOT": "memoryless_root",
@@ -110,7 +108,7 @@ def test_the_upper_case_names_resolve_when_read(monkeypatch, tmp_path):
 # ``swr_source``'s ``SWR_INVENTORY_ROOT`` / ``ARTIFACT_INTERVALS_DIR``): their definitions, and the
 # unsupported one-off scripts (``scripts/exploratory``), which notebooks resemble.
 _ROOT_NAME = re.compile(
-    r"\b(PROCESSED_DATA_DIR|REPLAY_CONTENT_DIR|CONTFRAG_REPLAY_CONTENT_DIR|"
+    r"\b(PROCESSED_DATA_DIR|REPLAY_CONTENT_DIR|"
     r"DETECTION_COMPARISON_DIR|SWR_INVENTORY_ROOT|MEMORYLESS_ROOT|CAREY_ROOT|"
     r"INVENTORY_COMPARISON_ROOT|EVENT_FEATURES_ROOT|ARTIFACT_INTERVALS_DIR)\b"
 )

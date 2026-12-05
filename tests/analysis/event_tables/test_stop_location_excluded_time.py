@@ -4,13 +4,14 @@ Excluded time (the artifact mask widened by 0.3 s) is not analyzed, so the
 per-stop summaries over the stop's rows (``occupancy_state``, ``at_well``,
 ``occupancy_well_id``, ``modal_observed_track_segment_id`` and
 ``nearest_well_distance_cm_min/mean/max``, and the columns derived from them)
-read only the rows outside it, in both stop builders:
+read only the rows outside it, in the stop builder:
 
 - a stop partly in excluded time is summarized from its outside rows;
 - a stop wholly in excluded time is ``unknown``, with no well, segment or
   distance;
-- a stop outside excluded time is what it was;
-- the NonLocal and ContFrag builders agree, bout for bout.
+- a stop outside excluded time is what it was.
+
+(Until 2026-12-05 the ContFrag stop builder was checked beside it.)
 
 The frame, graph and artifact run are ``test_artifact_exposure.py``'s: the mask
 is [2, 5] and [15.85, 16.05], excluded time [1.7, 5.3] and [15.55, 16.35].
@@ -22,7 +23,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.contfrag.tables import build_contfrag_stop_table
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
 from tests.analysis.event_definition.test_artifact_exposure import (
@@ -95,7 +95,6 @@ def _tables() -> dict[str, pd.DataFrame]:
     experiences = port_experiences_from_trials(trials, prepend_initial=True)
     return {
         "nonlocal": build_stop_table(_dot(), trials, experiences, _graph()),
-        "contfrag": build_contfrag_stop_table(_dot(), trials, experiences, _graph()),
     }
 
 
@@ -118,7 +117,7 @@ def tables(tmp_path, monkeypatch) -> dict[str, dict[str, pd.DataFrame]]:
     return {"all_rows": all_rows, "masked": _tables()}
 
 
-@pytest.mark.parametrize("table", ["nonlocal", "contfrag"])
+@pytest.mark.parametrize("table", ["nonlocal"])
 class TestTheStopsLocation:
     def test_the_fixture_has_the_three_stops(self, tables, table):
         stops = tables["masked"][table]
@@ -178,13 +177,3 @@ class TestTheStopsLocation:
         pd.testing.assert_frame_equal(
             tables["masked"][table][columns], tables["all_rows"][table][columns]
         )
-
-
-def test_the_two_builders_agree_bout_for_bout(tables):
-    masked = tables["masked"]
-
-    pd.testing.assert_frame_equal(
-        masked["nonlocal"][LOCATION_COLUMNS],
-        masked["contfrag"][LOCATION_COLUMNS],
-        check_exact=True,
-    )

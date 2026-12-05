@@ -138,7 +138,6 @@ _NO_SCHEDULER_IMPORTS: list[str] = [
     "import continuum_swr_replay.analysis.pfc.canonical_events",
     "import continuum_swr_replay.analysis.detection.nonlocal_events",
     "import continuum_swr_replay.analysis.event_evidence.state_evidence.terms",
-    "import continuum_swr_replay.analysis.contfrag.data_aggregation",
     "import continuum_swr_replay.analysis.event_tables.prepare_data",
 ]
 

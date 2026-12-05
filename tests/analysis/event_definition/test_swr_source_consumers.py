@@ -197,18 +197,6 @@ def test_the_nonlocal_loader_returns_the_sources_labels(tmp_path, source, regist
     assert_source_labels(load_data_over_time(folder))
 
 
-def test_the_contfrag_loader_returns_the_sources_labels(tmp_path, source, register):
-    from continuum_swr_replay.analysis.contfrag.data_aggregation import (
-        load_contfrag_data_over_time,
-    )
-
-    folder = tmp_path / "decodes"
-    folder.mkdir()
-    decode_frame().to_pickle(folder / f"{EPOCH_ID}_contfrag_data_over_time.pkl")
-
-    assert_source_labels(load_contfrag_data_over_time(folder))
-
-
 def test_the_quality_metrics_loader_returns_the_sources_labels(
     tmp_path, source, register, monkeypatch
 ):
@@ -289,41 +277,6 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
     with pytest.raises(_Stop):
         script.build_stop_table_scope(
             [saved_decode], from_cache=True, output_dir=tmp_path / "out"
-        )
-
-    assert_source_labels(seen[0])
-
-
-def test_the_contfrag_tables_build_on_the_sources_labels(
-    source, saved_decode, monkeypatch
-):
-    from continuum_swr_replay.analysis.contfrag import prepare_data
-
-    seen: list = []
-    monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
-
-    with pytest.raises(_Stop):
-        prepare_data.build_contfrag_session_tables(saved_decode, "SWR")
-
-    assert_source_labels(seen[0])
-
-
-def test_the_contfrag_covariate_refresh_builds_on_the_sources_labels(
-    source, saved_decode, monkeypatch
-):
-    from continuum_swr_replay.analysis.contfrag import prepare_data
-
-    seen: list = []
-    monkeypatch.setattr(prepare_data, "validate_dot_event_contract", recorder(seen))
-
-    with pytest.raises(_Stop):
-        prepare_data.rebuild_contfrag_session_tables(
-            saved_decode,
-            event_source="SWR",
-            contingency=pd.DataFrame(),
-            old_event=pd.DataFrame(),
-            old_arm=pd.DataFrame(),
-            from_cache=True,
         )
 
     assert_source_labels(seen[0])
@@ -714,10 +667,6 @@ STORED_RIPPLE_READERS = {
         "get_data_over_time: the stored labels, which an HPC decode replaces "
         "with the source's (organize_results)"
     ),
-    "src/continuum_swr_replay/analysis/contfrag/data_aggregation.py": (
-        "get_contfrag_data_over_time: the stored labels, which an HPC decode "
-        "replaces with the source's (organize_results)"
-    ),
     "src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py": (
         "generic overlap classifiers; 'ripple_times' is a parameter name"
     ),
@@ -726,8 +675,6 @@ STORED_RIPPLE_READERS = {
     ),
     "src/continuum_swr_replay/visualization/figurl.py": "the decode's figurl view",
     "src/continuum_swr_replay/visualization/plots.py": "decode-session plots",
-    "src/continuum_swr_replay/visualization/session_tables/__init__.py": "prose",
-    "src/continuum_swr_replay/visualization/session_tables/responses.py": "prose",
     "src/continuum_swr_replay/visualization/animation.py": "docstring example",
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
     "scripts/decoding/run_decoding_bandit.py": "the decode's figurl view",
@@ -760,10 +707,6 @@ DECODE_FRAME_READERS = {
     ),
     "scripts/checks/diagnose_trial_detection.py": "position and trials",
     "scripts/pfc/compare_pfc_cohorts.py": "PFC bundles; names data_over_time_sha256",
-    "scripts/figures/generate_supp_pipeline_data_flow.py": (
-        "reads its decode frame through read_dot_with_swr_source; read_pickle "
-        "reads the M3 fit"
-    ),
     "scripts/exploratory/_augment_data_over_time.py": "adds posterior columns",
     "scripts/exploratory/_trunk_zscore_extract.py": "SWR_zscore and MUA_zscore",
     "scripts/detector_comparison/run_inventory_comparison.py": (

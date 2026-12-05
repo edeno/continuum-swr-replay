@@ -113,7 +113,7 @@ layers below it, never from a layer above:
    Part 1 and Part 2 the order is `event_definition` → `decode_quality` → `detection`
    → `event_evidence` → `event_properties` and `detector_comparison` (the last two
    do not import each other); none of them imports `behavior/`, `event_tables/`,
-   `replay_models/`, `pfc/` or `contfrag/`. `behavior/` → `event_tables/` →
+   `replay_models/` or `pfc/`. `behavior/` → `event_tables/` →
    `replay_models/` import in that order. No `analysis/` code imports
    `visualization/` or `reported/`.
 3. **`visualization/`** and **`reported/`** (the summary builders), side by side, then
@@ -138,7 +138,6 @@ It has no allowlist: any violation fails.
 | Join | `event_tables/` | the canonical event, arm, patch, stop and time-bin tables and their contracts | fitting |
 | Model | `replay_models/` | the Part 3 rate, content and mPFC series and the form, readings and held-out comparison they share | the tables |
 | Model | `pfc/` | the mPFC and OFC unit analyses (Part 4) | the hippocampal event rule |
-| Side pipeline | `contfrag/` | the Continuous-Fragmented classifier analysis and its tables | the paper's event definition |
 
 | Paper part | Packages | Scripts | Summary |
 |---|---|---|---|
@@ -205,14 +204,13 @@ Three tiers:
 
    | location | `paths.` | producer | holds |
    |---|---|---|---|
-   | `Processed-Data/` (root) | `processed_data_dir()` | `scripts/decoding/run_decoding_bandit.py`, `run_decoding_contfrag.py` | the per-epoch decodes: `*_results.nc`, `*_detector.pkl`, `*_environment.pkl`, `*_data_over_time.pkl` (file names: `decoding/files.py:decode_paths`) |
+   | `Processed-Data/` (root) | `processed_data_dir()` | `scripts/decoding/run_decoding_bandit.py` | the per-epoch decodes: `*_results.nc`, `*_detector.pkl`, `*_environment.pkl`, `*_data_over_time.pkl` (file names: `decoding/files.py:decode_paths`) |
    | `artifact_intervals/<run_id>/` | `artifact_intervals_root()` | `scripts/detection/run_artifact_detection.py` | the artifact intervals each epoch's excluded time is built from |
    | `replay_detection_comparison/swr/<run_id>/` | `swr_inventory_root()` | `scripts/detection/run_swr_detection.py` | the SWR inventories (Kay and the other detectors) |
    | `replay_detection_comparison/memoryless/<run_id>/` | `memoryless_root()` | `scripts/detection/run_memoryless_detection.py` | the memoryless sequence detector's events |
    | `replay_detection_comparison/carey/<run_id>/` | `carey_root()` | `scripts/detection/run_carey_detection.py` | the Carey detector's events |
    | `replay_detection_comparison/inventory/<run_id>/` | `inventory_comparison_root()` | `scripts/detector_comparison/run_inventory_comparison.py` | the detectors' inventories compared |
    | `replay_detection_comparison/event_features/<run_id>/` | `event_features_root()` | `scripts/detector_comparison/run_event_features.py` | per-event features for the comparison |
-   | `contfrag_replay_content/` | `contfrag_replay_content_dir()` | `scripts/tables/prepare_contfrag_replay_content_data.py` | the replay-content tables built from the Continuous-Fragmented decodes |
    | `{epoch_identifier}_mPFC_modulation.pkl` + five `*_modulation.npy` (root) | | `scripts/pfc/run_pfc_analysis_bandit.py` | the mPFC unit GLMs ([design/pfc_unit_glm_estimator.md](design/pfc_unit_glm_estimator.md), "The bundles") |
    | `pfc_marked_kernels/` | | `scripts/pfc/run_pfc_marked_kernels.py` | the content-marked kernels ([design/pfc_marked_event_kernels.md](design/pfc_marked_event_kernels.md)); no bundle exists yet |
    | `pfc_marked_model_family/` | | `scripts/pfc/run_pfc_marked_model_family.py` | the 2026-09-19 marked-family corpus, fit before the analyzed-time rule ([design/pfc_marked_model_family.md](design/pfc_marked_model_family.md), "Artifacts") |

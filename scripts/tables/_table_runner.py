@@ -2,13 +2,11 @@
 
 Not a script. The drivers in ``scripts/tables`` import it as
 ``scripts.tables._table_runner``, after putting the repo root on ``sys.path``.
-It selects the sessions a build covers (:func:`find_sessions` for the replay
-tables, :func:`find_contfrag_sessions` for the ContFrag ones), reads the
+It selects the sessions a build covers (:func:`find_sessions`), reads the
 per-animal shards a split build writes (:func:`read_disjoint_shards`) and
-publishes a finished table set (:func:`publish_replay_tables`,
-:func:`publish_contfrag_tables`). The tables themselves are built by
-``continuum_swr_replay.analysis.event_tables.prepare_data`` and
-``continuum_swr_replay.analysis.contfrag.prepare_data``.
+publishes a finished table set (:func:`publish_replay_tables`). The tables
+themselves are built by ``continuum_swr_replay.analysis.event_tables.prepare_data``.
+(The ContFrag table build that shared these was retired on 2026-12-05.)
 
 Importing it sets the drivers' log format.
 """
@@ -30,12 +28,9 @@ from continuum_swr_replay.analysis.event_definition.swr_source import swr_epoch_
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epochs
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import (
-    CONTFRAG_SUFFIX,
-    format_epoch_identifier,
     parse_nwb_filename,
 )
-from continuum_swr_replay.paths import BASENAME_TO_TABLE, processed_data_dir
-from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schema
+from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import session_key_set
 
@@ -113,88 +108,6 @@ def find_sessions(max_per_animal: int | None = None) -> list[dict]:
     return selected
 
 
-def find_contfrag_sessions(
-    max_per_animal: int | None = None,
-    brain_area: str = "HPC",
-) -> list[dict]:
-    """The epoch register's analyzed epochs, each with its ContFrag decode files.
-
-    One brain area at a time: ``run_decoding_contfrag.py`` writes per-area files,
-    and the saved tables would collide on event_id / stop_id across areas,
-    because the canonical hashes do not include brain_area (see
-    ``tables.event_ids.hash_event_id`` / ``hash_stop_id``).
-
-    The sessions are ``analyzed_epochs()``, in ``session_id`` order within each
-    animal, the animals in order. For HPC, recorded in every analyzed epoch, an
-    analyzed epoch without its decode stops the build. mPFC and OFC are recorded
-    in some sessions only, so an analyzed epoch with no decode for the area is
-    outside that area's cohort and is left out.
-
-    Parameters
-    ----------
-    max_per_animal : int, optional
-        Only each animal's first epochs, for a smoke run.
-    brain_area : str, optional
-        ``HPC`` (default), ``mPFC`` or ``OFC``.
-
-    Returns
-    -------
-    list of dict
-        ``nwb_file_name``, ``epoch_name``, ``brain_area``, ``dot_file``,
-        ``env_file`` and ``results_file`` per session.
-
-    Raises
-    ------
-    FileNotFoundError
-        If, for HPC, a selected epoch has no ContFrag ``data_over_time.pkl`` or
-        ``environment.pkl`` under ``paths.processed_data_dir()``.
-    """
-    by_animal: dict[str, list] = {}
-    decode_dir = processed_data_dir()
-    for nwb_file_name, epoch in analyzed_epochs().index:
-        animal = parse_nwb_filename(nwb_file_name)[0]
-        session_id = format_epoch_identifier(
-            nwb_file_name, epoch, brain_area, CONTFRAG_SUFFIX
-        )
-        paths = decode_paths(session_id, decode_dir, threshold_percent=None)
-        dot_file = paths.data_over_time
-        env_file = paths.environment
-        if brain_area != "HPC" and not (dot_file.exists() and env_file.exists()):
-            continue
-        results_path = paths.results
-        by_animal.setdefault(animal, []).append(
-            {
-                "nwb_file_name": nwb_file_name,
-                "epoch_name": epoch,
-                "brain_area": brain_area,
-                "dot_file": dot_file,
-                "env_file": env_file,
-                "results_file": results_path if results_path.exists() else None,
-            }
-        )
-
-    selected = []
-    for animal in sorted(by_animal):
-        sessions = sorted(by_animal[animal], key=lambda session: session["dot_file"])
-        if max_per_animal is not None:
-            sessions = sessions[:max_per_animal]
-        selected.extend(sessions)
-
-    missing = [
-        path.name
-        for session in selected
-        for path in (session["dot_file"], session["env_file"])
-        if not path.exists()
-    ]
-    if missing:
-        raise FileNotFoundError(
-            f"{len(missing)} ContFrag decode file(s) of the epoch register's "
-            f"analyzed epochs are not under {decode_dir}: "
-            f"{', '.join(missing[:10])}" + (", ..." if len(missing) > 10 else "")
-        )
-    return selected
-
-
 def read_disjoint_shards(
     shard_dirs: Sequence[Path],
     basenames: Mapping[str, str],
@@ -216,7 +129,7 @@ def read_disjoint_shards(
         Each table to read, by its name in the returned dicts, to its basename
         in a shard folder. Must include ``"stop_table"``.
     what : str
-        What the shards are, for the messages (``"Replay"``, ``"ContFrag"``).
+        What the shards are, for the messages (``"Replay"``).
     expected_sessions : int
         The number of sessions the shards must hold together.
 
@@ -285,49 +198,3 @@ def publish_replay_tables(
             basename=basename,
         )
         logging.info("saved %s → %s (%d rows)", basename, path, len(frame))
-
-
-def publish_contfrag_tables(
-    event_table: pd.DataFrame,
-    event_arm_table: pd.DataFrame,
-    event_patch_table: pd.DataFrame,
-    stop_table: pd.DataFrame,
-    *,
-    output_dir: Path,
-    basenames: dict[str, str],
-) -> dict[str, pd.DataFrame]:
-    """Stamp the four ContFrag tables and publish them to ``output_dir``.
-
-    Each table is stamped with its covariate schema and the SWR source, then
-    written through ``publish_canonical`` under its name in ``basenames``
-    (from ``contfrag.prepare_data.contfrag_table_basenames``). Every ContFrag
-    build ends here.
-
-    Returns
-    -------
-    dict of str to pd.DataFrame
-        The stamped tables, keyed ``event_table``, ``event_arm_table``,
-        ``event_patch_table`` and ``stop_table``.
-    """
-    tables = {
-        "event_table": stamp_covariate_schema(event_table, table="event"),
-        "event_arm_table": stamp_covariate_schema(event_arm_table, table="event_arm"),
-        "event_patch_table": stamp_covariate_schema(
-            event_patch_table, table="event_patch"
-        ),
-        "stop_table": stamp_covariate_schema(stop_table, table="stop"),
-    }
-    for frame in tables.values():
-        stamp_swr_source(frame)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    for name, frame in tables.items():
-        # The one write door: the source check, then publish_canonical (re-stamp
-        # idempotent, atomic).
-        path = publish_swr_table(
-            frame,
-            output_dir,
-            table=BASENAME_TO_TABLE[name],
-            basename=basenames[name],
-        )
-        logging.info("saved %s -> %s (%d rows)", name, path, len(frame))
-    return tables
