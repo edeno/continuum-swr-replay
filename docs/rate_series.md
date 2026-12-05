@@ -244,7 +244,7 @@ starts by well differed by up to about 9 standard errors within an animal.
   port that is not a well, so every in-visit bin has its well). A model with the term counts its bins
   without one (`bins_missing["visit_well"]`, 0 by construction) and would drop them, as any column
   that is not filled.
-- The coding (the author's choice): one 0/1 column per well (`series_form.WELL_COLUMNS`,
+- The coding (the author's choice): one 0/1 column per well (`visit_rate.WELL_COLUMNS`,
   `at_well_0` to `at_well_5`), each with the weak penalty (SD 2), and no reference well. With each
   session's own baseline the six columns sum to the baselines' columns, so the likelihood does not see
   the levels' mean; the weak penalty, the same on each level, sets it to zero (exactly, when every well
@@ -621,7 +621,7 @@ bins, visits), where a value can exist.
   number of the others and their reasons are beside it (`n_session_folds_with_gain`,
   `n_session_folds_without_gain`, `why_no_gain_by_session_fold`). A unit with no such session-fold
   has no gain, with the reason (`why_no_gain`). The summary over animals counts the units without a
-  value (`n_units_without_value`) and by reason, one column each (`NO_GAIN_REASONS`:
+  value (`n_units_without_value`) and by reason, one column each (`GainColumns.no_gain_reasons`:
   `n_without_value_<reason>`; a unit's reason is the first kind of its `why_no_gain`, else "no held-out
   event", else "value not finite"), the units whose value comes from only a part of their
   session-folds, and the session-folds and rows not used.
@@ -944,7 +944,7 @@ The stages, in order (each piece is one process step; many workers can run one s
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
 | `plan` | `fit_rate_series.py` | the run | `run.json`: the response, the animals and their sessions, the kinds, the models, the units, the settings, the input tables' hashes |
-| `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `series_io.kind_cohort_from`), each bin's room to its limit and the events' durations |
+| `cohort` | `fit_rate_series.py` | an animal | `cohorts/<animal>__<kind>.pkl`: each session's cohort rows of the kind, made once (the kind model's from the two rates' rows, `event_kind_model.kind_cohort_from`), each bin's room to its limit and the events' durations |
 | `fit` | `fit_rate_series.py` | an animal, kind and model | `fits/<animal>__<kind>__<model>__<unit>.pkl` (the `VisitRateFit` whole, `series_io.save_fit` with the family's header) and `.records.jsonl`; the animal first, then each day holding the animal fit's penalties; a worker keeps one design cache for the animal it fits (both rate kinds) |
 | `read` | `read_rate_series.py` | an animal, kind, model and unit | `readings/<piece>/`: `units`, `axis_counts`, `values` (every simple coefficient on every scale), and each curve table the model has, with `why_no_value` |
 | `rates` | `read_rate_series.py` | an animal and rate kind | `readings/<piece>/`: `plain_rates`, `observed_rates` (both clocks), `raster_visits` and `raster_events`, `event_rule_drop` (plain and centered, at the animal and the day) |

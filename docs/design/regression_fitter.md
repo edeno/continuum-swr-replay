@@ -1151,7 +1151,8 @@ in the same order, so a design built with the cache is the design built without 
 pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
 the pooled design check and the fit's design read each column once (they were computed twice); across
 fits it shares each column among the models of a unit, the two event kinds and a unit's design and fit
-rows. A design with baseline copies is written in place from the terms' columns (the base design is no
+rows. The rate fit and the content fit (`fit_content_series`, one cache for each call) both use it.
+A design with baseline copies is written in place from the terms' columns (the base design is no
 longer built whole and copied). `sessions.fit_units` takes the cache (`cache`) and, with
 `collinearity=False`, records every active term's collinearity as not measured (NaN, `not_measured`
 `collinearity.NOT_ASKED`) without computing it: for a fit whose readers do not read it (a held-out
