@@ -1266,3 +1266,28 @@ names below moved; everything else of those families was removed. Paths are unde
 | `tests/analysis/regression/test_no_penalty_equals_current.py::test_content_rung_equals_current_fitter` | `::test_content_rung_equals_conditional_poisson` (against statsmodels' `ConditionalPoisson`) | 0d3562da5 |
 | `scripts/replay_models/rate/describe_visit_clocks.session_port_experiences` (read by two tests) | `event_tables/prepare_data.cached_port_experiences` | 0d3562da5 |
 | `replay_models/coefficient_statistics.py` (every function) | `group_range` only, the same module | 64077b042 |
+
+## The series' runner leaves the scripts, 2026-12-05
+
+The runner of all three model series was a script named for one family,
+`scripts/replay_models/rate/_rate_series_run.py`, which `src/` could not import. Its parts that
+need no model went to the run infrastructure, the rest to `analysis/replay_models/` as the
+series' runner, which imports no family package; each family registers its `Family` in the
+runner's `FAMILIES`. Paths are under `src/continuum_swr_replay/` unless they start with
+`scripts/` or `tests/`. Branch `series-runner`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `rate/visit_rate.KIND_GIVEN_AN_EVENT` (`replay_models/`) | `replay_models/visit_design.KIND_GIVEN_AN_EVENT` | b0487fd11 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `ALLOW_REAL`, `truth_path`, `write_pickle`, `read_cohort`, `safe`, `analyzed_sessions`, `plan_path`, `REPO`, `code_state`, `STAGES`, `STAGES_OF_STORED_OUTPUTS`, `Piece`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `claim_alive`, `clear_claims`, `LABEL_COLUMNS`, `without_labels`, `setup_device`, `record_output`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `stage_parser`, `exit_on_failure` | `runs/series_pieces.py`, the same names | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: every other name but those below (`Response`, `Plan`, `Family`, `FAMILIES`, `KINDS`, `pieces`, `run_stage`, `provenance`, `make_plan`, `stage_main`, the shared stage functions, the held-out settings) | `analysis/replay_models/series_runner.py`, the same names; `FAMILIES` starts empty and each family registers itself | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `design_cohort`, `rate_fit` and `FAMILIES["rate"]` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/rate/_rate_series_run.py`: `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `FAMILIES["content"]`, `FAMILIES["mpfc"]` and their helpers | `scripts/replay_models/_series_families.py` | 9b8d24242 |
+| `scripts/replay_models/rate/fit_rate_series.py`: `cohort_piece`, `simulated_cohort_piece`, `write_cohorts` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/rate/read_rate_series.py`: `CURVE_TABLES`, `reading_tables`, `drop_table`, `rates_piece`, `summaries` | `analysis/replay_models/rate/rate_series_family.py` | 9b8d24242 |
+| `scripts/replay_models/content/read_content_series.py`: `RATES_FIT_BY`, `CURVE_TABLES`, `reading_tables`, `FITTED_MODEL`, `FITTED_FIT_BY`, `fitted_share_tables`, `COMPARED`, `model_comparisons` | `analysis/replay_models/content/content_series_readings.py` | 9b8d24242 |
+| `analysis/replay_models/rate/series_io.records_path` | `runs/series_pieces.records_path` | 9b8d24242 |
+| `analysis/replay_models/rate/visit_tables.spread_sessions`, `WITHOUT_ROWS` | `runs/series_pieces.py`, the same names | 9b8d24242 |
+| `tests/analysis/replay_models/rate/test_visit_tables.py` | `tests/runs/test_series_pieces.py` | 9b8d24242 |
+| `tests/scripts/replay_models/rate/test_rate_series_runner_dependencies.py` | `tests/analysis/replay_models/test_series_runner_dependencies.py` | 9b8d24242 |
+| `tests/scripts/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_fitted_shares.py` | 9b8d24242 |
