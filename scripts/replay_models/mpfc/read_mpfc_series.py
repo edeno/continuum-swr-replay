@@ -49,6 +49,7 @@ from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_io as mio,
 )
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
 
@@ -56,12 +57,12 @@ FAMILY = mrun.NAME
 STAGES = ("read", "summarize")
 
 
-def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def read_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One day's and model's readings (module docstring)."""
     path = mrun.fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
-    rs.require_source(
+    sp.require_source(
         run_dir,
-        rs.Piece("fit", piece.animal, model=piece.model, fit_by=piece.fit_by),
+        sp.Piece("fit", piece.animal, model=piece.model, fit_by=piece.fit_by),
         path,
     )
     fit = mio.load_day_fit(path)
@@ -78,19 +79,19 @@ def read_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path
     return outputs
 
 
-def truth_of(run_dir: Path, read: Sequence[rs.Piece]) -> dict[str, pd.DataFrame]:
+def truth_of(run_dir: Path, read: Sequence[sp.Piece]) -> dict[str, pd.DataFrame]:
     """The planted truth of the days of the pieces read, by part, from each
     day's cohort piece (which must be ok and unchanged)."""
     parts: dict[str, list] = {part: [] for part in mrun.TRUTH_PARTS}
     for animal, date in sorted({(p.animal, p.fit_by) for p in read}):
-        status = rs.require_source(run_dir, rs.Piece("cohort", animal, fit_by=date))
+        status = sp.require_source(run_dir, sp.Piece("cohort", animal, fit_by=date))
         recorded = {e["path"] for e in status["outputs"]}
         for part in mrun.TRUTH_PARTS:
             path = mrun.truth_path(run_dir, animal, date, part)
             if str(path) not in recorded:
-                raise rs.SourceNotReady(f"{path} is not an output of its cohort piece")
-            rs.require_source(run_dir, rs.Piece("cohort", animal, fit_by=date), path)
-            parts[part].append(rs.without_labels(pd.read_parquet(path)))
+                raise sp.SourceNotReady(f"{path} is not an output of its cohort piece")
+            sp.require_source(run_dir, sp.Piece("cohort", animal, fit_by=date), path)
+            parts[part].append(sp.without_labels(pd.read_parquet(path)))
     return {
         part: pd.concat(frames, ignore_index=True) for part, frames in parts.items()
     }
@@ -123,7 +124,7 @@ def cell_counts(cells: pd.DataFrame) -> pd.DataFrame:
     return cells.groupby(keys, sort=True).size().rename("n_cells").reset_index()
 
 
-def summarize_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """The run's summaries (module docstring)."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
     made, errors = mio.summary_tables(

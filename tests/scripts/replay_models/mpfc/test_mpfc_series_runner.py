@@ -166,7 +166,7 @@ def run(tmp_path_factory):
 
 
 def _summary(run_dir, name):
-    return rs.without_labels(pd.read_parquet(run_dir / "summaries" / f"{name}.parquet"))
+    return sp.without_labels(pd.read_parquet(run_dir / "summaries" / f"{name}.parquet"))
 
 
 def _direct_fits():
@@ -291,7 +291,7 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
 def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
     plan = rs.read_plan(run)
     folder = run / "readings" / "a1__Q-kinds__20200101"
-    stored = rs.without_labels(pd.read_parquet(folder / "kernel_curves.parquet"))
+    stored = sp.without_labels(pd.read_parquet(folder / "kernel_curves.parquet"))
     fit = mio.load_day_fit(mrun.fit_path(run, "a1", "20200101", "Q-kinds"))
     pd.testing.assert_frame_equal(stored, ms.kernel_curves(fit, seed=plan.seed))
     names = {p.stem for p in folder.glob("*.parquet")}
@@ -311,7 +311,7 @@ def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
         for p in (run / "readings" / "a1__Q-kinds_on_B0__20200101").glob("*.parquet")
     }
     assert "own_history_curves" not in variant and "clock_curves" not in variant
-    penalties = rs.without_labels(pd.read_parquet(folder / "penalties.parquet"))
+    penalties = sp.without_labels(pd.read_parquet(folder / "penalties.parquet"))
     assert {"at_boundary", "in_null_space", "log_penalty"} <= set(penalties.columns)
 
 
@@ -439,8 +439,8 @@ def test_a_child_fit_depends_on_its_parents_fit_and_fails_naming_it(setup):
     run_dir = _plan(models=MODELS)
     plan = rs.read_plan(run_dir)
     depends_on = rs.FAMILIES["mpfc"].depends_on
-    child = rs.Piece("fit", "a1", model="Q-lfp-only on B0", fit_by="20200101")
-    parent = rs.Piece("fit", "a1", model="Q-kinds on B0", fit_by="20200101")
+    child = sp.Piece("fit", "a1", model="Q-lfp-only on B0", fit_by="20200101")
+    parent = sp.Piece("fit", "a1", model="Q-kinds on B0", fit_by="20200101")
     assert depends_on(plan, child, "") == [parent]
     # B0, the parent of Q-kinds on B0, is not planned: no dependency
     assert depends_on(plan, parent, "") == []
@@ -564,7 +564,7 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     with pytest.raises(SystemExit, match="allow-real-response"):
         _run(run_dir, fit_script, "cohort")
     assert not (run_dir / "pieces").exists()
-    _run(run_dir, fit_script, "cohort", extra=[rs.ALLOW_REAL])
+    _run(run_dir, fit_script, "cohort", extra=[sp.ALLOW_REAL])
     stored = pd.read_pickle(mrun.cohort_path(run_dir, "a1", "20200101"))
     assert stored["counts"] == "real"
     day, _ = synthetic_day([("a1", "20200101", e) for e in EPOCHS])
@@ -599,7 +599,7 @@ def test_a_real_run_refuses_a_dirty_tree(setup, monkeypatch):
     run_dir = _plan("--allow-real-response", response="real")
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": True})
     with pytest.raises(SystemExit, match="clean tree"):
-        _run(run_dir, fit_script, "cohort", extra=[rs.ALLOW_REAL])
+        _run(run_dir, fit_script, "cohort", extra=[sp.ALLOW_REAL])
 
 
 def _tag(run, *options):
@@ -617,7 +617,7 @@ def _fold_scores(folder, animal, date):
     """A day's per-fold score files put together in fold order."""
     return pd.concat(
         [
-            rs.without_labels(
+            sp.without_labels(
                 pd.read_parquet(folder / f"{animal}__{date}__fold{k}.parquet")
             )
             for k in range(cmp.HeldoutSettings().n_folds)
@@ -635,13 +635,13 @@ def test_the_heldout_stage_has_a_piece_per_day_and_fold(setup):
     ]
     reml = _tag(None, *HELDOUT)
     assert [p.name for p in rs.pieces(plan, "heldout", reml)] == folds
-    fold = rs.Piece("heldout", "a1", fit_by="20200101", fold=2)
+    fold = sp.Piece("heldout", "a1", fit_by="20200101", fold=2)
     assert rs.FAMILIES["mpfc"].depends_on(plan, fold, reml) == []
     # under "held", a full-day fit of each compared model the plan does not
     # fit, made once per day, which the day's folds wait for
     held = _tag(None, *HELD)
     full = [
-        rs.Piece("heldout", a, model="Q-event on B0", fit_by=d)
+        sp.Piece("heldout", a, model="Q-event on B0", fit_by=d)
         for a, d in (("a1", "20200101"), ("a2", "20200102"))
     ]
     assert rs.pieces(plan, "heldout", held)[:2] == full
@@ -677,8 +677,8 @@ def test_the_heldout_scores_are_the_comparisons_of_the_stored_fits(run, direct):
 
 
 def _check_gains(folder):
-    scores = rs.without_labels(pd.read_parquet(folder / "summary" / "scores.parquet"))
-    gains = rs.without_labels(pd.read_parquet(folder / "summary" / "gains.parquet"))
+    scores = sp.without_labels(pd.read_parquet(folder / "summary" / "scores.parquet"))
+    gains = sp.without_labels(pd.read_parquet(folder / "summary" / "gains.parquet"))
     present = set(HELDOUT_MODELS)
     comparisons = [c for c in cmp.COMPARISONS if {c.model, c.against} <= present]
     assert {c.name for c in comparisons} == {
@@ -692,18 +692,18 @@ def _check_gains(folder):
     )
     want = cmp.heldout_gains(scores.drop(columns=labels), comparisons)
     pd.testing.assert_frame_equal(gains.drop(columns=labels), want)
-    day_gains = rs.without_labels(
+    day_gains = sp.without_labels(
         pd.read_parquet(folder / "summary" / "day_gains.parquet")
     )
     pd.testing.assert_frame_equal(day_gains.drop(columns=labels), cmp.day_gains(want))
-    animal_gains = rs.without_labels(
+    animal_gains = sp.without_labels(
         pd.read_parquet(folder / "summary" / "animal_gains.parquet")
     )
     pd.testing.assert_frame_equal(
         animal_gains.drop(columns=labels), cmp.animal_gains(want)
     )
     assert fit_provenance_path(folder / "summary" / "animal_gains.parquet").exists()
-    summary = rs.without_labels(
+    summary = sp.without_labels(
         pd.read_parquet(folder / "summary" / "gain_summary.parquet")
     )
     assert set(summary["comparison"]) == {c.name for c in comparisons}
@@ -740,11 +740,11 @@ def test_a_day_enters_the_heldout_summary_with_every_fold_or_not_at_all(run, tmp
     shutil.copytree(run, copy)
     tag = _tag(copy, *HELDOUT)
     failed = sp.status_path(
-        copy, rs.Piece("heldout", "a2", fit_by="20200102", fold=2), tag
+        copy, sp.Piece("heldout", "a2", fit_by="20200102", fold=2), tag
     )
     failed.write_text(json.dumps({"status": "failed", "error": "planted failure"}))
     # the copy's summary has not run (its status names the run's own files)
-    sp.status_path(copy, rs.Piece("heldout_summary"), tag).unlink()
+    sp.status_path(copy, sp.Piece("heldout_summary"), tag).unlink()
     _run(copy, assess_script, "heldout_summary", extra=[*HELDOUT, "--allow-partial"])
     folder = copy / "heldout" / tag / "summary"
     scores = pd.read_parquet(folder / "scores.parquet")
@@ -768,7 +768,7 @@ def test_a_heldout_summary_refuses_fold_pieces_of_another_fold_start(run):
     try:
         with pytest.raises(ValueError, match="fold starts"):
             assess_script.heldout_summary_piece(
-                rs.read_plan(run), rs.Piece("heldout_summary"), run, args
+                rs.read_plan(run), sp.Piece("heldout_summary"), run, args
             )
     finally:
         assess_script.FOLD_STARTS["value"] = "cold"
@@ -865,14 +865,14 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
     fits = direct[("a1", "20200101")]
     prepared = ms.prepare_day(fits["day"].day)
     want = chk.day_checks(fits["Q-kinds"], prepared, seed=plan.seed)
-    stored = rs.without_labels(
+    stored = sp.without_labels(
         pd.read_parquet(run / "checks" / "a1__Q-kinds__20200101" / "cells.parquet")
     )
     pd.testing.assert_frame_equal(stored, want.cells, rtol=1e-8)
-    values = rs.without_labels(
+    values = sp.without_labels(
         pd.read_parquet(run / "checks" / "summary" / "check_values.parquet")
     ).drop(columns=["partial", "animals_planned", "animals_read"])
-    by_day = rs.without_labels(
+    by_day = sp.without_labels(
         pd.read_parquet(run / "checks" / "summary" / "check_values__by_day.parquet")
     ).drop(columns=["partial", "animals_planned", "animals_read"])
     pd.testing.assert_frame_equal(by_day, mss.cell_values_by_day(values))

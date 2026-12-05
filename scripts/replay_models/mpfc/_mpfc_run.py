@@ -47,6 +47,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as cmp,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.runs import series_pieces as sp
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
@@ -93,7 +94,7 @@ def heldout_full_parent(plan: rs.Plan, model: str, tag: str) -> str | None:
     return parent if parent in rs.tag_models(NAME, tag) else None
 
 
-def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
+def depends_on(plan: rs.Plan, piece: sp.Piece, tag: str = "") -> list[sp.Piece]:
     """The pieces a piece waits for (``Family.depends_on``): a ``fit``
     piece, its parent model's fit piece of the same day when the plan fits
     the parent (:func:`planned_parent`); a ``heldout`` fold piece, the
@@ -107,17 +108,17 @@ def depends_on(plan: rs.Plan, piece: rs.Piece, tag: str = "") -> list[rs.Piece]:
     if piece.stage == "fit":
         parent = planned_parent(plan, piece.model)
         if parent is not None:
-            return [rs.Piece("fit", piece.animal, model=parent, fit_by=piece.fit_by)]
+            return [sp.Piece("fit", piece.animal, model=parent, fit_by=piece.fit_by)]
     if piece.stage == "heldout" and piece.fold is not None:
         return [
-            rs.Piece("heldout", piece.animal, model=m, fit_by=piece.fit_by)
+            sp.Piece("heldout", piece.animal, model=m, fit_by=piece.fit_by)
             for m in heldout_full_models(plan, tag)
         ]
     if piece.stage == "heldout":
         parent = heldout_full_parent(plan, piece.model, tag)
         if parent is not None and parent not in plan.models:
             return [
-                rs.Piece("heldout", piece.animal, model=parent, fit_by=piece.fit_by)
+                sp.Piece("heldout", piece.animal, model=parent, fit_by=piece.fit_by)
             ]
     return []
 
@@ -127,22 +128,22 @@ def _depth(plan: rs.Plan, model: str) -> int:
     return 0 if parent is None else 1 + _depth(plan, parent)
 
 
-def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
+def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[sp.Piece]:
     """The pieces of a stage of an mPFC run (module docstring); ``tag``, the
     held-out settings, sets the ``heldout`` stage's folds and full-fit
     pieces."""
     if stage in ("summarize", "heldout_summary", "checks_summary"):
-        return [rs.Piece(stage)]
+        return [sp.Piece(stage)]
     if stage == "cohort":
-        return [rs.Piece(stage, a, fit_by=d) for a, d in days(plan)]
+        return [sp.Piece(stage, a, fit_by=d) for a, d in days(plan)]
     if stage == "heldout":
         full = [
-            rs.Piece(stage, a, model=m, fit_by=d)
+            sp.Piece(stage, a, model=m, fit_by=d)
             for a, d in days(plan)
             for m in heldout_full_models(plan, tag)
         ]
         return full + [
-            rs.Piece(stage, a, fit_by=d, fold=k)
+            sp.Piece(stage, a, fit_by=d, fold=k)
             for a, d in days(plan)
             for k in range(rs.tag_folds(tag))
         ]
@@ -151,7 +152,7 @@ def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
     if stage == "fit":
         depths = sorted({_depth(plan, m) for m in models})
         return [
-            rs.Piece(stage, a, model=m, fit_by=d)
+            sp.Piece(stage, a, model=m, fit_by=d)
             for depth in depths
             for a, d in days(plan)
             for m in models
@@ -162,7 +163,7 @@ def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
         models = [m for m in models if checked is None or m in checked]
     if stage in ("read", "checks"):
         return [
-            rs.Piece(stage, a, model=m, fit_by=d) for a, d in days(plan) for m in models
+            sp.Piece(stage, a, model=m, fit_by=d) for a, d in days(plan) for m in models
         ]
     return []
 
@@ -172,7 +173,7 @@ def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[rs.Piece]:
 
 def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
     """A day's rows, cells, counts and event sets."""
-    return Path(run_dir) / "cohorts" / f"{rs.safe(animal)}__{date}.pkl"
+    return Path(run_dir) / "cohorts" / f"{sp.safe(animal)}__{date}.pkl"
 
 
 #: The format of a cohort file (``fit_mpfc_series.py``'s cohort stage): 2
@@ -212,13 +213,13 @@ TRUTH_PARTS: dict[str, str] = {
 }
 
 
-def truth_files(piece: rs.Piece) -> list[Path]:
+def truth_files(piece: sp.Piece) -> list[Path]:
     """The planted truth of a piece's day, relative to the run folder
     (``Family.truth_files``, the provenance's ``truth``): its ``readings``,
     ``cells`` and ``population`` tables,
     ``truth/<animal>__<session_date>{,.cells,.population}.parquet``; a piece
     of the whole run names the pattern."""
-    animal = "<animal>" if piece.animal is None else rs.safe(piece.animal)
+    animal = "<animal>" if piece.animal is None else sp.safe(piece.animal)
     date = piece.fit_by or "<session_date>"
     return [
         Path("truth") / f"{animal}__{date}{suffix}.parquet"
@@ -229,19 +230,19 @@ def truth_files(piece: rs.Piece) -> list[Path]:
 def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") -> Path:
     """A simulated day's planted truth (``mpfc_series_simulation.truth_table``):
     its ``readings``, ``cells`` or ``population`` table (:func:`truth_files`)."""
-    files = truth_files(rs.Piece("cohort", animal, fit_by=date))
+    files = truth_files(sp.Piece("cohort", animal, fit_by=date))
     return Path(run_dir) / files[list(TRUTH_PARTS).index(part)]
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
     """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
-    return Path(run_dir) / "fits" / f"{rs.safe(animal)}__{date}__{rs.safe(model)}.pkl"
+    return Path(run_dir) / "fits" / f"{sp.safe(animal)}__{date}__{sp.safe(model)}.pkl"
 
 
-def heldout_full_fit_path(run_dir: Path, tag: str, piece: rs.Piece) -> Path:
+def heldout_full_fit_path(run_dir: Path, tag: str, piece: sp.Piece) -> Path:
     """Where a ``heldout`` full-fit piece stores its day fit:
     ``heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl``."""
-    name = f"{rs.safe(piece.animal)}__{piece.fit_by}__{rs.safe(piece.model)}.pkl"
+    name = f"{sp.safe(piece.animal)}__{piece.fit_by}__{sp.safe(piece.model)}.pkl"
     return Path(run_dir) / "heldout" / tag / "full_fits" / name
 
 
