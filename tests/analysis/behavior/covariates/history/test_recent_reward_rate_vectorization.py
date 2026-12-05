@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     recent_reward_rate_all_events,
 )
 from continuum_swr_replay.analysis.behavior.covariates.history._common import (
-    _prepare_port_experiences,
+    prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.behavior.covariates.history.reward_history import (
     _observed_port_outcomes,
@@ -40,7 +40,7 @@ def _recent_reward_rate_loop(
     """
     n_arms = len(ALL_ARMS)
     n_events = len(event_times)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     experiences = _observed_port_outcomes(experiences)
     n_experiences = len(experiences)
     reachable_arms = set(well_to_arm.values())
@@ -117,7 +117,7 @@ def _trials(to_wells, rewards, arrivals=None) -> pd.DataFrame:
 #
 # NB: exact ties *between two experiences'* outcome_known_time cannot occur in
 # valid port-experience data — an outcome time is bounded within its own dwell
-# and dwells are strictly ordered and non-overlapping (_prepare_port_experiences
+# and dwells are strictly ordered and non-overlapping (prepare_port_experiences
 # enforces this), so no two outcomes coincide. The boundary case below (events
 # landing exactly on an outcome time) is the reachable searchsorted edge; and
 # ties could not diverge the two forms regardless, since both consume the same

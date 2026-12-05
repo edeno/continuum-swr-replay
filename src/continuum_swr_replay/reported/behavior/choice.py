@@ -13,12 +13,10 @@ from continuum_swr_replay.analysis.replay_models.choice.stay_leave import (
     fit_status_counts,
     pooled_gee_role_summary,
     smallest_adjusted_p,
+    stop_cohort_counts,
 )
 from continuum_swr_replay.analysis.replay_models.coefficient_statistics import (
     gated_coefficient_statistics,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
-    stop_statistics,
 )
 from continuum_swr_replay.reported.behavior.common import (
     TAGS,
@@ -159,7 +157,7 @@ def stay_leave_values(
             for stratum, (_, pooled) in bundles.items()
         }
     )
-    cohort = stop_statistics.stop_cohort_counts(stops)
+    cohort = stop_cohort_counts(stops)
     values += [
         make(
             "stay_min_q_signrank",
@@ -181,7 +179,6 @@ def stay_leave_values(
             "count",
             "count",
             "stops in the canonical stop table",
-            tags=TAGS["stay_leave_rate"],
         ),
         make(
             "stops_well_anchored",
@@ -189,7 +186,6 @@ def stay_leave_values(
             "count",
             "count",
             "stops with occupancy_state at_well or mixed (the shared cohort)",
-            tags=TAGS["stay_leave_rate"],
         ),
         make(
             "stops_dropped",

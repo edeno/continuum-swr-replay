@@ -7,15 +7,15 @@ session:
 
 - Patch hierarchy P0-P3 and Pv for non-local events; P0-P2 for source-restricted
   SWR/MUA events where SWR interaction terms are not identifiable
-- Rate hierarchy R0-R1 (the ``is_swr_stop`` term was dropped: it is
-  tautological with the per-stop non-local/SWR event count)
 - MODEL_PATCH_SWITCH PS0-PS3 for non-local events; PS0-PS2 for
   source-restricted SWR/MUA events
 - Choice-prediction conditional logit (replay_fraction vs behavioral baseline)
 - Switch-aligned replay content (frac on/off current patch by lag)
 
 The arm hierarchy (M0-M6 / M0-M5) is fit by ``fit_replay_content_models.py``
-and is not repeated here.
+and is not repeated here. The rate of the events of each source is not fit here:
+compare it across the event sources with the rate series
+(``analysis/replay_models/rate/visit_rate.py``).
 
 Usage::
 
@@ -60,10 +60,6 @@ from continuum_swr_replay.analysis.replay_models.content.session_fits import (
     patch_models_for_source,
     patch_switch_models_for_source,
 )
-from continuum_swr_replay.analysis.replay_models.model_specs import MODEL_PER_STOP_RATE
-from continuum_swr_replay.analysis.replay_models.rate.per_stop_rate_model import (
-    fit_event_source_rate_hierarchy,
-)
 from continuum_swr_replay.paths import (
     EVENT_SOURCE_COMPARISON_DIR,
     contfrag_replay_content_dir,
@@ -86,7 +82,6 @@ logging.basicConfig(
 logger = logging.getLogger("compare_event_source")
 # Silence the per-session rank-deficiency / convergence chatter.
 for noisy in (
-    "continuum_swr_replay.analysis.replay_models.rate.per_stop_rate_model",
     "continuum_swr_replay.analysis.replay_models.fitting",
     "continuum_swr_replay.analysis.replay_models.choice.choice_prediction",
 ):
@@ -111,13 +106,6 @@ def _effective_brain_area(event_source: str, brain_area: str) -> str:
     return brain_area
 
 
-# Rate hierarchy, the same for every event source. The ``is_swr_stop`` term
-# (formerly R3) was removed from ``MODEL_PER_STOP_RATE``: it is tautological
-# with a per-stop event count that overlaps SWRs by construction, so it is
-# dropped for every source, not just SWR.
-_RATE_MODELS = MODEL_PER_STOP_RATE
-
-
 def _comparison_metadata(event_source: str, brain_area: str) -> dict[str, object]:
     """Provenance and interpretation metadata saved with comparison fits."""
     effective_area = _effective_brain_area(event_source, brain_area)
@@ -134,7 +122,6 @@ def _comparison_metadata(event_source: str, brain_area: str) -> dict[str, object
         ),
         "patch_models": tuple(patch_models_for_source(event_source)),
         "patch_switch_models": tuple(patch_switch_models_for_source(event_source)),
-        "rate_models": tuple(_RATE_MODELS),
         "choice_models": tuple(CHOICE_MODELS),
         "choice_swr_split_models": tuple(
             choice_swr_split_models_for_source(event_source)
@@ -241,9 +228,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     patch_switch, patch_switch_prov = fit_patch_switch(
         patch_table, tables["event_arm_table"], src
     )
-    rate_hierarchy, rate_hierarchy_prov = fit_event_source_rate_hierarchy(
-        tables["stop_table"], src
-    )
     choice_blocks, choice_provenance = fit_choice_blocks(
         tables["event_table"], tables["event_arm_table"], tables["stop_table"], src
     )
@@ -251,7 +235,6 @@ def main(argv: Sequence[str] | None = None) -> None:
     cohort_provenance = {
         "patch_hierarchy": patch_hierarchy_prov,
         "patch_switch": patch_switch_prov,
-        "rate_hierarchy": rate_hierarchy_prov,
         **choice_provenance,
     }
     results = {
@@ -259,7 +242,6 @@ def main(argv: Sequence[str] | None = None) -> None:
         "cohort_provenance": cohort_provenance,
         "patch_hierarchy": patch_hierarchy,
         "patch_switch": patch_switch,
-        "rate_hierarchy": rate_hierarchy,
         **choice_blocks,
         "switch_aligned": run_switch_aligned(tables),
     }
@@ -294,9 +276,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     logger.info("saved %s", out_path)
 
-    # Standardized cohort audit for every common-cohort block (patch / rate / choice),
+    # Standardized cohort audit for every common-cohort block (patch / choice),
     # mapped from the native common_cohort.freeze_session_cohort provenance. This puts the choice
-    # cohort on the same reconciling footing as the rate/content ladders.
+    # cohort on the same reconciling footing as the content ladders.
     audit_records = [
         rec
         for label, prov in cohort_provenance.items()

@@ -34,10 +34,7 @@ from continuum_swr_replay.analysis.replay_models.contrast_aggregation import (
     std_factor,
     typical_session_se,
 )
-from continuum_swr_replay.runs.fit_provenance import (
-    load_fit_time_sd_reference,
-    load_per_sd_scale,
-)
+from continuum_swr_replay.runs.fit_provenance import load_per_sd_scale
 
 SD = {"rpe_postoutcome": 2.0, "reward_history_rcos_0": 0.25}
 
@@ -632,25 +629,6 @@ def test_persisted_units_are_returned_and_used_verbatim(tmp_path: Path) -> None:
     assert load_per_sd_scale(path, "patch_cohort") == {}
 
 
-_RATE_UNITS = {
-    "periswitch_index_trials": 11.012232609424599,
-    "patch_switch_fraction_last5_completed_trips": 0.12789700553254071,
-}
-
-
-def test_rate_units_are_returned_verbatim(tmp_path: Path) -> None:
-    """The rate meta's frozen SDs are the reader's factors, to the bit."""
-    path = tmp_path / "swr_contrast_rate_meta.json"
-    path.write_text(json.dumps({"fit_time_sd_reference": _RATE_UNITS}))
-
-    sd = load_fit_time_sd_reference(path)
-
-    assert sd == _RATE_UNITS
-    for covariate, unit in _RATE_UNITS.items():
-        assert std_factor(covariate, sd) == (unit, "per_SD")
-        assert std_factor(f"is_swr:{covariate}", sd) == (unit, "per_SD")
-
-
 def test_the_sd_reference_is_the_population_sd_of_the_present_values() -> None:
     frame = pd.DataFrame({"a": [1.0, 3.0, float("nan")], "b": [2.0, 2.0, 2.0]})
 
@@ -665,12 +643,10 @@ def test_the_sd_reference_is_the_population_sd_of_the_present_values() -> None:
 def test_the_contrast_figure_takes_every_unit_from_the_fits(
     replay_content_root,
 ) -> None:
-    """No SD is recomputed in the figure, for either ladder.
+    """No SD is recomputed in the figure.
 
     A recomputed per-arm unit pools over all nine candidate arms (the trunks are
-    structural zeros), 2.1x the audited per-leaf-arm one; a recomputed rate unit
-    pools over all stops rather than the at-well cohort the rate fit names, up
-    to ~7 % off the audited table's.
+    structural zeros), 2.1x the audited per-leaf-arm one.
     """
     source = _CONTRAST_FIGURE.read_text()
     tree = ast.parse(source)
@@ -680,12 +656,14 @@ def test_the_contrast_figure_takes_every_unit_from_the_fits(
         if isinstance(node, ast.Call)
     }
 
-    assert {"load_per_sd_scale", "load_fit_time_sd_reference"} <= called
+    assert "load_per_sd_scale" in called
     assert not called & {"_global_sd", "nanstd", "std", "read_table"}
     from scripts.figures import plot_swr_contrast_coefs as figure
 
-    assert figure.fit_artifact_paths()["rate_meta"] == (
-        replay_content_root / "models_per_bin_rate" / "swr_contrast_rate_meta.json"
+    assert figure.fit_artifact_paths()["content_provenance"] == (
+        replay_content_root
+        / "models_swr_contrast"
+        / "swr_contrast_content_provenance.json"
     )
 
 

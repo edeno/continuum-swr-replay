@@ -366,8 +366,8 @@ def fitted_cohort_record(
         This rung's per-session fits, with the session columns and
         ``count_column``; may be empty.
     count_column : str
-        The fits' column counting the units each fit used (``n_stops`` for a
-        per-bin rate fit, ``n_events`` for the SWR-power fit). A fit table
+        The fits' column counting the units each fit used (``n_events`` for the
+        SWR-power fit). A fit table
         without it modeled 0.
     n_in : int
         The units that entered, the qvals gap included.
@@ -519,26 +519,6 @@ def event_drop_buckets(
             qvals_events | own_events | nonfinite_events | common_events | zero_events
         ),
     }
-
-
-def stop_own_missing(stop_df, required_cols, *, immobility_col="immobility_duration_s"):
-    """Boolean mask over ``stop_df`` rows dropped for *own-predictor* reasons.
-
-    Mirrors what the rate fitters remove at the stop level BEFORE fitting: a stop with
-    ``immobility_time <= 0`` (never enters the timebin design) or with NaN in any of this
-    model's stop-level required predictors (all its bins are dropped by the fitter's
-    ``dropna(needed)``, since these columns are constant within a stop). Bin-level drops
-    (short self-history lags) are below this grain and fall into ``n_excluded_session``.
-    """
-    present = [c for c in required_cols if c in stop_df.columns]
-    mask = (
-        stop_df[present].isna().any(axis=1)
-        if present
-        else pd.Series(False, index=stop_df.index)
-    )
-    if immobility_col in stop_df.columns:
-        mask = mask | (stop_df[immobility_col] <= 0)
-    return mask
 
 
 def drop_profile(dropped: pd.DataFrame) -> str:

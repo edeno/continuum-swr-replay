@@ -1,5 +1,5 @@
 nwb_file_name,epoch,status,reason,evidence,first_exposure
-chimi20200212_.nwb,02_r1,analyzed,,"First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file chimi_20200212_beh1_100all50all.py.",True
+chimi20200212_.nwb,02_r1,excluded,FIRST_EXPOSURE,"First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file chimi_20200212_beh1_100all50all.py.",True
 chimi20200213_.nwb,02_r1,analyzed,,,False
 chimi20200213_.nwb,04_r2,analyzed,,,False
 chimi20200213_.nwb,06_r3,analyzed,,,False
@@ -88,7 +88,7 @@ chimi20200313_.nwb,02_r1,excluded,DEPLETION_TASK,Session.session_description 'Sp
 chimi20200313_.nwb,04_r2,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 chimi20200313_.nwb,06_r3,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 chimi20200313_.nwb,08_r4,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
-j1620210706_.nwb,02_r1,analyzed,,"First-exposure session (200 trials, p(R) 100% then 50%).",True
+j1620210706_.nwb,02_r1,excluded,FIRST_EXPOSURE,"First-exposure session (200 trials, p(R) 100% then 50%).",True
 j1620210706_.nwb,04_r2,analyzed,,,False
 j1620210706_.nwb,06_r3,analyzed,,,False
 j1620210706_.nwb,08_r4,analyzed,,,False
@@ -188,7 +188,7 @@ j1620210721_.nwb,06_r3,excluded,DEPLETION_TASK,Session.session_description 'Spat
 j1620210721_.nwb,08_r4,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 j1620210721_.nwb,10_r5,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 j1620210721_.nwb,12_r6,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
-peanut20201124_.nwb,02_r1,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. First-exposure session (p(R) 100% then 50%): the trials were not parsed, so the schedule comes from the StateScript log, which switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100, totalRewards 100), and the rig file peanut_20201124_beh1_100all50all.py.",True
+peanut20201124_.nwb,02_r1,excluded,FIRST_EXPOSURE,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'. First-exposure session (p(R) 100% then 50%): the trials were not parsed, so the schedule comes from the StateScript log, which switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100, totalRewards 100), and the rig file peanut_20201124_beh1_100all50all.py.",True
 peanut20201124_.nwb,04_r2,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False
 peanut20201124_.nwb,06_r3,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False
 peanut20201124_.nwb,07_r4,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False
@@ -283,7 +283,7 @@ peanut20201209_.nwb,04_r2,excluded,DEPLETION_TASK,Session.session_description 'S
 peanut20201209_.nwb,06_r3,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 peanut20201209_.nwb,08_r4,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 peanut20201209_.nwb,10_r5,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
-senor20201027_.nwb,02_r1,analyzed,,"First-exposure session (200 trials, p(R) 100% then 50%).",True
+senor20201027_.nwb,02_r1,excluded,FIRST_EXPOSURE,"First-exposure session (200 trials, p(R) 100% then 50%).",True
 senor20201028_.nwb,02_r1,analyzed,,,False
 senor20201028_.nwb,04_r2,analyzed,,,False
 senor20201028_.nwb,06_r3,analyzed,,,False
@@ -428,7 +428,7 @@ senor20201121_.nwb,04_r2,excluded,DEPLETION_TASK,Session.session_description 'Sp
 senor20201121_.nwb,06_r3,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 senor20201121_.nwb,08_r4,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
 senor20201121_.nwb,10_r5,excluded,DEPLETION_TASK,Session.session_description 'Spatial bandit task (depletion)'; alison_behav.TrialsInfoByEpoch decay_percent=80.,False
-wilbur20210326_.nwb,03_r1,analyzed,,"First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file wilbur_20210326_beh1_100all_50all.py.",True
+wilbur20210326_.nwb,03_r1,excluded,FIRST_EXPOSURE,"First-exposure session (200 trials, p(R) 100% then 50%): the StateScript log switches from contingency 0 (p(R) 1.0 at all six ports) to contingency 1 (0.5 at all six) after 100 pokes (trialThresh 100); qvals_table task_reward_probability_port_0-5 is 1.0 at all six ports for trials 0-99 and 0.5 for trials 100-199; rig file wilbur_20210326_beh1_100all_50all.py.",True
 wilbur20210327_.nwb,02_r1,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False
 wilbur20210327_.nwb,04_r2,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False
 wilbur20210327_.nwb,06_r3,excluded,NO_TRIAL_INTERVALS,"Trial parsing incomplete: no noPrePostTrialTimes interval for any of the session's run epochs and no alison_behav.NoPrePostTrialIntervals row for the session (experimenter-confirmed, commit c39f0e9). Session.session_description 'Spatial bandit task (regular)'.",False

@@ -115,8 +115,7 @@ Checked against `references/Spatial_bandit_manuscript_v3.2_biorxiv_figs.pdf`
   sharpens onto the current arm when that arm's
   value is **low**. Earlier labels called this "Stay-vs-Switch", which inverts the
   reading; corrected 2026-08-19 in `model_specs.py` and the docs, and the manuscript
-  independently confirms the direction. **One stale label remains** in
-  `scripts/replay_models/rate/fit_swr_contrast_rate.py:23`.
+  independently confirms the direction.
 - **Scale.** `reward_belief_mean_port_*` and
   `reward_belief_mean_chosen_arm_preoutcome` are probabilities in [0,1];
   `decision_value_patch_*` is the decision value `β·Q + b` and is **not**
@@ -147,7 +146,7 @@ citing the paper for "uncertainty" should say which of the two it means.
 | `reward_belief_variance_chosen_arm_preoutcome` | variance of the chosen port |
 | `prev_local_variance` | upstream diagnostic retained under its native, insufficiently documented name; outside the v1 fitted vocabulary |
 | `reward_belief_variance_leaf_sum_preoutcome` | sum of the six port variances; canonicalized from the numerically duplicate global-variance paths |
-| `upcoming_leaf_variance`, `next_choice_variance` | uncertainty about the upcoming choice — **look-ahead**: both use trial `t+1` (sourced from the upstream DataJoint `BehaviorModelResults`, not recomputed here). They **are** exported (listed in `COVARIATES`, present in `qvals_table.parquet`) but are **never fitted** (not in `model_specs.MU_UNCERTAINTY_RL_COVARIATES`); do not use them as contemporaneous stop-time covariates for a replay event at trial `t`. The repo's own session-safe analogs are the `_sess` variants. |
+| `upcoming_leaf_variance`, `next_choice_variance` | uncertainty about the upcoming choice — **look-ahead**: both use trial `t+1` (sourced from the upstream DataJoint `BehaviorModelResults`, not recomputed here). They **are** exported (listed in `COVARIATES`, present in `qvals_table.parquet`) but are **never fitted** (no model specification names them); do not use them as contemporaneous stop-time covariates for a replay event at trial `t`. The repo's own session-safe analogs are the `_sess` variants. |
 
 ### Belief entropy (beta — the outcome-uncertainty covariate)
 | Column | Meaning |

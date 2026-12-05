@@ -17,7 +17,7 @@ from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
 )
 
-from ._common import _prepare_port_experiences
+from ._common import prepare_port_experiences
 
 
 def _observed_port_outcomes(experiences: pd.DataFrame) -> pd.DataFrame:
@@ -50,7 +50,7 @@ def rolling_reward_count_all_events(
     n_arms = len(ALL_ARMS)
     arm_idx = {a: j for j, a in enumerate(ALL_ARMS)}
     n_events = len(event_times)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     experiences = _observed_port_outcomes(experiences)
     n_experiences = len(experiences)
 
@@ -122,7 +122,7 @@ def log1p_known_visit_count_all_events(
     """
     event_times = np.asarray(event_times, dtype=float)
     experiences = _observed_port_outcomes(
-        _prepare_port_experiences(port_experiences)
+        prepare_port_experiences(port_experiences)
     ).sort_values("outcome_known_time", kind="stable")
     arm_of_experience = np.array(
         [well_to_arm.get(int(port), -1) for port in experiences["port"]],
@@ -168,7 +168,7 @@ def recent_reward_rate_all_events(
     """
     n_arms = len(ALL_ARMS)
     n_events = len(event_times)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     experiences = _observed_port_outcomes(experiences)
     n_experiences = len(experiences)
     # Arms reachable as a trial destination = leaf arms (values of the
@@ -261,7 +261,7 @@ def recent_trial_reward_rate(
         query times that precede every outcome-availability cutoff.
     """
     query_times = np.asarray(query_times, dtype=float)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     experiences = _observed_port_outcomes(experiences)
     if len(experiences) == 0:
         return np.full(query_times.size, np.nan)
@@ -312,7 +312,7 @@ def lagged_trial_rewards(
     """
     query_times = np.asarray(query_times, dtype=float)
     out = np.full((query_times.size, k), np.nan)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     experiences = _observed_port_outcomes(experiences)
     if len(experiences) == 0:
         return out

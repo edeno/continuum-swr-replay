@@ -1,9 +1,8 @@
 """The raised-cosine history basis and the projection of a lag matrix onto it.
 
-Pure array primitives with no package dependency, shared by the reward-history
-covariates (``covariates.history.reward_history``) and the per-bin rate design
-(``replay_models.per_bin_design``), which builds the self- and cross-history
-blocks from the same basis.
+Pure array primitives with no package dependency, used by the reward-history
+covariates (``covariates.history.reward_history``); an event-history term of a
+rate model can project its lag columns onto the same basis.
 """
 
 from __future__ import annotations
@@ -17,7 +16,7 @@ def raised_cosine_history_basis(n_lags: int, n_basis: int) -> np.ndarray:
     """Log-spaced raised-cosine self-history basis (Pillow et al. 2008).
 
     Smooth, overlapping bumps over within-stop lags ``1..n_lags`` used to encode
-    the self-history block. Projecting the ``onset_lag{j}`` counts onto these
+    a history block. Projecting per-lag event counts onto these
     ``n_basis`` bumps replaces ``n_lags`` collinear lag dummies that otherwise
     perfectly separate on the refractory bins (coefficients -> -inf) and wreck
     held-out prediction.

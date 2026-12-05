@@ -1035,3 +1035,189 @@ reports at `rate-validation-frozen-5d97fd98`. Paths are under `src/continuum_swr
 | `regression/simulation.Model.fit`, `fit_estimands`, `fit_columns`, `estimand_names`, `OwnFit`, `UNIT_COLUMNS`, `_own_units`, `_own_fit_rows`, and the own-fit tests of `tests/analysis/regression/test_simulation_engine.py` (removed) | not merged to master; reachable at the tag `rate-validation-with-joint-run-ae44dce8`. Master's engine at `fit_by` | 0f33f726 |
 | `replay_models/rate/visit_rate_simulation.PRIOR_SDS` `(1, 2, 4, 8)` | `(visit_rate.WEAK_PRIOR_SD, *visit_rate.WEAK_PRIOR_SD_SENSITIVITY)`, that is (2, 1, 4) | 817fa1b4 |
 | `shared_statistics.animal_mean_interval` (the branch's copy) | master's `shared_statistics.animal_mean_interval` (the same arithmetic, with an `sd` key) | 45565605 |
+
+## The rate model's reward effect, an arrival curve for each outcome, 2026-11-26
+
+The convention's twenty-sixth round decided the form of the rate model's reward effect: an arrival
+curve for each last outcome, read over declared windows. The form of a shared arrival curve plus a
+difference curve, `reward_form="time_varying"`, was decided against and is removed. Paths are under
+`src/continuum_swr_replay/analysis/replay_models/`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `rate/visit_rate.REWARD_FORMS` value `"time_varying"` and its branch of `model_terms` and `tested_terms` (removed) | `REWARD_FORMS` value `"by_outcome"`, the default: `OMITTED_ARRIVAL_TERM`, `REWARDED_ARRIVAL_TERM` (now the by-outcome form's curve after a reward), `ARRIVAL_BY_OUTCOME`, each curve at its own penalty | d464e255 |
+| `declared_tests` Q2 as `CoefficientContrast(plus=("last_outcome_rewarded",))` | Q2 as `OutcomeWindowContrast` over `Q2_WINDOW_S` (4 to 10 s); the new `Q2-onset` over `ONSET_WINDOW_S` (2 to 4 s); Q1 reads `s(time_since_visit_start_s):last_outcome_rewarded=0` | d464e255 |
+| the coefficient form's Q1, Q2 and Q7a (`visit_rate.declared_contrasts` of `reward_form="coefficient"`) | the coefficient form gives `visit_rate.SECONDARY_ESTIMAND` (`"reward_coefficient"`) only | d464e255 |
+| `rate/visit_rate_scenarios.Planted.omission_side` (Q2: the mean of the effect over the rewarded rows), `TRUTH_OF_FORM["time_varying"]` (removed) | `Planted.by_outcome` (Q1, Q7a, and Q2 and Q2-onset as the means of the effect over the windows, `window_means`, `WINDOWS`); `TRUTH_OF_FORM["by_outcome"]` | d464e255 |
+| `Planted.pooled`'s Q1, Q2 and Q7a | `Planted.pooled` holds the reward coefficient's projection alone, keyed `SECONDARY_ESTIMAND` | d464e255 |
+| the identification of model D's lag curve per session inside `rate/visit_rate.model_d_rows`, and its counts in `CohortRows.counts` | `visit_rate.lag_curve_counts`, judged on the rows of the unit of the fit at `fit_visit_rate`; the counts are in each record's `cohort_counts` | 7b1811db |
+| `rate/visit_rate._session_rows` | `visit_rate._unit_rows` (the sessions' rows and each unit's counts) | 7b1811db |
+| `rate/visit_rate_simulation` table columns `truth_session`, `truth_omission_side` | `truth_by_outcome`, `truth_pooled` | d464e255 |
+
+## The rate model's third clock removed, 2026-11-26
+
+The lead (2026-11-26, 19:15): "no just two". The rate model has two clocks. Paths are under
+`src/continuum_swr_replay/analysis/replay_models/rate/`. The time-bin table keeps `time_until_stretch_end_s`
+(`replay_models/visit_design.py`); no model reads it.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `visit_rate.STRETCH`, `CLOCK_BASES[STRETCH]`, the stretch entries of `CLOCK_LOG_PENALTIES` (removed) | none: `VisitRateSettings.clocks()` is `(ARRIVAL, LEAVING)` | e680cffd |
+| `visit_rate.VisitRateSettings.include_stretch_clock` (removed) | none | e680cffd |
+| `visit_rate.third_clock_decision`, `ThirdClockDecision` (removed) | none | e680cffd |
+| `visit_rate_statistics.third_clock_q7a`, `ThirdClockQ7a` (removed) | none | e680cffd |
+| `visit_rate_scenarios.PlantedClocks.stretch` (removed) | none | e680cffd |
+| `visit_rate_scenarios.drop_before_small_movements` (removed in e680cffd) | restored, with `STRETCH_COLUMN` (the time-bin column it plants on; no model reads it) | a2982704 |
+| the stretch targets of `CLOCK_TARGETS` (removed) | none | e680cffd |
+| `visit_rate_simulation` scenario `"drop_before_small_movements"` and the stretch column of `synthetic_visit_rows` (removed in e680cffd) | restored, last in both kinds' lists | a2982704 |
+| `tests/analysis/replay_models/rate/test_visit_rate.py::test_third_clock_rule`, `::test_third_clock_rule_at_its_boundary`, `::test_third_clock_rule_counts_units`; `test_visit_rate_statistics.py::test_q7a_with_and_without_the_third_clock`; `test_visit_rate_scenarios.py::test_a_stretch_curve_enters_the_rate` (removed) | none | e680cffd |
+
+## The rate model's declared windows removed, 2026-11-29
+
+The lead (2026-11-29, 02:56): "I don't think we have to be arbitrarily setting windows here. We can
+describe the effect and the variability." The record is the thirty-first round of
+`docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/declared_tests` estimands Q1, Q2, Q2-onset and Q7a, `OutcomeWindowContrast`, `Q2_WINDOW_S`, `ONSET_WINDOW_S` (removed) | none: the rate model has no declared test; its reward effect is the difference curve, `replay_models/rate/visit_rate.difference_curve_rows`, with its band | 03f1013c |
+| `replay_models/rate/visit_rate.RATE_ESTIMANDS`, `WINDOW_TESTS`, `WINDOW_TEST_UNIT`, `is_declared_test` (removed) | none | 03f1013c |
+| `visit_rate.window_contrast`, `window_reads`, `window_parts`, `window_support`, `WINDOW_SUPPORT`, `SUPPORT_PART_S` (removed) | `visit_rate.axis_counts` (`AXIS_COUNTS` in each record's `cohort_counts`) and `visit_rate_statistics.axis_count_table`: the visits and at-risk seconds of each last outcome at each point of each curve's axis | 03f1013c |
+| `visit_rate.ARRIVAL_CENTER_S` and the arrival curves' `center_on` (removed) | each arrival curve sums to zero over its outcome's pooled rows | 03f1013c |
+| `visit_rate.TIME_RANGE_CAPS_S`, `VisitRateSettings.max_time_since_arrival_s`, the cohort counts `bins_`/`events_beyond_time_range`, `..._beyond_time_range_before_leaving`, `visits_beyond_time_range_before_leaving` (removed) | none: no time cap | 03f1013c |
+| `visit_rate.Q1_REFERENCE_WINDOWS`, `VisitRateSettings.q1_reference_s` (removed) | none | 03f1013c |
+| `visit_rate.difference_grid`, `DIFFERENCE_STEP_S` | `visit_rate.clock_grid`, `CLOCK_GRID_STEP_S` (the grid of either clock) | 03f1013c |
+| `visit_rate.declared_contrasts` of the by-outcome form | refused (no scalar value); the coefficient form's reward coefficient (`SECONDARY_ESTIMAND`) stays | 03f1013c |
+| `rate/visit_rate_statistics.summarize_estimands(..., min_visits=)`, `_passes`, the summary columns `min_visits`, `n_units_below_min_visits`, the unit table's `visits_omitted`, `visits_rewarded`, `at_risk_s_omitted`, `at_risk_s_rewarded` (removed) | every finite value enters the summary; `n_units_without_value` stays | 03f1013c |
+| `rate/visit_rate_scenarios.Planted.by_outcome`, `Planted.for_form`, `TRUTH_OF_FORM`, `WINDOWS`, `window_means`, `PlantedClocks.curve_values`, the `q1_reference_s` argument of every scenario (removed) | `Planted.pooled`, the reward coefficient's truth | 03f1013c |
+| `rate/visit_rate_simulation.estimand_support`, the by-outcome run, the table columns `truth_by_outcome`, `truth_pooled`, `declared_test` (removed) | the coefficient form's run only (`Config.reward_form="coefficient"`); a run of the by-outcome form is refused | 03f1013c |
+| `regression/simulation.Model.support`, the `sessions` column `below_support`, the summary column `share_below_support`, and the warning of `scripts/checks/run_simulations.py` on it (removed) | none | ccd60c0a |
+| `regression/terms.Smooth.center_on` (removed) | none: a smooth sums to zero over its pooled rows (of its level) | cb58dabd |
+
+## The rate series' layers in one place, 2026-11-29
+
+The lead (2026-11-29): the series of models in three layers, the outcome of this visit, log time as the
+default and the stiffness chosen by REML (D12, D13, D18, D21, D25, D26). The record is the thirty-second
+round of `docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise. Commit: the branch
+`rate-series-layers` (b7c6cab8).
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate.MODELS` ("A", "D"), `MODEL_NAMES`, `REWARD_FORMS`, `VisitRateSettings.reward_form` (removed) | `visit_rate.MODELS`, the table of the series (B0 to B6, the questions' models, the joint model), and `visit_rate.model_terms(model, settings)`; mirrored in `docs/rate_series.md` | b7c6cab8 |
+| `visit_rate.REWARD` = `last_outcome_rewarded`, the last known outcome | `visit_rate.REWARD` = `reward_this_visit`, this visit's outcome from its pump onset (`visit_rate.outcome_columns`) | b7c6cab8 |
+| model D's lags, the bins' `known_reward_outcome_lag_1..10`, and `visit_rate.model_d_rows`, `lag_curve_counts` (removed) | `visit_rate.PAST_OUTCOME_COLUMNS`, the ten visits before; the rows of a model are `visit_rate.model_rows`; the lag curve's identification is checked on each unit's rows | b7c6cab8 |
+| `visit_rate.OMITTED_ARRIVAL_TERM`, `REWARDED_ARRIVAL_TERM`, `ARRIVAL_BY_OUTCOME`, `difference_curve_rows` (removed) | `visit_rate.ARRIVAL_TERM`, `REWARD_EFFECT_TERM`, `reward_effect_rows` (the coefficient of `rew` plus the reward-effect curve) | b7c6cab8 |
+| `visit_rate.CLOCK_LOG_PENALTIES`, `CLOCK_LOG_PENALTIES_ARE_PROVISIONAL`, `CLOCK_PENALTY_SETTINGS`, `PROVISIONAL_USES`, `CalibratedPenalty`, `calibrate_log_penalty`, `VisitRateSettings.clock_penalty`, `log_penalties`, `calibrated_penalties`, `fit_visit_rate(..., allow_provisional=)` (removed) | every curve's penalty chosen by REML in each unit's fit (`regression/sessions.fit_sessions(..., reml_terms=)`); a penalty from another fit is `VisitRateSettings.held_log_penalties` | b7c6cab8 |
+| `visit_rate.declared_contrasts`, `SECONDARY_ESTIMAND`, `require_declared_penalized`, `tested_terms`, `fit_visit_rate_session` (removed) | the coefficient of `rew`, `visit_rate_statistics.REWARD_ESTIMAND`; `support.require_tested_penalized` called by `build_visit_rate_design`; `fit_visit_rate` of one session | b7c6cab8 |
+| `VisitRateFit.design`, one design on the pooled rows of the run | `VisitRateFit.designs`, one per unit, built on the unit's own rows | b7c6cab8 |
+| the clocks on plain time (`CLOCK_BASES` knots 0.5 s and 0.1 s apart) | the log axis `log(t + c)`, `VisitRateSettings.axis_constant_s` (0.1 s; 0.05 and 0.25 s beside it) | b7c6cab8 |
+| `rate/visit_rate_statistics.difference_curves`, `difference_curve_band` (removed) | `reward_effect_curves`, `reward_effect_band` | b7c6cab8 |
+| `rate/visit_rate_scenarios.later_onset_after_omission`, `drop_before_leaving`, `drop_before_small_movements`, `STRETCH_COLUMN`, `LEAVING_CELL_S`, `poisson_projection(..., by_outcome=)`, `Projection.leaving`, `arrival_at`, `leaving_at` (removed) | none: the simulation list fits B2, which has no leaving curve and one value; the projection is onto B2's form | b7c6cab8 |
+| `rate/visit_rate_simulation.CLOCK_TARGETS`, `CALIBRATION_SEED`, `calibrate_clocks`, `Config.reward_form`, `Config.calibrate`, `Config.calibration_path`, the run attributes `calibration` and `allow_provisional`, the table columns `reward_form` and `calibrate`, the scenarios `later_onset`, `drop_before_leaving`, `drop_before_small_movements` (removed) | the list fits B2 (`visit_rate_simulation.MODEL`), REML in each unit; the table column `series_model` | b7c6cab8 |
+| `replay_models/declared_tests.BASELINES` entries `visit_rate_A`, `visit_rate_D` (removed) | `visit_rate.BASELINE` | b7c6cab8 |
+
+### The review's fixes of the layers, 2026-11-29
+
+The lead: "Animal stiffness" (14:47) and "Keep" (15:07); the record is the thirty-second round.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `visit_rate.CLOCK_GRID_STEP_S`, `clock_grid(clock)` (0.1 s steps from 0) | `visit_rate.clock_cells(clock, settings)`, `clock_grid(clock, settings)`: points even on the log axis, each the middle of its count cell | this branch |
+| `visit_rate.PENALTY_RULE` | `visit_rate.PENALTY_RULES`: REML at the animal, held from the animal's fit at a day or a session | this branch |
+| `visit_rate._centering_rows`, `model_settings["centered_on"]` (removed) | a unit with no row of `rew` 1 leaves out the reward-effect curve (`model_settings["terms_left_out"]`) | this branch |
+| the drop of bins without ten known past outcomes; the 0/1 and NaN past outcomes | +1/2, -1/2 and 0 (unknown), no bin dropped | this branch |
+| the counts' outcomes `not_rewarded`, `rewarded` on a time axis | `visit_rate.STATES` (omission, rewarded before the pump, after it) | this branch |
+| `visit_rate_scenarios.ARRIVAL_CELL_S`, `poisson_projection(..., arrival_cell_s=)` | `ARRIVAL_CELLS`, `arrival_cell_edges`, cells even on the log axis | this branch |
+| `visit_rate_simulation.smoothed_log_rate(..., spacing_s, ...)` on plain time | `smoothed_log_rate(..., n_basis, log_penalty, axis_constant_s)` on the log axis | this branch |
+
+## The old rate models retired, 2026-11-29
+
+The lead (2026-11-29, 11:10 PST): "I want to retire the old code". The old models
+of the rate of non-local events were removed: the per-stop family (Family A), the
+per-bin ladder (Family B), the history models, the SWR-contrast rate ladders and
+the uncertainty rate model. A series of models on the visit rate model
+(`replay_models/rate/visit_rate.py`), one step for each question, is planned to
+replace them; "planned" in the tables below marks a replacement not built yet.
+
+The lead's answers to the list of old analyses with no replacement (2026-11-29,
+11:59 PST): "1. Retire 2. Retire 3. Let's consider if anything is worth asking 4.
+Let's consider if anything is worth asking 5. This is an interesting comparison 6.
+Ok", where 1 is the rates outside the well visits, 2 the clock "time since the
+animal became still", 3 the old task variables, 4 the old forms of value and
+uncertainty, 5 the rate of the events of the SWR detector and the MUA detector,
+and 6 keeping the dwell values. At 12:08 PST, on two new questions for the rate
+series (after the reward rule changes; after a patch switch): "Both questions make
+sense to ask".
+Their stored outputs under `Processed-Data/replay_content/models_per_bin_rate/` and
+`models_per_stop_rate/` stay on disk. Paths are under
+`src/continuum_swr_replay/analysis/` unless a path says otherwise.
+
+Moved first, so that the series can use them:
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/per_bin_rate_model.per_bin_rate_gof`, the time-rescaling and residual code of `scripts/replay_models/rate/plot_model_checking.py` | `replay_models/rate/model_checks.py` (`time_rescaling`, `time_rescaling_check`, `cumulative_residuals`, `isi_autocorrelation_window`, on a generic bin frame) and `src/continuum_swr_replay/visualization/model_check_plots.py` | cc40bcb2 |
+| `replay_models/rate/duration_aware_history.lag_support`, `onset_offset_collinearity` | `replay_models/rate/history_checks.lag_support`, `anchor_collinearity` (on the column blocks the caller names) | 1346a3d7 |
+| `replay_models/rate/stop_statistics.stop_cohort_counts` | `replay_models/choice/stay_leave.stop_cohort_counts` | 2588e8b6 |
+| the fitter cross-check on the per-bin rung `M7r_time_histcos_rew` (`scripts/checks/compare_regression_to_current_fitters.per_bin_coefficients`) | `tests/analysis/regression/test_no_penalty_equals_current.py::test_poisson_fit_equals_statsmodels`, on a plain synthetic Poisson design | 62ab5681 |
+
+Removed:
+
+| Old place | What replaces it | Commit |
+|---|---|---|
+| `replay_models/rate/swr_contrast_rate.py`, `uncertainty_rate.py`, `post_outcome.py`; `scripts/replay_models/rate/fit_swr_contrast_rate.py`, `fit_uncertainty_rate.py`, `plot_uncertainty_rate.py`; `scripts/exploratory/_audit_covariate_accuracy.py` | planned: the series' value, uncertainty and kind steps; the content half of `scripts/figures/plot_swr_contrast_coefs.py` stays | 21b12890 |
+| `model_specs` `SWR_CONTRAST_RATE_G_SPECS`, `SWR_CONTRAST_RATE_S_SPECS`, `SWR_CONTRAST_RATE_STOP_COVARS`, `MODEL_UNCERTAINTY_RATE`, the `MU_UNCERTAINTY_*` lists, `POST_OUTCOME_COVARIATES`, `POST_OUTCOME_RATE_RUNGS`, `PRIMARY_COHORT`, `POST_OUTCOME_COHORT`, `DESCRIPTIVE_RATE_RUNGS`; `runs/fit_provenance.load_fit_time_sd_reference` | none (the covariate columns and their registry rows stay) | 21b12890 |
+| `replay_models/rate/per_stop_rate_model.py`, `MODEL_PER_STOP_RATE`, `scripts/replay_models/rate/fit_per_stop_rate_models.py`, `scripts/exploratory/_lagged_reward_kernel.py`, `_nonlocal_rate_fit.py`; the rate block of `scripts/replay_models/content/compare_event_source_models.py`; the per-stop cells of `notebooks/single_epoch_walkthrough` | planned: step 0 of the series (events per second of each kind), and the rate across event sources compared with the series | c7a63f49 |
+| `replay_models/rate/per_bin_rate_ladder.py`, `per_bin_rate_model.py`, `rate_fit_statistics.py`, `duration_aware_history.py`, `ridge_history_cv.py`, `history_kernel_statistics.py`, `duration_history_simulation.py`, `replay_models/per_bin_design.py`; `scripts/replay_models/rate/fit_per_bin_rate_models.py`, `plot_per_bin_rate_models.py`, `plot_per_bin_rate_summary.py`, `plot_model_checking.py`, `fit_duration_aware_history_rate.py`, `fit_cross_history_ridge_cv.py`; `scripts/exploratory/_covariate_ranking.py`; `docs/design/duration_aware_history_simulation.md` | planned: the series' clock, reward and history steps and its held-out comparison; built: the visit rate model and its simulation (`rate/visit_rate.py`, `rate/visit_rate_simulation.py`) | 3c41b931 |
+| `model_specs` `PerBinTerm`, `PerBinRateModelSpec`, `MODEL_PER_BIN_RATE`, `MODEL_CROSS_HISTORY_RATE`, `MODEL_CROSS_HISTORY_DURATION_RATE`, `MODEL_CROSS_HISTORY_LONG_RATE`, `PER_BIN_DESIGN`, `PER_BIN_HISTORY_ANCHORS`, `PER_BIN_HISTORY_COLUMNS`, `STOP_COVARIATES`, `time_course_spline`, `longest_history_window_s`; `behavior/design_constants` `TMAX`, `SPLINE_KNOTS`, `TMAX_ARRIVAL`, `ARRIVAL_SPLINE_KNOTS`, `ARRIVAL_CLOCK_COLUMN`; `replay_models/visit_design.arrival_spanning_stop_ids`, `shift_reward_lags_at_outcome`; `paths.CROSS_HISTORY_RIDGE_CV_DIR`, `paths.MODEL_SUBDIRS["per_stop_rate"]`; the catalog rows of the per-bin design's columns (`onset_lag*`, `cross_lag*`, `offset_lag*`, `cross_offset_lag*`, the `*hist_rcos_*` bases, `tc`, `time_since_outcome_known_s`) | none; `RATE_BIN_S` and the four history-lag constants stay | 3c41b931 |
+| `replay_models/coefficient_statistics` `gated_exp_median_ratio`, `separated_fraction`, `known_fraction`, `fits_carrying`, `term_separation_statistics`, `rung_separation_range`, `audited_drop_statistics`; `replay_models/cohort_audit.stop_own_missing` | none (no caller was left) | 3c41b931 |
+| `replay_models/rate/stop_statistics` `onset_rate_time_course`, `outcome_boundary_statistics`, `onset_time_statistics`, `reward_history_incomplete_statistics` | `rate/visit_clock_curves.py` for the model-free rates; `dwell_statistics` and `still_immobile_fraction` stay | 3c41b931 |
+| `src/continuum_swr_replay/reported/behavior/rate.py` (`per_bin_values`, `per_bin_detail_values`, `per_stop_values`, `rate_contrast_separation_values`, `rate_contrast_audit_values`, `cohort_audit_values`), `reported/behavior/history.py` (`duration_aware_history_values`), the in-transit values of `summarize`, the stop- and onset-table values of `stop_table_values` other than dwell and survival, `TAGS["rate"]`, `TAGS["stay_leave_rate"]` | question 3.3 is "not computed" (planned: the series answers it); the dwell and survival values answer the new question 3.11; the stay/leave stop counts answer 3.5 | 3c41b931 |
+| the runs `rate.per_bin.*`, `rate.per_stop.*`, `rate.swr_contrast.*`, `rate.uncertainty.at_well`, `rate.duration_aware_history.*`, `rate.fig.*` of `scripts/workflows/run_refits.py` | planned: the series' runs; `tables.timebin` (the event onset table) is still built | 21b12890, c7a63f49, 3c41b931 |
+
+## The rate series' readings, 2026-11-29
+
+The lead (2026-11-29): "1 is good." (plain rates of each kind), and no windows (D2, D3); every curve is read
+in the same four ways (`docs/rate_series.md`, "The readings of every curve and coefficient"). Paths are
+under `src/continuum_swr_replay/analysis/`. Branch `rate-series-readings`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate_statistics.reward_effect_band`, `lag_curve_band`, `history_curve_band`, `_band` (removed) | `visit_rate_statistics.curve_over_animals`, one function for every curve table (the same simultaneous band, with the pointwise interval over animals and the counts) | fc400261 |
+| `visit_rate_statistics.unit_estimands(fit)`, the coefficient of `rew` only | `unit_estimands(fit, estimand, scale=...)`, every read slope (`ESTIMANDS`) on a scale of `SCALES`; `summarize_estimands` groups by estimand and scale | fc400261 |
+| none (new) | `replay_models/rate/plain_rates.py` (`plain_rates`, `summarize_plain_rates`); `replay_models/rate/event_rule_drop.py` (`expected_drop`, `lost_share`, `bin_rooms`, `event_durations`); `visit_rate_statistics.drift_curves`, `spread_over_days` | e540947f, d3d123b1, fc400261 |
+
+## The older role-content models removed, 2026-12-02
+
+The lead (2026-12-02): "remove the older modules in the cleanup". The content series
+(`replay_models/content/content_series.py`, `docs/content_series.md`) replaced the role-content models of
+Phase 6a; nothing else read them. Paths are under `src/continuum_swr_replay/analysis/`. Branch
+`content-series`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/content/role_content.py`: `ROLES`, `REFERENCE_ROLE`, `assign_roles`, `check_candidates`, `session_rows` and the row names | `replay_models/content/content_series.py`, the same names | d77bf2771 |
+| the rest of `role_content.py`; `role_content_scenarios.py`, `role_content_simulation.py`, `role_content_statistics.py`, `uncertainty_scenarios.py`; their tests and `tests/analysis/replay_models/content/role_tables.py`; the `role_content` entry of `scripts/checks/run_simulations.py` | removed | d77bf2771 |
+| `replay_models/declared_tests.py`: `ESTIMANDS`, `DECLARED_TESTS`, `BASELINES`, `PER_DAY`, `TESTED`, `Estimand`, `estimand`, the contrast classes (every entry was a role-content model's) | removed; the module keeps `KINDS` and `DIFFERENCE` | d77bf2771 |
+| `content_series.previous_event_adjusted`, `_PREVIOUS_EVENT_MODELS`; `ROLE_LEVELS_PER_DAY`; `COUNT_APPLIES` | `content_series.PREVIOUS_EVENT_ADJUSTED`, `ALL_MODELS`; `PER_DAY`; `CLOCK_CURVES`, `BELIEF_SLOPES`, `COUNT_CURVES` | e5550e8c3, 617e9764d |
+| `tests/analysis/replay_models/content/content_tables.py` | `tests/support/_content_series_tables.py` | 47dc55ec2 |
+
+
+## The older simulation engine of the visit rate models retired, 2026-12-05
+
+The lead (2026-12-05): "you can retire the old simulation engine". The rate series is simulated by
+`replay_models/rate/simulated_response.py` and `forward_draw.py` (the rate series runner's
+`--response simulated:<scenario>:<seed>`, `docs/rate_series.md`). Paths are under
+`src/continuum_swr_replay/analysis/`. Branch `retire-old-simulation`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate_simulation.spread_sessions` | `replay_models/rate/visit_tables.spread_sessions` (the rate series runner's `--max-sessions-per-animal`) | 8a051d90b |
+| `visit_rate_simulation.synthetic_visit_rows`, `synthetic_cohort_rows` | `tests/support/_visit_rate_cohorts.py`, the same names (tests only) | 8a051d90b |
+| `replay_models/rate/visit_rate_scenarios.PlantedClocks`, `constant_ratio`, `_from_curves`, `Planted` | `tests/support/_visit_rate_cohorts.py`: `PlantedClocks`, `constant_ratio`, `from_curves`, `Planted` (the expected counts only; the B2 projection truth `pooled` removed) (tests only) | 8a051d90b |
+| `tests/analysis/replay_models/rate/test_visit_rate_simulation.py::test_the_engine_fits_each_unit_as_the_real_fit_does`, `::test_sessions_spread_over_each_animal` | `test_visit_rate.py::test_the_engine_fits_each_unit_as_the_real_fit_does` (with its cohort), `test_visit_tables.py::test_sessions_spread_over_each_animal` | 8a051d90b |
+| the rest of `visit_rate_simulation.py` (`Config`, `QUICK`, `QUICK_COHORT`, `QUICK_CLOCKS`, `VALIDATION_COHORT`, `SCENARIOS`, `MODEL`, `PRIOR_SDS`, `FIT_BYS`, `DATA_SEED`, `DIFFERING_SEED`, `LOG_RATIO`, `FADE_S`, `DIFFERING_SD`, `RATE_TABLE_*`, `SMOOTHING`, `DESCRIPTIVE`, `TRUTH_FROM_REAL_COUNTS`, `simulation`, `table`, `model_name`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`) | removed | d4b35d7ee |
+| the rest of `visit_rate_scenarios.py` (`ESTIMAND`, `ARRIVAL_CELLS`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `interpolated_curve`, `no_effect`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`) | removed | d4b35d7ee |
+| `test_visit_rate_simulation.py` (the rest), `test_visit_rate_scenarios.py`; `tests/scripts/checks/test_run_simulations.py::test_a_config_file_is_passed_to_the_list`; the `visit_rate` entry of `scripts/checks/run_simulations.py` | removed | d4b35d7ee |

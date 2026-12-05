@@ -66,133 +66,25 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 
-REPO = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.checks._mgcv_data_sets import (  # noqa: E402, F401
+    BIN_S,
+    DATA_SETS,
+    FIXTURE_DIR,
+    GRID,
+    HI,
+    LO,
+    N_BASIS,
+    N_STOPS,
+    REPO,
+    RSCRIPT,
+    SMOOTHS,
+    bins_of,
+    make_data,
+    stop_bins,
+)
+
 R_SCRIPT = Path(__file__).with_suffix(".R")
-FIXTURE_DIR = REPO / "tests" / "analysis" / "regression" / "data" / "mgcv"
-RSCRIPT = Path("/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript")
-
-N_BASIS = 15
-LO, HI = 0.0, 4.0
-GRID = np.round(np.arange(0.05, 3.951, 0.05), 2)
-BIN_S = 0.015
-N_STOPS = 350
-
-#: Data set name -> its seed.
-DATA_SETS: dict[str, int] = {
-    "poisson_one_smooth": 1,
-    "poisson_two_smooths": 3,
-    "bernoulli_one_smooth": 5,
-    "gaussian_one_smooth": 7,
-}
-#: The smooths of each data set, in the order of mgcv's terms.
-SMOOTHS: dict[str, tuple[str, ...]] = {
-    "poisson_one_smooth": ("s",),
-    "poisson_two_smooths": ("s", "u"),
-    "bernoulli_one_smooth": ("s",),
-    "gaussian_one_smooth": ("s",),
-}
-
-
-def stop_bins(
-    rng: np.random.Generator, until_end_max_s: float = np.inf
-) -> pd.DataFrame:
-    """15 ms bins of ``N_STOPS`` synthetic stops, over their first ``HI`` s.
-
-    Stop durations are lognormal (sigma 1, median 1 s when rewarded, 0.3 s
-    when not, half rewarded); bins run from each stop's start, the last one
-    partial. The tests' simulated rate data use the same bins.
-
-    Parameters
-    ----------
-    rng : np.random.Generator
-    until_end_max_s : float
-        Keep only the bins less than this long before their stop ends.
-
-    Returns
-    -------
-    pd.DataFrame, shape (n_bins, 5)
-        ``s`` (time since the stop began, s), ``u`` (time until it ends, s),
-        ``expo`` (the bin's length, s), ``rew`` (0/1) and ``k`` (the bin's
-        index in its stop), for the bins with ``s`` below ``HI`` and ``u``
-        below ``until_end_max_s``.
-    """
-    rewarded = rng.random(N_STOPS) < 0.5
-    duration = np.where(rewarded, 1.0, 0.3) * np.exp(rng.normal(size=N_STOPS))
-    stop, k, s, u, expo = bins_of(np.maximum(duration, BIN_S))
-    keep = (s < HI) & (u < until_end_max_s)
-    return pd.DataFrame(
-        {
-            "s": s[keep],
-            "u": u[keep],
-            "expo": expo[keep],
-            "rew": rewarded[stop][keep].astype(float),
-            "k": k[keep],
-        }
-    )
-
-
-def bins_of(
-    duration: np.ndarray,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """``BIN_S`` bins of stops of the given durations, each from its stop's
-    start, the last one partial.
-
-    Parameters
-    ----------
-    duration : np.ndarray, shape (n_stops,)
-        Each stop's duration (s).
-
-    Returns
-    -------
-    stop, k : np.ndarray of int, shape (n_bins,)
-        Each bin's stop and its index in the stop.
-    s, u, expo : np.ndarray, shape (n_bins,)
-        The time since the stop began at the bin's middle, the time until it
-        ends from there, and the bin's length (s).
-    """
-    n_bins = np.ceil(duration / BIN_S).astype(int)
-    stop = np.repeat(np.arange(duration.size), n_bins)
-    k = np.arange(n_bins.sum()) - np.repeat(np.cumsum(n_bins) - n_bins, n_bins)
-    start = k * BIN_S
-    end = np.minimum(start + BIN_S, duration[stop])
-    s = 0.5 * (start + end)
-    return stop, k, s, duration[stop] - s, end - start
-
-
-def make_data(name: str) -> pd.DataFrame:
-    """The data set ``name``, built from its seed in ``DATA_SETS``.
-
-    The Poisson sets have about 300 events with a log rate that rises fourfold
-    over the first second of a stop (``log 4 (1 - exp(-s / 0.5))``), a reward
-    log rate ratio of 0.26 and, for two smooths, a halving over the last 0.3 s
-    before the stop ends. The Bernoulli set has 800 rows with ``logit p =
-    1.2 sin(1.5 s) - 0.3``, the Gaussian 400 rows with mean ``sin(2 s)`` and
-    noise SD 0.5, ``s`` uniform on [0, 4).
-
-    Returns
-    -------
-    pd.DataFrame, shape (n_rows, 5)
-        Columns ``s``, ``u``, ``expo``, ``rew`` and ``y``.
-    """
-    rng = np.random.default_rng(DATA_SETS[name])
-    if name.startswith("poisson"):
-        frame = stop_bins(rng, until_end_max_s=HI).drop(columns="k")
-        s, u = frame["s"].to_numpy(), frame["u"].to_numpy()
-        log_rate = np.log(4.0) * (1.0 - np.exp(-s / 0.5)) + 0.26 * frame["rew"]
-        if name == "poisson_two_smooths":
-            log_rate += np.log(0.5) / (1.0 + np.exp(-(0.3 - u) / 0.03))
-        expected = frame["expo"] * np.exp(log_rate)
-        frame["y"] = rng.poisson(300.0 * expected / expected.sum()).astype(float)
-        return frame
-    n_rows = 800 if name == "bernoulli_one_smooth" else 400
-    s = rng.uniform(LO, HI, size=n_rows)
-    if name == "bernoulli_one_smooth":
-        p = 1.0 / (1.0 + np.exp(-(1.2 * np.sin(1.5 * s) - 0.3)))
-        y = (rng.uniform(size=n_rows) < p).astype(float)
-    else:
-        y = np.sin(2.0 * s) + rng.normal(scale=0.5, size=n_rows)
-    zeros = np.zeros(n_rows)
-    return pd.DataFrame({"s": s, "u": s, "expo": zeros + 1.0, "rew": zeros, "y": y})
 
 
 def fit_ours(name: str, frame: pd.DataFrame) -> dict:

@@ -18,10 +18,13 @@ Written: ``<model>.parquet`` in ``--output-dir`` (by default
 its ``attrs``: ``model``, ``seed``, ``n_data_sets``, ``n_draws``,
 ``scenarios`` (those run), ``commit`` (``runs.provenance.described_commit``),
 ``log_penalties`` (each model's ``Design.log_penalty_record``: the declared
-penalties), the simulation's own ``attrs`` and ``seconds``. The table is
-printed, with a warning line for each scenario, model and estimand in which
-a fit of a unit did not converge, a unit has no value or an estimate left out
-a session.
+penalties, or, for a curve of the model's ``reml_terms``, the start of its
+fit, whose penalty REML chooses in each unit; how those choices ended is in
+the summary's ``n_reml_curves`` and ``share_reml_*`` columns), the
+simulation's own ``attrs`` and ``seconds``. The table is printed, with a
+warning line for each scenario, model and estimand in which a fit of a unit
+did not converge, a REML choice ended at a bound, fell back to the grid or
+was not run, a unit has no value or an estimate left out a session.
 ``--reference PATH`` writes the table and its ``attrs`` as JSON as well, the
 form of a fixed-seed test fixture. ``--config PATH`` reads a JSON object and
 passes it to the module's ``simulation`` as ``config`` (for a module whose
@@ -33,8 +36,12 @@ and the configuration is in its ``attrs`` (``config``).
     python scripts/checks/run_simulations.py --model declared_penalty --quick
     python scripts/checks/run_simulations.py --model declared_penalty \\
         --workers 6 --output-dir OUT
-    python scripts/checks/run_simulations.py --model visit_rate \\
-        --config swr_edf6.json --workers 16 --output-dir OUT
+    python scripts/checks/run_simulations.py --model declared_penalty \\
+        --config CONFIG.json --workers 6 --output-dir OUT
+
+``CONFIG.json`` is the user's own file (the repository holds none): a JSON
+object of the fields of ``simulate_declared_penalty.Config``, for example
+``{"n_data_sets": 3}``.
 """
 
 from __future__ import annotations
@@ -65,7 +72,6 @@ from continuum_swr_replay.tables.io import write_table  # noqa: E402
 #: Model name -> the module of its scenario list.
 MODELS = {
     "declared_penalty": "scripts.checks.simulate_declared_penalty",
-    "visit_rate": "continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation",
 }
 
 
@@ -129,9 +135,12 @@ def run(
 
 def warnings(summary: pd.DataFrame) -> list[str]:
     """One line for each row of the engine's summary in which a fit of a
-    unit of the fit (a session, a day or an animal) did not converge, and one
-    for each in which a unit has no value or an estimate left out a session
-    (also a session dropped from a day or an animal that keeps a value)."""
+    unit of the fit (a session, a day or an animal) did not converge; one for
+    each in which a REML choice ended at a bound, fell back to the grid search
+    or was not run (the shares of the curves whose penalty REML chooses); and
+    one for each in which a unit has no value or an estimate left out a
+    session (also a session dropped from a day or an animal that keeps a
+    value)."""
     out = []
     for row in summary.itertuples():
         where = f"scenario {row.scenario}, model {row.model}, estimand {row.estimand}"
@@ -139,6 +148,17 @@ def warnings(summary: pd.DataFrame) -> list[str]:
             out.append(
                 f"warning: {where}: {100 * row.share_not_converged:.1f} % of the "
                 "unit fits tried did not converge"
+            )
+        shares = {
+            "ended at a bound": row.share_reml_at_boundary,
+            "fell back to the grid search": row.share_reml_grid,
+            "had REML not run": row.share_reml_not_run,
+        }
+        if any(share > 0 for share in shares.values()):
+            parts = [f"{100 * share:.1f} % {what}" for what, share in shares.items()]
+            out.append(
+                f"warning: {where}: of the {row.n_reml_curves} curves whose penalty "
+                f"REML chooses, {', '.join(parts[:-1])} and {parts[-1]}"
             )
         if row.share_without_value > 0 or row.n_sessions_used_min < row.n_sessions:
             causes = ", ".join(

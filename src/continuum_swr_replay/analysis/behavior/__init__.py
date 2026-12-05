@@ -12,7 +12,7 @@ nothing here imports ``event_tables`` or ``replay_models``.
   ladders share (bin width, history lags, spline knots, the arm fixed-effect
   names), so neither side imports the other.
 - ``history_basis``: the raised-cosine history basis and its projection, read
-  by the reward-history covariates and the per-bin rate design.
+  by the reward-history covariates.
 - ``spatial_mapping``: decoded position to arm and patch, and the well, arm
   and patch lookups on the track graph (``single_arm_from_well``,
   ``arm_to_patch``, ``stay_indicator``, ``build_well_to_arm_map``).

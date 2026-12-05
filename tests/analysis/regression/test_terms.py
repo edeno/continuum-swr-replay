@@ -6,8 +6,14 @@ import re
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pytest
 
+from continuum_swr_replay.analysis.regression.constants import (
+    LOG_PENALTY_BOUNDS,
+    check_log_penalty,
+)
+from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     GroupedSoftmax,
@@ -28,12 +34,16 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
+    SmoothSum,
     _refuse_small,
     _small_terms,
     build_design,
     copy_name,
+    design_names,
     log_penalty_from_prior_sd,
     standardization,
+    term_name,
+    with_penalty,
 )
 
 from .conftest import N_LAGS, ROLE, ROLES, draw_response
@@ -87,6 +97,17 @@ def test_simple_term_penalty_is_required() -> None:
             Category("g", ("a", "b"), reference="a", penalty=bad)
     with pytest.raises(ValueError, match="outside the bounds"):
         Slope("x", -11.0)
+
+
+def test_one_check_of_a_log_penalty() -> None:
+    """Every log penalty given to the fitter passes one check: a real number,
+    not a bool, finite and inside the bounds (the bounds themselves pass)."""
+    lo, hi = LOG_PENALTY_BOUNDS
+    for good in (lo, hi, 0, np.float64(1.5), np.int64(2)):
+        assert check_log_penalty(good, "p") == float(good)
+    for bad in (lo - 1e-9, hi + 1.0, np.nan, np.inf, True, "1", None):
+        with pytest.raises(ValueError, match=r"^p .* outside the bounds"):
+            check_log_penalty(bad, "p")
 
 
 def test_prior_sd_and_log_penalty() -> None:
@@ -243,6 +264,88 @@ def test_linear_functional_matches_explicit_sum(rate_sessions) -> None:
     assert design.basis_record()["lf(lag_1..lag_10)"]["constraint"] is None
 
 
+def _lists(values: list[list[float] | None]) -> pd.Series:
+    """A column of lists of floats (``pyarrow``), None a missing row."""
+    return pd.Series(
+        pd.arrays.ArrowExtensionArray(pa.array(values, type=pa.list_(pa.float64())))
+    )
+
+
+def test_a_smooth_sum_is_the_sum_of_the_basis_over_each_rows_values() -> None:
+    """Column ``b`` of a smooth sum is ``sum_x B_b(x)`` over the row's values:
+    zero for a row with none, the basis row for one value, the sum of the two
+    basis rows for two, the range's ends included; a missing list is a
+    missing row. There is no constraint; the penalty is the difference
+    penalty of the basis."""
+    values = [[], [0.3], [1.7], [0.3, 1.7], [0.0, 2.0], None]
+    rows = pd.DataFrame({"h": _lists(values), "exposure": 1.0})
+    term = SmoothSum("h", 0.0, 2.0, 7, 1.5)
+    design = build_design([term, Offset("exposure")], rows, intercept=False)
+    built = design.build(rows)
+    X = built.X
+    basis = PSplineBasis(0.0, 2.0, 7)
+    np.testing.assert_array_equal(X[0], np.zeros(7))
+    np.testing.assert_allclose(X[1], basis.design(np.array([0.3]))[0], atol=1e-15)
+    np.testing.assert_allclose(X[3], X[1] + X[2], atol=1e-15)
+    np.testing.assert_allclose(X[4], basis.design(np.array([0.0, 2.0])).sum(axis=0))
+    np.testing.assert_array_equal(built.missing, [False] * 5 + [True])
+    assert design.columns == ("h", "exposure")
+    assert design.coef_names == tuple(f"lf(h).{b}" for b in range(7))
+    (term_built,) = design.terms
+    assert term_built.kind == "lag" and term_built.name == "lf(h)"
+    (block,) = design.blocks
+    np.testing.assert_array_equal(block.S, basis.penalty())
+    np.testing.assert_array_equal(design.log_penalties, [1.5])
+    record = design.basis_record()["lf(h)"]
+    assert record["kind"] == "smooth_sum" and record["constraint"] is None
+    assert record["clamp"] is False and record["zero_at"] is None
+    # a subset of the rows (a sliced column) gives the subset's rows
+    part = rows.iloc[2:5].reset_index(drop=True)
+    np.testing.assert_allclose(design.build(part).X, X[2:5], atol=1e-15)
+
+
+def test_a_smooth_sum_needs_a_column_of_lists() -> None:
+    rows = pd.DataFrame({"h": [0.1, 0.2]})
+    with pytest.raises(ValueError, match="lists"):
+        build_design([SmoothSum("h", 0.0, 1.0, 5, 1.0)], rows, intercept=False)
+
+
+@pytest.mark.parametrize("value", [-1e-9, 2.0 + 1e-9, 9.0])
+def test_a_smooth_sum_refuses_a_value_outside_its_range(value) -> None:
+    """A value outside ``[lo, hi]`` is refused, not clamped."""
+    rows = pd.DataFrame({"h": _lists([[0.5], [value]])})
+    with pytest.raises(ValueError, match="outside the smooth sum's range"):
+        build_design([SmoothSum("h", 0.0, 2.0, 7, 1.0)], rows, intercept=False)
+
+
+def test_a_smooth_sum_held_at_zero_at_a_point() -> None:
+    """With ``zero_at`` the curve is zero there for every coefficient vector:
+    the constraint is absorbed (one column fewer, ``B Z`` and ``Z' P Z``), and
+    the penalty keeps one free direction, the straight line through zero at
+    that point. A row's columns are still the sum over its values."""
+    rows = pd.DataFrame({"h": _lists([[], [0.3], [1.7], [0.3, 1.7], [2.0]])})
+    term = SmoothSum("h", 0.0, 2.0, 9, 1.0, zero_at=2.0)
+    design = build_design([term], rows, intercept=False)
+    X = design.build(rows).X
+    assert X.shape == (5, 8)
+    np.testing.assert_allclose(X[3], X[1] + X[2], atol=1e-14)
+    np.testing.assert_allclose(X[4], 0.0, atol=1e-14)  # f(2) = 0 for any beta
+    (block,) = design.blocks
+    assert block.rank == 8 - 1  # one free direction
+    (null,) = block.null_space.T
+    # the free direction is a straight line in the original coefficients,
+    # through zero at the point
+    record = design.basis_record()["lf(h)"]
+    Z = np.asarray(record["constraint"])
+    line = Z @ null
+    np.testing.assert_allclose(np.diff(line, 2), 0.0, atol=1e-12)
+    basis = PSplineBasis(0.0, 2.0, 9)
+    assert basis.design(np.array([2.0]))[0] @ line == pytest.approx(0.0, abs=1e-12)
+    assert record["zero_at"] == 2.0
+    with pytest.raises(ValueError, match="zero_at"):
+        SmoothSum("h", 0.0, 2.0, 9, 1.0, zero_at=3.0)
+
+
 def test_standardization_ddof0_and_centering(content_sessions) -> None:
     """The pooled SD has ``ddof = 0``; a slope in an interaction is centered at
     the pooled mean of the rows it reads, a slope alone is not, and a 0/1
@@ -331,6 +434,51 @@ def test_one_scale_per_covariate_across_its_terms(content_sessions) -> None:
     np.testing.assert_allclose(
         X[:, both.coef_names.index("clock_s")], clock / np.std(clock)
     )
+
+
+def test_an_uncoded_level_has_no_column_and_stays_a_level_for_a_by(
+    content_sessions,
+) -> None:
+    """A level declared ``uncoded`` has no column in its category's term (its
+    rows are at the reference there); the other names are as before, and a
+    term by the category can still be fitted for it."""
+    pooled = pd.concat(content_sessions.values(), ignore_index=True)
+    role = Category(
+        "role", ROLES, reference="other", penalty="none", uncoded=("trunk",)
+    )
+    trunk_slope = Slope("clock_s", "none", by=role, levels=("trunk",))
+    coded = build_design([ROLE, Slope("clock_s", "none", by=ROLE, levels=("trunk",))],
+                         pooled, intercept=False)  # fmt: skip
+    design = build_design([role, trunk_slope], pooled, intercept=False)
+    assert design.coef_names == tuple(n for n in coded.coef_names if n != "role[trunk]")
+    assert design.coef_names == (
+        "role[current]",
+        "role[previous]",
+        "clock_s:role=trunk",
+    )
+    assert design.categories == (role,)
+    X, _ = design.session(pooled)
+    trunk = (pooled["role"] == "trunk").to_numpy()
+    assert np.all(X[trunk][:, :2] == 0.0)
+    slope = X[:, design.coef_names.index("clock_s:role=trunk")]
+    assert np.all(slope[~trunk] == 0.0) and np.any(slope[trunk] != 0.0)
+    assert design.by_name["clock_s:role=trunk"].level == ("role", "trunk")
+    # With the default, nothing is uncoded.
+    assert ROLE.uncoded == ()
+
+
+@pytest.mark.parametrize(
+    ("uncoded", "message"),
+    [
+        (("next",), "not among the levels"),
+        (("other",), "the reference"),
+        (("trunk", "trunk"), "repeat"),
+        (("current", "previous", "trunk"), "no coded level"),
+    ],
+)
+def test_uncoded_levels_are_checked(uncoded, message) -> None:
+    with pytest.raises(ValueError, match=message):
+        Category("role", ROLES, reference="other", penalty="none", uncoded=uncoded)
 
 
 def test_category_and_by_terms(content_sessions) -> None:
@@ -648,7 +796,7 @@ def test_baseline_copies_per_session() -> None:
         ]
     ).astype(float)
     np.testing.assert_array_equal(built.X, expected)
-    copies = [t for t in unit.terms if t.session is not None]
+    copies = [t for t in unit.terms if t.group is not None]
     assert [t.kind for t in copies] == ["level"] * 6
     assert all(t.dependents == () for t in copies)
     np.testing.assert_array_equal(
@@ -719,3 +867,453 @@ def test_a_contrast_on_a_unit_fit() -> None:
     assert design.baseline_read(np.array([1.0, 0.0, 0.0])) == [INTERCEPT]
     with pytest.raises(ValueError, match="reads the baseline"):
         design.contrast_on(np.array([1.0, 1.0, 0.0]), unit.coef_names)
+
+
+def test_one_rule_names_every_term_and_its_design_terms() -> None:
+    """``term_name`` and ``design_names`` give the names ``build_design``
+    gives its design terms, for every kind of term; ``column_terms`` maps a
+    coefficient back to its design term."""
+    group = Category("g", ("a", "b", "c"), "a", 0.0)
+    smooth = Smooth("x", 0.0, 1.0, 6, 1.0)
+    by_smooth = Smooth("x", 0.0, 1.0, 6, 1.0, by=group, levels=("b",))
+    slope = Slope("z", 0.0)
+    by_slope = Slope("w", 0.0, by=group)
+    lag = LinearFunctional(("r1", "r2"), (1, 2), 0.0, 1.0, 5, 1.0)
+    terms = [group, smooth, by_smooth, slope, by_slope, lag, Offset("e")]
+    rng = np.random.default_rng(0)
+    n = 300
+    rows = pd.DataFrame(
+        {
+            "g": rng.choice(["a", "b", "c"], n),
+            "x": rng.uniform(0, 1, n),
+            "z": rng.normal(size=n),
+            "w": rng.integers(0, 2, n).astype(float),
+            "r1": rng.integers(0, 2, n).astype(float),
+            "r2": rng.integers(0, 2, n).astype(float),
+            "e": 1.0,
+        }
+    )
+    design = build_design(terms, rows, intercept=True)
+    named = [n for t in terms for n in design_names(t)]
+    assert named == [t.name for t in design.terms[1:]]
+    assert named == [
+        "g[b]",
+        "g[c]",
+        "s(x)",
+        "s(x):g=b",
+        "z",
+        "w:g=a",
+        "w:g=b",
+        "w:g=c",
+        "lf(r1..r2)",
+    ]
+    assert term_name(group) == "g" and term_name(by_slope) == "w"
+    with pytest.raises(ValueError, match="no by"):
+        term_name(slope, "a")
+    with pytest.raises(ValueError, match="not a design term"):
+        term_name(Offset("e"))
+    for j, term in enumerate(design.column_terms):
+        assert term.columns.tolist().count(j) == 1
+    assert design.column_terms[design.coef_names.index("s(x).2")].name == "s(x)"
+
+
+def test_a_term_at_another_penalty() -> None:
+    """``with_penalty`` keeps everything but the penalty, with or without a
+    ``by``."""
+    group = Category("g", ("a", "b"), "a", "none")
+    for term in (
+        Smooth("x", 0.0, 1.0, 6, 1.0),
+        Smooth("x", 0.0, 1.0, 6, 1.0, by=group, levels=("b",)),
+        Slope("z", 0.0),
+        SmoothSum("v", 0.0, 1.0, 5, 1.0),
+    ):
+        moved = with_penalty(term, 3.5)
+        assert moved.penalty == 3.5
+        assert with_penalty(moved, term.penalty) == term
+    with pytest.raises(ValueError, match="outside the bounds"):
+        with_penalty(Slope("z", 0.0), 99.0)
+
+
+def test_the_sd_of_a_slopes_column() -> None:
+    """A standardized column's SD is its standardization's; a 0/1 column
+    enters as it is, SD 1; a column no slope reads is refused."""
+    rng = np.random.default_rng(1)
+    rows = pd.DataFrame(
+        {"z": rng.normal(2.0, 3.0, 200), "b": rng.integers(0, 2, 200).astype(float)}
+    )
+    design = build_design([Slope("z", 0.0), Slope("b", 0.0)], rows, intercept=True)
+    assert design.column_sd("z") == pytest.approx(np.std(rows["z"], ddof=0))
+    assert design.column_sd("b") == 1.0
+    with pytest.raises(ValueError, match="no slope"):
+        design.column_sd("x")
+
+
+def test_a_continuous_slope_without_its_sd_is_not_read_as_sd_1(monkeypatch) -> None:
+    """A continuous slope whose SD is missing from the standardization
+    record is an error that says so ("no SD"), not SD 1 and not "no slope";
+    a 0/1 column keeps SD 1."""
+    rng = np.random.default_rng(1)
+    rows = pd.DataFrame(
+        {"z": rng.normal(2.0, 3.0, 200), "b": rng.integers(0, 2, 200).astype(float)}
+    )
+    design = build_design([Slope("z", 0.0), Slope("b", 0.0)], rows, intercept=True)
+    monkeypatch.setattr(type(design), "standardization_record", lambda self: {})
+    with pytest.raises(
+        ValueError, match="'z' is read by a continuous slope but has no SD"
+    ):
+        design.column_sd("z")
+    assert design.column_sd("b") == 1.0
+    with pytest.raises(ValueError, match="no slope of the design reads 'x'"):
+        design.column_sd("x")
+
+
+def _cache_rows(seed: int, n: int = 400) -> pd.DataFrame:
+    """Rows of two sessions read by every kind of term: a clock, a 0/1
+    category with a missing value, a continuous slope, lag columns, a column
+    of lists and the exposure."""
+    rng = np.random.default_rng(seed)
+    lists = [list(rng.uniform(0.0, 2.0, rng.integers(0, 3))) for _ in range(n)]
+    rows = pd.DataFrame(
+        {
+            "clock": rng.uniform(0.0, 5.0, n),
+            "rew": rng.integers(0, 2, n).astype(float),
+            "x": rng.normal(size=n),
+            "lag_1": rng.integers(0, 2, n).astype(float),
+            "lag_2": rng.integers(0, 2, n).astype(float),
+            "h": _lists(lists),
+            "exposure": rng.uniform(0.5, 1.0, n),
+        }
+    )
+    rows.loc[3, "rew"] = np.nan
+    return rows
+
+
+def _cache_terms(penalty: float = 2.0) -> list:
+    rew = Category("rew", (0.0, 1.0), 0.0, "none")
+    return [
+        Smooth("clock", 0.0, 5.0, 8, penalty),
+        Smooth("clock", 0.0, 5.0, 8, penalty, by=rew, levels=(1.0,)),
+        Slope("x", 1.0, by=rew),
+        LinearFunctional(("lag_1", "lag_2"), (1, 2), 0.0, float(np.log(2)), 5, 1.0),
+        SmoothSum("h", 0.0, 2.0, 7, 1.5, zero_at=2.0),
+        Offset("exposure"),
+    ]
+
+
+def test_a_design_built_with_a_cache_is_the_design_built_without_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """With a cache, each term's columns and each smooth's constraint are
+    computed once for rows of the same values (the pooled check and the fit's
+    design, a second design of other penalties): the designs, with baseline
+    copies or not, equal those built without it, to the bit. Rows of other
+    values compute their own. The cached pieces are read-only; the design
+    built is not."""
+    from continuum_swr_replay.analysis.regression import terms as terms_module
+
+    computed = []
+    values = terms_module._Built._values
+    monkeypatch.setattr(
+        terms_module._Built,
+        "_values",
+        lambda self, *a: computed.append(self.name) or values(self, *a),
+    )
+    rows = _cache_rows(1)
+    session = np.repeat([0, 1], len(rows) // 2)
+    keys = [("rat", "20200101", "02_r1"), ("rat", "20200101", "04_r2")]
+    plain = build_design(_cache_terms(), rows, intercept=True, baseline=["(Intercept)"])
+    n_plain = len(computed)
+    cache = terms_module.DesignCache()
+    cached = build_design(
+        _cache_terms(),
+        rows.copy(),
+        intercept=True,
+        baseline=["(Intercept)"],
+        cache=cache,
+    )
+    n_first = len(computed) - n_plain
+    assert n_first == n_plain  # the pooled check: once each, as without
+    for design in (plain, cached):
+        assert design.basis_record() == plain.basis_record()
+    for with_copies in (False, True):
+        a = plain.for_sessions(keys) if with_copies else plain
+        b = cached.for_sessions(keys) if with_copies else cached
+        before = len(computed)
+        got = b.build(rows.copy(), session, cache)
+        assert len(computed) == before  # read from the cache
+        want = a.build(rows, session)
+        np.testing.assert_array_equal(got.X, want.X)
+        np.testing.assert_array_equal(got.offset, want.offset)
+        np.testing.assert_array_equal(got.missing, want.missing)
+        assert got.level_rows.keys() == want.level_rows.keys()
+        for level in want.level_rows:
+            np.testing.assert_array_equal(got.level_rows[level], want.level_rows[level])
+        assert got.X.flags.writeable
+    # Other penalties: the same columns, read from the cache.
+    before = len(computed)
+    other = build_design(
+        _cache_terms(penalty=5.0), rows, intercept=True, cache=cache
+    ).build(rows, cache=cache)
+    assert len(computed) == before
+    np.testing.assert_array_equal(other.X, plain.build(rows).X)
+    # Rows of other values: computed again, and the design of those rows.
+    moved = _cache_rows(2)
+    before = len(computed)
+    again = build_design(_cache_terms(), moved, intercept=True, cache=cache)
+    assert len(computed) > before
+    fresh = build_design(_cache_terms(), moved, intercept=True)
+    assert again.basis_record() == fresh.basis_record()
+    np.testing.assert_array_equal(
+        again.build(moved, cache=cache).X, fresh.build(moved).X
+    )
+    assert len(cache) and cache.nbytes > 0
+    for piece in cache._values.values():
+        assert not piece.flags.writeable
+    cache.clear()
+    assert len(cache) == 0
+
+
+# --- per-day copies of a tested category's levels ----------------------------------
+
+DAY_KEYS = [
+    ("an", "d1", "e1"),
+    ("an", "d1", "e2"),
+    ("an", "d2", "e1"),
+    ("an", "d2", "e2"),
+]
+
+
+def _per_day_rows() -> pd.DataFrame:
+    """Twelve rows, three per session of :data:`DAY_KEYS`: an arm (a baseline),
+    a role (tested, weak) and a covariate ``x``."""
+    return pd.DataFrame(
+        {
+            "arm": ["a", "b", "c"] * 4,
+            "role": ["oth", "cur", "prev", "cur", "oth", "prev"] * 2,
+            "x": np.linspace(-1.0, 2.0, 12),
+        }
+    )
+
+
+WEAK_ROLE = Category(
+    "role", ("cur", "prev", "oth"), "oth", log_penalty_from_prior_sd(8.0)
+)
+
+
+def _per_day_design(rows: pd.DataFrame, per_day=("role",)):
+    return build_design(
+        [
+            Category("arm", ("a", "b", "c"), reference="a", penalty="none"),
+            WEAK_ROLE,
+            Slope("x", log_penalty_from_prior_sd(2.0), by=WEAK_ROLE, levels=("cur",)),
+        ],
+        rows,
+        intercept=False,
+        baseline=("arm",),
+        per_day=per_day,
+    )
+
+
+def test_per_day_copies_named_and_penalized() -> None:
+    """In a fit of two days, each coded level of a per-day category has one
+    copy per day, named by the day, zero on the other day's rows, each in its
+    own penalty block at the base level's log penalty; the copies are columns
+    of the category's term, not projected out and not baselines. A term by the
+    category stays shared. Within one day nothing of the category is
+    copied."""
+    rows = _per_day_rows()
+    design = _per_day_design(rows)
+    assert design.per_day == ("role",)
+    unit = design.for_sessions(DAY_KEYS)
+    sessions = ["/".join(k) for k in DAY_KEYS]
+    assert unit.coef_names == (
+        *(f"arm[b]@{s}" for s in sessions),
+        *(f"arm[c]@{s}" for s in sessions),
+        "role[cur]@an/d1",
+        "role[cur]@an/d2",
+        "role[prev]@an/d1",
+        "role[prev]@an/d2",
+        "x:role=cur",
+    )
+    copies = [t for t in unit.terms if t.term == "role"]
+    assert [t.group for t in copies] == [("an", "d1"), ("an", "d2")] * 2
+    assert all(t.kind == "level" and t.dependents == () for t in copies)
+    assert [t.group for t in unit.terms if t.term == "arm"] == DAY_KEYS * 2
+    rho_role = log_penalty_from_prior_sd(8.0)
+    np.testing.assert_array_equal(
+        unit.log_penalties, [rho_role] * 4 + [log_penalty_from_prior_sd(2.0)]
+    )
+    assert [b.columns.tolist() for b in unit.blocks] == [[8], [9], [10], [11], [12]]
+    assert all(np.array_equal(b.S, np.eye(1)) for b in unit.blocks)
+    assert [t.block for t in copies] == [0, 1, 2, 3]
+    assert {k: v.tolist() for k, v in unit.term_columns.items()} == {
+        "role": [8, 9, 10, 11],
+        "x:role=cur": [12],
+    }
+    assert unit.projected_columns == list(range(8))
+    assert unit.session_baselines() == {
+        key: [f"arm[b]@{s}", f"arm[c]@{s}"]
+        for key, s in zip(DAY_KEYS, sessions, strict=True)
+    }
+    session = np.repeat(np.arange(4), 3)
+    built = unit.build(rows, session)
+    base = design.build(rows)
+    day1 = session < 2
+    cur, prev = (
+        design.coef_names.index("role[cur]"),
+        design.coef_names.index("role[prev]"),
+    )
+    np.testing.assert_array_equal(built.X[:, 8], base.X[:, cur] * day1)
+    np.testing.assert_array_equal(built.X[:, 9], base.X[:, cur] * ~day1)
+    np.testing.assert_array_equal(built.X[:, 11], base.X[:, prev] * ~day1)
+    np.testing.assert_array_equal(built.X[:, 12], base.X[:, -1])
+    np.testing.assert_array_equal(
+        built.level_rows[("role", "cur", ("an", "d2"))],
+        (rows["role"] == "cur").to_numpy() & ~day1,
+    )
+    # One day: the arms are copied, the role is not.
+    one_day = design.for_sessions(DAY_KEYS[:2])
+    assert [n for n in one_day.coef_names if "@" not in n] == [
+        "role[cur]",
+        "role[prev]",
+        "x:role=cur",
+    ]
+    np.testing.assert_array_equal(one_day.log_penalties, design.log_penalties)
+    assert design.for_sessions(DAY_KEYS[:1]) is design
+    # Without per_day the role is never copied.
+    shared = _per_day_design(rows, per_day=()).for_sessions(DAY_KEYS)
+    assert shared.per_day == () and "role[cur]" in shared.coef_names
+
+
+def test_contrast_on_mean_of_active_copies() -> None:
+    """A contrast's entry on a per-day level reads the plain mean of the fit's
+    active copies of it: weight 1/n on each of the n copies not left out; with
+    every copy left out, 1/n on all of them, so the estimate is NaN; the
+    variance is the exact c'Vc. A baseline is still refused, a name neither in
+    the fit nor copied there is an error, and a fit without copies maps by
+    name as before."""
+    keys = [("an", d, "e1") for d in ("d1", "d2", "d3")]
+    rows = pd.concat([_per_day_rows().iloc[:6]] * 2, ignore_index=True)
+    design = _per_day_design(rows)
+    unit = design.for_sessions(keys)
+    copies = ["role[cur]@an/d1", "role[cur]@an/d2", "role[cur]@an/d3"]
+    assert design.copies_of("role[cur]", unit.coef_names) == copies
+    assert design.copies_of("x:role=cur", unit.coef_names) == []
+    c = np.zeros(len(design.coef_names))
+    c[design.coef_names.index("role[cur]")] = 1.0
+    names = list(unit.coef_names)
+
+    def weights(mapped):
+        return {n: w for n, w in zip(names, mapped, strict=True) if w}
+
+    assert weights(design.contrast_on(c, names)) == dict.fromkeys(copies, 1 / 3)
+    assert weights(design.contrast_on(c, names, {copies[1]: "support"})) == {
+        copies[0]: 0.5,
+        copies[2]: 0.5,
+    }
+    every = dict.fromkeys(copies, "support")
+    assert weights(design.contrast_on(c, names, every)) == dict.fromkeys(copies, 1 / 3)
+    rng = np.random.default_rng(3)
+    A = rng.normal(size=(len(names), len(names)))
+    vcov = A @ A.T
+    coef = rng.normal(size=len(names))
+    got = evaluate_contrast(design.contrast_on(c, names), coef, vcov)
+    j = [names.index(n) for n in copies]
+    assert got.estimate == pytest.approx(coef[j].mean(), abs=1e-14)
+    assert got.se**2 == pytest.approx(vcov[np.ix_(j, j)].sum() / 9, rel=1e-12)
+    coef[j] = np.nan
+    assert np.isnan(
+        evaluate_contrast(design.contrast_on(c, names, every), coef, vcov).estimate
+    )
+    # A shared entry beside it maps by name.
+    c2 = c.copy()
+    c2[design.coef_names.index("x:role=cur")] = -2.0
+    assert weights(design.contrast_on(c2, names)) == {
+        **dict.fromkeys(copies, 1 / 3),
+        "x:role=cur": -2.0,
+    }
+    arm = np.zeros(len(design.coef_names))
+    arm[design.coef_names.index("arm[b]")] = 1.0
+    with pytest.raises(ValueError, match="reads the baseline"):
+        design.contrast_on(arm, names)
+    with pytest.raises(ValueError, match=r"'x:role=cur' is neither a coefficient"):
+        design.contrast_on(c2, [n for n in names if n != "x:role=cur"])
+    np.testing.assert_array_equal(design.contrast_on(c2, design.coef_names), c2)
+
+
+def test_build_design_refuses_bad_per_day() -> None:
+    """``per_day`` names only the column of a penalized category term that is
+    not a baseline, once, in a design without '@' in its names; anything else
+    (a slope, a smooth, the intercept, an unpenalized category, a baseline, an
+    unknown name, a repeat) is refused, naming it. ``with_per_day`` is the one
+    check: the same design declares it either way."""
+    rows = _per_day_rows()
+    for per_day, match in (
+        (("x:role=cur",), "only the coded levels of a penalized Category"),
+        (("x",), "only the coded levels of a penalized Category"),
+        (("arm",), "a baseline"),
+        (("role", "role"), "repeat"),
+        (("nothing",), "only the coded levels of a penalized Category"),
+    ):
+        with pytest.raises(ValueError, match=match):
+            _per_day_design(rows, per_day=per_day)
+    unpenalized = Category("role", ("cur", "prev", "oth"), "oth", "none")
+    with pytest.raises(
+        ValueError, match="only the coded levels of a penalized Category"
+    ):
+        build_design([unpenalized], rows, intercept=True, per_day=("role",))
+    with pytest.raises(
+        ValueError, match="only the coded levels of a penalized Category"
+    ):
+        build_design(
+            [WEAK_ROLE, Smooth("x", -1.0, 2.0, 5, 1.0)],
+            rows,
+            intercept=True,
+            per_day=("s(x)",),
+        )
+    with pytest.raises(
+        ValueError, match="only the coded levels of a penalized Category"
+    ):
+        build_design([WEAK_ROLE], rows, intercept=True, per_day=(INTERCEPT,))
+    at = rows.assign(role=rows["role"].replace({"cur": "c@1"}))
+    weak_at = Category("role", ("c@1", "prev", "oth"), "oth", 0.0)
+    with pytest.raises(ValueError, match="'@'"):
+        build_design([weak_at], at, intercept=True, per_day=("role",))
+    plain = _per_day_design(rows, per_day=())
+    later = plain.with_per_day(("role",))
+    assert later.per_day == ("role",) and plain.per_day == ()
+    assert later.coef_names == plain.coef_names
+    assert later.for_sessions(DAY_KEYS).coef_names == (
+        _per_day_design(rows).for_sessions(DAY_KEYS).coef_names
+    )
+    with pytest.raises(ValueError, match="a baseline"):
+        plain.with_per_day(("arm",))
+    with pytest.raises(ValueError, match="design of the pooled rows"):
+        later.for_sessions(DAY_KEYS).with_per_day(("role",))
+
+
+def test_a_slope_by_a_category_counted_by_zero_split_is_refused() -> None:
+    """A slope by a category is centered at the pooled mean, so its column is
+    0 on no row and the zero-split support rule could never pass."""
+    by = Category("grp", ("a", "b"), reference="a", penalty="none")
+    with pytest.raises(ValueError, match="support"):
+        Slope("x", "none", by=by, support="has_x")
+
+
+def test_one_session_whose_stated_reference_differs_is_refused() -> None:
+    """A fit of one session copies nothing, so its design codes the
+    category's own reference: a session stated with another is refused,
+    not silently fitted at the category's."""
+    rows = pd.DataFrame(
+        {"arm": np.tile(np.arange(3), 20), "x": np.linspace(0.0, 1.0, 60)}
+    )
+    key = ("sim", "20260101", "02_r1")
+    design = build_design(
+        [Category("arm", (0, 1, 2), reference=0, penalty="none")],
+        rows,
+        intercept=False,
+        baseline=("arm",),
+    )
+    assert design.with_baseline_references("arm", {key: 0}).for_sessions([key])
+    with pytest.raises(ValueError, match="reference"):
+        design.with_baseline_references("arm", {key: 2}).for_sessions([key])

@@ -3,10 +3,8 @@
 :func:`build_event_onset_table` is **sparse**: one row per event *onset* (SWR /
 non-local / MUA) in an immobility stop, with absolute ``onset_time``,
 ``t_since_stop_onset``, the continuous ``t_since_pump`` (carries across the
-movement gaps), and the within-stop inter-onset interval. For autocorrelation
-and the time-course numerator, and the onset input of every Family-B per-bin
-rate fit, which builds its own 15 ms (stop x bin) design from ``stop_table``
-and this table (``per_bin_design.aggregate_to_timebins``).
+movement gaps), and the within-stop inter-onset interval, for autocorrelation
+and the time-course numerator.
 
 It recomputes immobility bouts from ``dot`` with the canonical helpers, so
 ``stop_id`` matches ``build_stop_table`` row-for-row.

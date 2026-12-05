@@ -49,16 +49,16 @@ def test_no_dependents_selects_only_what_is_named():
 def test_a_prefix_selects_every_run_under_it():
     names = {r.name for r in rr.select(["behavior.retrospective"], False)}
     assert names == {f"behavior.retrospective.{s}" for s in ("all", "swr", "non_swr")}
-    assert {r.group for r in rr.select(["rate"], False)} == {"rate"}
+    assert {r.group for r in rr.select(["content"], False)} == {"content"}
 
 
 def test_a_prefix_must_end_at_a_dot():
     with pytest.raises(SystemExit):
-        rr.select(["rate.per"])
+        rr.select(["content.arm"])
 
 
 def test_the_environment_caps_threads_and_keeps_jax_on_cpu():
-    env = rr.run_env(rr.Run("rate.t", ("t.py",), cores=4, threads=3))
+    env = rr.run_env(rr.Run("coupling.t", ("t.py",), cores=4, threads=3))
     assert {env[v] for v in rr.THREAD_VARS} == {"3"}
     assert env["JAX_PLATFORMS"] == "cpu" and env["CUDA_VISIBLE_DEVICES"] == ""
 
@@ -82,59 +82,59 @@ def test_a_failed_run_blocks_its_dependents_and_nothing_else(tmp_path):
         f"import os; open({str(out)!r}, 'w').write(os.environ['OMP_NUM_THREADS'])"
     )
     runs = [
-        rr.Run("rate.a", _py(write_threads), 1, threads=2),
-        rr.Run("rate.b", _py("raise SystemExit(3)"), 1),
-        rr.Run("rate.c", _py("pass"), 1, deps=("rate.b",)),
-        # rate.z is not selected, so it is taken as done.
-        rr.Run("rate.d", _py("pass"), 1, deps=("rate.a", "rate.z")),
-        rr.Run("rate.e", _py("pass"), 1, deps=("rate.c",)),
+        rr.Run("coupling.a", _py(write_threads), 1, threads=2),
+        rr.Run("coupling.b", _py("raise SystemExit(3)"), 1),
+        rr.Run("coupling.c", _py("pass"), 1, deps=("coupling.b",)),
+        # coupling.z is not selected, so it is taken as done.
+        rr.Run("coupling.d", _py("pass"), 1, deps=("coupling.a", "coupling.z")),
+        rr.Run("coupling.e", _py("pass"), 1, deps=("coupling.c",)),
     ]
     logs = tmp_path / "logs"
     codes = rr.schedule(runs, _cpus(2), log_dir=logs, prefix=[], poll_s=0.05)
     assert codes == {
-        "rate.a": 0,
-        "rate.b": 3,
-        "rate.c": None,
-        "rate.d": 0,
-        "rate.e": None,
+        "coupling.a": 0,
+        "coupling.b": 3,
+        "coupling.c": None,
+        "coupling.d": 0,
+        "coupling.e": None,
     }
     assert out.read_text() == "2"
-    record = json.loads((logs / "rate.b.json").read_text())
+    record = json.loads((logs / "coupling.b.json").read_text())
     assert record["exit_code"] == 3 and record["argv"][-1] == "raise SystemExit(3)"
-    assert record["group"] == rr.GROUPS["rate"]
+    assert record["group"] == rr.GROUPS["coupling"]
     assert record["env"]["OMP_NUM_THREADS"] == "1"
-    blocked = {n: json.loads((logs / f"rate.{n}.json").read_text()) for n in "ce"}
+    blocked = {n: json.loads((logs / f"coupling.{n}.json").read_text()) for n in "ce"}
     assert blocked["c"]["status"] == "blocked" and blocked["c"]["blocked_by"] == [
-        "rate.b"
+        "coupling.b"
     ]
-    assert blocked["e"]["blocked_by"] == ["rate.c"]
+    assert blocked["e"]["blocked_by"] == ["coupling.c"]
 
 
 def test_each_run_is_pinned_to_its_own_cpus(tmp_path):
     cpus = _cpus(3)
     show = "import os, time; print(sorted(os.sched_getaffinity(0))); time.sleep(0.3)"
-    runs = [rr.Run("rate.a", _py(show), 2), rr.Run("rate.b", _py(show), 1)]
+    runs = [rr.Run("coupling.a", _py(show), 2), rr.Run("coupling.b", _py(show), 1)]
     logs = tmp_path / "logs"
     rr.schedule(runs, cpus, log_dir=logs, prefix=[], poll_s=0.02)
-    a = json.loads((logs / "rate.a.log").read_text())
-    b = json.loads((logs / "rate.b.log").read_text())
+    a = json.loads((logs / "coupling.a.log").read_text())
+    b = json.loads((logs / "coupling.b.log").read_text())
     assert len(a) == 2 and len(b) == 1 and not set(a) & set(b)
     assert set(a) | set(b) == set(cpus)
 
 
 def test_runs_wait_for_cpus_and_a_run_larger_than_the_list_still_runs(tmp_path):
     stamp = "import time; print(time.time()); time.sleep(0.3); print(time.time())"
-    runs = [rr.Run(f"rate.{i}", _py(stamp), 2) for i in ("a", "b")]
+    runs = [rr.Run(f"coupling.{i}", _py(stamp), 2) for i in ("a", "b")]
     runs.append(
-        rr.Run("rate.c", _py("import os; print(len(os.sched_getaffinity(0)))"), 9)
+        rr.Run("coupling.c", _py("import os; print(len(os.sched_getaffinity(0)))"), 9)
     )
     logs = tmp_path / "logs"
     codes = rr.schedule(runs, _cpus(3), log_dir=logs, prefix=[], poll_s=0.02)
-    assert codes == {"rate.a": 0, "rate.b": 0, "rate.c": 0}
-    a_end = float((logs / "rate.a.log").read_text().split()[1])
-    b_start = float((logs / "rate.b.log").read_text().split()[0])
+    assert codes == {"coupling.a": 0, "coupling.b": 0, "coupling.c": 0}
+    a_end = float((logs / "coupling.a.log").read_text().split()[1])
+    b_start = float((logs / "coupling.b.log").read_text().split()[0])
     assert b_start >= a_end
-    assert (logs / "rate.c.log").read_text().strip() == "3"
+    assert (logs / "coupling.c.log").read_text().strip() == "3"
 
 
 def test_only_artifacts_whose_sidecar_changed_are_checked(tmp_path):
@@ -163,7 +163,6 @@ def test_only_artifacts_whose_sidecar_changed_are_checked(tmp_path):
 def test_optional_runs_are_left_out_unless_asked_for():
     optional = {r.name for r in rr.RUNS if r.optional}
     assert optional == {
-        "rate.per_bin.in_transit",
         "behavior.stay_leave.all_stops",
         "behavior.stay_leave.all_stops_swr",
         "behavior.stay_leave.all_stops_non_swr",
@@ -174,7 +173,7 @@ def test_optional_runs_are_left_out_unless_asked_for():
     assert optional <= {r.name for r in rr.select(None, include_optional=True)}
     # Named in full, an optional run comes with the optional runs that need it.
     named = {r.name for r in rr.select(["behavior.stay_leave.all_stops"])}
-    assert named == optional - {"rate.per_bin.in_transit"}
+    assert named == optional
 
 
 TABLE_RUNS = {
@@ -217,13 +216,16 @@ def test_the_table_runs_are_left_out_unless_asked_for():
 
 def test_with_tables_adds_only_the_table_runs_a_selection_needs():
     names = [
-        r.name for r in rr.select(["rate.per_stop.at_well"], False, with_tables=True)
+        r.name
+        for r in rr.select(
+            ["behavior.event_source_suite.non_local"], False, with_tables=True
+        )
     ]
     assert names == [
         "tables.stop_bootstrap",
         "tables.qvals",
         "tables.replay_content",
-        "rate.per_stop.at_well",
+        "behavior.event_source_suite.non_local",
     ]
     names = [
         r.name
@@ -238,9 +240,12 @@ def test_with_tables_adds_only_the_table_runs_a_selection_needs():
 
 
 def test_naming_a_table_run_selects_the_runs_that_read_it():
-    names = {r.name for r in rr.select(["tables.timebin"])}
-    assert "rate.per_bin.at_well" in names and "rate.fig.per_bin_ladder" in names
-    assert not names & {"tables.replay_content", "rate.per_stop.at_well"}
+    names = {r.name for r in rr.select(["tables.contfrag.mua"])}
+    assert "content.event_source.mua_arm" in names
+    assert not names & {
+        "tables.replay_content",
+        "behavior.event_source_suite.non_local",
+    }
 
 
 def test_no_preflight_without_a_table_run():
@@ -253,7 +258,7 @@ def test_the_plan_lists_the_prerequisites_then_the_tables(capsys):
     steps = [step for step, _ in rr.PREREQUISITES]
     assert [out.index(s) for s in steps] == sorted(out.index(s) for s in steps)
     assert out.index(steps[-1]) < out.index("tables.stop_bootstrap")
-    assert out.index("tables.contfrag.mua") < out.index("rate.per_bin.at_well")
+    assert out.index("tables.contfrag.mua") < out.index("coupling.ripple_power")
     # Without the table runs, the fits do not name them.
     rr.print_plan(rr.select(None))
     assert "after tables." not in capsys.readouterr().out

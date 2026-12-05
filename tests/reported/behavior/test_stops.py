@@ -1,5 +1,5 @@
-"""The behavior summary's stop- and onset-table values, on tables small enough
-to check by hand."""
+"""The behavior summary's stop-table values (dwell by outcome and survival), on
+tables small enough to check by hand."""
 
 from __future__ import annotations
 
@@ -41,19 +41,8 @@ def _stops() -> pd.DataFrame:
     )
 
 
-def _onsets() -> pd.DataFrame:
-    return pd.DataFrame(
-        {
-            "event_type": ["non_local"] * 5 + ["SWR"] * 2 + ["MUA"] * 4,
-            "stop_id": [1, 1, 2, 3, 6, 2, 3, 3, 3, 3, 5],
-            "t_since_stop_onset": [0.5, 1.5, 3.0, 5.0, 0.2, 1.0, 6.0]
-            + [1.0, 2.0, 7.0, 0.1],
-        }
-    )
-
-
 def test_stop_table_values_name_each_statistic():
-    values = {v.key: v for v in stop_table_values(_stops(), _onsets(), "x")}
+    values = {v.key: v for v in stop_table_values(_stops(), "x")}
     read = {key: value.value for key, value in values.items()}
     # analyzed immobility of the well-anchored stops, rewarded: 3, 1 and 8;
     # omitted: 1, 4 and 0.25 (the rewarded in-transit stop is not one of them)
@@ -68,18 +57,13 @@ def test_stop_table_values_name_each_statistic():
     assert read["stop_survival_four_s"] == 0.5
     assert "2 s after they began" in values["stop_survival_two_s"].description
     assert "4 s after they began" in values["stop_survival_four_s"].description
-    assert read["stops_in_transit"] == 2
-    assert read["stops_crossing_outcome"] == 4  # stops 1, 3, 4 and 5
-    assert read["stops_crossing_outcome_fraction"] == 0.5
-    assert read["stops_outcome_shifted"] == 2  # stops 1 and 4
-    assert read["stops_outcome_shifted_fraction"] == 0.25
-    assert read["stops_spanning_arrival"] == 2  # stops 2 and 5
-    assert read["stops_spanning_arrival_crossing"] == 1  # stop 5
-    # onsets earlier than 4 s: 4 of 5 non-local, 1 of 2 SWR, 3 of 4 MUA
-    assert read["onsets_within_tmax_fraction_non_local"] == 0.8
-    assert read["onsets_within_tmax_fraction_swr"] == 0.5
-    assert read["onsets_within_tmax_fraction_mua"] == 0.75
-    assert read["stops_reward_history_incomplete_fraction"] == 0.25  # stops 1 and 6
-    assert read["onsets_reward_history_incomplete_fraction_non_local"] == 0.6
-    assert read["onset_median_s_non_local"] == 1.5
-    assert {v.function for v in values.values()} == {"stop_table_values"}
+    assert set(read) == {
+        "stop_duration_mean_rewarded",
+        "stop_duration_mean_unrewarded",
+        "stop_duration_mean_ratio",
+        "stop_duration_median_rewarded",
+        "stop_duration_median_unrewarded",
+        "stop_duration_median_ratio",
+        "stop_survival_two_s",
+        "stop_survival_four_s",
+    }

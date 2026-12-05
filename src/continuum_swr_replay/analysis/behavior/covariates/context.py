@@ -23,8 +23,8 @@ from .clocks import trial_arrival_times, trial_outcome_times
 from .history import (
     canonical_port_value_history,
     canonical_trial_switch_history,
+    prepare_port_experiences,
 )
-from .history._common import _prepare_port_experiences
 
 # ── Trial-derived context ──
 
@@ -109,7 +109,7 @@ def _validate_trial_experience_alignment(
     plausible reward history to the wrong port.
     """
     if trials.empty:
-        experiences = _prepare_port_experiences(port_experiences)
+        experiences = prepare_port_experiences(port_experiences)
         if not experiences.empty:
             raise ValueError(
                 "port experiences must be empty when there are no movement trials"
@@ -139,7 +139,7 @@ def _validate_trial_experience_alignment(
         trials,
         required_columns=required,
     )
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     n_trials = len(prepared)
     if len(experiences) != n_trials + 1:
         raise ValueError(
@@ -307,7 +307,7 @@ def behavioral_location_from_port_experiences(
         raise ValueError("times must contain only finite timestamps")
 
     index = pd.Index(sample_times, name="time")
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     if experiences.empty:
         return pd.DataFrame(
             {
@@ -589,7 +589,7 @@ def add_trial_context(
     # not an outcome-gated value, so it is carried from arrival onward -- a
     # timebin before the boundary has to know where the boundary lies. NaN
     # before the first completed arrival. The ``outcome_observed`` conjunct is
-    # defensive only: ``_prepare_port_experiences`` refuses an unobserved
+    # defensive only: ``prepare_port_experiences`` refuses an unobserved
     # experience outright, so the canonical derivation cannot currently reach
     # it.
     dot["_outcome_known_time"] = np.where(

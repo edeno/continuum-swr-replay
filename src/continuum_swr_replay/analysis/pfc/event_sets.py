@@ -281,7 +281,7 @@ def build_session_event_sets(
     loaded by :mod:`continuum_swr_replay.analysis.pfc.canonical_events`. The SWR
     split is
     the event table's own ``is_swr`` column -- strict positive-duration overlap
-    with those same labels -- so a Figure 5 event and a content- or rate-family
+    with those same labels -- so an event of the older mPFC analysis and a content- or rate-family
     event with the same ``event_id`` are the same event, classified the same
     way.
 
@@ -402,7 +402,7 @@ def build_session_event_sets(
     # The split is read from the canonical table, not recomputed against the
     # interval list: the column already encodes strict positive-duration
     # overlap with exactly these speed-gated labels, and recomputing it here
-    # would let the PFC path drift from the content and rate families again.
+    # would let the PFC path drift from the content family and the rate model again.
     is_swr = non_local_times.is_swr.to_numpy(dtype=bool)
     non_local_swr_times = non_local_times.loc[is_swr].reset_index(drop=True)
     non_local_no_swr_times = non_local_times.loc[~is_swr].reset_index(drop=True)

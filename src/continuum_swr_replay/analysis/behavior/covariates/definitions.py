@@ -23,9 +23,6 @@ from enum import StrEnum
 import pandas as pd
 
 from ..design_constants import (
-    N_CROSS_LONG_BASIS,
-    N_HISTORY_BASIS,
-    N_HISTORY_LAGS,
     N_REWARD_LAGS,
     REWARD_HISTORY_COLUMNS,
     REWARD_HISTORY_INCOMPLETE,
@@ -50,6 +47,11 @@ class QueryClock(StrEnum):
     OUTCOME_AVAILABILITY = "outcome_availability"
     MODEL_PREOUTCOME_STATE = "behavioral_model_preoutcome_state"
     EVENT_RESPONSE = "event_response"
+    #: The left edge of a time bin inside a well visit (the visit rate series).
+    VISIT_BIN = "visit_bin_left_edge"
+    #: The first at-risk instant of such a bin (its left edge, or the end of an
+    #: event ongoing there): the clock of the event history.
+    VISIT_BIN_FIRST_AT_RISK = "visit_bin_first_at_risk_instant"
     FUTURE_CHOICE = "future_choice"
 
 
@@ -130,17 +132,14 @@ _TRIAL_STOP = "behavioral-model trial broadcast at stop start"
 # raw clock out of every model.
 ABSOLUTE_SECONDS_UNITS = "seconds on the absolute session clock (differences only)"
 
-# These quantities use a pre-outcome model state, but selecting one port needs
-# the realized destination at goal arrival.  The enforcement registry currently
-# places them in its more conservative POST_OUTCOME gate because fitted callers
-# do not expose a separate post-choice gate; the scientific catalog preserves
-# their true earliest availability.
-POST_CHOICE_COVARIATES = frozenset(
-    {
-        "reward_belief_mean_chosen_arm_preoutcome",
-        "task_reward_probability_chosen_arm",
-    }
-)
+# The quantities of availability POST_CHOICE use a pre-outcome model state
+# (or the visits before), but selecting one port needs the realized
+# destination at goal arrival. The enforcement registry places them in its
+# POST_OUTCOME gate by default, and admits them on bins inside the well visit
+# (``assert_predictor_timing(..., in_visit_bin=True)``); the scientific catalog
+# preserves their true earliest availability. ``POST_CHOICE_COVARIATES`` is
+# derived from the catalog below.
+_VISIT = "well visit (port experience), constant over its bins"
 
 _DEFINITIONS = [
     _definition(
@@ -581,10 +580,7 @@ _DEFINITIONS.extend(
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="all response bins/events",
-            producer=(
-                "replay_models.per_bin_design.aggregate_to_timebins or the replay "
-                "table builders"
-            ),
+            producer="the replay table builders",
             missingness="response time or stop start unavailable",
         ),
         _definition(
@@ -633,6 +629,95 @@ _DEFINITIONS.extend(
             producer="analysis.behavior.covariates.qvals_table.add_experienced_value_columns",
             missingness="no qvals row for the stop",
             qvals_row_gated=True,
+        ),
+        _definition(
+            "reward_belief_variance_chosen_arm_preoutcome",
+            "Pre-outcome Beta reward-belief variance selected at the realized "
+            "destination arm.",
+            grain=_TRIAL_STOP,
+            units="probability squared",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="qvals-mapped stops after choice arrival",
+            producer="analysis.behavior.covariates.qvals_table canonical ingestion adapter",
+            missingness="no qvals row for the stop",
+            qvals_row_gated=True,
+        ),
+        _definition(
+            "visit_index",
+            "The visit's place among the session's port experiences "
+            "(experience_id; 0 the initial experience).",
+            grain=_VISIT,
+            units="port experiences",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.PRE_OUTCOME,
+            support="every well visit",
+            producer="replay_models.series_form.outcome_columns",
+            missingness="none",
+        ),
+        _definition(
+            "visits_since_patch_entry",
+            "Port experiences since the animal entered the patch of the visited "
+            "well: 0 at the first visit in the patch, 1 at the next one. On the "
+            "visits of the session's first patch it is counted from the "
+            "session's first visit.",
+            grain=_VISIT,
+            units="port experiences",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="every well visit",
+            producer="replay_models.visit_covariates.visits_since_patch_entry",
+            window="the session's port experiences up to this one",
+            missingness="none",
+        ),
+        _definition(
+            "visit_well",
+            "The well of the visit: the port of its port experience (0 to 5). "
+            "Which well it is reads the realized destination, so it is known "
+            "after the choice: on a bin inside the visit.",
+            grain=_VISIT,
+            units="well (0 to 5)",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.POST_CHOICE,
+            support="every well visit",
+            producer="replay_models.series_form.outcome_columns",
+            missingness="none",
+        ),
+        _definition(
+            "reward_this_visit",
+            "This visit's outcome from the moment it is known: 1 from the pump "
+            "onset of a rewarded visit on, 0 before it (a bin that holds the "
+            "onset inside it too) and 0 on a visit with no reward. At a bin it "
+            "holds only what is known at the bin's left edge; at any other grain "
+            "(a stop, an event, a whole visit) it would be the outcome.",
+            grain="in-visit time bin",
+            units="binary indicator",
+            clock=QueryClock.VISIT_BIN,
+            availability=Availability.POST_OUTCOME,
+            support="in-visit bins of the visit rate series",
+            producer="replay_models.series_form.outcome_columns",
+            missingness="none",
+        ),
+        *(
+            _definition(
+                f"history_lags_{which}_kind_s",
+                "The lags (s) from the ends of the bin's past events of "
+                + ("the kind modeled" if which == "same" else "the other kind")
+                + ": the analyzed events that start "
+                "inside the bin's visit and ended at or before the bin's first "
+                "at-risk instant (its left edge, or the end of an event ongoing "
+                "there), within 5 s, each lag to that instant. A past event has "
+                "ended, and its kind is known, at that instant.",
+                grain="in-visit time bin",
+                units="list of seconds",
+                clock=QueryClock.VISIT_BIN_FIRST_AT_RISK,
+                availability=Availability.PRE_OUTCOME,
+                support="in-visit bins of the visit rate series",
+                producer="replay_models.rate.event_history.history_columns",
+                window="the bin's visit, the last 5 s",
+                missingness="none; an empty list with no past event",
+            )
+            for which in ("same", "other")
         ),
         _definition(
             "task_reward_probability_chosen_arm",
@@ -838,6 +923,24 @@ for lag in range(1, N_REWARD_LAGS + 1):
         )
     )
 
+for lag in range(1, N_REWARD_LAGS + 1):
+    _DEFINITIONS.append(
+        _definition(
+            f"past_visit_reward_lag_{lag}",
+            f"The outcome of the {lag}-th port experience before the bin's visit: "
+            "+1/2 a reward, -1/2 an omission, 0 where the session has no such "
+            "visit.",
+            grain="in-visit time bin",
+            units="coded reward (+1/2, -1/2, 0)",
+            clock=QueryClock.GOAL_ARRIVAL,
+            availability=Availability.PRE_OUTCOME,
+            support="in-visit bins of the visit rate series",
+            producer="replay_models.series_form.outcome_columns",
+            window=f"port-experience lag {lag}",
+            missingness="none; 0 before the session's first visits",
+        )
+    )
+
 for bump, name in enumerate(REWARD_HISTORY_COLUMNS):
     _DEFINITIONS.append(
         _definition(
@@ -883,72 +986,6 @@ _DEFINITIONS.append(
     )
 )
 
-for lag in range(1, N_HISTORY_LAGS + 1):
-    for prefix, description in (
-        ("onset_lag", "Own-population event occurrence"),
-        ("cross_lag", "Other-population event occurrence"),
-        ("offset_lag", "Own-population event end"),
-        ("cross_offset_lag", "Other-population event end"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{lag}",
-                f"{description} {lag} response bins before the current bin.",
-                grain="stop × response bin",
-                units="binary indicator",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                missingness="lag precedes stop start",
-            )
-        )
-
-for basis in range(N_HISTORY_BASIS):
-    for prefix, description in (
-        ("hist_rcos_", "Own-population event-history"),
-        ("cross_hist_rcos_", "Other-population event-history"),
-        ("offhist_rcos_", "Own-population event-end history"),
-        ("cross_offhist_rcos_", "Other-population event-end history"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{basis}",
-                f"Raised-cosine basis {basis} for {description.lower()}.",
-                grain="stop × response bin",
-                units="basis-weighted event history",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                window="past 150 ms",
-                missingness="none; pre-stop history is structural zero",
-            )
-        )
-
-# The long cross window (MODEL_CROSS_HISTORY_LONG_RATE) spans 1 s with more
-# bumps; its first N_HISTORY_BASIS cross columns share the names above.
-for basis in range(N_HISTORY_BASIS, N_CROSS_LONG_BASIS):
-    for prefix, description in (
-        ("cross_hist_rcos_", "Other-population event-history"),
-        ("cross_offhist_rcos_", "Other-population event-end history"),
-    ):
-        _DEFINITIONS.append(
-            _definition(
-                f"{prefix}{basis}",
-                f"Raised-cosine basis {basis} for {description.lower()} "
-                "(long cross window only).",
-                grain="stop × response bin",
-                units="basis-weighted event history",
-                clock=QueryClock.EVENT_RESPONSE,
-                availability=Availability.PRE_OUTCOME,
-                support="per-bin rate design",
-                producer="replay_models.per_bin_design.aggregate_to_timebins",
-                window="past 1 s",
-                missingness="none; pre-stop history is structural zero",
-            )
-        )
-
 _DEFINITIONS.append(
     _definition(
         "patch_fraction",
@@ -966,55 +1003,18 @@ _DEFINITIONS.append(
 
 _DEFINITIONS.append(
     _definition(
-        "tc",
-        "Response-bin time relative to immobility-stop start.",
-        grain="stop × response bin",
-        units="seconds",
-        clock=QueryClock.EVENT_RESPONSE,
-        availability=Availability.PRE_OUTCOME,
-        support="per-bin rate design",
-        producer="replay_models.per_bin_design.aggregate_to_timebins",
-        missingness="none for constructed bins",
-    )
-)
-
-_DEFINITIONS.append(
-    _definition(
         "time_since_last_well_arrival_s",
         "Time elapsed since the most recent completed well arrival before the "
         "bout: the well occupied at the start of an at-well stop, and for an "
-        "in-transit bout the well the animal has already left. Two "
-        "incarnations share the name and the clock: on the per-bin rate design "
-        "it is the bin center minus that arrival, zero at the moment of "
-        "arrival and non-negative for every bin of an at-well stop (the bout "
-        "can only begin once the animal has arrived); on the event table it is "
-        "the event's first timebin minus the same arrival.",
-        grain="event; stop × response bin",
+        "in-transit bout the well the animal has already left. On the event "
+        "table it is the event's first timebin minus that arrival.",
+        grain="event",
         units="seconds",
         clock=QueryClock.GOAL_ARRIVAL,
         availability=Availability.PRE_OUTCOME,
-        support="event table; per-bin rate design; requires a completed arrival",
-        producer=(
-            "event_tables.event_table.build_event_table (event grain); "
-            "replay_models.per_bin_design.aggregate_to_timebins (per-bin grain)"
-        ),
+        support="event table; requires a completed arrival",
+        producer="event_tables.event_table.build_event_table",
         missingness="no completed arrival before the event / at the bout start",
-    )
-)
-
-_DEFINITIONS.append(
-    _definition(
-        "time_since_outcome_known_s",
-        "Response-bin time relative to the moment the current trip's reward or "
-        "omission became physically observable. NEGATIVE for bins that precede "
-        "that boundary, zero at it, positive after it.",
-        grain="stop × response bin",
-        units="seconds",
-        clock=QueryClock.OUTCOME_AVAILABILITY,
-        availability=Availability.POST_OUTCOME,
-        support="per-bin rate design; stops with a completed arrival",
-        producer="replay_models.per_bin_design.aggregate_to_timebins",
-        missingness="no completed arrival at the bout start",
     )
 )
 
@@ -1136,6 +1136,14 @@ COVARIATE_DEFINITIONS: dict[str, CovariateDefinition] = {
 }
 if len(COVARIATE_DEFINITIONS) != len(_DEFINITIONS):
     raise RuntimeError("duplicate canonical names in COVARIATE_DEFINITIONS")
+
+#: The covariates known after the choice and before the outcome (a value of
+#: the visited well): availability POST_CHOICE.
+POST_CHOICE_COVARIATES: frozenset[str] = frozenset(
+    name
+    for name, definition in COVARIATE_DEFINITIONS.items()
+    if definition.availability is Availability.POST_CHOICE
+)
 
 #: Canonical covariates joined from ``qvals_table``: NaN on every stop with no
 #: qvals row, and (unless row-gated) on some stops that have one.

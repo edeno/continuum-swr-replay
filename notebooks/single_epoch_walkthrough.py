@@ -19,19 +19,16 @@
 #
 # This notebook walks the **base non-local analysis pipeline for one session** —
 # `chimi`, day `20200213`, epoch `02_r1`, hippocampus (HPC) — from the
-# canonical decoder and behavioral-belief artifacts through four regression-
-# model families: arm content (M), patch content (P), per-stop event rate (R,
-# Family A), and next-arm choice (C). The arm/patch sections include the
+# canonical decoder and behavioral-belief artifacts through three regression-
+# model families: arm content (M), patch content (P) and next-arm choice (C). The arm/patch sections include the
 # Beta-Bernoulli value and uncertainty branches that are central to the story.
 #
-# Not covered here: the per-bin conditional-intensity rate ladder (Family B,
-# `MODEL_PER_BIN_RATE`), the dedicated SWR-contrast ladders, and event-source
-# comparisons. See `docs/models_table.md` for the full model catalog.
+# Not covered here: the event-rate models (`docs/rate_models.md`), the dedicated
+# SWR-contrast ladders, and event-source comparisons. See `docs/models_table.md` for the full model catalog.
 #
 # **Why one epoch is the right fitting unit.** The production pipeline
-# (`scripts/replay_models/content/fit_replay_content_models.py`,
-# `scripts/replay_models/content/compare_event_source_models.py`, and
-# `scripts/replay_models/rate/fit_per_stop_rate_models.py`) fits models separately for each
+# (`scripts/replay_models/content/fit_replay_content_models.py` and
+# `scripts/replay_models/content/compare_event_source_models.py`) fits models separately for each
 # `(animal, day, epoch)`. The population result aggregates those session fits;
 # this notebook reproduces one fitting unit, not population inference.
 #
@@ -49,8 +46,7 @@
 # zero-inclusive stop denominator first, construct event/arm/sequence tables,
 # merge retrospective metrics, derive the SWR/non-SWR stop split, and check
 # cross-table invariants. Model fits use the package fitters and freeze one
-# comparison-valid complete-case cohort per block. The rate section separately
-# reports the same per-rung cross-validation metric as its production runner.
+# comparison-valid complete-case cohort per block.
 #
 # ## Pipeline
 #
@@ -75,7 +71,7 @@
 #       invariant + common-cohort gates
 #        │             │             │          │          │
 #        ▼             ▼             ▼          ▼          ▼
-#      M0–M7    M5/Mv/Mu/Mvu      P + Pv    R0–R2/Rlag   C primary
+#      M0–M7    M5/Mv/Mu/Mvu      P + Pv    C primary
 # ```
 
 # %%
@@ -110,20 +106,14 @@ from continuum_swr_replay.analysis.replay_models.content.model_checking import (
     cross_validate_conditional_poisson,
 )
 
-# --- Model specifications (the four families walked here) ---
+# --- Model specifications (the three families walked here) ---
 from continuum_swr_replay.analysis.replay_models.model_specs import (
     MODEL_CHOICE,  # C_*          : next-arm choice
     MODEL_HIERARCHY,  # M0–M7        : arm content
     MODEL_PATCH,  # P0–P4        : patch content
-    MODEL_PER_STOP_RATE,  # R0-R2, Rlag  : event rate per stop (Family A)
     default_content_model_names,
 )
 from continuum_swr_replay.analysis.behavior.design_constants import N_REWARD_LAGS
-from continuum_swr_replay.analysis.replay_models.rate.per_stop_rate_model import (
-    PER_STOP_RATE_OUTCOMES,
-    cross_validate_per_stop_rate_model,
-    fit_per_stop_rate_model,
-)
 from continuum_swr_replay.analysis.decode_quality.posterior_analysis import (
     load_conditional_posterior,
 )
@@ -182,7 +172,6 @@ BELIEF_ARM_MODELS = {
     name: MODEL_HIERARCHY[name] for name in ("M5", "Mv", "Mu", "Mvu")
 }
 BELIEF_PATCH_MODELS = {name: MODEL_PATCH[name] for name in ("P3", "Pv")}
-RATE_MODELS = dict(MODEL_PER_STOP_RATE)
 CHOICE_MODELS = {
     name: MODEL_CHOICE[name]
     for name in ("C_replay_only", "C_behavior", "C_full")
@@ -196,7 +185,6 @@ for model_block in (
     PATCH_MODELS,
     BELIEF_ARM_MODELS,
     BELIEF_PATCH_MODELS,
-    RATE_MODELS,
     CHOICE_MODELS,
     CHOICE_SPLIT_MODELS,
 ):
@@ -1812,7 +1800,12 @@ assert (
 assert int(stop_table["n_non_local_SWR"].sum()) == int(
     event_table["is_swr"].fillna(False).sum()
 )
-for response_col in PER_STOP_RATE_OUTCOMES.values():
+for response_col in (
+    "n_swr_events",
+    "n_selected_events",
+    "n_nonlocal_swr_events",
+    "n_nonlocal_non_swr_events",
+):
     response = stop_table[response_col].to_numpy(dtype=float)
     assert np.isfinite(response).all()
     assert (response >= 0).all()
@@ -2233,16 +2226,10 @@ belief_horserace[horserace_columns].set_index("population").round(4)
 # %% [markdown]
 # ## 7. Regression models (this epoch = one production unit)
 #
-# All four families are fit on **this single session's** events/stops. Arm and
-# patch content condition on event; choice conditions on stop; the rate model
-# is instead an ordinary Poisson GLM with an intercept and a log-exposure
-# offset. Arm, patch, and choice comparison blocks use the same union
-# complete-case unit gate as their production comparison workflows. The
-# per-stop rate block instead calls each production fitter on the original
-# `stop_table`, preserving the rate runner's per-rung complete-case cohorts.
-# Consequently, rate AIC gains are shown only when parent and child use the
-# exact same stop IDs (not merely the same count); held-out log likelihood and
-# the reported `n_units` remain the primary production-parity diagnostics.
+# All three families are fit on **this single session's** events/stops. Arm and
+# patch content condition on event; choice conditions on stop. Arm, patch, and
+# choice comparison blocks use the same union complete-case unit gate as their
+# production comparison workflows.
 #
 # The thin adapter below derives each displayed model block's predictor union;
 # the package's production selector performs all cohort filtering. The other
@@ -2297,11 +2284,10 @@ def fits_to_stat_frame(
 ) -> pd.DataFrame:
     """Tidy per-model fit statistics from fitter return dicts (presentation only).
 
-    The four fitters return slightly different key sets — the conditional
-    Poisson emits ``aic``/``pseudo_r2``; the rate GLM emits ``aic`` and
-    ``n_stops``; the conditional logit emits only the partial ``llf`` (no
-    AIC). AIC gains are reported only against each specification's declared
-    parent, preserving declared reporting branches such as Rlag ← R0;
+    The fitters return slightly different key sets — the conditional
+    Poisson emits ``aic``/``pseudo_r2``; the conditional logit emits only the
+    partial ``llf`` (no AIC). AIC gains are reported only against each
+    specification's declared parent;
     positive means the child has lower AIC and is favored.
     """
     rows = []
@@ -2701,104 +2687,6 @@ else:
     print("P4 is unavailable or flagged; coefficients are suppressed (see diagnostics).")
 
 # %% [markdown]
-# ### 7d. Event rate — R0–R2, Rlag (Poisson GLM, log-time offset)
-#
-# `fit_per_stop_rate_model` regresses a count per stop with a
-# `log(immobility_time)` offset, so coefficients act on events/second rather
-# than raw counts. The current Family-A runner repeats the same ladder for four
-# canonical outcomes: detected SWRs (positive control), all non-local events,
-# and the SWR-overlap/non-SWR split of non-local events. Unit = stop;
-# production gate is ≥20 valid stops per session.
-#
-# `R0 → R1 → R2` is nested: R1 adds past-only `reward_lag1` plus
-# switch context; R2 adds the trailing 10-trial reward rate. `Rlag` estimates
-# reward lags 1–10 separately. The declared reporting parents are R0→R1→R2
-# and R0→Rlag. As in production, each rung receives the original stop table and
-# `fit_per_stop_rate_model` applies that rung's own missingness/exposure gate.
-# Early R0–R2 stops therefore need not all appear in Rlag. The table reports
-# `n_units` for every rung and suppresses parent-relative AIC gain unless the
-# exact stop IDs match. Production's five-fold held-out log likelihood is
-# computed by the same package function here; higher `cv_ll_per_stop_mean` is
-# better. Treat CV values from different rung-specific cohorts as production-
-# parity diagnostics, not paired improvements. Compare fits only within the
-# same outcome and identical cohort, never across the four response
-# distributions.
-#
-# This is **Family A**, the literature-comparable per-stop layer. The
-# time-resolved per-bin conditional-intensity ladder (**Family B**,
-# `MODEL_PER_BIN_RATE`) is not walked in this notebook — see
-# `docs/rate_models.md` and `scripts/replay_models/rate/fit_per_bin_rate_models.py`.
-
-# %%
-rate_fits = {}
-rate_cohort_sizes = {}
-rate_stat_frames = {}
-reward_lag_cols = [f"reward_lag{lag}" for lag in range(1, N_REWARD_LAGS + 1)]
-np.testing.assert_allclose(
-    stop_table["reward_rate_trial_k10"].to_numpy(dtype=float),
-    stop_table[reward_lag_cols].mean(axis=1).to_numpy(dtype=float),
-    rtol=0,
-    atol=1e-12,
-    equal_nan=True,
-)
-
-for outcome, response_col in PER_STOP_RATE_OUTCOMES.items():
-    fits = {}
-    outcome_cohort_ids = {}
-    for name, spec in RATE_MODELS.items():
-        _, selection = freeze_common_cohort(
-            stop_table,
-            unit_col="stop_id",
-            required_cols=(response_col, *spec.predictors),
-            response_col=response_col,
-            offset_col="immobility_time",
-        )
-        outcome_cohort_ids[name] = selection["included_ids"]
-        fits[name] = fit_per_stop_rate_model(
-            stop_table,
-            list(spec.predictors),
-            response_col=response_col,
-            offset_col="immobility_time",
-            min_stops=20,
-        )
-        if fits[name] is not None:
-            assert fits[name]["n_stops"] == len(outcome_cohort_ids[name])
-    for name, spec in RATE_MODELS.items():
-        cv = cross_validate_per_stop_rate_model(
-            stop_table,
-            list(spec.predictors),
-            response_col=response_col,
-            offset_col="immobility_time",
-            min_stops=20,
-        )
-        if fits[name] is not None and cv is not None:
-            fits[name].update(cv)
-    stats = fits_to_stat_frame(
-        fits, RATE_MODELS, cohort_ids=outcome_cohort_ids
-    )
-    rate_fits[outcome] = fits
-    rate_cohort_sizes[outcome] = {
-        name: None if fit is None else int(fit["n_stops"])
-        for name, fit in fits.items()
-    }
-    rate_stat_frames[outcome] = stats
-
-print("production per-rung rate cohort sizes:", rate_cohort_sizes)
-rate_stats = pd.concat(rate_stat_frames, names=["outcome", "model"])
-rate_stats
-
-# %%
-r2_coefs = {
-    outcome: coefs_to_frame(fits["R2"], RATE_MODELS["R2"])
-    for outcome, fits in rate_fits.items()
-    if fit_is_reliable(fits["R2"])
-}
-if r2_coefs:
-    display(pd.concat(r2_coefs, names=["outcome", "predictor"]).round(3))  # noqa: F821
-else:
-    print("No R2 fit is both available and unflagged (see diagnostics).")
-
-# %% [markdown]
 # ### 7e. Next-arm choice — C_* (conditional logit)
 #
 # Is replay content associated with where the animal *goes next*, beyond a
@@ -2928,15 +2816,14 @@ else:
 # | **M5/Mv/Mu/Mvu** | conditional Poisson (9 arms) | event | Does conditional content allocation track nominal value, learned value, or Beta uncertainty? |
 # | **P0–P4** | conditional Poisson (3 patches) | event | *Which patch* does replay represent? |
 # | **P3/Pv** | conditional Poisson (3 patches) | event | Does conditional patch allocation track nominal and learned value? |
-# | **R0–R2, Rlag** × 4 outcomes | Poisson GLM + log-time offset | stop | *How often* do events occur? (Family A) |
-# | **C_\*** | conditional logit | stop | Is replay content associated with the *next choice*? |
+# # | **C_\*** | conditional logit | stop | Is replay content associated with the *next choice*? |
 #
 # The behavioral section now shows the model state itself, model-light
 # conditional-allocation and absolute-rate estimands, the production-scaled
 # within-arm sensitivity analysis, and the value/uncertainty content branches.
 # The valid nested paths are M5→Mv, M5→Mu, Mu→Mvu, and P3→Pv; Mv↔Mvu is not a
-# nested comparison. Content AIC and event-held-out likelihood, rate AIC and
-# held-out per-stop likelihood, choice partial-likelihood gains, coefficients,
+# nested comparison. Content AIC and event-held-out likelihood, choice
+# partial-likelihood gains, coefficients,
 # VIFs, and explicit fit diagnostics expose both signal and fragility.
 #
 # `q_arm` is a learned immediate reward probability, `arm_uncertainty` is its

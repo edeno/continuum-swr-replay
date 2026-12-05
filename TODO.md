@@ -87,7 +87,7 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Scripts and figures that compute a reported statistic themselves.** Each
   summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d and Figure 5d call them, and the
+  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them, and the
   `scripts/pfc/` reports take the summary's statistics from them (the
   marked-family summary's are `analysis/pfc/marked_family_statistics.py`'s); their
   audit-only tables are still computed in the scripts.
@@ -98,9 +98,9 @@ Work that is deferred on purpose. Each item says when it should be done.
 
   *When:* at each figure's or report's next regeneration.
 
-- [x] **Figure 5c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
+- [x] **The older mPFC figure's panel c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
   to match how the paper summarizes its other statistics. Panel c
-  (`scripts/figures/generate_figure05.py`, `plot_population_average`) takes each
+  (that figure's `plot_population_average`; the figure was replaced on 2026-12-03) took each
   unit's curve less its own value at -200 ms and reduces it unit -> session ->
   animal, the mean over animals with the SEM over animals
   (`analysis/pfc/population_statistics.animal_balanced_unit_curve`, the reduction the
@@ -131,9 +131,8 @@ Work that is deferred on purpose. Each item says when it should be done.
   module (a changed key format changes the draws); one update loop in
   `analysis/pfc/batched_glm.py` (`_sweep` and `_sweep_prediction_batch`, and the
   held-out and full-fit loops, are bit-identical on CPU but contract differently,
-  so GPU results can move in the last bits); and one ridge-Poisson fitter
-  (`ridge_history_cv` is Newton with step halving where `batched_glm` is IRLS; on
-  a synthetic design their parameters differ by about 3e-11). Show every reported
+  so GPU results can move in the last bits). (The second ridge-Poisson fitter of
+  this item was removed with the old rate models on 2026-11-29.) Show every reported
   value that moves before merging. *When:* after `one-owner` is merged into master.
 
 - [ ] **Decide the open choices in the reported statistics.**
@@ -164,10 +163,6 @@ Work that is deferred on purpose. Each item says when it should be done.
     the animal counts are the level to read a claim at.
   - Property contrasts (duration, extent, speed, ...) are plain medians unless a
     value says matched duration; non-SWR events are shorter than SWR events.
-  - The behavioral-state covariates on rate (value, uncertainty, switch rate,
-    block): the `MU_uncertainty` and `is_swr`-contrast rate ladders report fit
-    counts and separation shares, not coefficients; any re-derived coefficient
-    must state its excluded (separated) share.
   - The `Mvu` conditioning diagnostics were count-response fits; re-derive them on
     the per-event fraction response.
   - The per-arm value-update (realized gain) re-run under the beta covariates has

@@ -16,7 +16,12 @@ model, an event for a content model).
 - A continuous slope (over the rows of its level, for a slope by a category):
   ``n_high`` counts the units with a row above the median of those rows and
   ``n_low`` those with a row below it (ties to neither), so a column constant
-  there fails (:func:`slope_support`).
+  there fails (:func:`slope_support`). A slope that states its support
+  (``terms.Slope.support``, a 0/1 column of the rows that count) is counted
+  on those rows: ``n_low`` the units with a row where the column is 0,
+  ``n_high`` those with a row where it is not (:func:`zero_split_support`),
+  for a column that is 0 on most rows. No term states one unless its
+  ``Slope`` says so.
 
 A slope passes when both counts are at least ``MIN_UNITS``, a level when its
 own count is. The rule holds for every simple term, penalized or not. A
@@ -49,7 +54,12 @@ variance's false positives in simulation, to 20 % in one case), and every term
 by that level leaves the session with them (the level's
 ``DesignTerm.dependents``; :mod:`.sessions` applies the rule). The
 same row rule holds for a level made inactive because the session has no
-finite maximum along it.
+finite maximum along it. A copy of a level for a group of a unit's rows (a
+session's copy of a baseline, a day's copy of a per-day level;
+:mod:`.terms`) is a level of that group: it is counted on every row of the
+fit (it is zero outside its group), and when it fails, the rows of its level
+in its group are dropped and counted under its name. A copy has no
+dependents: a term by a per-day level is shared and keeps its other rows.
 """
 
 from __future__ import annotations
@@ -64,6 +74,7 @@ from .terms import Design
 
 __all__ = [
     "MIN_UNITS",
+    "zero_split_support",
     "Removed",
     "Support",
     "binary_support",
@@ -170,9 +181,10 @@ def binary_support(values: np.ndarray, unit: np.ndarray) -> Support:
         Each row's unit, as integer codes from 0 (``pd.factorize``).
     """
     values = np.asarray(values, dtype=float)
-    if not np.isin(values, (0.0, 1.0)).all():
+    low, high = values == 0.0, values == 1.0
+    if not (low | high).all():
         raise ValueError("a binary column takes only 0 and 1")
-    return _two_sided(unit, values == 0.0, values == 1.0)
+    return _two_sided(unit, low, high)
 
 
 def slope_support(values: np.ndarray, unit: np.ndarray) -> Support:
@@ -192,6 +204,23 @@ def slope_support(values: np.ndarray, unit: np.ndarray) -> Support:
     return _two_sided(unit, x < median, x > median)
 
 
+def zero_split_support(values: np.ndarray, unit: np.ndarray) -> Support:
+    """The support of a slope that states its rows (``terms.Slope.support``):
+    the units with a row where the column is 0 and those with one where it
+    is not, on those rows.
+
+    Parameters
+    ----------
+    values : np.ndarray, shape (n_rows,)
+        The slope's design column on its stated rows (0 stays 0 under the
+        standardization of a plain slope).
+    unit : np.ndarray of int, shape (n_rows,)
+        Each row's unit, as integer codes from 0 (``pd.factorize``).
+    """
+    x = np.asarray(values, dtype=float)
+    return _two_sided(unit, x == 0.0, x != 0.0)
+
+
 _RULES = {"level": level_support, "binary": binary_support, "slope": slope_support}
 
 
@@ -209,7 +238,9 @@ def design_support(
     X : np.ndarray, shape (n_rows, p)
         The session's design.
     level_rows : mapping of tuple to np.ndarray of bool, shape (n_rows,)
-        Each level's rows (:attr:`.terms.SessionDesign.level_rows`).
+        Each level's rows (:attr:`.terms.SessionDesign.level_rows`): a
+        level's support is counted on them (its design column is 1 there and
+        0 elsewhere).
     unit : np.ndarray of int, shape (n_rows,)
         Each row's unit, as integer codes from 0 (``pd.factorize``).
 
@@ -224,18 +255,27 @@ def design_support(
         (``Removed.TOO_SMALL`` or ``Removed.SUPPORT``), in column order. A
         slope that fails the design check fails, with that reason.
     """
-    small = design.small_terms(X)
+    size = design.column_sizes(X)  # one pass over the design
+    small = design.small_terms(X, size)
     out = {}
     for term in design.terms:
         if term.kind not in _RULES:
             continue
-        reads = (
-            np.ones(X.shape[0], dtype=bool)
-            if term.reads is None
-            else level_rows[term.reads]
-        )
         (j,) = term.columns
-        counted = _RULES[term.kind](X[reads, j], unit[reads])
+        if term.kind == "level":
+            # A level's column is 1 on its rows and 0 on the others (a copy's
+            # on its session's rows): its rows, without reading the design.
+            counted = level_support(level_rows[term.level], unit)
+        elif term.support is not None:
+            rows = level_rows[term.support]
+            if term.reads is not None:
+                rows = rows & level_rows[term.reads]
+            counted = zero_split_support(X[rows, j], unit[rows])
+        elif term.reads is None:
+            counted = _RULES[term.kind](X[:, j], unit)
+        else:
+            reads = level_rows[term.reads]
+            counted = _RULES[term.kind](X[reads, j], unit[reads])
         if term.name in small:
             counted = counted._replace(
                 reason=Removed.TOO_SMALL, size=small.pop(term.name)
@@ -244,7 +284,7 @@ def design_support(
     for term in design.terms:  # the smooths and lag functionals
         if term.name in small:
             out[term.name] = Support(None, None, Removed.TOO_SMALL, small[term.name])
-        elif term.kind in ("smooth", "lag") and not np.any(X[:, term.columns]):
+        elif term.kind in ("smooth", "lag") and not np.any(size[term.columns]):
             out[term.name] = Support(None, None, Removed.SUPPORT)
     return out
 

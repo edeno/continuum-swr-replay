@@ -19,6 +19,11 @@ The methods that take NumPy arrays:
   identifies (the design check reads it).
 - ``pad(X, y, aux)``: the rows padded to their bucket (``padding``), as the
   kernels take them (:class:`Rows`).
+- ``log_likelihood(y, eta, aux)``: each row's log likelihood, the full
+  probability with its constant (``-log y!`` of the Poisson, the Gaussian's
+  normalizing constant; the grouped softmax's rows sum to their group's,
+  without the multinomial coefficient), shape ``(n_rows,)``: the score of
+  held-out rows.
 - ``weighted_design(X, y, aux, eta)``: the design weighted by the information,
   ``X~`` with ``X~' X~`` the information, shape ``(n_rows, p)`` (what
   ``collinearity`` measures on). It runs in float64
@@ -74,7 +79,7 @@ from typing import Any, Protocol
 import jax
 import jax.numpy as jnp
 import numpy as np
-from scipy.special import expit
+from scipy.special import expit, gammaln
 
 from .padding import (
     Groups,
@@ -96,6 +101,7 @@ __all__ = [
     "draw",
     "group_starts",
     "mean",
+    "softmax_by_group",
 ]
 
 
@@ -116,6 +122,10 @@ class Likelihood(Protocol):
     def identifying_design(self, X: np.ndarray, aux: object) -> np.ndarray: ...
 
     def pad(self, X: np.ndarray, y: np.ndarray, aux: object) -> Rows: ...
+
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: object
+    ) -> np.ndarray: ...
 
     def weighted_design(
         self, X: np.ndarray, y: np.ndarray, aux: object, eta: np.ndarray
@@ -374,6 +384,16 @@ class Poisson(_DiagonalFamily):
             offset = np.full(np.shape(y), float(offset))
         return pad_rows(X, y, _one_axis(offset, "offset"))
 
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: np.ndarray
+    ) -> np.ndarray:
+        """``y log mu - mu - log y!`` of each row, ``mu = exp(eta + aux)``."""
+        if aux is None:
+            raise TypeError("the Poisson offset is None: give log(exposure)")
+        y = np.asarray(y, dtype=float)
+        log_mu = np.asarray(eta, dtype=float) + np.asarray(aux, dtype=float)
+        return y * log_mu - np.exp(log_mu) - gammaln(y + 1.0)
+
     def _jax_loglik(self, eta, y, aux, weight):
         log_mu = eta + aux
         return jnp.sum(weight * (y * log_mu - jnp.exp(log_mu)))
@@ -408,6 +428,11 @@ class Bernoulli(_DiagonalFamily):
         """The rows padded to their bucket (``padding.pad_rows``); no aux."""
         return pad_rows(X, y)
 
+    def log_likelihood(self, y: np.ndarray, eta: np.ndarray, aux: object) -> np.ndarray:
+        """``y eta - log(1 + exp(eta))`` of each row."""
+        eta = np.asarray(eta, dtype=float)
+        return np.asarray(y, dtype=float) * eta - np.logaddexp(0.0, eta)
+
     def _jax_loglik(self, eta, y, aux, weight):
         return jnp.sum(weight * (y * eta - jnp.logaddexp(0.0, eta)))
 
@@ -441,6 +466,11 @@ class Gaussian(_DiagonalFamily):
         as a float64 (None stays None: the weighted design does not read it)."""
         return pad_rows(X, y)._replace(aux=None if aux is None else np.float64(aux))
 
+    def log_likelihood(self, y: np.ndarray, eta: np.ndarray, aux: float) -> np.ndarray:
+        """``-(y - eta)^2 / (2 phi) - log(2 pi phi) / 2`` of each row."""
+        residual = np.asarray(y, dtype=float) - np.asarray(eta, dtype=float)
+        return -(residual**2) / (2.0 * aux) - 0.5 * np.log(2.0 * np.pi * aux)
+
     def _jax_loglik(self, eta, y, aux, weight):
         residual = y - eta
         return -((weight * residual) @ residual) / (2.0 * aux) - 0.5 * jnp.sum(
@@ -456,6 +486,35 @@ class Gaussian(_DiagonalFamily):
 
     def _jax_weighted_design(self, X, eta, y, aux, weight):
         return X * weight[:, None]
+
+
+def softmax_by_group(
+    eta: np.ndarray, groups: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """The softmax of ``eta`` over each group's rows.
+
+    Parameters
+    ----------
+    eta : np.ndarray, shape (n_rows,)
+    groups : np.ndarray, shape (n_rows,)
+        The group id of each row, in any order.
+
+    Returns
+    -------
+    shares : np.ndarray, shape (n_rows,)
+        ``exp(eta)`` over its sum in the row's group.
+    log_shares : np.ndarray, shape (n_rows,)
+        Their logarithm, computed from ``eta`` less its group's largest
+        (:meth:`GroupedSoftmax.log_likelihood` reads it).
+    """
+    eta = np.asarray(eta, dtype=float)
+    group = np.unique(np.asarray(groups), return_inverse=True)[1]
+    top = np.full(group.max(initial=-1) + 1, -np.inf)
+    np.maximum.at(top, group, eta)
+    shifted = eta - top[group]
+    weight = np.exp(shifted)
+    norm = np.bincount(group, weights=weight)
+    return weight / norm[group], shifted - np.log(norm)[group]
 
 
 class GroupedSoftmax(_Family):
@@ -543,6 +602,15 @@ class GroupedSoftmax(_Family):
         p = exp_shifted / norm[groups.index]
         return shifted, norm, p, self._per_group(weight * y, groups)
 
+    def log_likelihood(
+        self, y: np.ndarray, eta: np.ndarray, aux: np.ndarray
+    ) -> np.ndarray:
+        """``y log p`` of each row, ``p`` the softmax of ``eta`` over its
+        group's rows (``aux`` the group id of each row, in any order;
+        :func:`softmax_by_group`)."""
+        _, log_shares = softmax_by_group(eta, aux)
+        return np.asarray(y, dtype=float) * log_shares
+
     def _jax_loglik(self, eta, y, aux, weight):
         shifted, norm, _, _ = self._jax_parts(eta, y, aux, weight)
         # y log p summed by row: a group with no rows (norm 0, log -inf) is
@@ -588,6 +656,68 @@ class GroupedSoftmax(_Family):
         return self._sandwich(
             X, aux, weight, total, q, [(q, p), (p, q), (v1, v2), (v2, v1)]
         )
+
+    def _jax_information_traces(self, X, eta, y, aux, weight, M, D, E):
+        """The traces of :meth:`_Family._jax_information_traces`, without
+        making any ``(p, p)`` derivative.
+
+        The trace of a sandwich (:meth:`_sandwich`) against a symmetric ``M``
+        is ``sum_i w_i T_i a_i h_i - sum_(u, v) sum_g T_g U_g' M V_g``, with
+        ``h_i = x_i' M x_i``, ``T`` the group totals and ``U_g`` the per-group
+        sums of ``weight u X``. With ``PM_g`` the per-group sums of
+        ``weight p (X M)`` (``M P_g``), ``z_i = x_i' PM_g(i)`` and ``c = weight
+        T (h - 2 z)``, the pairs that hold ``p`` fold into the diagonal term::
+
+            tr(M dI(d))         = c' v,                    v = G d
+            tr(M d2I(e_j, e_k)) = c' q - 2 sum_g T_g V_j,g' M V_k,g,
+
+        ``q`` as in :meth:`_jax_d2information` with ``d1 = e_j``, ``d2 = e_k``,
+        ``V_j`` the per-group sums of ``weight v_j X`` and ``M V_k,g`` the
+        per-group sums of ``weight v_k (X M)``. One product ``X M`` in all;
+        each direction costs ``O(n p)`` and each pair ``O(n + G p)``. The
+        second traces are computed for ``j <= k`` and mirrored, so that they
+        are exactly symmetric.
+        """
+        _, _, p, total = self._jax_parts(eta, y, aux, weight)
+        XM = X @ M
+        h = jnp.sum(XM * X, axis=1)
+        PM = self._per_group((weight * p)[:, None] * XM, aux)
+        z = jnp.sum(X * PM[aux.index], axis=1)
+        c = weight * total[aux.index] * (h - 2.0 * z)
+
+        def g_times(directions):
+            """``G d`` of each column, shape ``(n_rows, k)``: kept in the
+            rows' layout (a ``vmap`` over the columns compiled to a copy of
+            the transposed directions)."""
+            means = self._per_group((weight * p)[:, None] * directions, aux)
+            return p[:, None] * (directions - means[aux.index])
+
+        def per_group(values):
+            return self._per_group(weight * values, aux)[aux.index]
+
+        first = c @ g_times(D)
+        VE = g_times(E)  # (n_rows, m)
+        m = E.shape[1]
+
+        def sums(j):
+            v = weight * jax.lax.dynamic_index_in_dim(VE, j, axis=1, keepdims=False)
+            return (
+                self._per_group(v[:, None] * X, aux),
+                self._per_group(v[:, None] * XM, aux),
+            )
+
+        V, VM = jax.lax.map(sums, jnp.arange(m))  # each (m, n_groups, p)
+        rows, columns, _ = _upper_pairs(m)
+
+        def second(pair):
+            j, k = pair
+            e_j = jax.lax.dynamic_index_in_dim(E, j, axis=1, keepdims=False)
+            v_k = jax.lax.dynamic_index_in_dim(VE, k, axis=1, keepdims=False)
+            q = v_k * (e_j - per_group(p * e_j)) - p * per_group(v_k * e_j)
+            return c @ q - 2.0 * jnp.sum(total[:, None] * V[j] * VM[k])
+
+        upper = jax.lax.map(second, (rows, columns))
+        return first, _mirrored(upper, rows, columns, m)
 
     def _jax_weighted_design(self, X, eta, y, aux, weight):
         """Per group ``sqrt(n_g) diag(sqrt(p_g)) (X_g - 1 p_g' X_g)``."""

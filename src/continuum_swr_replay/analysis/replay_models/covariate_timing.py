@@ -11,6 +11,15 @@ get two distinct remedies (see :func:`assert_predictor_timing`):
   (``rpe_postoutcome``,
   ``reward_belief_mean_update_l1_all_ports_postoutcome``).
   Fixable by restricting the fit to **post-current-outcome** bins (``retrospective=True``).
+- **POST_CHOICE** (a subset of POST_OUTCOME here) — a value of the visited
+  well (``reward_belief_mean_chosen_arm_preoutcome``): the model state is from
+  before the outcome, but which well it is reads the realized destination.
+  Valid on a bin inside the well visit, after the arrival
+  (``in_visit_bin=True``).
+- **VISIT_BIN_OUTCOMES** (a subset of POST_OUTCOME) — an outcome given on the
+  bin clock of the visit rate series (``reward_this_visit``: 1 only from the
+  pump onset on). Valid on those bins only (``in_visit_bin=True``); at any
+  other grain it is the outcome, and the default gate refuses it.
 - **FUTURE_REFERENCING** — the value itself embeds a not-yet-occurred event
   (``periswitch_index_trials`` signs toward the *next* switch;
   ``next_arm``/``is_next_arm``).
@@ -40,6 +49,7 @@ from ..behavior.covariates.definitions import (
     COVARIATE_DEFINITIONS,
     POST_CHOICE_COVARIATES,
     Availability,
+    QueryClock,
 )
 from ..behavior.covariates.interactions import (
     INTERACTION_FACTORS,
@@ -50,7 +60,17 @@ from ..behavior.covariates.interactions import (
 # Timing classification is derived from the scientific definition catalog so a
 # rename or new fitted atom cannot acquire a second, contradictory hand-written
 # timing definition here. Chosen-arm scalars are scientifically POST_CHOICE;
-# current fitters conservatively use the existing post-outcome gate for them.
+# the default gate treats them as post-outcome, and ``in_visit_bin=True`` (a bin
+# inside the well visit) admits them.
+POST_CHOICE = POST_CHOICE_COVARIATES
+# Outcomes on the bin clock of the visit rate series: post-outcome at every
+# other grain; ``in_visit_bin=True`` admits them.
+VISIT_BIN_OUTCOMES = frozenset(
+    name
+    for name, definition in COVARIATE_DEFINITIONS.items()
+    if definition.availability is Availability.POST_OUTCOME
+    and definition.query_clock is QueryClock.VISIT_BIN
+)
 POST_OUTCOME = (
     frozenset(
         name
@@ -77,9 +97,8 @@ SAFE_MODIFIERS = frozenset({"is_swr", "is_mua", "Intercept", "1"})
 # ``outcome_known_time_s``). Only DIFFERENCES between them are interpretable, so
 # an epoch clock is never itself a predictor -- as a regressor it would fit
 # session drift and the arbitrary epoch origin rather than any elapsed-time
-# effect. Derived durations (``time_since_last_well_arrival_s``,
-# ``time_since_outcome_known_s``) are fine and are gated only by their source
-# atom's availability. Derived from the catalog's units string so a new clock
+# effect. A derived duration (``time_since_last_well_arrival_s``) is fine and
+# is gated only by its source atom's availability. Derived from the catalog's units string so a new clock
 # column inherits the ban by being tagged, not by being listed here.
 ABSOLUTE_SESSION_CLOCKS = frozenset(
     name
@@ -98,12 +117,9 @@ DERIVED_COVARIATE_SOURCES = {
     ],
     # Reads completed_trial_reward since 1290257, not reward_outcome.
     "wsls_deviation": ["completed_trial_reward", "is_stay"],
-    # Per-bin clocks built by ``aggregate_to_timebins`` as bin center minus an
-    # absolute stop clock; each inherits its source clock's availability, so the
-    # outcome-relative one stays behind the post-outcome gate even though its
-    # negative values sit before the boundary.
+    # A clock built as a time minus an absolute stop clock inherits its source
+    # clock's availability.
     "time_since_last_well_arrival_s": ["last_well_arrival_time_s"],
-    "time_since_outcome_known_s": ["outcome_known_time_s"],
     # Patch aggregates of already-classified arm covariates. Registered
     # explicitly so the patch ladder resolves, rather than relying on a
     # name-split heuristic that would treat "<x>_patch" as its own atom.
@@ -138,8 +154,8 @@ KNOWN_ATOMS = frozenset(COVARIATE_DEFINITIONS)
 # Load-bearing consistency check (keeps PRE_OUTCOME_SAFE from silently rotting):
 # every cataloged covariate carries exactly one Availability, so the three
 # availability-derived classes must cover the whole catalog. POST_OUTCOME also
-# folds in POST_CHOICE_COVARIATES (which are PRE_OUTCOME by availability but
-# gated conservatively), so it can only add names already inside KNOWN_ATOMS.
+# folds in POST_CHOICE_COVARIATES (availability POST_CHOICE, gated as
+# post-outcome by default), so it can only add names already inside KNOWN_ATOMS.
 assert (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING) == KNOWN_ATOMS, (
     "covariate timing classes do not partition the definition catalog: "
     f"unclassified={sorted(KNOWN_ATOMS - (PRE_OUTCOME_SAFE | POST_OUTCOME | FUTURE_REFERENCING))}"
@@ -181,12 +197,21 @@ def timing_of(predictor: str) -> list[str]:
 
 
 def assert_predictor_timing(
-    predictors, *, retrospective: bool = False, descriptive: bool = False
+    predictors,
+    *,
+    retrospective: bool = False,
+    descriptive: bool = False,
+    in_visit_bin: bool = False,
 ) -> None:
     """Enforce covariate timing at model-build; raise on an un-remedied leak.
 
     ``retrospective=True`` whitelists **only** POST_OUTCOME covariates (valid once the
     current outcome is known — the fit must be gated to post-current-outcome bins).
+    ``in_visit_bin=True`` (a time bin inside a well visit of the visit rate
+    series) whitelists **only** the POST_CHOICE covariates (the values of the
+    visited well: the destination is known there) and the VISIT_BIN_OUTCOMES
+    (an outcome on the bin clock, 0 until it is known): every other
+    POST_OUTCOME covariate is still refused.
     FUTURE_REFERENCING covariates are **never** gate-fixable and require
     ``descriptive=True`` (or a strictly past-only replacement).
 
@@ -216,8 +241,20 @@ def assert_predictor_timing(
                 f"descriptive=True, or replace it with a strictly past-only covariate "
                 f"(e.g. trials_since_last_switch)."
             )
-        if atoms & POST_OUTCOME and not (retrospective or descriptive):
+        if retrospective or descriptive:
+            continue
+        post = atoms & POST_OUTCOME
+        if post - POST_CHOICE - VISIT_BIN_OUTCOMES or (
+            post & VISIT_BIN_OUTCOMES and not in_visit_bin
+        ):
             raise ValueError(
                 f"{p} is post-outcome; gate the fit to post-current-outcome bins "
                 f"(retrospective=True) or set descriptive=True."
+            )
+        if post and not in_visit_bin:
+            raise ValueError(
+                f"{p} is post-outcome outside the visit: known only after the "
+                f"choice (a value of the visited well); use it on bins inside the well visit (in_visit_bin=True), "
+                f"gate the fit to post-current-outcome bins (retrospective=True) or "
+                f"set descriptive=True."
             )

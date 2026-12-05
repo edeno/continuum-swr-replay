@@ -170,7 +170,7 @@ def _hand_experiences(arrival, outcome, is_reward, ports) -> pd.DataFrame:
 
 def test_history_rejects_nonmonotonic_arrival():
     """Arrivals must be strictly increasing; the integrity guard must fire.
-    (history/ _prepare_port_experiences)"""
+    (history/ prepare_port_experiences)"""
     bad = _hand_experiences([2.0, 1.0], [2.0, 3.0], [1, 0], [0, 1])
     with pytest.raises(ValueError):
         recent_trial_reward_rate(np.array([5.0]), bad, k=10)

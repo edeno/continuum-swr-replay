@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Gaussian,
     GroupedSoftmax,
     Poisson,
+    _Family,
     draw,
     mean,
 )
@@ -176,11 +177,9 @@ def test_hand_derivatives_equal_autodiff(name: str) -> None:
 def test_information_traces_equal_the_traces_of_the_derivatives(name: str) -> None:
     """``_jax_information_traces`` against a symmetric ``M``: each trace
     equals ``sum(M * dinformation)`` (or ``d2information``) of that direction,
-    made in full, on the padded rows; for the diagonal families it is read
-    from ``h_i = x_i' M x_i`` without making them. For the grouped softmax
-    the function is the generic one, which runs the same loops as this test:
-    there it checks only the symmetry of the second traces; the check of the
-    traces' values is of the diagonal families' shortcut."""
+    made in full, on the padded rows; every family reads it without making
+    them (the diagonal families from ``h_i = x_i' M x_i``, the grouped
+    softmax as its method says)."""
     lik, X, y, aux, _ = _case(name)
     rng = np.random.default_rng(17)
     beta = rng.normal(scale=0.5, size=N_COLUMNS)
@@ -212,6 +211,63 @@ def test_information_traces_equal_the_traces_of_the_derivatives(name: str) -> No
         ]
     _assert_close(first, np.array(want_first))
     _assert_close(second, np.array(want_second))
+    np.testing.assert_array_equal(second, second.T)
+
+
+SOFTMAX_TRACES_RTOL = 1e-10
+"""Relative to the largest entry of each output."""
+
+
+@pytest.mark.parametrize("response", ["fractions", "counts"])
+@pytest.mark.parametrize(("k", "m"), [(1, 1), (6, 4)])
+def test_softmax_traces_equal_the_generic_traces(response: str, k: int, m: int) -> None:
+    """The grouped softmax's own ``_jax_information_traces`` (without making
+    a ``(p, p)`` derivative) equals the generic one of the base class, which
+    makes each ``_jax_dinformation`` and ``_jax_d2information`` and reads its
+    trace against ``M``, as REML's derivative kernel calls it: ``M`` the
+    symmetric positive definite ``A^-1``, ``D`` (``k`` columns) and ``E``
+    (``m`` columns) directions of the padded rows' ``eta``. Groups of unequal
+    sizes (one of a single row), padded rows of weight 0 in a padding group
+    and empty padding groups, real rows weighted other than 1, and directions
+    that are not 0 on the padded rows; the second traces exactly symmetric."""
+    rng = np.random.default_rng(23)
+    sizes = [1, 3, 7, 2, 5, 4, 6]
+    groups = np.repeat(np.arange(len(sizes)), sizes)
+    n_real, p = groups.size, 6
+    X = rng.normal(scale=0.7, size=(n_real, p))
+    if response == "fractions":
+        y = np.concatenate([rng.dirichlet(np.ones(s)) for s in sizes])
+    else:  # counts: each group's total differs from one, none zero
+        y = rng.poisson(2.0, size=n_real).astype(float)
+        y[np.cumsum([0, *sizes[:-1]])] += 1.0
+    lik = GroupedSoftmax()
+    rows = lik.pad(X, y, groups)
+    n = rows.y.size
+    assert n > n_real and rows.aux.n_groups > len(sizes) + 1
+    weight = rows.weight.copy()
+    weight[:n_real] = rng.uniform(0.3, 2.5, size=n_real)
+    root = rng.normal(size=(p, p))
+    M = root @ root.T / p + 0.1 * np.eye(p)
+    D = rng.normal(size=(n, k))
+    E = rng.normal(size=(n, m))
+    # The base class's method is the reference: the softmax must not use it.
+    assert "_jax_information_traces" in vars(GroupedSoftmax)
+    with jax.enable_x64(True):
+        Xp, yp, w = jnp.asarray(rows.X), jnp.asarray(rows.y), jnp.asarray(weight)
+        a = jax.tree_util.tree_map(jnp.asarray, rows.aux)
+        eta = Xp @ rng.normal(scale=0.5, size=p)
+        args = (Xp, eta, yp, a, w, jnp.asarray(M), jnp.asarray(D), jnp.asarray(E))
+        first, second = jax.jit(lik._jax_information_traces)(*args)
+        want_first, want_second = jax.jit(
+            functools.partial(_Family._jax_information_traces, lik)
+        )(*args)
+    first, second = np.asarray(first), np.asarray(second)
+    assert first.shape == (k,) and second.shape == (m, m)
+    for got, want in ((first, want_first), (second, want_second)):
+        want = np.asarray(want)
+        np.testing.assert_allclose(
+            got, want, rtol=0, atol=SOFTMAX_TRACES_RTOL * np.max(np.abs(want))
+        )
     np.testing.assert_array_equal(second, second.T)
 
 
@@ -544,3 +600,34 @@ def test_the_mean_of_each_family() -> None:
     first = np.exp(eta[:2]) / np.exp(eta[:2]).sum()
     second = np.exp(eta[2:]) / np.exp(eta[2:]).sum()
     np.testing.assert_allclose(shares, np.r_[first, second], rtol=1e-15)
+
+
+@pytest.mark.parametrize("name", CASES)
+def test_each_rows_log_likelihood_by_hand(name: str) -> None:
+    """``log_likelihood`` is each row's full log probability: the Poisson's
+    with ``-log y!``, the Bernoulli's, the Gaussian's with its constant, and
+    under the grouped softmax ``y log p`` (in any order of the rows)."""
+    from scipy.special import gammaln, logsumexp
+
+    lik, _, y, aux, eta = _case(name)
+    got = lik.log_likelihood(y, eta, aux)
+    if name == "poisson":
+        mu = np.exp(eta + aux)
+        expected = y * np.log(mu) - mu - gammaln(y + 1.0)
+    elif name == "bernoulli":
+        p = 1.0 / (1.0 + np.exp(-eta))
+        expected = y * np.log(p) + (1.0 - y) * np.log1p(-p)
+    elif name == "gaussian":
+        expected = -((y - eta) ** 2) / (2 * aux) - 0.5 * np.log(2 * np.pi * aux)
+    else:
+        expected = np.concatenate(
+            [y[aux == g] * (eta[aux == g] - logsumexp(eta[aux == g])) for g in range(4)]
+        )
+        order = np.random.default_rng(0).permutation(N_ROWS)
+        np.testing.assert_allclose(
+            lik.log_likelihood(y[order], eta[order], aux[order]),
+            expected[order],
+            rtol=1e-12,
+        )
+    assert got.shape == (N_ROWS,)
+    np.testing.assert_allclose(got, expected, rtol=1e-12, atol=1e-14)

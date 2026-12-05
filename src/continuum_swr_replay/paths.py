@@ -36,12 +36,17 @@ __all__ = [
     "BASENAME_TO_TABLE",
     "CANONICAL_TABLES",
     "CANONICAL_TABLE_BASENAMES",
+    "CONTENT_SERIES_RUN",
     "EVENT_FEATURES_RUN",
     "MANUSCRIPT",
     "MEMORYLESS_PILOT_RUN",
     "MODEL_SUBDIRS",
+    "MPFC_SERIES_HELDOUT",
+    "MPFC_SERIES_RUN",
     "PROCESSED_DATA_DIR_ENV",
     "QVALS_STANDARDIZATION_REFERENCE",
+    "RATE_SERIES_HELDOUT",
+    "RATE_SERIES_RUN",
     "STANDARDIZATION_REFERENCE",
     "STATE_EVIDENCE_RUN",
     "STATE_SPACE_FEATURES_RUN",
@@ -60,6 +65,10 @@ __all__ = [
     "memoryless_root",
     "model_dir",
     "processed_data_dir",
+    "rate_series_root",
+    "rate_series_run_dir",
+    "content_series_root",
+    "content_series_run_dir",
     "replay_content_dir",
     "swr_inventory_root",
     "table_path",
@@ -94,6 +103,36 @@ def processed_data_dir() -> Path:
 def replay_content_dir() -> Path:
     """The non-local replay-content tables and the fits made from them."""
     return processed_data_dir() / "replay_content"
+
+
+def rate_series_root() -> Path:
+    """Where the rate series runner writes its run folders, one per run id and
+    response (``scripts/replay_models/rate/fit_rate_series.py``)."""
+    return replay_content_dir() / "models_rate_series"
+
+
+def content_series_root() -> Path:
+    """Where the content series runner writes its run folders, one per run id
+    and response (``scripts/replay_models/content/fit_content_series.py``)."""
+    return replay_content_dir() / "models_content_series"
+
+
+def mpfc_series_root() -> Path:
+    """Where the mPFC series runner writes its run folders, one per run id
+    and response (``scripts/replay_models/mpfc/fit_mpfc_series.py``)."""
+    return replay_content_dir() / "models_mpfc_series"
+
+
+def rate_series_run_dir() -> Path:
+    """The pinned rate series run's folder (:data:`RATE_SERIES_RUN` under
+    :func:`rate_series_root`)."""
+    return rate_series_root() / RATE_SERIES_RUN
+
+
+def content_series_run_dir() -> Path:
+    """The pinned content series run's folder (:data:`CONTENT_SERIES_RUN`
+    under :func:`content_series_root`)."""
+    return content_series_root() / CONTENT_SERIES_RUN
 
 
 def contfrag_replay_content_dir() -> Path:
@@ -231,6 +270,75 @@ caption's stray-window note reads: the main cohort run of
 running-only encoding model. The detection summary (``reported/detection.py``)
 reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
+
+RATE_SERIES_RUN = "real-draft6__response-real"
+"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 5,
+the supplement S4 and the behavior summary's rate values read
+(``scripts/figures/generate_figure03.py``, ``generate_figure05.py``,
+``generate_supp_figure04.py``, ``reported/behavior/rate.py``): the folder of
+the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
+on the real event starts (``<run id>__response-<response>``), made at commit
+e6cc3f52 (clean): 238 sessions of the five animals planned, 4 left out
+(first exposure), 20 models (the joint model's variants ``joint:unc``,
+``joint:value-smooth`` and ``joint:evidence`` among them), every stage done
+(its ``manifest.json``). The figures and the builder read its ``summaries/``
+tables (``read_rate_series.py summarize``; the ``rates`` stage's observed
+rates among them). A draft run: its values are reported pending."""
+
+CONTENT_SERIES_RUN = "real-draft5__response-real"
+"""The content series run, under :func:`content_series_root`, that Figures 4
+and 5, the supplement S5 and the behavior summary's content series values read
+(``scripts/figures/generate_figure04.py``, ``generate_figure05.py``,
+``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
+folder of the run ``real-draft5`` of
+``scripts/replay_models/content/fit_content_series.py`` on the real shares,
+made at commit e6cc3f52 (clean): 238 sessions of the five animals planned, 4
+left out (first exposure), 34 models (``joint:prev``, the previous event's
+arm, among them). Its ``rates`` stage made the tables the figures read beside
+the fits (the observed shares, the shares by the second, the previous arm's
+ratio, the successive overlap), so no folder of side tables is needed. Its
+one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is found by
+rule (``series_comparison.only_heldout_dir``); it holds the animal fits'
+folds only (50 of 100 pieces, the day fits not run), and its summary is
+written. A draft run: its values are reported pending."""
+
+RATE_SERIES_HELDOUT: tuple[str, str] = (
+    "real-draft6__response-real",
+    "folds5_block5_reml_models103c7e0c",
+)
+"""The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws and
+whose gains the behavior summary reads: the run folder, under
+:func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
+``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
+heldout``), every piece of it done, the animal fits' and the day fits'. A
+draft: not validated on simulated data."""
+
+MPFC_SERIES_RUN = "draft1__response-real"
+"""The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
+mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
+``reported/mpfc/series.py``): the folder of the run ``draft1`` of
+``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
+(``<run id>__response-<response>``), made at commit 504f666c (clean): 11
+recording days of the five animals, the models of the series and their
+variants on the session base. The figure and the builder read its
+``summaries/`` tables (``read_mpfc_series.py summarize``). A draft run: its
+values are reported pending."""
+
+MPFC_SERIES_HELDOUT: tuple[str, str] = (
+    "draft2cv__response-real",
+    "folds5_block5_reml_modelsfd1279c1",
+)
+"""The held-out stage of the cross-validation of :data:`MPFC_SERIES_RUN` whose
+gains Figure 7 f and h draw and the mpfc summary reads: the run folder (the
+run ``draft2cv``, made at commit 2e0f1fc9 with the plan of ``draft1``: the
+same days, models, settings and input tables), under
+:func:`mpfc_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the penalties chosen by REML in each fold;
+``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``), its summary at
+the animal unit (``summary/gain_summary`` and ``animal_gains``). The figure
+and the summary both read the settings folder
+(``mpfc_series_io.heldout_summary``). A draft."""
 
 
 # The events measurements' folders, under the processed-data root: each is
@@ -397,9 +505,6 @@ def event_source_comparison_fits_name(event_source: str, brain_area: str) -> str
 UNCERTAINTY_CONTENT_DIR = "uncertainty_content"
 """The within-arm horse race and the uncertainty tables, under the
 replay-content root (``scripts/replay_models/content/analyze_uncertainty_content.py``)."""
-CROSS_HISTORY_RIDGE_CV_DIR = "cross_history_ridge_cv"
-"""The cross-history ridge cross-validation, under ``model_dir("per_bin_rate")``
-(``scripts/replay_models/rate/fit_cross_history_ridge_cv.py``)."""
 
 # The mpfc summary's inputs beside the unit bundles, under the processed-data
 # root: each is written by its script and read by the mpfc summary.
@@ -460,7 +565,6 @@ MODEL_SUBDIRS: dict[str, str] = {
     "content_patch": "models_patch",
     "per_bin_rate": "models_per_bin_rate",
     "per_event_swr_power": "models_per_event_swr_power",
-    "per_stop_rate": "models_per_stop_rate",
     "swr_contrast": "models_swr_contrast",
 }
 """The fitted-model directories, by contents, relative to a replay-content root.

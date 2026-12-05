@@ -47,7 +47,11 @@ inside scenario (:func:`prepare_draws` does the same for a caller of
 it reads (:func:`run_columns`), and a data set's rows with the drawn outcome
 are made one session at a time, as the fit reads them. Each data set is
 fitted by ``fit_sessions``, which builds a session's design again from the
-rows; the fitter's interface has no way to pass a built design in.
+rows; the fitter's interface has no way to pass a built design in. A model
+whose curves' penalties are held from the animal's fit
+(``Model.penalties_from_animal``, the rule of ``sessions.PENALTY_RULES`` at a
+day or a session) fits each data set at the animal first and holds the
+values that fit chose, as the real fit does.
 
 Two planted values (``docs/design/2026-11-24-unit-of-fit.md``, section 6):
 
@@ -73,8 +77,10 @@ The tables of a run (:class:`SimulationResult`):
   its numbers of sessions and events, the fit's ``status`` and ``no_fit``, the
   estimate and its standard error, ``without_value`` (empty when the unit has
   a value; otherwise the record's ``no_fit`` code, or the ``left_out`` code
-  of the first coefficient of the estimand that the fit left out) and the
-  record's ``edf``;
+  of the first coefficient of the estimand that the fit left out), the
+  record's ``edf``, and the outcomes of its REML curves
+  (:func:`.record.reml_outcomes`: ``n_reml_curves``, ``n_reml_at_boundary``,
+  ``n_reml_grid``, ``n_reml_not_run``);
 - ``data_sets``: one row per (scenario, model, data set, estimand): the two
   planted values, ``unit_summary``'s estimate, interval and day-level p, the
   units and sessions used, whether the interval holds each planted value
@@ -88,6 +94,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from functools import partial
 from typing import NamedTuple
 
 import numpy as np
@@ -108,7 +115,7 @@ from .likelihoods import (
     mean,
 )
 from .newton import CONVERGED
-from .record import FitRecord, NoFit
+from .record import FitRecord, NoFit, reml_outcomes
 from .sessions import NOT_FITTED, SessionKey, fit_sessions
 from .support import Removed, require_tested_penalized
 from .terms import Design
@@ -127,6 +134,7 @@ __all__ = [
     "SimulationResult",
     "bootstrap_seeds",
     "data_seed",
+    "fit_model",
     "draw_data_set",
     "planted_value",
     "prepare_draws",
@@ -169,6 +177,23 @@ class Model:
         several sessions; a fit's ``c`` is :meth:`.terms.Design.contrast_on`).
     fit_by : {"session", "day", "animal"}
         The unit of the fit.
+    reml_terms : tuple of str
+        The curves whose penalties REML chooses in each unit's fit
+        (:func:`.sessions.fit_sessions`); empty: every penalty is the
+        design's.
+    unit_design : callable or None
+        ``rows of one unit (its sessions' rows, joined) -> Design``: each unit
+        of the fit is fitted with its own design, built on its own rows, as
+        a model that centers each unit on its own rows fits it; ``design``
+        then serves the checks and the planted coefficients (its coefficient
+        names must be every unit design's). None: every unit takes
+        ``design``. It must be a module-level function or a partial of one,
+        so that a process pool can send it.
+    penalties_from_animal : bool
+        At ``fit_by`` day or session: the curves of ``reml_terms`` are held
+        at the values the model's fit at the animal of the same data chose
+        (the rule of ``sessions.PENALTY_RULES``; :func:`fit_model` fits the
+        animal first). False: each unit chooses its own.
     """
 
     name: str
@@ -178,8 +203,15 @@ class Model:
     unit: str
     estimands: Mapping[str, np.ndarray]
     fit_by: FitBy = "session"
+    reml_terms: tuple[str, ...] = ()
+    unit_design: Callable[[pd.DataFrame], Design] | None = None
+    penalties_from_animal: bool = False
 
     def __post_init__(self) -> None:
+        if self.penalties_from_animal and self.fit_by == "animal":
+            raise ValueError(
+                f"model {self.name!r}: an animal's fit chooses its own penalties"
+            )
         n_coef = len(self.design.coef_names)
         if not self.estimands:
             raise ValueError(f"model {self.name!r} has no estimand")
@@ -660,6 +692,7 @@ def _session_rows(
     rows, estimates = [], {name: [] for name in model.estimands}
     for record in records:
         coef, vcov = np.asarray(record.coef), np.asarray(record.vcov)
+        outcomes = reml_outcomes(record.log_penalty, model.reml_terms)
         for name, c in model.estimands.items():
             left = [record.left_out[n] for n in model.used(c) if n in record.left_out]
             cause = record.no_fit or (left[0] if left else "")
@@ -686,6 +719,7 @@ def _session_rows(
                     "estimate": estimate,
                     "se": se,
                     "edf": record.edf,
+                    **outcomes,
                 }
             )
     return rows, {name: np.array(v) for name, v in estimates.items()}
@@ -764,6 +798,52 @@ def _without_weak_penalty(design: Design) -> Design:
     )
 
 
+def fit_model(
+    model: Model, sessions: Mapping[SessionKey, pd.DataFrame], *, kind: str, weak=True
+) -> list[FitRecord]:
+    """The model's records on ``sessions``, as a run fits them: one fit of
+    every unit with ``model.design``, or each unit with its own design
+    (``unit_design``), REML for ``model.reml_terms`` (with
+    ``penalties_from_animal``, held at the values of the model's fit at the
+    animal of the same ``sessions``, fitted here first); with ``weak``
+    False, without the weak penalty of simple terms (the unit targets, the
+    animal's fit too)."""
+    parent = None
+    if model.penalties_from_animal:
+        parent = fit_model(
+            replace(model, fit_by="animal", penalties_from_animal=False),
+            sessions,
+            kind=kind,
+            weak=weak,
+        )
+    if model.unit_design is None:
+        design = model.design if weak else _without_weak_penalty(model.design)
+    else:
+        design = partial(_unit_design, model=model, weak=weak)
+    return fit_sessions(
+        design,
+        sessions,
+        model.likelihood,
+        model=model.name,
+        kind=kind,
+        response=model.response,
+        unit=model.unit,
+        table_sha256={},
+        fit_by=model.fit_by,
+        reml_terms=model.reml_terms,
+        penalties_from=parent,
+    )
+
+
+def _unit_design(
+    own: Mapping[SessionKey, pd.DataFrame], *, model: Model, weak: bool
+) -> Design:
+    """One unit's design (``Model.unit_design`` on the unit's rows, joined in
+    the order given), without the weak penalty when ``weak`` is False."""
+    design = model.unit_design(pd.concat(list(own.values()), ignore_index=True))
+    return design if weak else _without_weak_penalty(design)
+
+
 def _unit_targets(
     model: Model,
     sessions: Mapping[SessionKey, pd.DataFrame],
@@ -774,16 +854,11 @@ def _unit_targets(
     off, reduced over the units; NaN under the Bernoulli and the Gaussian."""
     if isinstance(model.likelihood, (Bernoulli, Gaussian)):
         return dict.fromkeys(model.estimands, np.nan)
-    records = fit_sessions(
-        _without_weak_penalty(model.design),
+    records = fit_model(
+        model,
         _DataSet(sessions, model.response, means),
-        model.likelihood,
-        model=model.name,
         kind="target",
-        response=model.response,
-        unit=model.unit,
-        table_sha256={},
-        fit_by=model.fit_by,
+        weak=False,
     )
     _, estimates = _session_rows(model, records, {})
     return {
@@ -833,17 +908,7 @@ def _run_task(
     seeds = iter(bootstrap_seeds(simulation.seed, s, i, sum(n_estimands)))
     data_set_rows, session_rows = [], []
     for model in models:
-        records = fit_sessions(
-            model.design,
-            data,
-            model.likelihood,
-            model=model.name,
-            kind=scenario.name,
-            response=model.response,
-            unit=model.unit,
-            table_sha256={},
-            fit_by=model.fit_by,
-        )
+        records = fit_model(model, data, kind=scenario.name)
         target = (
             targets[s, model.name]
             if means is None
@@ -1035,6 +1100,10 @@ SUMMARY_COLUMNS = (
     "coverage_unit_se",
     "n_units_used_mean",
     "share_sessions_unused",
+    "n_reml_curves",
+    "share_reml_at_boundary",
+    "share_reml_grid",
+    "share_reml_not_run",
 )
 
 
@@ -1084,13 +1153,21 @@ def summarize(
     without a value for that cause; ``share_not_converged``, the share of the
     unit fits tried (status not ``not fitted``) that did not converge. A
     session dropped from a day or an animal that keeps a value is in none of
-    them. Over the sessions: ``n_sessions`` is the cohort's,
+    them. Each cause is the fitter's (a ``no_fit`` code, or a coefficient
+    the fit left out, ``support`` among them for the fitter's support rule).
+    Over the sessions: ``n_sessions`` is the cohort's,
     ``n_sessions_used_min`` and ``n_sessions_used_mean`` the sessions in the
     estimates, and ``share_sessions_unused``, ``1 - n_sessions_used_mean /
     n_sessions``, the mean share of the cohort's sessions an estimate leaves
     out; ``n_data_sets``,
     ``n_data_sets_with_estimate``, ``n_data_sets_with_interval`` and
     ``n_data_sets_with_day_p``; ``n_draws`` and ``seed`` the run's.
+
+    Over the REML curves of every unit fit (:func:`.record.reml_outcomes`):
+    ``n_reml_curves``, their number, and ``share_reml_at_boundary``,
+    ``share_reml_grid`` and ``share_reml_not_run``, the shares of them whose
+    choice ended at a bound of the search, whose search fell back to the
+    grid, and whose REML was not run (NaN with no REML curve).
     """
     out = []
     keys = ["scenario", "model", "estimand"]
@@ -1107,6 +1184,7 @@ def summarize(
         cause = fits["without_value"].to_numpy()
         tried = fits["status"].to_numpy() != NOT_FITTED
         unit_target = found["planted_unit"].to_numpy(dtype=float)
+        n_curves = int(fits["n_reml_curves"].sum())
         out.append(
             {
                 "scenario": scenario,
@@ -1156,6 +1234,15 @@ def summarize(
                 "n_units_used_mean": float(group["n_units_used"].mean()),
                 "share_sessions_unused": 1.0
                 - float(group["n_sessions_used"].mean()) / len(simulation.sessions),
+                "n_reml_curves": n_curves,
+                **{
+                    f"share_reml_{name}": (
+                        float(fits[f"n_reml_{name}"].sum()) / n_curves
+                        if n_curves
+                        else np.nan
+                    )
+                    for name in ("at_boundary", "grid", "not_run")
+                },
             }
         )
     return pd.DataFrame(out, columns=list(SUMMARY_COLUMNS))

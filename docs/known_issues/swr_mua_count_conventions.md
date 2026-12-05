@@ -9,7 +9,7 @@ are cross-substituted in an exposure/offset term.
 
 The per-stop `n_swr_events` / `n_mua_events` counts (stop-level tables — `stop_table.parquet`) do **not**
 exactly equal the timebin/onset counts of SWR/MUA events used by the per-bin (Family B)
-and onset tables. Across the 218 HPC sessions the stop-level totals are slightly **larger**:
+design, retired on 2026-11-29, and by the onset table. Across the 218 HPC sessions the stop-level totals are slightly **larger**:
 
 | count | stop-level rule | vs bin/onset | Δ |
 | --- | --- | --- | --- |
@@ -52,12 +52,11 @@ and onset tables. Across the 218 HPC sessions the stop-level totals are slightly
 > - **Exposure.** Both time terms lose excluded time, by different rules:
 >   - A stop's `immobility_duration_s` is its span (`stop_end - stop_start`) less
 >     exactly the excluded seconds inside it, so it is no longer the stop's span.
->   - A per-bin row is dropped whole when it touches excluded time: Family B's design,
->     a PFC fit bin (its +/-0.25 s basis window).
->   - A Family B bin is also dropped when its history window
->     (`model_specs.longest_history_window_s`, 0.15 s) reaches excluded time.
->   - The per-bin exposure therefore loses a little more than the stop-level one: the
->     partial bins at the edges and the history margin. Whole bins are dropped where
+>   - A per-bin row is dropped whole when it touches excluded time: a PFC fit bin
+>     (its +/-0.25 s basis window). The visit time bins of the rate model end where
+>     excluded time begins (`replay_models/visit_design.py`).
+>   - The per-bin exposure therefore differs from the stop-level one: the partial
+>     bins at the edges. Whole bins are dropped where
 >     the stop table subtracts exact seconds. That is one more reason the two grains'
 >     terms are not interchangeable.
 > - **Residual.** A dropped event that starts outside excluded time and runs into it

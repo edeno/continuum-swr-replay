@@ -1,0 +1,53 @@
+{
+  "produced_by": "scripts/figures/generate_figure05.py",
+  "git_commit": "34d9c8be0b1e-dirty",
+  "content_series_run": "real-draft5__response-real",
+  "tables": {
+    "units": {
+      "sha256": "42bd6b23b4f6b4fdf172b9330ce51750ec9991814dee0a4186674202ae475309",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "values": {
+      "sha256": "27101cd14329508c0eabd2871302190296b4d038b3c960a6a7a0e17974c62e30",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "values__over_animals__animal__joint": {
+      "sha256": "040ffcfd24a88e6f7b8365919df5b08490adbf4e0c848901a5172158507d0225",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "current_arm_clock_curves": {
+      "sha256": "1101d00a853992ff385a820939bf4cfebae96010b092779a4d4e8d276bdef028",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "current_arm_clock_curves__over_animals__animal": {
+      "sha256": "a740783b9c2f80b5ba521742baf35461fb5bf6408583b2a82f5a82f7d928d39c",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "recency_curves": {
+      "sha256": "5947c6f0644351951b7f4c3e160673e9793966d347ada79160ee87491284a363",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    },
+    "recency_curves__over_animals__animal": {
+      "sha256": "5e04b397004742a7abb79c6261b76a30388f6727400aefabd84de5d4ea64d583",
+      "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+    }
+  },
+  "rates": {
+    "folder": "real-draft5__response-real",
+    "tables": {
+      "observed_shares": {
+        "sha256": "cd45c5eee6e4939f59d3772e8f630396d1fa78138298b4691f8177106edd65d3",
+        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+      },
+      "observed_shares__over_animals__animal": {
+        "sha256": "2ccc123ce90258b72bb43c3f252e7ef97165f1edd66d1c3e38feb2962b58602f",
+        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+      }
+    }
+  },
+  "heldout": {
+    "settings": "folds5_block5_reml_models41d0fcb1",
+    "gains": "9a0bf8ee6e0c9f7f26d389d989df6d0e0c25dcc3cadfda84171bd89e11060ddf",
+    "gain_summary": "4523850f14d53c324429640e60187ecdcab706a52fa0d14954f21c600821cb0b"
+  }
+}

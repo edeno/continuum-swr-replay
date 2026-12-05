@@ -10,6 +10,8 @@ from continuum_swr_replay.data_loaders.constants import (
 )
 from continuum_swr_replay.tables.columns import require_columns
 
+__all__ = ["prepare_port_experiences"]
+
 _PORT_EXPERIENCE_COLUMNS = (
     "experience_id",
     "movement_trial_number",
@@ -26,7 +28,7 @@ _PORT_EXPERIENCE_COLUMNS = (
 )
 
 
-def _prepare_port_experiences(port_experiences: pd.DataFrame) -> pd.DataFrame:
+def prepare_port_experiences(port_experiences: pd.DataFrame) -> pd.DataFrame:
     """Validate and chronologically order the canonical experience stream."""
     require_columns(port_experiences, _PORT_EXPERIENCE_COLUMNS, "the port experiences")
     out = port_experiences.copy()

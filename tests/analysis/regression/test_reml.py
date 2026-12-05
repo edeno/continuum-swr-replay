@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import gc
 import json
 import re
+import weakref
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -13,7 +15,7 @@ import numpy as np
 import pytest
 import scipy.optimize
 
-from continuum_swr_replay.analysis.regression import reml, runtime
+from continuum_swr_replay.analysis.regression import newton, reml, runtime
 from continuum_swr_replay.analysis.regression.constants import (
     LOG_PENALTY_BOUNDS,
     NULL_SPACE_EDF_TOL,
@@ -291,6 +293,214 @@ def test_a_design_not_finite_is_counted_before_it_is_rotated(family: str) -> Non
         reml_and_derivatives(lik, X, data.y, data.aux, blocks, [0.0, 0.0])
 
 
+@pytest.mark.parametrize("what", ["design", "response"])
+def test_a_session_not_finite_is_refused_once_when_made_ready(
+    what: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A NaN in the design or the response is refused when the session is
+    made ready for its fits, before any fit, with the session's label; a
+    session made ready is checked once, not at each score of a search."""
+    lik, data, blocks = _session("poisson", 2, seed=3)
+    bad = data.X.copy() if what == "design" else data.y.copy()
+    if what == "design":
+        bad[4, blocks[1].columns[1]] = np.nan
+        broken = replace(data, X=bad, name="peanut_02")
+        message = r"session 0 \(peanut_02\): design not finite in 1 entries"
+    else:
+        bad[7] = np.nan
+        broken = replace(data, y=bad, name="peanut_02")
+        message = r"session 0 \(peanut_02\): response not finite on 1 rows"
+    with pytest.raises(ValueError, match=message):
+        select_penalties(lik, [broken], blocks)
+    checks = []
+    check = reml._check_design_finite
+    monkeypatch.setattr(
+        reml, "_check_design_finite", lambda X: checks.append(X.shape) or check(X)
+    )
+    search = select_penalties(lik, [data], blocks).search
+    assert search.n_grid_points > 1 and search.n_outer_steps > 0
+    assert len(checks) == 1
+
+
+def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A session made ready keeps its last fit from zero coefficients: a score
+    from zero at the same log penalties, with or without derivatives, makes
+    no new fit and equals the score of a session made afresh; another log
+    penalty or a warm start makes a new fit, and so do other block objects
+    (the session is made ready again for them), and a session released."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    fits = []
+    newton_fit = reml._fit_one
+    monkeypatch.setattr(
+        reml, "_fit_one", lambda *a, **k: fits.append(1) or newton_fit(*a, **k)
+    )
+    rho = np.array([1.0, 3.0])
+    with jax.enable_x64(True):
+        first = reml._session_score(lik, data, blocks, rho, None, False)
+        again = reml._session_score(lik, data, blocks, rho.copy(), None, True)
+    assert len(fits) == 1
+    fresh = _score(lik, data, blocks, rho)
+    assert len(fits) == 2
+    for score in (first, again):
+        np.testing.assert_array_equal(score.fit.beta, fresh.fit.beta)
+        np.testing.assert_array_equal(score.covariance, fresh.covariance)
+        assert score.score == fresh.score
+    np.testing.assert_array_equal(again.gradient, fresh.gradient)
+    np.testing.assert_array_equal(again.hessian, fresh.hessian)
+    with jax.enable_x64(True):
+        reml._session_score(lik, data, blocks, rho + 0.5, None, False)
+        reml._session_score(lik, data, blocks, rho, first.fit.beta, False)
+        assert len(fits) == 4
+        others = [PenaltyBlock(b.columns, b.S) for b in blocks]
+        again = reml._session_score(lik, data, others, rho + 0.5, None, False)
+        assert len(fits) == 5
+        reml._session_score(lik, data, others, rho + 0.5, None, False)
+        assert len(fits) == 5
+        data.release()
+        assert data._prepared is None
+        reml._session_score(lik, data, others, rho + 0.5, None, False)
+    assert len(fits) == 6
+
+
+def _made_ready(monkeypatch: pytest.MonkeyPatch) -> list:
+    """Weak references to each session made ready from now on."""
+    made = []
+    prepared = reml._PreparedSession.__init__
+
+    def kept(self, *a, **k):
+        prepared(self, *a, **k)
+        made.append(weakref.ref(self))
+
+    monkeypatch.setattr(reml._PreparedSession, "__init__", kept)
+    return made
+
+
+def test_dropping_the_data_frees_the_session_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The session made ready holds the arrays it reads, not the
+    ``SessionData``: with the garbage collector off, dropping the data frees
+    it (its padded design on the device with it)."""
+    made = _made_ready(monkeypatch)
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    gc.disable()
+    try:
+        refit_session(lik, data, blocks, [1.0, 1.0])
+        assert len(made) == 1 and made[0]() is not None
+        del data
+        assert made[0]() is None
+    finally:
+        gc.enable()
+
+
+def _separated(seed: int) -> tuple[object, SessionData, list[PenaltyBlock]]:
+    """A Poisson session with a 0/1 column whose rows hold no event: its fit
+    has no finite maximum along that column, and the refit leaves it out."""
+    lik, data, blocks = _session("poisson", 2, seed=seed)
+    flag = (np.arange(data.X.shape[0]) % 5 == 0).astype(float)
+    X = np.column_stack([data.X, flag])
+    y = np.where(flag == 1.0, 0.0, data.y)
+    return lik, SessionData(X, y, data.aux), blocks
+
+
+def test_the_rounds_of_a_refit_release_their_sessions_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Each round of :func:`refit_session` fits a copy of the data with
+    columns made inactive; the copies' sessions made ready are released when
+    the refit returns: only the data given keeps one (collector off)."""
+    made = _made_ready(monkeypatch)
+    lik, data, blocks = _separated(seed=4)
+    gc.disable()
+    try:
+        refit = refit_session(lik, data, blocks, [1.0, 1.0])
+        assert refit.left_out.tolist() == [data.X.shape[1] - 1]
+        alive = [ref() for ref in made if ref() is not None]
+        assert len(made) == 2 and alive == [data._prepared[2]]
+    finally:
+        gc.enable()
+
+
+def test_the_arrays_of_a_session_made_ready_are_read_only() -> None:
+    """Once a session is made ready its arrays cannot change: a write in
+    place raises (a caller that changes the data makes a new SessionData)."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    refit_session(lik, data, blocks, [1.0, 1.0])
+    for array in (data.X, data.y, data.aux):
+        with pytest.raises(ValueError, match="read-only"):
+            array[0] = 1.0
+
+
+def test_the_kept_fit_from_zero_follows_the_newton_rules(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The kept fit from zero is read again only under the same Newton
+    tolerance and step cap; its arrays are read-only."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    fits = []
+    newton_fit = reml._fit_one
+    monkeypatch.setattr(
+        reml, "_fit_one", lambda *a, **k: fits.append(k) or newton_fit(*a, **k)
+    )
+    rho = np.array([1.0, 3.0])
+    with jax.enable_x64(True):
+        first = reml._session_score(lik, data, blocks, rho, None, False)
+        reml._session_score(lik, data, blocks, rho, None, False)
+        assert len(fits) == 1
+        monkeypatch.setattr(newton, "NEWTON_DECREMENT_TOL", 1e-6)
+        reml._session_score(lik, data, blocks, rho, None, False)
+        assert len(fits) == 2
+        monkeypatch.setattr(newton, "NEWTON_MAX_STEPS", 50)
+        reml._session_score(lik, data, blocks, rho, None, False)
+    assert len(fits) == 3 and fits[-1]["max_iter"] == 50
+    kept = data._prepared[2]._cold[1]
+    for array in (kept.beta, kept.A, kept.running_away):
+        assert not array.flags.writeable
+    assert first.fit.beta is not kept.beta  # rotated back: a new array
+
+
+@pytest.mark.parametrize("family", FAMILIES)
+def test_derivatives_of_the_free_blocks_are_those_of_every_block(
+    family: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The derivatives in the log penalties of some blocks only (a search with
+    the others held) are the rows and columns of those blocks of the
+    derivatives in every block; the Laplace kernel makes the derivative of
+    the information for those blocks only. To the bit on the CPU for every
+    family, and on a GPU for the Poisson, the Bernoulli and the Gaussian; on
+    a GPU the grouped softmax's derivatives, score and fit agree to rounding
+    (a different compiled graph: entries moved by up to 4.4e-16 when
+    measured)."""
+    lik, data, blocks = _session(family, 3, seed=11)
+    rho = np.array([0.5, 2.0, -1.0])
+    every = _score(lik, data, blocks, rho)
+    made = []
+    kernel = reml._laplace_derivatives
+
+    def recorded(*args, **kwargs):
+        made.append(np.asarray(args[-1]).tolist())
+        return kernel(*args, **kwargs)
+
+    monkeypatch.setattr(reml, "_laplace_derivatives", recorded)
+    free = np.array([0, 2])
+    with jax.enable_x64(True):
+        some = reml._session_score(lik, data, blocks, rho, None, True, free)
+    assert made == ([] if family == "gaussian" else [[0, 2]])
+    pairs = [
+        (some.gradient, every.gradient[free]),
+        (some.hessian, every.hessian[np.ix_(free, free)]),
+        (np.array(some.score), np.array(every.score)),
+        (some.fit.beta, every.fit.beta),
+    ]
+    for got, want in pairs:
+        if family == "grouped_softmax" and jax.default_backend() == "gpu":
+            np.testing.assert_allclose(got, want, rtol=1e-12, atol=1e-14)
+        else:
+            np.testing.assert_array_equal(got, want)
+
+
 @pytest.mark.parametrize("family", ["poisson", "bernoulli", "grouped_softmax"])
 def test_a_converged_fit_whose_a_is_not_positive_definite_raises(
     family: str, monkeypatch: pytest.MonkeyPatch
@@ -302,8 +512,8 @@ def test_a_converged_fit_whose_a_is_not_positive_definite_raises(
     newton_fit = reml._fit_one
 
     def cracked(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        return replace(fit, A=-np.eye(fit.A.shape[0])), problem
+        fit = newton_fit(*args, **kwargs)
+        return replace(fit, A=-np.eye(fit.A.shape[0]))
 
     monkeypatch.setattr(reml, "_fit_one", cracked)
     with pytest.raises(np.linalg.LinAlgError, match="not positive definite"):
@@ -455,14 +665,14 @@ def test_a_numerical_failure_at_the_reference_point_raises(
         lik, data, blocks = _session("poisson", 1, seed=4 + seed)
         sessions.append(data)
     sessions[1] = replace(sessions[1], name="peanut_02")
-    newton_fit = reml._fit_one
+    newton_fit = reml._PreparedSession._fit
 
-    def fails_for_one(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        mine = args[2] is sessions[1].y
-        return (replace(fit, status=HALVING_FAILED) if mine else fit), problem
+    def fails_for_one(prepared, *args, **kwargs):
+        fit = newton_fit(prepared, *args, **kwargs)
+        mine = prepared.X is sessions[1].X
+        return replace(fit, status=HALVING_FAILED) if mine else fit
 
-    monkeypatch.setattr(reml, "_fit_one", fails_for_one)
+    monkeypatch.setattr(reml._PreparedSession, "_fit", fails_for_one)
     with pytest.raises(ValueError, match=r"session 1 \(peanut_02\): step halving"):
         select_penalties(lik, sessions, blocks)
 
@@ -535,6 +745,29 @@ def test_pooled_invariant_to_duplication() -> None:
     np.testing.assert_allclose(twice.rho, once.rho, rtol=0, atol=1e-6)
     assert twice.score == pytest.approx(2 * once.score, rel=1e-10)
     assert once.search.n_grid_points == 25  # the product of five points per term
+
+
+def test_a_held_penalty_keeps_its_value() -> None:
+    """With the second of two blocks held, the search moves only the first:
+    the held log penalty comes back as given (its gradient entry NaN), the
+    grid is the one-term grid, and the free log penalty is the best point of
+    a fine scan of the pooled score along it, the held one fixed."""
+    lik, data, blocks = _session("poisson", 2, seed=7)
+    result = select_penalties(lik, [data], blocks, held={1: 3.0})
+    assert result.rho[1] == 3.0
+    assert np.isnan(result.gradient[1]) and np.isfinite(result.gradient[0])
+    assert result.search.n_grid_points == 31
+    scan = np.arange(-4.0, 16.0, 0.05)
+    scores = [
+        pooled_reml(lik, [data], blocks, [r, 3.0], derivatives=False).score
+        for r in scan
+    ]
+    assert result.score <= min(scores) + 1e-8
+    assert abs(result.rho[0] - scan[int(np.argmin(scores))]) < 0.05
+    with pytest.raises(ValueError, match="every penalty is held"):
+        select_penalties(lik, [data], blocks, held={0: 1.0, 1: 3.0})
+    with pytest.raises(ValueError, match="not one of the 2 blocks"):
+        select_penalties(lik, [data], blocks, held={2: 1.0})
 
 
 def test_more_than_three_terms_use_one_term_grids() -> None:
@@ -789,10 +1022,13 @@ def test_a_linear_term_beside_its_smooth_is_not_identified(rho: float) -> None:
 
 def test_an_unconverged_search_raises(monkeypatch: pytest.MonkeyPatch) -> None:
     """A search that runs out of steps, or whose step no halving accepts, is
-    an error that gives the last log penalties, the gradient and the steps."""
+    an error of its own kind (``PenaltySearchNotConverged``) that gives the
+    last log penalties, the gradient and the steps."""
     lik, data, blocks = _session("poisson", 2, seed=7)
     monkeypatch.setattr(reml, "REML_MAX_STEPS", 1)
-    with pytest.raises(ValueError, match=r"not converge.*1 step.*gradient"):
+    with pytest.raises(
+        reml.PenaltySearchNotConverged, match=r"not converge.*1 step.*gradient"
+    ):
         refine_penalties(lik, [data], blocks, [-5.0, 15.0])
     with pytest.raises(ValueError, match=r"not converge.*1 step.*gradient"):
         select_penalties(lik, [data], blocks)
@@ -866,12 +1102,12 @@ def test_grid_points_that_fail_are_counted_by_status(
     lik, data, blocks = _session("poisson", 1, seed=4)
     newton_fit = reml._fit_one
 
-    def fails_when_weak(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
+    def fails_when_weak(problem, S, *args, **kwargs):
+        fit = newton_fit(problem, S, *args, **kwargs)
         # The penalty's largest eigenvalue, whatever basis it is given in.
-        strength = np.linalg.eigvalsh(args[4])[-1] / blocks[0].eigenvalues[-1]
+        strength = np.linalg.eigvalsh(S)[-1] / blocks[0].eigenvalues[-1]
         weak = strength < np.exp(-4.5)
-        return (replace(fit, status=STEP_LIMIT) if weak else fit), problem
+        return replace(fit, status=STEP_LIMIT) if weak else fit
 
     monkeypatch.setattr(reml, "_fit_one", fails_when_weak)
     result = select_penalties(lik, [data], blocks)
@@ -886,18 +1122,18 @@ def test_grid_failures_of_two_sessions_with_one_status_are_summed(
     the count for that status is the sum over both, not the count of one."""
     lik, first, blocks = _session("poisson", 1, seed=4)
     _, second, _ = _session("poisson", 1, seed=5)
-    newton_fit = reml._fit_one
+    newton_fit = reml._PreparedSession._fit
 
-    def fails_at_one_end(*args, **kwargs):
-        fit, problem = newton_fit(*args, **kwargs)
-        strength = np.linalg.eigvalsh(args[4])[-1] / blocks[0].eigenvalues[-1]
-        if args[2] is first.y:
+    def fails_at_one_end(prepared, rho, S, *args, **kwargs):
+        fit = newton_fit(prepared, rho, S, *args, **kwargs)
+        strength = np.linalg.eigvalsh(S)[-1] / blocks[0].eigenvalues[-1]
+        if prepared.X is first.X:
             fails = strength < np.exp(-4.5)  # log penalties -10 to -5
         else:
             fails = strength > np.exp(17.5)  # log penalties 18 to 20
-        return (replace(fit, status=STEP_LIMIT) if fails else fit), problem
+        return replace(fit, status=STEP_LIMIT) if fails else fit
 
-    monkeypatch.setattr(reml, "_fit_one", fails_at_one_end)
+    monkeypatch.setattr(reml._PreparedSession, "_fit", fails_at_one_end)
     search = select_penalties(lik, [first, second], blocks).search
     assert search.grid_failures == {STEP_LIMIT: 9}
     assert sum(search.grid_failures.values()) == 9

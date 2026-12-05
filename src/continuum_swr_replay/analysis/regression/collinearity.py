@@ -11,9 +11,11 @@ the information ``H`` (:func:`weighted_design`):
 
 When the design has an intercept it is projected out of every other column
 first (in a fit of several sessions, the baseline copies of each session,
-``terms.py``, in its place), so a term's measures are about the variation the intercept does not
-explain (else a 0/1 column whose mean is 0.85 would count as 85 % explained by
-the intercept alone). Then, for each term ``i`` with columns ``Xi`` and the
+``terms.py``, in its place; a day copy of a per-day level is not projected
+out: it is an ordinary column of its category's term, one of the shared
+columns of each session's block), so a term's measures are about the
+variation the intercept does not explain (else a 0/1 column whose mean is
+0.85 would count as 85 % explained by the intercept alone). Then, for each term ``i`` with columns ``Xi`` and the
 other terms' columns ``X0``, QR of ``[X0, Xi]`` gives
 ``R = [[R00, R0i], [0, Rii]]`` and mgcv's three concurvity measures
 (``concurvity(fit, full = TRUE)``; :func:`concurvity`):
@@ -32,8 +34,8 @@ for a term of several (:func:`separable`).
 
 mgcv computes the measures on the unweighted model matrix, with the intercept
 among the parametric columns ("para"). A smooth whose sum-to-zero constraint
-was computed on the same rows is orthogonal to the intercept, so on unit
-weights its measures are mgcv's.
+was computed on the same rows is orthogonal to the intercept on those rows, so
+on unit weights its measures are mgcv's.
 """
 
 from __future__ import annotations
@@ -41,6 +43,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 
 import numpy as np
+import scipy.linalg
 
 from .likelihoods import GroupedSoftmax, Likelihood
 from .reml import _positions
@@ -48,12 +51,15 @@ from .runtime import in_float64
 
 __all__ = [
     "MAX_EXPLAINED",
+    "NOT_ASKED",
     "NOT_VARYING",
     "RANK_TOL",
     "VARIES_TOL",
     "concurvity",
+    "not_measured",
     "separable",
     "term_collinearity",
+    "vif",
     "weighted_design",
 ]
 
@@ -72,6 +78,11 @@ VARIES_TOL = 1e-10
 
 #: Why a term that does not vary is not measured.
 NOT_VARYING = "does not vary in the session beyond the intercept"
+
+#: Why no term of a fit is measured: the fit was asked for without its
+#: collinearity record (``sessions.fit_units`` with ``collinearity=False``:
+#: a held-out fold fit, whose score reads the coefficients only).
+NOT_ASKED = "not computed: the fit was asked for without its collinearity record"
 
 
 def weighted_design(
@@ -179,10 +190,18 @@ def _range(M: np.ndarray) -> np.ndarray:
     """An orthonormal basis of the range of ``M``, its singular values above
     ``RANK_TOL`` times the largest: the other terms of a session can hold
     columns that are zero there (a smooth's basis functions beyond the
-    session's values), which add no direction."""
+    session's values), which add no direction.
+
+    NumPy's SVD is LAPACK's divide-and-conquer driver, which does not converge
+    on some finite, rank-deficient matrices (two reduced designs of the real
+    kind-model fits, 2026-12-01); the plain driver does, so it is used when
+    the first one refuses."""
     if M.shape[1] == 0:
         return M[:, :0]
-    U, singular, _ = np.linalg.svd(M, full_matrices=False)
+    try:
+        U, singular, _ = np.linalg.svd(M, full_matrices=False)
+    except np.linalg.LinAlgError:
+        U, singular, _ = scipy.linalg.svd(M, full_matrices=False, lapack_driver="gesvd")
     return U[:, singular > np.sqrt(RANK_TOL) * max(singular[0], 0.0)]
 
 
@@ -205,6 +224,15 @@ def _largest_ratio(cross: np.ndarray, whole: np.ndarray) -> float:
 
 
 @in_float64
+def vif(r2: float) -> float:
+    """The variance inflation factor of a column that the others explain by
+    ``r2``: ``1 / (1 - r2)``; infinite when ``1 - r2`` is at most
+    :data:`RANK_TOL` (the others span it); NaN for a NaN ``r2``."""
+    if np.isnan(r2):
+        return float("nan")
+    return float(np.inf if 1.0 - r2 <= RANK_TOL else 1.0 / (1.0 - r2))
+
+
 def term_collinearity(
     lik: Likelihood,
     X: np.ndarray,
@@ -239,8 +267,10 @@ def term_collinearity(
         none. Each must be active.
     session_copies : sequence of (slice, sequence of int), or None
         In a fit of several sessions with baseline copies, each session's
-        rows (contiguous) and its active copy columns. Then each session's
-        copies are projected out of its own rows (a copy is zero on the
+        rows (contiguous) and its active baseline copy columns (a day copy
+        of a per-day level is a column of its term, among the shared ones).
+        Then each session's copies are projected out of its own rows (a copy
+        is zero on the
         other sessions' rows, also once weighted, so the copies of different
         sessions are orthogonal): for each session, the weighted rows of its
         copies and of the other active columns, the copies' range (their
@@ -291,8 +321,7 @@ def term_collinearity(
         m = measures[name]
         if cols.size == 1:
             r2 = m["estimate"]
-            vif = np.inf if 1.0 - r2 <= RANK_TOL else 1.0 / (1.0 - r2)
-            out[name] = {"r2": r2, "vif": float(np.nan if np.isnan(r2) else vif)}
+            out[name] = {"r2": r2, "vif": vif(r2)}
         else:
             out[name] = {key: m[key] for key in ("observed", "worst", "estimate")}
         if "not_measured" in m:
@@ -345,6 +374,25 @@ def _concurvity_by_session(
         intercept=[place[c] for c in projected if c not in copies],
         size=size,
     )
+
+
+def not_measured(
+    beta: np.ndarray, terms: Mapping[str, np.ndarray], reason: str
+) -> dict[str, dict[str, float]]:
+    """The collinearity record of a fit whose terms are not measured: each
+    term with an active column (``beta`` finite there; shape ``(p,)``) has
+    :func:`term_collinearity`'s keys at NaN and ``"not_measured"`` the
+    ``reason``."""
+    active = np.isfinite(beta)
+    out = {}
+    for name, cols in terms.items():
+        cols = np.asarray(cols, dtype=int)
+        n_active = int(active[cols].sum())
+        if not n_active:
+            continue
+        keys = ("r2", "vif") if n_active == 1 else ("observed", "worst", "estimate")
+        out[name] = {key: float("nan") for key in keys} | {"not_measured": reason}
+    return out
 
 
 def separable(collinearity: Mapping[str, Mapping[str, float]]) -> dict[str, bool]:

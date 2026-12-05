@@ -1,0 +1,294 @@
+"""The behavior summary's content series values, read from a tiny made-up
+content series run: each odds ratio from its table, row and scale; each
+observed share in its cell, merged as Figure 4d merges it; a missing table or
+a partial run refuses; every value is pending as a draft."""
+
+from __future__ import annotations
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_comparison as csc,
+)
+from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.reported.behavior import content_series as c
+from continuum_swr_replay.reported.behavior.common import TAGS
+from continuum_swr_replay.reported.questions import tag_problems
+
+ANIMALS = "a1,a2"
+WHOLE = {"partial": False, "animals_planned": ANIMALS, "animals_read": ANIMALS}
+PLAN = {"sessions": {"a1": [["a1", "20200101", "02_r1"]]}}
+
+
+def _value_tables() -> dict[str, pd.DataFrame]:
+    """Every estimand at both scales; the raw unit's log value 0.1, the
+    other scale's 7 (a value read at the wrong scale shows)."""
+    out = {}
+    for model, name in c.VALUE_TABLES.items():
+        rows = [
+            {
+                "estimand_id": e.estimand,
+                "scale": scale,
+                "tested": tested,
+                "estimate": value,
+                "low": value - 0.1,
+                "high": value + 0.2,
+                "n_animals": 2,
+                "n_animals_same_sign": 2,
+                "n_units_without_value": 0,
+                **WHOLE,
+            }
+            for e in c.ESTIMANDS
+            if e.model == model
+            for scale, value in (("per_raw_unit", 0.1), ("per_row_sd", 7.0))
+            for tested in ("SWR", "No SWR", "SWR minus No SWR")
+        ]
+        # an estimand read at both scales (value_arm) is one row per scale
+        out[name] = pd.DataFrame(rows).drop_duplicates(
+            ["estimand_id", "scale", "tested"]
+        )
+    return out
+
+
+def _observed_shares() -> pd.DataFrame:
+    """Two animals' shares in cells of 0.5 s to 8 s after arrival. SWR events
+    are few in the first four cells (merged into 0 to 2 s), No SWR events
+    are many everywhere. Each event has a current arm (1 arm) and the
+    other patches' arms (4 arms, 3 for a2)."""
+    rows = []
+    for animal, other_arms in (("a1", 4.0), ("a2", 3.0)):
+        for kind in ("SWR", "No SWR"):
+            for j in range(16):
+                events = 4 if (kind == "SWR" and j < 4) else 20
+                current = 0.05 * (j + 1) if animal == "a1" else 0.2
+                row = {
+                    "animal": animal, "kind": kind, "state": "all",
+                    "axis": "arrival", "cell": str(j), "point": 0.5 * j + 0.25,
+                    "cell_start_s": 0.5 * j, "cell_end_s": 0.5 * j + 0.5,
+                    "events": events, "visits": events, "why_no_value": "",
+                }  # fmt: skip
+                for klass in ps.ARM_CLASSES:
+                    share = {"current": current, "leaf_other_patches": 1 - current}
+                    arms = {"current": 1.0, "leaf_other_patches": other_arms}
+                    has = klass in share
+                    row[f"share_{klass}"] = share.get(klass, np.nan)
+                    row[f"share_per_arm_{klass}"] = (
+                        share[klass] / arms[klass] if has else np.nan
+                    )
+                    row[f"arms_{klass}"] = arms.get(klass, np.nan)
+                    row[f"events_with_{klass}"] = events if has else 0
+                    row[f"events_without_{klass}"] = 0 if has else events
+                rows.append(row)
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
+QUESTIONS = {comparison.name: comparison.question for comparison in csc.COMPARISONS}
+
+
+def _gains(partial: bool = False) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The held-out stage's gains and summary: every entry of
+    ``HELDOUT_ENTRIES`` and one comparison the panel does not draw, the
+    animal fits' rows, each with its own number; with ``partial``, as a
+    stage whose day units were not scored."""
+    stage = {**WHOLE, "partial": partial, "animals_read": "" if partial else ANIMALS}
+    comparisons = [comparison for _, comparison in csc.HELDOUT_ENTRIES]
+    comparisons.append("joint:unc against joint")
+    gains, summary = [], []
+    for i, comparison in enumerate(comparisons):
+        for k, kind in enumerate(("SWR", "No SWR")):
+            estimate = 0.001 * (i + 1) + 0.0001 * k
+            shared = {
+                "fit_by": "animal",
+                "comparison": comparison,
+                "kind": kind,
+                "question": QUESTIONS[comparison],
+                **stage,
+            }
+            summary.append(
+                {
+                    **shared,
+                    "reading": "step",
+                    "n_folds": 5,
+                    "block_visits": 5,
+                    "penalties": "reml",
+                    "estimate": estimate,
+                    "low": estimate - 0.0005,
+                    "high": estimate + 0.0007,
+                    "n_animals": 2,
+                    "n_animals_positive": 1 + k,
+                    "n_units_without_value": 0,
+                }
+            )
+            gains += [
+                {**shared, "animal": animal, "gain_per_event": estimate}
+                for animal in ANIMALS.split(",")
+            ]
+    return pd.DataFrame(gains), pd.DataFrame(summary)
+
+
+def write_run(root, found, heldout=None):
+    run_dir = root / "run"
+    (run_dir / "summaries").mkdir(parents=True)
+    for name, table in found.items():
+        table.to_parquet(run_dir / "summaries" / f"{name}.parquet")
+    (run_dir / "run.json").write_text(json.dumps(PLAN))
+    gains, summary = _gains() if heldout is None else heldout
+    stage = run_dir / "heldout" / "folds5_block5_reml_models0" / "summary"
+    stage.mkdir(parents=True)
+    gains.to_parquet(stage / "gains.parquet")
+    summary.to_parquet(stage / "gain_summary.parquet")
+    return run_dir
+
+
+def tables():
+    return {c.OBSERVED_SHARES: _observed_shares(), **_value_tables()}
+
+
+def build(tmp_path, found=None, heldout=None):
+    run = c.read_content_run(
+        write_run(tmp_path, tables() if found is None else found, heldout)
+    )
+    return {v.key: v for v in c.content_series_values(run)}
+
+
+def test_each_odds_ratio_is_exp_of_its_raw_unit_row(tmp_path):
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    for e in c.ESTIMANDS:
+        stored = 0.1 if e.scale == "per_raw_unit" else 7.0
+        for word in ("swr", "no_swr", "difference"):
+            key = f"content_series_{e.word}_{word}"
+            assert got[key] == pytest.approx(np.exp(stored))
+            assert got[f"{key}_low"] == pytest.approx(np.exp(stored - 0.1))
+            assert got[f"{key}_high"] == pytest.approx(np.exp(stored + 0.2))
+            assert got[f"{key}_animals_same_sign"] == 2
+            assert values[key].figures == e.tags.figures
+    assert values["content_series_previous_event_same_kind_swr"].figures == ("6d",)
+
+
+def test_the_observed_shares_are_read_in_the_merged_cell_that_holds_them(tmp_path):
+    got = {k: v.value for k, v in build(tmp_path).items()}
+    # No SWR: the first cell holds 5 % of its events alone, so 1.5 to 2 s is
+    # its own cell (cell 3): a1 0.2, a2 0.2 on the current arm
+    assert got["content_series_share_current_arm_early_no_swr"] == pytest.approx(0.2)
+    assert got["content_series_share_current_arm_early_no_swr_cell_start"] == 1.5
+    assert got["content_series_share_other_patches_early_no_swr"] == pytest.approx(0.8)
+    # SWR: 32 of 512 events in the first four cells: merged to 0 to 2 s; a1's
+    # mean over its four events (0.05 to 0.2), a2's 0.2
+    assert got["content_series_share_current_arm_early_swr_cell_start"] == 0.0
+    assert got["content_series_share_current_arm_early_swr_cell_end"] == 2.0
+    assert got["content_series_share_current_arm_early_swr"] == pytest.approx(
+        (0.125 + 0.2) / 2
+    )
+    # 5.5 to 6 s is cell 11: a1 0.6, a2 0.2
+    assert got["content_series_share_current_arm_later_swr"] == pytest.approx(0.4)
+    assert got["content_series_share_current_arm_later_no_swr_animals"] == 2
+    # the even share: every event of both kinds, (4 + 3) / 2 arms over nine
+    assert got["content_series_share_other_patches_even"] == pytest.approx(3.5 / 9)
+
+
+def test_every_content_series_value_carries_the_draft_note(tmp_path):
+    values = build(tmp_path)
+    assert all(c.DRAFT_NOTE in v.pending for v in values.values())
+    assert "has no provenance record" in values["content_series_reward_swr"].pending
+
+
+def test_a_partial_table_or_a_missing_one_refuses(tmp_path):
+    found = tables()
+    found[c.OBSERVED_SHARES].loc[0, "partial"] = True
+    with pytest.raises(ValueError, match="'observed_shares' is partial"):
+        build(tmp_path / "a", found)
+    found = tables()
+    del found[c.VALUE_TABLES[c.PREVIOUS_EVENT]]
+    with pytest.raises(FileNotFoundError, match="joint:prev"):
+        build(tmp_path / "b", found)
+
+
+def test_the_tags_are_known():
+    for key, tags in TAGS.items():
+        if key.startswith("content_series_"):
+            assert tag_problems(tags.questions, tags.figures) == []
+
+
+def test_the_heldout_gains_are_the_animal_fits_of_each_entry(tmp_path):
+    values = build(tmp_path)
+    got = {k: v.value for k, v in values.items()}
+    # each entry's own row, in the order of HELDOUT_ENTRIES
+    assert got["content_series_heldout_arm_role_swr"] == pytest.approx(0.001)
+    assert got["content_series_heldout_arm_role_no_swr"] == pytest.approx(0.0011)
+    assert got["content_series_heldout_arm_role_swr_low"] == pytest.approx(0.0005)
+    assert got["content_series_heldout_arm_role_swr_high"] == pytest.approx(0.0017)
+    assert got["content_series_heldout_arm_role_no_swr_animals_positive"] == 2
+    assert got["content_series_heldout_event_length_swr"] == pytest.approx(0.010)
+    assert got["content_series_heldout_not_visited_recently_swr"] == pytest.approx(
+        0.005
+    )
+    assert got["content_series_heldout_entries_not_stored"] == 0
+    # one word per entry, and no value of a comparison the panel does not draw
+    assert set(c.HELDOUT_WORDS) == {comp for _, comp in csc.HELDOUT_ENTRIES}
+    words = [k for k in got if k.startswith("content_series_heldout_")]
+    assert len(words) == 1 + len(csc.HELDOUT_ENTRIES) * 2 * 5
+    assert values["content_series_heldout_previous_event_swr"].figures == (
+        "6e",
+        "S5p",
+    )
+    assert values["content_series_heldout_value_swr"].questions == ("3.26",)
+    assert "animal fits" in values["content_series_heldout_value_swr"].description
+    assert c.DRAFT_NOTE in values["content_series_heldout_value_swr"].pending
+    assert (
+        c.PARTIAL_STAGE_NOTE not in values["content_series_heldout_value_swr"].pending
+    )
+
+
+def test_an_entry_stored_with_another_question_is_counted_and_named(tmp_path):
+    gains, summary = _gains()
+    old = summary["comparison"] == csc.NOT_VISITED_RECENTLY
+    summary.loc[old, "question"] = "an older group of three terms"
+    values = build(tmp_path, heldout=(gains, summary))
+    missing = values["content_series_heldout_entries_not_stored"]
+    assert missing.value == 1 and "Arms not visited recently" in missing.description
+    assert "content_series_heldout_not_visited_recently_swr" not in values
+    assert "content_series_heldout_arm_role_swr" in values
+
+
+def test_a_stage_without_its_day_units_is_read_pending(tmp_path):
+    values = build(tmp_path, heldout=_gains(partial=True))
+    assert c.PARTIAL_STAGE_NOTE in values["content_series_heldout_reward_swr"].pending
+    assert c.PARTIAL_STAGE_NOTE not in values["content_series_reward_swr"].pending
+
+
+def test_a_partial_stage_missing_an_animal_s_gain_refuses(tmp_path):
+    gains, summary = _gains(partial=True)
+    gains = gains.drop(index=gains.index[0])
+    with pytest.raises(ValueError, match="not every planned animal"):
+        build(tmp_path, heldout=(gains, summary))
+    gains, summary = _gains(partial=True)
+    summary.loc[0, "n_units_without_value"] = 1
+    with pytest.raises(ValueError, match="not over every planned animal"):
+        build(tmp_path / "b", heldout=(gains, summary))
+
+
+def test_a_whole_stage_over_fewer_animals_refuses(tmp_path):
+    gains, summary = _gains()
+    summary["animals_read"] = "a1"
+    with pytest.raises(ValueError, match="'gain_summary' is over the animals a1"):
+        build(tmp_path, heldout=(gains, summary))
+
+
+def test_the_value_slopes_are_read_from_each_model_at_both_scales(tmp_path):
+    values = build(tmp_path)
+    alone, joint_sd = (
+        values["content_series_value_alone_swr"],
+        values["content_series_value_joint_per_sd_difference"],
+    )
+    assert alone.value == pytest.approx(np.exp(0.1))
+    assert joint_sd.value == pytest.approx(np.exp(7.0))
+    assert "Q-value" in alone.description and "value 1 against value 0" in (
+        alone.description
+    )
+    assert "per SD of its column over the unit's rows" in joint_sd.description
+    assert alone.figures == ("S5q",) and alone.questions == ("3.26",)

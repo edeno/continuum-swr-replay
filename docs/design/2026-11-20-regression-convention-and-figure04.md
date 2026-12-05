@@ -8,7 +8,7 @@ author of this document made and the lead has not confirmed; **(open)** needs th
 
 ## 1. Why
 
-Figure 4 is the behavior figure (lead, 2026-11-20; the mPFC figure is Figure 5). Its question, in the lead's
+Figure 4 is the behavior figure (lead, 2026-11-20; the mPFC figure is Figure 6 since the lead's decision of 2026-12-01, after the content models' Figure 5). Its question, in the lead's
 words: "is there anything different about the role of non local events that overlap with SWR and those that
 don't". It also has to show that events with no SWR vary with behavior, and at the least describe how both
 kinds of event relate to behavior.
@@ -238,7 +238,7 @@ then we can filter, we can always choose to add them later or analyze them as gr
 - The labels add columns and drop nothing, so the eligible events and their identifiers do not change.
 - One function owns the filter, and every summary statistic, summary plot and model of Figures 2 to 5 calls
   it; none filters by itself. Its default is the common subset: events inside a well visit, in the 242
-  analyzed epochs (Figure 5: in the epochs with mPFC units). Each summary records how many events each
+  analyzed epochs (Figure 6: in the epochs with mPFC units). Each summary records how many events each
   label holds and how many the filter kept.
 - The events outside the visits can be added later or analyzed as groups by a change of that one call.
 
@@ -500,7 +500,7 @@ answer are 1 to 5; 6 was open before.
 4. The families in none of the seven questions (table in section 7): rate against prediction error, value,
    entropy and switch rate; the uncertainty rate model; the within-arm comparison; the older all-bins
    history model; stay or leave. Keep each in the paper and move it, or let it go?
-5. The mPFC step changes Figure 5's numbers and needs GPU time (the last fit took about 14 GPU-hours). Do it
+5. The mPFC step changes Figure 6's numbers and needs GPU time (the last fit took about 14 GPU-hours). Do it
    within this work, or after Figure 4 is drawn? And the uncertainty covariate: report "no evidence beyond
    recency" with the beta variance as it is, or also test a second definition of uncertainty that is not a
    clock of time since the last visit?
@@ -956,11 +956,56 @@ The lead: "ok".
   The prototype had one coefficient near zero (about 4e-4) at a relative difference of 5.4e-9. The author
   told the lead, and the lead did not object.
 
+### Twenty-eighth round (lead, 2026-11-23, 18:17): the recency curve covers the other leaf arms only
+
+(This round is numbered by when it reached master and placed by its date.)
+
+The author explained the two options for the rows of the content models' recency curve and its
+never-visited indicator: option A, one curve over every leaf arm (current and previous included); option
+B, the curve and the indicator on the other leaf arms only, with the role terms carrying everything for
+the current and previous arms. What was shown (the simulation is
+`.claude/research/2026-11-20-regression-prototypes/content_decisions/recency_options/REPORT.md`: 40 real
+sessions, planted truths, the real response not read; every number below is a simulation number):
+
+- On the real event-arm table every current-arm row has recency 1 trial and every previous-arm row has
+  recency 2 (counts of the input table, not results). Under option A the curve's values at 1 and 2 trials
+  are therefore the same columns as the current and previous levels.
+- The author cited, from their abstracts only (the full texts were not read), two papers that recommend an
+  indicator for a spike at one value plus a curve for the rest (Royston, Sauerbrei and Becher 2010,
+  Statistics in Medicine, doi 10.1002/sim.3864; Lorenz et al. 2017, American Journal of Epidemiology, doi
+  10.1093/aje/kww122).
+- Under option B the role terms were recovered (planted +1.50 and -0.80; estimates +1.46 to +1.50 and
+  -0.78 to -0.83) and did not move with the penalties; under option A the penalties set them (the
+  current-arm estimate went from +0.02 to +2.05 over the recency penalty and the prior SD, on the same
+  data).
+- Neither option tells "recency alone" from "a role effect": when recency alone is planted (no role
+  effect), option B returns +1.12 to +1.17 for the current-arm term, the same as a true role effect would
+  give.
+- The recency test (Q5a) under option B is not stable across settings: planted +0.50, it comes back +0.50
+  to +0.51 at prior SD 8 with a flexible curve, +0.64 to +0.67 at prior SD 2, and +0.33 to +0.40 at the
+  stiff recency penalty.
+
+The lead: "do option B".
+
+The rest of this round is the author's reading of that decision and the author's text, not the lead's
+words:
+
+- The recency curve and the never-visited indicator cover the other leaf arms only. The role terms carry
+  everything for the current and previous arms. The declared recency test (Q5a) reads the curve at its two
+  points among other leaf arms. The setting that offered option A (`recency_rows`, commit 9d8488b2) is
+  removed with its code.
+- What the author proposes the paper says (not the lead's words): Q3a and Q3b compare the current and the
+  previous arm with an average other leaf arm. In this task the current arm is always the most recently
+  visited arm, so "current arm" cannot be separated from "most recently visited arm".
+
+The other content questions stay open as they are (Phase 6a's list).
+
 ### Twenty-fifth round (lead, 2026-11-23, 19:19 to 19:34): the reward term of the rate model
 
 (Master's twenty-fourth round is the unit of the fit, 2026-11-24, below; this round is placed by its
 date, before it. The content model's recency round, numbered twenty-fourth on the branch
-`role-content-models`, is renumbered when that branch merges.)
+`role-content-models`, became the twenty-eighth when that branch merged; it is above, placed by its
+date.)
 
 What was shown to the lead: the realistic simulation of the weak penalty at prior SD 4, 2 and 1
 (`.claude/research/2026-11-20-regression-prototypes/proto_rate_realistic/REPORT.md`: every session gets
@@ -1028,6 +1073,7 @@ b. **The form of the rate model.** Diagnostics on the real at-risk bins (pooled;
    round). Open: the reference window of Q1; the flexibility (penalty) of the leaving clock, and of the
    other clocks; the reward effect as one coefficient or as a contrast of two arrival curves (whether it
    may change with time since arrival); whether the model covers a declared time range.
+   *(The third clock: decided 2026-11-26, the twenty-seventh round: two clocks, no third clock.)*
 c. *(Decided in the twenty-first round: float64 on CPU and GPU.)*
 d. *(Decided in the twenty-third round: the port goes ahead in the order given there; the acceptance rule
    has an absolute floor.)*
@@ -1162,8 +1208,9 @@ the 242 sessions, by each bin's last outcome; no event counted;
 146 to 429 omission visits have bins at 4 to 10 s (208 to 620 at-risk seconds, against 3,321 to 4,669
 rewarded visits), and 375 to 955 at 2 to 4 s; per session a median of 4 at 4 to 10 s (10 % of sessions
 2 or fewer), which is why the window tests are read per animal, not per day. An animal or kind whose
-window lacks support under the support rule is reported as unsupported; the windows are not moved to
-fit the data. What follows for the builder (in order): the form and the
+window lacks support under the support rule is reported as unsupported (superseded by the thirtieth
+round, 2026-11-29: every value is computed and kept with its counts; a threshold is applied only in the
+summary over units, and by default none); the windows are not moved to fit the data. What follows for the builder (in order): the form and the
 window contrast in `analysis/replay_models/rate/visit_rate.py` at `fit_by="animal"`, with the declared
 tests in `declared_tests.py`; the rate validation through the project's simulation engine, with more data
 sets for the rates of excluding zero (the follow-up's 15 % for SWR at 4 to 10 s rests on few) and with a
@@ -1174,6 +1221,617 @@ curve after an omission.
 This round changes the declared Q2, which was the one coefficient (`declared_tests.py`), and decides the
 open "form of the reward effect" of `visit_rate.REWARD_FORMS` and of item b above (whether the reward
 effect may change with time since arrival: it may, along the arrival clock only).
+
+**Built (2026-11-26, branch `rate-reward-form`; the author's note, not the lead's words).** The form
+is `visit_rate.REWARD_FORMS`' `"by_outcome"`, the default (`OMITTED_ARRIVAL_TERM`,
+`REWARDED_ARRIVAL_TERM`: each a smooth of the arrival clock `by` the last outcome, with its own
+penalty, each summing to zero over Q2's window grid, `ARRIVAL_CENTER_S`, so that the outcome
+coefficient is Q2 itself and the weak penalty sits on it: the coordinator's call); `"time_varying"` is removed and `"coefficient"` stays for the secondary value
+(`visit_rate.SECONDARY_ESTIMAND`, `"reward_coefficient"`). The two tests are `declared_tests` Q2
+(`Q2_WINDOW_S`, 4 to 10 s) and `Q2-onset` (`ONSET_WINDOW_S`, 2 to 4 s; the id is the author's, after
+the convention of `Q5b-var`), both `OutcomeWindowContrast`; Q1 reads the arrival curve after an
+omission. The support rule of a window (the author's rule, `visit_rate.window_support`, cut into parts
+by the coordinator's call): each range a contrast reads is cut into equal parts of at most
+`SUPPORT_PART_S` = 2 s (Q2: 4 to 6, 6 to 8, 8 to 10); for each part and each outcome the contrast
+reads, the unit's visits with a row there and their at-risk seconds; supported when every part has at
+least `support.MIN_UNITS` (5) visits. The counts are recorded per part; a value without support is
+NaN (its row and counts kept), counted by the reduction, and has no value in the simulation engine
+(superseded by the thirtieth round, 2026-11-29: the value is kept, and the threshold is the summary's
+`min_visits` argument, by default none).
+The window tests are declared tests at the animal unit only (`visit_rate.WINDOW_TEST_UNIT`,
+`is_declared_test`); the summary leaves them out at another unit. The difference curve is
+`visit_rate_statistics.difference_curves`, with its bands.
+
+### Twenty-seventh round (lead, 2026-11-26, 19:15): the rate model has two clocks
+
+The question, as the coordinator put it to the lead: "The code has a third clock, the time until the end
+of the immobile stretch. It is on by default, with a rule that drops it when it cannot be separated from
+the others. Your decision record's formula has two clocks, and the `bam` simulations left the third one
+out. [...] Do you want the third clock in the model?"
+
+The lead's words: "no just two".
+
+What the lead decided: the rate model's clocks are the time since arrival and the time until leaving.
+What follows in the code (the coordinator's, not the lead's words): the third clock (the time until the
+end of the immobile stretch, `f_m`) and its drop rule (`visit_rate.third_clock_decision`) leave the model.
+The validation scenario of a drop before every small movement (`drop_before_small_movements`) stays: it
+checks the two-clock model on data it cannot represent (removed in e680cffd and restored on 2026-11-26).
+With two clocks, Q7a cannot tell a drop before leaving from a drop before any movement: a visit's last
+immobile stretch ends at the final poke-out, so the scenario measures how much of a drop before small
+movements Q7a reads as a drop before leaving.
+
+What it changes: the third-clock question of item b of "Open after the twenty-third round" and of the
+plan (`phase-5a-rate-models.md`, the rule for the third clock) is decided. The twenty-sixth round's formula
+already has two clocks. The change moves the rate model's results at every unit against any earlier run
+that had the third clock: the earlier scenario runs on master's default had it; the `bam` trials did not.
+The time-bin table keeps its column `time_until_stretch_end_s`; no model reads it now (the author's note:
+whether the table keeps it is for the lead).
+
+### Thirtieth round (lead, 2026-11-29): no threshold before the last step
+
+The lead's words: "First, let's not exclude anything until the end so that we can change our mind with
+thresholds. I prefer not to exclude if at all possible"
+
+The rule it answers: a window test of the rate model (Q1, Q2, Q2-onset) had no value in a unit of the
+fit (an animal or a recording day) when any part (at most 2 s) of a window it reads had fewer than 5
+visits of an outcome (`support.MIN_UNITS`).
+
+The rule now: no threshold is applied before the last step. Every value that can exist is computed and
+kept, with its data counts beside it (`visit_rate_statistics.unit_estimands`: `visits_omitted`,
+`visits_rewarded`, `at_risk_s_omitted`, `at_risk_s_rewarded`). A threshold is one argument of the
+summary over units (`summarize_estimands`, `min_visits`; the default 0 is no threshold), and each
+summary row records the threshold, the units it left out (`n_units_below_min_visits`) and the units
+without a finite value (`n_units_without_value`, for the difference a unit one kind lacks included). A
+value is NaN only where none can exist: a unit without a kept fit, or a coefficient the contrast reads
+that the fitter left out.
+
+What a kept value is where a part of its window has no visits of an outcome: it is not an estimate from
+data there. Each arrival curve is centered on Q2's window, and the second-difference penalty does not
+set a curve's mean over a part without rows, so the outcome coefficient (which is Q2) is held by its
+Normal(0, SD) weak prior: Q2 is near 0 and its standard error is near the prior SD. In a synthetic
+check of the review (3 synthetic sessions, `fit_by="session"`, planted Q2 0.3; numbers of a small
+synthetic check, not results), with omission visits that end before the window, Q2's standard error was
+0.99, 1.94 and 3.59 at prior SDs of 1, 2 and 4; with full support Q2 was 0.30 with a standard error of
+about 0.13 at every prior SD (`test_visit_rate_statistics.py::test_q2_without_omission_visits_in_its_window_returns_to_its_prior`
+pins the fact). `units.unit_summary` gives every unit the same weight and does not read a unit's
+standard error, so without a threshold such a value enters the summary with the weight of a
+well-supported one; the counts beside it say so, and `min_visits` leaves it out.
+
+It supersedes the twenty-sixth round's sentence of 2026-11-25 "An animal or kind whose window lacks
+support under the support rule is reported as unsupported" (marked above), and the built note's
+sentence that a value without support is NaN and has no value in the simulation engine.
+
+**The implementer's reading (not the lead's words).** (a) The scope is the models' thresholds, not the
+cohort rules (the analyzed-time rule, immobility, the well-visit selection and the epoch register are
+not changed). (b) The fitter's own rule before the fit (`regression/support.py`, `MIN_UNITS` = 5 units)
+is a threshold that still acts before the last step. It is NOT changed by this work; it is an open item
+for the lead. It acts in two ways. First, a term whose design has fewer than 5 units in a unit of the
+fit is made inactive, so the contrasts that read it have no value (NaN, the cause `support`). Second,
+a session whose baseline level has fewer than 5 visits has all its rows dropped from the unit's fit
+(`regression/sessions.py`, `_drop_level`): the record's `left_out` names that session's baseline copy,
+the session has `n_rows` 0 and its rows in `rows_dropped`, the unit's values stay finite and come from
+the other sessions' rows, and `window_support` does not count the dropped rows. (A synthetic check of
+the review: a day of two sessions with 80 and 3 visits; the 3-visit session was dropped whole and the
+day kept finite values.) (c) The simulation follows the same rule: the model's hook (`Model.support`,
+`visit_rate_simulation.estimand_support`) marks a unit below the conventional threshold in the column
+`below_support` of the engine's `sessions` table, the value is kept, and the engine's reductions use
+every value. The engine's summary gives the share of such units (`share_below_support`; the runner
+`scripts/checks/run_simulations.py` warns when it is above 0). `without_value_support` and
+`share_without_value` now count only the fitter's own causes, so simulation tables written before this
+change are not comparable on those two columns. `support.MIN_UNITS` stays the conventional value a
+caller may pass as `min_visits` for a sensitivity row.
+
+**Open (the implementer's note).** The summary's sensitivity row at `min_visits=MIN_UNITS` has no
+simulated counterpart: the engine has no reduction under a threshold. `share_below_support` says when
+the two would differ (above 0: some simulated units would leave the sensitivity row).
+
+### Thirty-first round (lead, 2026-11-29, 02:56 and 03:00 PST): no declared time windows in the rate model
+
+The lead's words:
+
+- 02:56: "I don't think we have to be arbitrarily setting windows here. We can describe the effect and the
+  variability."
+- 03:00: "Yes" (to: "Should they get the same treatment: show the curve and its variability, with no
+  window?"; "they" are the rise after arrival and the drop before leaving).
+
+What the lead decided: the rate model's reward effect is described by its curve and its variability, with
+no declared time window. The rise after arrival and the drop before leaving get the same treatment.
+
+What it supersedes:
+
+- The twenty-sixth round's two declared tests (Q2 over 4 to 10 s after arrival, the onset test over 2 to
+  4 s) and the rule that they are declared tests per animal only. The difference curve, which that round
+  showed and did not test, stays: it is now the reward effect's description.
+- Q1 (the arrival curve after an omission, 2 to 4 s against the first second) and Q7a (the leaving curve,
+  the last 0.25 s against 1 to 2 s before the final poke-out). Their curves stay. The content model's
+  members of the family (Q3a to Q7b) do not change; the rate model has no member now (C8 of the plan no
+  longer applies to it).
+- The twenty-sixth round's built note: the arrival curves centered on Q2's window grid, so that the outcome
+  coefficient was Q2 (the coordinator's call), and the window support rule cut into parts of 2 s.
+- The thirtieth round's threshold machinery of the summary (`min_visits`) and of the simulation
+  (`Model.support`, `below_support`, `share_below_support`). Its rule, no threshold before the last step,
+  stays.
+
+**What follows in the code (the implementer's, not the lead's words).** Removed: the four estimands from
+`declared_tests.py`, with `OutcomeWindowContrast` and the two window constants; in
+`rate/visit_rate.py` the window contrasts and their counts, the Q1 reference windows and the arrival
+curves' centering on Q2's window (each curve sums to zero over its outcome's rows again); the time cap
+(`TIME_RANGE_CAPS_S`), as the plan reads the thirtieth round (no bin leaves the model for its time since
+arrival); `terms.Smooth.center_on`, which no other model used. Kept, for every curve: the data counts
+along its axis (`visit_rate.axis_counts`, in each record; `visit_rate_statistics.axis_count_table`): the
+visits and at-risk seconds of each last outcome at each 0.1 s point of a clock (the last point holds the
+rows at or beyond it, where the clock is clamped) and, for model D, at each lag. The clock curves are
+returned per unit with their bands by `visit_rate_statistics.clock_curves` (each curve is centered, so
+only its shape has a meaning), the difference curve by `difference_curves`. The fits of the coefficient
+form and of model D are unchanged exactly (the review's `probe_kept.py`: differences of 0.0). The
+by-outcome form's curves move through the weak penalty, because the centering moved (the review's
+simulation numbers, SD 2): with full support by up to 0.004 where the data are and 0.106 beyond 10 s;
+with thin support after an omission by up to 0.21 over 1 to 3.9 s and 3.6 over 3.9 to 10 s. The
+coefficient form's one value, the reward coefficient, stays; it has no declared test.
+
+The declared family goes from 39 tests to 27 (13 estimands to 9, each for SWR, No SWR and their
+difference). That changes the denominator of a false-discovery correction over the declared tests. No
+code applies such a correction today; the question is listed for the lead for when the content model
+resumes, and is not decided here.
+
+Left in the code, each failing loudly, as work for the step-table task:
+
+- `visit_rate_scenarios.poisson_projection(by_outcome=True)` and `Projection.arrival_at`, `leaving_at`:
+  no caller in `src/` now.
+- The by-outcome entries of `visit_rate_simulation.CLOCK_TARGETS`: a run of that form is refused, so
+  only `calibrate_clocks` called directly reaches them.
+- `visit_rate_simulation.Config.reward_form`, which has one allowed value.
+- The names `visit_rate.declared_contrasts`, `SECONDARY_ESTIMAND` and `require_declared_penalized`, which
+  name a declared test or a secondary value that no longer exists. The list of removed names is in
+`docs/history/2026-module-moves.md`.
+
+**What the centering change does (simulation numbers on synthetic rows, 2026-11-29; not results).** With
+the outcome coefficient unpenalized the difference curve is the same, to 1e-8, with the arrival curves
+centered on the window grid or on their rows
+(`test_visit_rate.py::test_the_difference_curve_does_not_depend_on_the_centering`). With the weak penalty
+(prior SD 2) it moves, because the prior pulls the outcome coefficient, which is the curve's level at the
+centering points, toward 0. On one animal of two sessions (80 visits each, a constant ratio of 1.5), the
+largest change of the fitted difference curve was 0.0009 when the visits after an omission last 1.5 to
+12 s (a standard error of about 0.27). When every visit after an omission ends before 3.9 s it was 0.014
+over 0 to 3.5 s, 1.5 over 0 to 10 s and 4.5 over the whole clock, where the curve after an omission has no
+rows; the outcome coefficient's edf was 0.06 with the window centering and 1.00 with the row centering.
+With the row centering a unit's difference curve again depends on the other units in the run (the
+constraint is computed on the pooled rows of every session given), through the weak penalty only. The
+size depends on the configuration (simulation numbers, synthetic rows, SD 2):
+
+- One animal of two sessions fitted alone and beside a second animal (fit by animal, 80 visits a
+  session): at most 0.0005 with full support; with the first animal's visits after an omission all
+  shorter than 3.9 s, at most 0.006 over 0 to 3.5 s and 2.6 over the whole clock, where its standard
+  error was about 17.
+- The review's probe (`probe_pool.py`: one session whose visits after an omission all end before 3.9 s,
+  fit by session, alone and beside five other sessions of three animals, 60 visits a session): 0.237 over
+  0 to 3.5 s (about 0.56 of its standard error there), 0.387 over 0 to 3.9 s and 8.57 over 3.9 to 10 s.
+  At a prior SD of 100 the same moves were 0.0005 and 0.019; with the window centering, 0.0000.
+- With the outcome coefficient unpenalized the unit's curve is the same alone and beside other units, to
+  1e-8 (`test_visit_rate.py::test_an_unpenalized_units_difference_curve_does_not_depend_on_the_other_units`;
+  the dependence at SD 2 is pinned as the present state by
+  `test_with_the_weak_penalty_a_units_difference_curve_depends_on_the_other_units`).
+
+Until the question of the weak penalty is settled, a unit's by-outcome difference curve is not
+independent of the other units in the run, also where the unit has data.
+
+**Open (the implementer's notes, for the lead).**
+
+- The weak penalty on the outcome coefficient (`visit_rate.WEAK_PRIOR_SD`) is not changed. With no tested
+  window it only keeps the fit finite; its future is open.
+- The simulation of the rate model (`visit_rate_simulation`) runs the coefficient form only: the engine
+  reduces scalar values, and the by-outcome form has none. A run of the by-outcome form is refused. A
+  simulation of the curves and their bands is not built (the series' simulation task).
+- `scripts/checks/simulate_declared_penalty.py` keeps its own Q1-like contrast (2 to 4 s against the first
+  second) as the estimand of its check of the declared-penalty rule. It reads no removed name and is not
+  changed here.
+
+### Thirty-second round (lead, 2026-11-29, PST): the rate series, its outcome, its axis and its penalties
+
+The lead's words (the decisions D12, D13, D18, D21, D25 and D26 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D12, the outcome of a bin: "this makes sense" (to: the outcome of a bin is THIS visit's outcome, acting
+  from the moment it is known, a reward at the pump onset; earlier outcomes belong to the reward history;
+  after the lead asked "Is it standard for this visits outcome to be what people mean? What do they do in
+  RL?").
+- D13, the series in the form shown to the lead, step 3 the shared arrival curve plus a reward-effect
+  curve: "ok, lets use this set of models".
+- D18, the stiffness of a curve chosen by the fit: 10:19: "Agree with reml, Log times makes sense if we
+  expect a sharp rise? is that right?".
+- D21, the log time axis as the default: 10:24: "Okay let's try log time"; 10:36: "No make log time the
+  default".
+- D25, the weak penalty stays: 12:08: "I think weak penalty is good to keep things bounded to plausible
+  levels and stable".
+- D26, three layers in place of one growing chain: 12:08: "I guess one question is if all of these need
+  to keep growing the same model? Is it best to have one big model?"; 12:13: "Ok" (to the author's three
+  layers and "Do you want this structure?").
+- D28, the stiffness of a day's fit: 14:47: "Animal stiffness" (to: "for the fit of one recording day, its
+  own stiffness or its animal's?").
+- D29, the first visits of a session: 15:07: "Keep" (to: the first ten visits of a session have no ten
+  earlier visits: "Drop them: every model leaves out the first ten visits of each session" or "Keep them:
+  every model uses all visits, and an earlier outcome that does not exist counts as neutral, neither
+  reward nor omission").
+
+What is built (`analysis/replay_models/rate/visit_rate.py`):
+
+- One table of models, `visit_rate.MODELS`: the base B0 to B6 (each step its parent and one term), one
+  model for each question (the base and its term; the uncertainty beside the drift has the drift's model
+  as its parent), and the joint model (the base and every question's term). Each entry has its name, layer,
+  question, terms (keys of `visit_rate.TERMS`, in mgcv notation) and parent; `docs/rate_series.md` mirrors
+  it and `tests/repository/test_rate_series_mirrors_the_table.py` keeps the mirror. One builder,
+  `visit_rate.model_terms(model, settings)`, builds a model from its terms; a term not built yet carries
+  what it needs, and the builder refuses every model that has it. Built now: B0 to B4, and the terms of
+  Q-history (the lag curve over the ten visits before) and Q-drift (a curve over the visit's index in the
+  session). The history terms of B5 and B6, value, uncertainty, `rew:value`, the rule change and the patch
+  switch are not built, so every model above B4 is refused until they are.
+- The base's form (D13): B1 `s(t_arr)`, one arrival curve for both outcomes; B2 adds `rew` as one
+  coefficient; B3 adds the reward-effect curve `s(t_arr, by = rew)`, zero where `rew` is 0 and summing to
+  zero over the unit's bins where `rew` is 1, so that `rew`'s coefficient is the mean reward effect over
+  the unit's rewarded bins (each bin once; the mean is over bins, not over at-risk seconds, and the sum of
+  the curve weighted by at-risk seconds is not zero); B4 adds `s(t_leave)`. The reward effect at a time since arrival is the
+  coefficient plus the curve (`visit_rate.reward_effect_rows`).
+- The outcome (D12): `rew` of a bin is 1 when its visit is rewarded and the bin's left edge is at or after
+  the pump onset (`outcome_known_time`, the rule by which `lagged_trial_rewards` gives the known outcomes:
+  known at `t` when its time is at or before `t`), else 0; a visit with no reward is 0 in every bin
+  (`visit_rate.outcome_columns`). D12's time of an omission (arrival + 0.30 s, or the final poke-out) is not
+  used: with a 0/1 `rew`, a bin before an outcome is known and a bin after an omission are both `rew` 0.
+  So `rew` 0 holds a rewarded visit before its pump and a visit with no reward; every record counts the
+  visits of each (`visits_rewarded`, `visits_omission`), and the counts along the arrival clock and each
+  point of the reward effect give the visits and at-risk seconds of the three states (`visit_rate.STATES`).
+  Where no visit with no reward has data, the reward effect compares the rows after the pump only with
+  those before it, and where no row of a state is, the penalty sets the curve; no unit is refused for it
+  (D1). The reward history's lag `j` is the `j`-th port experience before the bin's visit, the same in
+  every bin of the visit, coded +1/2 a reward, -1/2 an omission and 0 where the session has no such visit
+  (D29; the coding is the author's way of carrying out "neutral"). On a bin with all ten known it is the
+  0/1 coding less 1/2: a constant that the session's intercept takes, so the lag curve, the fitted rates
+  and the chosen penalties are the same (`test_visit_rate.py::test_the_history_code_is_the_0_1_code_up_to_the_intercept`).
+  No bin is dropped for a missing past outcome; every model of the series runs on the same rows, and the
+  counts give, per lag, the bins and visits with a known outcome.
+- The time axis (D21): every curve over time since arrival or until leaving is a P-spline on
+  `log(t + c)`, `c` = 0.1 s by default (`VisitRateSettings.axis_constant_s`; 0.05 and 0.25 s are the
+  sensitivity pair), the knots even on that axis over 0 to 20 s and 0 to 3 s, 43 and 33 basis functions.
+  The value of `c`, its pair and the basis sizes are the author's numbers (from the planning study), not
+  the lead's. The curves and the counts along the axis are given in seconds at 40 and 30 points even on
+  the same axis (`visit_rate.clock_cells`): each point is the middle, on the axis, of its count cell, none
+  is at 0 (where no bin is), and the last cell also holds the rows beyond the range.
+- The stiffness (D18, D28): in an animal's fit every curve's penalty is chosen by REML on the animal's rows
+  (`sessions.fit_sessions(..., reml_terms=...)`, with every other block held at its design value, so the
+  weak penalty stays fixed). The search starts from the start value (Newton, `reml.refine_penalties`, the
+  warm start) and falls back to the grid start of `reml.select_penalties` when the warm start does not
+  converge or ends with a curve at a bound; the record names the path. In a day's (or a session's) fit
+  each curve's penalty is held at the value its animal's fit chose (same model and kind; the animal fit is
+  made first in the same call, or given), and the day keeps its own coefficients
+  (`visit_rate.PENALTY_RULES`). The record of a day says the rule ("held from the animal's fit") and holds
+  the animal fit's identity, status and chosen values. The rule for an animal fit without a chosen value
+  (the author's): a curve whose penalty REML chose in the animal's converged fit is held, at a bound or
+  not (the bound is recorded); a curve without one (the animal's fit not converged, the search not run,
+  the curve inactive) is chosen by REML in the day's own fit, and the record says why; nothing is dropped.
+  A penalty given by the user is `VisitRateSettings.held_log_penalties`. A record never states a rule
+  that was not applied: a curve whose search did not run says "reml not run" with the reason, an
+  inactive curve says "inactive".
+- The bands: a unit's bands are conditional on the chosen penalties (no correction for the choice of the
+  smoothing parameters), and the band across units resamples the units' point estimates. A correction is
+  not implemented.
+- The weak penalty (D25): on `rew` (and on every simple coefficient that is read), prior SD
+  `visit_rate.WEAK_PRIOR_SD` = 2 with the sensitivity pair 1 and 4.
+
+What it supersedes:
+
+- D12: the reward column of models A and D, the last KNOWN outcome (the visit before, until this visit's
+  outcome is known), and the lags of the known history: before this visit's outcome is known lag `j` was
+  the `j`-th visit before (as now); after it, lag 1 was this visit's outcome and every lag moved by one.
+  Now this visit's outcome is `rew` alone and the lags are the visits before in every bin. The bins before
+  the first outcome of a session is known (they had no last outcome) are no longer dropped.
+- D13 and D26: models A and D (`MODEL_NAMES`), the two reward forms (`REWARD_FORMS`: the twenty-sixth
+  round's by-outcome form, one arrival curve for each last outcome, and the coefficient form) and the
+  difference curve; the chain M0 to M10 shown to the lead is regrouped as the three layers.
+- D18: the fixed declared penalties of the rate model and their calibration to a target edf
+  (`CLOCK_LOG_PENALTIES`, `CLOCK_PENALTY_SETTINGS`, `CalibratedPenalty`, `calibrate_log_penalty`,
+  `visit_rate_simulation.CLOCK_TARGETS`, the "provisional" guard). The fixed declared penalty of
+  `2026-11-24-unit-of-fit.md` (section 11.1, and row 3 of the table of section 11.2) was the AUTHOR's
+  decision on the lead's "Ok decide then", not the lead's; for the rate series it is replaced. The
+  content model's penalties are not changed (D5: the content model is on hold). That the seventeenth
+  round's rule (no penalty chosen from the data for a per-session smooth) no longer holds for the rate
+  series is the author's inference from D18 and D28, not the lead's words.
+- D29: the drop of the bins without ten known earlier outcomes (model D's rows, and Q-history's rows of
+  the first version of the series).
+- D21: the plain time axis of the clocks (knots 0.5 s and 0.1 s apart on plain time).
+- D25: the thirty-first round's open note that the weak penalty "only keeps the fit finite; its future is
+  open" is answered: it stays.
+
+**The author's readings (not the lead's words).**
+
+- Each unit's design is built on that unit's own rows, so its curves are centered on its rows and, its
+  penalties given, its fit does not depend on the other units in the run (R10 of the plan). A unit with
+  no row of `rew` 1 cannot center the reward-effect curve: its design, built on its own rows, leaves the
+  curve out (recorded in `model_settings["terms_left_out"]`), and `rew` is inactive there. A unit with no
+  row at all is refused, naming the unit. (The first version built such a unit on the run's rows; its
+  record said that the centering reached no value of the curve, which was wrong: the curve's penalty and
+  the weak penalty on `rew` tie that unit's fit to the other units' rows.)
+- The rows of a model are the bins with every column it reads; with D29 every model of the series reads
+  every in-visit bin.
+- A rewarded visit without a pump onset cannot reach the cohort step: the port experiences' checks refuse
+  it, so no bin has an unknown outcome.
+- The drift's axis is the visit's index among the session's port experiences (0 the initial one; it equals
+  the movement trial number where that counts from the first trial), over 0 to 400 visits, 23 basis
+  functions, flat beyond.
+- A unit's first fit at the start value 6 settles what has no finite maximum before the search.
+- The simulation list fits B2 only (`visit_rate_simulation`), each unit with its own design and REML, as
+  the real fit at the animal; its day and session models choose their own penalties, not the animal's
+  (the D28 rule is not built in the simulation). The simulation's planted clock curves and its truth's
+  cells are on the log axis, so a fast rise after arrival can be planted.
+
+**Open (the author's notes, for the lead).** The simulation of the steps' curves is not built.
+
+### Thirty-third round (lead, 2026-11-29, PST): the rule change and the patch switch; the visit covariates
+
+The lead's words (the decisions D24 and D27 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D24, two more questions: 12:08: "Both questions make sense to ask" (to: does the rate change after the
+  reward rule changes (trials since the covert change), and on the first visits after a patch switch).
+- D27, their form: 12:45: "Curve for both new terms" (to: the form "can be a straight slope, a step, or a
+  short curve").
+
+What is built (`analysis/replay_models/rate/visit_covariates.py`, `visit_rate.py`):
+
+- The visit covariates: value (`reward_belief_mean_chosen_arm_preoutcome`), uncertainty
+  (`reward_belief_variance_chosen_arm_preoutcome`), the trials since the rule change
+  (`trials_since_block_change`) and the visits since the animal entered the present patch
+  (`visits_since_patch_entry`, built from the port experiences' patches; the stored peri-switch index
+  covers a window around a switch and reads future switches), one value per visit, joined to the bins one
+  to one by the cohort step. The terms `value`, `uncert`, `rew:value`, `s(since_rule_change)` and
+  `s(since_patch_switch)` are built; the question models are still refused because the base B6 has the
+  history terms, which are not built. Each question's terms are fitted and tested on B4
+  (`visit_rate.on_b4`).
+- The timing: on a bin inside the visit the values of the visited well (post-choice) and `rew` (an
+  outcome on the bin clock, 0 until the pump onset) are admitted (`assert_predictor_timing(...,
+  in_visit_bin=True)`); every post-outcome column is refused there, and at any other grain the default
+  gate refuses `rew`. The design builder checks every term's timing.
+
+**The author's choices (not the lead's words):**
+
+- `rew:value` uses the value centered on the unit's mean over its visits (the author's choice: the
+  standard form; `rew` keeps its meaning as the reward effect at the unit's mean value). The constant is
+  recorded. It spans the same model as the raw product.
+- The two curves are on the axis `log(1 + n)` with the knots even on it, over 0 to 100, clamped beyond
+  (the author's choice for now, the same idea as log time; the range is the author's too, from the counts
+  of the analyzed visits).
+- A missing visit covariate (a visit with no qvals row: mostly each session's final visit, almost all
+  omissions, so the missingness depends on the outcome) is kept at the neutral value: value and
+  uncertainty at the unit's mean over its visits, no contribution of the rule-change curve. This is the
+  author's reading of D29 ("an earlier outcome that does not exist counts as neutral") by analogy, not the
+  lead's decision; each record counts these visits, bins and at-risk seconds by reason.
+- The value and uncertainty slopes are fitted as every continuous slope of the shared fitter, per SD of
+  the unit's bins, with the weak penalty in that unit; `visit_rate.slope_readings` gives them per that SD,
+  per raw unit and per SD of the unit's visits. Which scale is reported is the lead's choice, open.
+
+- Each count curve has a level: a 0/1 term "after the session's first real rule change"
+  ("after its first patch switch") with the weak penalty, and the curve centered over the rows where it
+  applies, as `rew` and `s(t_arr, by = rew)`; the reader gives the total effect (level plus curve) with its
+  band, and the level alone (`visit_rate_statistics.count_effect_curves`). Without the level a lasting step
+  after a change had nowhere to go (the review's probe: a planted step of +0.5 left a curve of range 0.07);
+  with it the step is recovered.
+- What the form can tell apart: the level after a change is told apart from the drift only by the jump at
+  the change. The form not built (the curve from the session's start) would have made the rule-change count
+  the visit index plus a constant in the session's first block (about 37 % of visits), so that in the joint
+  model `s(since_rule_change)` and `s(trial)` were the same curve there.
+- The neutral filling is not neutral in content: the filled visits are almost all omissions (99.6 %), and
+  omission visits have a lower mean value than rewarded ones (0.470 against 0.563, design counts of the
+  review), so the filled value (the unit's mean) is a little high for them; they are about 0.5 % of visits.
+  The filled bins enter the bin SD by which the fitter scales the slope, but not the centering constant of
+  `rew:value` or the visit SD, which are over the visits with a value. No indicator term is added.
+- A unit whose rows cannot give a term (no visit with the covariate, or the covariate the same on every
+  visit) gets a record with the reason in `no_fit`; the other units are fitted.
+- The drift's range is 0 to 300 visits (the largest visit index of the analyzed visits is 279), the knots
+  20 visits apart as before: the author's number.
+
+**Decided (D32 of the plan; lead, 2026-11-29, 18:14):** "neutral - the curve applies only after a real
+change." (to: the curve applies only after the session's first real rule change (or patch switch), the
+earlier visits staying in the model with no contribution, described to the lead as the two-part form, a
+level after a real change plus the curve; or the curve from the session's start). Built for both terms
+as the only form: the setting that held both forms (`first_segment`, with an undecided default that
+refused the two models) is removed, and with it the form from the session's start.
+
+### Thirty-fourth round (lead, 2026-11-29, 18:14 and 18:39 PST): the event history of the rate series
+
+The lead's words (the decisions D30, D31 and D33 of
+`.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, quoted from there):
+
+- D30, the lag of the event-history terms: 18:14: "1. time since event ended is fine".
+- D31, which past events count: 18:14: "3. visit events" (to: "every past event in the same period of
+  immobility, also one that happened just before the animal poked in. The other option is to count only
+  events inside the visit.").
+- D33, the longest lag: 18:14: "2. would 10 s be longer than most stops?"; 18:39: "ok" (to the author's
+  counts, 31 % of visits longer than 5 s and 1.4 % longer than 10 s, and "Do you agree with 5 s?").
+
+**The author's readings (R15 and R16 of the plan; not the lead's words).**
+
+- R15: a past event counts as history for a bin when it is an analyzed event of the same visit (it starts
+  inside the visit: the selection the models already use, `in_visit` and `spans_visit_end`) and it ended
+  at or before the bin's left edge (tolerance 1e-5 s), within 5 s.
+- R16: the history curve is a function of `log(lag + c)` from the past event's end, `c` = one bin (0.015
+  s), with 0.0075 and 0.03 s as the sensitivity pair, knots even on that axis from lag 0 to 5 s, the
+  stiffness by REML in an animal's fit (a day holds its animal's); a bin's history term is the sum of the
+  curve over the past events of its visit within 5 s, separately for the past events of the kind modeled
+  (B5, `s(lag, by = H_self)`) and of the other kind (B6, `s(lag, by = H_other)`).
+
+What is built:
+
+- `visit_design.past_events_in_visit` replaces `past_events_in_stop` (history within a stop): the visit
+  rule above, vectorized as before (the candidates of each bin by the events' ends, then those of its
+  visit). `rate/event_history.py` joins each in-visit bin's lags (two lists, of the same and of the other
+  kind) in the cohort step, and gives the axis, the counts along it and the term.
+- The term is `terms.SmoothSum` in the shared fitter: a P-spline summed over each row's values (a column
+  of lists). Its design column `b` is the sum of basis function `b` over the bin's past events, computed
+  by a sparse product of the rows' incidence and the sparse basis, so no array of bins by past events by
+  basis functions is formed. It is a lag functional to the fitting loop (no constraint, the difference
+  penalty, judged by the design check; zero on every row of a fit makes it inactive). 20 basis functions
+  (the author's number).
+- What the curve means: no sum-to-zero constraint is needed, because the term is zero on a bin with no
+  past event; the curve at a lag is the log rate ratio of a bin with one past event of that kind at that
+  lag against a bin with none within 5 s. The B-spline basis sums to one, so the curve's level is the
+  coefficient of the number of past events, identified against the bins with none (every visit's first
+  bins). The lag is from the event's end to the bin's left edge, so the value at `l` is for the bin that
+  starts `l` after the event's end.
+- The zero at 5 s (the author's reading of D33, "an event that ended more than 5 s before has no effect in
+  the model"; chosen by the coordinator of the work after the review, not the lead's words): the curve is
+  held at zero at 5 s, a point constraint absorbed into the basis as the sum-to-zero constraints are
+  (`SmoothSum(..., zero_at=...)`, `pspline.point_constraint`: `B Z` and `Z' P Z`, 19 coefficients). The
+  penalty's null space is then the straight line on the log axis through zero at 5 s (dimension 1, which
+  REML's `log|S|+` follows through the block's rank). Compared once with mgcv on a small design (one curve,
+  60,000 rows, `s(L, by = W, bs = "ps", k = 20, m = c(2, 2), pc = log(5 + c))`, the same knots): the
+  curve, its standard errors and the edf agree to 1e-3 (a planted short excitation: edf 3.905 in both; a
+  planted lasting effect: 5.286 in both); mgcv's log smoothing parameter differs from ours by its constant
+  scaling of the penalty, and its null-space dimension is 1. Why: without the constraint the unpenalized
+  line turned a planted short excitation `0.8 exp(-lag / 0.3)` into -0.24 at 5 s with a band excluding
+  zero (mgcv the same); with it the band at 4 to 5 s holds zero. The cost: an effect that lasts to 5 s is
+  pulled to zero near 5 s (a planted constant 0.5: 0.36 at 3 s, 0.18 at 4 s, 0 at 5 s).
+- The shortest lags: a start in the same bin as the end of the event before it sees no history of that
+  event, so for a sharp kernel the curve under about 50 ms is a bin average, biased toward zero. Real
+  design counts (no fit; `rate_at_risk_checks/same_bin_history.py`): of 48,748 pairs of consecutive
+  events within a visit, 285 have the next start in the same bin as the previous end, 832 a gap of at
+  most 15 ms and 2,672 at most 30 ms; the at-risk time after an event's end inside its own bin is 487.8 s
+  of 126,404 in-visit at-risk seconds (0.39 %). By the pair of kinds (design count, 2026-11-29,
+  `rate_at_risk_checks/same_bin_history.py`; pairs; same bin; gap at most 15 ms; at most 30 ms): No SWR
+  then No SWR 16,265; 84; 246; 742. No SWR then SWR 10,231; 22; 82; 379. SWR then No SWR 10,579; 28; 103;
+  440. SWR then SWR 11,673; 151; 401; 1,111. Not done: crediting history inside the bin by splitting its
+  exposure at the event's end.
+- The counts along the lag axis in every record; the readers `visit_rate_statistics.history_curves` (each
+  unit's curves on the log-even grid in seconds with pointwise and simultaneous bands, joined to the
+  counts) and `history_curve_band` (across units).
+- The timing: the lag columns are in the covariate catalog as known before the outcome on the bin clock;
+  the design builder's timing check reads them through `visit_rate.DERIVED_TIMING`.
+- With B5 and B6 built, every model of the table builds: the question models on B6 and the joint model.
+  `visit_rate.on_b4` stays as a test path for the question terms on bins without event times.
+
+What it supersedes: the history within a stop (`past_events_in_stop`, its lag from the event's start
+included); the start-anchored history of task 4 of the plan (D30); the history across the visit's first
+poke-in (D31); and the thirty-third round's statement that the question models are refused.
+
+**Open (the author's notes, for the lead).**
+
+- With events that cluster, part of a self-excitation can appear in the arrival curve and the reverse
+  (the review's simulation: with self-excitation only, B4's arrival curve ran from -0.42 to +0.39 and B6
+  removed about half); the arrival curve is read from B4 and B6 side by side.
+- The simulation engine of the series draws counts per bin and cannot draw history forward in time; the
+  tests use a forward simulator of their own (`tests/support/_event_history_simulation.py`). For the engine
+  to plant history it would need to draw event times and durations bin by bin with the shared risk set and
+  rebuild the bins' exposure and past events from them (the cohort step on the drawn events).
+
+### Thirty-fifth round (2026-11-30): the event history is read at each bin's first at-risk instant
+
+The lead's decision (D30 of `.claude/docs/plans/regression-convention/phase-5c-rate-series.md`, 2026-11-29,
+18:14): "1. time since event ended is fine". The rule changed on 2026-11-30 after the review of the
+goodness-of-fit checks; the change is the author's fuller application of D30, not new words of the lead.
+
+The rule before (thirty-fourth round): a past event counted from the first bin whose LEFT EDGE followed its
+end. In the bin where an event ends, the exposure is only the at-risk tail after the end (the time inside
+the event is not at risk), yet that bin had no history of the event; with an excitation at short lags the
+tail is where the true kernel is largest. The review's evidence (simulation): the time-rescaling check with
+the true model in the model's form failed in 62 of 100 data sets when the events were drawn in 1 ms steps
+(kernel `1.0 exp(-lag / 0.3)`), against 4 of 100 when drawn on the bin grid; a fitted B5 (kernel `1.5
+exp(-lag / 0.3)`) failed in 0 of 40 on the bin grid and 28 of 40 with 1 ms draws; the exact intensity with
+no history in the end bin failed as badly as the model form. The tests had passed because the simulator
+drew with the model's own convention.
+
+The rule now: a bin's history is read at its first at-risk instant, `risk_start_s`
+(`visit_design.visit_timebins`): the left edge, or, when an event of either kind is ongoing at the left
+edge and ends inside the bin, that event's end. A past event is an analyzed event of the same visit that
+ended at or before that instant (tolerance 1e-5 s); its lag is the instant less its end. So the event that
+ends inside a bin is a past event of that bin at lag 0. Everything else stays: the same visit only (D31), up
+to 5 s (D33), the curve zero at 5 s, the log axis with `c` one bin. The rule uses only the past: at the
+first at-risk instant the event has ended and its kind is known; the lag columns are in the covariate
+catalog on the clock `visit_bin_first_at_risk_instant`, known before the outcome. `rew` and every other
+covariate keep the left edge. In an end bin with nothing else in it the exposure is exactly the bin's end
+less the event's end (checked by a hand test). A bin whose at-risk time is in two pieces (an event starts
+after its first at-risk instant and ends inside it) is read at the first piece and counted
+(`split_at_risk`, `bins_selected_split_at_risk`); it is not split. The forward simulator of the tests draws
+with the same convention on the bin grid; its 1 ms steps are the nearly continuous reference.
+
+Design counts on the real tables (no fit;
+`.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`,
+`same_bin_history_2026-11-30.log`): 64,339 in-visit bins have an at-risk time that starts at an event's
+end; they give 64,337 (bin, past event) pairs at lag 0 from an end inside the bin (29,337 SWR ends, 35,000
+No SWR ends; the 2 others end events that start outside the visit) and hold 482.4 of 126,404 in-visit
+at-risk seconds (0.38 %). 101 bins have their at-risk time in two pieces (0.3 at-risk seconds).
+
+Simulation after the change (mean error of the fitted same-kind curve at lags under 15 ms, B6 at the
+animal, 6 sessions of 150 visits, seeds 1 to 3):
+
+| Kernel, draw | before | after |
+| --- | --- | --- |
+| `1.5 exp(-lag / 0.3)`, 1 ms steps | -0.62, -0.69, -0.61 | -0.04, -0.03, -0.01 |
+| `1.5 exp(-lag / 0.3)`, bin grid (each run's own convention) | -0.03, -0.02, -0.04 | -0.01, +0.04, +0.03 |
+| `1.5 exp(-lag / 0.05)`, 1 ms steps | -0.31, -0.35, -0.25 | -0.31, -0.31, -0.07 |
+| `1.5 exp(-lag / 0.05)`, bin grid (each run's own convention) | +0.20, -0.18, -0.08 | +0.04, -0.08, -0.01 |
+
+Standard errors under 15 ms: about 0.04 for the slower kernel and 0.09 to 0.12 for the sharp one. The time-
+rescaling check of a fitted B5 (the review's probe, kernel `1.5 exp(-lag / 0.3)`, 3 sessions, 40 data sets):
+the KS statistic beyond its band in 1 of 40
+data sets with 1 ms draws (28 of 40 before) and in 5 of 40 with draws on the bin grid (0 of 40 before;
+`series_checks` of the checks branch run on this branch's code, the review's `fitted_calib.py`). What remains is the 15 ms resolution of the lag inside a bin: a bin's history is fixed over its
+at-risk time, so a kernel that falls by a quarter within a bin (`1.5 exp(-lag / 0.05)`) is still averaged
+over the bin at the shortest lags. Null fits (nothing planted, seeds 11 to 15): 0 of 10 simultaneous bands
+leave zero; the other kind's curve shows no dip at lags under 50 ms (mean z +0.09, -0.81, -1.15, -0.58,
++0.73). mgcv agrees on the changed columns (one history curve alone, the lags from the first at-risk
+instant of a simulated cohort, 60,036 bins: curve, standard errors and edf 5.011 equal to 1e-4, null-space
+dimension 1).
+
+**Corrected after the review of the rule (2026-11-30, later the same day).** The rows above with the kernel
+`1.5 exp(-lag / 0.3)` on a base of 0.6 per s, and the time-rescaling runs, came from a simulation whose rate
+ran away in bursts (99th percentile of the rate over bins 1,600 to 3,500 per s, up to 89 past events in one
+bin): about 25 starts per session followed the end before them within 1e-5 s and were lost as not at risk.
+The "5 of 40 on the bin grid" came from those lost back-to-back starts, not from the rule or the checking
+code; the "-0.62 against -0.04" contrast came from the same runaway setting. Re-run in bounded settings
+(the kernel `1.0 exp(-lag / 0.3)` on a base of 0.5 per s: at most about 10 past events in a bin, at most one
+start lost per 6 sessions), the mean error under 15 ms with 1 ms draws is -0.19, -0.04 and -0.01 after the
+change and -0.06, -0.00 and -0.06 before it (standard error about 0.1): this measure does not tell the two
+rules apart in a bounded setting. The sharp kernel's rows (on 0.6 per s, bounded: at most 11 past events
+in a bin, no start lost) stand. The calibration evidence for the rule is the review's (simulation; its
+continuous-time simulator `risk_review/probes/my_ctsim.py` and the results `ct2_results.txt`,
+`ct3_results.txt` in the scratch folder of the review): with the TRUE coefficients, the time-rescaling
+check is beyond the KS band in 0.048 ± 0.011 and 0.060 ± 0.012 of data sets at a = 1.0 and a = 1.5 under the
+rule, against 0.225 ± 0.021 under the left-edge rule at a = 1.5.
+
+Two fixes of the same day. (1) A chained start could see its own event: `risk_start_s` followed a chain
+of events (an event that starts within 1e-5 s of the end of the one before) past a start that the start
+rule still counted in that bin, so the bin's history held the response's own event (a hand case and 66 of
+66 such bins in the review's injected cohorts). One rule now: a start is counted only with at-risk time
+just before it, more than 1e-5 s after its bin's first at-risk instant and after the end of the event
+before it; so a counted start lies after its bin's `risk_start_s` and no event in its bin's history ends
+after it (a hand case and an invariant test on a session with injected chains). The rule drops no start
+in the bounded synthetic cohorts of the tests and 41 in a runaway one (`1.5 exp(-lag / 0.3)` on 0.6 per s,
+3 sessions); on the real tables no start is within 1e-5 s of the previous end in its visit (the shortest
+gap is 4.000 ms) and no start not counted lies in a bin at risk, so the counted starts are as before (design counts,
+`rate_at_risk_checks/same_bin_history.py`, `same_bin_history_2026-11-30b.log`). The simulator has a
+setting for the shortest gap after an end (`min_gap_s`; the real 4 ms is `REAL_MIN_GAP_S`, not the
+default), and the tests that plant excitation assert that at most 2 starts are lost. (2) `split_at_risk`
+flagged a bin whose later event chained on and covered the rest of the bin (one piece); it now flags a bin
+only when at-risk time follows the end of the chain from the event inside the bin.
+
+Design counts, 2026-11-30, moved here from `docs/rate_series.md` (no event read, nothing fitted;
+`.claude/research/2026-11-20-regression-prototypes/rate_series_doc_counts/design_counts.py` on the visits
+of `visits_dump.py` there, which builds them as
+`scripts/replay_models/rate/check_visit_covariate_collinearity.py` does; logs
+`design_counts_2026-11-30.log` and `visits_dump_2026-11-30.log`): 44,440 analyzed visits in 242 sessions.
+
+- Design count: the SD of the value over each animal's visits is 0.126 to 0.173 (chimi 0.173, j16 0.156,
+  peanut 0.126, senor 0.149, wilbur 0.145), so the weak prior (SD 2 per SD of the covariate) is about 12
+  to 16 per unit of probability in raw units.
+- Design count: 37.4 % of the visits are before their session's first real rule change; in those visits
+  the rule-change count from the session's start is the visit index plus a constant.
+- Design count: the largest visit index of the analyzed visits is 279.
+- Design count: 227 visits (0.5 %) have no qvals row (156 of them the session's final analyzed visit,
+  70 with the qvals stop elsewhere, 1 with no trial at the well; the gate's provenance sidecar,
+  `missing_reason_and_outcome`); 226 of the 227 (99.6 %) are omissions. The mean value is 0.470 on the
+  omission visits and 0.563 on the rewarded visits (the visits with a value).
+- Design count: 85 of the 242 sessions have rows in the excluded-time table; the other 157 have no
+  excluded time.
+
+The counts that `docs/rate_models.md` refers to here are those above in this round: on the real tables no
+start is within 1e-5 s of the previous end in its visit, and the shortest gap is 4.000 ms.
 
 ## 10. Left to the builder
 

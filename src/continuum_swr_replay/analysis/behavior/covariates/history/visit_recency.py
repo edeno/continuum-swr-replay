@@ -15,7 +15,7 @@ from continuum_swr_replay.data_loaders.constants import (
     WELL_PATCH_MAPPING,
 )
 
-from ._common import _prepare_port_experiences
+from ._common import prepare_port_experiences
 
 # ── Candidate-arm histories evaluated at event time ──
 
@@ -208,7 +208,7 @@ def visit_recency_and_never_visited_all_events(
     """
     n_events = len(event_times)
     n_arms = len(ALL_ARMS)
-    experiences = _prepare_port_experiences(port_experiences)
+    experiences = prepare_port_experiences(port_experiences)
     n_experiences = len(experiences)
     recency = np.full((n_events, n_arms), np.nan)
     never_visited = np.full((n_events, n_arms), np.nan)

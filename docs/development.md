@@ -124,11 +124,12 @@ tests/                     # pytest suite — see tests/README.md
 > docs live in `docs/` (incl. design specs in `docs/design/`); agent-process/scratch under `.claude/`.
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
-> **All model ladders (rate, content, is_swr-contrast) are defined in one place —
+> **The content, choice and is_swr-contrast ladders are defined in one place —
 > `src/continuum_swr_replay/analysis/replay_models/model_specs.py`** (the single source of truth;
 > `docs/models_table.md` mirrors it, its rung sets enforced by
 > `tests/repository/test_models_table_mirrors_specs.py` — the formulas themselves are not
-> pinned by that test). Where fitted outputs / figures land is in
+> pinned by that test). The rate model's terms are in
+> `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`. Where fitted outputs / figures land is in
 > [docs/README.md](README.md) ("Where results live" / "Figure outputs").
 
 ## Key Architecture Concepts
@@ -363,21 +364,22 @@ Task-relevant derived variables:
 
 ## Common Data Analysis Patterns
 
-### Replay event-rate models (two families)
+### Replay event-rate model
 
-Two parallel families estimate replay event *rate* (how often events occur):
-**Family A** (`MODEL_PER_STOP_RATE`, per-stop Poisson with a `log(immobility)`
-offset — the literature-comparable layer) and **Family B**
-(`MODEL_PER_BIN_RATE`, the per-bin conditional-intensity ladder with a spline
-time course + reward kernel + self-history — the confound-free layer). Family B
-is fit on at-risk bins only (a bin inside an ongoing event of the outcome's
-detector is dropped, self-history counted from event ends), so its rates are
-the rate at which events start while none is ongoing; Family A's are events per
-second of stop. See
-[docs/rate_models.md](rate_models.md) for which family to cite for what,
-the M0–M9 ladder, and the point-process model-checking. Runners:
-`scripts/replay_models/rate/fit_per_stop_rate_models.py`, `scripts/replay_models/rate/fit_per_bin_rate_models.py`;
-plotter: `scripts/replay_models/rate/plot_per_bin_rate_models.py`.
+The rate of event starts is modeled on the in-visit time bins
+(`analysis/replay_models/visit_design.py`) by the visit rate model
+(`analysis/replay_models/rate/visit_rate.py`): Poisson with a `log(exposure)`
+offset, one fit per unit of the fit (a recording day or an animal) and per kind
+(SWR, No SWR), by the shared fitter. Its models are one table in three layers
+(`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
+B0 to B7, one model for each question, and the joint model; every model builds, and no
+real fit of the series has been read.
+Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
+each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
+history models, the SWR-contrast and uncertainty rate models) were retired on
+2026-11-29 (`docs/history/2026-module-moves.md`). See
+[docs/rate_models.md](rate_models.md) for the model and its point-process checks
+(`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`).
 
 ### Loading data for a session
 
@@ -448,16 +450,16 @@ macOS arm64, where `jax-cuda12-plugin` has no wheel).
 
 ## Animal and Session Information
 
-The dataset includes recordings from 5 animals. Each NWB file can contain multiple epochs (e.g., `02_r1`, `04_r2`, `06_r3`). The cohort is the epoch register's analyzed epochs (`data_loaders/epoch_register.csv`, read by `analyzed_epochs()`); `docs/epoch_register.md` gives each excluded epoch's reason. The register analyzes 242 epochs in 45 NWB files; the table counts those, and its dates are
+The dataset includes recordings from 5 animals. Each NWB file can contain multiple epochs (e.g., `02_r1`, `04_r2`, `06_r3`). The cohort is the epoch register's analyzed epochs (`data_loaders/epoch_register.csv`, read by `analyzed_epochs()`); `docs/epoch_register.md` gives each excluded epoch's reason. The register analyzes 238 epochs in 42 NWB files; the table counts those, and its dates are
 the recording days of the analyzed epochs (`tests/repository/test_documented_values.py` checks both).
 
 | Animal | NWB Files | Epochs | Dates |
 |--------|-----------|--------|-------|
-| chimi | 14 | 46 | Feb 2020 |
-| j16 | 8 | 58 | Jul 2021 |
+| chimi | 13 | 45 | Feb 2020 |
+| j16 | 8 | 57 | Jul 2021 |
 | peanut | 6 | 44 | Nov-Dec 2020 |
-| senor | 10 | 49 | Oct-Nov 2020 |
-| wilbur | 7 | 45 | Mar-Apr 2021 |
+| senor | 9 | 48 | Oct-Nov 2020 |
+| wilbur | 6 | 44 | Mar-Apr 2021 |
 
 See `NWB_FILES` in `data_loaders/constants.py` for the complete file list.
 
@@ -538,13 +540,22 @@ Each builder's statistics:
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
 - behavior: `analysis/replay_models/coefficient_statistics.py` (a per-session fit summarized over sessions and
-  animals; the other modules build on it), `rate/rate_fit_statistics.py`, `rate/stop_statistics.py`,
+  animals; the other modules build on it), `rate/stop_statistics.py` (time at the well by outcome),
   `content/content_statistics.py`, `content/estimator_comparison.py` (the three content estimators
   compared), `coupling/swr_power.py` (the per-event ripple-power fit and its statistics),
-  `rate/history_kernel_statistics.py`, and the stay/leave summaries in `choice/stay_leave.py`.
+  and the stay/leave summaries in `choice/stay_leave.py`. The rate series' values
+  (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
+  (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
+  (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
+  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/rate_series_comparison.py`:
+  `gain_summary`), and a stored summary on the log scale read as a ratio and a curve's highest point
+  (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
+  (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed
+  shares' statistics in `content/plain_shares.py` (`even_class_share`, `merge_drawn_first_cells`,
+  `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
-already holds. Figure 5 and the `scripts/pfc/` reports call these functions; the scripts and figures that
+already holds. The `scripts/pfc/` reports call these functions (as the older mPFC figure did); the scripts and figures that
 still compute a reported statistic themselves are listed in `TODO.md`.
 
 - When stating a result number — in a doc, a caption or a chat reply — read it from a summary file and
@@ -576,6 +587,7 @@ still compute a reported statistic themselves are listed in `TODO.md`.
 9. **AIC and BIC differences**: the child rung's minus the parent rung's, within session; negative means the child is better (`analysis/replay_models/coefficient_statistics.aic_difference_statistics`, `analysis/replay_models/content/model_comparison.compare_nested_models`). Both compare a session only when its two fits can be compared (`analysis/replay_models/fit_comparability.why_not_comparable`: the same numbers of events, bins and stops, the same clock and stop cohort, likelihoods on the same constants). Likelihood-ratio statistics and held-out gains keep their own signs
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
+12. **Figure standards**: Figures 3 to 6 and their supplements share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/rate_series_panels.py`, the width of `publication_style` and `panel_layout`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).
 
 ## Notes on Data Quality
 

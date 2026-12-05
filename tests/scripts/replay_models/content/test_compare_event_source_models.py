@@ -1,9 +1,8 @@
 """The event-source comparison runner: its paths and metadata.
 
-The rate, patch and choice blocks and the common-cohort fit they share are
-tested in ``tests/analysis/behavior/`` (``rate/test_per_stop_rate_model.py``,
-``test_common_cohort.py``, ``content/test_session_fits.py``,
-``choice/test_choice_prediction.py``).
+The patch and choice blocks and the common-cohort fit they share are tested in
+``tests/analysis/replay_models/`` (``test_common_cohort.py``,
+``content/test_session_fits.py``, ``choice/test_choice_prediction.py``).
 """
 
 from __future__ import annotations
@@ -32,15 +31,12 @@ def _load_compare_script():
     return module
 
 
-def test_rate_models_drop_response_leaking_is_swr_stop():
-    # The is_swr_stop term (R3) is dropped from MODEL_PER_STOP_RATE for every source:
-    # it is tautological with a per-stop event count that overlaps SWRs.
+def test_the_comparison_fits_no_rate_block():
+    """The rate across event sources is the rate series' question, not this suite's."""
     compare = _load_compare_script()
 
-    # The null plus the reward-history basis rung; the response-leaking
-    # is_swr_stop term (R3) stays dropped for every source.
-    assert tuple(compare._RATE_MODELS) == ("R0", "R1")
-    assert "R3" not in compare._RATE_MODELS
+    assert not hasattr(compare, "_RATE_MODELS")
+    assert "rate_models" not in compare._comparison_metadata("SWR", "HPC")
 
 
 def test_non_local_uses_effective_hpc_area_for_outputs(tmp_path):
@@ -58,4 +54,3 @@ def test_comparison_metadata_records_event_definition_semantics():
     assert metadata["event_source"] == "SWR"
     assert metadata["brain_area"] == "mPFC"
     assert metadata["same_identified_events"] is False
-    assert metadata["rate_models"] == ("R0", "R1")

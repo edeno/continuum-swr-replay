@@ -41,8 +41,12 @@ calls too. :func:`fit_at_penalties` fits at given strengths without a search.
 
 The score at a converged fit, ``A^-1``, the edf and the gradient and Hessian
 in ``rho`` are jitted kernels in float64 (``runtime``), on one Cholesky
-factor of the fit's ``A`` and on the padded rows the Newton fit put on the
-device: the rows are padded and moved once for a fit and its derivatives.
+factor of the fit's ``A`` and on the padded rows on the device. A session is
+made ready once for all its fits (:class:`_PreparedSession`, kept on its
+``SessionData``): its design checked, rotated, padded and moved to the device
+once, its last fit from zero coefficients kept for a second score from zero at
+the same log penalties. A search with held blocks takes the derivatives in the
+free log penalties only.
 The kernel of the derivatives is one per family (the profiled Gaussian has its
 own); the number of penalties is the leading axis of its arrays.
 """
@@ -62,6 +66,7 @@ import jax.numpy as jnp
 import jax.scipy.linalg
 import numpy as np
 
+from . import newton
 from .constants import (
     AT_BOUNDARY_MARGIN,
     EXACT_FIT_RESIDUAL,
@@ -78,6 +83,7 @@ from .constants import (
     REML_GRID_PASSES,
     REML_GRID_POINTS,
     REML_MAX_STEPS,
+    check_log_penalty,
 )
 from .likelihoods import Gaussian, Likelihood, _gram, _mirrored, _upper_pairs
 from .newton import (
@@ -88,6 +94,7 @@ from .newton import (
     _check_design_finite,
     _factored,
     _fit_one,
+    _Problem,
     _rounding_slack,
     running_away_columns,
 )
@@ -98,6 +105,7 @@ __all__ = [
     "ALONG_THE_INTERCEPT",
     "PenaltyBlock",
     "PenaltySearch",
+    "PenaltySearchNotConverged",
     "PooledFit",
     "PooledScore",
     "RefitEnd",
@@ -118,6 +126,13 @@ __all__ = [
 ]
 
 _LOG_2PI = float(np.log(2.0 * np.pi))
+
+
+class PenaltySearchNotConverged(ValueError):
+    """A penalty search that did not converge from its start: no finite REML
+    score at the start, no stationary point within ``REML_MAX_STEPS`` steps,
+    or a step that no halving accepts. Another start (the grid) may reach
+    one; any other error of a search is not of this kind."""
 
 
 class FreeDirection(NamedTuple):
@@ -292,6 +307,15 @@ class SessionData:
         is inactive: the session's fit leaves it out, and its coefficient and
         covariance rows and columns are NaN. A column in a penalty block may
         not be inactive (the penalty identifies it).
+
+    The arrays are read when the session is first fitted, and the session
+    made ready then (its design checked, rotated, padded and moved to the
+    device; :class:`_PreparedSession`) is kept here for its next fits with
+    the same family and blocks. The arrays are made read-only then: a caller
+    that changes the data makes a new ``SessionData`` with new arrays.
+    :meth:`release` drops the session made ready, as does dropping the
+    ``SessionData`` (the session made ready holds the arrays it reads, not
+    the ``SessionData``: there is no reference cycle).
     """
 
     X: np.ndarray
@@ -299,6 +323,14 @@ class SessionData:
     aux: object = None
     name: str | None = None
     active: np.ndarray | None = None
+    _prepared: tuple[Likelihood, tuple, _PreparedSession] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    def release(self) -> None:
+        """Drop the session made ready for its fits (its padded design on the
+        device, its last fit from zero); a next fit makes it ready again."""
+        object.__setattr__(self, "_prepared", None)
 
     def __post_init__(self) -> None:
         if self.active is not None:
@@ -320,9 +352,10 @@ class RemlScore:
     score : float
         ``V(rho)``; inf when the inner fit did not converge.
     gradient : np.ndarray or None, shape (m,)
-        ``dV/drho``; None when not asked for or the score is infinite.
+        ``dV/drho``; None when not asked for or the score is infinite. In a
+        search with held blocks, over the free blocks only, shape (k,).
     hessian : np.ndarray or None, shape (m, m)
-        ``d2V/drho2``; None likewise.
+        ``d2V/drho2``; None likewise; (k, k) as ``gradient``.
     fit : NewtonFit
         The inner fit. For the Gaussian, ``A`` is ``(X'X + S) / scale`` and
         ``loglik`` is at the profiled scale.
@@ -716,7 +749,7 @@ def _require_factored(factored: bool) -> None:
 
 @float64_kernel(static_argnames=("lik",))
 def _laplace_derivatives(
-    lik, X, Y, aux, weight, S_j, A, S, b, masks, loglik, log_pdet, n_null, ranks
+    lik, X, Y, aux, weight, S_j, A, S, b, masks, loglik, log_pdet, n_null, ranks, free
 ):
     """:func:`_fixed_penalty_summary` and the gradient and Hessian of the
     score in ``rho``, on one Cholesky factor of ``A``.
@@ -733,9 +766,14 @@ def _laplace_derivatives(
 
     ``A_jk = d2H(X b_j, X b_k) + dH(X b_jk) + delta_jk S_j``, its trace read by
     ``lik._jax_information_traces`` against ``A^-1``. The ``m`` matrices
-    ``dH(X b_j)`` are made one at a time (``jax.lax.map``); the Hessian is
-    computed for ``j <= k`` and mirrored. The last output is whether ``A`` and
-    its factor are finite (:func:`_require_factored`).
+    ``dH(X b_j)`` are made one at a time (``jax.lax.map``), for the blocks
+    ``free`` only (int, shape ``(k,)``; zeros for the others): the gradient
+    and Hessian entries of the blocks ``free`` are the derivatives, those of
+    the other blocks are not, and the caller drops them. Every other array
+    keeps its ``m`` blocks, so the entries kept are computed by the same
+    operations, to the bit, as with every block free. The Hessian is computed
+    for ``j <= k`` and mirrored. The last output is whether ``A`` and its
+    factor are finite (:func:`_require_factored`).
     """
     factor, summary = _laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)
     factored = _factored(A, factor)
@@ -752,7 +790,8 @@ def _laplace_derivatives(
         e_j = jax.lax.dynamic_index_in_dim(E, j, axis=1, keepdims=False)
         return lik._jax_dinformation(X, eta, y, aux, weight, e_j)
 
-    A_j = S_j + jax.lax.map(dinformation, jnp.arange(m))
+    made = jax.lax.map(dinformation, free)
+    A_j = S_j + jnp.zeros_like(S_j).at[free].set(made)
     Ainv_A_j = jax.vmap(lambda M: jax.scipy.linalg.cho_solve(factor, M))(A_j)
     b_S_b = S_j_b @ b
     gradient = 0.5 * (b_S_b - ranks + jnp.trace(Ainv_A_j, axis1=1, axis2=2))
@@ -784,7 +823,7 @@ def _profiled_gaussian(
     X, Y, weight, S, b, masks, log_pdet, n_real, dof, S_j=None, ranks=None
 ):
     """The Gaussian score with the scale profiled out, at the penalized least
-    squares fit ``b`` (:func:`_gaussian_profiled`), on padded rows, with its
+    squares fit ``b`` (:meth:`_PreparedSession._gaussian`), on padded rows, with its
     gradient and Hessian in ``rho``.
 
     ``Y`` has shape ``(1, n_bucket)``. Returns ``X'X + S``, ``D_p``, the
@@ -890,114 +929,403 @@ def reml_and_derivatives(
     Raises
     ------
     ValueError
-        If the blocks overlap or leave the design, or ``aux`` is given for the
-        Gaussian.
+        If the blocks overlap or leave the design, ``aux`` is given for the
+        Gaussian, or the inputs cannot be fitted.
     """
-    rho = np.asarray(rho, dtype=float)
-    n_columns = X.shape[1]
-    if isinstance(lik, Gaussian) and aux is not None:
-        raise ValueError("the Gaussian scale is profiled; pass aux=None")
-    rotated = _eigenbasis(blocks, n_columns)
-    if rho.shape != (len(blocks),):
-        raise ValueError(f"{rho.size} log penalties for {len(blocks)} blocks")
-    # Counted before the rotation, which spreads a value that is not finite
-    # over its row's columns of the block.
-    _check_design_finite(np.asarray(X))
-    # X Q as one product: assigning each block's columns by index took 3 to 6
-    # times as long (fancy indexing copies) at the rate model's size.
-    X_rotated = X @ _rotate(blocks, np.eye(n_columns))
-    start = np.zeros(n_columns) if beta0 is None else np.asarray(beta0, dtype=float)
-    session = _reml_in_basis(
-        lik,
-        X_rotated,
-        y,
-        aux,
-        rotated,
-        rho,
-        _rotate(blocks, start, inverse=True),
-        derivatives,
-    )
-    fit = replace(
-        session.fit,
-        beta=_rotate(blocks, session.fit.beta),
-        A=_rotate_both(blocks, session.fit.A),
-    )
-    covariance = (
-        None if session.covariance is None else _rotate_both(blocks, session.covariance)
-    )
-    directions: tuple[FreeDirection, ...] = ()
-    if fit.step is not None:
-        directions = _directions(rotated, fit.running_away)
-        step = _rotate(blocks, fit.step)
-        fit = replace(
-            fit,
-            step=step,
-            running_away=running_away_columns(lik.identifying_design(X, aux), step),
+    prepared = _PreparedSession(lik, SessionData(X, y, aux), blocks)
+    return prepared.score(rho, beta0, derivatives)
+
+
+class _PreparedSession:
+    """One session's data and penalty blocks, made ready once for its fits at
+    any log penalties: the REML evaluations of a search, its screen, and the
+    refits at given penalties.
+
+    Made once (:func:`_prepared`): the session's inactive columns left out;
+    the design checked (finite; which coefficients the penalties leave free
+    it does not identify); rotated to the penalties' eigenbasis (``X Q``, see
+    :func:`reml_and_derivatives`); its rows padded and moved to the device
+    (``newton._Problem``); the blocks' masks, ranks and null dimension. Each
+    score (:meth:`score`) then makes the penalty at ``rho``, fits, and runs
+    one kernel for the score (and its derivatives) on the rows already on the
+    device.
+
+    The last fit from zero coefficients is kept with its log penalties: a
+    second score from zero at the same log penalties reads that fit, not a
+    new one. The fit is deterministic, so it is the fit a new one would make.
+    A unit fit asks for it three times (the fit at the start penalties, the
+    screen of the search and its first evaluation; ``sessions``).
+
+    Attributes
+    ----------
+    lik : Likelihood
+    X : np.ndarray, shape (n_rows, p)
+        The session's design, all its columns (``SessionData.X``, made
+        read-only here with the response and ``aux``: they are read once,
+        here).
+    aux : object
+        The family's extra data (``SessionData.aux``).
+    active : np.ndarray of bool or None, shape (p,)
+        The columns of the session's fit; None when every column is.
+    blocks : list of PenaltyBlock, length m
+        The blocks on the active columns (``PenaltyBlock.at_columns``).
+    rotated : list of PenaltyBlock, length m
+        ``blocks`` in their eigenbasis.
+    problem : newton._Problem
+        The rotated design, ready for the Newton fit (for the Gaussian, at
+        the working scale ``var(y)``).
+    """
+
+    def __init__(
+        self, lik: Likelihood, data: SessionData, blocks: Sequence[PenaltyBlock]
+    ) -> None:
+        active = data.active
+        X = data.X
+        if active is not None and not active.all():
+            position = _positions(active)
+            blocks = [block.at_columns(position[block.columns]) for block in blocks]
+            X = X[:, active]
+        else:
+            active = None
+        n_rows, n_columns = X.shape
+        if isinstance(lik, Gaussian) and data.aux is not None:
+            raise ValueError("the Gaussian scale is profiled; pass aux=None")
+        self.rotated = _eigenbasis(blocks, n_columns)
+        # Counted before the rotation, which spreads a value that is not finite
+        # over its row's columns of the block.
+        _check_design_finite(np.asarray(X))
+        for array in (data.X, data.y, data.aux, data.active):
+            if isinstance(array, np.ndarray):
+                array.setflags(write=False)
+        # The arrays, not ``data``: ``data`` keeps this object, and a cycle
+        # would keep the padded design on the device after ``data`` is dropped.
+        self.lik, self.X, self.aux = lik, data.X, data.aux
+        self.active, self.blocks = active, list(blocks)
+        self.n_rows = n_rows
+        self.working = np.nan
+        fit_lik, fit_aux = lik, data.aux
+        if isinstance(lik, Gaussian):
+            self.working = float(np.var(data.y))
+            if not self.working > 0:
+                raise ValueError(
+                    "the Gaussian outcome is constant (variance zero): it has no "
+                    "scale to profile"
+                )
+            fit_lik, fit_aux = Gaussian(), self.working
+        # X Q as one product: assigning each block's columns by index took 3 to
+        # 6 times as long (fancy indexing copies) at the rate model's size.
+        X_rotated = X @ _rotate(blocks, np.eye(n_columns))
+        self.problem = _Problem.of(
+            fit_lik, X_rotated, data.y, fit_aux, free_basis(self.rotated, n_columns)
         )
-    unidentified: tuple[FreeDirection, ...] = ()
-    if fit.unidentified is not None:
-        named = _named_coordinates(fit.unidentified)
-        unidentified = tuple(
-            sorted(
-                _directions(rotated, named),
-                key=lambda d: (d.block is not None, d.block or 0, d.index),
+        self.masks = _block_masks(self.rotated, n_columns)
+        self.ranks = _ranks(self.rotated)
+        self.n_null = _null_dimension(self.rotated, n_columns)
+        self._cold: tuple[tuple, NewtonFit] | None = None
+
+    def _design(self) -> np.ndarray:
+        """The design on the active columns, unrotated, shape (n_rows, p)."""
+        return self.X if self.active is None else self.X[:, self.active]
+
+    def _fit(
+        self, rho: np.ndarray, S: np.ndarray, start: np.ndarray, cold: bool
+    ) -> NewtonFit:
+        """The Newton fit at the penalty ``S`` (made at ``rho``) from
+        ``start``, in the eigenbasis; a fit from zero (``cold``) at the log
+        penalties and Newton rules of the last one is that fit (read-only)."""
+        rules = (newton.NEWTON_DECREMENT_TOL, newton.NEWTON_MAX_STEPS)
+        if (
+            cold
+            and self._cold is not None
+            and self._cold[0][1:] == rules
+            and np.array_equal(self._cold[0][0], rho)
+        ):
+            return self._cold[1]
+        fit = _fit_one(self.problem, S, start, max_iter=rules[1])
+        if cold:
+            _read_only(fit)
+            self._cold = ((rho.copy(), *rules), fit)
+        return fit
+
+    def score(
+        self,
+        rho: Sequence[float],
+        start: np.ndarray | None,
+        derivatives: bool,
+        free: np.ndarray | None = None,
+    ) -> RemlScore:
+        """The session's score at ``rho`` (:func:`reml_and_derivatives`), its
+        fit at full width: NaN at the inactive columns.
+
+        Parameters
+        ----------
+        rho : sequence of float, length m
+        start : np.ndarray or None, shape (p_full,)
+            Start of the inner fit, over every column of the session; zeros
+            when None.
+        derivatives : bool
+            Compute the gradient and Hessian.
+        free : np.ndarray of int or None, shape (k,)
+            The blocks whose log penalties the derivatives are taken in (the
+            gradient has shape ``(k,)`` and the Hessian ``(k, k)``); every
+            block when None.
+        """
+        rho = np.asarray(rho, dtype=float)
+        if rho.shape != (len(self.blocks),):
+            raise ValueError(f"{rho.size} log penalties for {len(self.blocks)} blocks")
+        n_columns = self.problem.reach.size
+        cold = start is None
+        if cold:
+            begin = np.zeros(n_columns)
+        else:
+            begin = np.asarray(start, dtype=float)
+            if self.active is not None:
+                begin = begin[self.active]
+        S_j = _penalty_stack(self.rotated, rho, n_columns)
+        S = _summed(S_j)
+        every = np.arange(len(self.blocks))
+        free = every if free is None else np.asarray(free, dtype=int)
+        begin = _rotate(self.blocks, begin, inverse=True)
+        if isinstance(self.lik, Gaussian):
+            session = self._gaussian(rho, S_j, S, begin, cold, derivatives)
+        else:
+            session = self._laplace(rho, S_j, S, begin, cold, derivatives, free)
+        if session.gradient is not None and not np.array_equal(free, every):
+            session = replace(
+                session,
+                gradient=session.gradient[free],
+                hessian=session.hessian[np.ix_(free, free)],
             )
+        return self._embedded(self._rotated_back(session))
+
+    def _laplace(self, rho, S_j, S, start, cold, derivatives, free) -> RemlScore:
+        """The score in the eigenbasis, for the Laplace families; the
+        derivatives' kernel makes the derivative of the information in the
+        log penalties ``free`` only (the others' gradient and Hessian entries
+        it returns are not the derivatives, and are dropped by
+        :meth:`score`)."""
+        fit = self._fit(rho, S, start, cold)
+        if not fit.converged:
+            return RemlScore(np.inf, None, None, fit, 1.0)
+        common = (
+            fit.A,
+            S,
+            fit.beta,
+            self.masks,
+            np.float64(fit.loglik),
+            np.float64(_log_pdet(self.rotated, rho)),
+            np.float64(self.n_null),
         )
-        fit = replace(fit, unidentified=_rotate(blocks, fit.unidentified))
-    return replace(
-        session,
-        fit=fit,
-        covariance=covariance,
-        running_away_directions=directions,
-        unidentified_directions=unidentified,
-    )
+        if derivatives:
+            problem = self.problem
+            r = problem.rows
+            outputs = jax.device_get(
+                _laplace_derivatives(
+                    self.lik,
+                    r.X,
+                    problem.Y,
+                    r.aux,
+                    r.weight,
+                    S_j,
+                    *common,
+                    self.ranks,
+                    free,
+                )
+            )
+            return _score_of(fit, 1.0, outputs[:4], outputs[4:])
+        return _score_of(
+            fit, 1.0, jax.device_get(_fixed_penalty_summary(*common)), None
+        )
 
+    def _gaussian(self, rho, S_j, S, start, cold, derivatives) -> RemlScore:
+        """The Gaussian score with the scale profiled out (Wood 2011, eq. 4), in
+        the eigenbasis.
 
-def _reml_in_basis(
-    lik: Likelihood,
-    X: np.ndarray,
-    y: np.ndarray,
-    aux: object,
-    blocks: Sequence[PenaltyBlock],
-    rho: np.ndarray,
-    start: np.ndarray,
-    derivatives: bool,
-) -> RemlScore:
-    """:func:`reml_and_derivatives` in the basis of ``X`` and ``blocks`` as given."""
-    n_columns = X.shape[1]
-    S_j = _penalty_stack(blocks, rho, n_columns)
-    S = _summed(S_j)
-    if isinstance(lik, Gaussian):
-        return _gaussian_profiled(X, y, blocks, rho, S_j, S, start, derivatives)
+        ``b`` minimizes ``D_p = ||y - X b||^2 + b' S b``, ``phi = D_p / (n - M_p)``
+        and
 
-    fit, problem = _fit_one(lik, X, y, aux, S, start, free_basis(blocks, n_columns))
-    if not fit.converged:
-        return RemlScore(np.inf, None, None, fit, 1.0)
-    common = (
-        fit.A,
-        S,
-        fit.beta,
-        _block_masks(blocks, n_columns),
-        np.float64(fit.loglik),
-        np.float64(_log_pdet(blocks, rho)),
-        np.float64(_null_dimension(blocks, n_columns)),
-    )
-    if derivatives:
-        r = problem.rows
+            V = (n - M_p) (1 + log(2 pi phi)) / 2 - log|S|_+ / 2 + log|X'X + S| / 2.
+
+        The Newton fit that finds ``b`` runs at the working scale ``var(y)``
+        with the penalty ``S / var(y)`` (the same minimizer), so that its
+        decrement, and the tolerance it is held to, do not depend on the
+        outcome's units. The score, its derivatives (:func:`_profiled_gaussian`)
+        and the rest are computed on the fit's padded rows; the derivatives need
+        no product with the design beyond the Gram.
+
+        Raises
+        ------
+        ValueError
+            When there is no scale to profile: the converged fit has no
+            residual degrees of freedom (``n - M_p <= 0``), or it reproduces
+            its outcome exactly up to rounding (``D_p`` at most
+            ``EXACT_FIT_RESIDUAL**2 n var(y)``; a zero residual). A constant
+            outcome is refused when the session is made ready.
+        """
+        working, n_rows = self.working, self.n_rows
+        pls = self._fit(rho, S / working, start, cold)
+        if not pls.converged:
+            return RemlScore(np.inf, None, None, pls, np.nan)
+        # Checked after the fit: fewer rows than M_p leave the design not
+        # identified, which the fit's status names by its coefficients.
+        null_dimension = self.n_null
+        dof = n_rows - null_dimension
+        if dof <= 0:
+            raise ValueError(
+                f"the Gaussian fit has {dof} residual degrees of freedom ({n_rows} "
+                f"rows, {null_dimension} coefficients the penalty leaves free): it "
+                "has no scale to profile"
+            )
+        rows = self.problem.rows
+        # The penalties' stack goes to the device only when the derivatives
+        # read it.
+        extra = (S_j, self.ranks) if derivatives else ()
         outputs = jax.device_get(
-            _laplace_derivatives(
-                lik,
-                r.X,
-                problem.Y,
-                r.aux,
-                r.weight,
-                S_j,
-                *common,
-                _ranks(blocks),
+            _profiled_gaussian(
+                rows.X,
+                self.problem.Y,
+                rows.weight,
+                S,
+                pls.beta,
+                self.masks,
+                np.float64(_log_pdet(self.rotated, rho)),
+                np.int64(n_rows),
+                np.int64(dof),
+                *extra,
             )
         )
-        return _score_of(fit, 1.0, outputs[:4], outputs[4:])
-    return _score_of(fit, 1.0, jax.device_get(_fixed_penalty_summary(*common)), None)
+        gram, D_p, scale, score, covariance, edf, edf_total, loglik = outputs[:8]
+        scale = float(scale)
+        exact = EXACT_FIT_RESIDUAL**2 * n_rows * working
+        if not (np.isfinite(scale) and float(D_p) > exact):
+            raise ValueError(
+                f"the Gaussian fit's profiled scale is {scale!r} (D_p = "
+                f"{float(D_p)!r} over {dof} residual degrees of freedom, against "
+                f"{exact!r} for an exact fit): a zero residual, the outcome fitted "
+                "exactly up to rounding, has no scale to profile"
+            )
+        fit = replace(
+            pls,
+            A=np.array(gram) / scale,
+            newton_decrement=pls.newton_decrement * working / scale,
+            loglik=float(loglik),
+        )
+        return _score_of(
+            fit,
+            scale,
+            (score, covariance, edf, edf_total),
+            outputs[8:] if derivatives else None,
+        )
+
+    def _rotated_back(self, session: RemlScore) -> RemlScore:
+        """A score in the eigenbasis with its coefficients, ``A``, covariance,
+        step and unidentified combinations rotated back to the design's
+        columns (active ones), and its directions named."""
+        blocks = self.blocks
+        fit = replace(
+            session.fit,
+            beta=_rotate(blocks, session.fit.beta),
+            A=_rotate_both(blocks, session.fit.A),
+        )
+        covariance = (
+            None
+            if session.covariance is None
+            else _rotate_both(blocks, session.covariance)
+        )
+        directions: tuple[FreeDirection, ...] = ()
+        if fit.step is not None:
+            directions = _directions(self.rotated, fit.running_away)
+            step = _rotate(blocks, fit.step)
+            identifying = self.lik.identifying_design(self._design(), self.aux)
+            fit = replace(
+                fit, step=step, running_away=running_away_columns(identifying, step)
+            )
+        unidentified: tuple[FreeDirection, ...] = ()
+        if fit.unidentified is not None:
+            named = _named_coordinates(fit.unidentified)
+            unidentified = tuple(
+                sorted(
+                    _directions(self.rotated, named),
+                    key=lambda d: (d.block is not None, d.block or 0, d.index),
+                )
+            )
+            fit = replace(fit, unidentified=_rotate(blocks, fit.unidentified))
+        return replace(
+            session,
+            fit=fit,
+            covariance=covariance,
+            running_away_directions=directions,
+            unidentified_directions=unidentified,
+        )
+
+    def _embedded(self, session: RemlScore) -> RemlScore:
+        """The score with its fit put back at the session's full width: its
+        ``beta``, ``A``, covariance, step and unidentified combinations NaN at
+        the inactive columns, and its directions' design columns renumbered."""
+        active = self.active
+        if active is None:
+            return session
+        covariance = None
+        if session.covariance is not None:
+            covariance = _embed(session.covariance, active, (0, 1))
+        fit = replace(
+            session.fit,
+            beta=_embed(session.fit.beta, active, (0,)),
+            A=_embed(session.fit.A, active, (0, 1)),
+        )
+        columns = np.flatnonzero(active)
+
+        def in_session(
+            directions: tuple[FreeDirection, ...],
+        ) -> tuple[FreeDirection, ...]:
+            return tuple(
+                d._replace(index=int(columns[d.index])) if d.block is None else d
+                for d in directions
+            )
+
+        if fit.step is not None:
+            fit = replace(
+                fit,
+                step=_embed(fit.step, active, (0,)),
+                running_away=columns[fit.running_away],
+            )
+        if fit.unidentified is not None:
+            fit = replace(fit, unidentified=_embed(fit.unidentified, active, (0,)))
+        return replace(
+            session,
+            fit=fit,
+            covariance=covariance,
+            running_away_directions=in_session(session.running_away_directions),
+            unidentified_directions=in_session(session.unidentified_directions),
+        )
+
+
+def _read_only(fit: NewtonFit) -> None:
+    """Make a kept fit's arrays read-only: it is returned again as it is."""
+    for value in vars(fit).values():
+        if isinstance(value, np.ndarray):
+            value.setflags(write=False)
+
+
+def _prepared(
+    lik: Likelihood, data: SessionData, blocks: Sequence[PenaltyBlock]
+) -> _PreparedSession:
+    """``data`` made ready for ``lik`` and ``blocks`` (:class:`_PreparedSession`),
+    made at the first call and kept on ``data`` for the next ones with the
+    same family and the same block objects. A ``SessionData`` made by
+    ``dataclasses.replace`` starts without one."""
+    kept = data._prepared
+    if not (
+        kept is not None
+        and kept[0] == lik
+        and len(kept[1]) == len(blocks)
+        and all(a is b for a, b in zip(kept[1], blocks, strict=True))
+    ):
+        # The blocks themselves are kept (not their ids, which a new object
+        # could take once these were freed).
+        kept = (lik, tuple(blocks), _PreparedSession(lik, data, blocks))
+        object.__setattr__(data, "_prepared", kept)
+    return kept[2]
 
 
 def _score_of(
@@ -1031,107 +1359,6 @@ def _score_of(
 def _ranks(blocks: Sequence[PenaltyBlock]) -> np.ndarray:
     """Each block's rank, as floats, shape ``(m,)``."""
     return np.array([block.rank for block in blocks], dtype=float)
-
-
-def _gaussian_profiled(
-    X: np.ndarray,
-    y: np.ndarray,
-    blocks: Sequence[PenaltyBlock],
-    rho: np.ndarray,
-    S_j: np.ndarray,
-    S: np.ndarray,
-    beta0: np.ndarray,
-    derivatives: bool,
-) -> RemlScore:
-    """The Gaussian score with the scale profiled out (Wood 2011, eq. 4).
-
-    ``b`` minimizes ``D_p = ||y - X b||^2 + b' S b``, ``phi = D_p / (n - M_p)``
-    and
-
-        V = (n - M_p) (1 + log(2 pi phi)) / 2 - log|S|_+ / 2 + log|X'X + S| / 2.
-
-    The Newton fit that finds ``b`` runs at the working scale ``var(y)`` with
-    the penalty ``S / var(y)`` (the same minimizer), so that its decrement, and
-    the tolerance it is held to, do not depend on the outcome's units. The
-    score, its derivatives (:func:`_profiled_gaussian`) and the rest are
-    computed on the fit's padded rows; the derivatives need no product with
-    the design beyond the Gram.
-
-    Raises
-    ------
-    ValueError
-        When there is no scale to profile: the outcome is constant, the
-        converged fit has no residual degrees of freedom (``n - M_p <= 0``),
-        or it reproduces its outcome exactly up to rounding (``D_p`` at most
-        ``EXACT_FIT_RESIDUAL**2 n var(y)``; a zero residual).
-    """
-    n_rows, n_columns = X.shape
-    working = float(np.var(y))
-    if not working > 0:
-        raise ValueError(
-            "the Gaussian outcome is constant (variance zero): it has no scale to "
-            "profile"
-        )
-    pls, problem = _fit_one(
-        Gaussian(),
-        X,
-        y,
-        working,
-        S / working,
-        beta0,
-        free_basis(blocks, n_columns),
-    )
-    if not pls.converged:
-        return RemlScore(np.inf, None, None, pls, np.nan)
-    # Checked after the fit: fewer rows than M_p leave the design not
-    # identified, which the fit's status names by its coefficients.
-    null_dimension = _null_dimension(blocks, n_columns)
-    dof = n_rows - null_dimension
-    if dof <= 0:
-        raise ValueError(
-            f"the Gaussian fit has {dof} residual degrees of freedom ({n_rows} rows, "
-            f"{null_dimension} coefficients the penalty leaves free): it has no scale "
-            "to profile"
-        )
-    rows = problem.rows
-    # The penalties' stack goes to the device only when the derivatives read it.
-    extra = (S_j, _ranks(blocks)) if derivatives else ()
-    outputs = jax.device_get(
-        _profiled_gaussian(
-            rows.X,
-            problem.Y,
-            rows.weight,
-            S,
-            pls.beta,
-            _block_masks(blocks, n_columns),
-            np.float64(_log_pdet(blocks, rho)),
-            np.int64(n_rows),
-            np.int64(dof),
-            *extra,
-        )
-    )
-    gram, D_p, scale, score, covariance, edf, edf_total, loglik = outputs[:8]
-    scale = float(scale)
-    exact = EXACT_FIT_RESIDUAL**2 * n_rows * working
-    if not (np.isfinite(scale) and float(D_p) > exact):
-        raise ValueError(
-            f"the Gaussian fit's profiled scale is {scale!r} (D_p = {float(D_p)!r} "
-            f"over {dof} residual degrees of freedom, against {exact!r} for an "
-            "exact fit): a zero residual, the outcome fitted exactly up to rounding, "
-            "has no scale to profile"
-        )
-    fit = replace(
-        pls,
-        A=np.array(gram) / scale,
-        newton_decrement=pls.newton_decrement * working / scale,
-        loglik=float(loglik),
-    )
-    return _score_of(
-        fit,
-        scale,
-        (score, covariance, edf, edf_total),
-        outputs[8:] if derivatives else None,
-    )
 
 
 def _label(data: SessionData, index: int) -> str:
@@ -1180,59 +1407,14 @@ def _session_score(
     rho: Sequence[float],
     start: np.ndarray | None,
     derivatives: bool,
+    free: np.ndarray | None = None,
 ) -> RemlScore:
-    """One session's score, its fit left without the inactive columns.
+    """One session's score, its fit left without the inactive columns
+    (:meth:`_PreparedSession.score`; ``data`` made ready once, :func:`_prepared`).
 
     The returned fit's ``beta`` and ``A`` are NaN at the inactive columns.
     """
-    if data.active is None or data.active.all():
-        return reml_and_derivatives(
-            lik, data.X, data.y, data.aux, blocks, rho, start, derivatives=derivatives
-        )
-    active = data.active
-    position = _positions(active)
-    reduced = [block.at_columns(position[block.columns]) for block in blocks]
-    session = reml_and_derivatives(
-        lik,
-        data.X[:, active],
-        data.y,
-        data.aux,
-        reduced,
-        rho,
-        None if start is None else start[active],
-        derivatives=derivatives,
-    )
-    covariance = None
-    if session.covariance is not None:
-        covariance = _embed(session.covariance, active, (0, 1))
-    fit = replace(
-        session.fit,
-        beta=_embed(session.fit.beta, active, (0,)),
-        A=_embed(session.fit.A, active, (0, 1)),
-    )
-    columns = np.flatnonzero(active)
-
-    def in_session(directions: tuple[FreeDirection, ...]) -> tuple[FreeDirection, ...]:
-        return tuple(
-            d._replace(index=int(columns[d.index])) if d.block is None else d
-            for d in directions
-        )
-
-    if fit.step is not None:
-        fit = replace(
-            fit,
-            step=_embed(fit.step, active, (0,)),
-            running_away=columns[fit.running_away],
-        )
-    if fit.unidentified is not None:
-        fit = replace(fit, unidentified=_embed(fit.unidentified, active, (0,)))
-    return replace(
-        session,
-        fit=fit,
-        covariance=covariance,
-        running_away_directions=in_session(session.running_away_directions),
-        unidentified_directions=in_session(session.unidentified_directions),
-    )
+    return _prepared(lik, data, blocks).score(rho, start, derivatives, free)
 
 
 def _labeled_score(
@@ -1243,11 +1425,12 @@ def _labeled_score(
     rho: Sequence[float],
     start: np.ndarray | None,
     derivatives: bool,
+    free: np.ndarray | None = None,
 ) -> RemlScore:
     """:func:`_session_score` of session ``index``, an input error raised again
     with the session's label."""
     try:
-        return _session_score(lik, data, blocks, rho, start, derivatives)
+        return _session_score(lik, data, blocks, rho, start, derivatives, free)
     except ValueError as error:
         raise ValueError(f"{_label(data, index)}: {error}") from error
 
@@ -1323,13 +1506,17 @@ def _pooled_reml(
     rho: Sequence[float],
     starts: Sequence[np.ndarray | None],
     derivatives: bool,
+    free: np.ndarray | None = None,
 ) -> PooledScore:
     """:func:`pooled_reml`, with each session labeled by its index in ``indices``
     (its place among all of a search's sessions), whose active masks the
-    caller has checked."""
+    caller has checked; the derivatives in the log penalties of the blocks
+    ``free`` only (every block when None)."""
     scores = []
     for index, data, start in zip(indices, sessions, starts, strict=True):
-        session = _labeled_score(lik, data, index, blocks, rho, start, derivatives)
+        session = _labeled_score(
+            lik, data, index, blocks, rho, start, derivatives, free
+        )
         if not np.isfinite(session.score):
             return PooledScore(np.inf, None, None, (), index, session)
         scores.append(session)
@@ -1345,7 +1532,9 @@ def _pooled_reml(
 
 
 class _Evaluator:
-    """Pooled scores with each session warm-started from its last accepted fit."""
+    """Pooled scores with each session warm-started from its last accepted
+    fit, the derivatives in the log penalties of the blocks ``free`` only
+    (every block when None)."""
 
     def __init__(
         self,
@@ -1353,8 +1542,9 @@ class _Evaluator:
         sessions: Sequence[SessionData],
         indices: Sequence[int],
         blocks: Sequence[PenaltyBlock],
+        free: np.ndarray | None = None,
     ) -> None:
-        self.lik, self.blocks = lik, blocks
+        self.lik, self.blocks, self.free = lik, blocks, free
         self.by_index = dict(zip(indices, sessions, strict=True))
         self.starts: list[np.ndarray | None] = [None] * len(sessions)
 
@@ -1367,6 +1557,7 @@ class _Evaluator:
             rho,
             self.starts,
             derivatives,
+            self.free,
         )
         if np.isfinite(pooled.score):
             self.starts = [s.fit.beta for s in pooled.sessions]
@@ -1379,6 +1570,30 @@ class _Evaluator:
     def label(self, index: int) -> str:
         """The label of the session at ``index`` among all sessions given."""
         return _label(self.by_index[index], index)
+
+
+class _HeldEvaluator:
+    """Pooled scores over the free log penalties, the held ones at their
+    values: the gradient and Hessian of the free terms only, the only ones
+    computed (``evaluate`` is made with the same ``free``)."""
+
+    def __init__(self, evaluate: _Evaluator, full: np.ndarray, free: np.ndarray):
+        self.evaluate, self.full, self.free = evaluate, full, free
+
+    def expand(self, rho: np.ndarray) -> np.ndarray:
+        """Every block's log penalty: ``rho`` at the free blocks."""
+        out = self.full.copy()
+        out[self.free] = rho
+        return out
+
+    def __call__(self, rho: np.ndarray, derivatives: bool) -> PooledScore:
+        return self.evaluate(self.expand(rho), derivatives)
+
+    def failure(self, pooled: PooledScore) -> str | None:
+        return self.evaluate.failure(pooled)
+
+    def label(self, index: int) -> str:
+        return self.evaluate.label(index)
 
 
 def _grid(m: int) -> list[np.ndarray]:
@@ -1578,7 +1793,7 @@ def _search(
     rho = np.array(start, dtype=float)
     current = evaluate(rho, derivatives=True)
     if not np.isfinite(current.score):
-        raise ValueError(
+        raise PenaltySearchNotConverged(
             f"no finite REML score at the start {rho}: {evaluate.failure(current)}"
         )
     start_score, n_steps = current.score, 0
@@ -1633,9 +1848,9 @@ def _probe(
 
 def _not_converged(
     reason: str, n_steps: int, rho: np.ndarray, current: PooledScore
-) -> ValueError:
+) -> PenaltySearchNotConverged:
     """The error of a search that did not converge, with its last point."""
-    return ValueError(
+    return PenaltySearchNotConverged(
         f"the penalty search did not converge: {reason}, after {n_steps} "
         f"steps; log penalties {rho}, gradient {current.gradient}"
     )
@@ -1850,47 +2065,47 @@ def refit_session(
     left_out: list[int] = []
     rounds: list[int] = []
     refits = [_labeled_score(lik, data, index, blocks, rho, None, False)]
-    ended, reason = RefitEnd.CONVERGED, ""
-    while not refits[-1].fit.converged:
-        last = refits[-1]
-        if last.fit.status != NO_FINITE_MAXIMUM:
-            ended = RefitEnd.OTHER_STATUS
-            reason = f"its fit at the chosen log penalties ended as {last.fit.status}"
-            break
-        along = last.running_away_directions
-        if any(d.block is not None for d in along):
-            ended = RefitEnd.ALONG_A_PENALTY
-            reason = (
-                "no finite maximum along a penalty block ("
-                + ", ".join(str(d) for d in along)
-                + "), whose columns cannot be made inactive"
+    copies: list[SessionData] = []  # each round's data, released at the end
+    try:
+        ended, reason = RefitEnd.CONVERGED, ""
+        while not refits[-1].fit.converged:
+            last = refits[-1]
+            if last.fit.status != NO_FINITE_MAXIMUM:
+                ended = RefitEnd.OTHER_STATUS
+                reason = (
+                    f"its fit at the chosen log penalties ended as {last.fit.status}"
+                )
+                break
+            along = last.running_away_directions
+            if any(d.block is not None for d in along):
+                ended = RefitEnd.ALONG_A_PENALTY
+                reason = (
+                    "no finite maximum along a penalty block ("
+                    + ", ".join(str(d) for d in along)
+                    + "), whose columns cannot be made inactive"
+                )
+                break
+            if np.intersect1d(last.fit.running_away, _intercepts(data.X)).size:
+                ended, reason = RefitEnd.ALONG_THE_INTERCEPT, ALONG_THE_INTERCEPT
+                break
+            if len(refits) > REFIT_MAX_ROUNDS:
+                ended = RefitEnd.TOO_MANY_ROUNDS
+                reason = (
+                    f"no finite maximum after {REFIT_MAX_ROUNDS} rounds of columns "
+                    f"made inactive (still running away: {last.fit.running_away.tolist()})"
+                )
+                break
+            new = [int(c) for c in last.fit.running_away if active[c]]
+            active[new] = False
+            left_out.extend(new)
+            rounds.extend([len(refits)] * len(new))
+            copies.append(replace(data, active=active.copy()))
+            refits.append(
+                _labeled_score(lik, copies[-1], index, blocks, rho, None, False)
             )
-            break
-        if np.intersect1d(last.fit.running_away, _intercepts(data.X)).size:
-            ended, reason = RefitEnd.ALONG_THE_INTERCEPT, ALONG_THE_INTERCEPT
-            break
-        if len(refits) > REFIT_MAX_ROUNDS:
-            ended = RefitEnd.TOO_MANY_ROUNDS
-            reason = (
-                f"no finite maximum after {REFIT_MAX_ROUNDS} rounds of columns "
-                f"made inactive (still running away: {last.fit.running_away.tolist()})"
-            )
-            break
-        new = [int(c) for c in last.fit.running_away if active[c]]
-        active[new] = False
-        left_out.extend(new)
-        rounds.extend([len(refits)] * len(new))
-        refits.append(
-            _labeled_score(
-                lik,
-                replace(data, active=active.copy()),
-                index,
-                blocks,
-                rho,
-                None,
-                False,
-            )
-        )
+    finally:
+        for copy in copies:
+            copy.release()
     if refits[-1].fit.converged:
         reason = "converged at the chosen log penalties" + (
             f" with columns {left_out} inactive" if left_out else ""
@@ -1975,23 +2190,55 @@ def _by_status(failures: Counter[tuple[int, str]]) -> dict[str, int]:
     return dict(counts)
 
 
+def _held_blocks(held: dict[int, float] | None, m: int) -> np.ndarray:
+    """The free blocks (those not in ``held``), checked: a held block is one
+    of the ``m`` blocks, its log penalty in the bounds, and one block at least
+    is free."""
+    held = held or {}
+    for j, value in held.items():
+        if not 0 <= j < m:
+            raise ValueError(f"held block {j} is not one of the {m} blocks")
+        check_log_penalty(value, "held log penalty")
+    free = np.array([j for j in range(m) if j not in held], dtype=int)
+    if not free.size:
+        raise ValueError("every penalty is held: none to select; use fit_at_penalties")
+    return free
+
+
 def _screened_search(
     lik: Likelihood,
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
     reference: np.ndarray,
     start: np.ndarray | None,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """Screen at ``reference``, search over the sessions kept (from the grid
     when ``start`` is None), refit the sessions set aside at the chosen
-    penalties."""
+    penalties. The blocks in ``held`` keep their log penalties (``reference``
+    and ``start`` hold them too): the grid and the search run over the
+    others."""
+    free = _held_blocks(held, len(blocks))
+    reference = reference.copy()
+    for j, value in (held or {}).items():
+        reference[j] = value
     kept, set_aside = _screen(lik, sessions, blocks, reference)
-    evaluate = _Evaluator(lik, [sessions[i] for i in kept], kept, blocks)
+    evaluate = _HeldEvaluator(
+        _Evaluator(lik, [sessions[i] for i in kept], kept, blocks, free),
+        reference,
+        free,
+    )
     if start is None:
-        start, n_points, failures = _grid_start(evaluate, len(blocks))
+        start, n_points, failures = _grid_start(evaluate, free.size)
     else:
+        start = np.asarray(start, dtype=float)[free]
         n_points, failures = 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, start)
+    rho = evaluate.expand(rho)
+    if free.size < len(blocks):
+        gradient = np.full(len(blocks), np.nan)
+        gradient[free] = pooled.gradient
+        pooled = replace(pooled, gradient=gradient, hessian=None)
     search = PenaltySearch(
         reference_rho=reference.copy(),
         in_choice=np.array(kept, dtype=int),
@@ -2011,13 +2258,15 @@ def refine_penalties(
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
     rho0: Sequence[float],
+    *,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """Newton on the pooled REML score from ``rho0``, without the grid.
 
     A local search: from a poor start it can stop at the worse of two optima,
     which is why :func:`select_penalties` starts from a grid. The sessions
     are screened at ``rho0`` as :func:`select_penalties` screens them at the
-    grid's center.
+    grid's center. ``held`` is as :func:`select_penalties` takes it.
 
     Raises
     ------
@@ -2025,7 +2274,7 @@ def refine_penalties(
         As :func:`select_penalties`, with ``rho0`` the reference point.
     """
     rho0 = np.asarray(rho0, dtype=float)
-    return _screened_search(lik, sessions, blocks, rho0, rho0)
+    return _screened_search(lik, sessions, blocks, rho0, rho0, held)
 
 
 @in_float64
@@ -2033,6 +2282,8 @@ def select_penalties(
     lik: Likelihood,
     sessions: Sequence[SessionData],
     blocks: Sequence[PenaltyBlock],
+    *,
+    held: dict[int, float] | None = None,
 ) -> PooledFit:
     """One penalty strength per block, shared by the sessions, by pooled REML.
 
@@ -2060,23 +2311,35 @@ def select_penalties(
     log penalties with the exact Hessian, an eigenvalue floor, step halving and
     the bounds, to the stopping rule of :func:`_search`.
 
+    A block in ``held`` keeps the log penalty given there (for example the
+    weak penalty of a simple coefficient, or a penalty taken from another
+    fit): the reference point, the grid and the search are over the other
+    blocks only (the grid of their number), and the score is the same pooled
+    score with the held blocks at their values.
+
     Parameters
     ----------
     lik : Likelihood
     sessions : sequence of SessionData
     blocks : sequence of PenaltyBlock, length m >= 1
+    held : mapping of int to float, optional
+        Block index -> its fixed log penalty; at least one block stays free.
 
     Returns
     -------
     PooledFit
         One entry per session given; a set-aside session has its refit, or NaN
         values when it has no fit. The
-        score is over ``search.in_choice`` only.
+        score is over ``search.in_choice`` only. With ``held``, ``rho`` holds
+        every block (the held ones as given) and ``gradient`` is NaN at the
+        held blocks.
 
     Raises
     ------
     ValueError
-        If there is no block; a session's design is not identified or its fit
+        If there is no block; a held block is not one of the blocks, its log
+        penalty is outside the bounds, or every block is held; a session's
+        design is not identified or its fit
         fails numerically at the reference point; no session converges there;
         no grid point gives a finite pooled score over the sessions kept; the
         search does not converge; or more than ``MAX_FAILING_SHARE`` of the
@@ -2085,7 +2348,7 @@ def select_penalties(
     if not blocks:
         raise ValueError("no penalty to select; use fit_at_penalties")
     reference = np.full(len(blocks), REML_GRID_CENTER)
-    return _screened_search(lik, sessions, blocks, reference, None)
+    return _screened_search(lik, sessions, blocks, reference, None, held)
 
 
 @in_float64

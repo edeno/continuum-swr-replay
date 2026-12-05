@@ -7,10 +7,8 @@
 - Figure 3 panel a's relative-time ticks sit on round steps and each label is
   its tick's exact relative time (task 26c).
 - Figure 3 panels c and e draw the events summary's ripple and speed values.
-- The rate summary's panel B boxes log(RR), so one extreme session does not set
-  its axis; the contrast coefficient figures keep their titles and x labels
-  inside the figure; the arrival retention note is computed from the fit; and
-  the rescaled-ISI autocorrelation panel draws its points (task 26d).
+- The contrast coefficient figures keep their titles and x labels inside the
+  figure (task 26d).
 """
 
 from __future__ import annotations
@@ -20,7 +18,6 @@ import importlib
 import json
 import os
 import pickle
-import re
 import subprocess
 import sys
 import textwrap
@@ -245,7 +242,7 @@ def test_the_data_flow_figure_reads_its_frame_through_the_source(tmp_path, monke
 
 
 # --------------------------------------------------------------------------
-# Rate summary panel B: box statistics in log space (task 26d)
+# Drawing on matplotlib's defaults
 # --------------------------------------------------------------------------
 
 
@@ -263,123 +260,6 @@ def default_style():
         yield
 
 
-def _log_box_statistics(values: np.ndarray) -> dict[str, float]:
-    """Quartiles and 1.5 IQR whiskers of ``log(values)``, clipped to the data.
-
-    The whisker is the most extreme data point within 1.5 IQR of the quartile,
-    which is how matplotlib clips it.
-    """
-    beta = np.log(values)
-    q1, q3 = np.percentile(beta, [25, 75])
-    iqr = q3 - q1
-    return {
-        "q1": q1,
-        "q3": q3,
-        "bottom": float(beta[beta >= q1 - 1.5 * iqr].min()),
-        "top": float(beta[beta <= q3 + 1.5 * iqr].max()),
-    }
-
-
-@pytest.mark.usefixtures("default_style")
-def test_the_rate_summary_panel_b_takes_its_box_statistics_in_log_space():
-    """A rate ratio is skewed, so on RR the 1.5 IQR whisker runs to the minimum:
-    a near-separated session (RR 0.0006 in the R6b fit) stretched the axis over
-    five decades. The panel boxes the coefficient beta = log(RR) instead.
-
-    The axis is therefore linear in beta by design, not a log axis; its ticks
-    sit at beta = log(RR) for plain RR values and are labeled with the RR."""
-    import matplotlib.pyplot as plt
-
-    summary = importlib.import_module(
-        "scripts.replay_models.rate.plot_per_bin_rate_summary"
-    )
-    rng = np.random.default_rng(0)
-    no_swr = np.exp(rng.uniform(np.log(0.5), np.log(20.0), 60))
-    no_swr[0] = 1e-4  # one extreme low value among values between 0.5 and 20
-    rate_ratios = {
-        "swr": 6.4 * np.exp(rng.normal(0.0, 0.6, 60)),
-        "non_local_swr": np.geomspace(2.0, 100.0, 61),  # median 14, top whisker 82
-        "non_local_no_swr": no_swr,
-    }
-    frame = pd.concat(
-        pd.DataFrame(
-            {
-                "model": summary.FULL,
-                "outcome": outcome,
-                f"coef_{summary.IMMEDIATE_TERM}": np.log(values),
-            }
-        )
-        for outcome, values in rate_ratios.items()
-    )
-
-    fig, ax = plt.subplots()
-    summary._panel_reward1(ax, frame)
-    fig.canvas.draw()
-    low, high = ax.get_ylim()
-    scale = ax.get_yscale()
-    # every line the box plot drew (whiskers, caps, medians) and every box
-    drawn = np.concatenate(
-        [
-            line.get_ydata()
-            for line in ax.lines
-            if line.get_linestyle() in ("-", "--") and len(line.get_ydata())
-        ]
-    )
-    box_tops = [patch.get_path().vertices[:, 1].max() for patch in ax.patches]
-    # a whisker is the vertical line from a quartile to its end
-    whisker_y = np.concatenate(
-        [
-            line.get_ydata()
-            for line in ax.lines
-            if len(line.get_ydata()) == 2 and line.get_ydata()[0] != line.get_ydata()[1]
-        ]
-    )
-    one_lines = [
-        line.get_ydata()
-        for line in ax.lines
-        if line.get_linestyle() == ":" and len(line.get_ydata())
-    ]
-    ticks = [tick for tick in ax.get_yticks() if low <= tick <= high]
-    tick_labels = [
-        label.get_text()
-        for tick, label in zip(ax.get_yticks(), ax.get_yticklabels(), strict=True)
-        if low <= tick <= high
-    ]
-    plt.close(fig)
-
-    stats = [_log_box_statistics(values) for values in rate_ratios.values()]
-    top = max(s["top"] for s in stats)
-    bottom = min(s["bottom"] for s in stats)
-    # the spread to cover: a top whisker near 80, and the extreme value far
-    # below the log-space bottom whisker
-    assert top > np.log(60.0)
-    assert np.log(1e-4) < bottom - 3.0
-    assert scale == "linear"  # linear in beta = log(RR), by design
-    # the whiskers are 1.5 IQR in log space, clipped to the data
-    expected = [s[key] for s in stats for key in ("q1", "q3", "bottom", "top")]
-    np.testing.assert_allclose(np.sort(whisker_y), np.sort(expected))
-    # the extreme low value is a flier, so it does not set the limit
-    assert low > np.log(1e-4)
-    # the limits hold every whisker, cap, median and box, with a small margin
-    assert low <= bottom and top <= high
-    assert drawn.min() >= low and drawn.max() <= high
-    assert max(box_tops) <= high
-    assert high - top <= np.log(1.3)
-    assert bottom - low <= np.log(1.3)
-    # RR = 1 is beta = 0: inside the limits, and drawn there
-    assert low < 0.0 < high
-    assert any(np.allclose(y, 0.0) for y in one_lines)
-    # ticks at log of plain 1-2-5 rate ratios, labeled with the RR
-    assert len(ticks) >= 3
-    assert all("^" not in text and "$" not in text for text in tick_labels)
-    rate_ratio_labels = [float(text) for text in tick_labels]
-    np.testing.assert_allclose(ticks, np.log(rate_ratio_labels))
-    for rate_ratio in rate_ratio_labels:
-        mantissa = rate_ratio / 10.0 ** np.floor(np.log10(rate_ratio))
-        assert round(mantissa, 6) in (1.0, 2.0, 5.0)
-    assert "1" in tick_labels
-
-
 # --------------------------------------------------------------------------
 # Contrast coefficient figures: titles and x labels inside the figure (task 26d)
 # --------------------------------------------------------------------------
@@ -390,7 +270,6 @@ CONTRAST_SCRIPT = REPO / "scripts" / "figures" / "plot_swr_contrast_coefs.py"
 # ``main()``, which gates on ``Processed-Data`` and reads the fits) are left out.
 _CONTRAST_FUNCTIONS = {
     "forest",
-    "rate_figure",
     "content_arm_figure",
     "content_patch_figure",
 }
@@ -400,10 +279,7 @@ _CONTRAST_NAMES = {
     "JITTER_RNG",
     "BOOTSTRAP_SEED",
     "N_BOOTSTRAP",
-    "SWR",
-    "NON",
     "handles",
-    "rate_rows",
     "mod_rows",
     "con_rows",
     "patch_mod_rows",
@@ -468,7 +344,7 @@ def _contrast_plotting_namespace() -> dict:
 
 @pytest.mark.usefixtures("default_style")
 @pytest.mark.parametrize(
-    "figure_function", ["rate_figure", "content_arm_figure", "content_patch_figure"]
+    "figure_function", ["content_arm_figure", "content_patch_figure"]
 )
 def test_the_contrast_figures_keep_titles_and_x_labels_inside_the_figure(
     figure_function,
@@ -521,164 +397,6 @@ def test_the_contrast_figure_draws_no_term_the_audited_table_refuses(
     assert bool(per_animal) == drawn
     if drawn:
         assert sum(len(v) for v in per_animal.values()) == n - n_separated
-
-
-# --------------------------------------------------------------------------
-# Model-checking figure: the retention note and the ISI autocorrelation panel
-# --------------------------------------------------------------------------
-
-
-def _fits_with_arrival_cohort(swr: tuple[int, int], no_swr: tuple[int, int]):
-    """A fit frame whose ``attrs`` hold the arrival cohort tallies of the runner.
-
-    Each tuple is (event bins kept by the arrival window, event bins in the
-    frozen cohort) for one population; an event bin is a bin with ``count > 0``.
-    """
-    fits = pd.DataFrame(
-        {
-            "outcome": ["swr", "non_local_no_swr"],
-            "model": "M0_const",
-            "coef_Intercept": 0.0,
-            "aic": 10.0,
-            "separated": False,
-            "ks_within_band": 0.5,
-            "ks_statistic": 0.1,
-            "dispersion": 1.0,
-            "cv_bits_per_event": 0.0,
-        }
-    )
-    fits.attrs["arrival_clock_cohort"] = {
-        population: {
-            "n_event_bins_arrival_window": kept,
-            "n_event_bins_frozen": frozen,
-            "n_bins_frozen": 1000,
-            "n_bins_dropped_arrival_clock": 0,
-            "n_bins_arrival_window": 900,
-        }
-        for population, (kept, frozen) in (
-            ("swr", swr),
-            ("non_local", (5, 10)),
-            ("non_local_swr", (6, 10)),
-            ("non_local_no_swr", no_swr),
-        )
-    }
-    return fits
-
-
-@pytest.mark.parametrize(
-    ("swr", "no_swr", "swr_pct", "no_swr_pct"),
-    [((190, 200), (7, 10), 95, 70), ((1, 3), (2, 3), 33, 67)],
-)
-def test_the_arrival_retention_note_gives_the_shares_the_fit_stored(
-    swr, no_swr, swr_pct, no_swr_pct
-):
-    """The shares are the SWR and the non-local no-SWR populations' event bins
-    kept by the arrival window, over their frozen cohort, in whole percent."""
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-
-    note = checking.arrival_retention_note(_fits_with_arrival_cohort(swr, no_swr))
-
-    assert (
-        f"keeps {swr_pct} % of SWR event bins vs {no_swr_pct} % of non-SWR non-local"
-        " event bins" in note
-    )
-    assert "retention" in note
-
-
-def test_the_arrival_retention_note_is_words_only_without_the_cohort_tallies():
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    fits = _fits_with_arrival_cohort((190, 200), (7, 10))
-    del fits.attrs["arrival_clock_cohort"]
-
-    note = checking.arrival_retention_note(fits)
-
-    assert note == checking.ARRIVAL_RETENTION_NOTE
-    assert not re.search(r"\d|%", note)
-    # No direction: the order differs between fits.
-    assert "different shares of SWR and of non-SWR" in note
-    assert "retention" in note
-
-
-@pytest.mark.usefixtures("default_style")
-def test_the_gof_ladder_title_carries_the_computed_retention_note(
-    processed_data_root, monkeypatch
-):
-    import matplotlib.pyplot as plt
-
-    # the figure goes beside the data root, under processed_data_root's tmp_path
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    figures = []
-    # ``checking.plt`` is pyplot itself, so keep the real close for the cleanup.
-    real_close = plt.close
-    monkeypatch.setattr(checking.plt, "close", figures.append)
-
-    checking.plot_gof_ladder(_fits_with_arrival_cohort((190, 200), (7, 10)))
-
-    (fig,) = figures
-    title = fig.get_suptitle()
-    real_close("all")
-    assert "keeps 95 % of SWR event bins vs 70 % of non-SWR non-local" in title
-
-
-def _symmetric_autocorrelation(n_spikes: int) -> np.ndarray:
-    """A normalized autocorrelation of length ``2 * n_spikes - 1``."""
-    from scipy.signal import correlate
-
-    values = np.random.default_rng(2).normal(size=n_spikes)
-    c = correlate(values, values)
-    return c / c.max()
-
-
-@pytest.mark.parametrize(
-    ("n_spikes", "lag_max"), [(100, 50), (100, 3), (60, 60), (30, 50)]
-)
-def test_the_isi_autocorrelation_window_is_centered_on_the_zero_lag(n_spikes, lag_max):
-    """non_local_detector#64: ``slice(-lag_max + 1, lag_max)`` is empty for every
-    ``lag_max <= n_spikes`` because its start counts from the end of the array and
-    its stop from the start."""
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    autocorrelation = _symmetric_autocorrelation(n_spikes)
-    assert autocorrelation.size == 2 * n_spikes - 1
-
-    lags, values = checking.isi_autocorrelation_window(autocorrelation, lag_max)
-
-    half = min(lag_max, n_spikes) - 1
-    assert lags.size == values.size == 2 * half + 1
-    np.testing.assert_array_equal(lags, np.arange(-half, half + 1))
-    # lag 0 is the autocorrelation's maximum, 1.0, at index n_spikes - 1
-    assert values[lags == 0] == pytest.approx(1.0)
-    np.testing.assert_array_equal(values, autocorrelation[n_spikes - 1 + lags])
-    np.testing.assert_allclose(values, values[::-1])
-
-
-@pytest.mark.usefixtures("default_style")
-def test_the_isi_autocorrelation_panel_draws_its_points_and_the_bounds():
-    import matplotlib.pyplot as plt
-    from non_local_detector.model_checking.sorted_spikes import TimeRescaling
-
-    checking = importlib.import_module("scripts.replay_models.rate.plot_model_checking")
-    rng = np.random.default_rng(3)
-    rate = np.full(4000, 0.05)
-    is_spike = rng.random(rate.size) < rate
-    trial_id = np.repeat(np.arange(40), 100)
-    tr = TimeRescaling(rate, is_spike, trial_id, adjust_for_short_trials=True)
-    autocorrelation = tr.rescaled_ISI_autocorrelation()
-    n_spikes = autocorrelation.size // 2 + 1
-    assert n_spikes > 50
-
-    fig, ax = plt.subplots()
-    checking.plot_rescaled_isi_autocorrelation(ax, tr, lag_max=50)
-    offsets = ax.collections[0].get_offsets()
-    bounds = sorted(line.get_ydata()[0] for line in ax.lines)
-    plt.close(fig)
-
-    assert offsets.shape == (2 * 50 - 1, 2)
-    np.testing.assert_array_equal(offsets[:, 0], np.arange(-49, 50))
-    np.testing.assert_allclose(
-        offsets[:, 1], autocorrelation[n_spikes - 1 - 49 : n_spikes + 49]
-    )
-    ci = 1.96 / np.sqrt(n_spikes)
-    np.testing.assert_allclose(bounds, [-ci, ci])
 
 
 # --------------------------------------------------------------------------
@@ -760,18 +478,6 @@ def test_the_uncertainty_annotation_refuses_a_metric_without_an_overall_row():
         figure._positive_animals_note(contrasts, "absolute_rate")
 
 
-def test_figure05_draws_the_no_swr_events_in_the_palettes_color(offline):
-    """Figure 5 colors its bars by name, not from ``palettes.EVENT_KINDS``: its
-    no-SWR events are in the table's no-SWR color, not in the Non-Local
-    state's green, which every non-local event is drawn in."""
-    from continuum_swr_replay.visualization.palettes import COLORS
-
-    figure05 = offline("scripts.figures.generate_figure05")
-    bars = {label: COLORS[color] for label, _, color in figure05.SIGNIFICANCE_BARS}
-    assert bars["No SWR"] == EVENT_KINDS[False][1]
-    assert bars["Non-local"] == COLORS["Non-Local"]  # every non-local event
-
-
 # ---------------------------------------------------------------------------
 # Figure 3: what a reader can read off the axes
 # ---------------------------------------------------------------------------
@@ -815,7 +521,7 @@ def test_figure03_histogram_tick_labels_do_not_collide(offline, key):
     import matplotlib.pyplot as plt
 
     figure03 = offline("scripts.figures.generate_figure03")
-    fig = plt.figure(figsize=(figure03.WIDTH, figure03.HEIGHT))
+    fig = plt.figure(figsize=(6.5, 4.3))  # as wide as Figure 3
     ax = fig.add_axes([0.1, 0.6, 0.12, 0.2])  # a row-1 panel's size
     figure03.draw_histogram(ax, _figure03_events(), key)
     extents = [label.get_window_extent() for label in _tick_labels(fig, ax)]
@@ -903,17 +609,13 @@ def test_figure03_cumulative_is_the_share_of_events_at_or_below(offline):
     plt.close(fig)
 
 
-def test_figure03_legend_counts_every_event_of_each_kind(offline):
-    """The legend's n is each kind's number of events, and a histogram is not
-    drawn from fewer: an event without a value raises."""
+def test_figure03_histograms_refuse_an_event_without_a_value(offline):
+    """A histogram is not drawn from fewer events than the caption counts:
+    an event without a value raises."""
     import matplotlib.pyplot as plt
 
     figure03 = offline("scripts.figures.generate_figure03")
     events = _figure03_events(n=2400)
-    assert figure03.kind_labels(events) == [
-        "No SWR (n = 1,200 events)",
-        "SWR (n = 1,200 events)",
-    ]
     fig, ax = plt.subplots()
     missing = events.assign(
         spatial_extent_cm=events["spatial_extent_cm"].where(events.index > 0)
@@ -944,13 +646,16 @@ def _spider_track():
     return graph, [arms[arm] for arm in (6, 0, 1, 7, 2, 3, 8, 4, 5)]
 
 
-def test_figure03_track_bands_meet_at_a_junction_without_overlapping(offline):
+def test_figure04_content_track_bands_meet_at_a_junction_without_overlapping(offline):
     """Where three arms meet, each arm's band ends on the lines halfway to its
     neighbors: every point of the track lies in exactly one segment's band, at
     the junctions as along the arms, and no segment is left without a band."""
     from matplotlib.path import Path
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     graph, edge_order = _spider_track()
     values = pd.Series(
         0.0,
@@ -985,13 +690,16 @@ def test_figure03_track_bands_meet_at_a_junction_without_overlapping(offline):
     assert (n_holding[~in_band] == 0).all()
 
 
-def test_figure03_density_tracks_draw_each_kind_against_even(offline):
-    """Panel e: one track per kind, each segment colored by the kind's density
+def test_figure04_content_density_tracks_draw_each_kind_against_even(offline):
+    """Figure 4a: one track per kind, each segment colored by the kind's density
     against even content, on a scale that saturates and says so at its ends."""
     import matplotlib.pyplot as plt
     from matplotlib.collections import PolyCollection
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     graph, edge_order = _spider_track()
     index = pd.MultiIndex.from_product(
         [[False, True], range(9), range(figure03.N_SEGMENTS)],
@@ -1015,7 +723,7 @@ def test_figure03_density_tracks_draw_each_kind_against_even(offline):
     plt.close(fig)
 
 
-def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
+def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offline):
     """The profile's axis runs from the center to a junction to a well; the
     track map says where those are. Each name belongs to a node of its sort and
     sits beside it, with no line to it; at the map's printed size no name lies
@@ -1024,16 +732,18 @@ def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
     from matplotlib.collections import PolyCollection
     from matplotlib.path import Path
 
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
     from continuum_swr_replay.visualization.publication_style import overlapping_texts
 
-    figure03 = offline("scripts.figures.generate_figure03")
     graph, edge_order = _spider_track()
     values = pd.Series(
         0.0,
         index=pd.MultiIndex.from_product([range(9), range(figure03.N_SEGMENTS)]),
     )
     polygons, _ = figure03.track_bands(graph, edge_order, values)
-    fig = plt.figure(figsize=(figure03.WIDTH, figure03.HEIGHT), layout="none")
+    fig = plt.figure(figsize=(6.5, 4.3), layout="none")
     ax = fig.add_axes([0.08, 0.15, 0.17, 0.33])  # one map, at its size in the figure
     ax.add_collection(PolyCollection(polygons))
     ax.autoscale_view()
@@ -1071,13 +781,16 @@ def test_figure03_track_map_names_the_center_a_junction_and_a_well(offline):
     plt.close(fig)
 
 
-def test_figure03_profiles_carry_the_even_content_line(offline):
-    """Panel g draws what content spread evenly over the track would give: one
+def test_figure04_content_profiles_carry_the_even_content_line(offline):
+    """Figure 4b draws what content spread evenly over the track would give: one
     density across both halves, labeled, and its share at a well beside the two
     kinds' shares."""
     import matplotlib.pyplot as plt
 
-    figure03 = offline("scripts.figures.generate_figure03")
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure03,
+    )
+
     index = pd.MultiIndex.from_product(
         [[False, True], ["trunk", "leaf"], range(figure03.N_SEGMENTS)],
         names=["is_swr", "arm_type", "segment"],
@@ -1113,18 +826,19 @@ def test_figure03_profiles_carry_the_even_content_line(offline):
     plt.close(fig)
 
 
-def test_figure03_draws_seven_panels(offline):
-    """Figure 3 is a to g, and the script's letters are the question list's.
-    Gamma during the events is the supplementary figure's; how far the content
-    lies from the animal is panel g (the lead, 2026-11-24)."""
+def test_figure03_draws_eight_panels(offline):
+    """Figure 3 is a to h (the single event, a to d; when the events occur in
+    a visit, e to g: the lead's regrouping of 2026-12-04; h, the held-out
+    gains of the terms the text tests), and the script's letters are the
+    question list's. Where the content lies is Figure 4's."""
     from continuum_swr_replay.reported.questions import FIGURES
 
     figure03 = offline("scripts.figures.generate_figure03")
-    assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefg"
-    # g is alone in its column: every other letter shares a column's left edge
-    assert sorted("".join(figure03.LETTER_COLUMNS)) == list("abcdef")
-    assert not hasattr(figure03, "draw_brain_state")
-    assert hasattr(figure03, "draw_content_distance")
+    assert "".join(figure03.LETTER_ROWS) == FIGURES["3"].panels == "abcdefgh"
+    # a, e and g share the left column; the others are placed by their rows
+    assert figure03.LETTER_COLUMNS == ("aeg",)
+    assert not hasattr(figure03, "draw_content_distance")
+    assert hasattr(figure03, "draw_histogram")
 
 
 def test_the_gamma_panels_draw_each_kind_s_trace_and_the_two_levels(offline):
@@ -1171,11 +885,19 @@ def test_the_gamma_panels_draw_each_kind_s_trace_and_the_two_levels(offline):
 
 
 @pytest.mark.parametrize(
-    "module",
-    ["scripts.figures.generate_figure03", "scripts.figures.generate_supp_figure03"],
+    ("module", "read", "reader"),
+    [
+        ("scripts.figures.generate_figure03", "read_inputs", "with_event_speed"),
+        (
+            "scripts.figures.generate_figure04",
+            "read_event_inputs",
+            "content_mass_along_arms",
+        ),
+        ("scripts.figures.generate_supp_figure03", "read_inputs", "with_event_speed"),
+    ],
 )
 def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
-    offline, monkeypatch, module
+    offline, monkeypatch, module, read, reader
 ):
     """An event between two visits is in the table and in no panel: the first
     function given the events sees only those that start inside a visit."""
@@ -1192,14 +914,9 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
         raise Read
 
     monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
-    reader = (
-        "content_mass_along_arms"
-        if module.endswith("generate_figure03")
-        else "with_event_speed"
-    )
     monkeypatch.setattr(figure, reader, stop)
     with pytest.raises(Read):
-        figure.read_inputs()
+        getattr(figure, read)()
     assert len(seen[0]) == len(table) - 1
     assert set(seen[0]["visit_context"]) == {"in_visit"}
 
@@ -1258,19 +975,21 @@ def _distance() -> pd.DataFrame:
     return content_distance_distribution(_distance_events())
 
 
-def test_the_figure03_distance_panel_draws_the_content_distance_of_each_class(
+def test_the_figure04_distance_panel_draws_the_content_distance_of_each_class(
     offline,
 ):
-    """Figure 3, panel g: for each class, the percent of events within each distance (the bins
+    """Figure 4c: for each class, the percent of events within each distance (the bins
     summed), a thin line per animal and their mean in bold, in the class's
     color, on a log x axis; dotted lines at 20 cm and 100 cm; the classes
     named in their colors; a y axis from 0 to 100."""
     import matplotlib.pyplot as plt
     from matplotlib.colors import to_rgba
 
+    from continuum_swr_replay.visualization import (
+        content_along_arms_panels as figure,
+    )
     from continuum_swr_replay.visualization import heldout_gain_panels as panels
 
-    figure = offline("scripts.figures.generate_figure03")
     distribution = _distance()
     fig, ax = plt.subplots()
     figure.draw_content_distance(ax, distribution)

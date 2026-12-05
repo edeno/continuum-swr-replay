@@ -358,6 +358,34 @@ def test_running_away_columns_by_their_part_of_the_step() -> None:
     )
 
 
+def test_an_infinite_step_runs_away_only_on_columns_without_a_zero() -> None:
+    """The part of an infinite step on a column is ``max_i |X_ij inf|``: NaN
+    (not running away) when the column holds a zero (``0 * inf``), infinite
+    when it does not; the reach of each column read in chunks gives the same
+    columns as the whole design."""
+    X = np.array([[1.0, 0.0, 2.0], [1.0, 1.0, -1.0]])
+    step = np.array([np.inf, np.inf, 0.05])
+    with np.errstate(invalid="ignore"):
+        old = np.max(np.abs(X * step), axis=0)
+    assert np.isnan(old[1]) and old[0] == np.inf
+    np.testing.assert_array_equal(newton.running_away_columns(X, step), [0])
+    rng = np.random.default_rng(0)
+    big = rng.normal(size=(3 * newton._REACH_CHUNK_ROWS + 7, 4))
+    big[5, 2] = 0.0
+    reach, zero = newton._reach(big)
+    np.testing.assert_array_equal(reach, np.max(np.abs(big), axis=0))
+    np.testing.assert_array_equal(zero, [False, False, True, False])
+
+
+def test_the_running_away_rule_refuses_a_design_without_rows() -> None:
+    """The running-away rule has no part of a step on a design without rows:
+    it is refused, as the maximum over no rows always was. (A fit without
+    rows never runs away: it is not identified, or converges to the
+    penalty's minimum.)"""
+    with pytest.raises(ValueError, match="without rows"):
+        newton.running_away_columns(np.zeros((0, 2)), np.ones(2))
+
+
 @pytest.mark.parametrize("larger", [1, 2])
 def test_running_away_columns_equal_but_for_rounding_keep_column_order(
     larger: int,
@@ -435,13 +463,14 @@ def test_last_step_never_raises_f_nor_lands_unconverged(to: float) -> None:
     lik = Poisson()
     beta = np.array([[-0.5]])
     with jax.enable_x64(True):
-        problem = newton._Problem.of(lik, X, y, offset, S)
-        F, loglik, eta = problem.evaluate(beta)
-        r = problem.iterate(beta, eta, F, newton.MAX_STEP_LENGTH)
+        problem = newton._Problem.of(lik, X, y, offset, newton._free_columns(S))
+        S_device = jax.device_put(S)
+        F, loglik, eta = problem.evaluate(S_device, beta)
+        r = problem.iterate(S_device, beta, eta, F, newton.MAX_STEP_LENGTH)
         assert r["decrement"][0] == pytest.approx(0.128, abs=1e-3)
         r["step"] = np.array([[to + 0.5]])
         fit = newton._last_step(
-            problem, beta, r, np.array([True]), 3, newton.MAX_STEP_LENGTH
+            problem, S_device, beta, r, np.array([True]), 3, newton.MAX_STEP_LENGTH
         )[0]
 
     # The fit stays where it was, with A and the decrement there by hand:
@@ -589,12 +618,13 @@ def _batch_against_alone(lik, X, responses, aux) -> list[NewtonFit]:
     S, start = np.zeros((p, p)), np.zeros(p)
     alone = [penalized_newton(lik, X, r, aux, S, start) for r in responses]
     with jax.enable_x64(True):
-        problems = [newton._Problem.of(lik, X, r, aux, S) for r in responses]
+        free = newton._free_columns(S)
+        problems = [newton._Problem.of(lik, X, r, aux, free) for r in responses]
         Y = jax.device_put(np.concatenate([np.asarray(q.Y) for q in problems]))
         batch = newton._fit(
             dataclasses.replace(problems[0], Y=Y),
+            S,
             np.zeros((len(responses), p)),
-            None,
             newton.NEWTON_MAX_STEPS,
             newton.MAX_STEP_LENGTH,
         )
@@ -672,9 +702,9 @@ def test_the_carried_linear_predictor_stays_near_x_beta(monkeypatch) -> None:
     seen = []
     iterate = newton._Problem.iterate
 
-    def recorded(self, beta, eta, F, cap):
+    def recorded(self, S_device, beta, eta, F, cap):
         seen.append((beta[0].copy(), np.asarray(eta)[0].copy()))
-        return iterate(self, beta, eta, F, cap)
+        return iterate(self, S_device, beta, eta, F, cap)
 
     monkeypatch.setattr(newton._Problem, "iterate", recorded)
     rng = np.random.default_rng(3)
@@ -751,7 +781,7 @@ def test_no_kernel_copies_the_transposed_design(family: str) -> None:
                 problem.Y,
                 r.aux,
                 r.weight,
-                problem.S_device,
+                np.eye(p),
                 beta,
                 eta[None],
                 F,
@@ -804,6 +834,7 @@ def test_no_kernel_copies_the_transposed_design(family: str) -> None:
                 f,
                 f,
                 ranks,
+                np.arange(2),
             )
         for name, lowered in programs.items():
             text = lowered.compile().as_text()
@@ -919,11 +950,12 @@ def _last_steps(monkeypatch: pytest.MonkeyPatch) -> list:
     calls = []
     last_step = newton._last_step
 
-    def recorded(problem, beta, r, members, n_iter, cap):
+    def recorded(problem, S_device, beta, r, members, n_iter, cap):
         call = {"problem": problem, "beta": beta[0].copy(), "n_iter": n_iter}
+        call["S"] = np.asarray(S_device)
         call["step"] = r["step"][0].copy()
         calls.append(call)
-        fits = last_step(problem, beta, r, members, n_iter, cap)
+        fits = last_step(problem, S_device, beta, r, members, n_iter, cap)
         call["taken"] = fits[0].n_iter == n_iter + 1
         return fits
 
@@ -934,11 +966,13 @@ def _last_steps(monkeypatch: pytest.MonkeyPatch) -> list:
 def _exact_change(family: str, call) -> tuple[float, float]:
     """The change of the exact F along a recorded last step, and the rule's
     allowance ``8 eps max(1, |F|)``, both in eps |F|."""
-    problem, beta, step = call["problem"], call["beta"], call["step"]
-    X, n = problem.X, problem.rows.n_real
-    y, aux = np.asarray(problem.Y[0])[:n], problem.aux
-    before = _exact_objective(family, X, y, aux, problem.S, beta)
-    after = _exact_objective(family, X, y, aux, problem.S, beta + step)
+    problem, beta, step, S = call["problem"], call["beta"], call["step"], call["S"]
+    rows = problem.rows
+    n = rows.n_real
+    X, y = np.asarray(rows.X)[:n], np.asarray(problem.Y[0])[:n]
+    aux = None if rows.aux is None else np.asarray(rows.aux)[:n]
+    before = _exact_objective(family, X, y, aux, S, beta)
+    after = _exact_objective(family, X, y, aux, S, beta + step)
     unit = np.finfo(float).eps * abs(before)
     return (after - before) / unit, 8.0 * np.finfo(float).eps * max(
         1.0, abs(before)

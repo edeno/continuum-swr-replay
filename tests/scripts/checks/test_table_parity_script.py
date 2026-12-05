@@ -122,8 +122,15 @@ def test_restrict_takes_the_sessions_from_the_slice_register(tmp_path):
     cand.mkdir()
     pd.DataFrame(
         [
-            ["chimi20200212_.nwb", "02_r1", "analyzed", "", "", "True"],
-            ["j1620210706_.nwb", "02_r1", "excluded", "MISSING_INPUT", "slice", "True"],
+            ["chimi20200212_.nwb", "02_r1", "analyzed", "", "", "False"],
+            [
+                "j1620210706_.nwb",
+                "02_r1",
+                "excluded",
+                "MISSING_INPUT",
+                "slice",
+                "False",
+            ],
         ],
         columns=[
             "nwb_file_name",

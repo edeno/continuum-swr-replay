@@ -102,14 +102,31 @@ FIGURES: dict[str, Figure] = {
         "abcdefghijk",
     ),
     "3": Figure(
-        "What SWR and no-SWR events are like",
+        "What SWR and no-SWR events are, and when they occur in a visit",
         "scripts/figures/generate_figure03.py",
-        "abcdefg",
+        "abcdefgh",
+    ),
+    "4": Figure(
+        "Where the content of SWR and no-SWR events lies on the track",
+        "scripts/figures/generate_figure04.py",
+        "abc",
     ),
     "5": Figure(
-        "mPFC responses to SWR and non-SWR events",
+        "How the content of SWR and no-SWR events changes over a visit and with "
+        "experience",
         "scripts/figures/generate_figure05.py",
-        "abcd",
+        "abcdef",
+    ),
+    "6": Figure(
+        "From one event to the next: the rate after a past event, the kind of the "
+        "next event, and what successive events represent",
+        "scripts/figures/generate_figure06.py",
+        "abcde",
+    ),
+    "7": Figure(
+        "mPFC units around SWR and no-SWR events",
+        "scripts/figures/generate_figure07.py",
+        "abcdefgh",
     ),
     "decoder_validation": Figure(
         "Decoder validation", "scripts/figures/generate_supp_decoder_validation.py"
@@ -140,6 +157,30 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_supp_figure03.py",
         "abcdefghij",
     ),
+    "S4": Figure(
+        "The covariates of the rate models on real visits; the model's reward "
+        "ratio and time course of a visit; the rate against value, uncertainty, "
+        "a rule change, a stay in a patch and the wells; the held-out gains of the "
+        "variants of the joint model; the event rasters of every visit and of one "
+        "session; the model's leaving curve, the reward on earlier visits, the "
+        "change over the session and the held-out gains of the terms",
+        "scripts/figures/generate_supp_figure04.py",
+        "abcdefghijklmnop",
+    ),
+    "S5": Figure(
+        "The content models' outcome and covariates over a stretch of one session; "
+        "the content-weighted rates by class of arm, the reward history, "
+        "familiarity and slow curves, the calibration, the model's clocks on the "
+        "current arm, the share by event length, the share on the previous well's "
+        "arm against another well arm over the visit, the held-out gain of every "
+        "term alone and with every other term, the rates of content about "
+        "the arm classes by reward, and the model's curves of the current arm "
+        "over the visit, of the reward effect and of the recency of another "
+        "well arm, with SWR over no-SWR; the share on each class of arm by "
+        "reward, and the held-out gains",
+        "scripts/figures/generate_supp_figure05.py",
+        "abcdefghijklmnopq",
+    ),
     "content_estimators": Figure(
         "Content models under three estimators",
         "scripts/replay_models/content/compare_content_estimators.py",
@@ -149,7 +190,7 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_uncertainty_content_figure.py",
     ),
     "swr_contrast": Figure(
-        "SWR against non-SWR coefficients, rate and content",
+        "SWR against non-SWR content coefficients",
         "scripts/figures/plot_swr_contrast_coefs.py",
     ),
 }
@@ -197,6 +238,20 @@ class Question:
         """The section of the outline its id names."""
         return SECTION_BY_CODE[self.id.rsplit(".", 1)[0]]
 
+
+_RATE_SERIES_NOTE = (
+    "Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the "
+    "model table's question); the wording waits for the lead. Draft values: the "
+    "run is a draft run and the held-out comparison is not validated on simulated "
+    "data."
+)
+"""The note every question of the rate series values opens with."""
+_CONTENT_SERIES_NOTE = (
+    "Proposed 2026-12-04 with the content series values (docs/content_series.md); "
+    "the wording waits for the lead. Draft values: the content series run is a "
+    "draft run"
+)
+"""The note every question of the content series values opens with."""
 
 QUESTIONS: tuple[Question, ...] = (
     Question(
@@ -300,17 +355,17 @@ QUESTIONS: tuple[Question, ...] = (
         "Where does content sit relative to the animal and to the reward wells, SWR against non-SWR?",
         status="partly computed",
         reason="the own-well share waits for the wider-Local-kernel re-decode (question 2c.6)",
-        figures=("3e", "3f", "3g", "S3c"),
+        figures=("4a", "4b", "4c", "S3c"),
     ),
     Question(
         "2d.2",
         "How does replay speed differ between SWR and non-SWR events?",
-        figures=("3d", "S3b"),
+        figures=("3c", "S3b"),
     ),
     Question(
         "2d.3",
         "How does spatial extent differ between SWR and non-SWR events?",
-        figures=("3c",),
+        figures=("3b",),
     ),
     Question(
         "2d.4",
@@ -342,7 +397,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2d.10",
         "On average, how much of an SWR or non-SWR event is Continuous, and how much Fragmented?",
-        figures=("3b",),
+        figures=("3d",),
     ),
     Question(
         "3.1",
@@ -359,7 +414,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.3",
         "How does the reward-history kernel of event occurrence (lag 1 and the slower lags) compare between SWR-coupled and non-SWR events?",
-        figures=("swr_contrast",),
+        figures=("S4n", "S4p"),
+        note="Answered by the rate series (docs/rate_series.md): the reward-history curve of the model with every term (rate_reward_history_* values; S4n, Figure 4h until the figures were regrouped on 2026-12-04), its held-out gain (Q-history against B7; S4p, Figure 4j until then) and the held-out rival reading, Q-value against Q-history (rate_heldout_value_against_history_*, no figure). Draft values: the run is a draft run. The status changed from not computed when the rate values were added (2026-12-01); the wording is the old one.",
     ),
     Question(
         "3.4",
@@ -384,11 +440,136 @@ QUESTIONS: tuple[Question, ...] = (
         "Does the ripple power of events depend on the recent patch-switch rate, the previous trial's reward outcome or the post-outcome reward prediction error?",
     ),
     Question(
+        "3.11",
+        "How long does the animal stay immobile at a well after a reward, and after an omission?",
+        note="Its values were read under question 3.3 until the old rate models were retired (2026-11-29); the question and its wording are new and wait for the lead.",
+    ),
+    Question(
+        "3.12",
+        "How common is each kind of event during the well visits, and on how many animals, sessions, visits and events are the rate models fitted?",
+        figures=("6",),
+        note=f"{_RATE_SERIES_NOTE} Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 5 names each kind's number of events above its panels.",
+    ),
+    Question(
+        "3.13",
+        "Is the rate of each kind different after a reward on this visit, and does that change with the time since arrival?",
+        status="partly computed",
+        reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
+        figures=("3f", "3g", "3h", "S4b", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 3g draws the model with every term's animal fits. Figure 3f draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
+    ),
+    Question(
+        "3.14",
+        "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
+        status="partly computed",
+        reason="the status predates the event rule's drop over the animals (drawn beside the model's leaving curve, S4m), now read from the run's event_rule_drop table (rate_rule_drop_leaving_against_earlier_*); whether it is computed is the lead's call",
+        figures=("3e", "3h", "S4m", "S4c", "S4p"),
+        note=_RATE_SERIES_NOTE,
+    ),
+    Question(
+        "3.15",
+        "Do events of a kind come in clusters within a visit, and does one kind follow the other?",
+        figures=("6a", "6e", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The same-kind curve is described as events of a kind clustering within a visit, not as one event raising the rate of the next (D36 of the plan).",
+    ),
+    Question(
+        "3.16",
+        "Does a past event of either kind change which kind the next event is?",
+        figures=("6b",),
+        note=f"{_RATE_SERIES_NOTE} The kind model (the odds that an event is a SWR event). Question 3.9, dropped, asked whether the two kinds are recruited differently by behavior; it is left dropped.",
+    ),
+    Question(
+        "3.17",
+        "Does the rate change slowly over the session, after the reward rule changes, or after the animal moves to a new patch?",
+        figures=("S4o", "S4f", "S4g", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect.",
+    ),
+    Question(
+        "3.18",
+        "Are events more or less frequent at a well the animal expects to pay?",
+        figures=("S4d", "S4p", "S4i"),
+        note=f"{_RATE_SERIES_NOTE} The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39); the held-out gain of the value as a smooth, joint:value-smooth against joint (S4i, 2026-12-03).",
+    ),
+    Question(
+        "3.19",
+        "Are events more frequent when the animal is unsure about this well, beyond time in the patch, time since a rule change, drift, value and recent rewards?",
+        figures=("S4e", "S4i"),
+        note=f"{_RATE_SERIES_NOTE} The uncertainty left the joint model (the lead's decision of 2026-12-03, C14 and D53 of the plan): its slope is read from joint:unc, the joint model with the uncertainty slope (S4e), and its held-out gain is joint:unc against joint (S4i); the held-out gain of the slope on the log evidence count, joint:evidence against joint, is with it (S4i).",
+    ),
+    Question(
+        "3.20",
+        "Does the rate differ between the wells?",
+        figures=("S4h", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The SD of the wells' levels per animal, summarized over the animals, with its noise floor read beside it (docs/rate_series.md, The well).",
+    ),
+    Question(
+        "3.21",
+        "Which terms improve the prediction of held-out visits?",
+        status="partly computed",
+        reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
+        figures=("3h", "6e", "S4p", "S4i"),
+        note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
+    ),
+    Question(
+        "3.22",
+        "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
+        figures=("5a", "5b", "5c", "5f", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
+    ),
+    Question(
+        "3.23",
+        "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
+        figures=("5d", "5f", "S5n", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's odds on the arm of the previous well and its recency curve by the trials since a well's last visit (4g, the arms visited recently); the observed share by those trials is S5n.",
+    ),
+    Question(
+        "3.24",
+        "Does reward on this visit change what the events of each kind represent?",
+        figures=("5e", "5f", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times; 4h).",
+    ),
+    Question(
+        "3.25",
+        "Does an event represent the arm that the event before it represented, and does that depend on the kinds of the two events?",
+        figures=("6c", "6d", "6e", "S5p"),
+        note=f"{_CONTENT_SERIES_NOTE}. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (5d); the overlap of successive events (5c).",
+    ),
+    Question(
+        "3.26",
+        "Which terms of the content series improve the prediction of held-out events?",
+        figures=("5f", "6e", "S5p", "S5q"),
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content_series_comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
+    ),
+    Question(
         "4.1",
         "Do non-SWR events modulate mPFC activity, against matched immobile non-event windows, and how does that compare with SWR events?",
         status="partly computed",
         reason="population inference and the SWR-controlled rung are pending, and equivalence is untested",
-        figures=("5", "5a", "5b", "5c", "5d"),
+        note="The older mPFC analysis (analysis/pfc). Its values name no figure since the mPFC figure (Figure 7) draws the mPFC series (2026-12-03); questions 4.2 to 4.5 are the series'.",
+    ),
+    Question(
+        "4.2",
+        "Do mPFC units respond to no-SWR events as they respond to SWR events?",
+        figures=("7a", "7b", "7c", "7d", "7e"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units with a response to each kind and to their difference (6e), the shares of increases and decreases (6b), how alike a unit's two responses are (6c) and when they peak (6d).",
+    ),
+    Question(
+        "4.3",
+        "Does the non-local event or the SWR predict mPFC activity on held-out visits?",
+        figures=("7f",),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The held-out gains of panel f (mpfc_series_comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
+    ),
+    Question(
+        "4.4",
+        "Do SWRs without a non-local event engage mPFC?",
+        figures=("7a", "7e", "7f"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The share of units with a response to SWRs without a non-local event (Q-lfp-only, 6e) and its held-out gain (Q-lfp-only against Q-kinds, 6f).",
+    ),
+    Question(
+        "4.5",
+        "Does the mPFC response to an event depend on what the event represents or on reward on the visit?",
+        figures=("7g", "7h"),
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The shares of units whose response depends on the content on the current arm or on reward (joint, 6g) and the held-out gains of the two (6h).",
     ),
     Question(
         "2b.7",

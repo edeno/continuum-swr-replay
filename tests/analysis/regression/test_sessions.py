@@ -3,13 +3,18 @@ without a finite maximum, records."""
 
 from __future__ import annotations
 
+import gc
+import weakref
+from dataclasses import replace
+
 import jax
 import numpy as np
 import pandas as pd
 import pytest
 from scipy.optimize import brentq
 
-from continuum_swr_replay.analysis.regression import runtime
+from continuum_swr_replay.analysis.regression import reml, runtime
+from continuum_swr_replay.analysis.regression import sessions as sessions_module
 from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
@@ -18,17 +23,31 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.record import NoFit
-from continuum_swr_replay.analysis.regression.reml import SessionData, fit_at_penalties
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions
+from continuum_swr_replay.analysis.regression.record import NoFit, PenaltySet
+from continuum_swr_replay.analysis.regression.reml import (
+    SessionData,
+    fit_at_penalties,
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.sessions import (
+    NOT_FITTED,
+    DesignNotIdentified,
+    NumericalFitFailure,
+    UnitNotFitted,
+    fit_sessions,
+    fit_units,
+    held_from,
+)
 from continuum_swr_replay.analysis.regression.simulation import draw_data_set
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
     SMALLEST_COLUMN_SIZE,
     Category,
+    ColumnsTooSmall,
     Offset,
     Slope,
     Smooth,
+    UnitFitRefused,
     build_design,
     log_penalty_from_prior_sd,
 )
@@ -324,6 +343,60 @@ def test_a_design_not_identified_at_the_first_fit_names_the_session(
         ValueError, match=r"session sim/20260000/02_r1: .*not identified"
     ):
         _fit(design, sessions, Poisson(), response="count", unit="well_visit_id")
+
+
+def test_a_design_not_identified_names_its_unit(rate_sessions) -> None:
+    """The refusal is a ``DesignNotIdentified`` carrying the unit's key, so
+    the held-out loop can set that unit aside in a fold."""
+    sessions = {k: r.assign(x_copy=r["x"]) for k, r in rate_sessions.items()}
+    key = next(iter(sessions))
+
+    def builder(own):
+        pooled = pd.concat(list(own.values()), ignore_index=True)
+        return build_design(
+            [Slope("x", "none"), Slope("x_copy", "none"), Offset("exposure")],
+            pooled,
+            intercept=True,
+        )
+
+    with pytest.raises(DesignNotIdentified, match="not identified") as error:
+        fit_units(
+            builder,
+            {key: sessions[key]},
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="count",
+            unit="well_visit_id",
+            table_sha256={"t": "0"},
+            fit_by="session",
+        )
+    assert error.value.unit == tuple(key)
+
+
+def test_a_unit_whose_design_has_a_column_too_small_is_named() -> None:
+    """A builder's ``ColumnsTooSmall`` leaves ``fit_units`` with the unit's
+    key (a full fit still raises)."""
+    sessions = _two_animal_clock_sessions()
+
+    def builder(own):
+        if next(iter(own))[0] == "b":
+            raise ColumnsTooSmall("columns whose largest absolute value is below")
+        return _builder(own)
+
+    with pytest.raises(ColumnsTooSmall) as error:
+        fit_units(
+            builder,
+            sessions,
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="y",
+            unit="unit",
+            table_sha256={"t": "0"},
+            fit_by="animal",
+        )
+    assert error.value.unit == ("b",)
 
 
 def test_missing_rows_are_dropped_and_counted(rate_sessions) -> None:
@@ -641,6 +714,52 @@ def test_a_softmax_session_without_the_reference_role_is_refused() -> None:
         ValueError,
         match=r"session sim/20260001/02_r1: the category 'role' has no rows of its "
         r"reference level 'other'.*role\[current\], role\[previous\], role\[trunk\]",
+    ):
+        _fit(design, sessions, GroupedSoftmax(), response="share", unit="event_id")
+
+
+def test_a_by_term_of_an_uncoded_level_is_fitted() -> None:
+    """A role category whose trunk level is uncoded, with a slope fitted for
+    the trunk rows only: the fit converges, has no trunk level and fits the
+    slope."""
+    from .conftest import content_rows
+
+    sessions = by_session([content_rows(0)])
+    weak = log_penalty_from_prior_sd(2.0)
+    role = Category("role", ROLE.levels, "other", weak, uncoded=("trunk",))
+    design = build_design(
+        [role, Slope("clock_s", "none", by=role, levels=("trunk",))],
+        pd.concat(sessions.values(), ignore_index=True),
+        intercept=False,
+    )
+    (record,) = _fit(
+        design, sessions, GroupedSoftmax(), response="share", unit="event_id"
+    )
+    assert record.status == "converged"
+    assert "role[trunk]" not in record.coef_names
+    assert np.isfinite(record.coef[record.coef_names.index("clock_s:role=trunk")])
+
+
+def test_the_rows_of_an_uncoded_level_are_not_reference_rows() -> None:
+    """The rows of an uncoded level are zero in the category's columns, as the
+    reference's are, but they are not the reference: a session whose events
+    have trunk rows and no row of the reference is refused."""
+    from .conftest import content_rows
+
+    second = content_rows(1)
+    frames = [content_rows(0), second[second["role"] != "other"]]
+    sessions = by_session(frames)
+    weak = log_penalty_from_prior_sd(2.0)
+    role = Category("role", ROLE.levels, "other", weak, uncoded=("trunk",))
+    design = build_design(
+        [role, Slope("clock_s", weak)],
+        pd.concat(sessions.values(), ignore_index=True),
+        intercept=False,
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"session sim/20260001/02_r1: the category 'role' has no rows of its "
+        r"reference level 'other'.*role\[current\], role\[previous\] are",
     ):
         _fit(design, sessions, GroupedSoftmax(), response="share", unit="event_id")
 
@@ -1931,6 +2050,75 @@ def test_a_session_without_the_reference_arm_is_an_error_naming_the_fit() -> Non
         )  # fmt: skip
 
 
+def test_copies_carry_an_uncoded_levels_rows_and_its_by_term_is_fitted() -> None:
+    """A fit by day of three sessions with the arm category a baseline (copied
+    for each session) and a role category whose trunk level, a function of
+    the arm, is uncoded: the copies' design holds the trunk rows, and a slope
+    fitted for the trunk rows only is fitted."""
+    roles = np.array(["other", "current", "other", "trunk"], dtype=object)
+    sessions = {
+        key: rows.assign(role=roles[rows["arm"].to_numpy()])
+        for key, rows in _arm_sessions().items()
+    }
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    weak = log_penalty_from_prior_sd(2.0)
+    role = Category("role", ("other", "current", "trunk"), "other", weak,
+                    uncoded=("trunk",))  # fmt: skip
+    design = build_design(
+        [
+            Category("arm", (0, 1, 2, 3), reference=0, penalty="none"),
+            role,
+            Slope("flag", weak, by=role, levels=("trunk",)),
+        ],
+        pooled,
+        intercept=False,
+        baseline=("arm",),
+    )
+    keys = list(sessions)
+    copies = design.for_sessions(keys)
+    built = copies.build(
+        pooled, np.repeat(np.arange(len(keys)), [len(f) for f in sessions.values()])
+    )
+    np.testing.assert_array_equal(
+        built.level_rows[("role", "trunk")], (pooled["role"] == "trunk").to_numpy()
+    )
+    (record,) = _fit(
+        design, sessions, GroupedSoftmax(), response="share", unit="event_id",
+        fit_by="day",
+    )  # fmt: skip
+    assert record.status == "converged"
+    assert "role[trunk]" not in record.coef_names
+    assert np.isfinite(record.coef[record.coef_names.index("flag:role=trunk")])
+
+
+def test_a_copy_whose_only_zero_rows_are_uncoded_is_refused() -> None:
+    """A baseline category with an uncoded level: in a session without its
+    reference rows, the copy's columns are zero only on the uncoded rows,
+    which are not the reference's, and the fit is refused, naming that
+    session."""
+    sessions = _arm_sessions()
+    middle = list(sessions)[1]
+    sessions[middle] = sessions[middle][sessions[middle]["arm"] != 0]
+    design = build_design(
+        [
+            Category("arm", (0, 1, 2, 3), reference=0, penalty="none", uncoded=(3,)),
+            Slope("flag", log_penalty_from_prior_sd(2.0)),
+        ],
+        pd.concat(sessions.values(), ignore_index=True),
+        intercept=False,
+        baseline=("arm",),
+    )
+    with pytest.raises(
+        ValueError,
+        match=r"day sim/20260101: the category 'arm' has no rows of its reference "
+        r"level 0 in session sim/20260101/04_r1.*arm\[1\]@sim/20260101/04_r1",
+    ):
+        _fit(
+            design, sessions, GroupedSoftmax(), response="share", unit="event_id",
+            fit_by="day",
+        )  # fmt: skip
+
+
 def _weighted_r2(W: np.ndarray, projected: list[int], term: int, others: list[int]):
     """The R^2 of column ``term`` of ``W`` on ``others`` after the columns
     ``projected`` are projected out by one QR: the collinearity record's
@@ -2166,3 +2354,984 @@ def test_a_dropped_session_leaves_the_shared_fit_unchanged(cause, place) -> None
     )
     copy = f"(Intercept)@{'/'.join(keys[1])}"
     assert with_it.cohort_counts["rows_dropped"] == {copy: len(dropped)}
+
+
+def _clock_sessions(n_sessions: int, seed: int) -> dict:
+    """Sessions of Poisson counts on a smooth clock and a 0/1 slope ``r``."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for s in range(n_sessions):
+        n = 3000
+        clock = rng.uniform(0.0, 5.0, n)
+        r = (rng.uniform(size=n) < 0.5).astype(float)
+        exposure = np.full(n, 0.1)
+        mu = exposure * np.exp(1.0 + np.sin(clock) + 0.3 * r)
+        out[("sim", f"2026010{s}", "02_r1")] = pd.DataFrame(
+            {
+                "clock": clock,
+                "r": r,
+                "exposure": exposure,
+                "y": rng.poisson(mu).astype(float),
+                "unit": np.arange(n) // 30,
+            }
+        )
+    return out
+
+
+def test_reml_terms_choose_each_units_penalty_and_hold_the_others() -> None:
+    """With ``reml_terms``, each unit's smooth penalty is the one REML
+    chooses on that unit's rows (``reml.select_penalties`` with the weak
+    slope held), recorded as ``"set": "reml"``; the weak slope keeps its
+    fixed value; without ``reml_terms`` the fit is at the design's values."""
+    sessions = _clock_sessions(2, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    weak = log_penalty_from_prior_sd(2.0)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 12, 6.0), Slope("r", weak), Offset("exposure")],
+        pooled,
+        intercept=True,
+    )
+    records = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=("s(clock)",)
+    )
+    fixed = _fit(design, sessions, Poisson(), response="y", unit="unit")
+    for record, rows in zip(records, sessions.values(), strict=True):
+        X, offset = design.session(rows)
+        data = SessionData(X, rows["y"].to_numpy(), offset)
+        blocks = list(design.blocks)
+        found = select_penalties(Poisson(), [data], blocks, held={1: weak})
+        assert record.log_penalty["s(clock)"]["set"] == "reml"
+        assert record.log_penalty["s(clock)"]["log_penalty"] == pytest.approx(
+            found.rho[0], abs=1e-6
+        )
+        assert record.log_penalty["r"] == {"set": "fixed", "log_penalty": weak}
+        np.testing.assert_allclose(
+            record.coef, found.sessions[0].fit.beta, rtol=0, atol=1e-6
+        )
+    assert all(r.log_penalty["s(clock)"]["set"] == "fixed" for r in fixed)
+    with pytest.raises(ValueError, match="not smooths or lag functionals"):
+        _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=("r",))
+
+
+def test_a_unit_fit_that_raises_keeps_no_session_made_ready(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When a unit's fit raises after its data was made ready (here, its
+    penalty search), the data releases the session made ready: nothing of the
+    unit holds one, even while the error and its frames are alive."""
+    made = []
+    prepared = reml._PreparedSession.__init__
+
+    def kept(self, *a, **k):
+        prepared(self, *a, **k)
+        made.append(weakref.ref(self))
+
+    monkeypatch.setattr(reml._PreparedSession, "__init__", kept)
+
+    def fails(*a, **k):
+        raise ValueError("the search failed")
+
+    monkeypatch.setattr(sessions_module, "_choose_penalties", fails)
+    sessions = _clock_sessions(1, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [Smooth("clock", 0.0, 5.0, 12, 6.0), Offset("exposure")], pooled, intercept=True
+    )
+    gc.disable()
+    try:
+        with pytest.raises(ValueError, match="the search failed") as raised:
+            _fit(
+                design,
+                sessions,
+                Poisson(),
+                response="y",
+                unit="unit",
+                reml_terms=("s(clock)",),
+            )
+        assert made and raised.value is not None
+        assert all(ref() is None for ref in made)
+    finally:
+        gc.enable()
+
+
+def test_a_unit_fits_from_zero_twice_and_holding_its_penalties_refits_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A unit whose penalties REML chooses fits from zero coefficients twice:
+    at the start penalties (which the screen of the search and its first
+    score read, not fitted again) and at the penalties chosen. The same unit
+    fitted with its penalties held at the chosen values is the same fit,
+    coefficient for coefficient; so is the unit fitted with every fit from
+    zero made afresh."""
+    sessions = _clock_sessions(1, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Offset("exposure"),
+        ],
+        pooled,
+        intercept=True,
+    )
+    kw = {"response": "y", "unit": "unit"}
+    starts = []
+    newton_fit = reml._fit_one
+
+    def counted(problem, S, start, *args, **kwargs):
+        starts.append(not np.any(start))
+        return newton_fit(problem, S, start, *args, **kwargs)
+
+    monkeypatch.setattr(reml, "_fit_one", counted)
+    (searched,) = _fit(design, sessions, Poisson(), reml_terms=("s(clock)",), **kw)
+    entry = searched.log_penalty["s(clock)"]
+    assert entry["set"] == "reml" and entry["search"] == "warm start"
+    assert sum(starts) == 2 and len(starts) > 4
+    (held,) = _fit(
+        design,
+        sessions,
+        Poisson(),
+        reml_terms=("s(clock)",),
+        held_log_penalties={"s(clock)": entry["log_penalty"]},
+        **kw,
+    )
+    assert held.log_penalty["s(clock)"]["set"] == PenaltySet.HELD
+    np.testing.assert_array_equal(held.coef, searched.coef)
+    np.testing.assert_array_equal(held.vcov, searched.vcov)
+    fit = reml._PreparedSession._fit
+    monkeypatch.setattr(
+        reml._PreparedSession,
+        "_fit",
+        lambda self, rho, S, start, cold: fit(self, rho, S, start, False),
+    )
+    starts.clear()
+    (afresh,) = _fit(design, sessions, Poisson(), reml_terms=("s(clock)",), **kw)
+    assert sum(starts) == 4
+    assert afresh.log_penalty == searched.log_penalty
+    np.testing.assert_array_equal(afresh.coef, searched.coef)
+    np.testing.assert_array_equal(afresh.vcov, searched.vcov)
+
+
+def _flat_by_sessions(seed: int) -> tuple[dict, object]:
+    """One session whose by-curve has no shape (a constant reward effect): its
+    REML optimum is the curve's null space, at the upper bound."""
+    rng = np.random.default_rng(seed)
+    n = 6000
+    clock = rng.uniform(0.0, 5.0, n)
+    r = (rng.uniform(size=n) < 0.5).astype(float)
+    exposure = np.full(n, 0.1)
+    mu = exposure * np.exp(1.0 + np.sin(clock) + 0.3 * r)
+    rows = pd.DataFrame(
+        {
+            "clock": clock,
+            "r": r,
+            "exposure": exposure,
+            "y": rng.poisson(mu).astype(float),
+            "unit": np.arange(n) // 30,
+        }
+    )
+    by = Category("r", (0, 1), 0, "none")
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Smooth("clock", 0.0, 5.0, 12, 6.0, by=by, levels=(1,)),
+            Offset("exposure"),
+        ],
+        rows,
+        intercept=True,
+    )
+    return {("sim", "20260101", "02_r1"): rows}, design
+
+
+def test_a_reml_term_inactive_in_a_unit_is_recorded_inactive() -> None:
+    """A curve by the rewarded level in a session with no rewarded row fails
+    the support rule there: its penalty record says ``"inactive"`` with no
+    value and the reason, while the curve without ``by`` is chosen by REML
+    in the same fit; in the session with rewarded rows both are chosen."""
+    sessions = {
+        ("sim", "20260101", "02_r1"): _clock_visits("20260101", 0.5, 0),
+        ("sim", "20260102", "02_r1"): _clock_visits("20260102", 0.0, 1),
+    }
+    rewarded = Category("rewarded", (0, 1), 0, "none")
+    design = build_design(
+        [
+            Offset("exposure"),
+            Smooth("clock", 0.0, 4.5, 8, 2.0),
+            Slope("rewarded", log_penalty_from_prior_sd(2.0)),
+            Smooth("clock", 0.0, 4.5, 8, 2.0, by=rewarded, levels=(1,)),
+        ],
+        pd.concat(sessions.values(), ignore_index=True),
+        intercept=True,
+    )
+    terms = ("s(clock)", "s(clock):rewarded=1")
+    first, second = _fit(
+        design, sessions, Poisson(), response="count", unit="visit", reml_terms=terms
+    )
+    assert first.status == second.status == "converged"
+    assert all(first.log_penalty[t]["set"] == "reml" for t in terms)
+    assert second.log_penalty["s(clock)"]["set"] == "reml"
+    assert second.log_penalty["s(clock):rewarded=1"] == {
+        "set": "inactive",
+        "log_penalty": None,
+        "reason": "the term's columns are inactive in the fit (support)",
+    }
+
+
+def test_a_reml_term_of_a_fit_that_ended_at_its_start_is_not_run() -> None:
+    """A session with no finite maximum along the intercept (the reference
+    level holds no event) ends at its fit at the start penalties: the curve
+    of ``reml_terms`` keeps its start value, recorded as ``"reml not run"``
+    with the reason."""
+    frame = _empty_reference_rows()
+    frame["clock"] = np.tile(np.arange(30) * 0.15, 40)
+    design = build_design(
+        [
+            Category("cat", ("A", "B", "C"), reference="A", penalty="none"),
+            Smooth("clock", 0.0, 4.5, 8, 2.0),
+            Offset("exposure"),
+        ],
+        frame,
+        intercept=True,
+    )
+    (record,) = _fit(
+        design,
+        {("sim", "1", "02_r1"): frame},
+        Poisson(),
+        response="count",
+        unit="visit",
+        reml_terms=("s(clock)",),
+    )
+    assert record.status == "no finite maximum"
+    assert record.log_penalty["s(clock)"] == {
+        "set": "reml not run",
+        "log_penalty": 2.0,
+        "reason": "not run: the fit at the start penalties did not converge",
+    }
+
+
+def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> None:
+    """A by-curve with no shape: the warm start ends at the upper bound with
+    the score flat or falling toward it, and is kept with no call of the grid
+    search; its fit equals the grid path's (to 1e-4 in each coefficient and
+    0.01 in the score). A warm start that does not converge falls back to the
+    grid (one call), and the record says why; any other error of the warm
+    start is raised, not sent to the grid."""
+    from continuum_swr_replay.analysis.regression import sessions as loop
+    from continuum_swr_replay.analysis.regression.reml import (
+        PenaltySearchNotConverged,
+    )
+
+    sessions, design = _flat_by_sessions(3)
+    calls = []
+    grid = loop.select_penalties
+
+    def counted(*args, **kwargs):
+        calls.append(1)
+        return grid(*args, **kwargs)
+
+    monkeypatch.setattr(loop, "select_penalties", counted)
+    terms = ("s(clock)", "s(clock):r=1")
+    (warm,) = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms
+    )
+    entry = warm.log_penalty["s(clock):r=1"]
+    assert entry["search"] == "warm start" and entry["at_boundary"] and not calls
+    assert entry["warm_start"] == "kept"
+
+    def failing(*args, **kwargs):
+        raise PenaltySearchNotConverged("no stationary point in 1 step")
+
+    monkeypatch.setattr(loop, "refine_penalties", failing)
+    (gridded,) = _fit(
+        design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms
+    )
+    assert len(calls) == 1 and gridded.log_penalty["s(clock)"]["search"] == "grid"
+    assert gridded.log_penalty["s(clock)"]["warm_start"] == (
+        "did not converge: no stationary point in 1 step"
+    )
+
+    def broken(*args, **kwargs):
+        raise ValueError("operands could not be broadcast together")
+
+    monkeypatch.setattr(loop, "refine_penalties", broken)
+    with pytest.raises(ValueError, match="could not be broadcast"):
+        _fit(design, sessions, Poisson(), response="y", unit="unit", reml_terms=terms)
+    assert len(calls) == 1
+    np.testing.assert_allclose(warm.coef, gridded.coef, rtol=0, atol=1e-4)
+    assert warm.log_penalty["s(clock)"]["score"] == pytest.approx(
+        gridded.log_penalty["s(clock)"]["score"], abs=0.01
+    )
+
+
+def test_a_warm_start_at_the_lower_bound_or_rising_falls_back() -> None:
+    """The rule: a chosen block at the lower bound, or at the upper bound
+    with the score still rising toward it, or a score worse than at the start,
+    sends the search to the grid."""
+    from types import SimpleNamespace
+
+    from continuum_swr_replay.analysis.regression.sessions import _warm_start_rejected
+
+    lo, hi = LOG_PENALTY_BOUNDS
+
+    def found(rho, gradient, score=0.0, start=1.0):
+        return SimpleNamespace(
+            rho=np.array(rho),
+            gradient=np.array(gradient),
+            score=score,
+            search=SimpleNamespace(
+                at_boundary=np.array([r in (lo, hi) for r in rho]), start_score=start
+            ),
+        )
+
+    assert _warm_start_rejected(found([3.0, hi], [0.0, -1e-6]), [0, 1]) == ""
+    assert "lower bound" in _warm_start_rejected(found([3.0, lo], [0.0, 0.0]), [0, 1])
+    assert "rising" in _warm_start_rejected(found([3.0, hi], [0.0, 0.5]), [0, 1])
+    assert "worse" in _warm_start_rejected(
+        found([3.0, hi], [0.0, -1.0], score=2.0), [0, 1]
+    )
+    assert _warm_start_rejected(found([3.0, 5.0], [0.0, 0.0]), [0, 1]) == ""
+
+
+# --- The units' own designs and the penalty rule (fit_units) --------------------
+
+
+def _two_animal_clock_sessions() -> dict:
+    """Two animals of two days each, the rows of ``_clock_sessions`` with a
+    baseline per session (simulation)."""
+    out = {}
+    for a, animal in enumerate(("a", "b")):
+        for (_, date, epoch), rows in _clock_sessions(2, seed=20 + a).items():
+            out[(animal, date, epoch)] = rows
+    return out
+
+
+def _clock_design(rows: pd.DataFrame, log_penalty: float = 6.0):
+    weak = log_penalty_from_prior_sd(2.0)
+    return build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 10, log_penalty),
+            Slope("r", weak),
+            Offset("exposure"),
+        ],
+        rows,
+        intercept=True,
+        baseline=("(Intercept)",),
+    )
+
+
+def _builder(own):
+    return _clock_design(pd.concat(list(own.values()), ignore_index=True))
+
+
+def test_a_builder_fits_each_unit_with_its_own_design() -> None:
+    """With a builder, each unit is fitted with the design built on its own
+    rows: the same record as a fit of that unit alone with that design; the
+    design comes back beside the record."""
+    sessions = _two_animal_clock_sessions()
+    fits = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        model="test",
+        kind="SWR",
+        response="y",
+        unit="unit",
+        table_sha256={},
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+    )
+    assert [f.record.animal for f in fits] == ["a", "b"]
+    for fit in fits:
+        own = {k: v for k, v in sessions.items() if k[0] == fit.record.animal}
+        (alone,) = fit_sessions(
+            _builder(own),
+            own,
+            Poisson(),
+            model="test",
+            kind="SWR",
+            response="y",
+            unit="unit",
+            table_sha256={},
+            fit_by="animal",
+            reml_terms=("s(clock)",),
+        )
+        np.testing.assert_array_equal(fit.record.coef, alone.coef)
+        assert fit.record.log_penalty == alone.log_penalty
+        assert fit.design.coef_names == _builder(own).coef_names
+        assert fit.held == {} and fit.start == {} and fit.held_from is None
+
+
+def test_a_day_holds_the_penalties_its_animal_chose() -> None:
+    """At the day with ``penalties_from`` (the animal fit's records), each day
+    holds the value its animal's fit chose by REML: the same fit as a fit of
+    the day at that fixed value, recorded as held from the animal's fit with
+    the animal's ``at_boundary`` and ``search``; a curve of
+    ``held_log_penalties`` is held at its value in every unit."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "model": "test",
+        "kind": "SWR",
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+    }
+    animal = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+        **common,
+    )
+    days = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        penalties_from=animal,
+        **common,
+    )
+    for fit in days:
+        (parent,) = [r for r in animal if r.animal == fit.record.animal]
+        chosen = parent.log_penalty["s(clock)"]
+        entry = fit.record.log_penalty["s(clock)"]
+        assert entry == {
+            "set": PenaltySet.HELD_FROM_ANIMAL,
+            "log_penalty": chosen["log_penalty"],
+            "at_boundary": chosen["at_boundary"],
+            "search": chosen["search"],
+        }
+        assert fit.held == {"s(clock)": chosen["log_penalty"]}
+        assert fit.held_from["held"] == fit.held
+        own = {k: v for k, v in sessions.items() if k[:2] == fit.record.unit_key}
+        (at_value,) = fit_sessions(
+            _clock_design(
+                pd.concat(list(own.values()), ignore_index=True),
+                chosen["log_penalty"],
+            ),
+            own,
+            Poisson(),
+            fit_by="day",
+            **common,
+        )
+        np.testing.assert_allclose(fit.record.coef, at_value.coef, rtol=0, atol=1e-12)
+    given = fit_units(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        held_log_penalties={"s(clock)": 3.0},
+        penalties_from=animal,
+        **common,
+    )
+    for fit in given:
+        assert fit.record.log_penalty["s(clock)"] == {
+            "set": PenaltySet.HELD,
+            "log_penalty": 3.0,
+        }
+        assert fit.held_from["held"] == {}
+
+
+def test_a_curve_the_animal_did_not_choose_is_chosen_by_the_day() -> None:
+    """A curve whose search did not run in the animal's fit (here: the
+    animal's fit is not kept) is chosen by REML in the day's own fit, and the
+    record says why (``held_from``)."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "model": "test",
+        "kind": "SWR",
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+    }
+    animal = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="animal",
+        reml_terms=("s(clock)",),
+        **common,
+    )
+    not_kept = [replace(animal[0], status="max_steps"), animal[1]]
+    held, record = held_from(not_kept[0], ["s(clock)"])
+    assert held == {}
+    assert (
+        "no chosen value (max_steps, reml)" in record["chosen_by_the_unit"]["s(clock)"]
+    )
+    days = fit_sessions(
+        _builder,
+        sessions,
+        Poisson(),
+        fit_by="day",
+        reml_terms=("s(clock)",),
+        penalties_from=not_kept,
+        **common,
+    )
+    sets = {r.unit_key: r.log_penalty["s(clock)"]["set"] for r in days}
+    assert {k: v for k, v in sets.items() if k[0] == "a"} == dict.fromkeys(
+        [k for k in sets if k[0] == "a"], PenaltySet.REML
+    )
+    assert all(v == PenaltySet.HELD_FROM_ANIMAL for k, v in sets.items() if k[0] == "b")
+
+
+def test_a_unit_the_builder_refuses_is_recorded_not_fitted() -> None:
+    """A builder that raises ``UnitNotFitted`` for a unit gives it a record
+    with no coefficients and the message in ``no_fit``; the other units are
+    fitted."""
+    sessions = _two_animal_clock_sessions()
+
+    def builder(own):
+        if next(iter(own))[0] == "a":
+            raise UnitNotFitted("no_known_value: nothing to fit")
+        return _builder(own)
+
+    first, second = fit_units(
+        builder,
+        sessions,
+        Poisson(),
+        model="test",
+        kind="SWR",
+        response="y",
+        unit="unit",
+        table_sha256={"t": "0"},
+        fit_by="animal",
+    )
+    assert first.design is None and first.record.status == NOT_FITTED
+    assert first.record.no_fit == "no_known_value: nothing to fit"
+    assert first.record.coef == [] and first.record.n_rows == 6000
+    assert first.record.n_events == float(
+        sum(v["y"].sum() for k, v in sessions.items() if k[0] == "a")
+    )
+    assert second.record.status == "converged"
+
+
+def test_the_penalty_rule_refuses_what_it_cannot_hold() -> None:
+    """``penalties_from`` is the animal fit of the same model and kind, never
+    given at the animal and naming every animal; a held or start curve is a
+    curve of ``reml_terms``."""
+    sessions = _two_animal_clock_sessions()
+    common = {
+        "response": "y",
+        "unit": "unit",
+        "table_sha256": {},
+        "reml_terms": ("s(clock)",),
+    }
+    animal = fit_sessions(
+        _builder, sessions, Poisson(), model="m", kind="SWR", fit_by="animal", **common
+    )
+    with pytest.raises(ValueError, match="chooses its own penalties"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="animal",
+            penalties_from=animal,
+            **common,
+        )
+    with pytest.raises(ValueError, match="fit at the animal of model 'other'"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="other",
+            kind="SWR",
+            fit_by="day",
+            penalties_from=animal,
+            **common,
+        )
+    with pytest.raises(ValueError, match="no fit of the animal b"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="day",
+            penalties_from=animal[:1],
+            **common,
+        )
+    with pytest.raises(ValueError, match="not in reml_terms"):
+        fit_sessions(
+            _builder,
+            sessions,
+            Poisson(),
+            model="m",
+            kind="SWR",
+            fit_by="day",
+            held_log_penalties={"s(other)": 1.0},
+            **common,
+        )
+
+
+def test_a_design_at_other_log_penalties_is_the_design_built_at_them() -> None:
+    """``Design.with_log_penalties`` gives the design built with the curve's
+    term at that penalty: the same blocks, values and records."""
+    rows = next(iter(_clock_sessions(1, seed=3).values()))
+    moved = _clock_design(rows).with_log_penalties({"s(clock)": 2.5})
+    built = _clock_design(rows, 2.5)
+    np.testing.assert_array_equal(moved.log_penalties, built.log_penalties)
+    assert moved.log_penalty_record() == built.log_penalty_record()
+    assert moved.coef_names == built.coef_names
+    with pytest.raises(ValueError, match="not a penalized smooth"):
+        _clock_design(rows).with_log_penalties({"r": 1.0})
+
+
+# --- per-day copies of a tested category's levels -----------------------------------
+
+#: The role of a candidate arm, the trunk (arm 6) an exact function of the arm.
+DAY_ROLE = Category(
+    "role",
+    ("current", "previous", "other", "trunk"),
+    "other",
+    log_penalty_from_prior_sd(8.0),
+    uncoded=("trunk",),
+)
+N_DAY_ARMS = 7  # six leaf arms (0 to 5) and the trunk
+
+
+def _role_day_sessions(
+    days=("20260101", "20260102"),
+    n_epochs: int = 2,
+    n_events: int = 60,
+    current=(1.0, 0.2),
+    previous: float = 0.3,
+    slope: float = 0.0,
+    trend: float = 0.0,
+    concentration: float | None = 20.0,
+    seed: int = 0,
+) -> dict:
+    """Content sessions of one animal over ``days``: each event has a row for
+    each of seven arms; its current and its previous arm are two of the six
+    leaf arms, the other leaf arms are ``other`` and arm 6 is the trunk. The
+    log share of a row: the day's ``current`` level on the current arm,
+    ``previous`` on the previous arm, and ``slope`` times ``value`` on the
+    current arm, whose value is N(0, 1) plus ``trend`` times the day's place.
+    Shares are a Dirichlet draw of ``concentration`` around the softmax, or
+    the softmax itself (None, noise-free). Event ids are unique in the
+    animal, each session's rows in event order."""
+    rng = np.random.default_rng(seed)
+    out = {}
+    for d, day in enumerate(days):
+        for e in range(n_epochs):
+            arm = np.tile(np.arange(N_DAY_ARMS), n_events)
+            role = np.full(arm.size, "other", dtype=object)
+            role[arm == 6] = "trunk"
+            first = np.arange(n_events) * N_DAY_ARMS
+            for k in range(n_events):
+                cur, prev = rng.choice(6, 2, replace=False)
+                role[first[k] + cur] = "current"
+                role[first[k] + prev] = "previous"
+            value = rng.normal(size=arm.size) + trend * d * (role == "current")
+            eta = (
+                current[d] * (role == "current")
+                + previous * (role == "previous")
+                + slope * value * (role == "current")
+            )
+            w = np.exp(eta).reshape(n_events, N_DAY_ARMS)
+            p = w / w.sum(axis=1, keepdims=True)
+            share = (
+                p.ravel()
+                if concentration is None
+                else np.concatenate([rng.dirichlet(concentration * r) for r in p])
+            )
+            key = ("sim", day, f"0{2 * e + 2}_r{e + 1}")
+            start = 10_000 * (d * n_epochs + e)
+            out[key] = pd.DataFrame(
+                {
+                    "event_id": start + np.repeat(np.arange(n_events), N_DAY_ARMS),
+                    "arm": arm,
+                    "role": role,
+                    "value": value,
+                    "share": share,
+                }
+            )
+    return out
+
+
+def _role_day_design(pooled, per_day=("role",), role=DAY_ROLE, slope_penalty=None):
+    return build_design(
+        [
+            Category("arm", tuple(range(N_DAY_ARMS)), reference=0, penalty="none"),
+            role,
+            Slope(
+                "value",
+                log_penalty_from_prior_sd(2.0)
+                if slope_penalty is None
+                else slope_penalty,
+                by=role,
+                levels=("current",),
+            ),
+        ],
+        pooled,
+        intercept=False,
+        baseline=("arm",),
+        per_day=per_day,
+    )
+
+
+def _content_fit(design, sessions, **kw):
+    return _fit(
+        design, sessions, GroupedSoftmax(), response="share", unit="event_id", **kw
+    )
+
+
+def test_an_empty_per_day_changes_no_record() -> None:
+    """A design built with ``per_day=()`` fits, at the animal unit, the same
+    record as the design built without the argument, field by field."""
+    sessions = _role_day_sessions()
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    without = build_design(
+        [
+            Category("arm", tuple(range(N_DAY_ARMS)), reference=0, penalty="none"),
+            DAY_ROLE,
+            Slope(
+                "value",
+                log_penalty_from_prior_sd(2.0),
+                by=DAY_ROLE,
+                levels=("current",),
+            ),
+        ],
+        pooled,
+        intercept=False,
+        baseline=("arm",),
+    )
+    (a,) = _content_fit(without, sessions, fit_by="animal")
+    (b,) = _content_fit(_role_day_design(pooled, per_day=()), sessions, fit_by="animal")
+    assert a.status == "converged"
+    assert repr(a) == repr(b)
+
+
+def test_per_day_within_one_day_is_the_shared_fit() -> None:
+    """Within one day nothing of a per-day category is copied: a fit by day,
+    and the animal fit of an animal recorded on one day, equal the fits of the
+    design without ``per_day``, record by record."""
+    sessions = _role_day_sessions()
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    per_day, shared = _role_day_design(pooled), _role_day_design(pooled, per_day=())
+    days = _content_fit(per_day, sessions, fit_by="day")
+    assert [r.status for r in days] == ["converged"] * 2
+    assert [repr(r) for r in days] == [
+        repr(r) for r in _content_fit(shared, sessions, fit_by="day")
+    ]
+    one_day = {k: v for k, v in sessions.items() if k[1] == "20260101"}
+    (a,) = _content_fit(per_day, one_day, fit_by="animal")
+    (b,) = _content_fit(shared, one_day, fit_by="animal")
+    assert "role[current]" in a.coef_names and repr(a) == repr(b)
+
+
+def test_animal_fit_equals_hand_built_day_columns() -> None:
+    """The animal fit with per-day role levels is the fit of a design built by
+    hand: one column per arm and session, one per role level and day (the
+    trunk uncoded: its rows are zero there), the shared slope, each role
+    column and the slope in its own block at the design's log penalties,
+    fitted by ``fit_at_penalties``: the same coefficients and covariance, to
+    1e-8."""
+    sessions = _role_day_sessions()
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = _role_day_design(pooled)
+    (record,) = _content_fit(design, sessions, fit_by="animal")
+    assert record.status == "converged" and record.left_out == {}
+    keys = list(sessions)
+    session = np.repeat(np.arange(len(keys)), [len(f) for f in sessions.values()])
+    day = np.array([keys[s][1] for s in session])
+    arm, role = pooled["arm"].to_numpy(), pooled["role"].to_numpy()
+    base = design.build(pooled).X
+    columns, blocks = [], []
+    for name in record.coef_names:
+        level, _, group = name.partition("@")
+        if level.startswith("arm["):
+            s = keys.index(tuple(group.split("/")))
+            columns.append((arm == int(level[4:-1])) & (session == s))
+        elif level.startswith("role["):
+            blocks.append(len(columns))
+            columns.append((role == level[5:-1]) & (day == group.split("/")[1]))
+        else:
+            blocks.append(len(columns))
+            columns.append(base[:, design.coef_names.index(name)])
+    X = np.column_stack(columns).astype(float)
+    assert sum(n.startswith("role[") for n in record.coef_names) == 4
+    rho = [log_penalty_from_prior_sd(8.0)] * 4 + [log_penalty_from_prior_sd(2.0)]
+    group = np.unique(pooled["event_id"].to_numpy(), return_inverse=True)[1]
+    by_hand = fit_at_penalties(
+        GroupedSoftmax(),
+        [SessionData(X, pooled["share"].to_numpy(), group)],
+        [type(design.blocks[0])(np.array([j]), np.eye(1)) for j in blocks],
+        rho,
+    ).sessions[0]
+    np.testing.assert_allclose(record.coef, by_hand.fit.beta, rtol=0, atol=1e-8)
+    np.testing.assert_allclose(record.vcov, by_hand.covariance, rtol=0, atol=1e-8)
+
+
+def test_edf_and_collinearity_hold_day_copies() -> None:
+    """The day copies are columns of the role term: the edf has an entry for
+    each copy and the role's total, their sum; the collinearity record
+    measures the role as one term and the slope beside it, with only the arm
+    copies projected out; each session lists its arm copies only."""
+    sessions = _role_day_sessions()
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    (record,) = _content_fit(_role_day_design(pooled), sessions, fit_by="animal")
+    copies = [n for n in record.coef_names if n.startswith("role[")]
+    assert set(record.edf) == {"role", "value:role=current", *copies}
+    assert record.edf["role"] == pytest.approx(sum(record.edf[n] for n in copies))
+    assert all(0.0 < record.edf[n] <= 1.0 for n in copies)
+    assert set(record.collinearity) == {"role", "value:role=current"}
+    assert np.isfinite(record.collinearity["role"]["estimate"])  # four columns
+    assert np.isfinite(record.collinearity["value:role=current"]["r2"])
+    for entry in record.sessions:
+        key = "/".join((entry["animal"], entry["session_date"], entry["epoch"]))
+        assert entry["baseline"] == [f"arm[{a}]@{key}" for a in range(1, N_DAY_ARMS)]
+
+
+def test_day_copy_without_support_left_out_and_counted() -> None:
+    """On a day whose events hold a current arm in three events only, the
+    day's copy of ``role[current]`` fails the support rule: its rows that day
+    are dropped and counted under its name, in the fit's and that day's
+    sessions' counts, the shared slope by the current arm is fitted on the
+    other days' rows, and a contrast of the level reads the mean of the two
+    other days' copies, with one copy left out."""
+    days = ("20260101", "20260102", "20260103")
+    sessions = _role_day_sessions(days=days, current=(1.0, 0.2, 0.5))
+    thin = [k for k in sessions if k[1] == days[2]]
+    for k, key in enumerate(thin):
+        rows = sessions[key]
+        late = rows["event_id"] >= rows["event_id"].min() + (2 if k == 0 else 1)
+        sessions[key] = rows.assign(
+            role=rows["role"].where(~(late & (rows["role"] == "current")), "other")
+        )
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = _role_day_design(pooled)
+    (record,) = _content_fit(design, sessions, fit_by="animal")
+    copy = "role[current]@sim/20260103"
+    assert record.status == "converged"
+    assert record.left_out == {copy: Removed.SUPPORT}
+    assert record.support[copy]["n_high"] == 3
+    assert record.cohort_counts["rows_dropped"] == {copy: 3}
+    assert [e["rows_dropped"] for e in record.sessions[-2:]] == [{copy: 2}, {copy: 1}]
+    assert all(e["rows_dropped"] == {} for e in record.sessions[:-2])
+    coef = dict(zip(record.coef_names, record.coef, strict=True))
+    assert np.isfinite(coef["value:role=current"])
+    assert np.isfinite(coef["role[previous]@sim/20260103"])
+    c = np.zeros(len(design.coef_names))
+    c[design.coef_names.index("role[current]")] = 1.0
+    mapped = design.contrast_on(c, record.coef_names, record.left_out)
+    copies = design.copies_of("role[current]", record.coef_names)
+    assert {n: w for n, w in zip(record.coef_names, mapped, strict=True) if w} == {
+        "role[current]@sim/20260101": 0.5,
+        "role[current]@sim/20260102": 0.5,
+    }
+    assert sum(n in record.left_out for n in copies) == 1
+
+
+def test_reference_rows_required_per_day() -> None:
+    """A per-day category's reference level must have rows on every day of
+    the fit: a day whose events hold no ``other`` arm cannot identify its
+    copies, and the fit is refused, naming the fit, the day and the copies."""
+    sessions = _role_day_sessions()
+    for key in [k for k in sessions if k[1] == "20260102"]:
+        rows = sessions[key]
+        sessions[key] = rows[rows["role"] != "other"].reset_index(drop=True)
+    design = _role_day_design(pd.concat(sessions.values(), ignore_index=True))
+    with pytest.raises(
+        ValueError,
+        match=r"animal sim: the category 'role' has no rows of its reference level "
+        r"'other' on day sim/20260102.*role\[current\]@sim/20260102, "
+        r"role\[previous\]@sim/20260102",
+    ):
+        _content_fit(design, sessions, fit_by="animal")
+
+
+def test_day_level_does_not_leak_into_shared_slope() -> None:
+    """Noise-free shares of one animal over four days: the current arm's level
+    differs by day (-0.5, 0, 0.5, 1) and its value rises with the day, with a
+    planted slope of 0 on it. With per-day levels the fit recovers each day's
+    level and the slope stays at 0 (to 1e-4, the role's weakest penalty, log
+    penalty -10, its only bias); with one level for the animal the level's
+    change over days leaks into the shared slope, which moves by more than
+    0.05."""
+    days = ("20260101", "20260102", "20260103", "20260104")
+    planted = (-0.5, 0.0, 0.5, 1.0)
+    sessions = _role_day_sessions(
+        days=days, current=planted, trend=0.8, concentration=None, n_events=80
+    )
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    loosest = replace(DAY_ROLE, penalty=LOG_PENALTY_BOUNDS[0])
+    per_day = _role_day_design(pooled, role=loosest, slope_penalty="none")
+    shared = _role_day_design(pooled, per_day=(), role=loosest, slope_penalty="none")
+    (fit,) = _content_fit(per_day, sessions, fit_by="animal")
+    assert fit.status == "converged" and fit.left_out == {}
+    coef = dict(zip(fit.coef_names, fit.coef, strict=True))
+    for day, value in zip(days, planted, strict=True):
+        assert coef[f"role[current]@sim/{day}"] == pytest.approx(value, abs=1e-4)
+        assert coef[f"role[previous]@sim/{day}"] == pytest.approx(0.3, abs=1e-4)
+    assert coef["value:role=current"] == pytest.approx(0.0, abs=1e-4)
+    (one,) = _content_fit(shared, sessions, fit_by="animal")
+    moved = one.coef[one.coef_names.index("value:role=current")]
+    assert abs(moved) > 0.05
+
+
+def test_a_session_without_its_stated_reference_arm_names_it_and_the_unit() -> None:
+    """A session whose stated reference arm (``with_baseline_references``)
+    has no rows: the refusal names that arm, not the category's own
+    reference, and is a ``UnitFitRefused`` carrying the unit's key (so the
+    held-out loop can set that unit aside)."""
+    sessions = _arm_sessions()
+    middle = list(sessions)[1]
+    sessions[middle] = sessions[middle][sessions[middle]["arm"] != 2]
+    design = _arm_design(
+        pd.concat(sessions.values(), ignore_index=True)
+    ).with_baseline_references("arm", {middle: 2})
+    with pytest.raises(
+        UnitFitRefused,
+        match=r"day sim/20260101: the category 'arm' has no rows of its reference "
+        r"level 2 in session sim/20260101/04_r1",
+    ) as error:
+        _fit(
+            design, sessions, GroupedSoftmax(), response="share", unit="event_id",
+            fit_by="day",
+        )  # fmt: skip
+    assert error.value.unit == ("sim", "20260101")
+
+
+def test_a_failed_penalty_search_is_refused_naming_its_unit(monkeypatch) -> None:
+    """A penalty search that fails (the warm start not converging, then the
+    grid search raising) is a ``UnitFitRefused`` carrying the unit's key."""
+
+    def not_converged(*args, **kwargs):
+        raise reml.PenaltySearchNotConverged("forced")
+
+    def grid_fails(*args, **kwargs):
+        raise ValueError("forced grid failure")
+
+    monkeypatch.setattr(sessions_module, "refine_penalties", not_converged)
+    monkeypatch.setattr(sessions_module, "select_penalties", grid_fails)
+    sessions = _clock_sessions(2, seed=5)
+    pooled = pd.concat(sessions.values(), ignore_index=True)
+    design = build_design(
+        [
+            Smooth("clock", 0.0, 5.0, 12, 6.0),
+            Slope("r", log_penalty_from_prior_sd(2.0)),
+            Offset("exposure"),
+        ],
+        pooled,
+        intercept=True,
+    )
+    with pytest.raises(UnitFitRefused, match="the penalty search failed") as error:
+        _fit(
+            design,
+            sessions,
+            Poisson(),
+            response="y",
+            unit="unit",
+            reml_terms=("s(clock)",),
+        )
+    assert error.value.unit == tuple(next(iter(sessions)))
+
+
+def test_every_fitter_refusal_of_a_unit_is_one_class() -> None:
+    for refusal in (NumericalFitFailure, DesignNotIdentified, ColumnsTooSmall):
+        assert issubclass(refusal, UnitFitRefused)

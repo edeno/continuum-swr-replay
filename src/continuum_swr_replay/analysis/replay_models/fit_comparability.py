@@ -56,8 +56,8 @@ INVALIDATING_METADATA_COLUMNS = {
 #: Cohort-size columns: rungs fit to different numbers of events, bins or stops
 #: were fit to different rows, and AIC, BIC and deviance all scale with the rows,
 #: so the rung fit to fewer wins mechanically. Which one is the unit depends on
-#: the family: events (conditional arm/patch), bins (per-bin conditional
-#: intensity), stops (per-stop rate).
+#: the family: events (conditional arm/patch), bins (a per-bin rate fit), stops
+#: (a stop-grain fit).
 COHORT_SIZE_COLUMNS = ("n_events", "n_bins", "n_stops")
 
 #: The columns a session's two fits must agree on to be compared

@@ -3,11 +3,11 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "33ff2165f699",
+ "commit": "30bc907d87aa",
  "code": {
-  "head": "33ff2165f69907eedbc75d4acf627dee4e330a75",
+  "head": "30bc907d87aadeb4133fce52476564364095217a",
   "python": "3.11",
-  "uv_lock_sha256": "3aba25954472135b20769d6131ca2884212754855403d9394eb5f836af641cf4",
+  "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
   "files": {
    "scripts/reported/summarize.py": {
@@ -91,8 +91,8 @@
     "code_sha256": "4c5ce7aefdaec2986c15bb844ac865127194b243b527466266a091689a0546ea"
    },
    "src/continuum_swr_replay/analysis/detection/simulated_run.py": {
-    "sha256": "dc9e4d105d0c2beffe8e592ab31e49f295a65d38c0cc22c0156ef8cca9872da3",
-    "code_sha256": "78f2411f24e6c971d2b6b9ae0a3ac54101f09ef50e6885eb0ec4c70fd69aa521"
+    "sha256": "cbfc5138249829f762cbfcfde347a710095fb6419eaf9bb8668a81dca801ee2e",
+    "code_sha256": "29c8f31ea9f348c83f61ec796c29e7cf83438f68d90de0fa2282eccd89417052"
    },
    "src/continuum_swr_replay/analysis/detector_comparison/__init__.py": {
     "sha256": "740a0a818e3655ee38beb02ab8ef7d184438dfb58801f5b60cc3ea6cac18b927",
@@ -143,8 +143,8 @@
     "code_sha256": "09c11436725a16c73cd9faf504a3ee37d71aa570917b5802e4d655865d2b295c"
    },
    "src/continuum_swr_replay/data_loaders/epoch_register.csv": {
-    "sha256": "feee92da6b87e416f4cde4875511ee6f96d504590a0b1a02e27b0dbb396948b1",
-    "code_sha256": "feee92da6b87e416f4cde4875511ee6f96d504590a0b1a02e27b0dbb396948b1"
+    "sha256": "9f0d91048a63b4f1d9e4a4987e661c5ba5aa41431cc38987df91916a677786b9",
+    "code_sha256": "9f0d91048a63b4f1d9e4a4987e661c5ba5aa41431cc38987df91916a677786b9"
    },
    "src/continuum_swr_replay/data_loaders/utils.py": {
     "sha256": "5cd297e68598a345178dd650cd1bcf71c435310c47837c5bf33470d55501e62b",
@@ -187,16 +187,16 @@
     "code_sha256": "3d66cc898ddc30477866a00d1618776e61008b281f33d1520365cfe40122ca73"
    },
    "src/continuum_swr_replay/intervals.py": {
-    "sha256": "39764f2cfc1e97b95dd5ec19951c84fa8ad4e72d5a939e718e60ddb6fb940333",
+    "sha256": "fa349c5a50e32156c1d3941423fe7647488af156e8ac4394e33a6d3765fc8c7b",
     "code_sha256": "29b8f0bd66291815e2424c396880e7cd07db1d626650c9d72c356c8b6c91c7ec"
    },
    "src/continuum_swr_replay/parameters.py": {
-    "sha256": "dc25fb70d482fb1f24672a1a2e7eb2ef3dbb533329edca46223b4491e102bb25",
-    "code_sha256": "7ef51ebf420d76aa0e66421990ab89f51f0b93b666c843926a652b8c7ec2de16"
+    "sha256": "f6d1b3f7e15048b9ba1ab5e70033da78131c97983c15429926b655799fb70f94",
+    "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "b26748fd9eec42160424b516fa562563f50d7619e2f6cb92657e65695f432309",
-    "code_sha256": "d70038046c615841958c33c51a5ea686474c5ce4dbb4e97d42acb234beeaa08f"
+    "sha256": "5c9fc7a24fc8cc5d5e8218776e04f097b9cdc288b81b925f379e2b96e38ac1fd",
+    "code_sha256": "6859117cb35b1a03c6312ddc8f2b03bd9eb790fcfc4e622411b0cad201552e7f"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -247,8 +247,8 @@
     "code_sha256": "9e6eb70d246270d9b19dabc72d897675b01e8a7a8d15035fc999249803900cb6"
    },
    "src/continuum_swr_replay/tables/session_keys.py": {
-    "sha256": "66107e460466400bd492d3cb0a7aae628b63670bf56150fd10a0a9973d17ce72",
-    "code_sha256": "1a810f520daf639c4b926bb48cec5a3467e31ca2fb5ef1963c320d6388d6f7eb"
+    "sha256": "99e9733b52f61fd0468bfd24e216ca53f69ca16e78baf6da253d7e58b57dbf04",
+    "code_sha256": "2dd678a6fdc7c1adced951d5821221688a351d943cf7e2226dca32d21c6b45f7"
    },
    "src/continuum_swr_replay/tables/versions.py": {
     "sha256": "e4389862b4f0992453506d860b21fb44a8d4ae24ce8341a8aefe0953f137eba2",

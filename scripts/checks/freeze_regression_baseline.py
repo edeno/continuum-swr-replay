@@ -60,7 +60,6 @@ _MODEL_DIRS = (
     "models_patch_swr_T",
     "models_patch_swr_F",
     belief_chain_output_subdir(),
-    MODEL_SUBDIRS["per_stop_rate"],
     MODEL_SUBDIRS["per_bin_rate"],
     MODEL_SUBDIRS["per_event_swr_power"],
     UNCERTAINTY_CONTENT_DIR,

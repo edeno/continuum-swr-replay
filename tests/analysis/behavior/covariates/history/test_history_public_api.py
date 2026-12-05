@@ -24,6 +24,7 @@ _HISTORY_SURFACE = (
     "center_visit_recency_within_event",
     "lagged_trial_rewards",
     "load_contingency",
+    "prepare_port_experiences",
     "q_all_arm",
     "recent_reward_rate_all_events",
     "recent_trial_reward_rate",
@@ -56,7 +57,9 @@ def test_history_is_a_package_split_by_concern():
     assert hasattr(recency, "visit_recency_all_events")
     assert hasattr(value, "canonical_port_value_history")
     assert hasattr(diagnostics, "q_all_arm")
-    assert hasattr(common, "_prepare_port_experiences")
+    assert hasattr(common, "prepare_port_experiences")
+    history = importlib.import_module(_HISTORY)
+    assert history.prepare_port_experiences is common.prepare_port_experiences
 
 
 def test_history_names_still_resolve_through_covariates_package():

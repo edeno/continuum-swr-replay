@@ -30,10 +30,9 @@ A runner that skips a bundle already fit reads its sidecar against the fit's
 contract (:func:`matching_sidecar`), and removes a stale bundle whole before
 refitting it (:func:`remove_bundle`).
 
-The is_swr contrast fitters also record the per-SD unit their coefficients are
-stated in, the content one in its provenance record and the rate one in its meta
-record; a figure takes the unit from there (:func:`load_per_sd_scale`,
-:func:`load_fit_time_sd_reference`).
+The is_swr content contrast fitter also records the per-SD unit its
+coefficients are stated in, in its provenance record; a figure takes the unit
+from there (:func:`load_per_sd_scale`).
 """
 
 from __future__ import annotations
@@ -66,7 +65,6 @@ __all__ = [
     "matching_sidecar",
     "remove_bundle",
     "load_per_sd_scale",
-    "load_fit_time_sd_reference",
 ]
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -488,48 +486,3 @@ def load_per_sd_scale(provenance_path: str | Path, cohort: str) -> dict[str, flo
             "re-run the fitter rather than recomputing an SD here."
         )
     return {cov: float(value) for cov, value in scale[cohort].items()}
-
-
-def load_fit_time_sd_reference(meta_path: str | Path) -> dict[str, float]:
-    """Per-SD units the rate contrast's audited table states its coefficients in.
-
-    ``scripts/replay_models/rate/fit_swr_contrast_rate.py`` takes one SD per raw-scale rate
-    covariate over the stop cohort its per-session fits name (at-well for the
-    canonical bundle), aggregates with it, and records it in the run's meta
-    JSON. Readers must take the unit from there: the same covariates measured
-    over the full tables differ by up to ~7 %, which would restate every
-    per-SD rate effect in a unit the audited table does not use.
-
-    Parameters
-    ----------
-    meta_path : str or Path
-        The rate runner's meta JSON (``swr_contrast_rate_meta*.json``).
-
-    Returns
-    -------
-    dict of str to float
-        Covariate -> SD, ready to pass as ``aggregate_contrast``'s ``sd``.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the meta record is absent.
-    KeyError
-        If it carries no ``fit_time_sd_reference`` -- the unit the audited
-        table's ``std_*`` columns are stated in is then unknown.
-    """
-    path = Path(meta_path)
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} is required for the per-SD unit the rate fit's coefficients "
-            "are stated in; re-run the fitter (or its --aggregate-only path) to "
-            "write it."
-        )
-    reference = json.loads(path.read_text()).get("fit_time_sd_reference")
-    if not reference:
-        raise KeyError(
-            f"{path} records no fit_time_sd_reference, so the unit its audited "
-            "table is stated in is unknown; re-run the fitter rather than "
-            "recomputing an SD here."
-        )
-    return {cov: float(value) for cov, value in reference.items()}

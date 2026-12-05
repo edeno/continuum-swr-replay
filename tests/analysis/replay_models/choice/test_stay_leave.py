@@ -21,6 +21,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models.choice.stay_leave import (
     fit_is_stay_logistic_per_session,
     fit_is_stay_pooled_gee,
+    stop_cohort_counts,
     stop_replay_summary,
 )
 
@@ -647,3 +648,39 @@ class TestFitIsStayPooledGEE:
                 "rank_deficient_design, otherwise a downstream "
                 "FDR loop could mistake it for a real fit."
             )
+
+
+def test_stop_cohort_counts_divide_the_stops_by_occupancy_and_stay():
+    stops = pd.DataFrame(
+        {
+            "occupancy_state": [
+                "at_well",
+                "at_well",
+                "mixed",
+                "mixed",
+                "in_transit",
+                "in_transit",
+                "in_transit",
+                None,
+            ],
+            "is_stay": [1.0, np.nan, 0.0, np.nan, 1.0, np.nan, 0.0, 1.0],
+        }
+    )
+    assert stop_cohort_counts(stops) == {
+        "n_stops": 8,
+        "n_well_anchored": 4,
+        "n_not_anchored": 4,
+        # two in-transit stops and the stop with no state
+        "n_not_anchored_with_stay": 3,
+        "n_in_transit": 3,
+        "n_mixed": 2,
+        "n_mixed_with_stay": 1,
+        "n_at_well_with_stay": 1,
+    }
+
+
+def test_stop_cohort_counts_refuses_a_table_without_its_columns():
+    stops = pd.DataFrame({"occupancy_state": ["at_well"], "is_stay": [1.0]})
+    for column in ("occupancy_state", "is_stay"):
+        with pytest.raises(ValueError, match=column):
+            stop_cohort_counts(stops.drop(columns=column))

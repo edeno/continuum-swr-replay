@@ -56,9 +56,12 @@ def test_timing_class_membership_is_pinned() -> None:
             "reward_belief_mean_chosen_arm_preoutcome",
             "reward_belief_mean_update_l1_all_ports_postoutcome",
             "reward_belief_mean_update_l1_alternative_patches_postoutcome",
+            "reward_belief_variance_chosen_arm_preoutcome",
+            "reward_this_visit",
             "rpe_postoutcome",
             "task_reward_probability_chosen_arm",
-            "time_since_outcome_known_s",
+            "visit_well",
+            "visits_since_patch_entry",
         }
     )
     assert FUTURE_REFERENCING == frozenset(
@@ -111,6 +114,10 @@ def test_representative_clocks_encode_the_scientific_estimands() -> None:
         definition_for("rpe_postoutcome").query_clock is QueryClock.OUTCOME_AVAILABILITY
     )
     assert definition_for("next_arm").query_clock is QueryClock.FUTURE_CHOICE
+    for which in ("same", "other"):
+        lags = definition_for(f"history_lags_{which}_kind_s")
+        assert lags.query_clock is QueryClock.VISIT_BIN_FIRST_AT_RISK
+        assert lags.availability is Availability.PRE_OUTCOME
 
 
 def test_unknown_covariate_definition_fails_loudly() -> None:

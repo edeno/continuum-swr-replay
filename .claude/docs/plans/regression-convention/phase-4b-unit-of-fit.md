@@ -268,6 +268,12 @@ Each task is one implementer's PR-sized piece. Its gating tests are written firs
    units. Tests: `test_support.py::test_failing_share_over_units`, `test_calibration.py::test_median_over_units`
    (at `"animal"` with five animals, the median of five edfs; the bracket rule still raises when the
    median jumps).
+   **Built 2026-11-26 (branch `rate-reward-form`, 7b1811db):** `calibration.log_penalty_for_edf(...,
+   fit_by=)` fits each trial penalty at the unit and takes the median over the units' fits (its edf
+   series is indexed by the unit keys); `visit_rate.calibrate_log_penalty` passes the setting's unit;
+   the third clock's rule counts units (its records are units). Tests:
+   `test_calibration.py::test_median_over_units` (three animals of two sessions),
+   `test_visit_rate.py::test_calibration_at_the_unit` (and `::test_third_clock_rule_counts_units`, removed with the third clock). *(Decided 2026-11-26, lead: "no just two": the rate model has two clocks; the third clock and its rule left the model.)*
 5. **The reduction per unit.** One function, `regression.units.unit_summary(values, fit_by, *, n_draws,
    seed)` (first built in `shared_statistics`, moved into the fitter's package on 2026-11-24 because it
    knows the units): `"session"` is `estimand_summary`; `"day"` is `estimand_summary` with each day as its own
@@ -307,6 +313,18 @@ Each task is one implementer's PR-sized piece. Its gating tests are written firs
    `test_visit_rate.py::test_fit_by_from_the_one_setting` (the default is `BEHAVIOR_FIT_BY`),
    `::test_day_fit_has_one_intercept_per_session`, `::test_model_d_identified_on_the_unit`,
    `test_visit_rate_statistics.py::test_unit_estimands_at_each_unit`.
+   **Built 2026-11-26 (branch `rate-reward-form`, 7b1811db and ec2d6b68), with shared clock curves:**
+   `VisitRateSettings.fit_by` (default `BEHAVIOR_FIT_BY[0]`, the day; `"session"` kept); the
+   intercept is the baseline of models A and D (`BASELINES["visit_rate_D"]` added); a unit's record
+   holds its sessions' cohort counts summed; model D's identifiability is judged on the unit's rows
+   with each session's intercept (`visit_rate.lag_curve_counts`; `model_d_rows` keeps the bins with
+   ten known outcomes only); the statistics map each contrast by name (`Design.contrast_on`), reduce
+   with `unit_summary` and refuse values of mixed units (`visit_rate_statistics.unit_estimands`,
+   which replaces `session_estimands`). `clock_curves="per_session"` is not built (shared curves,
+   the twenty-fourth round as read). At `fit_by="session"` every record of the coefficient form
+   and of model D equals master's (70a64c42) field by field. The twenty-sixth round's reward form
+   (an arrival curve for each outcome) and its window tests were built on the same branch
+   (d464e255, ec2d6b68).
 9. **The content model reads the setting.** `RoleContentSettings.fit_by` and `arm_effects`
    (`"per_session"` or `"shared"`, question 2); the arm category is the baseline when per session; the
    collinearity and the statistics per unit; the calibration of the smooths over units;
@@ -316,6 +334,20 @@ Each task is one implementer's PR-sized piece. Its gating tests are written firs
    tasks 8 and 9; that is expected. Tests (`tests/analysis/replay_models/content/`):
    `test_role_content.py::test_fit_by_from_the_one_setting`, `::test_arm_effects_per_session_and_shared`,
    `::test_collinearity_per_unit`, `test_role_content_statistics.py::test_unit_estimands_at_each_unit`.
+   **Built 2026-11-27 (branch `content-unit-of-fit`, from the trial merge with the rate branch):**
+   `RoleContentSettings.fit_by` (default `BEHAVIOR_FIT_BY[0]`, the day; `"session"` kept); the arm
+   category is the baseline (`BASELINES`), per session (question 2; `arm_effects` not built); the
+   declared penalties at every unit (question 3); the collinearity of the tested coefficients on each
+   unit's fit, the arm copies projected out; `role_content_statistics.unit_estimands` (replaces
+   `session_estimands`), `estimand_summaries` by `unit_summary`, mixed units refused; the simulation's
+   models at every unit of `FIT_BYS` (`<fit_by>_sd<SD>`); the smooths' calibration stays per session.
+   The plan's `test_arm_effects_per_session_and_shared` is
+   `test_a_unit_fit_has_arm_effects_per_session_and_shared_tested_terms` (per session only). At
+   `fit_by="session"` every record, the collinearity and the statistics tables equal the earlier
+   code's by `repr` (a scratch capture). Remedy R1 is decided (lead, 2026-11-27, 02:19 PST: "Agree on
+   r1."): in the animal unit the role levels go per recording day, Q3a and Q3b the mean of the day
+   levels; it needs a tested term copied per day in the fitter and is built in the step after this
+   task (branch `fitter-term-by-day`).
 10. **Scenarios that plant session-to-session differences.** Rate: clock curves that differ by session (a
     shift and a scale of the arrival and leaving curves per session, drawn once with a fixed seed), with
     the share of rewarded visits left as the rows give it; the existing `differing_ratio` kept. Content:
@@ -453,7 +485,7 @@ master.
 - `designs.md`: the fitter's interface (`fit_sessions(..., fit_by)`).
 - `legacy-inventory.md`: rows for the removals of "Order of work", item 4.
 - The design, `docs/design/2026-11-20-regression-convention-and-figure04.md`: a new round (the
-  twenty-sixth; the rate branch adds the twenty-fifth and the content branch the twenty-fourth) with the
+  twenty-sixth; the rate branch adds the twenty-fifth and the content branch's round is the twenty-eighth) with the
   lead's 2026-11-24 words, a note on its fourteenth and seventeenth rounds ("one fit for each session")
   that this round changes them, and the open questions above in "Open after".
 - `docs/README.md`: an index line for `docs/design/2026-11-24-unit-of-fit.md`.

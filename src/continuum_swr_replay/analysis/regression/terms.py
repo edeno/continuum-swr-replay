@@ -4,13 +4,24 @@ A model is a list of terms and, for the diagonal families, an intercept:
 
 - :class:`Smooth`: a cubic P-spline of one column over a fixed range
   (:class:`.pspline.PSplineBasis`, clamped beyond it) with one sum-to-zero
-  constraint; with ``by``, one smooth for each level of a category, zero on the
+  constraint on the pooled rows;
+  with ``by``, one smooth for each level of a category, zero on the
   rows of the other levels. Its ``penalty`` is required: ``"none"`` (the same
   basis, unpenalized) or a fixed log penalty.
 - :class:`LinearFunctional`: a smooth curve over lags whose column ``b`` is
   ``sum_l B_b(log l) r_l`` (``r_l`` the value at lag ``l``), with no constraint
   and the same required ``penalty``.
-- :class:`Category`: one 0/1 column for each level but the reference. A
+- :class:`SmoothSum`: a smooth curve ``f`` of one variable that enters a row
+  as the sum of ``f`` over the row's values (a column of lists: for example
+  the lags of a bin's past events on the curve's axis), so that column ``b``
+  is ``sum_x B_b(x)``: zero for a row with no value, with no sum-to-zero
+  constraint (optionally the curve is held at zero at one point, ``zero_at``,
+  absorbed into the basis) and the same required ``penalty``. A value outside
+  its range is refused. It is a lag functional to the fitting loop
+  (kind ``"lag"``).
+- :class:`Category`: one 0/1 column for each level but the reference and
+  the levels declared ``uncoded``, whose rows are at the reference in the
+  category's term and which stay levels for a ``by``. A
   missing value (None or NaN) makes its row missing; any other value outside
   the levels is an error. The reference level must have rows in every fit:
   without them the intercept (or, under the grouped softmax, the other
@@ -45,7 +56,8 @@ records use to find them:
   ``s(<column>).<b>`` (``b`` from 0);
 - a :class:`Slope` is the term and the coefficient ``<column>``;
 - a :class:`LinearFunctional` is ``lf(<first lag column>..<last lag
-  column>)``, its columns ``lf(...).<b>``;
+  column>)``, its columns ``lf(...).<b>``; a :class:`SmoothSum` is
+  ``lf(<column>)``;
 - a :class:`Category` is the term ``<column>``, each level's coefficient
   ``<column>[<level>]``;
 - a smooth or a slope fitted for one level of a category ``by`` appends
@@ -95,53 +107,105 @@ reference level. A copy is named ``<name>@<animal>/<session_date>/<epoch>``
 (``(Intercept)@a/20260101/02_r1``, ``arm[3]@a/20260101/02_r1``) and is a
 ``level`` term whose level is the base level and the session key
 (``("(Intercept)", key)`` for the intercept, ``(column, value, key)`` for a
-level), with no dependents and its ``session`` set to the key. So the loop
+level), with no dependents and its ``group`` set to the key. So the loop
 judges and drops it as a level, on its session's rows: an intercept copy that
 fails the support rule, or that the refit leaves out, drops its session's rows
 from the fit; a level copy that fails drops that level's rows in its session
 only. This is the one statement of the rule; the loop (:mod:`.sessions`)
-applies it. A baseline carries no penalty, and no term may be fitted ``by`` a
+applies it. A model may state a baseline category's reference level for
+each session (:meth:`Design.with_baseline_references`): in a fit of several
+sessions each session's copies then code every level but its own reference,
+named as above (a copy of the category's reference level, which the pooled
+design has no column of, is that level's rows in the session), so that a
+session's reference can be a level with rows that carry the response. The
+fitted values do not depend on the reference where the likelihood is
+unchanged by a constant added to every row of a session (the grouped
+softmax), only the copies' coefficients do. A baseline carries no penalty, and no term may be fitted ``by`` a
 baseline category (such a term could not leave one session's rows when that
 session's copy of the level fails): :func:`build_design` refuses both. A
 baseline is never tested and never read by a contrast. The collinearity
 record projects the copies out, as it does the intercept, and neither the edf
 nor :attr:`Design.term_columns` holds them. In a fit of one session nothing is
 copied.
+
+Day copies (``docs/design/2026-11-24-unit-of-fit.md``, section 4.1). A model
+may declare tested categories whose coded levels are estimated for each
+recording day inside a fit of several days (``per_day``, checked once, by
+:meth:`Design.with_per_day`): only the column of a penalized :class:`Category`
+term that is not a baseline (the coordinator's call, 2026-11-27, not the
+lead's: no slope is copied until the families' coding of a tested 0/1 term is
+decided). In a fit whose sessions span two days or more
+(:meth:`Design.for_sessions`) each coded level of such a category is replaced
+by one copy for each day (``unit_key(key, "day")``, in the order of the days'
+first sessions), zero on the other days' rows, named
+``<name>@<animal>/<session_date>`` (``role[current]@a/20260101``): a ``level``
+term whose level is ``(column, value, day)``, with no dependents and its
+``group`` set to the day's key. Unlike a baseline copy each day copy keeps the
+base level's penalty, in its own block at the base level's log penalty, and it
+is a column of its category's model term: the edf has an entry for each copy
+and the category's total, and the collinearity record measures the copies
+with the term (only the intercept and the baseline copies are projected out).
+A term ``by`` the category stays shared: it reads the level's rows of every
+day. The loop judges and drops a day copy as any level: one that fails the
+support rule drops that level's rows on that day, counted under the copy's
+name; the terms by the level keep their other rows. The category's reference
+level must have rows on every day of the fit. A declared contrast reads such a
+level as the plain mean of its active copies (:meth:`Design.contrast_on`): the
+weight ``1/n`` on each of the ``n`` copies not left out, so the variance is
+the exact ``c' V c``; with every copy left out it reads them all, and the
+estimand has no value, for their cause (:meth:`Design.copies_of` lets a
+caller count the copies left out). In a fit of one day nothing of the
+category is copied, so the fit is the shared fit.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+import hashlib
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Literal, NamedTuple
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
+from scipy import sparse
 
-from continuum_swr_replay.tables.session_keys import SessionKey
+from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
-from .constants import LOG_PENALTY_BOUNDS
-from .pspline import PSplineBasis, sum_to_zero_constraint
+from .constants import check_log_penalty
+from .newton import _reach
+from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
+from .record import FitRecord, PenaltySet
 from .reml import PenaltyBlock
 
 __all__ = [
     "INTERCEPT",
     "SMALLEST_COLUMN_SIZE",
+    "ColumnsTooSmall",
     "SessionKey",
     "Category",
     "Design",
+    "DesignCache",
     "DesignTerm",
+    "LinearPredictor",
     "LinearFunctional",
     "Offset",
     "SessionDesign",
     "Slope",
     "Smooth",
+    "SmoothSum",
     "Standardization",
+    "UnitFitRefused",
     "build_design",
     "copy_name",
+    "design_names",
     "log_penalty_from_prior_sd",
+    "smooth_basis",
     "standardization",
+    "term_name",
+    "term_reads",
+    "with_penalty",
 ]
 
 #: The design check's threshold on a column's largest absolute value over a
@@ -158,9 +222,11 @@ SMALLEST_COLUMN_SIZE = 1e-2
 INTERCEPT = "(Intercept)"
 
 
-def copy_name(name: str, key: SessionKey) -> str:
-    """The name of a session's copy of a baseline term or coefficient:
-    ``<name>@<animal>/<session_date>/<epoch>``."""
+def copy_name(name: str, key: tuple) -> str:
+    """The name of a copy of a term or coefficient for a group of a fit's
+    rows: ``<name>@<animal>/<session_date>/<epoch>`` for a session's copy of a
+    baseline, ``<name>@<animal>/<session_date>`` for a day's copy of a per-day
+    level."""
     return f"{name}@{'/'.join(key)}"
 
 
@@ -173,9 +239,7 @@ def _check_penalty(penalty: Penalty) -> None:
         return
     if isinstance(penalty, bool) or not isinstance(penalty, int | float):
         raise ValueError(f'penalty must be "none" or a log penalty, not {penalty!r}')
-    lo, hi = LOG_PENALTY_BOUNDS
-    if not lo <= penalty <= hi:
-        raise ValueError(f"log penalty {penalty} outside the bounds [{lo}, {hi}]")
+    check_log_penalty(penalty, "log penalty")
 
 
 def log_penalty_from_prior_sd(sd: float) -> float:
@@ -219,22 +283,53 @@ class Category:
         ``"none"`` for no penalty, else the fixed log penalty of the identity
         on each coded level's column (module docstring); not read when the
         category is only a ``by``.
+    uncoded : tuple
+        Levels, beside the reference, with no column of their own in the
+        category's term: there their rows are at the reference. They stay
+        levels for a ``by`` (a smooth or a slope can be fitted for one), and
+        their rows are not the reference's rows when the loop asks for those.
+        Use it only for a level that is an exact function of other terms
+        (its coefficient is not a parameter of the model). It is not a way to
+        merge a level into the reference, which the support rule refuses
+        (:mod:`.support`). The fitter does not check that the level is such a
+        function: the caller must check it on its rows. Empty by default:
+        every level but the reference has a column.
     """
 
     column: str
     levels: tuple
     reference: object
     penalty: Penalty
+    uncoded: tuple = ()
 
     def __post_init__(self) -> None:
         _check_penalty(self.penalty)
         object.__setattr__(self, "levels", tuple(self.levels))
+        object.__setattr__(self, "uncoded", tuple(self.uncoded))
         if len(set(self.levels)) != len(self.levels):
             raise ValueError(f"{self.column}: levels repeat: {self.levels}")
         if self.reference not in self.levels:
             raise ValueError(
                 f"{self.column}: reference {self.reference!r} not among the levels "
                 f"{self.levels}"
+            )
+        if len(set(self.uncoded)) != len(self.uncoded):
+            raise ValueError(f"{self.column}: uncoded levels repeat: {self.uncoded}")
+        unknown = [level for level in self.uncoded if level not in self.levels]
+        if unknown:
+            raise ValueError(
+                f"{self.column}: uncoded levels {unknown} not among the levels "
+                f"{self.levels}"
+            )
+        if self.reference in self.uncoded:
+            raise ValueError(
+                f"{self.column}: the reference {self.reference!r} has no column "
+                "already; it cannot be uncoded"
+            )
+        if not _coded(self):
+            raise ValueError(
+                f"{self.column}: no coded level: every level is the reference or "
+                f"uncoded ({self.uncoded})"
             )
 
 
@@ -275,6 +370,8 @@ class Smooth:
         rows of the other levels, with its own constraint and penalty.
     levels : tuple or None
         The levels of ``by`` that get a smooth; all when None.
+
+    The sum-to-zero constraint is computed on the pooled rows (of the level).
     """
 
     column: str
@@ -333,6 +430,55 @@ class LinearFunctional:
 
 
 @dataclass(frozen=True)
+class SmoothSum:
+    """A cubic P-spline ``f`` of a variable over ``[lo, hi]``, entering a row
+    as ``sum_x f(x)`` over the row's values.
+
+    ``column`` holds a list of values for each row (a ``pandas`` column of
+    ``pyarrow`` lists of floats; a missing list makes the row missing).
+    Column ``b`` of the design is ``sum_x B_b(x)`` over the row's values, so
+    a row with no value has zeros and a row with two values has the sum of
+    their basis rows. There is no sum-to-zero constraint: the curve's level
+    is the effect of one value against none. A value outside ``[lo, hi]`` is
+    refused (not clamped): the caller cuts its values to the range.
+
+    With ``zero_at``, the curve is held at zero there: the constraint
+    ``f(zero_at) = 0`` is absorbed into the basis (``B Z``, with ``Z`` from
+    ``pspline.point_constraint``, one column fewer) and the penalty is
+    ``Z' P Z``, whose null space is the straight line through zero at
+    ``zero_at``.
+
+    Attributes
+    ----------
+    column : str
+    lo, hi : float
+        The range of the knots, on the variable's own scale.
+    n_basis : int
+        Basis functions before the constraint (one fewer after it).
+    penalty : "none" or float
+        As :class:`Smooth`.
+    zero_at : float or None
+        A point of ``[lo, hi]`` where the curve is zero; None for none.
+    """
+
+    column: str
+    lo: float
+    hi: float
+    n_basis: int
+    penalty: Penalty
+    zero_at: float | None = None
+
+    def __post_init__(self) -> None:
+        _check_penalty(self.penalty)
+        PSplineBasis(self.lo, self.hi, self.n_basis)
+        if self.zero_at is not None and not self.lo <= self.zero_at <= self.hi:
+            raise ValueError(
+                f"lf({self.column}): zero_at {self.zero_at} outside [{self.lo}, "
+                f"{self.hi}]"
+            )
+
+
+@dataclass(frozen=True)
 class Slope:
     """A linear term in ``column``; with ``by``, one for each of ``levels``.
 
@@ -346,15 +492,33 @@ class Slope:
     levels : tuple or None
         The levels of ``by`` that get a slope (the rows of the others are zero
         and their values are not read); all when None.
+    support : str or None
+        How the support rule counts the slope (``support.design_support``).
+        None (the default): split at the median of its rows. A column name: a
+        0/1 column of the rows that count, and the slope passes when enough
+        units have such a row where its column is 0 and enough have one
+        where it is not (``support.zero_split_support``): the rule for a
+        column that is 0 on most rows, whose median split never passes. The
+        design column is the same either way. Not with ``by``: a standardized
+        slope by a category is centered (:class:`Standardization`), so its
+        column is 0 on no row and the rule could not pass; the combination
+        is refused for every column.
     """
 
     column: str
     penalty: Penalty
     by: Category | None = None
     levels: tuple | None = None
+    support: str | None = None
 
     def __post_init__(self) -> None:
         _check_penalty(self.penalty)
+        if self.by is not None and self.support is not None:
+            raise ValueError(
+                f"{self.column}: the zero-split support ({self.support!r}) is not "
+                f"for a slope by a category ({self.by.column!r}): a standardized "
+                "one is centered, so its column is 0 on no row"
+            )
         object.__setattr__(
             self, "levels", _by_levels(self.by, self.levels, self.column)
         )
@@ -367,7 +531,7 @@ class Offset:
     column: str
 
 
-Term = Smooth | LinearFunctional | Category | Slope | Offset
+Term = Smooth | LinearFunctional | SmoothSum | Category | Slope | Offset
 
 
 class Standardization(NamedTuple):
@@ -438,7 +602,7 @@ class DesignTerm:
     kind : {"intercept", "level", "binary", "slope", "smooth", "lag"}
         ``level`` a level of a :class:`Category`; ``binary`` a 0/1
         :class:`Slope`; ``slope`` a continuous :class:`Slope`; ``lag`` a
-        :class:`LinearFunctional`.
+        :class:`LinearFunctional` or a :class:`SmoothSum`.
     columns : np.ndarray of int, shape (k,)
         Its design columns.
     level : tuple or None
@@ -453,9 +617,14 @@ class DesignTerm:
         For a level, the names of the terms fitted for it: when the level is
         removed from a session, its rows are dropped (not merged into the
         reference level) and these terms leave with it.
-    session : tuple or None
-        For a session's copy of a baseline term (module docstring), the
-        session's key; None otherwise.
+    group : tuple or None
+        For a copy (module docstring), the key of the rows it is the term of:
+        a session's key for a baseline copy, a day's key for a day copy;
+        None otherwise.
+    support : tuple or None
+        For a slope with a stated support (``Slope.support``), ``(column,
+        1)``: the key of the rows its support is counted on (in
+        ``SessionDesign.level_rows``); None otherwise.
     """
 
     name: str
@@ -466,12 +635,14 @@ class DesignTerm:
     covariate: str | None = None
     block: int | None = None
     dependents: tuple[str, ...] = ()
-    session: tuple | None = None
+    group: tuple | None = None
+    support: tuple | None = None
 
     @property
     def is_copy(self) -> bool:
-        """A session's copy of a baseline term (module docstring)."""
-        return self.session is not None
+        """A copy of a term for one group of a fit's rows: a session's copy of
+        a baseline, or a day's copy of a per-day level (module docstring)."""
+        return self.group is not None
 
     @property
     def reads(self) -> tuple | None:
@@ -511,14 +682,46 @@ class _Built:
         """The fixed log penalty; None without one."""
         return None if self.penalty is None else float(self.term.penalty)
 
-    def values(self, rows: pd.DataFrame, levels: _Levels) -> np.ndarray:
+    def values(
+        self, rows: pd.DataFrame, levels: _Levels, cache: DesignCache | None = None
+    ) -> np.ndarray:
         """The term's columns at ``rows``, shape ``(n_rows, k)``; NaN where a
         value it reads is missing (a missing level of the category it codes
-        or is fitted by, among them)."""
+        or is fitted by, among them). With ``cache``, columns computed before
+        for this piece at rows of the same values are read again (read-only)."""
+        key = None
+        if cache is not None:
+            key = ("values", self.identity, levels.digest(self.reads))
+            if key in cache._values:
+                return cache._values[key]
         out = self._values(rows, levels)
         if self.category is not None:
             out[levels.index(self.category) < 0] = np.nan
+        if key is not None:
+            out.setflags(write=False)
+            cache._values[key] = out
         return out
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        """The columns of the rows the term's columns are computed from."""
+        return _reads(self.term)
+
+    @cached_property
+    def identity(self) -> tuple:
+        """What the term's columns depend on besides the rows: the term
+        without its penalty (which they do not read), its level, its
+        constraint and its scale."""
+        constraint = None
+        if self.constraint is not None:
+            constraint = (
+                self.constraint.shape,
+                hashlib.blake2b(np.ascontiguousarray(self.constraint)).digest(),
+            )
+        term = self.term
+        if not isinstance(term, Offset):
+            term = with_penalty(term, "none")
+        return (term, self.level, constraint, self.scale)
 
     def _values(self, rows: pd.DataFrame, levels: _Levels) -> np.ndarray:
         """:meth:`values` before the rows of a missing level are set to NaN."""
@@ -532,6 +735,9 @@ class _Built:
         if isinstance(term, LinearFunctional):
             lags = rows[list(term.lag_columns)].to_numpy(dtype=float)
             return lags @ self.basis.design(np.log(np.asarray(term.lags, float)))
+        if isinstance(term, SmoothSum):
+            out = _summed_basis(rows[term.column], self.basis, term.column)
+            return out if self.constraint is None else out @ self.constraint
         x = rows[term.column].to_numpy(dtype=float)
         if isinstance(term, Smooth):
             if self.level is None:
@@ -573,20 +779,160 @@ class _Built:
         """The term's basis record (C7 ``basis``); None for a term without one."""
         if self.basis is None:
             return None
-        kind = "pspline" if isinstance(self.term, Smooth) else "linear_functional"
+        kind = {Smooth: "pspline", SmoothSum: "smooth_sum"}.get(
+            type(self.term), "linear_functional"
+        )
         return {
             "kind": kind,
             "knots": self.basis.knots.tolist(),
             "degree": self.basis.degree,
             "range": [self.basis.lo, self.basis.hi],
             "constraint": None if self.constraint is None else self.constraint.tolist(),
-            "clamp": True,
+            # a smooth sum refuses a value outside its range
+            "clamp": not isinstance(self.term, SmoothSum),
+            **(
+                {"zero_at": self.term.zero_at}
+                if isinstance(self.term, SmoothSum)
+                else {}
+            ),
         }
 
 
+def _reads(term: Term) -> tuple[str, ...]:
+    """The columns of the rows a term reads: its column (its lag columns for
+    a :class:`LinearFunctional`) and its ``by`` category's column."""
+    out = (
+        list(term.lag_columns) if isinstance(term, LinearFunctional) else [term.column]
+    )
+    if getattr(term, "by", None) is not None:
+        out.append(term.by.column)
+    if getattr(term, "support", None) is not None:
+        out.append(term.support)
+    return tuple(dict.fromkeys(out))
+
+
+def term_reads(terms: Sequence[Term]) -> tuple[str, ...]:
+    """The columns of the rows that the design of ``terms`` reads, each once,
+    in the order of the terms (an offset's exposure among them): the columns
+    :func:`build_design` and :meth:`Design.build` read."""
+    out = [
+        c for t in terms for c in ((t.column,) if isinstance(t, Offset) else _reads(t))
+    ]
+    return tuple(dict.fromkeys(out))
+
+
+def _column_digest(column: pd.Series) -> bytes:
+    """A digest of one column's values (with its dtype and length): equal
+    digests mean equal values, so a piece computed from one column is the
+    piece of the other. A column of lists is digested by what a smooth sum
+    reads: each row's list length, missing lists and the values."""
+    h = hashlib.blake2b(digest_size=20)
+    dtype = column.dtype
+    h.update(f"{dtype}|{len(column)}".encode())
+    if isinstance(dtype, pd.ArrowDtype) and pa.types.is_list(dtype.pyarrow_dtype):
+        lists = pa.array(column.array)
+        if isinstance(lists, pa.ChunkedArray):
+            lists = lists.combine_chunks()
+        for part in (
+            lists.value_lengths().fill_null(0).to_numpy(zero_copy_only=False),
+            lists.is_null().to_numpy(zero_copy_only=False),
+            lists.flatten().to_numpy(zero_copy_only=False),
+        ):
+            part = np.ascontiguousarray(part)
+            h.update(f"{part.dtype}|{part.size}".encode())
+            h.update(part)
+        return h.digest()
+    values = column.to_numpy()
+    if values.dtype == object:
+        values = pd.util.hash_pandas_object(column, index=False).to_numpy()
+    h.update(np.ascontiguousarray(values))
+    return h.digest()
+
+
+class DesignCache:
+    """Pieces of designs built once and read again, by every design build
+    given this cache (:func:`build_design`, :meth:`Design.build`).
+
+    Two kinds of piece are kept: a smooth's sum-to-zero constraint on the
+    pooled rows it was built on, and a term's columns at the rows they were
+    computed on. Each is keyed by the term without its penalty (which neither
+    reads), its level, its constraint and scale, and a digest of the values of
+    the columns it reads at those rows (:func:`_column_digest`). So a piece is
+    read again only for the same term at rows of the same values, in the
+    same order: a design built with the cache is the design built without it,
+    to the bit. The pieces are read-only arrays, kept until the cache is
+    dropped or cleared; a design built with it does not keep it.
+
+    One cache serves the fits of one set of rows: the models of a unit (each
+    piece computed once for all the models that have the term), the two event
+    kinds (their rows are the same bins: the terms that do not read the kind
+    are shared) and a unit's design rows and fit rows.
+    """
+
+    def __init__(self) -> None:
+        self._constraints: dict[tuple, np.ndarray] = {}
+        self._values: dict[tuple, np.ndarray] = {}
+
+    def clear(self) -> None:
+        """Drop every piece."""
+        self._constraints.clear()
+        self._values.clear()
+
+    @property
+    def nbytes(self) -> int:
+        """The bytes of the pieces kept."""
+        return sum(
+            a.nbytes for d in (self._constraints, self._values) for a in d.values()
+        )
+
+    def __len__(self) -> int:
+        return len(self._constraints) + len(self._values)
+
+
+def _summed_basis(column: pd.Series, basis: PSplineBasis, name: str) -> np.ndarray:
+    """``sum_x B_b(x)`` over each row's values of a column of lists, shape
+    ``(n_rows, n_basis)``; NaN for a missing list or a value not finite.
+
+    The basis rows of all the values are summed into their rows by a sparse
+    product (the rows' incidence times the sparse basis), so no array of
+    values by basis functions is formed.
+    """
+    dtype = column.dtype
+    if not (isinstance(dtype, pd.ArrowDtype) and pa.types.is_list(dtype.pyarrow_dtype)):
+        raise ValueError(f"{name}: a smooth sum reads a column of lists, not {dtype}")
+    lists = pa.array(column.array)
+    if isinstance(lists, pa.ChunkedArray):
+        lists = lists.combine_chunks()
+    lengths = lists.value_lengths().fill_null(0).to_numpy(zero_copy_only=False)
+    values = lists.flatten().to_numpy(zero_copy_only=False).astype(float)
+    finite = np.isfinite(values)
+    outside = finite & ((values < basis.lo) | (values > basis.hi))
+    if outside.any():
+        raise ValueError(
+            f"{name}: {int(outside.sum())} value(s) outside the smooth sum's range "
+            f"[{basis.lo}, {basis.hi}] (first {values[outside][0]!r}); a smooth "
+            "sum does not clamp: cut the values to the range first"
+        )
+    indptr = np.concatenate([[0], np.cumsum(lengths)])
+    incidence = sparse.csr_matrix(
+        (finite.astype(float), np.arange(values.size), indptr),
+        shape=(len(column), values.size),
+    )
+    out = (incidence @ basis.sparse_design(np.where(finite, values, 0.0))).toarray()
+    row_of = np.repeat(np.arange(len(column)), lengths)
+    out[row_of[~finite]] = np.nan
+    out[lists.is_null().to_numpy(zero_copy_only=False)] = np.nan
+    return out
+
+
 def _coded(category: Category) -> list:
-    """The levels with a column: every level but the reference."""
-    return [level for level in category.levels if level != category.reference]
+    """The levels with a column: every level but the reference and the
+    uncoded levels."""
+    return [
+        level
+        for level in category.levels
+        if level != category.reference and level not in category.uncoded
+    ]
 
 
 class _Levels:
@@ -601,6 +947,15 @@ class _Levels:
     def __init__(self, rows: pd.DataFrame) -> None:
         self._frame = rows
         self._index: dict[Category, np.ndarray] = {}
+        self._digests: dict[str, bytes] = {}
+
+    def digest(self, columns: Sequence[str]) -> tuple[bytes, ...]:
+        """The digests of the rows' ``columns`` (:func:`_column_digest`),
+        each computed once."""
+        for column in columns:
+            if column not in self._digests:
+                self._digests[column] = _column_digest(self._frame[column])
+        return tuple(self._digests[column] for column in columns)
 
     def index(self, category: Category) -> np.ndarray:
         """Each row's place in ``category.levels``; -1 for a missing value."""
@@ -629,8 +984,80 @@ def _level_index(rows: pd.DataFrame, category: Category) -> np.ndarray:
     return index
 
 
-def _level_name(term: Smooth | Slope, base: str, level: object) -> str:
+def term_name(term: Term, level: object = None) -> str:
+    """The design name of a term, the one rule by which :func:`build_design`
+    names its design terms (and a held penalty names its curve):
+    ``s(<column>)`` for a smooth, ``lf(<first>..<last>)`` for a lag
+    functional of its lag columns, ``lf(<column>)`` for a smooth sum, the
+    column for a slope or a category. With ``level``: a smooth's or a
+    slope's piece on that level of its ``by`` (``s(<column>):<by>=<level>``,
+    ``<column>:<by>=<level>``), a category's coded level
+    (``<column>[<level>]``, its coefficient name).
+
+    Raises
+    ------
+    ValueError
+        If ``level`` is given for a term without a ``by`` (or a lag
+        functional), or the term is an :class:`Offset` (not a design term).
+    """
+    if isinstance(term, Offset):
+        raise ValueError(f"an offset ({term.column}) is not a design term")
+    if isinstance(term, SmoothSum | LinearFunctional):
+        if level is not None:
+            raise ValueError(f"a lag functional has no level: {level!r}")
+        if isinstance(term, SmoothSum):
+            return f"lf({term.column})"
+        return f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
+    if isinstance(term, Category):
+        return term.column if level is None else f"{term.column}[{level}]"
+    base = f"s({term.column})" if isinstance(term, Smooth) else term.column
+    if level is None:
+        return base
+    if term.by is None:
+        raise ValueError(f"{base} has no by: no level {level!r}")
     return f"{base}:{term.by.column}={level}"
+
+
+def design_names(term: Term) -> tuple[str, ...]:
+    """The names of the design terms a term builds (:func:`term_name`): one
+    per level of a ``by``, one for each coded level of a category, none for
+    an offset."""
+    if isinstance(term, Offset):
+        return ()
+    if isinstance(term, Category):
+        return tuple(term_name(term, level) for level in _coded(term))
+    if isinstance(term, Smooth | Slope) and term.by is not None:
+        return tuple(term_name(term, level) for level in term.levels)
+    return (term_name(term),)
+
+
+def with_penalty(term: Term, log_penalty: Penalty) -> Term:
+    """``term`` at another penalty (``"none"`` or a log penalty)."""
+    if isinstance(term, Offset):
+        raise ValueError(f"an offset ({term.column}) has no penalty")
+    if isinstance(term, Smooth | Slope) and term.by is None:
+        # a term without a by keeps no levels (its check refuses any given)
+        return replace(term, penalty=log_penalty, levels=None)
+    return replace(term, penalty=log_penalty)
+
+
+def smooth_basis(term: Smooth, x: np.ndarray) -> np.ndarray:
+    """A smooth's columns at ``x`` with its sum-to-zero constraint computed on
+    ``x`` itself: its basis (``term.lo``, ``term.hi``, ``term.n_basis``),
+    clamped to its range, as :func:`build_design` builds it on pooled rows
+    ``x``. Its ``by`` is not read.
+
+    Parameters
+    ----------
+    term : Smooth
+    x : np.ndarray, shape (n_rows,)
+        Values of the smooth's column, finite.
+
+    Returns
+    -------
+    np.ndarray, shape (n_rows, term.n_basis - 1)
+    """
+    return PSplineBasis(term.lo, term.hi, term.n_basis).constrained(x).design
 
 
 def _build_term(
@@ -638,16 +1065,19 @@ def _build_term(
     pooled: pd.DataFrame,
     scales: dict[str, Standardization | None],
     levels: _Levels,
+    cache: DesignCache | None = None,
 ) -> list[_Built]:
     """The built pieces of one term (one per level of a ``by``), their design
     terms' columns numbered from 0 within the piece."""
     if isinstance(term, Category):
         return [_build_category(term, levels)]
-    if isinstance(term, LinearFunctional):
+    if isinstance(term, LinearFunctional | SmoothSum):
         return [_build_lag(term)]
     by_levels = term.levels if term.by is not None else (None,)
     if isinstance(term, Smooth):
-        return [_build_smooth(term, level, pooled, levels) for level in by_levels]
+        return [
+            _build_smooth(term, level, pooled, levels, cache) for level in by_levels
+        ]
     return [_build_slope(term, level, scales) for level in by_levels]
 
 
@@ -656,7 +1086,7 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
     levels.index(term)
     kinds = tuple(
         DesignTerm(
-            f"{term.column}[{level}]",
+            term_name(term, level),
             term.column,
             "level",
             np.array([j]),
@@ -667,28 +1097,53 @@ def _build_category(term: Category, levels: _Levels) -> _Built:
     return _Built(term.column, term, kinds, penalty=_identity(term))
 
 
-def _build_lag(term: LinearFunctional) -> _Built:
-    """A lag functional: its basis over the log lags."""
-    name = f"lf({term.lag_columns[0]}..{term.lag_columns[-1]})"
+def _build_lag(term: LinearFunctional | SmoothSum) -> _Built:
+    """A lag functional: its basis over the log lags (a smooth sum: over its
+    variable)."""
+    name = term_name(term)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
-    kind = DesignTerm(name, name, "lag", np.arange(term.n_basis))
-    penalty = None if term.penalty == "none" else basis.penalty()
-    return _Built(name, term, (kind,), basis=basis, penalty=penalty)
+    Z = None
+    if isinstance(term, SmoothSum) and term.zero_at is not None:
+        Z = point_constraint(basis, term.zero_at)
+    n_columns = term.n_basis if Z is None else Z.shape[1]
+    kind = DesignTerm(name, name, "lag", np.arange(n_columns))
+    penalty = None
+    if term.penalty != "none":
+        penalty = basis.penalty() if Z is None else Z.T @ basis.penalty() @ Z
+    return _Built(name, term, (kind,), basis=basis, constraint=Z, penalty=penalty)
 
 
 def _build_smooth(
-    term: Smooth, level: object, pooled: pd.DataFrame, levels: _Levels
+    term: Smooth,
+    level: object,
+    pooled: pd.DataFrame,
+    levels: _Levels,
+    cache: DesignCache | None = None,
 ) -> _Built:
     """A smooth, or its piece on one level of its ``by``: the sum-to-zero
-    constraint on the pooled rows (of the level) and the penalty ``Z' P Z``."""
-    base = f"s({term.column})"
-    name = base if level is None else _level_name(term, base, level)
-    x = pooled[term.column].to_numpy(dtype=float)
-    if level is not None:
-        x = x[levels.rows(term.by, level)]
-    x = _finite(x, name)
+    constraint on the pooled rows (of the level; with ``cache``, read again
+    when made before on rows of the same values), and the penalty ``Z' P Z``."""
+    name = term_name(term, level)
     basis = PSplineBasis(term.lo, term.hi, term.n_basis)
-    Z = sum_to_zero_constraint(basis.design(x))
+    key = None
+    if cache is not None:
+        key = (
+            "constraint",
+            with_penalty(term, "none"),
+            level,
+            levels.digest(_reads(term)),
+        )
+    if key is not None and key in cache._constraints:
+        Z = cache._constraints[key]
+    else:
+        x = pooled[term.column].to_numpy(dtype=float)
+        if level is not None:
+            x = x[levels.rows(term.by, level)]
+        x = _finite(x, name)
+        Z = sum_to_zero_constraint(basis.design(x))
+        if key is not None:
+            Z.setflags(write=False)
+            cache._constraints[key] = Z
     level_key = None if level is None else (term.by.column, level)
     kind = DesignTerm(
         name,
@@ -709,7 +1164,7 @@ def _build_slope(
 ) -> _Built:
     """A slope, or its piece on one level of its ``by``: 0/1 unscaled, a
     continuous column standardized."""
-    name = term.column if level is None else _level_name(term, term.column, level)
+    name = term_name(term, level)
     scale = scales[term.column]
     level_key = None if level is None else (term.by.column, level)
     kind = DesignTerm(
@@ -719,6 +1174,7 @@ def _build_slope(
         np.arange(1),
         level=level_key,
         covariate=term.column,
+        support=None if term.support is None else (term.support, 1),
     )
     return _Built(name, term, (kind,), level_key, scale=scale, penalty=_identity(term))
 
@@ -763,12 +1219,22 @@ def _finite(x: np.ndarray, name: str) -> np.ndarray:
     return x
 
 
-def _small_terms(X: np.ndarray, terms: Sequence[DesignTerm]) -> dict[str, float]:
+def _column_sizes(X: np.ndarray) -> np.ndarray:
+    """Each column's largest absolute value over the rows of ``X``, shape
+    ``(p,)`` (0 with no rows), read in chunks of rows: no temporary of the
+    design's size (``newton._reach``)."""
+    return _reach(X)[0]
+
+
+def _small_terms(
+    X: np.ndarray, terms: Sequence[DesignTerm], size: np.ndarray | None = None
+) -> dict[str, float]:
     """The design check on the rows of ``X``: each term of a measured kind
     whose largest absolute value is above zero and below
     ``SMALLEST_COLUMN_SIZE``, with that value (a smooth's columns measured
-    together, as one term)."""
-    size = np.max(np.abs(X), axis=0, initial=0.0)
+    together, as one term). ``size``: :func:`_column_sizes` of ``X``, when
+    the caller has it."""
+    size = _column_sizes(X) if size is None else size
     return _below_smallest(
         lambda term: float(np.max(size[term.columns], initial=0.0)), terms
     )
@@ -808,13 +1274,36 @@ class SessionDesign(NamedTuple):
         True for a row with a missing value the design reads.
     level_rows : dict of tuple to np.ndarray of bool
         ``(column, value)`` -> the rows of that level, for every level a
-        design term codes or is fitted for.
+        design term codes or is fitted for, and every uncoded level of a
+        category term.
     """
 
     X: np.ndarray
     offset: np.ndarray | None
     missing: np.ndarray
     level_rows: dict[tuple, np.ndarray]
+
+
+class LinearPredictor(NamedTuple):
+    """A fit's linear predictor at rows of one of its sessions
+    (:meth:`Design.linear_predictor`).
+
+    Attributes
+    ----------
+    eta : np.ndarray, shape (n_rows,)
+        ``X @ beta``, without the offset; NaN on a row with a missing value.
+    offset : np.ndarray or None, shape (n_rows,)
+        ``log`` of the exposure; None without an :class:`Offset`.
+    missing : np.ndarray of bool, shape (n_rows,)
+        True for a row with a missing value the design reads.
+    built : SessionDesign
+        The design built at the rows (its ``X`` and ``level_rows``).
+    """
+
+    eta: np.ndarray
+    offset: np.ndarray | None
+    missing: np.ndarray
+    built: SessionDesign
 
 
 @dataclass(frozen=True)
@@ -839,8 +1328,15 @@ class Design:
         The baseline terms (module docstring): ``(Intercept)`` or a category's
         column.
     sessions : tuple of SessionKey
-        The sessions of a fit whose baselines are copied
-        (:meth:`for_sessions`); empty for the design of the pooled rows.
+        The sessions of a fit whose terms are copied (:meth:`for_sessions`);
+        empty for the design of the pooled rows.
+    per_day : tuple of str
+        The categories whose coded levels are copied for each day in a fit of
+        several days (module docstring, "Day copies"; :meth:`with_per_day`).
+    baseline_references : tuple of (str, SessionKey, object)
+        A baseline category's reference level in a session, where the model
+        states one (module docstring, "Baselines";
+        :meth:`with_baseline_references`): ``(column, session key, level)``.
     """
 
     terms: tuple[DesignTerm, ...]
@@ -851,8 +1347,11 @@ class Design:
     _built: tuple[_Built, ...] = field(repr=False)
     baseline: tuple[str, ...] = ()
     sessions: tuple[SessionKey, ...] = ()
+    per_day: tuple[str, ...] = ()
+    baseline_references: tuple[tuple[str, SessionKey, object], ...] = ()
     # A design with copies: the design of the pooled rows, and for each column
-    # the base column it copies.
+    # the base column it copies (-1: the rows of the copy's level, a level the
+    # pooled design has no column of; :meth:`with_baseline_references`).
     _base: Design | None = field(default=None, repr=False)
     _source: np.ndarray | None = field(default=None, repr=False)
 
@@ -866,6 +1365,34 @@ class Design:
         """Each design column's :class:`DesignTerm`, in column order."""
         return tuple(term for term in self.terms for _ in term.columns)
 
+    def column_sd(self, column: str) -> float:
+        """The SD by which the design divides a slope's column: the
+        column's standardization (:meth:`standardization_record`), or 1 for
+        a 0/1 column, which enters as it is (:func:`standardization`).
+
+        Only a 0/1 column has SD 1 by rule: a continuous slope's column must
+        have its SD in the record.
+
+        Raises
+        ------
+        ValueError
+            If a continuous slope reads ``column`` and the record has no SD
+            for it, or no slope of the design reads ``column``.
+        """
+        entry = self.standardization_record().get(column)
+        if entry is not None:
+            return float(entry["sd"])
+        kinds = {t.kind for t in self.terms if t.covariate == column}
+        if "slope" in kinds:
+            raise ValueError(
+                f"{column!r} is read by a continuous slope but has no SD in the "
+                "design's standardization record (only a 0/1 column enters with "
+                "SD 1)"
+            )
+        if "binary" in kinds:
+            return 1.0
+        raise ValueError(f"no slope of the design reads {column!r}")
+
     @property
     def categories(self) -> tuple[Category, ...]:
         """The :class:`Category` terms, in order (a category that is only the
@@ -877,13 +1404,18 @@ class Design:
         """The intercept's column (0); None without one."""
         return 0 if self.terms and self.terms[0].kind == "intercept" else None
 
+    def is_baseline_copy(self, term: DesignTerm) -> bool:
+        """``term`` is a session's copy of a baseline (a day copy is not)."""
+        return term.is_copy and term.term in self.baseline
+
     @property
     def term_columns(self) -> dict[str, np.ndarray]:
         """Model term name -> its column indices, in column order (the
-        intercept and the baseline copies are not terms)."""
+        intercept and the baseline copies are not terms; a day copy is a
+        column of its category's term)."""
         out: dict[str, list[np.ndarray]] = {}
         for term in self.terms:
-            if term.kind != "intercept" and not term.is_copy:
+            if term.kind != "intercept" and not self.is_baseline_copy(term):
                 out.setdefault(term.term, []).append(term.columns)
         return {name: np.concatenate(parts) for name, parts in out.items()}
 
@@ -894,7 +1426,7 @@ class Design:
         return [
             int(j)
             for term in self.terms
-            if term.kind == "intercept" or term.is_copy
+            if term.kind == "intercept" or self.is_baseline_copy(term)
             for j in term.columns
         ]
 
@@ -903,8 +1435,8 @@ class Design:
         column order; empty without copies."""
         out: dict[tuple, list[str]] = {key: [] for key in self.sessions}
         for term in self.terms:
-            if term.is_copy:
-                out[term.session] += [self.coef_names[j] for j in term.columns]
+            if self.is_baseline_copy(term):
+                out[term.group] += [self.coef_names[j] for j in term.columns]
         return out
 
     def baseline_read(self, c: np.ndarray) -> list[str]:
@@ -916,16 +1448,38 @@ class Design:
             if self.column_terms[j].term in self.baseline
         ]
 
-    def contrast_on(self, c: np.ndarray, coef_names: Sequence[str]) -> np.ndarray:
+    @staticmethod
+    def copies_of(name: str, coef_names: Sequence[str]) -> list[str]:
+        """The copies of the coefficient ``name`` among a fit's
+        ``coef_names`` (those named ``<name>@...``), in their order."""
+        prefix = f"{name}@"
+        return [n for n in coef_names if n.startswith(prefix)]
+
+    def contrast_on(
+        self,
+        c: np.ndarray,
+        coef_names: Sequence[str],
+        left_out: Mapping[str, str] | Sequence[str] = (),
+    ) -> np.ndarray:
         """``c`` over this design's coefficients as a contrast of a fit whose
-        coefficients are ``coef_names`` (a fit of one unit, whose baseline
-        copies replace the design's baselines), by name.
+        coefficients are ``coef_names`` (a fit of one unit, whose copies
+        replace the design's baselines and per-day levels), by name.
+
+        An entry on a coefficient of the fit maps to it. An entry on a
+        per-day level copied in the fit reads the plain mean of its active
+        copies (module docstring, "Day copies"): ``c_j / n`` on each of the
+        ``n`` copies not in ``left_out``; when every copy is left out,
+        ``c_j / n`` on all of them, so that the contrast reads the coefficients
+        left out and has no value, for their cause. Without ``left_out`` a
+        copy left out is read, and the estimate is NaN, never a wrong number.
 
         Parameters
         ----------
         c : np.ndarray, shape (n_coef,)
         coef_names : sequence of str
             The fit's coefficient names (a record's ``coef_names``).
+        left_out : mapping or sequence of str
+            The fit's coefficients left out (a record's ``left_out``).
 
         Returns
         -------
@@ -934,8 +1488,9 @@ class Design:
         Raises
         ------
         ValueError
-            If ``c`` reads a baseline: a baseline has one copy per session in
-            a fit of several sessions, and no contrast reads it.
+            If ``c`` reads a baseline (a baseline has one copy per session in
+            a fit of several sessions, and no contrast reads it), or a
+            coefficient that is neither in the fit nor copied there.
         """
         read = self.baseline_read(c)
         if read:
@@ -943,13 +1498,225 @@ class Design:
         index = {name: j for j, name in enumerate(coef_names)}
         out = np.zeros(len(coef_names))
         for j in np.flatnonzero(c):
-            out[index[self.coef_names[j]]] = c[j]
+            name = self.coef_names[j]
+            if name in index:
+                out[index[name]] = c[j]
+                continue
+            copies = self.copies_of(name, coef_names)
+            if not copies:
+                raise ValueError(
+                    f"{name!r} is neither a coefficient of the fit nor copied in it"
+                )
+            active = [n for n in copies if n not in left_out] or copies
+            for n in active:
+                out[index[n]] = c[j] / len(active)
         return out
+
+    def with_per_day(self, per_day: Sequence[str]) -> Design:
+        """This design with ``per_day`` the categories whose coded levels are
+        copied for each day in a fit of several days (module docstring, "Day
+        copies"); the one check of what may be declared.
+
+        Parameters
+        ----------
+        per_day : sequence of str
+            Columns of penalized :class:`Category` terms of the design that
+            are not baselines, each once.
+
+        Returns
+        -------
+        Design
+
+        Raises
+        ------
+        ValueError
+            If a name is not the column of a penalized category term (a slope,
+            a smooth, a lag functional, the intercept, an unpenalized category
+            or an unknown name: only a category's coded levels are copied; no
+            slope is), is a baseline, or repeats; if a coefficient name of a
+            design that declares one holds ``'@'`` (the copies' separator); or
+            if the design is a fit's (:meth:`for_sessions`).
+        """
+        per_day = tuple(per_day)
+        if self._base is not None:
+            raise ValueError("per_day is declared on the design of the pooled rows")
+        penalized = {
+            b.term.column
+            for b in self._built
+            if isinstance(b.term, Category) and b.log_penalty is not None
+        }
+        baseline = [name for name in per_day if name in self.baseline]
+        if baseline:
+            raise ValueError(f"per_day: {baseline} is a baseline, copied per session")
+        wrong = [name for name in per_day if name not in penalized]
+        if wrong:
+            raise ValueError(
+                f"per_day copies only the coded levels of a penalized Category "
+                f"term that is not a baseline, not {wrong} (the design's: "
+                f"{sorted(penalized)}); no slope is copied: how a tested 0/1 term "
+                "enters the per-day rule is not decided"
+            )
+        if len(set(per_day)) != len(per_day):
+            raise ValueError(f"per_day names repeat: {list(per_day)}")
+        marked = [n for n in self.coef_names if "@" in n]
+        if per_day and marked:
+            raise ValueError(
+                f"per_day: coefficient names with '@', the copies' separator: {marked}"
+            )
+        return replace(self, per_day=per_day)
+
+    def with_baseline_references(
+        self, column: str, references: Mapping[SessionKey, object]
+    ) -> Design:
+        """This design with the reference level of a baseline category stated
+        for each session (module docstring, "Baselines"): in a fit of several
+        sessions each session's copies code every level of the category but
+        its own reference (and the uncoded levels). A session not named keeps
+        the category's reference. In a fit of one session nothing is copied,
+        so the category's own reference is the session's: the caller builds
+        the category with it.
+
+        Parameters
+        ----------
+        column : str
+            The column of a baseline :class:`Category` of the design.
+        references : mapping of SessionKey to object
+            Each session's reference level, one of the category's levels and
+            not an uncoded one.
+
+        Returns
+        -------
+        Design
+
+        Raises
+        ------
+        ValueError
+            If ``column`` is not a baseline category of the design, a level is
+            not one of its levels or is uncoded, or the design is a fit's
+            (:meth:`for_sessions`).
+        """
+        if self._base is not None:
+            raise ValueError(
+                "baseline references are stated on the design of the pooled rows"
+            )
+        category = next((c for c in self.categories if c.column == column), None)
+        if category is None or column not in self.baseline:
+            raise ValueError(f"{column!r} is not a baseline category of the design")
+        wrong = {
+            "/".join(key): level
+            for key, level in references.items()
+            if level not in category.levels or level in category.uncoded
+        }
+        if wrong:
+            raise ValueError(
+                f"{column}: references {wrong} are not coded levels of "
+                f"{category.levels} (uncoded: {category.uncoded})"
+            )
+        kept = [r for r in self.baseline_references if r[0] != column]
+        stated = [(column, tuple(key), level) for key, level in references.items()]
+        return replace(self, baseline_references=tuple(kept + stated))
+
+    def with_log_penalties(self, values: Mapping[str, float]) -> Design:
+        """This design with the log penalties of some curves set: each
+        smooth or lag functional named, by its design name, at its value
+        (checked by ``constants.check_log_penalty``), as if its term had been
+        built at that penalty (:func:`with_penalty`). This design itself when
+        ``values`` is empty.
+
+        Raises
+        ------
+        ValueError
+            If a name is not a penalized smooth or lag functional of the
+            design, a value is not a log penalty in the bounds, or the design
+            has baseline copies (:meth:`for_sessions`: set the penalties on
+            the design of the pooled rows).
+        """
+        if not values:
+            return self
+        if self.sessions:
+            raise ValueError("set the penalties before the baselines are copied")
+        rho = self.log_penalties.copy()
+        built = list(self._built)
+        place = {b.name: i for i, b in enumerate(built)}
+        for name, value in values.items():
+            term = self.by_name.get(name)
+            if term is None or term.kind not in ("smooth", "lag") or term.block is None:
+                raise ValueError(
+                    f"{name!r} is not a penalized smooth or lag functional of the design"
+                )
+            value = check_log_penalty(value, f"the log penalty of {name}")
+            rho[term.block] = value
+            piece = built[place[name]]
+            built[place[name]] = replace(piece, term=with_penalty(piece.term, value))
+        return replace(self, log_penalties=rho, _built=tuple(built))
+
+    def linear_predictor(
+        self, record: FitRecord, rows: pd.DataFrame, session: SessionKey
+    ) -> LinearPredictor:
+        """A unit's fit at rows of one of its sessions: the design (this one,
+        the unit's, as its fit built it) with each baseline copied for the
+        fit's sessions, the session's own baseline and the fit's other
+        coefficients.
+
+        A coefficient the record lists as left out (``record.left_out``: the
+        fit has no such term) adds nothing: it is read as 0. Any other
+        coefficient the session's rows read must be finite (a NaN that the
+        record does not explain is an error, never a silent 0).
+
+        Parameters
+        ----------
+        record : FitRecord
+            The unit's fit, of this design.
+        rows : pd.DataFrame
+            Rows of the session, with every column the design reads.
+        session : (animal, session_date, epoch)
+            A session of the fit (``record.session_keys``).
+
+        Returns
+        -------
+        LinearPredictor
+
+        Raises
+        ------
+        ValueError
+            If the session is not one of the fit's, the design's coefficients
+            are not the record's, or a coefficient the session's rows read is
+            not finite and not left out.
+        """
+        keys = record.session_keys
+        session = tuple(session)
+        if session not in keys:
+            raise ValueError(f"session {'/'.join(session)} is not in the fit")
+        full = self.for_sessions(keys)
+        if tuple(full.coef_names) != tuple(record.coef_names):
+            raise ValueError("the design's coefficients are not the record's")
+        built = full.build(rows, np.full(len(rows), keys.index(session)))
+        beta = np.asarray(record.coef, dtype=float)
+        read = np.array(
+            [
+                not t.is_copy or t.group == session[: len(t.group)]
+                for t in full.column_terms
+            ]
+        )
+        not_left_out = [
+            name
+            for name, value, own in zip(full.coef_names, beta, read, strict=True)
+            if own and not np.isfinite(value) and name not in record.left_out
+        ]
+        if not_left_out:
+            raise ValueError(
+                f"session {'/'.join(session)}: the coefficients {not_left_out} are "
+                "not finite and not left out by the fit"
+            )
+        eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
+        return LinearPredictor(eta, built.offset, built.missing, built)
 
     def for_sessions(self, keys: Sequence[SessionKey]) -> Design:
         """The design of one fit of the sessions ``keys``: each baseline term
-        copied for each session (module docstring); this design itself for
-        one session or without a baseline.
+        copied for each session when there are two sessions or more, and each
+        coded level of a per-day category for each day when they span two
+        days or more (module docstring); this design itself when nothing is
+        copied.
 
         Parameters
         ----------
@@ -960,25 +1727,89 @@ class Design:
         -------
         Design
             Its :meth:`build` takes each row's place in ``keys``.
+
+        Raises
+        ------
+        ValueError
+            If ``keys`` is one session whose stated reference level of a
+            baseline category (:meth:`with_baseline_references`) is not the
+            category's own: nothing is copied, so the design codes the
+            category's (build the category with the session's reference).
         """
-        if len(keys) < 2 or not self.baseline:
+        keys = [tuple(key) for key in keys]
+        if len(keys) == 1:
+            own = {c.column: c.reference for c in self.categories}
+            wrong = {
+                column: level
+                for column, key, level in self.baseline_references
+                if key == keys[0] and level != own[column]
+            }
+            if wrong:
+                theirs = {column: own[column] for column in wrong}
+                raise ValueError(
+                    f"session {'/'.join(keys[0])} alone: its stated reference "
+                    f"levels {wrong} are not the categories' own {theirs}; build "
+                    "the category with the session's reference"
+                )
+        days = list(dict.fromkeys(unit_key(key, "day") for key in keys))
+        groups = {
+            **dict.fromkeys(self.baseline if len(keys) > 1 else (), keys),
+            **dict.fromkeys(self.per_day if len(days) > 1 else (), days),
+        }
+        if not groups:
             return self
-        terms, source, blocks, names = [], [], [], []
+        stated: dict[str, dict] = {}
+        if len(keys) > 1:
+            for column, key, level in self.baseline_references:
+                stated.setdefault(column, {})[key] = level
+        own_reference = {c.column: c.reference for c in self.categories}
+        terms, source, blocks, rho, names = [], [], [], [], []
+        emitted: set[str] = set()
         for term in self.terms:
-            copied = term.term in self.baseline
-            for key in keys if copied else [None]:
+            column = term.level[0] if term.kind == "level" and term.level else None
+            if column in stated and column not in emitted:
+                # each session whose reference is not the category's codes
+                # the category's reference level, from its rows
+                emitted.add(column)
+                reference = own_reference[column]
+                for key in keys:
+                    if stated[column].get(key, reference) == reference:
+                        continue
+                    source.append(-1)
+                    names.append(copy_name(f"{column}[{reference}]", key))
+                    terms.append(
+                        DesignTerm(
+                            names[-1],
+                            term.term,
+                            "level",
+                            np.array([len(source) - 1]),
+                            level=(column, reference, key),
+                            group=key,
+                        )
+                    )
+            for group in groups.get(term.term, [None]):
+                if (
+                    column in stated
+                    and group is not None
+                    and stated[column].get(group, own_reference[column])
+                    == term.level[1]
+                ):
+                    continue  # the session's own reference has no column
                 columns = np.arange(len(source), len(source) + term.columns.size)
                 source.extend(term.columns.tolist())
-                if not copied:  # a baseline has no penalty (build_design)
-                    block = None
-                    if term.block is not None:
-                        block = len(blocks)
-                        blocks.append(PenaltyBlock(columns, self.blocks[term.block].S))
+                block = None
+                if term.block is not None:  # never a baseline's (build_design)
+                    block = len(blocks)
+                    blocks.append(PenaltyBlock(columns, self.blocks[term.block].S))
+                    rho.append(self.log_penalties[term.block])
+                if group is None:
                     names.extend(self.coef_names[j] for j in term.columns)
                     terms.append(replace(term, columns=columns, block=block))
                     continue
-                level = (INTERCEPT, key) if term.level is None else (*term.level, key)
-                names.append(copy_name(term.name, key))
+                level = (
+                    (INTERCEPT, group) if term.level is None else (*term.level, group)
+                )
+                names.append(copy_name(term.name, group))
                 terms.append(
                     DesignTerm(
                         names[-1],
@@ -986,7 +1817,8 @@ class Design:
                         "level",
                         columns,
                         level=level,
-                        session=tuple(key),
+                        block=block,
+                        group=group,
                     )
                 )
         return replace(
@@ -994,7 +1826,8 @@ class Design:
             terms=tuple(terms),
             coef_names=tuple(names),
             blocks=tuple(blocks),
-            sessions=tuple(tuple(key) for key in keys),
+            log_penalties=np.array(rho, dtype=float),
+            sessions=tuple(keys),
             _base=self,
             _source=np.array(source, dtype=int),
         )
@@ -1003,8 +1836,8 @@ class Design:
     def columns(self) -> tuple[str, ...]:
         """The columns of the rows that :meth:`build` reads, each once, in
         the order of the terms: a term's column (its lag columns for a
-        :class:`LinearFunctional`), its ``by`` category's column, and the
-        offset's exposure last."""
+        :class:`LinearFunctional`), its ``by`` category's column, a slope's
+        stated support column, and the offset's exposure last."""
         out: list[str] = []
         for b in self._built:
             term = b.term
@@ -1014,6 +1847,8 @@ class Design:
                 out.append(term.column)
             if getattr(term, "by", None) is not None:
                 out.append(term.by.column)
+            if getattr(term, "support", None) is not None:
+                out.append(term.support)
         if self.offset is not None:
             out.append(self.offset.column)
         return tuple(dict.fromkeys(out))
@@ -1029,7 +1864,7 @@ class Design:
         "none", "log_penalty": None}``."""
         return {
             b.name: {
-                "set": "none" if b.log_penalty is None else "fixed",
+                "set": PenaltySet.NONE if b.log_penalty is None else PenaltySet.FIXED,
                 "log_penalty": b.log_penalty,
             }
             for b in self._built
@@ -1056,7 +1891,10 @@ class Design:
         return out
 
     def build(
-        self, rows: pd.DataFrame, session: np.ndarray | None = None
+        self,
+        rows: pd.DataFrame,
+        session: np.ndarray | None = None,
+        cache: DesignCache | None = None,
     ) -> SessionDesign:
         """The design at ``rows``, missing values included (as NaN).
 
@@ -1067,6 +1905,9 @@ class Design:
             Each row's place in :attr:`sessions`, each session's rows
             together and in that order; required for a design with copies
             (:meth:`for_sessions`), not read otherwise.
+        cache : DesignCache, optional
+            Each term's columns are read from it when computed before at rows
+            of the same values (and kept there when not): the same numbers.
 
         Raises
         ------
@@ -1074,54 +1915,112 @@ class Design:
             If a category holds a value outside its levels, or a design with
             copies is built without ``session``.
         """
-        if self._base is not None:
-            return self._build_copies(rows, session)
+        base = self if self._base is None else self._base
+        if self._base is not None and (session is None or len(session) != len(rows)):
+            raise ValueError("a design with copies needs each row's session")
         levels = _Levels(rows)
-        X = np.empty((len(rows), len(self.coef_names)))
-        if self.intercept_column is not None:
-            X[:, self.intercept_column] = 1.0
-        for b in self._built:
-            X[:, b.columns] = b.values(rows, levels)
+        n = len(rows)
+        missing = np.zeros(n, dtype=bool)
+        # Each base column's term values and its place among them.
+        source: dict[int, tuple[np.ndarray | None, int]] = {}
+        if base.intercept_column is not None:
+            source[base.intercept_column] = (None, 0)
+        for b in base._built:
+            values = b.values(rows, levels, cache)
+            missing |= ~np.isfinite(values).all(axis=1)
+            for j in range(b.columns.start, b.columns.stop):
+                source[j] = (values, j - b.columns.start)
         level_rows = {
             t.level: levels.rows(b.category, t.level[1])
-            for b in self._built
+            for b in base._built
             for t in b.design_terms
             if t.level is not None
         }
-        missing = ~np.isfinite(X).all(axis=1)
+        for category in self.categories:
+            for level in category.uncoded:
+                level_rows[category.column, level] = levels.rows(category, level)
+            if any(r[0] == category.column for r in self.baseline_references):
+                level_rows[category.column, category.reference] = levels.rows(
+                    category, category.reference
+                )
+        for b in base._built:  # the rows a stated support is counted on
+            for t in b.design_terms:
+                if t.support is not None:
+                    level_rows[t.support] = levels.rows(
+                        Category(t.support[0], (0, 1), 0, "none"), 1
+                    )
+        if self._base is None:
+            X = np.empty((n, len(self.coef_names)))
+            if self.intercept_column is not None:
+                X[:, self.intercept_column] = 1.0
+            for b in self._built:
+                X[:, b.columns] = source[b.columns.start][0]
+        else:
+            X = self._place_copies(source, n, session, level_rows)
         offset = self._offset(rows)
         if offset is not None:
             missing |= ~np.isfinite(offset)
         return SessionDesign(X, offset, missing, level_rows)
 
-    def _build_copies(
-        self, rows: pd.DataFrame, session: np.ndarray | None
-    ) -> SessionDesign:
-        """:meth:`build` of a design with copies: the base design's columns,
-        each copy zero outside its session's rows (which lie together)."""
-        if session is None or len(session) != len(rows):
-            raise ValueError("a design with baseline copies needs each row's session")
-        base = self._base.build(rows)
-        X = np.zeros((len(rows), len(self.coef_names)))
+    def _place_copies(
+        self,
+        source: Mapping[int, tuple[np.ndarray | None, int]],
+        n: int,
+        session: np.ndarray,
+        level_rows: dict[tuple, np.ndarray],
+    ) -> np.ndarray:
+        """The columns of a design with copies, shape ``(n, p)``: each base
+        column's values (``source``: base column -> its term's values, None
+        for the intercept's ones, and its place), each copy zero outside its
+        group's rows (a session's rows, which lie together, or a day's: the
+        rows of the sessions whose key starts with the day's key); each copy's
+        rows are added to ``level_rows``."""
+        X = np.zeros((n, len(self.coef_names)))
         place = {key: s for s, key in enumerate(self.sessions)}
         bounds = np.searchsorted(session, np.arange(len(self.sessions) + 1))
-        level_rows = dict(base.level_rows)
         for term in self.terms:
-            source = self._source[term.columns]
-            if not term.is_copy:
-                X[:, term.columns] = base.X[:, source]
+            own: slice | np.ndarray = slice(None)
+            if term.is_copy:
+                if term.group in place:
+                    s = place[term.group]
+                    own = slice(bounds[s], bounds[s + 1])
+                    rows_of = np.zeros(n, dtype=bool)
+                    rows_of[own] = True
+                else:
+                    group = term.group
+                    mine = np.array(
+                        [key[: len(group)] == group for key in self.sessions]
+                    )
+                    rows_of = own = mine[session]
+                level_rows[term.level] = (
+                    rows_of
+                    if term.level[0] == INTERCEPT
+                    else rows_of & level_rows[term.level[:2]]
+                )
+            columns, origin = term.columns, self._source[term.columns]
+            if origin[0] < 0:  # a level the pooled design has no column of
+                X[own, columns[0]] = level_rows[term.level[:2]][own]
                 continue
-            s = place[term.session]
-            own = slice(bounds[s], bounds[s + 1])
-            X[own, term.columns] = base.X[own, source]
-            rows_of = np.zeros(len(rows), dtype=bool)
-            rows_of[own] = True
-            level_rows[term.level] = (
-                rows_of
-                if term.level[0] == INTERCEPT
-                else rows_of & level_rows[term.level[:2]]
+            values, first = source[int(origin[0])]
+            block = np.array_equal(columns, columns[0] + np.arange(columns.size))
+            block &= (
+                all(
+                    source[int(j)][0] is values and source[int(j)][1] == first + k
+                    for k, j in enumerate(origin)
+                )
+                if values is not None
+                else columns.size == 1
             )
-        return SessionDesign(X, base.offset, base.missing, level_rows)
+            if block:  # one term's columns, together in both designs
+                to = slice(int(columns[0]), int(columns[-1]) + 1)
+                X[own, to] = (
+                    1.0 if values is None else values[own, first : first + columns.size]
+                )
+                continue
+            for column, j in zip(columns, origin, strict=True):
+                values, at = source[int(j)]
+                X[own, column] = 1.0 if values is None else values[own, at]
+        return X
 
     def _offset(self, rows: pd.DataFrame) -> np.ndarray | None:
         """``log`` of the exposure, NaN where it is not positive; None without
@@ -1132,7 +2031,9 @@ class Design:
         with np.errstate(divide="ignore", invalid="ignore"):
             return np.where(exposure > 0, np.log(exposure), np.nan)
 
-    def _check_pooled(self, rows: pd.DataFrame, levels: _Levels) -> None:
+    def _check_pooled(
+        self, rows: pd.DataFrame, levels: _Levels, cache: DesignCache | None = None
+    ) -> None:
         """The design check on the pooled rows that are not missing (one
         missing value would make a column's largest value NaN and hide it),
         one built term at a time: no pooled matrix is formed.
@@ -1146,7 +2047,7 @@ class Design:
         missing = np.zeros(len(rows), bool) if offset is None else ~np.isfinite(offset)
         largest: dict[str, np.ndarray] = {}  # term -> its largest value per row
         for b in self._built:
-            values = b.values(rows, levels)
+            values = b.values(rows, levels, cache)
             missing |= ~np.isfinite(values).all(axis=1)
             start = b.columns.start
             for t in b.design_terms:
@@ -1195,19 +2096,51 @@ class Design:
             )
         return built.X, built.offset
 
-    def small_terms(self, X: np.ndarray) -> dict[str, float]:
+    def small_terms(
+        self, X: np.ndarray, size: np.ndarray | None = None
+    ) -> dict[str, float]:
         """The design check in one session: each term (named as
         :class:`DesignTerm` names it; a smooth's columns measured together)
         whose largest absolute value over the rows of ``X`` is above zero and
-        below ``SMALLEST_COLUMN_SIZE``, with that value."""
-        return _small_terms(X, self.terms)
+        below ``SMALLEST_COLUMN_SIZE``, with that value. ``size``:
+        :meth:`column_sizes` of ``X``, when the caller has it."""
+        return _small_terms(X, self.terms, size)
+
+    @staticmethod
+    def column_sizes(X: np.ndarray) -> np.ndarray:
+        """Each column's largest absolute value over the rows of ``X``, shape
+        ``(p,)`` (read in chunks of rows)."""
+        return _column_sizes(X)
+
+
+class UnitFitRefused(ValueError):
+    """The fitter refused one unit's fit: its design is not identified, its
+    pooled design has a column too small, its first fit failed numerically,
+    a category has no rows of its reference level, or its penalty search
+    failed (the subclasses, and ``sessions``).
+
+    Attributes
+    ----------
+    unit : tuple of str
+        The unit's key (``FitRecord.unit_key``: the animal, the day or the
+        session); empty until ``sessions.fit_units`` names it.
+    """
+
+    def __init__(self, message: str, unit: tuple[str, ...] = ()) -> None:
+        super().__init__(message)
+        self.unit = tuple(unit)
+
+
+class ColumnsTooSmall(UnitFitRefused):
+    """The pooled design check refused terms below ``SMALLEST_COLUMN_SIZE``
+    (:func:`build_design`)."""
 
 
 def _refuse_small(small: dict[str, float]) -> None:
     """Refuse the terms of the pooled design check, naming each."""
     if small:
         named = ", ".join(f"{name} ({size:.2g})" for name, size in small.items())
-        raise ValueError(
+        raise ColumnsTooSmall(
             "columns whose largest absolute value is below SMALLEST_COLUMN_SIZE = "
             f"{SMALLEST_COLUMN_SIZE:g}: {named}; the fit would end at the "
             "step limit: rescale them"
@@ -1220,6 +2153,8 @@ def build_design(
     *,
     intercept: bool,
     baseline: Sequence[str] = (),
+    cache: DesignCache | None = None,
+    per_day: Sequence[str] = (),
 ) -> Design:
     """Build a model's terms on its pooled rows.
 
@@ -1238,6 +2173,14 @@ def build_design(
         The model's baseline terms, copied for each session in a fit of
         several sessions (module docstring): ``(Intercept)`` (with
         ``intercept``) or the column of a :class:`Category` term.
+    cache : DesignCache, optional
+        The smooths' constraints and the terms' columns on the pooled rows
+        are read from it when made before on rows of the same values (and
+        kept there when not): the same design.
+    per_day : sequence of str
+        The columns of penalized :class:`Category` terms, not baselines,
+        whose coded levels are copied for each day in a fit of several days
+        (module docstring, "Day copies"; :meth:`Design.with_per_day`).
 
     Returns
     -------
@@ -1248,7 +2191,8 @@ def build_design(
     ValueError
         If a term fails the design check on the pooled rows that are not
         missing (a units problem), naming it; if a baseline is not the
-        intercept or a category term of the design.
+        intercept or a category term of the design; if ``per_day`` is not
+        what :meth:`Design.with_per_day` takes.
     """
     offsets = [term for term in terms if isinstance(term, Offset)]
     if len(offsets) > 1:
@@ -1259,7 +2203,7 @@ def build_design(
         piece
         for term in terms
         if not isinstance(term, Offset)
-        for piece in _build_term(term, pooled_rows, scales, levels)
+        for piece in _build_term(term, pooled_rows, scales, levels, cache)
     ]
     names = [b.name for b in built]
     if len(set(names)) != len(names):
@@ -1335,5 +2279,5 @@ def build_design(
             f"terms by the baseline category cannot leave one session: {by_baseline}"
         )
     design = replace(design, baseline=tuple(baseline))
-    design._check_pooled(pooled_rows, levels)
-    return design
+    design._check_pooled(pooled_rows, levels, cache)
+    return design.with_per_day(per_day)

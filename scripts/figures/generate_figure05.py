@@ -1,898 +1,377 @@
 #!/usr/bin/env python
-"""Generate Figure 5: mPFC units respond to SWRs and to no-SWR non-local events.
+"""Generate Figure 5: how the content of SWR and No SWR events at the wells
+changes over a visit and with experience.
 
-The two kinds of event are drawn separately and named as in Figures 2 and 3
-("SWR", "No SWR"); the figure's legend gives their colors. Here "SWR" is every
-detected SWR (the SWR source's events) and "No SWR" every non-local event that
-overlaps none: the two kernel blocks of the joint ``SWR + non_local_no_SWR``
-model. Each row asks one thing:
+The lead split the content figure in two (2026-12-04: a figure is at most
+6.5 x 8 in, and no row was to be removed): where the content lies on the
+track is Figure 4 (``generate_figure04.py``); this figure holds the content
+series' panels (Figure 4d to i before, lettered a to f), each row given the
+height it lacked. The two kinds are drawn apart in their colors
+(``palettes.COLORS``), named once in the strip above the panels with their
+numbers of events in the fits of the model with every term (``joint``, animal
+fits; the content run's ``units`` table, ``events_in_fits``); a thin
+line or a dot per animal and the mean over the animals. Content is on arms,
+the track segments; the wells are their end points.
 
-    One unit, then every unit
-        a — An example mPFC unit: its fitted modulation by each kind of event
-            (band: the pointwise penalized posterior-mode standard error, from
-            the joint fit's coefficient covariance) over its firing rate around
-            the starts of each kind's events.
-        b — Every unit's modulation by each kind, the units in one order (the
-            time of the peak of their SWR modulation). The color scale's ends
-            say that they also hold the changes beyond them.
-    The population
-        c — Population modulation by each kind, each unit's curve relative to
-            its own value at -200 ms (the reference of the Part 4 timing
-            values), reduced unit -> session -> animal: the mean over animals,
-            ± SEM over animals.
-        d — Left: the share of units whose event term improves held-out
-            deviance beyond the matched non-event control's null, bars pooled
-            over units (the mpfc summary's ``*_called_fraction`` values) and
-            dots one per animal
-            (``population_statistics.called_fraction_by_animal``). Right: each
-            unit's best model by held-out deviance.
+    What the content is at the wells over a visit (the content series run,
+    ``docs/content_series.md``; a draft run, none of its values reported)
+        a — where the content is: for each kind a pair of cells, the time
+            since arrival (0 to 8 s) and the time until leaving (3 s to 0, no
+            y axis of its own), the six classes stacked to one: the mean over
+            the animals of each animal's mean share of content on the class
+            over the cell's events, an event without the class counting 0
+            (``plain_shares.stacked_class_shares``; every event, rewarded or
+            not); no animal's line, no model, no chance line; the classes
+            named in one legend at the right, the top band first.
+        b — each class with every animal and the even share, the data alone
+            (no model line: the lead, 2026-12-04): three groups (the arm of
+            the current well, the arm of the previous well, the arms of wells
+            in the other patches), each a pair of cells as a's; the share of
+            content on the class (``share_<class>``: the mean over the cell's
+            events that have the class; the other patches' arms together), a
+            thin line per animal and the mean over the animals thick, both
+            kinds overlaid; the even share of the class dashed, its mean number of
+            arms over nine (``plain_shares.mean_class_arms``), named "even" at
+            each new level; the first second after arrival shaded ("few
+            events", named once); each group's title in the class's color of
+            a; one y axis from 0 to at least 0.75.
+        c — the current well's arm, the model (``joint``, animal fits): two
+            cells on one odds axis labeled once ("Odds ratio of content";
+            0.25 to 16, the leaving curve's range), each title the contrast in
+            plain words (``content_series_panels.SUMMARY_TITLES``): its level
+            against the reference arms, the other wells' arms
+            (``role_current``); the current well's arm against another well's
+            arm by the time until leaving, 3 s to 0, the model's curve (the
+            current role's level plus the current arm's leaving curve, with
+            no reward and the other curves at their means:
+            ``current_arm_clock_curves``, as S5l draws it), each animal thin,
+            the mean and its simultaneous band (the reported
+            ``leaving_quarter_s_vs_2_s`` is this curve at 0.25 s over 2 s
+            before leaving). The value cells of c, d and e are for No
+            SWR, SWR and their ratio, SWR over No SWR, drawn as every value
+            cell of the figures (``rate_series_panels.draw_value_cell``: the
+            same width, label pattern and reference line; the ratio's tick
+            label "Ratio, SWR to No SWR"). The times and "at the events' times" are
+            left to the caption.
+        d — the arms visited recently, the model (the lead, 2026-12-04: the
+            previous arm's suppression is part of the recency effect; the
+            previous well's arm is the most recently visited other arm, 2
+            trials in the model's count, every other visited arm 3 or more):
+            first the previous well's arm's level against the reference arms
+            (``role_previous``; dots as c's, on an odds axis of its own with
+            c's limits, 0.25 to 16, and no y label: the same quantity against
+            the same reference arms as c's, labeled once, at c),
+            then the model's recency curve, the effect of the trials since an
+            arm's well was last visited on the odds of content on that other
+            well's arm (the visited ones only, decision C11;
+            ``recency_curves``, the term
+            ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``,
+            animal fits), as odds against the curve's mean over the unit's
+            visited other-leaf rows (the curve sums to zero there), both
+            kinds overlaid, each animal thin, the mean and its simultaneous
+            band, 0 to 20 trials, where the curve rises (the stored grid runs
+            from 2 to 200; the curve is flat after, and 2 holds no row), on
+            its own log axis from 0.4 to 2.5
+            (``content_series_panels.draw_recency_model``). The two cells keep
+            their own axes: the level is against the other wells' arms' role,
+            the curve against its own mean over the visited ones. The observed
+            share by the same count, with the model's fitted share, and the
+            curve of SWR over No SWR are S5n.
+        e — reward, the model (the lead, 2026-12-04: reward its own letter):
+            the current well's arm after the reward against no reward yet, at
+            the events' times (``rew_at_event_times``, ``rew:cur`` and its
+            curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
+            onset on, 0 on an unrewarded visit and before the pump onset), on
+            its own odds axis, 0.25 to 4.
+        f — prediction of held-out events, across the figure's width: the
+            gain of the terms a to e test (the lead, 2026-12-04), in the order
+            the text makes its claims, the arm role, the time since arrival,
+            the time until leaving, the arms not visited recently, the reward
+            on this visit (``content_series_panels.FIGURE5_HELDOUT_ENTRIES``),
+            drawn as the supplement's full panel S5p draws every entry
+            (``content_series_panels.draw_heldout_entries``, on its axis),
+            from the run's held-out stage.
 
-Every fitted quantity in the figure comes from the estimator the bundles were
-fit with: a Poisson GLM with a Gaussian prior on the event-basis coefficients,
-and a peri-event kernel that returns to baseline at both ends of the ±250 ms
-fit window. The population significance is an empirical p-value from repeated
-matched-control draws (R = 1,000, with the finite-sample plus-one correction,
-so its minimum is 1/(R+1) ≈ 0.001). Panel d's unit share is a descriptive
-raw-p preview; population inference requires aggregation through session and
-animal.
+In a and b the cells nearest a clock's zero are merged, for each kind, until
+they hold ``plain_shares.FIRST_CELL_SHARE`` (5 %) of the line's events in the
+drawn range (``content_series_panels.merged_share_tables``; nothing is
+excluded) and drawn flat over their span. The classes of arm
+(``plain_shares.ARM_CLASSES``) hold the nine arms, one arm in one class, each
+in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
+axis spans the mean lines (``rate_series_panels.observed_axis``); an animal's
+line that leaves it is marked at the axis' edge. Every x axis of a to d is
+linear. Nothing is fitted here.
 
-The figure follows the standards of Figures 1 to 3: the publication style, one
-column grid for both rows, letters placed by row and column, and the checks
-that no text or panel runs into another (``check_placement``) and that the
-saved figure is inside the journal's limits (``check_journal_limits``).
+The reward data by class of arm and every held-out entry are the
+supplement's (S5o, S5p); the overlap of successive events and the previous
+event's arm are Figure 6's. The content run is
+:data:`paths.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
+tables from ``--rates-dir``, by default the run's). The figure saves beside
+itself the content run's tables it read (``figure05.provenance.json``).
 
-Usage:
+Usage
+-----
     python scripts/figures/generate_figure05.py
-    python scripts/figures/generate_figure05.py --output-dir paper/figures/figure05
+    python scripts/figures/generate_figure05.py --content-run-dir <a content series run>
 """
+
+from __future__ import annotations
 
 import argparse
 import logging
-import warnings
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import numpy as np
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import MaxNLocator
+import pandas as pd
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    stop_cohort_suffix,
+from continuum_swr_replay import paths
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.visualization.content_series_panels import (
+    CLASS_CELLS,
+    CURRENT_ARM_CURVES,
+    FIGURE5_HELDOUT_ENTRIES,
+    OBSERVED_SHARES,
+    RECENCY_CURVES,
+    RECENT_CELLS,
+    REWARD_MODEL_CELL,
+    STACK_CELLS,
+    SUMMARY_CELLS,
+    draw_classes,
+    draw_heldout_entries,
+    draw_leaving_curve,
+    draw_recency_model,
+    draw_reward_model,
+    draw_roles,
+    draw_where,
+    events_in_fits,
+    heldout_files_record,
+    merged_share_tables,
+    pairs,
+    read_heldout,
 )
-from continuum_swr_replay.analysis.pfc import (
-    fit_immobility_models,
-    make_design_matrices,
-    population_statistics,
-    prepare_session,
-)
-from continuum_swr_replay.analysis.pfc.batched_glm import DEFAULT_PENALTY_SIGMA
-from continuum_swr_replay.analysis.pfc.cohort import load_session_stop_cohort
-from continuum_swr_replay.analysis.pfc.fit import model_penalties
-from continuum_swr_replay.analysis.pfc.heldout import (
-    DEFAULT_CONTROL_DRAWS,
-    empirical_pvalue_floor,
-)
-from continuum_swr_replay.analysis.pfc.load_population import (
-    CALLED_ALPHA,
-    MIN_FIRING_RATE_HZ,
-    load_population_data,
-)
-from continuum_swr_replay.analysis.pfc.modulation import (
-    curve_coefficients,
-    curve_standard_error,
-    in_report_window,
-    peri_event_rate,
-)
-from continuum_swr_replay.intervals import get_spikecount_per_time_bin
-from continuum_swr_replay.parameters import (
-    DEFAULT_NON_LOCAL_THRESHOLD,
-    SAMPLING_FREQUENCY,
-)
-from continuum_swr_replay.paths import processed_data_dir
-from continuum_swr_replay.runs.device import configure_jax_gpu
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.palettes import COLORS
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
-    SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
-    check_placement,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    JOINT,
+    ROW_WIDTH_IN,
+    VALUE_CELL_WIDTH_IN,
+    draw_kind_legend,
+    figure_record,
+    grid_figure,
+    letter_panels,
+    over_animals,
+    rates_record,
+    read_summaries,
+    values_over_animals,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
-warnings.filterwarnings("ignore")
 
-# Inches: saved with 0.1 in margins, about 17 cm (Cell Press full width).
-WIDTH = 6.5
-HEIGHT = 5.0
-
-# The two kinds of event, named and colored as in Figures 2 and 3: the bundle's
-# curve, the example session's event set, the population's curve, the name and
-# the color.
-KINDS = (
-    ("no_SWR", "non_local_no_SWR", "no_swr", "No SWR", COLORS["No SWR"]),
-    ("SWR", "SWR", "swr", "SWR", COLORS["SWR"]),
+TABLES = (
+    "units",
+    "values",
+    values_over_animals(JOINT),
+    CURRENT_ARM_CURVES,
+    over_animals(CURRENT_ARM_CURVES),
+    RECENCY_CURVES,
+    over_animals(RECENCY_CURVES),
 )
+"""The summary tables of the content run (``units`` for each kind's number of
+events in the fits; the current arm's curves for c's second cell; the
+recency curve for d)."""
 
-# ---------------------------------------------------------------------------
-# Panel a — Single-neuron example (overlaid SWR + non-SWR modulation)
-# ---------------------------------------------------------------------------
-
-
-#: Panel a's PSTH bin width, s.
-PSTH_BIN_S = 0.010
-
-#: The range panel a always shows: 0.5x to 2x, on the log-modulation scale.
-MODULATION_REFERENCE_BOUNDS = (np.log(0.5), np.log(2.0))
+RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))
+"""The ``rates`` stage's summary tables (``--rates-dir``)."""
 
 
-def modulation_axis_bounds(drawn):
-    """Limits of the modulation axis, on the log scale the curves are drawn on.
-
-    The 0.5x to 2x reference range, widened where a curve or its band leaves it,
-    with 5 % of the drawn span as margin so a line on the limit is not half
-    clipped. A fixed range would cut off any curve or band that leaves it.
-
-    Parameters
-    ----------
-    drawn : list of np.ndarray
-        Every curve and band edge drawn on the axis (log modulation).
-
-    Returns
-    -------
-    tuple of float
-        ``(low, high)`` in log modulation.
-    """
-    data_low = min(float(np.min(values)) for values in drawn)
-    data_high = max(float(np.max(values)) for values in drawn)
-    margin = 0.05 * (data_high - data_low)
+def read_content_inputs(
+    run_dir: Path | None = None, rates_dir: Path | None = None
+) -> dict[str, pd.DataFrame]:
+    """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
+    default ``paths.content_series_run_dir()``),
+    :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
+    same run) and the run's held-out gains."""
+    if run_dir is None:
+        run_dir = paths.content_series_run_dir()
     return (
-        min(MODULATION_REFERENCE_BOUNDS[0], data_low - margin),
-        max(MODULATION_REFERENCE_BOUNDS[1], data_high + margin),
+        read_summaries(run_dir, TABLES)
+        | read_summaries(rates_dir or run_dir, RATE_TABLES)
+        | read_heldout(run_dir)
     )
 
 
-def modulation_axis_ticks(bounds):
-    """Fold-change ticks on the modulation axis: each power of two inside it.
-
-    Always 0.5, 1 and 2 (the reference range), plus 0.25, 4, 8 ... when the
-    limits were widened.
-    """
-    tolerance = 1e-9
-    low = int(np.ceil(bounds[0] / np.log(2) - tolerance))
-    high = int(np.floor(bounds[1] / np.log(2) + tolerance))
-    return [2.0**power for power in range(low, high + 1)]
-
-
-def plot_single_neuron_overlay(
-    axes,
-    lag_time,
-    spline_basis,
-    neuron_spike_times,
-    glm_results,
-    event_times,
-    model_configs,
-):
-    """Plot one unit's modulation by each kind of event over its firing rate
-    around the starts of each kind's events.
-
-    Sub-row 1 : one modulation-curve axis with a curve per config (the two
-                kinds of event on the same axes).
-    Sub-row 2 : the firing rate around event starts, one line per kind.
-
-    Each curve is read off its model's basis block exactly as the bundle's
-    shipped curves are (:data:`~continuum_swr_replay.analysis.pfc.modulation.CURVE_SOURCES`),
-    so the example unit shows the quantity the population panels draw. The
-    kinds are named by the figure's legend, so no legend is drawn here.
-
-    Parameters
-    ----------
-    axes : list of 2 matplotlib.axes.Axes
-        [ax_modulation, ax_psth]
-    lag_time : np.ndarray
-        Time lags in seconds (covers both positive and negative lags).
-    spline_basis : np.ndarray, shape (n_lags, n_basis)
-        Spline basis one event block of the parameters multiplies.
-    neuron_spike_times : np.ndarray
-        Spike times for the example unit (seconds).
-    glm_results : dict[str, fitted GLM result]
-        Full dict of fitted GLMs; only the models the configs' curves are read
-        off are plotted. Each needs ``params`` and ``covariance``, the
-        penalized posterior covariance of the parameters. The band is
-        ``curve +/- sqrt(b(lag)' cov b(lag))`` over the curve's own block, off
-        diagonal terms included, so it is the pointwise standard error the
-        shipped estimator gives -- not a maximum-likelihood interval drawn
-        around a penalized point estimate.
-    event_times : dict[str, pd.DataFrame]
-        Event interval tables keyed by name (columns: start_time, end_time).
-    model_configs : list of dict
-        Each entry: ``{"curve": str, "label": str, "color": str,
-        "event_key": str}``. ``curve`` is a key into ``CURVE_SOURCES`` (e.g.
-        ``"SWR"`` or ``"no_SWR"``, the two blocks of the joint
-        ``SWR + non_local_no_SWR`` model), ``event_key`` is a key into
-        ``event_times`` (used for the firing rate).
-
-    """
-    ax_mod, ax_psth = axes
-    lag_bounds = lag_time[0], lag_time[-1]
-    lag_ms = 1e3 * lag_time
-
-    # ── Sub-row 1: overlaid modulation curves ──
-    # The block is the design's own order (``CURVE_SOURCES``), not the order
-    # the model's name lists its classes in.
-    n_basis = spline_basis.shape[1]
-    drawn = []
-    for cfg in model_configs:
-        model, coefficients = curve_coefficients(cfg["curve"], n_basis)
-        result = glm_results[model]
-        modulation, standard_error = curve_standard_error(
-            spline_basis,
-            np.asarray(result.params)[coefficients],
-            np.asarray(result.covariance)[coefficients, coefficients],
-        )
-        upper = modulation + standard_error
-        lower = modulation - standard_error
-        drawn += [modulation, upper, lower]
-
-        ax_mod.plot(lag_ms, modulation, color=cfg["color"], label=cfg["label"])
-        ax_mod.fill_between(lag_ms, lower, upper, color=cfg["color"], alpha=0.2, lw=0)
-
-    ax_mod.axhline(0, color="black", linestyle="--", linewidth=0.5)
-    ax_mod.axvline(0, color="black", linestyle="--", linewidth=0.5)
-    modulation_bounds = modulation_axis_bounds(drawn)
-    ax_mod.set_ylim(modulation_bounds)
-    modulation_ticks = modulation_axis_ticks(modulation_bounds)
-    ax_mod.set_yticks(np.log(modulation_ticks))
-    ax_mod.set_yticklabels([f"{tick:g}" for tick in modulation_ticks])
-    ax_mod.set_ylabel("GLM\nmodulation")
-    ax_mod.tick_params(labelbottom=False)
-    ax_mod.set_title(
-        "Example mPFC unit (penalized fit, ±1 posterior SE)",
-        fontsize=SMALL_SIZE,
-        pad=4,
-    )
-
-    # ── Sub-row 2: the firing rate around event starts ──
-    # The rate in 10-ms lag bins around each event start, per kind of event.
-    for cfg in model_configs:
-        events = event_times[cfg["event_key"]]
-        if len(events) == 0:
-            continue
-        psth_centers, rate = peri_event_rate(
-            neuron_spike_times,
-            events["start_time"].to_numpy(),
-            lag_bounds,
-            bin_s=PSTH_BIN_S,
-        )
-        ax_psth.plot(1e3 * psth_centers, rate, color=cfg["color"], label=cfg["label"])
-
-    ax_psth.axvline(0, color="black", linestyle="--", linewidth=0.5)
-    ax_psth.set_xlim(lag_ms[0], lag_ms[-1])
-    ax_psth.set_xticks((lag_ms[0], 0, lag_ms[-1]))
-    ax_psth.set_xlabel("Time from event start (ms)")
-    ax_psth.set_ylabel("Firing\nrate (Hz)")
-
-
-# ---------------------------------------------------------------------------
-# Panel b — Population heatmaps (accepts axes)
-# ---------------------------------------------------------------------------
-
-
-#: Panel b's color scale ends at this rate change and its inverse; a larger
-#: change is drawn in the end's color, which the scale's end labels say.
-MODULATION_COLOR_LIMIT = 2.0
-
-
-def plot_population_heatmaps(modulations, lag_time, axes):
-    """Every unit's modulation by each kind of event, on ``axes`` (SWR, then
-    No SWR), the units in one order: the time of the peak of their SWR
-    modulation. The SWR panel is first because it sets the order.
-
-    Parameters
-    ----------
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves (log rate), keys ``swr`` and ``no_swr``.
-    lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-    axes : list of 2 matplotlib.axes.Axes
-        The SWR panel and the No SWR panel.
-
-    Returns
-    -------
-    matplotlib.image.AxesImage
-        The last image, for the shared color scale.
-    """
-    peak_times = lag_time[np.argmax(np.abs(modulations["swr"]), axis=0)]
-    order = np.argsort(peak_times)
-    limit = np.log(MODULATION_COLOR_LIMIT)
-    lag_ms = 1e3 * lag_time
-    for ax, (_, _, key, name, color) in zip(axes, reversed(KINDS), strict=True):
-        image = ax.imshow(
-            modulations[key][:, order].T,
-            aspect="auto",
-            cmap="RdBu_r",
-            vmin=-limit,
-            vmax=limit,
-            extent=[lag_ms[0], lag_ms[-1], len(order), 0],
-            interpolation="none",
-        )
-        ax.axvline(0, color="k", linewidth=0.5, linestyle="--")
-        # Half way to each end: the two panels' end ticks would run together.
-        ax.set_xticks((0.5 * lag_ms[0], 0, 0.5 * lag_ms[-1]))
-        ax.yaxis.set_major_locator(MaxNLocator(4, integer=True))
-        ax.set_title(name, fontsize=SMALL_SIZE, color=color, pad=2)
-    return image
-
-
-# ---------------------------------------------------------------------------
-# Panel c — Population average (accepts ax)
-# ---------------------------------------------------------------------------
-
-
-def plot_population_average(modulations, pop_df, lag_time, ax):
-    """Plot the animal-balanced population modulation ± SEM over animals.
-
-    Each unit's curve is taken relative to its own value at the window's first
-    lag (−200 ms), the reference the Part 4 timing values use, so the panel shows
-    the event-locked change rather than the whole-window level that low-rate
-    units carry. The curves are then reduced unit -> session -> animal
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.animal_balanced_unit_curve`):
-    every animal weighs the same however many of the units are its, and the
-    band is the standard error over animals. The kinds are named by the
-    figure's legend.
-
-    Parameters
-    ----------
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves, keys ``swr`` and ``no_swr``.
-    pop_df : pd.DataFrame
-        One row per unit, in the order of the columns of ``modulations``, with
-        ``nwb_file_name``, ``epoch_name`` and ``animal``.
-    lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-    ax : matplotlib.axes.Axes
-        The panel's axes.
-    """
-    lag_ms = lag_time * 1000
-    sessions = (pop_df["nwb_file_name"] + "_" + pop_df["epoch_name"]).to_numpy()
-    animals = pop_df["animal"].to_numpy()
-
-    for _, _, name, label, color in KINDS:
-        arr = modulations[name] - modulations[name][:1]
-        mean, sem = population_statistics.animal_balanced_unit_curve(
-            arr, sessions, animals
-        )
-
-        ax.plot(lag_ms, mean, color=color, label=label)
-        ax.fill_between(lag_ms, mean - sem, mean + sem, color=color, alpha=0.2, lw=0)
-
-    ax.axhline(0, color="k", linewidth=0.5, linestyle="--")
-    ax.axvline(0, color="k", linewidth=0.5, linestyle="--")
-    ax.set_xlabel("Time from event start (ms)")
-    ax.set_ylabel(f"Log firing rate change re {lag_ms[0]:.0f} ms\n(mean over animals)")
-    ax.set_xlim(lag_ms[0], lag_ms[-1])
-    ax.set_xticks((lag_ms[0], 0, lag_ms[-1]))
-    ax.set_title(
-        f"Mean over {pop_df['animal'].nunique()} animals ± SEM "
-        f"({modulations['swr'].shape[1]:,} units)",
-        fontsize=SMALL_SIZE,
-        pad=4,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Panel d — Held-out significance + best model (accepts axes)
-# ---------------------------------------------------------------------------
-
-#: Panel d's bars: how each is labeled, which held-out test it reads, and its
-#: color. "Non-local" is every non-local event, with or without an SWR. The
-#: "beyond control" bar is the engagement comparison -- does a no-SWR event
-#: predict held-out spikes beyond a duration-matched non-event baseline drawn
-#: from the same bouts?
-SIGNIFICANCE_BARS = (
-    ("SWR", "SWR", "SWR"),
-    ("Non-local", "non_local", "Non-Local"),
-    ("No SWR", "non_local_no_SWR", "No SWR"),
-    ("Beyond\ncontrol", "engagement", "Combined"),
+LAYOUT = (
+    (*STACK_CELLS, None),
+    CLASS_CELLS,
+    (*SUMMARY_CELLS, *RECENT_CELLS),
+    (REWARD_MODEL_CELL, "heldout"),
 )
+"""The rows, each its cells left to right: a, a pair of clocks per kind (the
+empty cell at the row's end holds the classes' legend); b, a pair of clocks
+per class; c, the current well's arm (two cells), then d, the arms visited
+recently (two cells); e, reward (one cell), then f, the held-out gains of
+the terms the text tests, filling the row (as Figure 3's model row)."""
+
+CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
+"""The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
+c's two; d's two have their own y axes (:data:`D_INNER_GAP`)."""
+
+#: The axes height (in) of every row, as Figures 3 and 6 have them, and the
+#: gaps after the rows (after a, its two-line clock labels and b's class
+#: titles; after b, its labels and c's and d's two-line titles; after c and
+#: d, their two-line x labels and e's two-line title).
+AXES_HEIGHT = 0.95
+ROW_GAPS = {0: 0.72, 1: 0.86, 2: 0.82}
+#: The room (in) above the first row: its titles and letters, and the kinds'
+#: legend above them (``rate_series_panels.draw_kind_legend``).
+TOP_ROOM = 0.62
+#: The rows' cells' relative widths: a clock since arrival (8 s) wider than
+#: until leaving (3 s); a's legend in the empty cell at its end. The model
+#: rows' widths and gaps are in inches (each row is 5.8175 in wide), so that
+#: the value cells are ``rate_series_panels.VALUE_CELL_WIDTH_IN`` wide.
+_CLOCK_WIDTHS = (1.45, 1.0)
+#: The gaps between groups of cells (shares of a cell's width in rows a and
+#: b; inches in rows c to f): a's two kinds; b's classes; between c and d (d's
+#: first cell has tick labels and no y label); d's two cells (room for the
+#: recency curve's own y label); c's two cells (one y axis: room between
+#: their titles); between e and f (room for f's y label).
+A_GAP, B_GAP = 0.45, 0.4
+C_D_GAP, D_INNER_GAP, C_INNER_GAP, E_F_GAP = 0.6, 0.62, 0.2, 0.75
+#: c's leaving curve's width (in).
+LEAVING_WIDTH_IN = 1.0
+ROW_WIDTHS = {
+    0: _CLOCK_WIDTHS * 2 + (1.75,),
+    1: _CLOCK_WIDTHS * 3,
+    2: (
+        VALUE_CELL_WIDTH_IN,
+        LEAVING_WIDTH_IN,
+        VALUE_CELL_WIDTH_IN,
+        ROW_WIDTH_IN
+        - 2 * VALUE_CELL_WIDTH_IN
+        - LEAVING_WIDTH_IN
+        - C_INNER_GAP
+        - C_D_GAP
+        - D_INNER_GAP,
+    ),
+    3: (VALUE_CELL_WIDTH_IN, ROW_WIDTH_IN - VALUE_CELL_WIDTH_IN - E_F_GAP),
+}
+#: The gap between the two cells of a's and b's pairs of clocks (a share of
+#: a cell's width): room between one cell's last tick label and the next's
+#: first.
+PAIR_INNER_GAP = 0.22
 
 
-def _label_bars(ax, heights):
-    """Write each bar's percent above it, in one row along the top of the axes:
-    clear of the bars and of the animals' dots, whose spread would otherwise
-    set each label's height."""
-    for x, height in enumerate(heights):
-        if height > 2:
-            ax.annotate(
-                f"{height:.0f}%",
-                (x, 1.0),
-                xycoords=ax.get_xaxis_transform(),
-                xytext=(0, -1),
-                textcoords="offset points",
-                ha="center",
-                va="top",
-                fontsize=SMALL_SIZE,
-            )
-
-
-def plot_significance(
-    df, ax, alpha=CALLED_ALPHA, n_control_draws=DEFAULT_CONTROL_DRAWS
-):
-    """Descriptive share of units whose regressor beats the control null: bars
-    pooled over units, dots one per animal.
-
-    A unit counts when its plus-one Monte Carlo p-value is below ``alpha``.
-    The denominator is the units actually tested for that class: a unit whose
-    session had no events of a class is untested for it, not a negative
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.called_fractions`).
-    An animal's share is the mean of its sessions' shares
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.called_fraction_by_animal`).
-    This is a descriptive implementation preview, not population inference:
-    units within a session and animal are not independent replicates.
-
-    The p-value is ``(r + 1) / (R + 1)`` over ``R`` usable draws, so it cannot
-    be zero. Every share here inherits that resolution, which is why
-    ``n_control_draws`` is drawn on the panel. The dashed line is ``alpha``,
-    the share called by chance.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        One row per unit: the held-out p-value columns, and the ``animal``,
-        ``nwb_file_name`` and ``epoch_name`` the animals' shares group by.
-    ax : matplotlib.axes.Axes
-    alpha : float
-        The raw empirical-p threshold.
-    n_control_draws : int
-        Matched-control draws in each unit's null.
-    """
-    fractions = population_statistics.called_fractions(df, alpha)["fraction"]
-    ax.axhline(100 * alpha, color="0.5", linewidth=0.6, linestyle="--")
-    ax.annotate(
-        "chance",
-        (1.0, 100 * alpha),
-        xycoords=ax.get_yaxis_transform(),
-        xytext=(2, 0),
-        textcoords="offset points",
-        ha="left",
-        va="center",
-        color="0.4",
-        fontsize=SMALL_SIZE,
-    )
-    labels, heights, tops = [], [], []
-    for x, (label, name, color) in enumerate(SIGNIFICANCE_BARS):
-        height = 100 * fractions[name]
-        animals = (
-            100
-            * population_statistics.called_fraction_by_animal(df, name, alpha)[
-                "fraction"
-            ].to_numpy()
-        )
-        ax.bar(x, height, width=0.7, color=COLORS[color], edgecolor="none")
-        ax.scatter(
-            x + np.linspace(-0.16, 0.16, len(animals)) * (len(animals) > 1),
-            animals,
-            s=3,
-            color="k",
-            lw=0,
-            zorder=3,
-        )
-        labels.append(label)
-        heights.append(height)
-        tops.append(max(height, animals.max()))
-    _label_bars(ax, heights)
-
-    ax.set_xticks(range(len(labels)), labels, rotation=30, ha="right")
-    ax.set_ylabel("% units")
-    ax.set_ylim(0, max(100 * alpha * 1.2, max(tops) * 1.25))
-    # Say both the raw-p threshold and R on the panel: this is a descriptive
-    # preview, and its Monte Carlo resolution is part of what the bars mean.
-    # Left-aligned and in short lines: the panel is narrow.
-    min_pvalue = empirical_pvalue_floor(n_control_draws)["min_pvalue"]
-    ax.set_title(
-        f"Raw empirical p < {alpha:g}\n(descriptive)\n"
-        f"R={n_control_draws}, min p={min_pvalue:.3f}",
-        fontsize=SMALL_SIZE,
-        loc="left",
-    )
-
-
-def plot_best_model_selection(df, ax):
-    """Distribution of the best model per unit, by held-out deviance.
-
-    Each bar is a share of the units with a best model
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.best_model_fractions`).
-    """
-    model_order = ["constant", "SWR", "non_local", "SWR + non_local_no_SWR"]
-    model_labels = ["Constant", "SWR", "Non-local", "SWR +\nNo SWR"]
-    model_colors = ["0.6", COLORS["SWR"], COLORS["Non-Local"], COLORS["Combined"]]
-
-    fractions = population_statistics.best_model_fractions(df, model_order)
-    heights = [100 * fractions[m] for m in model_order]
-
-    ax.bar(
-        range(len(heights)), heights, width=0.7, color=model_colors, edgecolor="none"
-    )
-    _label_bars(ax, heights)
-    ax.set_xticks(range(len(model_labels)), model_labels, rotation=30, ha="right")
-    ax.set_ylabel("% units")
-    ax.set_ylim(0, max(heights) * 1.25)
-    ax.set_title("Best model\n(held-out deviance)", fontsize=SMALL_SIZE, loc="left")
-
-
-# ---------------------------------------------------------------------------
-# Main Figure Assembly
-# ---------------------------------------------------------------------------
-
-
-def generate_figure(
-    nwb_file_name="wilbur20210329_.nwb",
-    epoch_name="02_r1",
-    neuron_ind=27,
-    data_dir=None,
-    stop_cohort="at_well",
-    fitter="jax",
-    penalty_sigma=DEFAULT_PENALTY_SIGMA,
-):
-    """Generate composite Figure 5.
-
-    Parameters
-    ----------
-    nwb_file_name : str
-        NWB file for the single-neuron example.
-    epoch_name : str
-        Epoch name.
-    neuron_ind : int
-        mPFC neuron index.
-    data_dir : Path
-        Directory containing processed data.
-    stop_cohort : {"at_well", "all_stops"}
-        Population the panels describe. The example neuron is refit here, so it
-        must be cut the same way the population bundle in ``data_dir`` was; the
-        suffixed ``_allstops`` bundle is read for ``all_stops``.
-    fitter : {"jax"}
-        Backend the example neuron's GLMs are fit with -- the batched one the
-        population bundle was fit with, and the only one with a penalized path.
-    penalty_sigma : float
-        Prior standard deviation of an event-basis coefficient, on the log-rate
-        scale. Only the canonical prior is accepted: the runner writes a
-        sensitivity bundle with ``n_control_draws = 0``, so it has no
-        matched-control null for panel d.
-
-    Returns
-    -------
-    fig : matplotlib.figure.Figure
+def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
+    """Draw the figure from :func:`read_content_inputs`' tables (the shares
+    read in merged first cells, ``content_series_panels.merged_share_tables``):
+    the rows laid out by :data:`LAYOUT`, its letters placed, its placement
+    checked and the kinds named above the panels.
 
     Raises
     ------
     ValueError
-        If ``penalty_sigma`` is not the canonical prior, before anything is
-        loaded or fit: that bundle has no held-out p-values for panel d.
+        If a text runs into another or a panel into another
+        (``check_placement``), or a table lacks a line a panel draws.
     """
-    if data_dir is None:
-        data_dir = processed_data_dir()
-    if float(penalty_sigma) != DEFAULT_PENALTY_SIGMA:
-        raise ValueError(
-            f"penalty_sigma={penalty_sigma} names a sensitivity bundle, which "
-            "run_pfc_analysis_bandit.py writes without "
-            "the matched-control null (n_control_draws=0), so panel d has no "
-            f"held-out p-values to draw. Figure 5 is drawn at the canonical "
-            f"prior ({DEFAULT_PENALTY_SIGMA})."
-        )
-    # --- Load single-neuron data ---
-    # The example neuron is refit here, so its session is prepared exactly as
-    # the runner prepares the population's (``analysis.pfc.session``): the
-    # aligned decode and data, the fit mask and excluded time, and the canonical
-    # event sets with the matched non-event control drawn on the session's seed.
-    print(f"Loading data for {nwb_file_name}, {epoch_name}...")
-    logger = logging.getLogger(f"figure05.{nwb_file_name}.{epoch_name}")
-    cohort_stops = None
-    if stop_cohort != "all_stops":
-        cohort_stops, cohort_report = load_session_stop_cohort(
-            nwb_file_name, epoch_name, cohort=stop_cohort
-        )
-        print(
-            f"Stop cohort {stop_cohort}: "
-            f"{cohort_report['n_stops_after']}/{cohort_report['n_stops_before']} stops"
-        )
-    prepared = prepare_session(
-        nwb_file_name,
-        epoch_name,
-        stop_cohort=stop_cohort,
-        cohort_stops=cohort_stops,
-        sampling_frequency=SAMPLING_FREQUENCY,
-        non_local_threshold=DEFAULT_NON_LOCAL_THRESHOLD,
-        logger=logger,
+    tables = merged_share_tables(tables)
+    fig, axes = grid_figure(
+        LAYOUT,
+        axes_height=AXES_HEIGHT,
+        column_gaps={0: A_GAP, 1: B_GAP},
+        row_gaps=ROW_GAPS,
+        pair_gaps={
+            (STACK_CELLS[-1], None): A_GAP,
+            (SUMMARY_CELLS[-1], RECENT_CELLS[0]): C_D_GAP,
+            RECENT_CELLS: D_INNER_GAP,
+            SUMMARY_CELLS: C_INNER_GAP,
+            (REWARD_MODEL_CELL, "heldout"): E_F_GAP,
+            **dict.fromkeys((*pairs(STACK_CELLS), *pairs(CLASS_CELLS)), PAIR_INNER_GAP),
+        },
+        cell_widths=ROW_WIDTHS,
+        joined=CLOSE,
+        top=TOP_ROOM,
     )
-    data = prepared.data
-    time = prepared.time
-    lags = prepared.fit_lags
-    fit_mask = prepared.fit_mask
-    bin_counts = prepared.bin_counts
-    event_times = prepared.event_times
-    event_counts = prepared.event_counts
-    print(
-        f"Fit bins: {bin_counts['n_bins_fit']}/{bin_counts['n_bins_immobile']} "
-        "immobile bins in cohort"
+    draw_where(axes, tables)
+    draw_classes(axes, tables)
+    draw_roles(axes, tables)
+    draw_leaving_curve(axes["leaving_curve"], tables)
+    draw_reward_model(axes, tables)
+    draw_recency_model(axes["recency"], tables)
+    draw_heldout_entries(
+        axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
     )
-    print(
-        f"Events in cohort: {event_counts['n_nonlocal_after']}"
-        f"/{event_counts['n_nonlocal_before']} non-local, "
-        f"{event_counts['n_ripple_after']}/{event_counts['n_ripple_before']} SWRs; "
-        f"matched non-event controls: {len(event_times['matched_control'])}"
-        f"/{len(event_times['non_local'])} placed"
+    fit_full_width(fig)
+    letter_panels(
+        fig,
+        axes,
+        LAYOUT,
+        joined=(STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS),
     )
-
-    immobility_design_matrices, spline_basis, lag_time = make_design_matrices(
-        event_times,
-        data["position_info"],
-        sampling_frequency=SAMPLING_FREQUENCY,
-        lags=lags,
-    )
-
-    neuron_spike_times = data["spike_times"]["mPFC"][neuron_ind]
-    neuron_spike_count = get_spikecount_per_time_bin(neuron_spike_times, time)
-
-    print(f"Fitting GLM models (fitter: {fitter}, prior sigma: {penalty_sigma})...")
-    glm_results, _ = fit_immobility_models(
-        fit_mask,
-        immobility_design_matrices,
-        neuron_spike_count,
-        fitter=fitter,
-        penalties=model_penalties(immobility_design_matrices, penalty_sigma),
-    )
-
-    # The models are fit over +/-250 ms and reported over +/-200 ms, as the
-    # bundle's curves are: the spline's boundary behavior stays outside the
-    # window the panel draws.
-    report_mask = in_report_window(lag_time)
-    spline_basis = spline_basis[report_mask]
-    lag_time = lag_time[report_mask]
-
-    # --- Load population data ---
-    print(
-        f"Loading population data (prior sigma {penalty_sigma}, "
-        f"R={DEFAULT_CONTROL_DRAWS} control draws)..."
-    )
-    pop_df, modulations, pop_lag_time = load_population_data(
-        data_dir,
-        # No firing-rate cutoff, as Part 4's values (the lead, 2026-10-29):
-        # every unit with a usable fit.
-        min_firing_rate=MIN_FIRING_RATE_HZ,
-        artifact_suffix=stop_cohort_suffix(stop_cohort),
-    )
-
-    return assemble_figure(
-        lag_time=lag_time,
-        spline_basis=spline_basis,
-        neuron_spike_times=neuron_spike_times,
-        glm_results=glm_results,
-        event_times=event_times,
-        pop_df=pop_df,
-        modulations=modulations,
-        pop_lag_time=pop_lag_time,
-    )
-
-
-# The panel letters as they sit in the figure: the letters of a row share a
-# height, the letters of a column a left edge.
-LETTER_ROWS = ("ab", "cd")
-LETTER_COLUMNS = ("ac", "bd")
-
-
-def assemble_figure(
-    lag_time,
-    spline_basis,
-    neuron_spike_times,
-    glm_results,
-    event_times,
-    pop_df,
-    modulations,
-    pop_lag_time,
-):
-    """Lay out and draw the four panels from already-loaded inputs.
-
-    Split from ``generate_figure`` so the layout can be drawn, and checked for
-    overlapping text, without loading a session or fitting a unit.
-
-    Parameters
-    ----------
-    lag_time : np.ndarray, shape (n_report_lags,)
-        Reported lags of the example unit's curves, in seconds.
-    spline_basis : np.ndarray, shape (n_report_lags, n_basis)
-        Spline basis one event block of the parameters multiplies.
-    neuron_spike_times : np.ndarray
-        Spike times of the example unit (seconds).
-    glm_results : dict[str, fitted GLM result]
-        The example unit's fits; the two kernel blocks of
-        ``SWR + non_local_no_SWR`` are drawn, with its ``covariance``.
-    event_times : dict[str, pd.DataFrame]
-        Event interval tables for the example unit's firing rate.
-    pop_df : pd.DataFrame
-        One row per population unit (held-out p-values, best model, and the
-        ``nwb_file_name``, ``epoch_name`` and ``animal`` panels c and d group
-        by), in the order of the columns of ``modulations``.
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves, keys ``swr`` and ``no_swr``.
-    pop_lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-
-    Returns
-    -------
-    fig : matplotlib.figure.Figure
-
-    Raises
-    ------
-    ValueError
-        If a text runs into another or a panel's drawing into another panel's
-        (``check_placement``).
-    """
-    print("Assembling composite figure...")
-    fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
-    # One grid for both rows, so the panels of a column share a left edge:
-    # a over c, b over d.
-    grid = GridSpec(
-        2, 4, figure=fig, height_ratios=[1.25, 1.0], hspace=0.62, wspace=0.75,
-        left=0.085, right=0.935, top=0.9, bottom=0.12,
-    )  # fmt: skip
-
-    # ── Panel a: one unit, its modulation over its firing rate ──
-    a_grid = grid[0, :2].subgridspec(2, 1, hspace=0.12, height_ratios=[1.0, 0.8])
-    ax_a_mod = fig.add_subplot(a_grid[0])
-    ax_a_psth = fig.add_subplot(a_grid[1], sharex=ax_a_mod)
-    plot_single_neuron_overlay(
-        axes=[ax_a_mod, ax_a_psth],
-        lag_time=lag_time,
-        spline_basis=spline_basis,
-        neuron_spike_times=neuron_spike_times,
-        glm_results=glm_results,
-        event_times=event_times,
-        model_configs=[
-            {"curve": curve, "label": name, "color": color, "event_key": event_key}
-            for curve, event_key, _, name, color in KINDS
-        ],
-    )
-
-    # ── Panel b: every unit, each kind, one order, one color scale ──
-    b_grid = grid[0, 2:].subgridspec(1, 3, width_ratios=[1, 1, 0.07], wspace=0.14)
-    ax_b = [fig.add_subplot(b_grid[0])]
-    ax_b.append(fig.add_subplot(b_grid[1], sharey=ax_b[0]))
-    image = plot_population_heatmaps(modulations, pop_lag_time, ax_b)
-    ax_b[0].set_ylabel("mPFC unit, by time of SWR peak")
-    ax_b[1].tick_params(labelleft=False)
-    # One x label for both: centered under the pair, as a label of the first.
-    first, second = (ax.get_position() for ax in ax_b)
-    ax_b[0].set_xlabel("Time from event start (ms)")
-    ax_b[0].xaxis.label.set_x((0.5 * (first.x0 + second.x1) - first.x0) / first.width)
-    limit = np.log(MODULATION_COLOR_LIMIT)
-    ax_b_scale = fig.add_subplot(b_grid[2])
-    scale = fig.colorbar(image, cax=ax_b_scale, ticks=[-limit, 0, limit])
-    scale.ax.set_yticklabels(
-        [f"≤{1 / MODULATION_COLOR_LIMIT:g}×", "1×", f"≥{MODULATION_COLOR_LIMIT:g}×"]
-    )
-    scale.ax.tick_params(length=2)
-    scale.outline.set_linewidth(0.5)
-    scale.set_label("Firing rate change", labelpad=1)
-
-    # ── Panel c: the population's modulation, the mean over animals ──
-    ax_c = fig.add_subplot(grid[1, :2])
-    plot_population_average(modulations, pop_df, pop_lag_time, ax_c)
-
-    # ── Panel d: the share of units called, and each unit's best model ──
-    ax_d = [fig.add_subplot(grid[1, 2]), fig.add_subplot(grid[1, 3])]
-    plot_significance(pop_df, ax_d[0])
-    plot_best_model_selection(pop_df, ax_d[1])
-
-    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for *_, color in KINDS]
-    fig.legend(
-        handles, [name for *_, name, _ in KINDS], frameon=False, loc="upper center",
-        bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
-    )  # fmt: skip
-
-    fig.draw_without_rendering()
-    panels_by_letter = {
-        "a": [ax_a_mod, ax_a_psth], "b": [*ax_b, ax_b_scale], "c": [ax_c], "d": ax_d,
-    }  # fmt: skip
-    place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
-    check_placement(fig, panels_by_letter)
+    draw_kind_legend(fig, events_in_fits(tables["units"], JOINT))
     return fig
 
 
-def main(argv: Sequence[str] | None = None):
+def panel_axes(fig: Figure, panel: str) -> Axes:
+    """A lower-row cell's axes of a figure :func:`generate_figure` made, by
+    its name in :data:`LAYOUT` (``grid_figure`` adds them first)."""
+    names = [name for row in LAYOUT for name in row if name is not None]
+    return fig.axes[names.index(panel)]
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description=__doc__,
+        description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
-        "--output-dir",
+        "--content-run-dir",
         type=Path,
-        default=Path("paper/figures/figure05"),
-    )
-    parser.add_argument("--nwb-file-name", type=str, default="wilbur20210329_.nwb")
-    parser.add_argument("--epoch-name", type=str, default="02_r1")
-    parser.add_argument("--neuron-ind", type=int, default=27)
-    parser.add_argument("--data-dir", type=Path, default=processed_data_dir())
-    parser.add_argument(
-        "--stop-cohort",
-        type=str,
-        default="at_well",
-        choices=["at_well", "all_stops"],
-        help=(
-            "Population the figure describes (default: at_well, the canonical "
-            "bundle). 'all_stops' refits the example neuron without the stop "
-            "restriction and reads the '_allstops' population bundle."
-        ),
-    )
-    parser.add_argument(
-        "--fitter",
-        type=str,
-        default="jax",
-        choices=["jax"],
-        help=(
-            "Backend the example neuron's GLMs are fit with (default and only "
-            "choice: jax, the one the population bundle was fit with and the "
-            "only one with a penalized path)."
-        ),
-    )
-    parser.add_argument(
-        "--penalty-sigma",
-        type=float,
-        default=DEFAULT_PENALTY_SIGMA,
-        help=(
-            "Prior standard deviation of an event-basis coefficient, on the "
-            f"log-rate scale (default: {DEFAULT_PENALTY_SIGMA}). The example "
-            "neuron is refit under it and the population bundle fit under it "
-            "is read. Only the canonical prior's bundle carries the null panel "
-            "d needs, so another value is refused."
-        ),
-    )
-    parser.add_argument(
-        "--gpu",
-        type=int,
         default=None,
-        help="Fit on this GPU instead of the emptiest free one.",
+        help="The content series run of the panels "
+        "(default: paths.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
-        "--allow-cpu",
-        action="store_true",
-        help="Permit the batched fitter to run on CPU when no GPU is free.",
+        "--rates-dir",
+        type=Path,
+        default=None,
+        help="A folder whose summaries/ hold the rates stage's tables "
+        "(default: the content run's own).",
     )
-    parser.add_argument("--show", action="store_true")
-
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path("paper/figures/figure05")
+    )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Before JAX initializes a backend (which is later than the import, and
-    # checked afterward): the panel's fit runs on the same backend the
-    # population bundle was fit with, on a card nobody else is using.
-    if args.fitter == "jax":
-        record = configure_jax_gpu(gpu=args.gpu, allow_cpu=args.allow_cpu)
-        print(f"JAX device: {record}")
-
-    fig = generate_figure(
-        nwb_file_name=args.nwb_file_name,
-        epoch_name=args.epoch_name,
-        neuron_ind=args.neuron_ind,
-        data_dir=args.data_dir,
-        stop_cohort=args.stop_cohort,
-        fitter=args.fitter,
-        penalty_sigma=args.penalty_sigma,
-    )
-
+    run_dir = args.content_run_dir or paths.content_series_run_dir()
+    rates_dir = args.rates_dir or run_dir
+    fig = generate_figure(read_content_inputs(run_dir, rates_dir))
     check_journal_limits(fig)
-    print(f"Saving to {args.output_dir}...")
+    check_full_width(fig)
+    logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)
-
-    if args.show:
-        plt.show()
-    else:
-        plt.close("all")
-
-    print("Done.")
+    record = figure_record(
+        run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
+    )
+    record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
+    record["heldout"] = heldout_files_record(run_dir)
+    write_json(
+        args.output_dir / "figure05.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
+    plt.close(fig)
 
 
 if __name__ == "__main__":

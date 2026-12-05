@@ -222,7 +222,7 @@ _PANEL_REGISTRY: dict[str, Callable[[Axes, _PanelContext], None]] = {
     "is_current_patch": _plot_is_current_patch,
     "is_last_rewarded_noncurrent_patch": _plot_is_last_rewarded_noncurrent_patch,
     "is_prev_patch": _plot_is_prev_patch,
-    # Family-A per-stop rate design matrix.
+    # The stop-level reward-history covariates.
     "reward_lag_kernel": _plot_reward_lag_kernel,
     "reward_fraction_last10_known_trials": _plot_reward_rate_trial_k10,
     "did_last_completed_trip_switch_patch": _plot_last_completed_trip_switch,

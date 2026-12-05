@@ -195,7 +195,14 @@ def test_the_committed_cohort_is_whatever_the_register_analyzes(monkeypatch):
 
 
 GOOD_ROWS = [
-    ["a20200101_.nwb", "02_r1", "analyzed", "", "", "True"],
+    [
+        "a20200101_.nwb",
+        "02_r1",
+        "excluded",
+        "FIRST_EXPOSURE",
+        "p(R) 1 then 0.5",
+        "True",
+    ],
     ["a20200101_.nwb", "04_r2", "pending", "PENDING_POPULATE", "no PIM row", "False"],
     ["b20200101_.nwb", "*", "excluded", "NO_NWB", "no NWB file anywhere", "False"],
 ]
@@ -248,8 +255,20 @@ def test_a_well_formed_register_is_read_by_epoch(tmp_path):
             "not first exposure",
         ),
         (
-            ["a20200105_.nwb", "02_r1", "analyzed", "", "", "True"],
+            ["a20200105_.nwb", "02_r1", "excluded", "FIRST_EXPOSURE", "x", "True"],
             "a has more than one first-exposure epoch",
+        ),
+        (
+            ["c20200101_.nwb", "02_r1", "analyzed", "", "", "True"],
+            "a first-exposure epoch is excluded for FIRST_EXPOSURE",
+        ),
+        (
+            ["c20200101_.nwb", "02_r1", "excluded", "NO_TRIAL_INTERVALS", "x", "True"],
+            "a first-exposure epoch is excluded for FIRST_EXPOSURE",
+        ),
+        (
+            ["c20200101_.nwb", "02_r1", "excluded", "FIRST_EXPOSURE", "x", "False"],
+            "FIRST_EXPOSURE is the reason of a first-exposure epoch only",
         ),
     ],
     ids=[
@@ -268,6 +287,9 @@ def test_a_well_formed_register_is_read_by_epoch(tmp_path):
         "first-exposure-blank",
         "star-first-exposure",
         "two-first-exposures-of-one-animal",
+        "first-exposure-analyzed",
+        "first-exposure-other-reason",
+        "first-exposure-reason-unflagged",
     ],
 )
 def test_a_malformed_register_is_refused(tmp_path, bad_row, message):
@@ -542,12 +564,11 @@ def test_an_animal_with_no_analyzed_epoch_is_not_listed(small_register):
 def test_first_exposure_epochs_are_the_flagged_ones_whatever_their_status(
     tmp_path, monkeypatch
 ):
-    """An excluded epoch is flagged like an analyzed one (peanut's is excluded),
-    and an animal may have none."""
+    """Every flagged epoch, and an animal may have none."""
     rows = [
-        ["b20200102_.nwb", "02_r1", "excluded", "NO_TRIAL_INTERVALS", "x", "True"],
+        ["b20200102_.nwb", "02_r1", "excluded", "FIRST_EXPOSURE", "x", "True"],
         ["b20200103_.nwb", "02_r1", "analyzed", "", "", "False"],
-        ["a20200101_.nwb", "04_r2", "analyzed", "", "", "True"],
+        ["a20200101_.nwb", "04_r2", "excluded", "FIRST_EXPOSURE", "x", "True"],
         ["a20200101_.nwb", "02_r1", "analyzed", "", "", "False"],
         ["c20200101_.nwb", "02_r1", "analyzed", "", "", "False"],
     ]
@@ -559,6 +580,40 @@ def test_first_exposure_epochs_are_the_flagged_ones_whatever_their_status(
         ("b20200102_.nwb", "02_r1"),
     ]
     assert first_exposure_epochs(read_register(path)) == first_exposure_epochs()
+
+
+def test_a_first_exposure_entry_is_excluded():
+    assert reason_status(Reason.FIRST_EXPOSURE) is Status.EXCLUDED
+
+
+def test_analyzed_epochs_leave_a_listed_first_exposure_epoch_out(tmp_path, monkeypatch):
+    """Spyglass lists the first-exposure epoch (it was decoded); the cohort
+    leaves it out for every consumer without an error (project lead,
+    2026-12-01)."""
+    first = ("a20200101_.nwb", "08_r4")
+    row = [*first, "excluded", "FIRST_EXPOSURE", "p(R) 1 then 0.5", "True"]
+    path = _write_register(tmp_path / "epoch_register.csv", [*ROWS, row])
+    monkeypatch.setattr(epoch_register, "REGISTER_PATH", path)
+    _listing(monkeypatch, [ANALYZED[0], first, *PENDING, ANALYZED[1]])
+
+    assert list(analyzed_epochs().index) == ANALYZED
+    assert first not in analyzed_epoch_ids()
+    assert first_exposure_epochs() == [first]
+
+
+def test_the_committed_first_exposure_epochs_are_excluded_for_it():
+    """peanut's too, though its trials were not parsed either: the task comes
+    before Spyglass in the rule's order, and its evidence names both."""
+    register = read_register()
+    flagged = register[register["first_exposure"]]
+
+    assert len(flagged) == 5
+    assert (flagged["status"] == Status.EXCLUDED).all()
+    assert (flagged["reason"] == Reason.FIRST_EXPOSURE).all()
+    assert (
+        "noPrePostTrialTimes"
+        in flagged.loc[("peanut20201124_.nwb", "02_r1"), "evidence"]
+    )
 
 
 def test_the_committed_register_flags_one_first_exposure_epoch_per_animal():

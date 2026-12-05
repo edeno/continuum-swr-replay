@@ -42,7 +42,7 @@ from continuum_swr_replay.reported.values import (
 
 def state_composition_values(events: pd.DataFrame, source: str) -> list[Value]:
     """Question 2d.10: the mean share of an SWR or no-SWR event in Continuous and in
-    Fragmented (Figure 3b)."""
+    Fragmented (Figure 3d)."""
     make = value_factory(state_composition_values, source, TAGS["state_composition"])
     statistics = event_statistics.state_composition_statistics(events)
     values = []
@@ -226,7 +226,7 @@ _SPEED_PROPERTIES = ("speed", "transport_speed")
 
 def speed_values(events: pd.DataFrame, source: str) -> list[Value]:
     """Question 2d.2: how fast the events' content moves, non-SWR against SWR,
-    as :func:`property_values`: the MAP line-fit speed (Figure 3d) and the
+    as :func:`property_values`: the MAP line-fit speed (Figure 3c) and the
     transport-slope speed (the supplement's S3b), read from the event-speed
     output (``analysis/event_properties/event_speed.py`` has the two
     definitions)."""
@@ -351,7 +351,7 @@ _DISTANCE_BANDS = {
 
 
 def content_distance_values(events: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2d.1 and the distance panel of Figure 3 (3g): for
+    """Question 2d.1 and the distance panel of Figure 4 (4c): for
     each class, the share of the events whose content lies under 20 cm, 20 to
     100 cm, and 100 cm or more from the animal (the mean over the event's bins
     of the absolute distance along the track of the decoded place from the

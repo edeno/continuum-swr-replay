@@ -364,17 +364,6 @@ def test_fits_without_a_standard_error_use_their_p_values():
     assert result["significant_fraction"] == 0.5
 
 
-def test_the_exp_median_ratio_divides_each_fit_s_own_gated_session_median():
-    log = np.log
-    # a: session median log 6 (its median over animals is log sqrt(96)); the
-    # runaway fit is left out. b: log 2. The ratio of the exps is 3; the ratio
-    # of the medians themselves, log 6 / log 2, is 2.58.
-    a = _fits([log(6), log(6), log(6), log(16), 500.0], ["a", "a", "a", "b", "b"])
-    b = _fits([log(1), log(2), log(4)], ["a", "b", "c"])
-    assert stats.gated_exp_median_ratio(a, b, "x") == pytest.approx(3.0)
-    assert stats.gated_exp_median_ratio(b, a, "x") == pytest.approx(1 / 3)
-
-
 # --- one coefficient in two fits of the same sessions ---------------------------------
 
 
@@ -572,74 +561,6 @@ def test_the_aic_difference_refuses_two_fits_of_one_session():
 
 
 # --- separation -----------------------------------------------------------------------
-
-
-def test_separated_fraction_counts_only_a_true_flag():
-    fits = pd.DataFrame({"separated": [True, False, None, True]})
-    assert stats.separated_fraction(fits) == 0.5
-
-
-def test_known_fraction_is_the_share_of_fits_with_a_value():
-    fits = pd.DataFrame({"cv": [0.5, NAN, -1.0, NAN, NAN]})
-    assert stats.known_fraction(fits, "cv") == 0.4
-
-
-def test_fits_carrying_need_every_term():
-    fits = pd.DataFrame({"coef_x": [1.0, NAN, 2.0], "coef_y": [1.0, 1.0, NAN]})
-    assert list(stats.fits_carrying(fits, ["x"]).index) == [0, 2]
-    assert list(stats.fits_carrying(fits, ["x", "y"]).index) == [0]
-
-
-def test_term_separation_counts_fits_flagging_any_of_the_terms():
-    fits = pd.DataFrame({"separated_terms": ["x|y", "", None, "z", "y", "xx|y"]})
-    # x or z is named by the first and fourth fits; "xx" is another term
-    assert stats.term_separation_statistics(fits, ["x", "z"]) == {
-        "n_fits": 6,
-        "n_flagged": 2,
-        "flagged_fraction": pytest.approx(1 / 3),
-    }
-    assert stats.term_separation_statistics(fits, ["y"])["n_flagged"] == 3
-
-
-def test_rung_separation_range_is_over_the_rungs_that_carry_the_term():
-    fits = pd.DataFrame(
-        {
-            "model": ["S1_a"] * 4 + ["S2_a"] * 3 + ["S10_b"] * 2 + ["S11_c"],
-            # S1_a and S11_c have no coefficient for t in any fit. One fit of
-            # S2_a lacks it too, and is still a fit of a rung that carries t.
-            "coef_t": [NAN] * 4 + [0.1, NAN, 0.3] + [0.5, 0.6] + [NAN],
-            "separated": [True] * 4 + [True, False, False] + [True, True] + [False],
-            "separated_terms": ["t"] * 4 + ["t", "t|u", "u"] + ["u", ""] + ["t"],
-        }
-    )
-    # S2_a: 3 fits, 1 separated, 2 flagging t; S10_b: 2 fits, 2 separated, 0 flagging
-    assert stats.rung_separation_range(fits, "t") == {
-        "n_rungs": 2,
-        "n_fits_min": 2,
-        "n_fits_max": 3,
-        "n_separated_min": 1,
-        "n_separated_max": 2,
-        "n_flagged_min": 0,
-        "n_flagged_max": 2,
-    }
-
-
-def test_audited_drop_statistics_name_the_first_row_with_the_most_drops():
-    audited = pd.DataFrame(
-        {
-            "model": ["m1", "m2", "m3", "m4"],
-            "term": ["t1", "t2", "t3", "t4"],
-            "n_sessions": [100, 90, 80, 95],
-            "n_dropped": [0, 12, 12, 3],
-        }
-    )
-    assert stats.audited_drop_statistics(audited) == {
-        "n_terms_losing_sessions": 3,
-        "most_dropped": 12,
-        "most_dropped_of": 102,
-        "most_dropped_model": "m2",
-        "most_dropped_term": "t2",
-    }
 
 
 # --- a number over groups -------------------------------------------------------------

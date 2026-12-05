@@ -1,7 +1,7 @@
 """The PFC analyses' entry point to the canonical non-local events and SWRs.
 
 Every family in this paper must describe the same events. The hippocampal
-content and rate ladders read the shipped event table
+content ladders and the rate model read the shipped event table
 (``Processed-Data/replay_content/event_table.parquet``) and the speed-gated
 ``SWR_event`` labels of the SWR source
 (:mod:`~continuum_swr_replay.analysis.event_definition.swr_source`, the direct Kay

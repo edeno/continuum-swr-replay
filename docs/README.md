@@ -8,9 +8,12 @@ it stops drifting; add new docs to the matching home.
 | type | home | what it is |
 |---|---|---|
 | catalog | `docs/models_table.md` | every regression model in R notation (mirrors `model_specs.py`) |
+| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
+| catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
+| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
-| methods and results | `docs/rate_models.md` | how the two event-rate model families work and are checked, with the fits and comparisons that shaped them; the values it quotes are generated markers filled from `paper/reported/` |
+| methods | `docs/rate_models.md` | the event-rate model, its point-process checks, and the dwell statistics |
 | results | `paper/reported/questions.md` (generated) | every reported value, under the question it answers, in the paper's outline |
 | reference | `docs/task_description.md`, `docs/cached_trials_for_testing.md`, `docs/known_issues/` | task/data background |
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
@@ -34,10 +37,13 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [data-lineage.md](data-lineage.md) — *data*: what each stage reads and writes, from the NWB files to the summaries.
 - [development.md](development.md) — *development guide*: the rules for working here (`CLAUDE.md` imports it).
 - [models_table.md](models_table.md) — *catalog*: every model in R formula notation.
+- [rate_series.md](rate_series.md) — *catalog*: the rate series' table of models, in three layers.
+- [content_series.md](content_series.md) — *catalog*: the content series, in the rate series' form.
+- [mpfc_series.md](mpfc_series.md) — *catalog*: the mPFC series, one model per cell and recording day.
 - [covariate_dictionary.md](covariate_dictionary.md) — *definitions*: covariate semantics across families.
 - [behavior_model_covariates.md](behavior_model_covariates.md) — *definitions*: the `qvals_table.parquet` data dictionary.
 - [behavior_models.md](behavior_models.md) — *reference*: the generative behavioral models behind those columns.
-- [rate_models.md](rate_models.md) — *methods and results*: the two event-rate families (A per-stop, B per-bin), how they are checked, and what their fits show.
+- [rate_models.md](rate_models.md) — *methods*: the event-rate model over the well visits, its point-process checks, and the dwell statistics.
 - [task_description.md](task_description.md) — *reference*: the behavioral task and recording setup.
 - [epoch_register.md](epoch_register.md) — *cohort*: the exclusion rule, its reasons, and every excluded or pending epoch.
 - [cached_trials_for_testing.md](cached_trials_for_testing.md) — *reference*: the test-fixture trial cache.
@@ -45,7 +51,6 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
 - [design/](design/) — *design specs*:
   - [model_history.md](design/model_history.md) — why each content rung carries its predictors, retracted numbers included.
   - [cohort_and_timing_rules.md](design/cohort_and_timing_rules.md) — the stop cohorts, the covariate timing rules and the cohort-audit schema.
-  - [duration_aware_history_simulation.md](design/duration_aware_history_simulation.md) — the simulation behind the per-bin rate models' at-risk bins and history.
   - [builder_test_floor.md](design/builder_test_floor.md) — the measured value-level test coverage of the covariate builders.
   - [2026-05-27-figure01-revision-design.md](design/2026-05-27-figure01-revision-design.md) — the Figure 1 revision.
   - [2026-06-23-replay-trajectory-metrics-design.md](design/2026-06-23-replay-trajectory-metrics-design.md) — per-event trajectory metrics (not implemented).
@@ -93,6 +98,8 @@ Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.c
   - [nonlocal_minimum_duration_rounding.md](known_issues/nonlocal_minimum_duration_rounding.md) — the 15 ms minimum is 7 samples.
   - [smooth_by_a_thin_level.md](known_issues/smooth_by_a_thin_level.md) — *open*: a smooth by a level has no support count.
   - [penalized_level_split_by_its_prior.md](known_issues/penalized_level_split_by_its_prior.md) — *open*: with a baseline intercept per session, a penalized level a session holds alone is split by its prior.
+  - [calibration_stops_at_a_failed_fit.md](known_issues/calibration_stops_at_a_failed_fit.md) — *open*: a declared-penalty calibration stops when one unit's first fit fails at a trial penalty.
+  - [block_count_repeated_contingency.md](known_issues/block_count_repeated_contingency.md) — *open*: `trials_since_block_change` continues an old count when a contingency label repeats.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 
 ## Code layout
@@ -154,8 +161,8 @@ builds Part 2's summary from three packages, and `reported/detection.py` Part 1'
 two.
 
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
-`replay_models/`, `rate/`, `content/`, `coupling/` and `choice/` do not import each
-other, and the top-level machinery (`model_specs.py`, `per_bin_design.py`, the
+`replay_models/`, `rate/`, `content/`, `coupling/`, `choice/` and `mpfc/` do not import each
+other, and the top-level machinery (`model_specs.py`, `visit_design.py`, the
 fitters, the cohort, timing and contrast modules) imports none of them. The layering
 test checks these too.
 
@@ -191,13 +198,14 @@ Three tiers:
 
    | dir | producer | holds |
    |---|---|---|
-   | `models_per_bin_rate/` | `scripts/replay_models/rate/fit_per_bin_rate_models.py`, `fit_swr_contrast_rate.py`, `fit_uncertainty_rate.py` | the per-bin rate fits: `all_models.pkl` (Family-B ladder), `swr_contrast_rate.pkl`, `uncertainty_rate.pkl`; plus three exploratory one-offs nothing supported reads (`contingency_table.pkl`, `contingency_csv_alpha.json`, `covariate_ranking.pkl`) |
+   | `models_per_bin_rate/` | `scripts/exploratory/_statescript_contingency.py` (the old rate runners were retired on 2026-11-29) | the old per-bin rate fits, kept on disk and read by nothing supported; and the exploratory one-offs `contingency_table.pkl`, `contingency_csv_alpha.json` (the contingency parser) and `covariate_ranking.pkl` |
    | `models_per_event_swr_power/` | `scripts/replay_models/coupling/fit_swr_power_model.py` | the per-event ripple-power model `swr_power_model.pkl`, its `.z_reference_by_session.json` and its two audits |
-   | `models_per_stop_rate/` | `scripts/replay_models/rate/fit_per_stop_rate_models.py` | Family-A per-stop ladder |
    | `models/`, `models_patch/` | `scripts/replay_models/content/fit_replay_content_models.py` (arm / patch) | the default content ladders — arm `M0`, `M0a`, `M1`–`M6`; patch `P0`–`P3` — on the at-well events, plus the opt-in value/uncertainty rungs (`Mv`, `Mu`, `Mvu`, `Pv`) when named with `--models` |
    | `models_swr_{T,F}/`, `models_patch_swr_{T,F}/` | same, `--swr-subset T\|F` | content split by SWR (T) / non-SWR (F) |
    | `models_dm/` | same, `--estimator dirichlet_multinomial` | the M0–M6 arm ladder refit as a Dirichlet-multinomial; the matching contrast bundles `swr_contrast_content_{arm,patch,audited}_dm{,_rewarded,_omitted,_len}.pkl` sit in `models_swr_contrast/` beside their conditional twins |
    | `models_convention/descriptive/` | `scripts/replay_models/rate/describe_visit_clocks.py` | the model-free event-start rates on the three visit clocks, per kind and animal (`visit_clock_curves.parquet`, with its `.provenance.json`) |
+   | `models_convention/checks/` | `scripts/replay_models/rate/check_visit_covariate_collinearity.py` | the collinearity gate of the rate series' covariates on the analyzed visits, per animal and for all, the product of the outcome and the value in the model's form and raw (`visit_covariate_gate_terms.parquet`, `visit_covariate_gate_pairs.parquet`, each with its `.provenance.json`); no event is read |
+   | `models_rate_series/<run id>__response-<real \| simulated-<scenario>-<seed>>/` | `scripts/replay_models/rate/fit_rate_series.py`, `read_rate_series.py`, `assess_rate_series.py` | one run of the rate series ([rate_series.md](rate_series.md#how-to-run)): `run.json` (the plan), `cohorts/`, `fits/` (each fit whole and its records), `readings/` and `summaries/` (parquet), `heldout/<settings>/`, `checks/`, `pieces/` (each piece's status), `manifest.json`; every output with its `.provenance.json`, which names the response. A folder named `response-simulated-<scenario>-<seed>` holds events drawn from a planted truth on the real visits (its truth in `truth/`), not results |
    | `content_estimator_comparison/` | `scripts/replay_models/content/compare_content_estimators.py` | the three-estimator comparison ([design/content_estimator_comparison.md](design/content_estimator_comparison.md)) |
    | `stop_replay_summary.pkl`, `stage6_is_stay_{logistic,pooled_gee}{,_swr,_non_swr,_mua}.pkl` | `scripts/replay_models/choice/run_stay_leave.py` | the per-stop replay summary and the stay/leave models |
    | `stage5b_retrospective{,_swr_only,_non_swr_only}.pkl` | `scripts/replay_models/choice/run_retrospective_alignment.py` | the retrospective/prospective event-grain metrics against their visit-context shuffle |

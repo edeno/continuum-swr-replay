@@ -1,0 +1,223 @@
+"""The collinearity gate of the rate series' covariates, on synthetic tables."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
+    DAY,
+    check_in_visit_timing,
+    collinearity_gate,
+    missing_counts,
+    model_curve_bases,
+    recording_day_index,
+    scale_reference,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    TRIAL,
+    VALUE,
+    VISIT_COVARIATES,
+    visit_covariates,
+)
+from tests.analysis.replay_models.test_visit_covariates import (
+    _bins,
+    _experiences,
+    _qvals,
+)
+
+#: The synthetic curve covariate's basis.
+U_BASIS = {"u": lambda x: PSplineBasis(-1.0, 1.0, 6).constrained(x).design}
+
+
+def _table(seed: int = 0, n_sessions: int = 6, n_visits: int = 300) -> pd.DataFrame:
+    """Two animals; ``a`` and ``b`` a planted collinear pair; ``c`` independent
+    of them but mostly between sessions; ``d`` a curve of ``u`` that a line
+    does not see; ``day`` constant in each session."""
+    rng = np.random.default_rng(seed)
+    parts = []
+    for s in range(n_sessions):
+        a = rng.normal(size=n_visits)
+        u = rng.uniform(-1, 1, size=n_visits)
+        parts.append(
+            pd.DataFrame(
+                {
+                    "animal": "A" if s < n_sessions // 2 else "B",
+                    "session_date": f"2020010{s}",
+                    "epoch": "02_r1",
+                    "well_visit_id": np.arange(n_visits),
+                    "a": a,
+                    "b": a + 0.1 * rng.normal(size=n_visits),
+                    "c": 10.0 * s + 0.3 * rng.normal(size=n_visits),
+                    "u": u,
+                    "d": u**2 + 0.05 * rng.normal(size=n_visits),
+                    "day": float(s),
+                }
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+def _row(result, scope, covariate):
+    terms = result.terms.set_index(["scope", "covariate"])
+    return terms.loc[(scope, covariate)]
+
+
+def test_the_gate_reports_a_planted_collinear_pair():
+    result = collinearity_gate(
+        _table(), linear=["a", "b", "c", "d", "day"], curves=U_BASIS
+    )
+    for scope in ("A", "B", "all"):
+        assert _row(result, scope, "a")["r2_linear"] > 0.95
+        assert _row(result, scope, "a")["vif_linear"] > 20
+        pairs = result.pairs.set_index(["scope", "a", "b"])
+        assert pairs.loc[(scope, "a", "b"), "r_within_session"] > 0.95
+        assert abs(pairs.loc[(scope, "a", "c"), "r_within_session"]) < 0.1
+
+
+def test_an_independent_covariate_is_reported_separable():
+    result = collinearity_gate(
+        _table(), linear=["a", "b", "c", "d", "day"], curves=U_BASIS
+    )
+    assert _row(result, "all", "c")["r2_linear"] < 0.05
+    # Most of c's variance is between sessions; little of a's.
+    assert _row(result, "all", "c")["between_session_share"] > 0.99
+    assert _row(result, "all", "a")["between_session_share"] < 0.05
+
+
+def test_a_curve_basis_sees_a_relation_a_line_does_not():
+    result = collinearity_gate(
+        _table(), linear=["a", "b", "c", "d", "day"], curves=U_BASIS
+    )
+    d = _row(result, "all", "d")
+    assert d["r2_linear"] < 0.05  # d is u squared: no line in u
+    assert d["r2_with_curves"] > 0.9
+    u = _row(result, "all", "u")
+    assert u["curve_worst"] > 0.9
+    assert u["curve"]
+    assert np.isnan(_row(result, "all", "a")["curve_estimate"])
+
+
+def test_a_covariate_constant_in_each_session_is_all_between():
+    result = collinearity_gate(_table(), linear=["a", "day"], curves={})
+    day = _row(result, "all", "day")
+    assert day["between_session_share"] == pytest.approx(1.0)
+    assert np.isnan(day["r2_linear"])
+    assert day["not_measured"]
+
+
+def test_rows_with_a_missing_covariate_are_counted_not_hidden():
+    table = _table()
+    table.loc[[0, 1, 2], "a"] = np.nan
+    result = collinearity_gate(table, linear=["a", "b"], curves={})
+    assert result.counts["all"] == {"n_visits": len(table), "n_missing_any": 3}
+    assert _row(result, "all", "a")["n_visits"] == len(table) - 3
+    assert _row(result, "A", "a")["n_sessions"] == 3
+
+
+def test_a_scope_with_no_visit_of_every_covariate_is_skipped_and_counted():
+    """An animal none of whose visits has every covariate has no measures:
+    its scope is skipped and counted, and the other scopes are measured."""
+    table = _table()
+    table.loc[table["animal"] == "A", "a"] = np.nan
+    result = collinearity_gate(table, linear=["a", "b"], curves={})
+    assert set(result.terms["scope"]) == {"B", "all"}
+    assert result.counts["A"] == {
+        "n_visits": int((table["animal"] == "A").sum()),
+        "n_missing_any": int((table["animal"] == "A").sum()),
+        "skipped": "no visit has every covariate",
+    }
+    assert "skipped" not in result.counts["B"]
+
+
+def test_the_curve_bases_are_the_models():
+    """The gate's basis of each curve covariate is the model's: the drift's
+    on the visit index, each count's on log(1 + n), clamped and summing to
+    zero over the rows."""
+    bases = model_curve_bases()
+    assert set(bases) == {vr.TRIAL, *vr.COUNT_TERMS.values()}
+    x = np.arange(0.0, 150.0)
+    for column, basis in bases.items():
+        columns = basis(x)
+        lo, hi, n = vr.DRIFT_BASIS if column == vr.TRIAL else vr.COUNT_BASES[column]
+        assert columns.shape == (x.size, n - 1)
+        np.testing.assert_allclose(columns.sum(axis=0), 0.0, atol=1e-9)
+    count = vr.SINCE_RULE_CHANGE
+    beyond = bases[count](np.array([100.0, 140.0, 0.0, 1.0]))
+    np.testing.assert_allclose(beyond[0], beyond[1])  # clamped at 100
+
+
+def test_the_curve_bases_equal_the_model_terms_bases_by_hand():
+    """Each gate basis equals the basis of the model's own ``Smooth`` built
+    by hand: the drift's ``DRIFT_BASIS`` on the visit index, a count's
+    ``COUNT_BASES`` on ``log(1 + n)``, each clamped and constrained to sum to
+    zero over the rows given."""
+    from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+
+    x = np.r_[np.arange(0.0, 150.0), 400.0]
+    bases = model_curve_bases()
+    lo, hi, n = vr.DRIFT_BASIS
+    np.testing.assert_allclose(
+        bases[vr.TRIAL](x),
+        PSplineBasis(lo, hi, n).constrained(np.clip(x, lo, hi)).design,
+        rtol=0,
+        atol=1e-12,
+    )
+    for column in vr.COUNT_TERMS.values():
+        lo, hi, n = vr.COUNT_BASES[column]
+        by_hand = (
+            PSplineBasis(np.log1p(lo), np.log1p(hi), n)
+            .constrained(np.log1p(np.clip(x, lo, hi)))
+            .design
+        )
+        np.testing.assert_allclose(bases[column](x), by_hand, rtol=0, atol=1e-12)
+
+
+def test_recording_day_index_counts_days_within_animal():
+    visits = pd.DataFrame(
+        {
+            "animal": ["x", "x", "x", "y"],
+            "session_date": ["20200105", "20200101", "20200105", "20200301"],
+        }
+    )
+    np.testing.assert_array_equal(recording_day_index(visits), [2, 1, 2, 1])
+    assert DAY == "recording_day_index"
+
+
+def test_missing_counts_by_covariate_and_animal():
+    a = visit_covariates(_bins(), _experiences(), _qvals())
+    b = a.assign(animal="other")
+    b[VALUE] = np.nan
+    table = missing_counts(pd.concat([a, b], ignore_index=True))
+    assert table.loc["rat", VALUE] == 1
+    assert table.loc["other", VALUE] == 7
+    assert table.loc["rat", "n_visits"] == 7
+    assert table.loc["all", VALUE] == 8
+
+
+def test_the_scale_reference_is_the_pooled_rule():
+    visits = visit_covariates(_bins(), _experiences(), _qvals())
+    reference = scale_reference(visits)
+    for column in VISIT_COVARIATES:
+        values = visits[column].dropna()
+        assert reference[column]["mean"] == pytest.approx(values.mean())
+        assert reference[column]["std"] == pytest.approx(values.std(ddof=0))
+        assert reference[column]["support"] == "analyzed_well_visits"
+        assert reference[column]["n_reference_rows"] == len(values)
+    assert not any(c.endswith("_z") for c in visits)
+
+
+def test_timing_accepts_the_covariates_and_the_outcome_product_in_a_visit():
+    check_in_visit_timing(
+        [*VISIT_COVARIATES, TRIAL, f"reward_this_visit:{VALUE}", "reward_this_visit"]
+    )
+
+
+def test_timing_refuses_a_post_outcome_column_on_a_bin_before_the_outcome():
+    with pytest.raises(ValueError, match="post-outcome"):
+        check_in_visit_timing(["rpe_postoutcome"])
+    with pytest.raises(ValueError, match="post-outcome"):
+        check_in_visit_timing(["reward_this_visit:rpe_postoutcome"])

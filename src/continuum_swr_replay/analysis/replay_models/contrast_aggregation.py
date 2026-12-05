@@ -134,7 +134,7 @@ _AGG_COLUMNS = (
 logger = logging.getLogger(__name__)
 
 # Binary predictors (per-category; not standardized). Full term names, including the
-# swr_x_ / is_swr: interaction forms used by the content and rate ladders.
+# swr_x_ / is_swr: interaction forms used by the content ladders.
 BINARY_TERMS = frozenset(
     {
         "is_current_arm",
@@ -1119,8 +1119,7 @@ def assemble_arm(
     # off-well events that way (it is NaN off a well), so for those this is a
     # no-op; the arm-fixed-effects rung carries no location predictor and so was
     # being fit on a LARGER population than the rungs it is the null for. Stating
-    # the cohort once puts the whole ladder -- and the rate family, which applies
-    # the same rule to its stop table -- on one population.
+    # the cohort once puts the whole ladder on one population.
     ev, arm_cohort = select_event_cohort(ev, cohort="at_well")
     _cohort_log("ARM", arm_cohort)
     if not reference_path.exists():
