@@ -57,6 +57,15 @@ uses the locked versions and does not re-solve them.
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
+- **Run more than a file or two in parallel shards**:
+  `scripts/checks/run_test_shards.py --shards N --log-dir <folder> <paths>` runs
+  the test files in N pytest processes, one log each, and prints the failures at
+  the end ([tests/README.md](../tests/README.md), "Running in parallel shards").
+  Give the run several cores: the model tests' time is the fitter's REML search,
+  which JAX runs on every core the process may use (`OMP_NUM_THREADS` does not
+  limit it), so a run pinned to one core takes several times longer. On a shared
+  host, pin the whole run to a set of idle cores with `taskset`, and set
+  `JAX_PLATFORMS=cpu` where the GPU build is installed.
 - **mypy** is configured but does not pass yet, so neither CI nor pre-commit
   runs it (see `TODO.md`).
 
