@@ -465,7 +465,7 @@ Two consequences to state wherever those contrasts are reported:
 
 `event_table.time_since_stop_start_s` is the **median over the event's bins**, i.e.
 the event *midpoint* minus `stop_start`, and
-`event_onset_table.t_since_stop_onset` is the event *start* minus
+`event_onset_table.t_since_stop_onset` (a table retired on 2026-12-05) is the event *start* minus
 `stop_start`. They agree on **0 of 65,913 events**, differing by exactly
 `event_duration_s / 2` (median 31 ms, max 1.71 s). Negligible for
 time-by-current-arm interactions, but they are not one construct.

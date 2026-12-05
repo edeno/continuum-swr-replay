@@ -82,9 +82,8 @@ Each is over the events that start inside a well visit and the time inside one
 - `measure_content_place_rate.py` — the rank, among the track's real places, of the saved encoding model's summed ground intensity at each event's decoded place: the events decoded where the tetrodes fire little (CPU; reads the event table and the detectors, no database).
 - `bootstrap_event_properties.py` — bootstrap of the SWR against non-SWR property contrasts.
 
-## `tables/` — the event, stop and time-bin tables
+## `tables/` — the event and stop tables
 - `prepare_replay_content_data.py` — build the canonical replay-content tables (event / event-arm / event-patch / event-sequence / stop).
-- `build_timebin_tables.py` — build the event-onset table.
 - `assemble_replay_content_shards.py` — assemble per-animal table shards into one bundle.
 - `write_regeneration_manifest.py` — validate candidate covariate bundles and write the release manifest.
 - `_table_runner.py` — not a script: the session selection, shard reading and publishing the drivers above share.

@@ -21,9 +21,7 @@ The table runs are opt-in (``--with-tables``), in the order their code requires:
 3. ``tables.replay_content``: ``prepare_replay_content_data.py``, the event,
    event x arm, event x patch, sequence and stop tables, which reads
    ``qvals_table``. It is the stop table's canonical producer (the bootstrap's
-   table plus the SWR split);
-4. ``tables.timebin``: ``build_timebin_tables.py``, the event-onset table,
-   from the decodes alone.
+   table plus the SWR split).
 
 With ``--only``, ``--with-tables`` adds only the table runs the selected runs
 need. The tables are written where the fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
@@ -116,7 +114,6 @@ RUNS: tuple[Run, ...] = (
     _run("tables.stop_bootstrap", f"{_PR} --stop-only", 1),
     _run(_QV, "scripts/behavior/build_qvals_table.py --write", 1, ["tables.stop_bootstrap"]),
     _run(_TRC, _PR, 1, [_QV]),
-    _run("tables.timebin", "scripts/tables/build_timebin_tables.py", 1),
 )
 # fmt: on
 

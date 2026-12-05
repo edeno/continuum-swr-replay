@@ -61,7 +61,6 @@ after a change to fitting code only, start at step 6.
    3. `behavior/build_qvals_table.py --write` (needs the stop table);
    4. `tables/prepare_replay_content_data.py` (the event, event × arm, event × patch, sequence and stop
       tables; needs `qvals_table`);
-   5. `tables/build_timebin_tables.py`;
 5. **Parts 1 and 2** on the decodes: the checks, the detector comparison and the decode-only figures (Figures 1–3,
    the supplements). The runs behind Figure 2j and 2k and the restriction
    and held-out tetrode values of the events summary go in this order (in `scripts/event_evidence/` unless

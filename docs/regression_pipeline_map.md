@@ -388,12 +388,6 @@ Scientific table contracts beyond the generic covariate schema stamp.
 
 `require_visit_context_labels`, `event_bin_total_column`, `validate_event_arm_table`, `validate_event_patch_table`, `validate_requested_standardization`, `validate_canonical_table_contract`, `validate_and_match_fit_results`
 
-### `src/continuum_swr_replay/analysis/event_tables/timebin_tables.py`
-
-Within-stop event-onset table.
-
-`build_event_onset_table`
-
 ### `src/continuum_swr_replay/tables/event_ids.py`
 
 Stable row identities: the ``event_id`` and ``stop_id`` hashes.
@@ -727,12 +721,6 @@ The runner parts the table drivers share.
 Assemble disjoint Replay table shards into one canonical candidate bundle.
 
 `assemble_replay_content_shards`, `assemble_replay_stop_shards`, `main`
-
-### `scripts/tables/build_timebin_tables.py`
-
-Build the within-stop event-onset table over all sessions.
-
-`build_one`, `validate`, `main`
 
 ### `scripts/tables/prepare_replay_content_data.py`
 

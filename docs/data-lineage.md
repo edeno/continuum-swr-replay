@@ -30,7 +30,7 @@ hand-joined string. Nothing under the root is committed.
 | Artifact mask | `artifact_intervals/<run id>/` | `scripts/detection/run_artifact_detection.py` |
 | SWR inventories (Kay, Karlsson, Yu, Zugaro) | `replay_detection_comparison/swr/<run id>/` | `scripts/detection/run_swr_detection.py` |
 | Decodes, non-local detector | `{epoch_id}_results.nc`, `_detector.pkl`, `_environment.pkl`, `_80_data_over_time.pkl` | `scripts/decoding/run_decoding_bandit.py` |
-| Canonical tables | `replay_content/{event,event_arm,event_patch,event_sequence,stop,qvals,event_onset}_table.parquet` | `scripts/tables/` and `scripts/behavior/` (order in [reproduce.md](reproduce.md#the-full-rebuild)) |
+| Canonical tables | `replay_content/{event,event_arm,event_patch,event_sequence,stop,qvals}_table.parquet` | `scripts/tables/` and `scripts/behavior/` (order in [reproduce.md](reproduce.md#the-full-rebuild)) |
 | Part 3 fits | the run folders `replay_content/models_rate_series/`, `models_content_series/` and `models_mpfc_series/` | `scripts/replay_models/` (`rate/`, `content/`, `mpfc/`), launched by `scripts/replay_models/rate/launch_rate_series.py` |
 | Detector comparison | `replay_detection_comparison/{memoryless,carey,inventory,event_features}/<run id>/` | `scripts/detection/` (the detectors), `scripts/detector_comparison/` (the comparison and event features) |
 | Part 4 fits (mPFC) | `{epoch_id}_mPFC_modulation.pkl` and its `.npy` arrays | `scripts/pfc/run_pfc_analysis_bandit.py` |

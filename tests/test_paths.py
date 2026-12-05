@@ -161,7 +161,6 @@ def test_registry_is_the_one_parity_reads():
         "event_sequence_table",
         "stop_table",
         "qvals_table",
-        "event_onset_table",
     )
 
 
@@ -176,7 +175,6 @@ def test_the_one_table_list_names_the_registry_row_keys_and_swr_tables():
         "event_patch",
         "event_sequence",
         "stop",
-        "event_onset",
     }
 
 

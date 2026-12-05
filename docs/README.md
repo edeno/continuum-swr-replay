@@ -135,7 +135,7 @@ It has no allowlist: any violation fails.
 | Check | `event_evidence/` | whether the events are real: held-out spike evidence per event and per decoder state | event properties |
 | Describe | `event_properties/` | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | the behavioral models |
 | Task | `behavior/` | what the animal did and what the behavioral model says: covariates, design constants, track lookups | the tables and the models |
-| Join | `event_tables/` | the canonical event, arm, patch, stop and time-bin tables and their contracts | fitting |
+| Join | `event_tables/` | the canonical event, arm, patch and stop tables and their contracts | fitting |
 | Model | `replay_models/` | the Part 3 rate, content and mPFC series and the form, readings and held-out comparison they share | the tables |
 | Model | `pfc/` | the mPFC and OFC unit analyses (Part 4) | the hippocampal event rule |
 

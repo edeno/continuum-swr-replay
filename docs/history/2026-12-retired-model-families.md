@@ -208,3 +208,17 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
   `analysis/regression/calibration.py` (the declared penalty for a target edf) stays, because the fitter's
   reference cases (`scripts/checks/_regression_reference.py`) and its timing script read it. The code is in the
   repository's history at `e68b34815`.
+
+## The event-onset table (added to the retirement by the lead, 2026-12-05)
+
+- **What it was.** A canonical table with one row per event onset (SWR, non-local, MUA) inside an
+  immobility stop, with the time since the stop's onset, the time since the last pump and the interval to
+  the next onset in the stop, for an autocorrelation and the numerator of a within-stop time course.
+- **Code.** `analysis/event_tables/timebin_tables.py` (`build_event_onset_table`),
+  `scripts/tables/build_timebin_tables.py`, the name `event_onset` in `paths.CANONICAL_TABLES` and its row
+  key in `tables/covariate_registry.py`, the `tables.timebin` run of `scripts/workflows/run_refits.py`, and its
+  step in `scripts/checks/table_parity.py`.
+- **Questions.** None; only exploratory scripts read it.
+- **Now.** The rate series builds its own in-visit time bins (`replay_models/visit_design.py`,
+  `visit_timebins`). The stored table was left on disk. The code is in the repository's history at
+  `e68b34815`.

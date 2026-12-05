@@ -561,7 +561,6 @@ CANONICAL_TABLES: tuple[str, ...] = (
     "event_sequence",
     "stop",
     "qvals",
-    "event_onset",
 )
 """The canonical tables, by covariate-registry key, in the order every
 freeze, manifest and parity sweep iterates them. The one list: the registry's

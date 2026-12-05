@@ -149,7 +149,6 @@ TABLE_RUNS = {
     "tables.stop_bootstrap": (),
     "tables.qvals": ("tables.stop_bootstrap",),
     "tables.replay_content": ("tables.qvals",),
-    "tables.timebin": (),
 }
 
 

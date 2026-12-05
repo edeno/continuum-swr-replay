@@ -263,16 +263,13 @@ class TestPeriEventWindows:
 class TestNoArtifactsChangeNothing:
     """With no artifact run configured, and with a run that has no cores for
     the epoch, every output of the chain is the same, value for value: the
-    source's frame, the classified event table, the stop table and the onset
-    table."""
+    source's frame, the classified event table and the stop table. (The onset
+    table was one of them until it was retired on 2026-12-05.)"""
 
     @staticmethod
     def _outputs(tmp_path) -> dict[str, pd.DataFrame]:
         from continuum_swr_replay.analysis.event_definition.classified_table import (
             build_classified_nonlocal_event_table,
-        )
-        from continuum_swr_replay.analysis.event_tables.timebin_tables import (
-            build_event_onset_table,
         )
 
         dot = _dot()
@@ -290,12 +287,10 @@ class TestNoArtifactsChangeNothing:
         trials = _trials()
         experiences = port_experiences_from_trials(trials, prepend_initial=True)
         stops = build_stop_table(read, trials, experiences, _graph())
-        onsets = build_event_onset_table(read, np.array([1.0]))
         return {
             "frame": read,
             "events": build_classified_nonlocal_event_table(read),
             "stops": stops,
-            "onsets": onsets,
         }
 
     def test_every_output_is_the_same(self, tmp_path, monkeypatch):
@@ -354,8 +349,6 @@ class TestNoArtifactsChangeNothing:
         assert before["stops"]["n_swr_events"].tolist() == [3, 0]
         assert after["stops"]["n_mua_events"].tolist() == [1, 0]
         assert before["stops"]["n_mua_events"].tolist() == [2, 0]
-        counts = after["onsets"].groupby("event_type").size().to_dict()
-        assert counts == {"MUA": 1, "SWR": 2, "non_local": 2}
 
 
 # --------------------------------------------------------------------------

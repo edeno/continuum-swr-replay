@@ -73,7 +73,7 @@ src/continuum_swr_replay/
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
 ├── analysis/              # Analysis modules
 │   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table), design constants, track lookups
-│   ├── event_tables/      #   the canonical event, arm, patch, stop and time-bin tables and their contracts
+│   ├── event_tables/      #   the canonical event, arm, patch and stop tables and their contracts
 │   ├── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
 │   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts

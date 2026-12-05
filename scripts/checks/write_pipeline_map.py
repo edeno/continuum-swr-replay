@@ -68,7 +68,6 @@ STAGES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
             "*/analysis/event_tables/bouts.py",
             "*/tables/event_ids.py",
             "*/tables/session_keys.py",
-            "*/analysis/event_tables/timebin_tables.py",
             "*/analysis/event_tables/table_contracts.py",
             "*/analysis/event_definition/cohort_selection.py",
             "*/analysis/event_tables/prepare_data.py",

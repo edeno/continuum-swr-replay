@@ -20,8 +20,7 @@ writers and an explained list reads the stored ripples or a decode frame's
 pickle directly.
 
 Offline: the inventory and register are written under ``tmp_path``; scripts
-that import ``load_data`` are imported with ``spyglass`` stubbed, as
-``test_timebin_tables.py`` does.
+that import ``load_data`` are imported with ``spyglass`` stubbed.
 """
 
 from __future__ import annotations
@@ -282,20 +281,6 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
     assert_source_labels(seen[0])
 
 
-def test_the_timebin_tables_build_on_the_sources_labels(
-    source, saved_decode, monkeypatch, offline
-):
-    script = offline("scripts.tables.build_timebin_tables")
-    seen: list = []
-    monkeypatch.setattr(script, "load_data", lambda *args, **kwargs: {})
-    monkeypatch.setattr(script, "build_event_onset_table", recorder(seen))
-
-    with pytest.raises(_Stop):
-        script.build_one(saved_decode)
-
-    assert_source_labels(seen[0])
-
-
 # --------------------------------------------------------------------------
 # The QA and content scans of decode frames
 # --------------------------------------------------------------------------
@@ -490,30 +475,6 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
 
     stop = read_table(tmp_path / "out" / "stop_table")
     assert stop.attrs["swr_source"] == swr_source.swr_source_name()
-
-
-def test_the_onset_table_is_published_with_the_sources_stamp(
-    source, monkeypatch, offline, tmp_path
-):
-    script = offline("scripts.tables.build_timebin_tables")
-    key = {"animal": "j16", "session_date": 20210706, "epoch": EPOCH}
-    session = {"nwb_file_name": NWB, "epoch_name": EPOCH}
-    monkeypatch.setattr(script, "find_sessions", lambda max_per_animal: [session])
-    monkeypatch.setattr(script, "build_one", lambda s: pd.DataFrame([key]))
-    monkeypatch.setattr(script, "validate", lambda onset: None)
-    stamps: dict = {}
-    monkeypatch.setattr(
-        script,
-        "publish_swr_table",
-        lambda frame, path, *, table, basename: stamps.setdefault(
-            table, frame.attrs.get("swr_source")
-        ),
-    )
-    script.main(["--output-dir", str(tmp_path)])
-
-    assert stamps == {
-        "event_onset": swr_source.swr_source_name(),
-    }
 
 
 @pytest.mark.parametrize("stale_shard", [False, True], ids=["current", "stale"])

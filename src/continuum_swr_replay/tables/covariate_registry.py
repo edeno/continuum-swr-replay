@@ -85,14 +85,6 @@ _ROW_KEYS: dict[str, tuple[str, ...]] = {
         "event_id",
         "t_in_event",
     ),
-    "event_onset": (
-        "animal",
-        "session_date",
-        "epoch",
-        "stop_id",
-        "event_type",
-        "onset_time",
-    ),
 }
 
 
