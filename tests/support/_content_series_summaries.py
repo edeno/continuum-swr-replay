@@ -21,11 +21,11 @@ from continuum_swr_replay.analysis.replay_models.content import content_series a
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as checks,
 )
-from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
-from continuum_swr_replay.analysis.replay_models.rate import (
+from continuum_swr_replay.analysis.replay_models.content import (
     content_weighted_rates as cwr,
 )
+from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from tests.support._rate_series_summaries import (
     ANIMALS,
     SETTINGS,

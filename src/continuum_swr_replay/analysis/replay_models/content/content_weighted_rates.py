@@ -9,14 +9,14 @@ in the cell, of their share on that class, divided by the cell's at-risk
 seconds. In point-process terms it is the empirical mark-specific intensity:
 the event rate (the ground intensity) split by the events' marks. An event's
 shares sum to one, so the classes' rates add up to the cell's event rate,
-which is :func:`plain_rates.observed_rates`' rate on the arrival clock.
+which is ``rate.plain_rates.observed_rates``' rate on the arrival clock.
 
-The rate side is the rate series' cohort rows (``visit_rate.cohort_rows``):
+The rate side is the rate series' cohort rows (``visit_cohort.cohort_rows``):
 the at-risk seconds, the visits and the counted starts of each bin, as
-``visit_rate.axis_counts`` counts them for the observed rates. The content side
+``rate.visit_rate.axis_counts`` counts them for the observed rates. The content side
 is one row per event, with its start and its shares on the classes (for the
-paper's classes, ``content.plain_shares.event_class_shares``; this module does
-not import the content series, by the package's layering). An event is matched
+paper's classes, ``plain_shares.event_class_shares``; this module does not
+import the content series' model, ``content_series``). An event is matched
 to the bin that counts its start by the rate design's own rule
 (``visit_design.visit_timebins``): the bin whose start is before the event's
 start by more than ``visit_design.TIME_TOLERANCE_S`` and whose end is no
@@ -39,17 +39,19 @@ from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
 from ..series_form import STATES
-from ..series_readings import animals_without, cells_over_animals, interval_columns
-from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
-from .plain_rates import (
+from ..series_readings import (
     AXES,
     MIN_AT_RISK_S,
+    animals_without,
     axis_cells,
     bin_cells,
     cell_totals,
+    cells_over_animals,
+    interval_columns,
     with_rates,
 )
-from .visit_rate import RESPONSE, CohortRows
+from ..visit_cohort import RESPONSE, CohortRows
+from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 
 __all__ = [
     "AXES",
@@ -150,7 +152,7 @@ def _session_events(
     edges: np.ndarray,
     clock: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """One session's bins (``plain_rates.bin_cells``) and events, each with
+    """One session's bins (``series_readings.bin_cells``) and events, each with
     its cell and state."""
     bins = bin_cells(rows.rows, edges, clock)
     position = match_events_to_bins(rows.rows, shares, where="session " + "/".join(key))
@@ -178,7 +180,7 @@ def content_weighted_rates(
     per at-risk second.
 
     The cells, at-risk seconds, events and visits of a cell are those of
-    ``plain_rates.observed_rates`` (``plain_rates.bin_cells`` and
+    ``rate.plain_rates.observed_rates`` (``series_readings.bin_cells`` and
     ``cell_totals`` of the same rows: equal cells on a linear axis). An animal's rate is given wherever it has at-risk time in
     the cell (no threshold by default: the lines run to the arrival and the
     leaving point, the lead, 2026-12-02; ``min_at_risk_s`` sets one), and not
@@ -202,12 +204,12 @@ def content_weighted_rates(
     axis : {"arrival", "leaving"}
         The visit clock (:data:`AXES`).
     min_at_risk_s : float
-        ``plain_rates.MIN_AT_RISK_S`` by default.
+        ``series_readings.MIN_AT_RISK_S`` by default.
 
     Returns
     -------
     pd.DataFrame
-        One row per animal, state (``plain_rates.OBSERVED_STATES``), cell,
+        One row per animal, state (``series_readings.OBSERVED_STATES``), cell,
         grouping (:data:`GROUPINGS`) and content (``current`` and
         :data:`REMOTE` in ``"two_way"``; each class in ``"classes"``):
         ``animal``, ``kind``, ``axis``, ``state``, ``cell``, ``point``,
@@ -308,7 +310,7 @@ def content_weighted_rates(
 
 def summarize_content_weighted_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """The content-weighted rate over the animals, by the rule of
-    ``plain_rates.summarize_observed_rates``: the mean of the rates of the
+    ``rate.plain_rates.summarize_observed_rates``: the mean of the rates of the
     animals that have one, with the t interval over them
     (``shared_statistics.animal_mean_interval``; NaN with fewer than two),
     and their number (``n_animals_with_value``).

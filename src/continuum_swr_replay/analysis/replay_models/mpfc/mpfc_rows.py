@@ -22,7 +22,7 @@ bin is ``[time[i], time[i + 1])``, the last one a step long) that is
   excluded time, cut at the visit boundaries, so a stop across the final
   poke-out gives rows up to it), read at the bin's left edge. The pieces are
   the rate design's own in-visit bins of the epoch with no event counted
-  (``visit_rate.cohort_rows`` with no events, which the caller builds for the
+  (``visit_cohort.cohort_rows`` with no events, which the caller builds for the
   visit table too); a 2 ms bin whose left edge lies in one of them is in
   the stop time. Head speed is not read again for a row: a sample still
   below the threshold outside every stop is not a row, and a sample of a stop
@@ -68,7 +68,7 @@ end and id:
   content series' cohort (``content_series.content_rows``, whose selection is
   ``cohort_selection.select_visit_context``, after
   ``content_series.leave_out_not_at_risk`` with the rate design's own list,
-  ``visit_rate.not_at_risk_starts``), which are the rate series' events.
+  ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
   Each carries the weights ``cur`` (the event's share on the row whose role
   is ``current``), ``len`` (the content series' ``len``) and ``rew`` (the rate
   series' ``rew`` at the event's start, ``series_form.outcome_columns``), as
@@ -468,7 +468,7 @@ def epoch_rows(
         not read.
     visit_bins : pd.DataFrame
         The rate series' bins of the epoch with no event counted
-        (``visit_rate.cohort_rows(stops, no events, ...).rows``): ``bin_start_s``,
+        (``visit_cohort.cohort_rows(stops, no events, ...).rows``): ``bin_start_s``,
         ``bin_end_s``, ``well_visit_id`` and ``visit_context``; the in-visit
         ones (``select_visit_context``) are the stops' in-visit time.
     half_width_s : float

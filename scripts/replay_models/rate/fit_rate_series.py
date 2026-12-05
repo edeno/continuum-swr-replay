@@ -19,7 +19,7 @@ Commands:
   <run id>__response-<real | simulated-<scenario>-<seed>>``
   (``paths.rate_series_root``).
 - ``cohort``: per animal, each session's cohort rows of SWR and of No SWR
-  (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
+  (``visit_cohort.cohort_rows`` with ``qvals_table``) and the kind model's rows
   from them (``series_io.kind_cohort_from``); with a simulated response the
   rows are made from events drawn on the real visits
   (``simulated_response.simulated_cohort``) and the planted truth is stored.
@@ -80,11 +80,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_runner as rs,
 )
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    rate_series_family as rate,
+from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+    visit_tables as vt,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    visit_tables as vt,
+    rate_series_family as rate,
 )
 from scripts.replay_models import _series_families  # noqa: E402, F401
 

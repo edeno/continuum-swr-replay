@@ -27,6 +27,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._event_history_simulation import simulate_session
@@ -94,7 +95,7 @@ def _cohorts() -> tuple[dict, dict]:
         for d in range(2)
     ]
     rate = {
-        s.key: vr.cohort_rows(
+        s.key: vc.cohort_rows(
             s.stop_table,
             s.events,
             s.port_experiences,

@@ -1768,7 +1768,7 @@ def leave_out_not_at_risk(
     stop's first sample). So that the rate and the content models analyze the
     same events, the content cohort leaves those events out, by the rate
     design's own list for the session and kind
-    (``visit_rate.not_at_risk_starts``): each listed start of an event of the
+    (``visit_cohort.not_at_risk_starts``): each listed start of an event of the
     default set (``in_default_set``) is matched to the content event that
     starts within the design's tolerance (``visit_design.TIME_TOLERANCE_S``)
     of it, and must match exactly one. Call it
@@ -1893,7 +1893,7 @@ def fitted_cohort(
         As :func:`content_rows`.
     not_at_risk : callable
         ``(session key, kind) -> the starts the rate design does not count``
-        (``visit_rate.not_at_risk_starts``), for each session of a kind's
+        (``visit_cohort.not_at_risk_starts``), for each session of a kind's
         rows.
     kinds : sequence of str
         The kinds whose fitted rows are returned (of ``KINDS``).

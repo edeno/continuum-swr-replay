@@ -46,7 +46,7 @@ axis :data:`END_IN_BIN` tells apart the bins that hold the end of an event
 (of the kind modeled, of the other kind, of both). A bin's history is read at
 its first at-risk instant (``risk_start_s``), so an event ongoing at the bin's
 left edge whose dead time ends inside it is history of the bin at the lag of
-the dead time (``event_history.MIN_LAG_S``); but the kernel
+the dead time (``visit_cohort.MIN_LAG_S``); but the kernel
 is held over the bin's at-risk time, and in a bin whose at-risk time is in
 two pieces the event in the middle is history only of the bins after it. A
 misfit of the history in the bins where events end is seen on this axis.
@@ -385,12 +385,12 @@ def _ends_in_bins(rows: pd.DataFrame, column: str) -> np.ndarray:
     (``risk_start_s``) less its lag; one end seen from several bins is one
     end (``event_history.first_of_each_end``). So an event ongoing at a bin's
     left edge that ends inside it, with its dead time, is found from the bin
-    itself (at the lag of the dead time, ``event_history.MIN_LAG_S``, or more
+    itself (at the lag of the dead time, ``visit_cohort.MIN_LAG_S``, or more
     when another event follows it at once); an event that starts and ends
     inside a bin (its at-risk time split) is found from the bins after it; an
     event whose dead time fills the rest of its end bin (the bin has no
     at-risk time and no row) is not found. An event whose end no bin of its visit sees
-    within ``event_history.MAX_LAG_S`` (the visit ends first) is not found.
+    within ``visit_cohort.MAX_LAG_S`` (the visit ends first) is not found.
     """
     owner, past_end = eh.past_event_ends(rows, column)
     start = rows["bin_start_s"].to_numpy(dtype=float)

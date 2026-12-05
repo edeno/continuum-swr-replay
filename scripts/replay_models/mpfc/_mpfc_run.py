@@ -379,12 +379,12 @@ def real_day_rows(
 
     Each epoch's inputs are built as the rate and content series build
     theirs: the rate design's in-visit bins with no event counted
-    (``visit_rate.cohort_rows``) and their visit table
+    (``visit_cohort.cohort_rows``) and their visit table
     (``visit_covariates``); the content rows of both kinds
     (``content_series.content_rows``, with ``len`` read against the median
     log duration over every analyzed epoch's events) less the events the rate
     design does not count (``content_series.leave_out_not_at_risk`` on
-    ``visit_rate.not_at_risk_starts``); the SWR source's intervals and the
+    ``visit_cohort.not_at_risk_starts``); the SWR source's intervals and the
     windows the analyzed-time rule dropped, from the decode frame.
 
     Returns
@@ -401,10 +401,10 @@ def real_day_rows(
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
     from continuum_swr_replay.analysis.replay_models.content import (
         content_series as cs,
     )
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         visit_covariates,
     )
@@ -446,7 +446,7 @@ def real_day_rows(
         experiences = prepare_data.cached_port_experiences(
             format_epoch_identifier(nwb, key[2], "HPC")
         )
-        bins = vr.cohort_rows(
+        bins = vc.cohort_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
         ).rows
         visits = visit_covariates(bins, experiences, qvals)
@@ -458,7 +458,7 @@ def real_day_rows(
         )
         kept = []
         for kind in ("SWR", "No SWR"):
-            starts = vr.not_at_risk_starts(
+            starts = vc.not_at_risk_starts(
                 stops, events, experiences, kind=kind, excluded_intervals=excluded
             )
             rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})

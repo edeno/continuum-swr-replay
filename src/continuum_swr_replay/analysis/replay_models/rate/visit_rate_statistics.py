@@ -596,7 +596,7 @@ def unit_estimands(
         value's visit SD per SD over the visits. Per SD the ``rew:value``
         reading is per SD of the product, so it is not this difference.
     cohort : mapping of (animal, session_date, epoch) to CohortRows, optional
-        The cohort rows the fit was made from (``visit_rate.cohort_rows``;
+        The cohort rows the fit was made from (``visit_cohort.cohort_rows``;
         the kind model's, ``event_kind_model``): where the events are. Read
         only for :data:`REWARD_AT_EVENT_TIMES`, which needs it.
 
@@ -1091,7 +1091,7 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     Each curve, at a lag ``l`` (s from a past event's end to the bin's first
     at-risk instant, ``risk_start_s``), is the log rate ratio of a bin with one past event of that kind
     at ``l`` against a bin with no past event of that kind within
-    ``event_history.MAX_LAG_S`` (the other terms equal); a bin's history is
+    ``visit_cohort.MAX_LAG_S`` (the other terms equal); a bin's history is
     the sum of the curve over its past events
     (``visit_rate.history_curve_rows``). The grid is the lag axis's cells
     (``event_history.history_cells``: even on ``log(lag + c)``, in s). Each

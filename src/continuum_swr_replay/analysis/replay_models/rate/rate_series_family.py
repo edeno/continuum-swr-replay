@@ -30,6 +30,8 @@ from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
 from .. import series_readings
 from .. import series_runner as rs
+from .. import visit_cohort as vc
+from .. import visit_tables as vt
 from ..series_runner import (
     _SERIES_STAGES,
     FAMILIES,
@@ -49,7 +51,6 @@ from . import series_io
 from . import simulated_response as sr
 from . import visit_rate as vr
 from . import visit_rate_statistics as vst
-from . import visit_tables as vt
 
 #: The design cache of the last animal a rate fit was made for (both rate
 #: kinds share it: their rows are the same bins), kept for its next pieces.
@@ -114,7 +115,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     for key in plan.session_keys(piece.animal):
         stops, events, experiences, excluded = tables.session(key)
         for kind in rate:
-            rate[kind][key] = vr.cohort_rows(
+            rate[kind][key] = vc.cohort_rows(
                 stops,
                 events,
                 experiences,
@@ -307,7 +308,10 @@ def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pat
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
         "observed_rates": pd.concat(
-            [pr.observed_rates(stored["cohort"], axis=axis) for axis in pr.AXES],
+            [
+                pr.observed_rates(stored["cohort"], axis=axis)
+                for axis in series_readings.AXES
+            ],
             ignore_index=True,
         ).assign(fit_by="animal"),
         **dict(

@@ -146,7 +146,7 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
 - The axis (the author's reading, R16): a curve over `log(lag + c)`, `c` = one bin, 0.015 s
   (`VisitRateSettings.history_axis_constant_s`; 0.0075 and 0.03 s are the sensitivity pair), a cubic
   P-spline with 20 basis functions (19 coefficients after the zero at 5 s) and knots even on that axis
-  from the dead time, 2 ms (`event_history.MIN_LAG_S`), to 5 s, the stiffness chosen by REML in an
+  from the dead time, 2 ms (`visit_cohort.MIN_LAG_S`), to 5 s, the stiffness chosen by REML in an
   animal's fit and held at a day's. The number of basis functions is the author's. Before the dead time
   was taken out (D35) the axis started at lag 0 (`log(0.015)`); it now starts at 2 ms (`log(0.017)`), with
   the same number of basis functions and knots even on the shorter axis, and covers no lag that cannot
@@ -412,7 +412,7 @@ visits, its session nearest its medians).
 
 ### Content-weighted rates
 
-`rate/content_weighted_rates.py`: in each cell of time since arrival (or time until leaving) and each reward
+`content/content_weighted_rates.py`: in each cell of time since arrival (or time until leaving) and each reward
 state, the events' summed share on a class of arm per at-risk second: the empirical mark-specific intensity,
 with nothing fitted. Each event is matched to the bin of the rate design that counts its start, so the
 classes' rates add up exactly to the observed rate of [Plain rates](#plain-rates) (the function raises when
@@ -477,7 +477,7 @@ the one that gives the drop on the present rows, with their outputs, are in
 
 Value, uncertainty, the trials since the rule change and the visits since the patch entry are one value
 per well visit (`analysis/replay_models/visit_covariates.py`), joined to the bins one to one by the
-cohort step (`visit_rate.cohort_rows(..., qvals=...)`); the visit index comes from
+cohort step (`visit_cohort.cohort_rows(..., qvals=...)`); the visit index comes from
 `visit_rate.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
 the visited well. On the bins inside a visit every one of them is known (`covariate_timing`,
 `in_visit_bin=True`): value, uncertainty and the visits since the patch entry after the choice, the

@@ -25,6 +25,9 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_family as content_family,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_readings as readings,
 )
 from continuum_swr_replay.runs import series_pieces as sp
@@ -120,7 +123,7 @@ def _old_summarize_piece(plan, piece, run_dir):
     made, errors = series_readings.summaries(
         rs.gathered(run_dir, read),
         readings.CURVE_TABLES,
-        read_script.rate_summaries,
+        content_family.rate_summaries,
         n_draws=plan.n_draws,
         seed=plan.seed,
     )

@@ -576,7 +576,7 @@ event of either kind that starts inside the bin's visit and ended by the bin's
 left edge. History does not cross a visit boundary. The rate series' cohort
 step joins them to the in-visit bins as two columns of lists of lags (s),
 `history_lags_same_kind_s` and `history_lags_other_kind_s`, within 5 s
-(`rate/event_history.history_columns`).
+(`visit_cohort.history_columns`).
 
 ## G. Base covariate reference
 

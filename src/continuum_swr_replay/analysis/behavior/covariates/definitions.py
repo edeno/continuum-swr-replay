@@ -713,7 +713,7 @@ _DEFINITIONS.extend(
                 clock=QueryClock.VISIT_BIN_FIRST_AT_RISK,
                 availability=Availability.PRE_OUTCOME,
                 support="in-visit bins of the visit rate series",
-                producer="replay_models.rate.event_history.history_columns",
+                producer="replay_models.visit_cohort.history_columns",
                 window="the bin's visit, the last 5 s",
                 missingness="none; an empty list with no past event",
             )
