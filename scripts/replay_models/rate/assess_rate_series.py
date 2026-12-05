@@ -45,7 +45,7 @@ piece of its stage and refuses when one is not ok, unless
 
 The held-out comparison at a piece reads the sessions of one animal: the
 folds' rotation starts at each session's place among the animal's sessions
-(``rate_series_comparison.session_folds``), not among the cohort's.
+(``series_comparison.session_folds``), not among the cohort's.
 
 Usage::
 

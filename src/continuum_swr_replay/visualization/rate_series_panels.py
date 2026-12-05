@@ -324,7 +324,7 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        ``rate_series_comparison.heldout_scores``' rows of every piece.
+        ``series_comparison.heldout_scores``' rows of every piece.
 
     Raises
     ------
