@@ -70,9 +70,12 @@ from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
+    check_in_visit_timing,
     collinearity_gate,
+    missing_counts,
     model_curve_bases,
     recording_day_index,
+    scale_reference,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
     cached_experiences,
@@ -85,9 +88,6 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,
     VALUE,
     VISIT_COVARIATES,
-    check_in_visit_timing,
-    missing_counts,
-    scale_reference,
     visit_covariates,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import visit_timebins

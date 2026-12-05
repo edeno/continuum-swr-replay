@@ -20,9 +20,6 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     VALUE,
     VISIT_COVARIATES,
     attach_visit_covariates,
-    check_in_visit_timing,
-    missing_counts,
-    scale_reference,
     visit_covariates,
     visits_since_patch_entry,
 )
@@ -253,29 +250,6 @@ def test_attach_refuses_a_bin_without_its_visit_row():
         attach_visit_covariates(in_visit, twice)
 
 
-def test_missing_counts_by_covariate_and_animal():
-    a = visit_covariates(_bins(), _experiences(), _qvals())
-    b = a.assign(animal="other")
-    b[VALUE] = np.nan
-    table = missing_counts(pd.concat([a, b], ignore_index=True))
-    assert table.loc["rat", VALUE] == 1
-    assert table.loc["other", VALUE] == 7
-    assert table.loc["rat", "n_visits"] == 7
-    assert table.loc["all", VALUE] == 8
-
-
-def test_the_scale_reference_is_the_pooled_rule():
-    visits = visit_covariates(_bins(), _experiences(), _qvals())
-    reference = scale_reference(visits)
-    for column in VISIT_COVARIATES:
-        values = visits[column].dropna()
-        assert reference[column]["mean"] == pytest.approx(values.mean())
-        assert reference[column]["std"] == pytest.approx(values.std(ddof=0))
-        assert reference[column]["support"] == "analyzed_well_visits"
-        assert reference[column]["n_reference_rows"] == len(values)
-    assert not any(c.endswith("_z") for c in visits)
-
-
 def test_series_names_map_to_the_columns():
     assert SERIES_COLUMNS == {
         "value": VALUE,
@@ -284,19 +258,6 @@ def test_series_names_map_to_the_columns():
         "since_rule_change": SINCE_RULE_CHANGE,
         "since_patch_switch": SINCE_PATCH_SWITCH,
     }
-
-
-def test_timing_accepts_the_covariates_and_the_outcome_product_in_a_visit():
-    check_in_visit_timing(
-        [*VISIT_COVARIATES, TRIAL, f"reward_this_visit:{VALUE}", "reward_this_visit"]
-    )
-
-
-def test_timing_refuses_a_post_outcome_column_on_a_bin_before_the_outcome():
-    with pytest.raises(ValueError, match="post-outcome"):
-        check_in_visit_timing(["rpe_postoutcome"])
-    with pytest.raises(ValueError, match="post-outcome"):
-        check_in_visit_timing(["reward_this_visit:rpe_postoutcome"])
 
 
 def test_without_the_choice_gate_the_chosen_well_values_stay_refused():

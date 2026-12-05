@@ -65,12 +65,13 @@ counted (``n_reward_disagrees_with_qvals``).
 ``uncert`` and ``since_patch_switch`` are values of the visited well, known
 after the choice (``Availability.POST_CHOICE``); ``trial`` and
 ``since_rule_change`` before it. On a bin inside the visit all of them may
-enter (:func:`check_in_visit_timing`, ``assert_predictor_timing(...,
-in_visit_bin=True)``), and so may ``reward_this_visit:value``. A post-outcome
-column (``rpe_postoutcome``) is refused there.
+enter (``rate.visit_covariate_gate.check_in_visit_timing``,
+``assert_predictor_timing(..., in_visit_bin=True)``), and so may
+``reward_this_visit:value``. A post-outcome column (``rpe_postoutcome``) is
+refused there.
 
-**Scale.** The covariates are in their raw units. :func:`scale_reference`
-gives each one's mean and SD over the analyzed visits by the project's rule
+**Scale.** The covariates are in their raw units.
+``rate.visit_covariate_gate.scale_reference`` gives each one's mean and SD over the analyzed visits by the project's rule
 (``tables.standardization.attach_standardized``: pooled, population SD), so
 that a slope per raw unit can be read per SD as well; no standardized column
 is made for a model to fit.
@@ -78,18 +79,14 @@ is made for a model to fit.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, one_session
-from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
 from ..behavior.covariates.history import prepare_port_experiences
-from .covariate_timing import assert_predictor_timing
 
 __all__ = [
     "AFTER_PATCH_SWITCH",
@@ -100,7 +97,6 @@ __all__ = [
     "SERIES_COLUMNS",
     "SINCE_PATCH_SWITCH",
     "SINCE_RULE_CHANGE",
-    "STANDARDIZATION_SUPPORT",
     "TRIAL",
     "UNCERTAINTY",
     "VALUE",
@@ -108,10 +104,7 @@ __all__ = [
     "VISIT_COVARIATES",
     "VISITS_TO_SESSION_END",
     "attach_visit_covariates",
-    "check_in_visit_timing",
     "evidence_count",
-    "missing_counts",
-    "scale_reference",
     "visit_covariates",
     "visits_since_patch_entry",
 ]
@@ -168,9 +161,6 @@ MISSING_REASONS: tuple[str, ...] = (
     "no_trial_at_the_well",
     "two_trials_at_the_well",
 )
-
-#: The support label of :func:`scale_reference`.
-STANDARDIZATION_SUPPORT = "analyzed_well_visits"
 
 _QVALS_COLUMNS = (
     "stop_id",
@@ -468,62 +458,3 @@ def attach_visit_covariates(
     for column in VISIT_COLUMNS:
         out[column] = joined[column].to_numpy()
     return out
-
-
-def missing_counts(visits: pd.DataFrame, by: str = "animal") -> pd.DataFrame:
-    """The missing values of each covariate and the visits of each missing
-    reason, by ``by`` and over all visits.
-
-    Parameters
-    ----------
-    visits : pd.DataFrame
-        :func:`visit_covariates`' rows of any sessions.
-    by : str
-        The column to count by.
-
-    Returns
-    -------
-    pd.DataFrame
-        Index the values of ``by`` and ``"all"``; columns ``n_visits``, one
-        per covariate (its missing values) and one per reason of
-        :data:`MISSING_REASONS`.
-    """
-    missing = visits[list(VISIT_COVARIATES)].isna().assign(n_visits=1)
-    for reason in MISSING_REASONS:
-        missing[reason] = (visits["qvals_missing_reason"] == reason).to_numpy()
-    missing[by] = visits[by].to_numpy()
-    table = missing.groupby(by).sum()
-    table.loc["all"] = table.sum()
-    return table[["n_visits", *VISIT_COVARIATES, *MISSING_REASONS]].astype(int)
-
-
-def scale_reference(
-    visits: pd.DataFrame, columns: Sequence[str] = VISIT_COVARIATES
-) -> Reference:
-    """Each covariate's mean and SD over the visits given, by the project's
-    rule (``tables.standardization.attach_standardized``: pooled, population
-    SD, missing values left out).
-
-    Returns
-    -------
-    dict
-        Column -> ``mean``, ``std``, ``support`` (:data:`STANDARDIZATION_SUPPORT`)
-        and ``n_reference_rows``. A slope per raw unit times ``std`` is the
-        slope per SD of these visits.
-    """
-    _, reference = attach_standardized(
-        visits[list(columns)].copy(),
-        list(columns),
-        support_label=STANDARDIZATION_SUPPORT,
-    )
-    return reference
-
-
-def check_in_visit_timing(predictors: Sequence[str]) -> None:
-    """Refuse a predictor that is not known on every bin inside a well visit.
-
-    ``covariate_timing.assert_predictor_timing(predictors, in_visit_bin=True)``:
-    the values of the visited well and the outcome on the bin clock pass; a
-    post-outcome or future-referencing column is refused.
-    """
-    assert_predictor_timing(list(predictors), in_visit_bin=True)
