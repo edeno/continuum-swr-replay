@@ -128,6 +128,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     linear_axis,
     only_heldout_dir,
     pinned_heldout_dir,
+    rates_record,
     read_rate_heldout,
     read_summaries,
     set_title,
@@ -375,13 +376,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure06", base_dir=args.output_dir)
     record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))
-    content = figure_record(content_run, CONTENT_TABLES, produced_by(__file__))
-    record["content_series_run"] = content["rate_series_run"]
-    record["content_tables"] = content["tables"]
-    record["content_rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else content_run.name,
-        "tables": summaries_record(rates_dir, CONTENT_RATE_TABLES),
-    }
+    record["content_series_run"] = content_run.name
+    record["content_tables"] = summaries_record(content_run, CONTENT_TABLES)
+    record["content_rates"] = rates_record(
+        args.rates_dir, content_run, CONTENT_RATE_TABLES
+    )
     record["heldout"] = heldout_record(rate_heldout)
     record["content_heldout"] = heldout_files_record(content_run)
     write_json(

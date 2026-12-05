@@ -167,8 +167,8 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_kind_legend,
     figure_record,
     grid_figure,
+    rates_record,
     read_summaries,
-    summaries_record,
     values_over_animals,
 )
 
@@ -365,12 +365,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)
-    record = figure_record(run_dir, TABLES, produced_by(__file__))
-    record["content_series_run"] = record.pop("rate_series_run")
-    record["rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
-        "tables": summaries_record(rates_dir, RATE_TABLES),
-    }
+    record = figure_record(
+        run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
+    )
+    record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
     record["heldout"] = heldout_files_record(run_dir)
     write_json(
         args.output_dir / "figure05.provenance.json",

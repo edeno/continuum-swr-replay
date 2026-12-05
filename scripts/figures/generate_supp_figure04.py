@@ -187,7 +187,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     SUMMARIES,
     VALUE_GROUPS,
     cell_axes,
-    check_same_fits,
     decade_ratio_axis,
     draw_both_kinds,
     draw_drift,
@@ -199,13 +198,15 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_wells,
     figure_record,
     grid_figure,
-    heldout_tables,
+    heldout_record,
     letter_panels,
     mark_support,
     only_heldout_dir,
     over_animals,
+    pinned_heldout_dir,
+    rates_record,
     ratio_axis,
-    read_heldout_scores,
+    read_rate_heldout,
     read_summaries,
     set_title,
     summaries_record,
@@ -275,13 +276,6 @@ DIAGRAM_TOP, DIAGRAM_LEFT, DIAGRAM_WIDTH = 0.4, 1.3, 4.7
 SUMMARY_AXES_HEIGHT = 1.05
 
 
-def heldout_dir() -> Path:
-    """The pinned held-out stage (:data:`paths.RATE_SERIES_HELDOUT`), whose
-    gains of the variants panel i draws and whose terms' gains panel p draws."""
-    run, settings = paths.RATE_SERIES_HELDOUT
-    return paths.rate_series_root() / run / "heldout" / settings
-
-
 def read_inputs(
     run_dir: Path | None = None, heldout: Path | None = None
 ) -> dict[str, pd.DataFrame]:
@@ -290,22 +284,16 @@ def read_inputs(
     the values of :data:`UNCERTAINTY_MODEL` when the run has them (a run
     made before 2026-12-03 has not), and panel i's gains of
     ``SUPPLEMENT_HELDOUT_TERMS`` from the held-out stage ``heldout`` (by
-    default the pinned one, :func:`heldout_dir`), whose run must
+    default the pinned one, ``pinned_heldout_dir``), whose run must
     have the same fits as ``run_dir`` (``check_same_fits``)."""
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = heldout_dir()
+        heldout = pinned_heldout_dir()
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
     tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
-    heldout_run = Path(heldout).parents[1]
-    check_same_fits(run_dir, heldout_run)
-    plan = json.loads((heldout_run / "run.json").read_text())
-    scores = read_heldout_scores(heldout)
-    return tables | heldout_tables(
-        scores, plan["n_draws"], plan["seed"], SUPPLEMENT_HELDOUT_TERMS
-    )
+    return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 
 def read_behavior(stretch: diagram.Stretch) -> tuple[diagram.Behavior, dict]:
@@ -683,17 +671,13 @@ def read_page3_inputs(
     """The third page's tables: :data:`PAGE3_TABLES` of the run ``run_dir``
     (by default ``paths.RATE_SERIES_RUN``) and the held-out gains of
     ``HELDOUT_TERMS`` from the held-out stage ``heldout`` (by default
-    :func:`heldout_dir`), whose run must have the same fits as ``run_dir``."""
+    ``pinned_heldout_dir``), whose run must have the same fits as ``run_dir``."""
     if run_dir is None:
         run_dir = paths.rate_series_run_dir()
     if heldout is None:
-        heldout = heldout_dir()
-    heldout_run = Path(heldout).parents[1]
-    check_same_fits(run_dir, heldout_run)
-    plan = json.loads((heldout_run / "run.json").read_text())
-    scores = read_heldout_scores(heldout)
-    return read_summaries(run_dir, PAGE3_TABLES) | heldout_tables(
-        scores, plan["n_draws"], plan["seed"], HELDOUT_TERMS
+        heldout = pinned_heldout_dir()
+    return read_summaries(run_dir, PAGE3_TABLES) | read_rate_heldout(
+        run_dir, heldout, HELDOUT_TERMS
     )
 
 
@@ -748,7 +732,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
 
     run_dir = args.run_dir or paths.rate_series_run_dir()
-    heldout = only_heldout_dir(run_dir) if args.run_dir else heldout_dir()
+    heldout = only_heldout_dir(run_dir) if args.run_dir else pinned_heldout_dir()
     stretch, cohorts = read_stretch(run_dir)
     behavior, behavior_record = read_behavior(stretch)
     tables = read_inputs(run_dir, heldout)
@@ -759,15 +743,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     uncertainty = values_over_animals(UNCERTAINTY_MODEL)
     read = (*TABLES, *([uncertainty] if uncertainty in tables else []))
     record = figure_record(run_dir, read, produced_by(__file__))
-    scores = heldout / "summary" / "scores.parquet"
-    record["heldout"] = {
-        "run": heldout.parents[1].name,
-        "settings": heldout.name,
-        "scores": {
-            "sha256": sha256_file(scores),
-            "git_hash": json.loads(fit_provenance_path(scores).read_text())["git_hash"],
-        },
-        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"])),
+    record["heldout"] = heldout_record(heldout) | {
+        "comparisons": sorted(set(tables[HELDOUT_GAINS]["comparison"]))
     }
     record["stretch"] = stretch.record()
     record["behavior"] = behavior_record
@@ -792,10 +769,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     check_journal_limits(page2)
     save_figure(page2, "supp_figure04_page2", base_dir=args.output_dir)
     plt.close(page2)
-    record["rates"] = {
-        "folder": str(rates_dir) if args.rates_dir else run_dir.name,
-        "tables": summaries_record(rates_dir, RASTER_TABLES),
-    }
+    record["rates"] = rates_record(args.rates_dir, run_dir, RASTER_TABLES)
     write_json(
         args.output_dir / "supp_figure04.provenance.json",
         record,

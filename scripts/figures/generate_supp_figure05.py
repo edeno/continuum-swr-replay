@@ -289,6 +289,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     letter_panels,
     linear_axis,
     observed_axis,
+    rates_record,
     ratio_axis,
     read_summaries,
     set_title,
@@ -1303,10 +1304,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "page2": {
             "content_series_run": content_run.name,
             "tables": summaries_record(content_run, TABLES),
-            "rates": {
-                "folder": str(rates_dir) if args.rates_dir else content_run.name,
-                "tables": summaries_record(rates_dir, RATE_TABLES),
-            },
+            "rates": rates_record(args.rates_dir, content_run, RATE_TABLES),
             "calibration": sha256_file(
                 content_run / "checks" / "summary" / f"{CALIBRATION}.parquet"
             ),

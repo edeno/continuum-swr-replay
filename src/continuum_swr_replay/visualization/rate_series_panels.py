@@ -136,6 +136,7 @@ __all__ = [
     "heldout_tables",
     "letter_panels",
     "linear_axis",
+    "rates_record",
     "summaries_record",
     "two_line_groups",
     "visit_time_axis",
@@ -424,10 +425,15 @@ def check_complete(table: pd.DataFrame, name: str) -> None:
             )
 
 
-def figure_record(run_dir: Path, names: Iterable[str], produced_by: str) -> dict:
+def figure_record(
+    run_dir: Path,
+    names: Iterable[str],
+    produced_by: str,
+    run_key: str = "rate_series_run",
+) -> dict:
     """What a figure read, to save beside it: the script, the commit it ran
     at, the run and, for each summary table, its sha256 and the commit its
-    summary step ran at (its provenance sidecar's ``git_hash``).
+    summary step ran at (:func:`summaries_record`).
 
     Parameters
     ----------
@@ -436,24 +442,21 @@ def figure_record(run_dir: Path, names: Iterable[str], produced_by: str) -> dict
         The tables :func:`read_summaries` read.
     produced_by : str
         The script (``runs.provenance.produced_by``).
+    run_key : str
+        The key of the run folder's name (``content_series_run`` for a
+        content series run).
 
     Returns
     -------
     dict
-        ``produced_by``, ``git_commit``, ``rate_series_run`` (the run
-        folder's name) and ``tables``.
+        ``produced_by``, ``git_commit``, ``run_key`` (the run folder's name)
+        and ``tables``.
     """
-    folder = Path(run_dir) / SUMMARIES
-    tables = {}
-    for name in names:
-        path = folder / f"{name}.parquet"
-        sidecar = json.loads(fit_provenance_path(path).read_text())
-        tables[name] = {"sha256": sha256_file(path), "git_hash": sidecar["git_hash"]}
     return {
         "produced_by": produced_by,
         "git_commit": described_commit(),
-        "rate_series_run": Path(run_dir).name,
-        "tables": tables,
+        run_key: Path(run_dir).name,
+        "tables": summaries_record(run_dir, tuple(names)),
     }
 
 
@@ -1078,6 +1081,17 @@ def summaries_record(folder: Path, names: Sequence[str]) -> dict:
             else None,
         }
     return out
+
+
+def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) -> dict:
+    """What a figure read of a ``rates`` stage: its folder (``rates_dir``
+    as given, or the run folder's name where it is None: the run's own
+    stage) and its tables (:func:`summaries_record`)."""
+    folder = rates_dir or run_dir
+    return {
+        "folder": str(rates_dir) if rates_dir else Path(run_dir).name,
+        "tables": summaries_record(folder, names),
+    }
 
 
 #: The groups of a coefficient panel (``rate_series_panels.VALUE_GROUPS``)
