@@ -80,7 +80,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     WELL_LEVEL_ESTIMANDS,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    FIT_PLAN,
     only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
@@ -342,13 +346,6 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     scores = pd.read_parquet(path)
     check_complete(scores, "scores")
     return scores
-
-
-#: The keys of a run's ``run.json`` that define its fits: the sessions, the
-#: kinds, the models, the fit settings, the units of the fit and the
-#: response; and each input table's ``sha256`` (``inputs``). The run id, the
-#: commit and when the inputs were hashed do not.
-FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
 
 
 def _fits(run_dir: Path) -> dict:
@@ -1058,8 +1055,8 @@ def observed_axis(
 #: every figure).
 CLOCK_LABELS = {"arrival": "Since\narrival (s)", "leaving": "Until\nleaving (s)"}
 VISIT_AXES: dict[str, tuple[float, str, float]] = {
-    "arrival": (8.0, CLOCK_LABELS["arrival"], 2.0),
-    "leaving": (3.0, CLOCK_LABELS["leaving"], 1.0),
+    "arrival": (DRAWN_CLOCK_ENDS_S["arrival"], CLOCK_LABELS["arrival"], 2.0),
+    "leaving": (DRAWN_CLOCK_ENDS_S["leaving"], CLOCK_LABELS["leaving"], 1.0),
 }
 
 

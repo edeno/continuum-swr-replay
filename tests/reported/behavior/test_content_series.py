@@ -208,12 +208,7 @@ def test_a_partial_table_or_a_missing_one_refuses(tmp_path):
         build(tmp_path / "b", found)
 
 
-def test_the_drawn_ranges_are_the_figure_s_and_the_tags_are_known():
-    from continuum_swr_replay.visualization.content_series_panels import (
-        SHARE_RANGES,
-    )
-
-    assert c.DRAWN_RANGES == SHARE_RANGES[c.OBSERVED_SHARES]
+def test_the_tags_are_known():
     for key, tags in TAGS.items():
         if key.startswith("content_series_"):
             assert tag_problems(tags.questions, tags.figures) == []

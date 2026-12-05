@@ -54,6 +54,9 @@ from continuum_swr_replay.analysis.replay_models.content import plain_shares as 
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
     only_heldout_dir,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
 from continuum_swr_replay.reported.behavior.common import (
     BY_ANIMAL,
@@ -93,10 +96,6 @@ VALUE_TABLES = {
 SCALE = "per_raw_unit"
 """The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
 
-DRAWN_RANGES = {"arrival": 8.0, "leaving": 3.0}
-"""The end (s) of each clock Figure 5a draws
-(``visualization.content_series_panels.SHARE_RANGES``; a test holds the two
-equal): the first cells are merged over it."""
 STATE = "all"
 """Every event, rewarded or not (``plain_shares.STATES``)."""
 EARLY_CELL: tuple[float, float] = (1.5, 2.0)
@@ -393,7 +392,9 @@ def observed_share_values(run: ContentRun) -> list[Value]:
         observed_share_values, run.source, TAGS["content_series_where"]
     )
     shares = run.tables[OBSERVED_SHARES]
-    stacked = ps.stacked_class_shares(ps.merge_drawn_first_cells(shares, DRAWN_RANGES))
+    stacked = ps.stacked_class_shares(
+        ps.merge_drawn_first_cells(shares, DRAWN_CLOCK_ENDS_S)
+    )
     values = []
     for where, cell, klass in (
         ("early", EARLY_CELL, OTHER_PATCHES),

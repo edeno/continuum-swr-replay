@@ -75,6 +75,10 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
+from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
     curve_contrast_units,
@@ -552,11 +556,6 @@ RIVAL = "Q-value against Q-history"
 """The rival reading (D39 of the plan): the value-only model against the
 reward-history model, not nested."""
 
-FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
-"""What defines a run's fits in its ``run.json``, beside each input table's
-``sha256``; the same keys as ``visualization.rate_series_panels.FIT_PLAN``,
-which the figures check."""
-
 
 OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
 """The ``rates`` stage's observed rates: each animal's cells and their summary
@@ -571,10 +570,10 @@ VISITS_AT_RISK_S: dict[str, float] = {"three": 3.0, "five": 5.0, "seven": 7.0}
 """The starts (s after arrival) of the cells whose share of visits still at
 risk is read (fixed settings), by their key word."""
 
-ARRIVAL_DRAWN_END_S = 8.0
+ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
 """The end (s) of the time since arrival Figure 3e draws
-(``visualization.rate_series_panels.VISIT_AXES``; a test holds the two
-equal): the highest cell of a mean curve is read over the cells drawn."""
+(``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
+over the cells drawn."""
 FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 """The first second after arrival (s): the cells it is made of."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)

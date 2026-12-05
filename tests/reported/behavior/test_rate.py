@@ -683,12 +683,6 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert values["rate_observed_peak_swr"].figures == ("3e",)
 
 
-def test_the_drawn_range_is_the_figure_s():
-    from continuum_swr_replay.visualization.rate_series_panels import VISIT_AXES
-
-    assert rate.ARRIVAL_DRAWN_END_S == VISIT_AXES["arrival"][0]
-
-
 def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(
     tmp_path,
 ):

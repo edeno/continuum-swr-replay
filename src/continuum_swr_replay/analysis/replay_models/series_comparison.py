@@ -86,6 +86,7 @@ from . import series_form as sf
 __all__ = [
     "only_heldout_dir",
     "BLOCK_VISITS",
+    "FIT_PLAN",
     "FOLD_FIT_REFUSALS",
     "GAIN_NOT_FINITE",
     "N_FOLDS",
@@ -1768,6 +1769,15 @@ def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.Data
             }
         )
     return pd.DataFrame(out)
+
+
+#: The keys of a run's ``run.json`` that define its fits: the sessions, the
+#: kinds, the models, the fit settings, the units of the fit and the
+#: response; with each input table's ``sha256`` (``inputs``). The run id, the
+#: commit and when the inputs were hashed do not. A held-out stage is read
+#: with its run only when the two plans agree on these
+#: (``visualization.rate_series_panels.check_same_fits``, the rate values).
+FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
 
 
 def only_heldout_dir(run_dir: Path) -> Path:
