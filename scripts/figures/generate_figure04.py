@@ -67,7 +67,7 @@ the wells are their end points.
             each new level; the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
             d; one y axis from 0 to at least 0.75.
-        f — the current well's arm, the model (``joint``, animal fits): three
+        f — the current well's arm, the model (``joint``, animal fits): two
             cells on one odds axis labeled once ("Odds ratio of content";
             0.25 to 16, the leaving curve's range), each title the contrast in
             plain words (``content_series_panels.SUMMARY_TITLES``): its level
@@ -79,12 +79,8 @@ the wells are their end points.
             ``current_arm_clock_curves``, as S5l draws it), each animal thin,
             the mean and its simultaneous band (the reported
             ``leaving_quarter_s_vs_2_s`` is this curve at 0.25 s over 2 s
-            before leaving); the current well's arm after the reward against
-            no reward yet, at the events' times (``rew_at_event_times``,
-            ``rew:cur`` and its curve, per raw unit: ``rew`` is 1 from a
-            rewarded visit's pump onset on, 0 on an unrewarded visit and
-            before the pump onset). The coefficient cells are for No SWR,
-            SWR and their ratio, SWR over No SWR
+            before leaving). The coefficient cells of f, g and h are for No
+            SWR, SWR and their ratio, SWR over No SWR
             (``rate_series_panels.draw_values``; the ratio's tick label
             "Ratio, SWR to No SWR"). The times and "at the events' times" are
             left to the caption.
@@ -110,8 +106,14 @@ the wells are their end points.
             the curve against its own mean over the visited ones. The observed
             share by the same count, with the model's fitted share, and the
             curve of SWR over No SWR are S5n.
-        h — prediction of held-out events, across the figure's width: the
-            gain of the terms d to g test (the lead, 2026-12-04), in the order
+        h — reward, the model (the lead, 2026-12-04: reward its own letter):
+            the current well's arm after the reward against no reward yet, at
+            the events' times (``rew_at_event_times``, ``rew:cur`` and its
+            curve, per raw unit: ``rew`` is 1 from a rewarded visit's pump
+            onset on, 0 on an unrewarded visit and before the pump onset), on
+            its own odds axis, 0.25 to 4.
+        i — prediction of held-out events, across the figure's width: the
+            gain of the terms d to h test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
             the time until leaving, the arms not visited recently, the reward
             on this visit (``content_series_panels.FIGURE4_HELDOUT_ENTRIES``),
@@ -209,6 +211,7 @@ from continuum_swr_replay.visualization.content_series_panels import (
     OBSERVED_SHARES,
     RECENCY_CURVES,
     RECENT_CELLS,
+    REWARD_MODEL_CELL,
     STACK_CELLS,
     SUMMARY_CELLS,
     draw_classes,
@@ -316,17 +319,19 @@ def read_content_inputs(
 LAYOUT = (
     (*STACK_CELLS, None),
     CLASS_CELLS,
-    (*SUMMARY_CELLS, *RECENT_CELLS),
+    (*SUMMARY_CELLS, *RECENT_CELLS, REWARD_MODEL_CELL),
     ("heldout",),
 )
 """The rows under the track row, each its cells left to right: d, a pair of
 clocks per kind (the empty cell at the row's end holds the classes' legend);
 e, a pair of clocks per class; f, the model's three cells on the current
-well's arm, then g, the arms visited recently (two cells); h,
+well's arm, then g, the arms visited recently (two cells), and h, reward
+(one cell); i,
 the held-out gains of the terms the text tests, across the width."""
 
 JOINED = (STACK_CELLS, CLASS_CELLS, SUMMARY_CELLS, RECENT_CELLS)
-"""The cells that make one lettered panel."""
+"""The cells that make one lettered panel (h, the reward cell, is one
+cell)."""
 
 CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
 """The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
@@ -339,8 +344,7 @@ f's three; g's two have their own y axes (:data:`G_INNER_GAP`)."""
 TRACK_HEIGHT, TRACK_GAP = 1.15, 0.8
 AXES_HEIGHT = 0.62
 ROW_GAPS = {0: 0.72, 1: 0.78, 2: 0.8}
-#: h's axes height (in), for its symmetric log axis' tick labels; the gap
-#: above it (after f and g: g's two-line x label and h's title).
+#: i's axes height (in), for its symmetric log axis' tick labels.
 HELDOUT_HEIGHT = 0.7
 #: The lower rows' cells' relative widths: a clock since arrival (8 s) wider
 #: than until leaving (3 s); d's legend in the empty cell at its end; f's four
@@ -349,12 +353,14 @@ _CLOCK_WIDTHS = (1.45, 1.0)
 ROW_WIDTHS = {
     0: _CLOCK_WIDTHS * 2 + (1.75,),
     1: _CLOCK_WIDTHS * 3,
-    2: (1.0, 1.1, 1.0, 1.0, 0.95),
+    2: (1.0, 1.0, 1.05, 0.9, 1.05),
 }
 #: The gaps between groups of cells (shares of a cell's width): d's two
-#: kinds; e's classes; f and g (room for g's first y label); g's two cells
-#: (room for the recency curve's own y label).
-D_GAP, E_GAP, F_G_GAP, G_INNER_GAP = 0.45, 0.4, 0.8, 0.75
+#: kinds; e's classes; between f, g and h (room for g's and h's y labels);
+#: g's two cells (room for the recency curve's own y label).
+D_GAP, E_GAP, F_G_GAP, G_INNER_GAP = 0.45, 0.4, 0.8, 0.85
+#: The gap between f's two cells (one y axis): room between their titles.
+F_INNER_GAP = 0.28
 #: The gap between the two cells of d's and e's pairs of clocks (a share of
 #: a cell's width): room between one cell's last tick label and the next's
 #: first.
@@ -366,8 +372,8 @@ B_C_WIDTHS, B_C_WSPACE = (1.5, 1.0), 0.6
 
 # The panel letters as they sit in the figure: the letters of a row share a
 # height, the letters of a column a left edge.
-LETTER_ROWS = ("abc", "d", "e", "fg", "h")
-LETTER_COLUMNS = ("adefh",)
+LETTER_ROWS = ("abc", "d", "e", "fgh", "i")
+LETTER_COLUMNS = ("adefi",)
 
 
 def draw_track_row(
@@ -472,6 +478,7 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         pair_gaps={
             (STACK_CELLS[-1], None): D_GAP,
             RECENT_CELLS: G_INNER_GAP,
+            SUMMARY_CELLS: F_INNER_GAP,
             **dict.fromkeys((*pairs(STACK_CELLS), *pairs(CLASS_CELLS)), PAIR_INNER_GAP),
         },
         cell_widths=ROW_WIDTHS,
@@ -501,7 +508,8 @@ def generate_figure(events: Mapping, tables: Mapping[str, pd.DataFrame]) -> Figu
         "e": [axes[name] for name in CLASS_CELLS],
         "f": [axes[name] for name in SUMMARY_CELLS],
         "g": [axes[name] for name in RECENT_CELLS],
-        "h": [axes["heldout"]],
+        "h": [axes[REWARD_MODEL_CELL]],
+        "i": [axes["heldout"]],
     }
     place_letters(fig, letters, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, letters)

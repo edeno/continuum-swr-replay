@@ -219,7 +219,7 @@ reference; in short:
   on the rival reading.
 
 The entries drawn and reported are declared once (`content_series_comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 4h and Figure 5e those their text tests (`content_series_panels.FIGURE4_HELDOUT_ENTRIES`,
+every entry, Figure 4i and Figure 5e those their text tests (`content_series_panels.FIGURE4_HELDOUT_ENTRIES`,
 `FIGURE5_HELDOUT_ENTRIES`), each read from the run's one held-out stage (`series_comparison.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every

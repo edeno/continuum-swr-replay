@@ -20,7 +20,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   unit (the scale Figures 4f and 5d draw), for SWR, No SWR and SWR over No
   SWR;
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 4h and 5e),
+  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 4i and 5e),
   animal fits, read from the run's one held-out stage
   (``series_comparison.only_heldout_dir``).
 
