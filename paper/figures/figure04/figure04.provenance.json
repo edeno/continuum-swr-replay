@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "a9153bb8d063",
+  "git_commit": "69f6e1cc0f35",
   "event_table": {
     "path": "event_table.parquet",
     "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
@@ -247,5 +247,6 @@
     "wilbur20210403_06_r3_HPC",
     "wilbur20210403_08_r4_HPC",
     "wilbur20210403_10_r5_HPC"
-  ]
+  ],
+  "stale": []
 }

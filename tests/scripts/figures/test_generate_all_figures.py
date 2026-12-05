@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from pathlib import Path
 
 from scripts.figures import generate_all_figures
 
@@ -38,3 +39,40 @@ def test_a_failing_figure_script_logs_its_whole_stderr(tmp_path, caplog):
 
     assert not succeeded
     assert lines in caplog.text
+
+
+def test_a_figure_script_is_given_its_own_options(tmp_path):
+    seen = tmp_path / "argv.txt"
+    script = tmp_path / "figure.py"
+    script.write_text(
+        f"import sys\nopen({str(seen)!r}, 'w').write(' '.join(sys.argv))\n"
+    )
+
+    succeeded, _ = generate_all_figures.run_figure_script(
+        "figure", {**_config(script, tmp_path), "args": ["--draft"]}, None
+    )
+
+    assert succeeded
+    assert seen.read_text().split()[1:] == [
+        "--output-dir",
+        str(tmp_path / "out"),
+        "--draft",
+    ]
+
+
+def test_the_figures_that_refuse_without_draft_are_run_with_it():
+    """Figures 3 and 4 read event inputs made before the table rebuild and
+    refuse them without ``--draft``; the list gives them the option, and no
+    other figure."""
+    repo = Path(generate_all_figures.__file__).resolve().parents[2]
+    with_draft = {
+        name
+        for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
+        if "--draft" in config.get("args", ())
+    }
+    takes_draft = {
+        name
+        for name, config in generate_all_figures.FIGURE_SCRIPTS.items()
+        if '"--draft"' in (repo / config["script"]).read_text()
+    }
+    assert with_draft == takes_draft == {"figure03", "figure04"}

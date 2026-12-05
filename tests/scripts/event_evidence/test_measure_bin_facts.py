@@ -22,6 +22,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import output_path
 from scripts.event_evidence import measure_bin_facts as runner
 from scripts.event_evidence._per_event_run import EpochInputs
+from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
 
 EPOCH = "wilbur20210329_02_r1_HPC"
@@ -109,9 +110,10 @@ def test_the_header_records_the_session_cache_of_every_epoch_of_the_restriction_
         json.dumps({"epochs": dict.fromkeys(epochs, {"status": "ok"})})
     )
     monkeypatch.setattr(runner, "provenance_record", lambda root: {})
+    analyze(monkeypatch, epochs)
     headers = []
     monkeypatch.setattr(
-        runner, "gather_manifest", lambda output, name, header: headers.append(header)
+        runner, "gather", lambda output, name, header: headers.append(header)
     )
     monkeypatch.setattr(
         runner, "run", lambda **kwargs: headers.append(kwargs["header"])

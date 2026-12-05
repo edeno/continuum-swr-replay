@@ -20,6 +20,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    set_publication_style,
+)
 from scripts.figures import generate_figure07 as fig6  # noqa: E402
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
@@ -175,6 +179,18 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
     return fig6.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
     )
+
+
+@pytest.fixture(autouse=True)
+def paper_style():
+    """Every test draws in the paper style. The script sets it once, when it
+    is imported, so a test that ran after the tests of another figure (or of
+    anything that changes ``rcParams``) drew in that style and its layout
+    checks depended on the order of the tests."""
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        yield
 
 
 @pytest.fixture(scope="module")
@@ -478,8 +494,29 @@ def test_the_figure_is_inside_the_journals_limits_in_the_ci_font(inputs):
 
     with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
         fig, _ = fig6.generate_figure(inputs)
-    assert fig.get_figwidth() == pytest.approx(6.5)
     check_journal_limits(fig)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("font", [None, "DejaVu Sans"])
+def test_the_figure_is_saved_at_the_journals_full_width(inputs, font):
+    """As Figures 3 to 6: the saved width is the journal's full page width
+    (``publication_style.check_full_width``), in the paper's font and in the
+    font of a machine without it; the kinds' legend is the figures' one, with
+    each kind's number of events."""
+    from continuum_swr_replay.visualization.publication_style import (
+        check_full_width,
+    )
+
+    with matplotlib.rc_context({"font.sans-serif": [font]} if font else {}):
+        fig, _ = fig6.generate_figure(inputs)
+        check_full_width(fig)
+        (legend,) = fig.legends
+        labels = [t.get_text() for t in legend.get_texts()]
+    assert all(label.endswith(" events)") for label in labels), labels
+    assert [label.split(" (n = ")[0] for label in labels] == [
+        k for k in fig6.KIND_COLORS if k in inputs.events_by_kind
+    ]
     plt.close(fig)
 
 

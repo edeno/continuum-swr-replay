@@ -1,4 +1,4 @@
-"""The penalized Newton fit against hand cases and the content fitter."""
+"""The penalized Newton fit against hand cases and statsmodels' conditional Poisson."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ import numpy as np
 import pandas as pd
 import pytest
 import scipy.optimize
+from statsmodels.discrete.conditional_models import ConditionalPoisson
 
 from continuum_swr_replay.analysis.regression import newton, reml, runtime
 from continuum_swr_replay.analysis.regression.constants import (
@@ -44,7 +45,6 @@ from continuum_swr_replay.analysis.regression.reml import (
     reml_and_derivatives,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG
-from continuum_swr_replay.analysis.replay_models.fitting import fit_conditional_poisson
 
 from .conftest import family_kernel, jax_family
 
@@ -125,15 +125,17 @@ def _fractional_content_data(n_events: int = 80, n_arms: int = 9) -> pd.DataFram
 
 
 def test_softmax_equals_conditional_poisson() -> None:
-    """The grouped softmax on event shares is the content fitter's likelihood."""
+    """The grouped softmax on event shares is statsmodels' conditional Poisson
+    likelihood (``ConditionalPoisson``, fitted to convergence by Newton)."""
     data = _fractional_content_data()
     predictors = ["x", "is_arm_2"]
-    reference = fit_conditional_poisson(
-        data, predictors, response_col="arm_fraction", event_col="event_id"
-    )
-    assert reference is not None and reference["converged"]
-
     ordered = data.sort_values("event_id", kind="stable")
+    reference = ConditionalPoisson(
+        ordered["arm_fraction"].to_numpy(float),
+        ordered[predictors].to_numpy(float),
+        groups=ordered["event_id"].to_numpy(),
+    ).fit(method="newton", maxiter=100, tol=1e-12, disp=False)
+
     X = ordered[predictors].to_numpy(float)
     fit = penalized_newton(
         GroupedSoftmax(),
@@ -145,13 +147,11 @@ def test_softmax_equals_conditional_poisson() -> None:
     )
 
     assert fit.converged
-    expected = np.array([reference[f"coef_{name}"] for name in predictors])
-    np.testing.assert_allclose(fit.beta, expected, rtol=1e-6)
-    assert fit.loglik == pytest.approx(reference["llf"], rel=1e-9)
+    np.testing.assert_allclose(fit.beta, reference.params, rtol=1e-6)
+    assert fit.loglik == pytest.approx(reference.llf, rel=1e-9)
     # The model SEs are the inverse information at the optimum, as there.
     se = np.sqrt(np.diag(np.linalg.inv(fit.A)))
-    expected_se = np.array([reference[f"bse_{name}"] for name in predictors])
-    np.testing.assert_allclose(se, expected_se, rtol=1e-6)
+    np.testing.assert_allclose(se, reference.bse, rtol=1e-6)
 
 
 def _logistic_data() -> tuple[np.ndarray, np.ndarray]:

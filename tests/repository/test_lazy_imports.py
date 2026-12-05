@@ -4,12 +4,12 @@ The package's two top-level ``__init__.py`` files re-export loader
 functions lazily via PEP 562 ``__getattr__``, and the loaders import
 ``spyglass`` (which opens a DataJoint connection at import time) only
 inside the functions that read through it, so that pure-analysis leaf
-imports (e.g. ``continuum_swr_replay.analysis.replay_models.fitting``) finish
+imports (e.g. ``continuum_swr_replay.analysis.replay_models.covariate_timing``) finish
 without touching Spyglass — keeping the offline test slice fast.
 
 A regression here would re-introduce the hang that
 ``timeout 8 uv run python -c "from continuum_swr_replay.analysis.replay_models.fitting import fit_conditional_poisson"``
-used to hit on no-VPN machines.
+(a module retired on 2026-12-05) used to hit on no-VPN machines.
 
 Each heavy-import check runs all of its imports in a single subprocess
 (rather than one per import) because subprocess startup dominates the
@@ -21,7 +21,6 @@ with the offending import statement.
 
 from __future__ import annotations
 
-import importlib
 import subprocess
 import sys
 import textwrap
@@ -70,8 +69,8 @@ def _assert_imports_avoid(*steps: tuple[list[str], tuple[str, ...]]) -> None:
         # Guards against a hang, not against slowness. The import chain cost
         # ~46 s on this machine when the replay package __init__ was eager,
         # dominated by non_local_detector (~22 s) and statsmodels.api (~8 s),
-        # measured with `python -X importtime`; the fitting and pfc.session leaves
-        # still pull both in. The
+        # measured with `python -X importtime`; the fitting leaf still pulls
+        # both in. The
         # old 30 s budget failed whenever the filesystem cache was cold, which
         # reads as a broken lazy-import contract when the contract is fine
         # (the subprocess exits 0 and prints OK).
@@ -107,14 +106,10 @@ _LAZY_IMPORTS: list[str] = [
     # The one decode-file naming rule, read by the same offline readers.
     "from continuum_swr_replay.decoding.files import decode_paths",
     # ``analysis/*`` leaf modules. The hippocampus leaves used to drag
-    # ``data_aggregation`` (which imported ``get_labels`` → spyglass);
-    # the PFC leaves used to be poisoned by the eager re-export from
-    # ``analysis/pfc/__init__.py``.
-    "from continuum_swr_replay.analysis.replay_models.fitting import fit_conditional_poisson",
+    # ``data_aggregation`` (which imported ``get_labels`` → spyglass).
+    "from continuum_swr_replay.analysis.replay_models.covariate_timing import assert_predictor_timing",
     "from continuum_swr_replay.analysis.event_properties.event_analysis import get_event_start_end_times",
     "from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import get_confident_times",
-    "from continuum_swr_replay.analysis.pfc.load_population import _extract_animal",
-    "from continuum_swr_replay.analysis.pfc.session import process_neuron",
     # The foundation interval algebra and spike binning.
     "from continuum_swr_replay.intervals import get_spikecount_per_time_bin",
 ]
@@ -135,10 +130,8 @@ def test_no_lazy_import_loads_spyglass():
 _NO_SCHEDULER_IMPORTS: list[str] = [
     "import continuum_swr_replay.decoding.files",
     "import continuum_swr_replay.decoding.results",
-    "import continuum_swr_replay.analysis.pfc.canonical_events",
     "import continuum_swr_replay.analysis.detection.nonlocal_events",
     "import continuum_swr_replay.analysis.event_evidence.state_evidence.terms",
-    "import continuum_swr_replay.analysis.contfrag.data_aggregation",
     "import continuum_swr_replay.analysis.event_tables.prepare_data",
 ]
 
@@ -163,7 +156,7 @@ NOT_JAX_FREE = {
 # registry or a model ladder, and every foundation module but those in
 # ``NOT_JAX_FREE``. Each one is free of JAX, ``non_local_detector`` and
 # ``statsmodels`` now that the behavior, event-table and replay-model package
-# ``__init__``s import nothing and the PFC one is lazy; before, every analysis
+# ``__init__``s import nothing; before, every analysis
 # leaf cost ~4.5 s and loaded all three (the code-organization review, F1). The
 # package roots are listed first: a re-export made eager again would load the
 # heavy chain for every leaf.
@@ -171,13 +164,11 @@ JAX_FREE: list[str] = [
     "continuum_swr_replay.analysis.behavior",
     "continuum_swr_replay.analysis.event_tables",
     "continuum_swr_replay.analysis.replay_models",
-    "continuum_swr_replay.analysis.pfc",
     "continuum_swr_replay.analysis.event_definition.cohort_selection",
     "continuum_swr_replay.analysis.behavior.design_constants",
     "continuum_swr_replay.analysis.behavior.history_basis",
     "continuum_swr_replay.analysis.behavior.spatial_mapping",
-    "continuum_swr_replay.analysis.pfc.cohort",
-    "continuum_swr_replay.analysis.replay_models.model_specs",
+    "continuum_swr_replay.analysis.replay_models.covariate_timing",
     *(
         f"continuum_swr_replay.{m}"
         for m in _FOUNDATION_MODULES
@@ -264,40 +255,6 @@ def test_intervals_and_runs_load_no_dask():
     )
 
 
-@pytest.mark.parametrize(
-    "package",
-    ["continuum_swr_replay.analysis.pfc"],
-)
-def test_every_lazy_export_imports_by_name(package):
-    """``from <package> import <name>`` works for every name in ``__all__``,
-    and binds the object its submodule defines."""
-    module = importlib.import_module(package)
-    for name in module.__all__:
-        namespace: dict[str, object] = {}
-        exec(f"from {package} import {name}", namespace)  # noqa: S102
-        target = module._LAZY_EXPORTS[name]
-        submodule, attribute = target if isinstance(target, tuple) else (target, name)
-        defining = importlib.import_module(f"{package}.{submodule}")
-        assert namespace[name] is getattr(defining, attribute), name
-
-
-def test_an_unknown_name_is_an_attribute_error():
-    module = importlib.import_module("continuum_swr_replay.analysis.pfc")
-    with pytest.raises(AttributeError, match="no_such_name"):
-        module.no_such_name  # noqa: B018
-
-
-def test_a_lazy_export_whose_submodule_fails_raises_import_error(monkeypatch):
-    """A submodule that cannot be imported raises ImportError on access; no
-    fallback turns it into an AttributeError or a missing name."""
-    package = "continuum_swr_replay.analysis.pfc"
-    module = importlib.import_module(package)
-    monkeypatch.delitem(module.__dict__, "build_session_event_sets", raising=False)
-    monkeypatch.setitem(sys.modules, f"{package}.event_sets", None)
-    with pytest.raises(ImportError, match="event_sets"):
-        module.build_session_event_sets  # noqa: B018
-
-
 #: Every package ``__init__`` that re-exports lazily.
 _LAZY_INITS = sorted(p for p in SRC.rglob("__init__.py") if lazy_exports(p, SRC))
 
@@ -315,7 +272,6 @@ def _unresolved_exports(init: Path, root: Path) -> list[tuple[str, str, str]]:
 
 
 def test_the_lazy_inits_are_found():
-    assert SRC / "analysis" / "pfc" / "__init__.py" in _LAZY_INITS
     assert SRC / "data_loaders" / "__init__.py" in _LAZY_INITS
 
 

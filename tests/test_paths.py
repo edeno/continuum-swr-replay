@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -25,7 +24,6 @@ RC = DATA_ROOT / "replay_content"
 
 ROOT_LITERALS = {
     "replay_content_dir": "replay_content",
-    "contfrag_replay_content_dir": "contfrag_replay_content",
     "detection_comparison_dir": "replay_detection_comparison",
     "swr_inventory_root": "replay_detection_comparison/swr",
     "memoryless_root": "replay_detection_comparison/memoryless",
@@ -62,10 +60,6 @@ def test_every_root_follows_the_environment_when_called(monkeypatch, tmp_path):
     assert (
         paths.table_path("stop_table") == tmp_path / "replay_content/stop_table.parquet"
     )
-    assert (
-        paths.model_dir("per_bin_rate")
-        == tmp_path / "replay_content/models_per_bin_rate"
-    )
 
 
 def test_without_the_variable_the_root_is_the_checkouts(monkeypatch):
@@ -79,7 +73,6 @@ def test_the_upper_case_names_resolve_when_read(monkeypatch, tmp_path):
     ``parameters.PROCESSED_DATA_DIR``, are the accessors' values at the read."""
     names = {
         "REPLAY_CONTENT_DIR": "replay_content_dir",
-        "CONTFRAG_REPLAY_CONTENT_DIR": "contfrag_replay_content_dir",
         "DETECTION_COMPARISON_DIR": "detection_comparison_dir",
         "SWR_INVENTORY_ROOT": "swr_inventory_root",
         "MEMORYLESS_ROOT": "memoryless_root",
@@ -115,7 +108,7 @@ def test_the_upper_case_names_resolve_when_read(monkeypatch, tmp_path):
 # ``swr_source``'s ``SWR_INVENTORY_ROOT`` / ``ARTIFACT_INTERVALS_DIR``): their definitions, and the
 # unsupported one-off scripts (``scripts/exploratory``), which notebooks resemble.
 _ROOT_NAME = re.compile(
-    r"\b(PROCESSED_DATA_DIR|REPLAY_CONTENT_DIR|CONTFRAG_REPLAY_CONTENT_DIR|"
+    r"\b(PROCESSED_DATA_DIR|REPLAY_CONTENT_DIR|"
     r"DETECTION_COMPARISON_DIR|SWR_INVENTORY_ROOT|MEMORYLESS_ROOT|CAREY_ROOT|"
     r"INVENTORY_COMPARISON_ROOT|EVENT_FEATURES_ROOT|ARTIFACT_INTERVALS_DIR)\b"
 )
@@ -156,39 +149,6 @@ def test_no_supported_module_binds_a_root_by_its_upper_case_name():
     assert offenders == []
 
 
-MODEL_LITERALS = {
-    "content_arm": "models",
-    "content_patch": "models_patch",
-    "per_bin_rate": "models_per_bin_rate",
-    "per_event_swr_power": "models_per_event_swr_power",
-    "swr_contrast": "models_swr_contrast",
-}
-
-
-def test_model_subdirs_equal_the_literals_they_replaced():
-    assert paths.MODEL_SUBDIRS == MODEL_LITERALS
-
-
-@pytest.mark.parametrize("key", sorted(MODEL_LITERALS))
-def test_model_dir_under_the_default_and_a_staging_root(key):
-    assert paths.model_dir(key) == RC / MODEL_LITERALS[key]
-    root = Path("/staging/root")
-    assert paths.model_dir(key, root) == root / MODEL_LITERALS[key]
-
-
-def test_model_dir_keeps_a_nested_subdir_whole(monkeypatch):
-    # The old ``root / MODEL_DIRS[k].name`` idiom kept only the last component.
-    monkeypatch.setitem(paths.MODEL_SUBDIRS, "per_bin_rate", "models/per_bin_rate")
-    root = Path("/staging/root")
-    assert paths.model_dir("per_bin_rate", root) == root / "models" / "per_bin_rate"
-
-
-@pytest.mark.parametrize("key", ["models", "per_bin", "content", ""])
-def test_model_dir_refuses_an_unknown_key(key):
-    with pytest.raises(KeyError, match="not a fitted-model directory"):
-        paths.model_dir(key)
-
-
 def test_registry_is_the_one_parity_reads():
     from continuum_swr_replay.tables import parity
 
@@ -201,7 +161,6 @@ def test_registry_is_the_one_parity_reads():
         "event_sequence_table",
         "stop_table",
         "qvals_table",
-        "event_onset_table",
     )
 
 
@@ -216,7 +175,6 @@ def test_the_one_table_list_names_the_registry_row_keys_and_swr_tables():
         "event_patch",
         "event_sequence",
         "stop",
-        "event_onset",
     }
 
 
@@ -234,60 +192,12 @@ def test_table_path_defaults_to_parquet_under_replay_content():
     assert paths.table_path("qvals_table") == RC / "qvals_table.parquet"
 
 
-def test_every_swr_power_output_resolves_under_its_own_model_dir(tmp_path):
-    """The per-event ripple-power model is not a per-bin rate fit."""
-    import pandas as pd
-
-    from scripts.replay_models.coupling import fit_swr_power_model as mod
-
-    out_dir = paths.model_dir("per_event_swr_power", tmp_path)
-    mod._write_outputs(
-        out_dir,
-        coefs=pd.DataFrame({"a": [1.0]}),
-        z_reference={},
-        gate_audit=pd.DataFrame({"animal": ["chimi"]}),
-        cohort_records=[
-            {
-                "model": "swr_power",
-                "n_in": 1,
-                "n_events_excluded_pre_outcome": 2,
-                "n_events_excluded_outcome_imbalance": 3,
-            }
-        ],
-        smoke=False,
-    )
-    # The cohort CSV carries the power model's two split exclusion counts.
-    cohort = pd.read_csv(out_dir / "swr_power_cohort_audit.csv")
-    assert cohort[list(mod.COHORT_EXTRA_COLUMNS)].to_dict("records") == [
-        {
-            "n_events_excluded_pre_outcome": 2,
-            "n_events_excluded_outcome_imbalance": 3,
-        }
-    ]
-    written = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")}
-    assert written == {
-        "models_per_event_swr_power",
-        "models_per_event_swr_power/swr_power_model.pkl",
-        "models_per_event_swr_power/swr_power_model.z_reference_by_session.json",
-        "models_per_event_swr_power/swr_power_post_outcome_gate_audit.csv",
-        "models_per_event_swr_power/swr_power_cohort_audit.csv",
-    }
-
-
 @pytest.mark.parametrize(
     "name", ["events", "stop_table.parquet", "event_arm_table_swr_HPC", ""]
 )
 def test_table_path_refuses_a_name_outside_the_registry(name):
     with pytest.raises(KeyError, match="not a canonical table"):
         paths.table_path(name)
-
-
-def test_the_swr_power_command_line_writes_under_its_own_model_dir():
-    from scripts.replay_models.coupling import fit_swr_power_model as mod
-
-    assert mod.build_parser().parse_args([]).output_dir == (
-        RC / "models_per_event_swr_power"
-    )
 
 
 def test_the_qvals_builder_writes_beside_the_other_canonical_tables(monkeypatch):
@@ -337,51 +247,3 @@ def test_content_occupancy_writes_its_table_under_the_data_root(tmp_path, monkey
 
     assert output_dir == tmp_path / "content_occupancy"
     assert output_dir == paths.content_occupancy_dir()
-
-
-# Each run_refits figure script (and compare_content_estimators, a fit that
-# also draws), and where it writes: an expression on the imported script, or,
-# for one that calls ``figure_dir`` where it saves, None (its source is checked).
-FIGURE_SCRIPT_DEFAULTS = {
-    "scripts/figures/generate_uncertainty_content_figure.py": (
-        "_parse_args([]).output_dir",
-        "uncertainty_content",
-    ),
-    "scripts/replay_models/content/generate_replay_content_figures.py": (
-        "output_dir()",
-        "replay_content",
-    ),
-    "scripts/figures/generate_supp_pipeline_data_flow.py": (
-        "build_parser().parse_args([]).output_dir",
-        "qc_diagnosis",
-    ),
-    "scripts/figures/plot_swr_contrast_coefs.py": (None, "swr_contrast"),
-    "scripts/replay_models/content/compare_content_estimators.py": (
-        "_parse_args([]).figures_dir",
-        "content_estimators",
-    ),
-}
-
-
-@pytest.mark.parametrize("rel", sorted(FIGURE_SCRIPT_DEFAULTS))
-def test_figure_scripts_write_beside_a_staging_data_root(rel, tmp_path, monkeypatch):
-    # A run on another root (run_refits on a staging root, cwd the repo) must
-    # not write into the paper's figures. The root is read when the figure
-    # directory is resolved, so the script is imported here, root already set.
-    import importlib.util
-
-    expression, topic = FIGURE_SCRIPT_DEFAULTS[rel]
-    path = ROOT_DIR / rel
-    if expression is None:
-        source = path.read_text()
-        assert f'figure_dir("{topic}")' in source
-        assert "FIGURE_DIR" not in source
-        return
-    monkeypatch.setenv(paths.PROCESSED_DATA_DIR_ENV, str(tmp_path / "Processed-Data"))
-    monkeypatch.setenv("MPLBACKEND", "Agg")
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, module)  # dataclasses look it up
-    spec.loader.exec_module(module)
-
-    assert eval("module." + expression) == tmp_path / "paper" / "figures" / topic

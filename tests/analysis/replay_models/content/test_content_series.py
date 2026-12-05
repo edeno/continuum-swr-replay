@@ -13,6 +13,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Slope,
     build_design,
 )
+from continuum_swr_replay.analysis.replay_models import covariate_timing
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
@@ -21,6 +22,9 @@ from continuum_swr_replay.analysis.replay_models.content import (
 )
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
+)
+from continuum_swr_replay.analysis.replay_models.covariate_timing import (
+    assert_predictor_timing,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._content_series_tables import (
@@ -1734,3 +1738,23 @@ def test_the_restricted_uncertainty_slope_is_read_on_both_scales():
         css.unit_estimands(fit, "uncert_visited_arm", scale="per_raw_unit"),
         size / sd["visited"],
     )
+
+
+def test_the_candidate_arm_columns_pass_the_timing_check() -> None:
+    """The columns the cohort reads from the event-arm table about each
+    candidate arm are known before the event (``covariate_timing``)."""
+    assert_predictor_timing(cs.CANDIDATE_ARM_COLUMNS)
+    assert {cs.VALUE_ARM, cs.UNCERT_ARM} <= set(cs.CANDIDATE_ARM_COLUMNS)
+
+
+def test_the_cohort_refuses_a_candidate_arm_column_known_after_the_outcome(
+    monkeypatch,
+) -> None:
+    """The cohort step runs the timing check: a candidate-arm column that the
+    catalog classes as post-outcome is refused before any row is made."""
+    table, pe, visits = synthetic_sessions(n_visits=20, seed=2)
+    monkeypatch.setattr(
+        covariate_timing, "POST_OUTCOME", covariate_timing.POST_OUTCOME | {cs.VALUE_ARM}
+    )
+    with pytest.raises(ValueError, match="post-outcome"):
+        cs.content_rows(table, pe, visits)

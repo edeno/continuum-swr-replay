@@ -349,7 +349,7 @@ of their date.
   was not a like-for-like comparison.
 - [2026-09-12-rate-cohort-atwell.md](../../.claude/docs/reviews/2026-09-12-rate-cohort-atwell.md)
   — the rate ladders on the three stop cohorts (218 sessions), when the well-anchored
-  cohort became the canonical one ([../design/cohort_and_timing_rules.md](../design/cohort_and_timing_rules.md)).
+  cohort became the canonical one (`docs/design/cohort_and_timing_rules.md`, removed on 2026-12-05 with that cohort).
 - [2026-09-13-stage5b-stage6-atwell.md](../../.claude/docs/reviews/2026-09-13-stage5b-stage6-atwell.md)
   — the retrospective alignment and the stay/leave analysis moved onto that cohort.
 - [2026-09-14-pfc-atwell-cohort.md](../../.claude/docs/reviews/2026-09-14-pfc-atwell-cohort.md)
@@ -357,7 +357,8 @@ of their date.
   — the mPFC unit GLM moved onto that cohort, then rerun on the canonical event table.
 - [2026-09-19-pfc-marked-family-summary.md](../../.claude/docs/reviews/2026-09-19-pfc-marked-family-summary.md)
   — the population summary of the 2026-09-19 marked-family corpus
-  ([../design/pfc_marked_model_family.md](../design/pfc_marked_model_family.md), "Artifacts").
+  (`docs/design/pfc_marked_model_family.md`, "Artifacts"; that doc was removed with the older mPFC
+  analysis on 2026-12-05, see the last section).
 
 ## Package modules, 2026-11-13
 
@@ -1221,3 +1222,47 @@ The lead (2026-12-05): "you can retire the old simulation engine". The rate seri
 | the rest of `visit_rate_simulation.py` (`Config`, `QUICK`, `QUICK_COHORT`, `QUICK_CLOCKS`, `VALIDATION_COHORT`, `SCENARIOS`, `MODEL`, `PRIOR_SDS`, `FIT_BYS`, `DATA_SEED`, `DIFFERING_SEED`, `LOG_RATIO`, `FADE_S`, `DIFFERING_SD`, `RATE_TABLE_*`, `SMOOTHING`, `DESCRIPTIVE`, `TRUTH_FROM_REAL_COUNTS`, `simulation`, `table`, `model_name`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`) | removed | d4b35d7ee |
 | the rest of `visit_rate_scenarios.py` (`ESTIMAND`, `ARRIVAL_CELLS`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `interpolated_curve`, `no_effect`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`) | removed | d4b35d7ee |
 | `test_visit_rate_simulation.py` (the rest), `test_visit_rate_scenarios.py`; `tests/scripts/checks/test_run_simulations.py::test_a_config_file_is_passed_to_the_list`; the `visit_rate` entry of `scripts/checks/run_simulations.py` | removed | d4b35d7ee |
+
+## The older mPFC analysis removed, 2026-12-05
+
+The lead (2026-12-05): "we want a paper repo that is readable by an outside scientist who won't get confused
+by old code". The older mPFC/OFC unit-GLM analysis was removed: `analysis/pfc/`, `scripts/pfc/`,
+`visualization/glm_plots.py`, `reported/mpfc/{population,timing,swr_without_replay,followups,rate_cutoff}.py`
+and their tests, the `paths` names of its outputs, its design docs (`docs/design/pfc_unit_glm_estimator.md`,
+`pfc_marked_event_kernels.md`, `pfc_marked_model_family.md`) and question 4.1 (the series' 4.2 to 4.5 became
+4.1 to 4.4). It fit a ridge-penalized Poisson GLM per unit on 2 ms bins of the immobile stops, with
+peri-event spline kernels per event class, compared models by blocked held-out deviance against a null of
+duration-matched non-event control windows redrawn R times, and added a content-marked kernel family, a
+stop-context model and readings of response timing. The mPFC model series replaces it
+([../mpfc_series.md](../mpfc_series.md)); the mpfc summary now holds only the series' values. The series' theta
+test and matched windows are in `analysis/replay_models/mpfc/plain_responses.py`, and
+`swr_without_non_local` and `artifact_dropped_events` in `mpfc_rows.py`.
+
+What existed only there: event strength, ripple power and MUA rate as modifiers of the response; the next
+patch switch; the represented arm's recent reward and uncertainty as modifiers; an OFC option on the runners
+(no OFC result was ever reported); the matched-control null on real data.
+
+Its stored outputs stay on disk: `Processed-Data/*_mPFC_modulation*.pkl` with their `.npy` and
+`.provenance.json` files, `pfc_cohort_<area>.json`, `pfc_response_followups/`, `pfc_marked_kernels/` and
+`pfc_marked_model_family/`. The last commit holding the code is `8f61dac10` (branch `mpfc-series`):
+`git show 8f61dac10:src/continuum_swr_replay/analysis/pfc/` reads it.
+
+## The older behavior model families retired, 2026-12-05
+
+The lead (2026-12-05): a paper repository an outside scientist can read without old code. The
+older behavior model families and the code only they used were retired; what each asked and what
+answers it now is in [2026-12-retired-model-families.md](2026-12-retired-model-families.md). The
+names below moved; everything else of those families was removed. Paths are under
+`src/continuum_swr_replay/analysis/`. Branch `retire-old-families`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/content/simulation.py`: `SyntheticEnv`, `make_synthetic_env`, `make_bandit_track_graph` | `tests/support/_synthetic_track.py`, the same names (tests only) | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective.py`: the tests of `event_tables/retrospective_metrics.py` | `tests/analysis/event_tables/test_retrospective_metrics.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_retrospective_empty_inputs.py` | `tests/analysis/event_tables/test_retrospective_empty_inputs.py` | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_replay_aggregations_nan_propagation.py::TestChosenPatchFractionNaNPropagation` | `tests/analysis/event_tables/test_retrospective_metrics.py`, the same class | 0d3562da5 |
+| `tests/analysis/replay_models/choice/test_id_uniqueness_preconditions.py::TestBuildEventPatchTablePrecondition` | `tests/analysis/event_tables/test_event_patch_table_ids.py` | 0d3562da5 |
+| `tests/analysis/replay_models/test_recency_novelty_model_specs.py::test_novelty_timing_is_past_only` | `tests/analysis/replay_models/test_covariate_timing.py` | 0d3562da5 |
+| `tests/analysis/regression/test_no_penalty_equals_current.py::test_content_rung_equals_current_fitter` | `::test_content_rung_equals_conditional_poisson` (against statsmodels' `ConditionalPoisson`) | 0d3562da5 |
+| `scripts/replay_models/rate/describe_visit_clocks.session_port_experiences` (read by two tests) | `event_tables/prepare_data.cached_port_experiences` | 0d3562da5 |
+| `replay_models/coefficient_statistics.py` (every function) | `group_range` only, the same module | 64077b042 |

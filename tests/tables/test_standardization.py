@@ -12,7 +12,6 @@ from continuum_swr_replay.tables.standardization import (
     attach_standardized,
     load_reference,
     save_reference,
-    z_reference_path,
 )
 
 
@@ -302,44 +301,3 @@ def test_ddof_selects_the_sample_sd():
     assert population["a"]["std"] == float(np.nanstd(values))
     assert sample["a"]["std"] == float(np.nanstd(values, ddof=1))
     assert sample["a"]["std"] > population["a"]["std"]
-
-
-def test_runner_references_written(tmp_path):
-    """The SWR power runner writes its z reference beside the model it fits.
-
-    Exercises the runner's real output-writing block, so deleting its
-    ``save_reference`` call fails here rather than passing silently.
-    """
-    from continuum_swr_replay.analysis.replay_models.coupling import swr_power
-    from scripts.replay_models.coupling import fit_swr_power_model
-
-    frame = pd.DataFrame({"a": [1.0, 2.0, 4.0, 8.0]})
-    empty_audit = pd.DataFrame({"animal": ["chimi"]})
-
-    # The power model standardizes inside a per-session loop, so its payload is
-    # one reference per session under the by-session filename.
-    _, session_reference = attach_standardized(
-        frame.copy(), ["a"], support_label=swr_power.FIT_SUPPORT_LABEL
-    )
-    power_out = fit_swr_power_model._write_outputs(
-        tmp_path / "power",
-        coefs=frame.copy(),
-        z_reference={"chimi|20200212|02_r1": session_reference},
-        gate_audit=empty_audit,
-        cohort_records=[
-            {
-                "model": "swr_power",
-                "n_in": 1,
-                "n_events_excluded_pre_outcome": 0,
-                "n_events_excluded_outcome_imbalance": 0,
-            }
-        ],
-        smoke=True,
-    )
-    assert power_out.name == "swr_power_model_smoke.pkl"
-    session_sidecar = z_reference_path(power_out, by_session=True)
-    assert session_sidecar.name == "swr_power_model_smoke.z_reference_by_session.json"
-    by_session = load_reference(session_sidecar)
-    assert set(by_session) == {"chimi|20200212|02_r1"}
-    for moments in by_session["chimi|20200212|02_r1"].values():
-        assert moments["support"] == "fit_cohort_all_rows"

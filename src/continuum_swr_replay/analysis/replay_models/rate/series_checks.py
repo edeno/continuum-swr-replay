@@ -69,7 +69,7 @@ curves); the shares on different axes are not comparable. A cell with a
 small expected count (11 cells under 1 in these runs) has a standardized
 residual far from normal, and +/- 1.96 means little there; such cells stay,
 with their counts. For history models with events drawn in continuous
-time (simulation; ``docs/rate_models.md``, "Calibration of the history
+time (simulation; ``docs/rate_series.md``, "Calibration of the history
 models"), fitted B5 and B6 are within the KS band (0.000 to 0.005 of 200 data
 sets) and the cell of the bins that hold the end of an event of the kind
 modeled is centered (mean z -0.08 to -0.09); a dead time after each event's

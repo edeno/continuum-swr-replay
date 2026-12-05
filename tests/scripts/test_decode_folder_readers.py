@@ -25,9 +25,6 @@ import scripts.checks.run_quality_metrics as quality_metrics
 import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
 import scripts.figures.generate_event_gallery as event_gallery
 import scripts.replay_models.content.analyze_content_occupancy as content_occupancy
-from continuum_swr_replay.analysis.contfrag.data_aggregation import (
-    load_contfrag_data_over_time,
-)
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     load_data_over_time,
 )
@@ -112,18 +109,6 @@ def test_the_nonlocal_loader_refuses_a_missing_analyzed_epoch(tmp_path):
         load_data_over_time(folder)
 
 
-def test_the_contfrag_loader_reads_only_the_analyzed_epochs(tmp_path):
-    folder = _folder(tmp_path, "_contfrag_data_over_time.pkl")
-
-    data = load_contfrag_data_over_time(folder)
-
-    assert sorted(set(data["epoch_id"])) == list(ANALYZED)
-    with pytest.raises(FileNotFoundError, match=ANALYZED[0]):
-        load_contfrag_data_over_time(
-            _folder(tmp_path / "other", "_contfrag_data_over_time.pkl", (PENDING,))
-        )
-
-
 def test_quality_metrics_load_only_the_analyzed_epochs(tmp_path):
     _folder(tmp_path, "_80_data_over_time.pkl")  # the data root
 
@@ -173,31 +158,21 @@ def test_the_event_gallery_catalogs_only_analyzed_epochs(tmp_path):
         "a20200101_02_r1",
         "b20200102_04_r2",
     ]
-    with pytest.raises(FileNotFoundError, match="No analyzed epoch"):
+    with pytest.raises(FileNotFoundError, match="2 analyzed epochs missing"):
         event_gallery.list_epoch_pkls(
             _folder(tmp_path / "other", "_80_data_over_time.pkl", (PENDING,))
         )
 
 
-def test_the_event_gallery_names_an_analyzed_epoch_it_leaves_out(tmp_path, caplog):
+def test_the_event_gallery_refuses_a_folder_missing_an_analyzed_epoch(tmp_path):
+    """It left the epoch out with a warning; a missing analyzed epoch is refused."""
     folder = _folder(tmp_path, "_80_data_over_time.pkl", (ANALYZED[0], PENDING))
 
-    with caplog.at_level("WARNING"):
-        pkls = event_gallery.list_epoch_pkls(folder)
+    with pytest.raises(FileNotFoundError, match="1 analyzed epochs missing") as error:
+        event_gallery.list_epoch_pkls(folder)
 
-    assert pkls == [folder / f"{ANALYZED[0]}_80_data_over_time.pkl"]
-    assert "1 of the 2 analyzed epochs" in caplog.text
-    assert ANALYZED[1] in caplog.text
-    assert PENDING not in caplog.text
-
-
-def test_the_event_gallery_is_quiet_when_every_analyzed_epoch_is_there(
-    tmp_path, caplog
-):
-    with caplog.at_level("WARNING"):
-        event_gallery.list_epoch_pkls(_folder(tmp_path, "_80_data_over_time.pkl"))
-
-    assert "left out" not in caplog.text
+    assert ANALYZED[1] in str(error.value)
+    assert PENDING not in str(error.value)
 
 
 @pytest.mark.parametrize("script", [content_occupancy, spike_evidence])

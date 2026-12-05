@@ -36,12 +36,7 @@ event_tables
     The canonical event, arm, patch, stop and time-bin tables and their
     contracts.
 replay_models
-    The Part 3 rate, content, coupling and choice models and the fitting
-    machinery they share.
-contfrag
-    The Continuous-Fragmented classifier analysis and its tables.
-pfc
-    mPFC and OFC unit analysis.
+    The Part 3 rate, content and mPFC series and what they share.
 
 Modules
 -------

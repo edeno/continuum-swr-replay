@@ -88,11 +88,6 @@ def _stop_call_index_and_event_return_index(
             "build_session_tables",
             "build_stop_table",
         ),
-        (
-            "src/continuum_swr_replay/analysis/contfrag/prepare_data.py",
-            "build_contfrag_session_tables",
-            "build_contfrag_stop_table",
-        ),
     ],
 )
 def test_stop_table_built_before_any_early_return_on_empty_event_table(

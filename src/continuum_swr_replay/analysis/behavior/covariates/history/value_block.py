@@ -122,12 +122,11 @@ def attach_contingency_value_block(
 ) -> tuple[np.ndarray, np.ndarray]:
     """Per-(event, arm) nominal p(R) and model value (Q) from the contingency.
 
-    Single source for the per-arm value block shared by the NonLocal
-    (``analysis/event_tables/arm_patch_tables.py``) and ContFrag
-    (``analysis/contfrag/tables.py``) event-arm builders, both through
+    Single source for the per-arm value block of the event-arm builder
+    (``analysis/event_tables/arm_patch_tables.py``), through
     ``covariates.candidate_arm.attach_candidate_arm_covariates``
-    (``docs/covariate_dictionary.md`` D2/D3). Both builders previously inlined
-    this join, which let the join key silently diverge.
+    (``docs/covariate_dictionary.md`` D2/D3). It was shared with the ContFrag
+    event-arm builder until that was retired on 2026-12-05.
 
     Parameters
     ----------

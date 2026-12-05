@@ -187,7 +187,7 @@ def header(processed_data_root, monkeypatch):
     monkeypatch.setattr(runner, "participation_input", lambda data_dir: {"sha256": "p"})
     headers = []
     monkeypatch.setattr(
-        runner, "gather_manifest", lambda output, name, header: headers.append(header)
+        runner, "gather", lambda output, name, header: headers.append(header)
     )
 
     def gathered(*argv):

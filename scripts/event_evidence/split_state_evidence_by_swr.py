@@ -69,8 +69,8 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, processed_data_dir
 from continuum_swr_replay.runs.io import (
+    analyzed_run_epochs,
     json_ready,
-    ok_epochs,
     read_manifest,
     write_json,
 )
@@ -108,9 +108,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     run_dir = args.run_dir.resolve()
     decode_dir = processed_data_dir()
 
-    epochs = ok_epochs(read_manifest(run_dir))
-    if not epochs:
-        raise SystemExit(f"{run_dir}: no epoch the manifest marks ok")
+    epochs = analyzed_run_epochs(read_manifest(run_dir), str(run_dir))
     windows = pd.concat(
         [label_epoch(run_dir, e, decode_dir) for e in epochs], ignore_index=True
     )

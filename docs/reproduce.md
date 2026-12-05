@@ -48,22 +48,21 @@ All scripts are in `scripts/`. Steps 1–8 are the full rebuild. After a change 
 after a change to fitting code only, start at step 6.
 
 1. **Cohort.** The analyzed epochs are the register's (`data_loaders/epoch_register.csv`;
-   [epoch_register.md](epoch_register.md)).
+   [epoch_register.md](epoch_register.md)). Every writer of a per-epoch output makes those epochs and
+   refuses one it cannot make; a complete run removes from its folder the files of epochs outside the
+   cohort and names them in its log.
 2. **Artifacts and SWRs.**
    - Run `detection/run_artifact_detection.py` (the artifact mask), then `detection/run_swr_detection.py` (the
      four SWR inventories).
    - Then set the two run ids the decoders read: `ARTIFACT_INTERVALS_RUN` and `SWR_INVENTORY_RUN` in
      `src/continuum_swr_replay/paths.py`. A decode refuses to start without them.
-3. **Decodes.** `decoding/run_decoding_bandit.py` (non-local detector) and `decoding/run_decoding_contfrag.py`
-   (ContFrag), on GPUs.
+3. **Decodes.** `decoding/run_decoding_bandit.py` (non-local detector), on GPUs.
 4. **Tables**, in this order:
    1. `behavior/fetch_spatial_bandit_behavior.sh`;
    2. `tables/prepare_replay_content_data.py --stop-only` (the stop table);
    3. `behavior/build_qvals_table.py --write` (needs the stop table);
    4. `tables/prepare_replay_content_data.py` (the event, event × arm, event × patch, sequence and stop
       tables; needs `qvals_table`);
-   5. `tables/build_timebin_tables.py`;
-   6. `tables/prepare_contfrag_replay_content_data.py --event-source SWR` and `--event-source MUA`.
 5. **Parts 1 and 2** on the decodes: the checks, the detector comparison and the decode-only figures (Figures 1–3,
    the supplements). The runs behind Figure 2j and 2k and the restriction
    and held-out tetrode values of the events summary go in this order (in `scripts/event_evidence/` unless
@@ -132,9 +131,15 @@ after a change to fitting code only, start at step 6.
    uv run --frozen python scripts/event_evidence/score_nonlocal_restriction.py --from-stored-fit Processed-Data/event_nonlocal_restriction --output-dir <new folder> --gpus 1 2 4 5
    ```
 
-6. **Part 3 fits and the figures that read them:** `workflows/run_refits.py`, or `make refits` (`make refits ARGS=--dry-run` lists the runs).
-7. **Part 4:** `pfc/run_pfc_analysis_bandit.py` on GPUs (the mpfc summary's older values) and the mPFC model series
-   ([mpfc_series.md](mpfc_series.md)), then `figures/generate_figure07.py`.
+6. **Part 3, the rate and content series:** each run is planned with its runner
+   (`replay_models/rate/fit_rate_series.py plan`, `replay_models/content/fit_content_series.py plan`) and its
+   stages are launched by `replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md),
+   "How to run"; [content_series.md](content_series.md)), then `figures/generate_figure04.py` to
+   `generate_figure06.py` and their supplements. (`workflows/run_refits.py`, `make refits`, now rebuilds only the
+   tables of step 4: `make refits ARGS='--with-tables --dry-run'` lists them. The fits of the older behavior model
+   families it ran were retired on 2026-12-05: [history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md).)
+7. **Part 4:** the mPFC model series (`replay_models/mpfc/`, [mpfc_series.md](mpfc_series.md#how-to-run)),
+   then `figures/generate_figure07.py`.
    `figures/generate_all_figures.py` draws Figures 1 to 7 in one go; run it only after this step.
 8. **Summaries, macros, PDF.** Rebuild the five summary files (parts 0–4), write their
    values into the LaTeX macros and the docs, and build the PDF:

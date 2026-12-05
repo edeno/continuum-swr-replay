@@ -54,6 +54,7 @@ from continuum_swr_replay.decoding.files import (
 from continuum_swr_replay.paths import DECODER_QUALITY_DIR, processed_data_dir
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 
 
 def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -72,9 +73,7 @@ def measure_epoch(path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _write_parquet(table: pd.DataFrame, path: Path) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    table.to_parquet(tmp, index=False)
-    tmp.replace(path)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
 
 
 def main(argv: Sequence[str] | None = None) -> None:

@@ -12,7 +12,6 @@ The second of three packages in data-flow order: ``behavior`` ->
 - ``arm_patch_tables``: one row per (event, arm) and (event, patch)
   (``build_event_arm_table``, ``build_event_patch_table``).
 - ``stop_table``: one row per stopping period (``build_stop_table``).
-- ``timebin_tables``: the within-stop time-bin and event-onset tables.
 - ``bouts``: immobility bouts, where a stop begins and ends.
 - ``summaries``, ``uncertainty``, ``trajectory``: the per-event posterior
   summaries, decoder-confidence summaries and trajectory rollups.

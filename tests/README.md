@@ -72,9 +72,8 @@ The markers are registered in `pyproject.toml` (`[tool.pytest.ini_options]`).
 Markers combine as usual: `-m "real_data and not slow"`.
 
 The package roots (`continuum_swr_replay/__init__.py`,
-`continuum_swr_replay/data_loaders/__init__.py` and the
-`analysis.pfc` `__init__`) re-export through PEP 562 `__getattr__`
-(the other `analysis` package `__init__`s import nothing), and modules with Spyglass
+`continuum_swr_replay/data_loaders/__init__.py`) re-export through PEP 562 `__getattr__`
+(the `analysis` package `__init__`s import nothing), and modules with Spyglass
 dependencies defer those imports into the functions that need them. The lazy
 contract is pinned by [`tests/repository/test_lazy_imports.py`](repository/test_lazy_imports.py).
 A regression there brings back the import-time DataJoint hang on machines
@@ -82,8 +81,8 @@ without the VPN.
 
 The Spyglass-touching loader functions (`load_data`, `get_epoch_info`,
 `get_training_timepoints`, `get_labels`, `get_theta`, `get_ripple`,
-`get_hpc_marks`, `get_pfc_spike_times`, `get_electrode_group_info` and
-`analysis.pfc.session.run_session`) need the lab VPN when they are called. Only
+`get_hpc_marks`, `get_pfc_spike_times` and `get_electrode_group_info`)
+need the lab VPN when they are called. Only
 `real_data` tests call them for real; the other tests replace them with
 `monkeypatch` or test the pure helpers.
 
@@ -231,12 +230,7 @@ They break on any restructuring of the file:
 
 - [`test_run_quality_metrics_empty_calib.py`](../tests/scripts/checks/test_run_quality_metrics_empty_calib.py)
   (`scripts/checks/run_quality_metrics.py`);
-- [`test_figure_script_fixes.py`](../tests/scripts/figures/test_figure_script_fixes.py)
-  (`scripts/figures/plot_swr_contrast_coefs.py`, its plotting functions);
 - [`test_prep_zero_event_session_keeps_stop_rows.py`](../tests/scripts/tables/test_prep_zero_event_session_keeps_stop_rows.py)
-  (the syntax of `build_session_tables` in `analysis/event_tables/prepare_data.py`
-  and `build_contfrag_session_tables` in `analysis/contfrag/prepare_data.py`);
-- [`test_contfrag_hash_safety.py`](../tests/analysis/contfrag/test_contfrag_hash_safety.py)
-  (`analysis/contfrag/tables.py` and `tables/event_ids.py`, both importable now).
+  (the syntax of `build_session_tables` in `analysis/event_tables/prepare_data.py`).
 
 Do not add another; convert one of these to an import when you touch it.

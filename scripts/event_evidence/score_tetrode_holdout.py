@@ -101,11 +101,8 @@ from continuum_swr_replay.paths import (
     TETRODE_HOLDOUT_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest
 from continuum_swr_replay.runs.io import (
-    ok_epochs,
     output_path,
-    read_manifest,
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
@@ -120,6 +117,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     epoch_inputs,
     event_table_path,
     file_input,
+    gather,
     gpu_pool,
     participation_input,
     run,
@@ -216,7 +214,6 @@ def main(argv: list[str] | None = None) -> None:
     data_dir = args.data_dir or processed_data_dir()
     output = args.output_dir or data_dir / EVENT_TETRODE_HOLDOUT_DIR
     event_table = event_table_path(data_dir)
-    participation_dir = data_dir / EVENT_PARTICIPATION_DIR
     header = {
         "produced_by": PRODUCED_BY,
         "provenance": provenance_record(ROOT_DIR),
@@ -231,12 +228,11 @@ def main(argv: list[str] | None = None) -> None:
         },
     }
     if args.gather:
-        gather_manifest(output, TETRODE_HOLDOUT_NAME, header)
+        gather(output, TETRODE_HOLDOUT_NAME, header)
         return
     max_workers, pool_options = gpu_pool(parser, args)
-    every_epoch = ok_epochs(read_manifest(participation_dir))
     run(
-        epochs=select_epochs(args.epochs or every_epoch, args.shards, args.n_shards),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(event_table, data_dir, output, args.null_seed),
         output=output,

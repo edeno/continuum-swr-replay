@@ -12,7 +12,7 @@ own calls are listed under it. ``paper/reported/questions.md`` shows the result
 
 Only calls are found: an ``analysis`` constant a builder reads, or a function it
 passes along without calling, is not listed. A call made through a variable
-(``fit = coefficient_statistics; fit.median(...)``) is not resolved.
+(``stats = shared_statistics; stats.signed_rank_p(...)``) is not resolved.
 """
 
 from __future__ import annotations

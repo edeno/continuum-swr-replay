@@ -8,8 +8,7 @@ pending.
 The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
 and ``figure07.provenance.json``); a gallery of candidate example units and
 the table of the chosen units go to ``--gallery-dir`` (a research folder,
-not committed). This script replaced the older mPFC figure (the ``analysis/pfc``
-analysis) on 2026-12-03 (the lead).
+not committed).
 
 Nothing is fitted here. The script reads the run's summaries, its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
@@ -197,9 +196,14 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E40
     lag_axis,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
-from continuum_swr_replay.visualization.panel_layout import place_letters  # noqa: E402
+from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    FULL_WIDTH_IN,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -208,6 +212,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     KINDS,
     check_complete,
     check_drawn_summary,
+    draw_kind_legend,
     set_title,
 )
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
@@ -910,16 +915,11 @@ def _with_kind(table: pd.DataFrame) -> pd.DataFrame:
 
 def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
     """The kinds in one strip above the panels with each kind's number of
-    events (``events``: over the days, the events reaching a kept row), as
-    ``rate_series_panels.draw_kind_legend`` draws two; the kinds present."""
-    kinds = [k for k in KIND_COLORS if k in events]
-    handles = [plt.Rectangle((0, 0), 1, 1, color=KIND_COLORS[k]) for k in kinds]
-    labels = [f"{k} (n = {events[k]:,})" for k in kinds]
-    fig.legend(
-        handles, labels, frameon=False, loc="upper center",
-        bbox_to_anchor=(0.5, 1.0), ncol=len(kinds), handlelength=0.8,
-        columnspacing=1.5,
-    )  # fmt: skip
+    events (``events``: over the days, the events reaching a kept row), the
+    kinds present, by the figures' one legend
+    (``rate_series_panels.draw_kind_legend``). Call it last, after the
+    letters."""
+    draw_kind_legend(fig, events, {k: c for k, c in KIND_COLORS.items() if k in events})
 
 
 def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
@@ -1161,7 +1161,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
         TOP_IN + row_a + GAP_AB + ROW_B_IN + GAP_BC + ROW_C_IN + GAP_CD + ROW_D_IN
         + GAP_DE + ROW_E_IN + BOTTOM_IN
     )  # fmt: skip
-    fig = plt.figure(figsize=(WIDTH, height), layout="none")
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, height), layout="none")
     grid = fig.add_gridspec(
         10, 1, left=LEFT, right=RIGHT, top=1 - TOP_IN / height,
         bottom=BOTTOM_IN / height, hspace=0,
@@ -1207,7 +1207,6 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     draw_heldout(f, inputs, HELDOUT_KIND_ENTRIES, HELDOUT_F_AXIS)
     draw_dependence(g, inputs)
     draw_heldout(h, inputs, HELDOUT_DEPENDENCE_ENTRIES, HELDOUT_H_AXIS)
-    draw_legend(fig, inputs.events_by_kind)
     panels = {
         "a": [ax for column in a for ax in column.values()],
         "b": b,
@@ -1218,8 +1217,11 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
         "g": [g],
         "h": [h],
     }
-    fig.draw_without_rendering()
+    # the figures' standards: the saved width fitted to the journal's full
+    # width, then the letters, then the kinds' legend above everything drawn
+    fit_full_width(fig)
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
+    draw_legend(fig, inputs.events_by_kind)
     check_placement(fig, panels)
     return fig, panels
 
@@ -1254,18 +1256,18 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
                 k == 0,
             )
             axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
+        # the legend above the examples' titles, then the page's title above it
+        kinds = list(mine[0].rasters)
+        draw_legend(
+            fig,
+            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
+        )
         fig.suptitle(
             f"Candidates: {pattern} (draft; rank by the rule of example_cells)",
             y=1 - 0.05 / height,
             va="top",
             fontsize=8,
         )
-        kinds = list(mine[0].rasters)
-        draw_legend(
-            fig,
-            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
-        )
-        fig.legends[-1].set_bbox_to_anchor((0.5, 1 - 0.3 / height))
         pages.append(fig)
     return pages
 
@@ -1289,6 +1291,7 @@ def save(
             logging.warning(f"Drawn over the journal's limits (draft): {error}")
     else:
         check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, FIGURE, base_dir=output_dir)
     plt.close(fig)
@@ -1342,7 +1345,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     root = paths.mpfc_series_root()
-    parser.add_argument("--run-dir", type=Path, default=root / paths.MPFC_SERIES_RUN)
+    parser.add_argument("--run-dir", type=Path, default=paths.mpfc_series_run_dir())
     run, settings = paths.MPFC_SERIES_HELDOUT
     parser.add_argument(
         "--heldout-dir", type=Path, default=root / run / "heldout" / settings,

@@ -128,26 +128,20 @@ def test_deny_list_matches_the_published_ledger() -> None:
 
 
 def test_fitted_model_specs_do_not_reference_legacy_names() -> None:
-    """Executable predictor/formula registries use canonical vocabulary only."""
+    """Executable predictor/formula registries use canonical vocabulary only:
+    every column a model of the rate series or of the content series reads.
+    (Until 2026-12-05 this read the retired content, patch and choice ladders.)"""
     import re
 
-    from continuum_swr_replay.analysis.replay_models import model_specs as specs
+    from continuum_swr_replay.analysis.replay_models.content import content_series
+    from continuum_swr_replay.analysis.replay_models.rate import visit_rate
 
-    model_groups = (
-        specs.MODEL_HIERARCHY,
-        specs.MODEL_HIERARCHY_SWR,
-        specs.MODEL_HIERARCHY_MUA,
-        specs.MODEL_PATCH,
-        specs.MODEL_PATCH_SWR,
-        specs.MODEL_PATCH_MUA,
-        specs.MODEL_PATCH_SWITCH,
-        specs.MODEL_CHOICE,
-    )
+    settings = visit_rate.VisitRateSettings()
     executable = [
-        predictor
-        for group in model_groups
-        for model in group.values()
-        for predictor in model.predictors
+        column
+        for series in (visit_rate, content_series)
+        for model in series.MODELS
+        for column in visit_rate.timing_atoms(series.model_terms(model, settings))
     ]
     text = "\n".join(executable)
     surviving = sorted(

@@ -844,7 +844,8 @@ _DEFINITIONS.extend(
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="candidate arms in stops containing at least one replay event",
-            producer="replay_models.choice.choice_prediction.build_choice_dataset",
+            producer="none: the retired choice dataset made it; no model reads it "
+            "since 2026-12-05 (docs/history/2026-12-retired-model-families.md)",
             window="all selected replay events in the stop, equally weighted by event",
             missingness="stop contains no selected replay event",
         ),
@@ -856,7 +857,8 @@ _DEFINITIONS.extend(
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="candidate arms in stops containing an SWR-overlapping replay event",
-            producer="replay_models.choice.choice_prediction.build_choice_dataset",
+            producer="none: the retired choice dataset made it; no model reads it "
+            "since 2026-12-05 (docs/history/2026-12-retired-model-families.md)",
             window="SWR-overlapping replay events in the stop, equally weighted by event",
             missingness="stop contains no SWR-overlapping replay event",
         ),
@@ -868,7 +870,8 @@ _DEFINITIONS.extend(
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="candidate arms in stops containing a non-SWR replay event",
-            producer="replay_models.choice.choice_prediction.build_choice_dataset",
+            producer="none: the retired choice dataset made it; no model reads it "
+            "since 2026-12-05 (docs/history/2026-12-retired-model-families.md)",
             window="non-SWR replay events in the stop, equally weighted by event",
             missingness="stop contains no non-SWR replay event",
         ),
@@ -902,7 +905,8 @@ for arm in range(8):
             clock=QueryClock.EVENT_RESPONSE,
             availability=Availability.PRE_OUTCOME,
             support="all nine candidate arms",
-            producer="replay_models.model_specs.add_arm_fixed_effects",
+            producer="none: the retired content ladders made it at fit time; no model "
+            "reads it since 2026-12-05 (docs/history/2026-12-retired-model-families.md)",
             missingness="candidate arm unavailable",
         )
     )

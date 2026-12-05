@@ -83,8 +83,13 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import (
+    remove_unanalyzed_epoch_files,
+    sha256_file,
+    write_json,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 KEYS = list(SESSION_COLUMNS)
@@ -153,10 +158,12 @@ def epoch_gamma(
 def epochs_to_measure(
     events: pd.DataFrame,
 ) -> list[tuple[str, dict[str, Any], pd.DataFrame]]:
-    """Each epoch of the event table, with its SWR-inventory record and its events.
+    """Each analyzed epoch, with its SWR-inventory record and its events.
 
-    The epochs are the ones the SWR source served the table's SWRs from, so
-    every one has a record: ``ok``, or ``partial`` with a Kay inventory
+    The epochs are the epoch register's analyzed ones, which the event table
+    must hold, no more and no fewer (``swr_source.event_table_epochs``). The
+    SWR source served the table's SWRs from them, so every one has a record:
+    ``ok``, or ``partial`` with a Kay inventory
     (``swr_source.swr_inventory_record``, the source's one rule).
 
     Parameters
@@ -171,16 +178,15 @@ def epochs_to_measure(
 
     Raises
     ------
+    ValueError
+        If the event table's epochs are not the analyzed ones.
     swr_source.SwrSourceError
         If the SWR source cannot serve an epoch of the table.
     """
-    by_epoch = {
-        swr_source.swr_epoch_id_of_session(animal, day, epoch): frame
-        for (animal, day, epoch), frame in events.groupby(KEYS)
-    }
+    by_epoch = dict(tuple(events.groupby(swr_source.event_epoch_ids(events))))
     return [
-        (identifier, swr_source.swr_inventory_record(identifier), frame)
-        for identifier, frame in sorted(by_epoch.items())
+        (identifier, swr_source.swr_inventory_record(identifier), by_epoch[identifier])
+        for identifier in swr_source.event_table_epochs(events, "the event table")
     ]
 
 
@@ -225,8 +231,10 @@ def _run(
             "status": "failed",
             "error": f"{type(error).__name__}: {error}",
         }
-    table.to_parquet(path, index=False)
-    per_bin.to_parquet(per_bin_path, index=False)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
+    write_atomically(
+        per_bin_path, lambda temporary: per_bin.to_parquet(temporary, index=False)
+    )
     reference["event_table_sha256"] = event_table_sha256
     reference["subset"] = ANALYZED_SUBSET
     reference["session_cache_sha256"] = cache_sha256
@@ -285,13 +293,16 @@ def main(argv: Sequence[str] | None = None) -> None:
                 f"  {identifier}: {result['status']} {result.get('error', '')}",
                 flush=True,
             )
+    if not args.epoch_id:
+        remove_unanalyzed_epoch_files(out_dir(args.out_name), "*_events.parquet")
     references = [
         json.loads((out_dir(args.out_name) / f"{i}_reference.json").read_text())
         for i, r in sorted(epochs.items())
         if r["status"] == "ok"
     ]
-    pd.DataFrame(references).to_parquet(
-        out_dir(args.out_name) / "reference.parquet", index=False
+    write_atomically(
+        out_dir(args.out_name) / "reference.parquet",
+        lambda path: pd.DataFrame(references).to_parquet(path, index=False),
     )
     write_json(
         out_dir(args.out_name) / "manifest.json",

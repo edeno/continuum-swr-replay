@@ -1,8 +1,7 @@
 """The units every behavior model is fitted at: one declaration.
 
 :data:`BEHAVIOR_FIT_BY` is the units of the fit (``tables.session_keys.FitBy``)
-at which the rate, content, choice, stay-or-leave and ripple-power models are
-fitted and compared: one fit for each recording day and one for each animal,
+at which the rate and the content series are fitted and compared: one fit for each recording day and one for each animal,
 each session with a baseline of its own (design C). The mPFC models do not
 read it. ``"session"`` stays a value of ``FitBy`` (the earlier design, kept for
 the validation and for comparison) and the default of ``fit_sessions``; a

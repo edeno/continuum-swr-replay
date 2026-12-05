@@ -78,6 +78,27 @@ so far are drafts, and no value from them is a reported number.
   `joint:value-smooth`, `joint:evidence`) is fitted a second time with the event's length (`:len`: the log duration less the median over
   the cohort's events of both kinds) on each role level and slope; a reading of that variant is at the median
   duration.
+- Why the response is each event's share and not a count of time bins. The decoder gives a non-local event
+  many time bins, and the bins of one event are not independent: most events stay on one arm from start to end,
+  so the bins are one trajectory, not separate draws. A count response would read every bin as a separate draw:
+  it would make the standard errors far too small and the model comparisons far too sure, and it would weight
+  each event by its length. Since SWR events last longer than no-SWR events, it would also give the SWR events
+  more weight in every term, which confounds the very comparison the series makes. With the share, each event
+  is one observation of unit mass and counts once, whatever its length. (The retired content ladders measured
+  this on real sessions; `docs/history/2026-12-retired-model-families.md`.)
+- Why there is no term for the arm of the last rewarded well. At the events the series analyzes, the arm of the
+  last rewarded well is nearly always the current arm (the animal is at the well it was just rewarded at, or
+  the last reward was there), so an indicator of it is close to a copy of the current-arm role and its
+  coefficient is not identified beside the current arm. Where the two differ, the events are too few and the
+  term separates in many sessions. The retired ladders tried it in both forms and dropped it. The series
+  carries reward on an arm through the arm's reward history (`Q-history`) and reward on this visit through
+  `rew:cur`.
+- Which estimand each variant gives. An event's length is measured after the event's kind is set (SWR events
+  last longer), so it may lie on the path from the kind to the content (a longer event can travel farther from
+  the current arm). The plain model gives the total effect of a term or of the kind, whatever runs through the
+  length; its `:len` variant, read at the median length, gives the direct effect at a fixed length. Neither
+  replaces the other: both are reported, each named for its estimand, and their difference is the part that
+  runs through the length, not a sign that one fit is wrong.
 
 ## The code
 
@@ -91,6 +112,8 @@ so far are drafts, and no value from them is a reported number.
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the rate runner's run folder, pieces, claims and launcher (`scripts/replay_models/rate/_rate_series_run.py`: a plan names its family) |
+| The timing check of the columns read about each candidate arm | `content_series.CANDIDATE_ARM_COLUMNS`, checked in `content_series.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
+| The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `read_content_series.fitted_share_tables`): the tables of the

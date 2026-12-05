@@ -501,22 +501,22 @@ class _Run:
             make = value_factory(left_out, "s", Tags(("2a.1",)))
             return [make("left_out", 1, "count", "count", "d")]
 
-        def extras(events, folder, n_epochs):
+        def extras(events, paths):
             seen["with_start_and_rest_theta"] = (events,)
-            return events, [Path(f"{epoch}.parquet") for epoch in EPOCHS]
+            return events
 
-        def speeds(events, folder, n_epochs):
+        def speeds(events, paths):
             seen["with_event_speed"] = (events,)
-            return events, [Path(f"{epoch}.parquet") for epoch in EPOCHS]
+            return events
 
-        def brain_state(events, inputs, n_epochs):
+        def brain_state(events, inputs):
             seen["with_brain_state"] = (events,)
             levels = pd.DataFrame({"epoch_id": EPOCHS})
             return events, levels, levels
 
-        def along(events, folder, n_epochs):
+        def along(events, paths):
             seen["content_mass_along_arms"] = (events,)
-            return events, []
+            return events
 
         def comparison(run, visits):
             seen["read_comparison"] = (visits,)
@@ -555,13 +555,16 @@ class _Run:
                 )
             },
             "well_visit_times": lambda identifier: VISITS[identifier],
-            "analyzed_epoch_ids": lambda: EPOCHS,
             "file_record": lambda path, root, *args: {"sha256": "current"},
             "files_record": lambda *args: {"sha256": "files"},
             "files_sha256": lambda paths: "participation",
             "ok_table_paths": lambda run, name: [],
             "read_output_manifest": lambda folder: self.manifests[folder.name],
-            "spike_evidence_metrics": lambda folder, n_epochs: _metrics(),
+            "spike_evidence_metrics": lambda paths: _metrics(),
+            # every per-epoch folder holds the analyzed epochs' files
+            "analyzed_epoch_files": lambda folder, pattern="*.parquet", draft=False: {
+                epoch: Path(f"{epoch}.parquet") for epoch in EPOCHS
+            },
             "with_event_ids": lambda metrics, table: metrics,
             "read_complete_run": _read_complete_run,
         }.items():
@@ -579,6 +582,7 @@ class _Run:
         monkeypatch.setattr(nonlocal_comparison, "read_comparison", comparison)
         # the inputs' epoch check reads the register where it is defined
         monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: EPOCHS)
+        monkeypatch.setattr(stored_inputs, "analyzed_epoch_ids", lambda: EPOCHS)
 
         def memberships(run, directional, event_ids):
             seen["nonlocal_event_memberships"] = (list(event_ids),)

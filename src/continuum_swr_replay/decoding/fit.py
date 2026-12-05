@@ -1,8 +1,8 @@
 """The decode fit: a runner's record, its detector, the fit and the files it writes.
 
-``scripts/decoding/run_decoding_bandit.py`` (the NonLocal 4-state detector) and
-``run_decoding_contfrag.py`` (the ContFrag 2-state classifier) each hold a
-:class:`DecodeRunner` naming what differs between them. :func:`perform_decoding`
+``scripts/decoding/run_decoding_bandit.py`` (the NonLocal 4-state detector)
+holds a :class:`DecodeRunner` naming its detector and files (the ContFrag
+2-state classifier's runner held another until it was retired on 2026-12-05). :func:`perform_decoding`
 builds that runner's detector (:func:`create_detector`) and fits it on one
 epoch's spikes and position. What an epoch's decode does around the fit
 (loading the session, the HPC decode's masks from the SWR source, a resume,
@@ -59,15 +59,14 @@ class DecodeRunner:
     """The detector's arguments beyond its environment and algorithm params:
     its discrete transitions, and any detector-level config."""
     aggregate: Callable[..., tuple[pd.DataFrame, xr.DataArray]]
-    """``get_data_over_time`` or ``get_contfrag_data_over_time``."""
+    """``get_data_over_time``."""
     load_saved: Callable[..., tuple[xr.Dataset, Any, Environment]]
-    """``load_results`` or ``load_contfrag_results``, read on a resume."""
+    """``load_results``, read on a resume."""
     file_suffix: str
     """Appended to ``{animal}{date}_{epoch}_{brain_area}`` in every file name."""
     hpc_log_likelihood: bool
     """Whether an HPC decode keeps its per-bin log-likelihood in ``results.nc``
-    (``return_outputs="log_likelihood"``). The NonLocal runner does and the
-    ContFrag runner does not."""
+    (``return_outputs="log_likelihood"``). The NonLocal runner does."""
     figurl: Callable[..., None] | None
     """Draws the interactive view when ``create_figurl`` is set (NonLocal only)."""
     start_banner: str

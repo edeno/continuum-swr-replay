@@ -1,11 +1,10 @@
-"""Design constants shared by the covariate builders and the model ladders.
+"""Design constants shared by the covariate builders and the models.
 
 Both sides of the pipeline need the same numbers: the builders that write the
-persisted columns (how many reward lags, what the basis columns are called) and the ladders in :mod:`model_specs` that name those
-columns in formulas. Keeping the constants here lets a builder read them
-without importing the fitted specification, so the persisted table stays
-independent of which rungs happen to be fit (enforced by
-``tests/repository/test_import_layering.py``).
+persisted columns (how many reward lags, what the basis columns are called) and
+the models that name those columns. Keeping the constants here lets a builder
+read them without importing a model, so the persisted table stays independent
+of which models are fit.
 
 Constants only: no functions, and no imports from the rest of the package, so
 this module can sit at the bottom of the import graph.
@@ -32,10 +31,9 @@ __all__ = [
 # Eight indicator columns ``is_candidate_arm_0`` … ``is_candidate_arm_7`` (``arm_fe_k`` =
 # 1 iff ``arm == k``). Arm 8 is the dropped reference category — with
 # all nine dummies the set is collinear with the conditional
-# likelihood's per-event normalization. These are generated at fit
-# time from the canonical ``arm`` column by
-# ``replay_models.model_specs.add_arm_fixed_effects`` (they are not stored in the
-# canonical event-arm table).
+# likelihood's per-event normalization. They are not stored in the
+# canonical event-arm table, and no model reads them since 2026-12-05
+# (docs/history/2026-12-retired-model-families.md).
 ARM_FE_PREDICTORS: tuple[str, ...] = tuple(f"is_candidate_arm_{a}" for a in range(8))
 
 
@@ -45,7 +43,8 @@ ARM_FE_PREDICTORS: tuple[str, ...] = tuple(f"is_candidate_arm_{a}" for a in rang
 # masked to the arms where recency is not already determined by
 # ``is_current_arm`` / ``is_prev_arm``, with one basis column dropped as
 # reference. Why masked, why fixed global knots, and the raw-vs-log1p
-# measurement: ``docs/design/model_history.md`` § "Visit-recency spline".
+# measurement: ``docs/design/model_history.md`` § "Visit-recency spline", retired on
+# 2026-12-05 with the content ladders (``git show e68b34815:docs/design/model_history.md``).
 #
 # Interior knot positions (in trial counts) and clamp bounds for the natural
 # cubic spline on visit recency. The two knots (12, 40 trials) place flexibility

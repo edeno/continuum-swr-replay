@@ -1,16 +1,18 @@
 #!/usr/bin/env python
-"""Rerun the CPU model fits and the figures that read them, in dependency order.
+"""Rebuild the canonical tables, in dependency order.
 
-Every run belongs to one group (``GROUPS``; the paper's questions are in
-``src/continuum_swr_replay/reported/questions.py``). A run's name says what it is:
-``<group>.<analysis>[.<variant>]``, for example ``content.swr_contrast.all``.
+The CPU fits of the older behavior model families that this workflow ran were
+retired on 2026-12-05 (``docs/history/2026-12-retired-model-families.md``); only
+the table runs are left. The rate, content and mPFC series are run by their own
+launcher, ``scripts/replay_models/rate/launch_rate_series.py``
+(``docs/rate_series.md``, ``docs/content_series.md``, ``docs/mpfc_series.md``).
+
+Every run belongs to one group (``GROUPS``). A run's name says what it is:
+``<group>.<analysis>[.<variant>]``, for example ``tables.replay_content``.
 Each run is one command, the number of CPUs it gets and the runs it needs first.
-Selecting a run also selects every run that depends on it, so
-``--only content.arm_ladder.all_arms`` redraws the figures that read the arm
-ladder too.
+Selecting a run also selects every run that depends on it.
 
-With ``--with-tables`` the canonical tables are rebuilt first, as ``tables.*``
-runs, in the order their code requires:
+The table runs are opt-in (``--with-tables``), in the order their code requires:
 
 1. ``tables.stop_bootstrap``: ``prepare_replay_content_data.py --stop-only``,
    the stop table ``qvals_table`` is aligned to;
@@ -19,22 +21,17 @@ runs, in the order their code requires:
 3. ``tables.replay_content``: ``prepare_replay_content_data.py``, the event,
    event x arm, event x patch, sequence and stop tables, which reads
    ``qvals_table``. It is the stop table's canonical producer (the bootstrap's
-   table plus the SWR split);
-4. ``tables.timebin``: ``build_timebin_tables.py``, the event-onset table,
-   from the decodes alone;
-5. ``tables.contfrag.swr`` and ``tables.contfrag.mua``:
-   ``prepare_contfrag_replay_content_data.py``, which reads ``qvals_table``.
+   table plus the SWR split).
 
-Each fit needs the table runs it reads. With ``--only``, ``--with-tables`` adds
-only the table runs the selected runs need. The tables are written where the
-fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
+With ``--only``, ``--with-tables`` adds only the table runs the selected runs
+need. The tables are written where the fits read them, under ``paths.processed_data_dir()``. The bootstrap refuses to replace
 a complete stop table (one with the SWR split), so a rebuild runs on a data root
 that has none (``CSR_PROCESSED_DATA_DIR``); in a root that has one it fails at
 once and blocks every run after it.
 
 The prerequisites, not run here (GPUs or hours each), are listed in order in
 ``PREREQUISITES``: artifact detection, SWR detection, pinning both run IDs in
-``paths.py``, then the HPC and ContFrag decodes.
+``paths.py``, then the HPC decodes.
 
 Before a table run starts, a preflight checks they are on disk: both pinned run
 folders, the inventory masked with the pinned artifact run
@@ -50,17 +47,15 @@ command, its CPUs and environment, the commit, the data root, times and exit
 code) under ``--log-dir``; a run whose dependency failed gets a "blocked"
 record. Then ``check_fit_provenance.py`` checks every artifact the runs wrote.
 
-Not here: the prerequisites above, the Part 1 and Part 2 checks, the PFC unit GLM (Part 4),
-which runs on GPUs for 14-17 h per card under its own launcher (the older mPFC
-figure read it).
+Not here: the prerequisites above, the Part 1 and Part 2 checks, the series
+(their launcher, above), the PFC unit GLM (Part 4), which runs on GPUs for
+14-17 h per card under its own launcher (the older mPFC figure read it).
 
 Usage
 -----
-    uv run --no-sync python scripts/workflows/run_refits.py --dry-run
     uv run --no-sync python scripts/workflows/run_refits.py --with-tables --dry-run
-    uv run --no-sync python scripts/workflows/run_refits.py --only content --cpus 0-23
     CSR_PROCESSED_DATA_DIR=/path/to/root uv run --no-sync python \\
-        scripts/workflows/run_refits.py --only content.swr_contrast
+        scripts/workflows/run_refits.py --with-tables --cpus 0-23
 """
 
 from __future__ import annotations
@@ -80,15 +75,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 
 #: The groups of runs, by the first part of a run's name, with the title the
-#: listing shows. Every fit here is for Part 3 of the paper (behavior); Parts 1
-#: and 2 (the model, the events) and Part 4 (mPFC) have no CPU fit here.
-#: ``tables`` is the opt-in table rebuild every fit reads.
+#: listing shows. ``tables`` is the opt-in table rebuild, the only group left.
 TABLES = "tables"
 GROUPS = {
     TABLES: "Tables (opt-in, --with-tables): the canonical tables the fits read.",
-    "coupling": "Coupling: how strongly events couple to SWRs (ripple power), against the behavioral covariates.",
-    "content": "Content: which arms events represent, what shapes that, and whether it differs for SWR events.",
-    "behavior": "Behavior: whether content relates to what the animal does next.",
 }
 
 
@@ -113,94 +103,17 @@ def _run(name, cmd, cores, deps=(), threads=1, figure=False, optional=False):
     return Run(name, tuple(cmd.split()), cores, threads, tuple(deps), figure, optional)
 
 
-def _fig(name, cmd, deps=()):
-    return _run(name, cmd, 1, deps, figure=True)
-
-
-_CL = "scripts/replay_models/content/fit_replay_content_models.py"
-_KC = "scripts/replay_models/content/fit_swr_contrast_content.py"
-_ES = "scripts/replay_models/content/compare_event_source_models.py"
-_S5 = "scripts/replay_models/choice/run_retrospective_alignment.py"
-_S6 = "scripts/replay_models/choice/run_stay_leave.py"
-_DM = "--estimator dirichlet_multinomial"
-_ARM = "content.arm_ladder.all_arms"
 _PR = "scripts/tables/prepare_replay_content_data.py"
-_CF = "scripts/tables/prepare_contfrag_replay_content_data.py"
 _QV = "tables.qvals"
-# The table runs a fit reads: the replay-content tables (with qvals_table, which
-# they need) and the ContFrag SWR or MUA tables.
 _TRC = "tables.replay_content"
-_TCS = "tables.contfrag.swr"
-_TCM = "tables.contfrag.mua"
-_RT = (_TRC,)
-_CFS = (_TCS,)
-_CFM = (_TCM,)
 
 # Cores: a run's worker count, or its thread cap for a run without workers.
-# The at_well cohort is the shipped one; all_stops and in_transit are sensitivities.
 # fmt: off
 RUNS: tuple[Run, ...] = (
     # Tables, opt-in (--with-tables). Each builder runs serially over the sessions.
     _run("tables.stop_bootstrap", f"{_PR} --stop-only", 1),
     _run(_QV, "scripts/behavior/build_qvals_table.py --write", 1, ["tables.stop_bootstrap"]),
     _run(_TRC, _PR, 1, [_QV]),
-    _run("tables.timebin", "scripts/tables/build_timebin_tables.py", 1),
-    _run(_TCS, f"{_CF} --event-source SWR", 1, [_QV]),
-    _run(_TCM, f"{_CF} --event-source MUA", 1, [_QV]),
-    _run("coupling.ripple_power", "scripts/replay_models/coupling/fit_swr_power_model.py", 1, _RT),
-    # Content. The arm ladder asks what shapes content; the SWR contrast asks how
-    # SWR content differs (paired within session); the breadth contrast is the
-    # Dirichlet-multinomial fit of how widely an event spreads over arms.
-    _run(_ARM, _CL, 2, _RT, threads=2),
-    _run("content.arm_ladder.leaf_arms", f"{_CL} --leaf-only --models M0,M0a,M1,M2,M3,M4,Mv,Mu,Mvu", 2, _RT, threads=2),
-    # The same ladders fit on SWR events alone and on non-SWR events alone, the patch
-    # ladder, and the arm ladder under the Dirichlet-multinomial estimator.
-    _run("content.arm_ladder.swr_only", f"{_CL} --swr-subset T", 2, _RT, threads=2),
-    _run("content.arm_ladder.non_swr_only", f"{_CL} --swr-subset F", 2, _RT, threads=2),
-    _run("content.arm_ladder.dirichlet_multinomial", f"{_CL} {_DM} --n-jobs 16", 16, _RT),
-    _run("content.patch_ladder.all_events", f"{_CL} --hierarchy patch", 1, _RT),
-    _run("content.patch_ladder.swr_only", f"{_CL} --hierarchy patch --swr-subset T", 1, _RT),
-    _run("content.patch_ladder.non_swr_only", f"{_CL} --hierarchy patch --swr-subset F", 1, _RT),
-    # The contrasts read only the tables and write models_swr_contrast/, which the
-    # arm ladder (it replaces models/ whole) neither reads nor writes.
-    _run("content.swr_contrast.all", f"{_KC} --outcome-stratum all", 2, _RT, threads=2),
-    _run("content.swr_contrast.rewarded", f"{_KC} --outcome-stratum rewarded", 2, _RT, threads=2),
-    _run("content.swr_contrast.omitted", f"{_KC} --outcome-stratum omitted", 2, _RT, threads=2),
-    _run("content.breadth_contrast.all", f"{_KC} {_DM} --n-jobs 16 --outcome-stratum all", 16, _RT),
-    _run("content.breadth_contrast.all_length_adjusted", f"{_KC} {_DM} --n-jobs 16 --concentration-length --outcome-stratum all", 16, _RT),
-    _run("content.breadth_contrast.rewarded", f"{_KC} {_DM} --n-jobs 8 --outcome-stratum rewarded", 8, _RT),
-    _run("content.breadth_contrast.omitted", f"{_KC} {_DM} --n-jobs 8 --outcome-stratum omitted", 8, _RT),
-    _run("content.estimator_comparison", "scripts/replay_models/content/compare_content_estimators.py --n-jobs 16", 16, _RT),
-    _run("content.uncertainty", "scripts/replay_models/content/analyze_uncertainty_content.py", 1, ["content.arm_ladder.leaf_arms", *_RT]),
-    # Content of events found by SWR- or MUA-anchored detection (ContFrag).
-    _run("content.event_source.swr_arm", f"{_CL} --event-source SWR --brain-area HPC", 2, _CFS, threads=2),
-    _run("content.event_source.swr_patch", f"{_CL} --event-source SWR --hierarchy patch --brain-area HPC", 2, _CFS, threads=2),
-    _run("content.event_source.mua_arm", f"{_CL} --event-source MUA --brain-area HPC", 2, _CFM, threads=2),
-    _run("content.event_source.mua_patch", f"{_CL} --event-source MUA --hierarchy patch --brain-area HPC", 2, _CFM, threads=2),
-    # Draws the arm and the patch content contrasts.
-    _fig("content.fig.swr_contrast_coefs", "scripts/figures/plot_swr_contrast_coefs.py",
-         ["content.swr_contrast.all"]),
-    _fig("content.fig.uncertainty", "scripts/figures/generate_uncertainty_content_figure.py", ["content.uncertainty"]),
-    _fig("content.fig.ladder", "scripts/replay_models/content/generate_replay_content_figures.py", [_ARM]),
-    _fig("content.fig.pipeline_data_flow", "scripts/figures/generate_supp_pipeline_data_flow.py", [_ARM]),
-    # Behavior. One suite per event source: the choice prediction (question 3.4), plus
-    # the patch, patch-switch and switch-aligned blocks.
-    _run("behavior.event_source_suite.non_local", f"{_ES} --event-source non_local", 1, _RT),
-    _run("behavior.event_source_suite.swr", f"{_ES} --event-source SWR", 1, _CFS),
-    _run("behavior.event_source_suite.mua", f"{_ES} --event-source MUA", 1, _CFM),
-    # Content during a stop against the arm visited next, and content x outcome -> stay or leave.
-    _run("behavior.retrospective.all", _S5, 2, _RT, threads=2),
-    _run("behavior.retrospective.swr", f"{_S5} --swr-only", 2, _RT, threads=2),
-    _run("behavior.retrospective.non_swr", f"{_S5} --non-swr-only", 2, _RT, threads=2),
-    _run("behavior.stay_leave.at_well", f"{_S6} --rebuild-summary", 2, _RT, threads=2),
-    # Opt-in: the all-stops stay/leave sensitivity is cited nowhere.
-    _run("behavior.stay_leave.all_stops", f"{_S6} --stop-cohort all_stops --rebuild-summary", 2, _RT, threads=2, optional=True),
-    _run("behavior.stay_leave.at_well_swr", f"{_S6} --content-stratum swr", 2, ["behavior.stay_leave.at_well"], threads=2),
-    _run("behavior.stay_leave.at_well_non_swr", f"{_S6} --content-stratum non_swr", 2, ["behavior.stay_leave.at_well"], threads=2),
-    _run("behavior.stay_leave.at_well_mua", f"{_S6} --content-stratum mua", 2, ["behavior.stay_leave.at_well"], threads=2),
-    _run("behavior.stay_leave.all_stops_swr", f"{_S6} --stop-cohort all_stops --content-stratum swr", 2, ["behavior.stay_leave.all_stops"], threads=2, optional=True),
-    _run("behavior.stay_leave.all_stops_non_swr", f"{_S6} --stop-cohort all_stops --content-stratum non_swr", 2, ["behavior.stay_leave.all_stops"], threads=2, optional=True),
-    _run("behavior.stay_leave.all_stops_mua", f"{_S6} --stop-cohort all_stops --content-stratum mua", 2, ["behavior.stay_leave.all_stops"], threads=2, optional=True),
 )
 # fmt: on
 
@@ -293,10 +206,6 @@ PREREQUISITES = (
         "in src/continuum_swr_replay/paths.py",
     ),
     ("scripts/decoding/run_decoding_bandit.py", "the HPC non-local decodes"),
-    (
-        "scripts/decoding/run_decoding_contfrag.py",
-        "the ContFrag decodes, for tables.contfrag.*",
-    ),
 )
 
 
@@ -306,8 +215,8 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
 
     Checks both pinned run folders, that the SWR inventory was masked with the
     pinned artifact run (``decode_masks.require_hpc_decode_sources``), and that
-    every analyzed epoch (from the epoch register) has its HPC decode files,
-    and its ContFrag ones when a ContFrag table run is selected. Reads files
+    every analyzed epoch (from the epoch register) has its HPC decode files.
+    Reads files
     only, never the database; imported here so the scheduler loads no package
     code.
     """
@@ -320,7 +229,6 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
     )
     from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
     from continuum_swr_replay.decoding.files import decode_paths
-    from continuum_swr_replay.decoding.identifiers import CONTFRAG_SUFFIX
     from continuum_swr_replay.paths import processed_data_dir
 
     problems = [
@@ -337,12 +245,6 @@ def missing_prerequisites(runs: list[Run]) -> list[str]:
         problems.append(str(error))
     # kind -> (epoch-id suffix, decode_paths naming, the files it needs)
     decodes = {"HPC": ("", {}, ("data_over_time", "environment", "results"))}
-    if names & {_TCS, _TCM}:
-        decodes["ContFrag"] = (
-            CONTFRAG_SUFFIX,
-            {"threshold_percent": None},
-            ("data_over_time", "environment"),
-        )
     epoch_ids = analyzed_epoch_ids()
     decode_dir = processed_data_dir()
     for kind, (suffix, naming, needed) in decodes.items():
@@ -529,15 +431,9 @@ def fit_roots() -> dict[str, Path]:
 
     Imported here, not at the top, so the scheduler loads no package code.
     """
-    from continuum_swr_replay.paths import (
-        contfrag_replay_content_dir,
-        replay_content_dir,
-    )
+    from continuum_swr_replay.paths import replay_content_dir
 
-    return {
-        "replay_content": replay_content_dir(),
-        "contfrag_replay_content": contfrag_replay_content_dir(),
-    }
+    return {"replay_content": replay_content_dir()}
 
 
 def check_provenance(log_dir: Path, before: dict[str, dict[Path, float]]) -> int:
@@ -609,8 +505,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument(
         "--only",
-        help="comma-separated run names or name prefixes (coupling, content, behavior, "
-        "content.swr_contrast, ...)",
+        help="comma-separated run names or name prefixes (tables, tables.qvals, ...)",
     )
     parser.add_argument(
         "--include-optional",

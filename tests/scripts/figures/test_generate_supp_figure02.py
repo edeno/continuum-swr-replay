@@ -834,8 +834,7 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
         "read_swr_table": lambda path: stored["table"],
         "sha256_file": lambda path: "sha",
         "events_in_table": lambda events: {"No SWR": len(events), "SWR": 0},
-        "event_table_epochs": lambda table, analyzed: ["e"],
-        "analyzed_epoch_ids": lambda: ["e"],
+        "event_table_epochs": lambda table, source: ["e"],
         "window_scores": lambda table: seen.setdefault("tetrode", []).append(table)
         or table,
         "holdout_statistics": lambda windows, kind, column: seen.setdefault(

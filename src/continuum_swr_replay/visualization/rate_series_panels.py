@@ -1224,7 +1224,9 @@ def events_by_kind(plain_rates: pd.DataFrame) -> dict[str, int]:
 KIND_LEGEND_GAP_PT = 6.0
 
 
-def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> Legend:
+def draw_kind_legend(
+    fig: Figure, events: Mapping[str, int], colors: Mapping[str, str] | None = None
+) -> Legend:
     """The kinds, No SWR then SWR, named once in one strip at the top of the
     figure with each kind's number of events (``"No SWR (n = 37,735
     events)"``), centered, its bottom :data:`KIND_LEGEND_GAP_PT` above the
@@ -1239,6 +1241,10 @@ def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> Legend:
     fig : Figure
     events : Mapping[str, int]
         Each kind's number of events, by its name in :data:`KINDS`.
+    colors : Mapping[str, str], optional
+        The entries and their colors, in the order drawn, for a figure with
+        other entries than the two kinds (Figure 7's SWRs without a non-local
+        event); by default :data:`KINDS`.
 
     Raises
     ------
@@ -1252,12 +1258,13 @@ def draw_kind_legend(fig: Figure, events: Mapping[str, int]) -> Legend:
     boxes += [t.get_window_extent(renderer) for t in fig.texts if t.get_text()]
     boxes += [legend.get_window_extent(renderer) for legend in fig.legends]
     top = max(box.transformed(to_figure).y1 for box in boxes if box is not None)
-    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in KINDS.values()]
-    labels = [f"{kind} (n = {events[kind]:,} events)" for kind in KINDS]
+    colors = KINDS if colors is None else colors
+    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for color in colors.values()]
+    labels = [f"{kind} (n = {events[kind]:,} events)" for kind in colors]
     legend = fig.legend(
         handles, labels, frameon=False, loc="lower center",
         bbox_to_anchor=(0.5, top + KIND_LEGEND_GAP_PT / 72 / fig.get_figheight()),
-        ncol=2, handlelength=0.8, columnspacing=1.5, borderpad=0,
+        ncol=len(colors), handlelength=0.8, columnspacing=1.5, borderpad=0,
         borderaxespad=0,
     )  # fmt: skip
     fig.draw_without_rendering()

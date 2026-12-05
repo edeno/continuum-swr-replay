@@ -292,13 +292,16 @@ class Inputs:
 
 def _decode_frame_record(keys: Sequence[tuple]) -> dict:
     """Each epoch's cached decode frame: its file's size and modification time."""
-    from continuum_swr_replay.analysis.pfc.canonical_events import (
-        session_data_over_time_path,
-    )
+    from continuum_swr_replay.decoding.files import decode_paths
+    from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    from continuum_swr_replay.paths import processed_data_dir
 
     out = {}
     for key in keys:
-        path = session_data_over_time_path(nwb_file_name(key[0], key[1]), key[2])
+        path = decode_paths(
+            format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC"),
+            processed_data_dir(),
+        ).data_over_time
         stat = path.stat()
         out["/".join(key)] = {
             "path": str(path),
@@ -398,12 +401,6 @@ def real_day_rows(
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.event_tables import prepare_data
-    from continuum_swr_replay.analysis.pfc.canonical_events import (
-        session_data_over_time_path,
-    )
-    from continuum_swr_replay.analysis.pfc.matched_control import (
-        artifact_dropped_events,
-    )
     from continuum_swr_replay.analysis.replay_models.content import (
         content_series as cs,
     )
@@ -412,7 +409,9 @@ def real_day_rows(
         visit_covariates,
     )
     from continuum_swr_replay.data_loaders.spikes import get_pfc_units
+    from continuum_swr_replay.decoding.files import decode_paths
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
+    from continuum_swr_replay.paths import processed_data_dir
     from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
     seconds = {}
@@ -465,9 +464,13 @@ def real_day_rows(
             rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
             if key in rows:
                 kept.append(rows[key])
-        raw = pd.read_pickle(session_data_over_time_path(nwb, key[2]))
+        raw = pd.read_pickle(
+            decode_paths(
+                format_epoch_identifier(nwb, key[2], "HPC"), processed_data_dir()
+            ).data_over_time
+        )
         frame = analyzed_time.with_swr_source(raw)
-        dropped = artifact_dropped_events(analyzed_time.artifact_event_drops(raw))
+        dropped = mr.artifact_dropped_events(analyzed_time.artifact_event_drops(raw))
         del raw
         epochs.append(
             mr.EpochInputs(

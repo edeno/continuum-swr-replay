@@ -10,19 +10,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    subset_staleness,
-)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_staleness,
-    time_mask_staleness,
-)
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import ROOT_DIR
-from continuum_swr_replay.reported.inputs import EventsInputs, event_table_staleness
+from continuum_swr_replay.reported.inputs import EventsInputs, output_staleness
 from continuum_swr_replay.reported.values import (
     Summary,
     Tags,
@@ -32,7 +25,6 @@ from continuum_swr_replay.reported.values import (
     pend,
     rel,
 )
-from continuum_swr_replay.runs.staleness import read_output_manifest
 
 TAGS = {
     "decoding_error": Tags(("2a.1",)),
@@ -305,15 +297,6 @@ def _share_interval(
     ]
 
 
-def _epoch_files(folder: Path, n_epochs: int, pattern: str = "*.parquet") -> list[Path]:
-    """The per-epoch files of a run, sorted; refused when they are not
-    ``n_epochs``."""
-    paths = sorted(folder.glob(pattern))
-    if len(paths) != n_epochs:
-        raise ValueError(f"{folder} holds {len(paths)} epochs, not {n_epochs}")
-    return paths
-
-
 @dataclass(frozen=True)
 class SummaryReads:
     """What every part of the events summary reads, and the summary it adds to.
@@ -340,30 +323,26 @@ class SummaryReads:
     """The event table's file record."""
     current_sha256: str
     """The event table's SHA-256."""
-    n_epochs: int
-    """How many epochs the register analyzes: every per-epoch input holds them."""
     source: str
     """The values' source when they are read from the event table."""
 
     def stale(self, folder: Path) -> str | None:
         """Why an output was not made from the current event table, or None."""
-        return event_table_staleness(
-            read_output_manifest(folder), self.current_sha256, rel(folder)
+        return output_staleness(
+            folder, event_table_sha256=self.current_sha256, subset=False
         )
 
     def off_subset(self, folder: Path) -> str | None:
         """Why an output is not over the subset, or None."""
-        return subset_staleness(read_output_manifest(folder), rel(folder))
+        return output_staleness(folder)
 
     def off_visits(self, folder: Path, epoch_ids: Iterable[str]) -> str | None:
         """Why a time-masked output was not made from the current visits."""
-        return session_cache_staleness(
-            read_output_manifest(folder), epoch_ids, rel(folder)
-        )
+        return output_staleness(folder, subset=False, visits_of=epoch_ids)
 
     def off_time_mask(self, folder: Path, epoch_ids: Iterable[str]) -> str | None:
         """Why a time-masked output is not over the subset and the current visits."""
-        return time_mask_staleness(read_output_manifest(folder), epoch_ids, rel(folder))
+        return output_staleness(folder, epoch_ids=epoch_ids)
 
     def add_counts(
         self,

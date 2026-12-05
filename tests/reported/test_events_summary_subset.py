@@ -71,7 +71,7 @@ def test_summary_reads_the_selected_events(monkeypatch):
     table = _labeled()
     seen: dict[str, pd.DataFrame] = {}
 
-    def stop(events, folder, n_epochs):
+    def stop(events, paths):
         seen["extras"] = events
         raise _Read
 
@@ -80,6 +80,7 @@ def test_summary_reads_the_selected_events(monkeypatch):
         builder, "file_record", lambda path, root: {"path": "p", "sha256": "0"}
     )
     monkeypatch.setattr(properties, "with_start_and_rest_theta", stop)
+    monkeypatch.setattr(properties, "analyzed_epoch_files", lambda folder: {})
     # (the label check against the visits is tested in cohort_selection)
     monkeypatch.setattr(builder, "read_manifest", lambda run: {"epochs": {}})
     monkeypatch.setattr(builder, "check_visit_context_starts", lambda t, v: None)
@@ -114,7 +115,7 @@ def test_content_bins_are_read_for_the_selected_events_only(tmp_path: Path):
         rows += [{"event_id": event_id, "epoch_id": "e", "arm": 1}] * 2
     pd.DataFrame(rows).to_parquet(tmp_path / "e.parquet")
 
-    bins, _ = content.content_along_arms_bins(events, tmp_path, 1, ["arm"])
+    bins = content.content_along_arms_bins(events, [tmp_path / "e.parquet"], ["arm"])
 
     assert set(bins["event_id"]) == set(events["event_id"])
     assert len(bins) == 2 * len(events)
@@ -123,8 +124,7 @@ def test_content_bins_are_read_for_the_selected_events_only(tmp_path: Path):
             events.iloc[:-1].assign(
                 event_id=lambda t: t["event_id"].where(t.index > 0, 999)
             ),
-            tmp_path,
-            1,
+            [tmp_path / "e.parquet"],
             ["arm"],
         )
 
@@ -152,9 +152,8 @@ def test_the_content_mass_is_summed_over_the_selected_events(tmp_path):
     ]
     pd.DataFrame(rows).to_parquet(tmp_path / "e.parquet")
 
-    bins, paths = content.content_mass_along_arms(events, tmp_path, 1)
+    bins = content.content_mass_along_arms(events, [tmp_path / "e.parquet"])
 
-    assert [path.name for path in paths] == ["e.parquet"]
     n_events = events.groupby(["animal", "is_swr"]).size()
     by_kind = bins.set_index(["animal", "is_swr"])
     # one place and one side, so one row per animal and kind
@@ -167,8 +166,7 @@ def test_the_content_mass_is_summed_over_the_selected_events(tmp_path):
             events.iloc[:-1].assign(
                 event_id=lambda t: t["event_id"].where(t.index > 0, 999)
             ),
-            tmp_path,
-            1,
+            [tmp_path / "e.parquet"],
         )
 
 
@@ -201,9 +199,8 @@ def test_the_content_mass_run_is_read_once_for_the_selected_events(tmp_path):
     ]
     pd.DataFrame(rows).to_parquet(tmp_path / "e.parquet")
 
-    tables, paths = content.content_mass_tables(events, tmp_path, 1)
+    tables = content.content_mass_tables(events, [tmp_path / "e.parquet"])
 
-    assert [path.name for path in paths] == ["e.parquet"]
     joined = tables["events"]
     assert joined["event_id"].tolist() == events["event_id"].tolist()
     assert (joined["content_at_well"] == 0.5).all()
@@ -213,7 +210,7 @@ def test_the_content_mass_run_is_read_once_for_the_selected_events(tmp_path):
     assert (joined["content_n_wells"] == 1).all()
     assert (joined["content_n_patches"] == 1).all()
     assert (joined["epoch_id"] == "e").all()
-    along, _ = content.content_mass_along_arms(events, tmp_path, 1)
+    along = content.content_mass_along_arms(events, [tmp_path / "e.parquet"])
     pd.testing.assert_frame_equal(tables["along"], along)
     by_patch = tables["by_patch"]
     assert set(by_patch["current_patch"]) == {1}
@@ -224,10 +221,13 @@ def test_the_content_mass_run_is_read_once_for_the_selected_events(tmp_path):
     assert (at_well == 2.0 * n).all()
     assert by_patch["weight"].sum() == 4.0 * len(events)
     with pytest.raises(ValueError, match="no current patch"):
-        content.content_mass_tables(events.assign(current_patch=np.nan), tmp_path, 1)
+        content.content_mass_tables(
+            events.assign(current_patch=np.nan), [tmp_path / "e.parquet"]
+        )
     with pytest.raises(ValueError, match="no row"):
         content.content_mass_tables(
-            pd.concat([events, events.iloc[[0]].assign(event_id=999)]), tmp_path, 1
+            pd.concat([events, events.iloc[[0]].assign(event_id=999)]),
+            [tmp_path / "e.parquet"],
         )
 
 
@@ -248,7 +248,7 @@ def test_each_selected_event_gets_where_its_content_starts_and_ends(tmp_path):
     ]
     pd.DataFrame(rows).to_parquet(tmp_path / "e.parquet")
 
-    joined, _ = content.with_event_start_end(events, tmp_path, 1)
+    joined = content.with_event_start_end(events, [tmp_path / "e.parquet"])
 
     assert len(joined) == len(events)
     assert joined["starts_near_animal"].all() and joined["ends_at_remote_well"].all()

@@ -5,13 +5,14 @@ design columns it multiplies, in the order its name spells them. It is the one
 answer to "what is this product made of?":
 
 - the builders write every product from it (:func:`attach_interactions`):
-  ``contrast_aggregation`` its fit-time products, ``candidate_arm.py`` the
-  event-arm table's (Replay and ContFrag), ``arm_patch_tables.py`` the
-  event-patch table's, ``contfrag/tables.py`` the ContFrag-only ones, and
-  ``simulation.py`` the simulator's;
-- ``covariate_timing`` resolves a product to the timing atoms of its factors;
-- ``cohort_audit`` decides from its factors whether a product is NaN on the
-  qvals gap.
+  ``candidate_arm.py`` the event-arm table's (Replay and ContFrag),
+  ``arm_patch_tables.py`` the event-patch table's and ``contfrag/tables.py``
+  the ContFrag-only ones;
+- ``covariate_timing`` resolves a product to the timing atoms of its factors.
+
+(The retired content ladders' fit-time products, the retired content
+simulator's and the retired cohort audit's qvals-gap rule read it too, until
+2026-12-05.)
 
 A product name spells its factors joined by ``_x_``, with ``swr`` standing for
 ``is_swr`` and ``mua`` for ``is_mua``; the two ContFrag continuous-score

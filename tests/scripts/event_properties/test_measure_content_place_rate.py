@@ -25,6 +25,7 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import sha256_file
 from scripts.event_evidence import _per_event_run
 from scripts.event_properties import measure_content_place_rate as script
+from tests.support._analyzed_epochs import analyze
 
 EPOCH = "j1620210706_02_r1_HPC"
 OTHER = "j1620210706_04_r2_HPC"
@@ -75,7 +76,7 @@ def run_inputs(processed_data_root, monkeypatch):
         script, "read_swr_table", lambda path, columns: _table()[columns]
     )
     monkeypatch.setattr(script, "load_clusterless_encoding_model", lambda p: _model())
-    monkeypatch.setattr(script, "analyzed_epoch_ids", lambda: [EPOCH, OTHER])
+    analyze(monkeypatch, [EPOCH, OTHER])
     monkeypatch.setattr(script, "cpu_pool", lambda args: (1, {}))
     monkeypatch.setattr(_per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
     return sha256_file(path), sha256_file(detector)
@@ -121,6 +122,6 @@ def test_every_event_of_the_epoch_is_ranked_over_the_real_places(run_inputs):
 def test_the_run_refuses_an_event_table_with_an_epoch_not_analyzed(
     run_inputs, monkeypatch
 ):
-    monkeypatch.setattr(script, "analyzed_epoch_ids", lambda: [EPOCH])
-    with pytest.raises(ValueError, match="not analyzed"):
+    analyze(monkeypatch, [EPOCH])
+    with pytest.raises(ValueError, match="epochs outside the cohort"):
         script.main([])

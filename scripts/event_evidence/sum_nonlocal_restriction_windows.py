@@ -111,10 +111,8 @@ from continuum_swr_replay.paths import (
     TETRODE_HOLDOUT_NAME,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.epoch_records import gather_manifest
 from continuum_swr_replay.runs.io import (
     json_ready,
-    ok_epochs,
     output_path,
     read_manifest,
 )
@@ -136,6 +134,7 @@ from scripts.event_evidence._per_event_run import (  # noqa: E402
     decode_time,
     event_table_path,
     file_input,
+    gather,
     participation_input,
     restriction_bin_columns,
     restriction_run_dir,
@@ -340,22 +339,12 @@ def main(argv: list[str] | None = None) -> None:
         )
         header["settings"][rw.EVENT_TABLE_NOTE] = note
     if args.gather:
-        gather_manifest(output, NONLOCAL_RESTRICTION_WINDOWS_NAME, header)
+        gather(output, NONLOCAL_RESTRICTION_WINDOWS_NAME, header)
         return
     check_holdout_inputs(header["inputs"], holdout_manifest)
-    restriction_ok = set(ok_epochs(read_manifest(restriction)))
-    holdout_ok = set(ok_epochs(holdout_manifest))
-    in_one_run = sorted(restriction_ok ^ holdout_ok)
-    if in_one_run:
-        logging.getLogger(__name__).warning(
-            "%d epochs are ok in only one of the two runs and are left out: %s",
-            len(in_one_run),
-            in_one_run,
-        )
-    every_epoch = sorted(restriction_ok & holdout_ok)
     max_workers, pool_options = cpu_pool(args)
     run(
-        epochs=select_epochs(args.epochs or every_epoch, args.shards, args.n_shards),
+        epochs=select_epochs(args.epochs, args.shards, args.n_shards),
         task=run_epoch,
         task_args=(event_table, data_dir, output, restriction, facts_dir),
         output=output,

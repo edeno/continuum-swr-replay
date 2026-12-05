@@ -150,21 +150,19 @@ once its decodes exist and its entry is changed to `analyzed`.
 
 | stage | reads |
 |---|---|
-| NonLocal and ContFrag decoders (`runs.batch.run_batch`) | `epochs_to_run(args.pending_only)`. `--pending-only` refuses the canonical `Processed-Data` folder as `--save_dir`. |
+| NonLocal decoder (`runs.batch.run_batch`) | `epochs_to_run(args.pending_only)`. `--pending-only` refuses the canonical `Processed-Data` folder as `--save_dir`. |
 | artifact runner (`run_artifact_detection.py`) | `analyzed_epochs(include_pending=..., include_sustained_noise=True)`: the analyzed epochs, the pending ones with `--include-pending`, and always the `SUSTAINED_NOISE` ones, so that a new run re-tests them. `--pending-only` runs the pending ones alone. |
 | SWR runner (`run_swr_detection.py`) | `epochs_to_run(args.pending_only)`; no skip list of its own |
 | Widloski runner (`run_memoryless_detection.py`, `--all` / `--animal`) | `epochs_to_run(args.pending_only)`. An epoch it selects with no decode under `--root` is run and recorded as failed. A decode of any other epoch is left out and recorded as skipped. `--epoch-id` runs what it names. |
-| replay table builders (`scripts/tables/_table_runner.find_sessions`, used by `prepare_replay_content_data.py`, `build_timebin_tables.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
-| ContFrag table builders (`_table_runner.find_contfrag_sessions`, used by `prepare_contfrag_replay_content_data.py`, `refresh_contfrag_behavioral_covariates.py`) | `analyzed_epochs()`; for HPC an analyzed epoch with no decode stops the build |
-| PFC runner (`run_pfc_analysis_bandit.py`) | `analyzed_epochs()`, then the PFC-level condition below |
+| replay table builders (`scripts/tables/_table_runner.find_sessions`, used by `prepare_replay_content_data.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
+| mPFC series plan (`fit_mpfc_series.py`, stage `plan`) | the register's analyzed epochs, then the mPFC-level condition below |
 | HPC raw stats (`scripts/checks/compute_hpc_raw_stats.py`) | `analyzed_epochs()` |
 | decode-folder readers (see below) | `analyzed_decode_files()`, from the register alone |
 
 The decode-folder readers read decode files rather than Spyglass:
 
-- `load_data_over_time` and `load_contfrag_data_over_time` (`analysis/detection/nonlocal_events.py` and
-  `analysis/contfrag/data_aggregation.py`), used by Figures 2 and 3 and the decoder
-  validation supplement;
+- `load_data_over_time` (`analysis/detection/nonlocal_events.py`), used by Figures 2
+  and 3 and the decoder validation supplement;
 - `run_state_evidence.py`;
 - `run_quality_metrics.py`;
 - `analyze_content_occupancy.py`;
@@ -179,11 +177,6 @@ file. The helper reads only the register, not the database.
 the canonical folder holding only analyzed epochs' decodes, which the audit's
 `decode_folder` check enforces.
 
-`scripts/pfc/measure_pfc_null_geometry.py` globs the PFC runner's `*_mPFC_modulation.pkl`
-bundles, not the decode folder, so the `decode_folder` check does not cover it. It relies
-on the PFC runner, which writes bundles only for the analyzed PFC cohort (see "PFC
-subset"). No check removes a bundle left in that folder from an earlier cohort.
-
 `scripts/checks/check_data_availability.py` still reads `get_epoch_info()` itself. It
 diagnoses which inputs load for every epoch Spyglass lists, pending ones included.
 
@@ -195,8 +188,8 @@ The audit runs these checks on the register:
   unregistered epoch. One exception: the SWR and Widloski run manifests may hold
   epochs excluded for `SUSTAINED_NOISE`, which those runs processed before the
   ruling; they are listed under `held_sustained_noise`, not failed.
-- `decode_folder`: the decode folder (`--root`) holds HPC NonLocal and ContFrag
-  decode files only of analyzed epochs. A file of a pending, excluded or unregistered
+- `decode_folder`: the decode folder (`--root`) holds HPC NonLocal (and, from before
+  2026-12-05, ContFrag) decode files only of analyzed epochs. A file of a pending, excluded or unregistered
   epoch fails, even one of a partly saved decode.
 - `epochs_registered`: every epoch `get_epoch_info()` lists is registered, and every
   analyzed epoch is listed.
@@ -211,10 +204,9 @@ The audit runs these checks on the register:
 ## Adding the pending epochs
 
 1. The Spyglass populates (the controller's, from the populate plan).
-2. Decode the pending epochs alone, into a staging folder, with both decoders:
-   `run_decoding_bandit.py --pending-only --save_dir <staging>`, and the same for
-   `run_decoding_contfrag.py`. The decoders refuse `--pending-only` into the
-   canonical folder, so no reader sees a pending decode there.
+2. Decode the pending epochs alone, into a staging folder:
+   `run_decoding_bandit.py --pending-only --save_dir <staging>`. The decoder refuses
+   `--pending-only` into the canonical folder, so no reader sees a pending decode there.
 3. Run the SWR runner with `--pending-only`. Run the Widloski runner with
    `--all --pending-only --root <staging>`. Under a run id whose settings match the
    main run's, each adds only the pending epochs to that run's manifest.
@@ -225,31 +217,20 @@ The audit runs these checks on the register:
 4. Check the staged decodes. Then move them into the canonical folder in the same
    change that sets their entries to `analyzed`, with an empty reason. In that
    change, regenerate this doc with `scripts/checks/write_epoch_register_doc.py`.
-5. Rebuild the tables and rerun the PFC runner and the audit. These read only
+5. Rebuild the tables and rerun the mPFC series and the audit. These read only
    analyzed epochs, so they now include the new ones.
 
-## PFC subset
+## mPFC subset
 
-The PFC cohort is the analyzed epochs whose session has curated cortical spike
-sorting (`CuratedSpikeSorting`, mountainsort4). An analyzed epoch without that
-sorting is left out of the PFC analysis at the PFC level. It is not an epoch
-exclusion and has no register entry.
+The mPFC series' cohort is the analyzed epochs of the NWB files with curated
+cortical spike sorting (`CuratedSpikeSorting`, mountainsort4;
+`data_loaders.spikes.pfc_sorted_nwb_file_names`). An analyzed epoch without that
+sorting is left out of the mPFC series. It is not an epoch exclusion and has no
+register entry.
 
-The PFC runner writes this out to `pfc_cohort_<brain_area>.json` in its output
-folder, holding:
-
-- the analyzed and PFC cohort counts;
-- the epochs it ran;
-- each left-out epoch with that reason.
-
-`ran` is per writer. Each invocation overwrites the file when it starts, with its own
-sessions. A batch split across parallel partitions (`--sessions`) leaves the last
-partition's share only. The union is the bundles on disk. The counts and `left_out`
-are the same whichever partition writes last.
-
-The mPFC and OFC ContFrag builds have their own cohort rule: an analyzed epoch
-with no decode for the area is outside that area's cohort. That rule is not
-recorded.
+The series' plan writes the recording days it fits to its run's `run.json`, with
+the other epochs of those files by register reason (`not_analyzed`;
+[mpfc_series.md](mpfc_series.md#how-to-run)).
 
 ## Changing the register
 

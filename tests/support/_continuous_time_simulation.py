@@ -25,7 +25,7 @@ from outside.
 
 Bounded settings: with ``b = 0``, ``(a, rate)`` = (1.0, 0.5) or (1.5, 0.3)
 and ``tau`` = 0.3 s give about 1 event per s; larger kernels run away. The
-cross-kind settings of ``docs/rate_models.md`` ("Calibration of the history
+cross-kind settings of ``docs/rate_series.md`` ("Calibration of the history
 models"), ``rate`` 0.3 with ``(a, b)`` = (0.0, 2.0), (0.5, 1.5) or (1.0, 1.5)
 and ``tau = tau_cross`` 0.3 s, are bounded in the same sense (0.8 to 1.1
 events per s; simulation, before the dead time was drawn). In continuous time no start falls exactly where a dead time ends, so the

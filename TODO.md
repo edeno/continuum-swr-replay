@@ -18,12 +18,8 @@ Work that is deferred on purpose. Each item says when it should be done.
   11). These are not in `paper/main.tex` and are named for no main figure; each needs
   a main figure, or a place as panels in a main figure's supplement, before it
   enters the paper: in `reported/questions.py`, `decoder_validation`
-  (`scripts/figures/generate_supp_decoder_validation.py`), `content_estimators`
-  (`scripts/replay_models/content/compare_content_estimators.py`),
-  `uncertainty_content` (`scripts/figures/generate_uncertainty_content_figure.py`)
-  and `swr_contrast` (`scripts/figures/plot_swr_contrast_coefs.py`); and the scripts
-  `scripts/figures/generate_supp_pipeline_schematic.py` and
-  `generate_supp_pipeline_data_flow.py`.
+  (`scripts/figures/generate_supp_decoder_validation.py`). (The others listed here
+  were retired with the older behavior model families on 2026-12-05.)
   *When:* before any of them enters the paper.
 
 - [ ] **The No-Spike trace is computed in the figure script.** Panel b of Figure 2's
@@ -87,10 +83,7 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Scripts and figures that compute a reported statistic themselves.** Each
   summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them, and the
-  `scripts/pfc/` reports take the summary's statistics from them (the
-  marked-family summary's are `analysis/pfc/marked_family_statistics.py`'s); their
-  audit-only tables are still computed in the scripts.
+  "Reported numbers"). Figure 2's panels b and d call them.
   These still hold their own copy; make each call the function, comparing its
   output before and after on the cluster:
   - events: `scripts/event_evidence/analyze_event_spike_evidence.py` (per-epoch and
@@ -98,41 +91,11 @@ Work that is deferred on purpose. Each item says when it should be done.
 
   *When:* at each figure's or report's next regeneration.
 
-- [x] **The older mPFC figure's panel c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
-  to match how the paper summarizes its other statistics. Panel c
-  (that figure's `plot_population_average`; the figure was replaced on 2026-12-03) took each
-  unit's curve less its own value at -200 ms and reduces it unit -> session ->
-  animal, the mean over animals with the SEM over animals
-  (`analysis/pfc/population_statistics.animal_balanced_unit_curve`, the reduction the
-  marked-family population curves use). It drew the mean over all units with the SEM
-  over units before; over half the units are one animal's (wilbur), and the
-  animal-balanced curve peaks elsewhere. The mpfc summary reports no value for this
-  curve (its only 5c value is the unit count), so the figure copies no reported
-  number. The choice is open to a different method later: the panel's reduction is
-  that one call, so changing it means swapping the function.
-
-- [ ] **Refit the content models at the next regeneration.** Two stored content
-  outputs predate today's rules. (1) The six `models_validation/` staging bundles
-  of the 2026-09-01 regeneration (`replay_content_regen_staging/`,
-  `contfrag_replay_content_regen_staging/`) fail `write_regeneration_manifest.py`'s
-  convergence gate: their null rung (M0/P0) records no `converged` flag, which the
-  gate reads as not converged. The conditional-Poisson null records its flags since
-  `745204e8`. (2) The leaf bundle's stored cohort audit
-  (`replay_content/models_leaf_M0-M0a-M1-M2-M3-M4-Mv-Mu-Mvu`, written 2026-10-16)
-  books rung Mu's qvals-gap events under the older audit rule (as own-predictor
-  missing); rebuilt with today's code, that row moves to `n_drop_qvals_gap`. No
-  reported value reads either. *When:* the next content regeneration, which writes
-  fresh staging bundles and fits with the current code.
 
 - [ ] **Refit after the one-owner merge, with the changes that wait for it.** The
-  user decided (2026-11-12) to refit once `one-owner` is on master. With the
-  content refit above, land the code changes that can only be proven by a refit
+  user decided (2026-11-12) to refit once `one-owner` is on master. Land the code changes that can only be proven by a refit
   (`.claude/research/one-owner/scope.md`, section D and the d2 line): one seed
-  module (a changed key format changes the draws); one update loop in
-  `analysis/pfc/batched_glm.py` (`_sweep` and `_sweep_prediction_batch`, and the
-  held-out and full-fit loops, are bit-identical on CPU but contract differently,
-  so GPU results can move in the last bits). (The second ridge-Poisson fitter of
-  this item was removed with the old rate models on 2026-11-29.) Show every reported
+  module (a changed key format changes the draws). Show every reported
   value that moves before merging. *When:* after `one-owner` is merged into master.
 
 - [ ] **Decide the open choices in the reported statistics.**
@@ -163,15 +126,12 @@ Work that is deferred on purpose. Each item says when it should be done.
     the animal counts are the level to read a claim at.
   - Property contrasts (duration, extent, speed, ...) are plain medians unless a
     value says matched duration; non-SWR events are shorter than SWR events.
-  - The `Mvu` conditioning diagnostics were count-response fits; re-derive them on
-    the per-event fraction response.
   - The per-arm value-update (realized gain) re-run under the beta covariates has
     not been done.
-  - The content arm hierarchy has no held-out cross-validation (model comparison
-    rests on ΔAIC on the quasi-likelihood scale).
-  - The choice fit (question 3.4) has no provenance sidecar.
   - Not built: the full marked point process (joint intensity, coupling and
-    content); a graded ripple-power content rung.
+    content); a graded ripple-power content model.
+  (Three items of this list about the content ladders and the choice fit, retired on
+  2026-12-05, went with them: `docs/history/2026-12-retired-model-families.md`.)
   - Hypotheses that need a test: a continuum rather than two mechanisms (needs
     the peri-onset peak distribution and the joint model); reward shifting SWR
     coupling continuously; value-gating of with-SWR rate.
@@ -184,12 +144,14 @@ Work that is deferred on purpose. Each item says when it should be done.
   name their own runners. A reason that is a value (what is not current, and what to
   rerun) would need no splitting and could not drift from the text.
   *When:* when another figure refuses on a staleness reason.
-- [ ] **Readers and staleness helpers live in the events builder.** The figures import
+- [ ] **The figures' readers live in the reported-values package.** The figures import
   `read_heldout_restriction`, `checked_reference`, `restriction_inputs_note`,
   `heldout_restriction_refusal` and `event_table_staleness` from
-  `reported/events.py` (removed in fa8fc372), a builder whose job is to name and describe values. Move the
-  readers and their checks into a module the builder and the figures both import.
-  *When:* when a third figure reads them, or at the next reorganization of `reported/`.
+  `reported/inputs.py`, which the events builder imports too. The behavior and
+  mPFC builders keep their inputs in their own packages (`behavior/inputs.py`,
+  `mpfc/inputs.py`). Move the events inputs into the events package, as the other
+  two have them, and the readers the figures use to a module outside `reported/`.
+  *When:* at the next reorganization of `reported/`.
 
 ## Event evidence
 

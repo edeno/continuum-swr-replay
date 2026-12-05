@@ -1,7 +1,6 @@
 """The HPC decode's masks, from the paper's SWR source.
 
-Both ``run_decoding_bandit.py`` (NonLocal 4-state detector) and
-``run_decoding_contfrag.py`` (ContFrag 2-state classifier) use them:
+``run_decoding_bandit.py`` (NonLocal 4-state detector) uses them:
 ``is_missing`` (the artifact run's mask) and ``is_training`` (that mask and
 every event of the Kay inventory left out), both from the paper's SWR source
 (``analysis/event_definition/swr_source.py``). An HPC decode refuses to start unless

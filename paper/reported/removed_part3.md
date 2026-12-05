@@ -8,8 +8,8 @@ script's output or a stale fit is kept with a `pending` note.
 
 | Doc | Claim / section | Removed | Why |
 | --- | --- | --- | --- |
-| claims_table.md, synthesis | 19f; synthesis Confirmed #9 and the circularity caveat | the 5-session reward reality check: post-reward off-current `dll_per_spike` 0.63, 99 % > 0, off-current fraction 0.45 → 0.50, rewarded ≈ omitted (0.63 vs 0.65) | `scripts/exploratory/_reality_reward_test.py` saves no output |
-| claims_table.md, synthesis | 19f; synthesis Confirmed #10 | the patch-destination split: novel vs previous patch 0.24 vs 0.19 (non-SWR), 0.23 vs 0.16 (with SWR) | `scripts/exploratory/_content_patch_destination.py` saves no output |
+| claims_table.md, synthesis | 19f; synthesis Confirmed #9 and the circularity caveat | the 5-session reward reality check: post-reward off-current `dll_per_spike` 0.63, 99 % > 0, off-current fraction 0.45 → 0.50, rewarded ≈ omitted (0.63 vs 0.65) | the exploratory script `_reality_reward_test.py` (removed with the exploratory scripts on 2026-12-05) saves no output |
+| claims_table.md, synthesis | 19f; synthesis Confirmed #10 | the patch-destination split: novel vs previous patch 0.24 vs 0.19 (non-SWR), 0.23 vs 0.16 (with SWR) | the exploratory script `_content_patch_destination.py` (removed with the exploratory scripts on 2026-12-05) saves no output |
 | claims_table.md, synthesis | 19f; synthesis "SWR by arm value" | the CS5 response × design factorial: −0.980 → −0.398 → −0.114, additive +0.03 vs −0.11, chimi and wilbur negative in every cell; the factorial review link in 19f's comparison column | only a pre-refresh review CSV from an exploratory script, never re-derived |
 | synthesis | Spatial form, trajectory | the "quick SWR split" table (means: extent 26 vs 85 cm, net displacement 17 vs 48, max step 20 vs 67, reversals 3.8 vs 10.9, max ahead/behind 18/114 vs 14/145, ends at next 0.12 vs 0.07) and its 7–12 % | no script produced it; replaced by Part 2's per-event property medians |
 | synthesis | Spatial form, occupancy | p = 1.6e-37 for the SWR vs non-SWR path fraction | no saved output |

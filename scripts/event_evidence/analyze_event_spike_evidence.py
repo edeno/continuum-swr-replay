@@ -120,6 +120,7 @@ from continuum_swr_replay.decoding.results import open_results  # noqa: E402
 from continuum_swr_replay.intervals import sample_step  # noqa: E402
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD  # noqa: E402
 from continuum_swr_replay.paths import processed_data_dir  # noqa: E402
+from continuum_swr_replay.tables.io import write_atomically  # noqa: E402
 
 # --- Parameters ---------------------------------------------------------------
 N_SAMPLE_PER_GROUP = 30
@@ -564,7 +565,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         return
     metrics = pd.concat(all_metrics, ignore_index=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    metrics.to_parquet(args.output_dir / SPIKE_EVIDENCE_METRICS)
+    write_atomically(
+        args.output_dir / SPIKE_EVIDENCE_METRICS, lambda path: metrics.to_parquet(path)
+    )
     summary = summarize(metrics)
     summary.to_csv(args.output_dir / "event_spike_evidence_summary.csv", index=False)
     pd.DataFrame(left_out_rows).to_csv(

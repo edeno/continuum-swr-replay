@@ -84,7 +84,8 @@ end and id:
   artifact-gated ``SWR_event`` labels, ``analyzed_time.swr_intervals``) whose
   first sample is inside a well visit; ``E_lfp_only``: those that overlap no
   non-local event of the epoch and no window the analyzed-time rule dropped
-  (``pfc.event_sets.swr_without_non_local``) (:func:`lfp_event_sets`).
+  (:func:`swr_without_non_local`, :func:`artifact_dropped_events`)
+  (:func:`lfp_event_sets`).
 """
 
 from __future__ import annotations
@@ -103,11 +104,19 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
+from continuum_swr_replay.analysis.event_definition.eligibility import (
+    EXCLUDED_TIME_REASONS,
+    DropReason,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
-from continuum_swr_replay.analysis.pfc.event_sets import swr_without_non_local
-from continuum_swr_replay.intervals import interval_mask, pad_intervals
+from continuum_swr_replay.intervals import (
+    interval_mask,
+    merge_intervals,
+    overlaps_open,
+    pad_intervals,
+)
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -117,6 +126,7 @@ from .. import series_form as sf
 from .. import visit_covariates as vc
 
 __all__ = [
+    "ARTIFACT_DROP_COLUMNS",
     "CELL",
     "DayRows",
     "EVENT_SETS",
@@ -137,8 +147,10 @@ __all__ = [
     "row_centers",
     "lfp_event_sets",
     "nonlocal_event_sets",
+    "artifact_dropped_events",
     "spike_counts",
     "swr_at_lfp_start",
+    "swr_without_non_local",
 ]
 
 #: A cell's id: its place in the day's list of units.
@@ -638,6 +650,94 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     return out
 
 
+#: The decode-frame cohorts whose dropped events the series counts and keeps
+#: its control windows clear of: non-local events and SWRs.
+ARTIFACT_DROP_COLUMNS = ("non_local_event", "SWR_event")
+
+
+def artifact_dropped_events(drops: pd.DataFrame) -> pd.DataFrame:
+    """The non-local events and SWRs the analyzed-time rule dropped.
+
+    Parameters
+    ----------
+    drops : pandas.DataFrame
+        ``analyzed_time.artifact_event_drops`` of the session's decode frame.
+
+    Returns
+    -------
+    pandas.DataFrame
+        ``start_time`` and ``end_time`` (seconds) of every non-local event or
+        SWR dropped for excluded time (``artifact``, ``near_artifact``) or for
+        overlapping such an event (``overlaps_dropped_event``), sorted by start.
+    """
+    reasons = {*EXCLUDED_TIME_REASONS, DropReason.OVERLAPS_DROPPED_EVENT.value}
+    selected = drops["event_col"].isin(ARTIFACT_DROP_COLUMNS) & drops[
+        "drop_reason"
+    ].isin(reasons)
+    return (
+        drops.loc[selected, ["start_time", "end_time"]]
+        .sort_values("start_time")
+        .reset_index(drop=True)
+    )
+
+
+def swr_without_non_local(
+    swr_intervals: pd.DataFrame,
+    non_local_events: pd.DataFrame,
+    unknown_windows: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """The SWRs that overlap no non-local event.
+
+    Overlap is the open test (:func:`~continuum_swr_replay.intervals.overlaps_open`),
+    which agrees with the strict positive-duration overlap that defines the
+    canonical ``is_swr`` for intervals of positive duration. An SWR that
+    overlaps no non-local event but does overlap a window the analyzed-time
+    rule dropped has an unknown class -- the dropped window may have held a
+    non-local event -- and is left out, and counted.
+
+    Parameters
+    ----------
+    swr_intervals : pandas.DataFrame
+        The SWRs: ``start_time``, ``end_time``, seconds.
+    non_local_events : pandas.DataFrame
+        Every canonical non-local event of the epoch, in a cohort or not:
+        ``start_time``, ``end_time``.
+    unknown_windows : pandas.DataFrame
+        The windows the analyzed-time rule dropped (``start_time``,
+        ``end_time``), from :func:`artifact_dropped_events`.
+
+    Returns
+    -------
+    swr_no_non_local : pandas.DataFrame
+        The SWRs of ``swr_intervals`` that overlap neither, in their order,
+        with a fresh index.
+    counts : dict
+        ``n_swr_with_non_local``, ``n_swr_no_non_local`` and
+        ``n_swr_no_non_local_unknown``; they sum to ``len(swr_intervals)``.
+    """
+
+    def windows(frame: pd.DataFrame) -> NDArray:
+        return merge_intervals(
+            frame["start_time"].to_numpy(dtype=float),
+            frame["end_time"].to_numpy(dtype=float),
+        )
+
+    starts = swr_intervals["start_time"].to_numpy(dtype=float)
+    ends = swr_intervals["end_time"].to_numpy(dtype=float)
+    replay = windows(non_local_events)
+    dropped = windows(unknown_windows)
+    overlaps_replay = overlaps_open(starts, ends, replay[:, 0], replay[:, 1])
+    unknown = ~overlaps_replay & overlaps_open(
+        starts, ends, dropped[:, 0], dropped[:, 1]
+    )
+    keep = ~overlaps_replay & ~unknown
+    return swr_intervals.loc[keep].reset_index(drop=True), {
+        "n_swr_with_non_local": int(overlaps_replay.sum()),
+        "n_swr_no_non_local": int(keep.sum()),
+        "n_swr_no_non_local_unknown": int(unknown.sum()),
+    }
+
+
 def lfp_event_sets(
     swr_intervals: pd.DataFrame,
     non_local_events: pd.DataFrame,
@@ -661,7 +761,7 @@ def lfp_event_sets(
         not): ``start_time``, ``end_time``.
     dropped_windows : pd.DataFrame
         The windows the analyzed-time rule dropped (``start_time``,
-        ``end_time``; ``pfc.matched_control.artifact_dropped_events``).
+        ``end_time``; :func:`artifact_dropped_events`).
     port_experiences : pd.DataFrame
         The epoch's port experiences.
 

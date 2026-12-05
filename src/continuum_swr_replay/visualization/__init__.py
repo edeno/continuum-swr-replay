@@ -177,13 +177,6 @@ from .figurl import (
     create_multiregion_figurl,
 )
 
-# Static plots
-from .glm_plots import (
-    plot_aics,
-    plot_hist_relative_to_event,
-    plot_raster_relative_to_event,
-)
-
 # Interactive components
 from .interactive import (
     create_playback_speed_dropdown,
@@ -224,10 +217,6 @@ __all__ = [
     "plot_head_direction",
     "plot_detector",
     "plot_graph_as_1D",
-    # GLM plots
-    "plot_raster_relative_to_event",
-    "plot_hist_relative_to_event",
-    "plot_aics",
     # Interactive components
     "create_scrolling_line_plot",
     "create_player",

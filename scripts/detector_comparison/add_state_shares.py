@@ -46,12 +46,13 @@ from continuum_swr_replay.analysis.detector_comparison.features import (
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.paths import event_features_root
 from continuum_swr_replay.runs.io import (
-    ok_epochs,
+    analyzed_run_epochs,
     output_path,
     read_manifest,
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.tables.io import write_atomically
 
 MANIFEST_NAME = "state_shares_manifest.json"
 KEY_COLUMNS = ("animal", "day", "epoch", "detector", "event_key")
@@ -112,9 +113,7 @@ def _run_epoch(args: tuple[Path, str, dict[str, Any]]) -> tuple[str, dict[str, A
             "error": f"{type(error).__name__}: {error}",
         }
     path = shares_path(run_dir, identifier)
-    tmp = path.with_suffix(".parquet.tmp")
-    table.to_parquet(tmp, index=False)
-    tmp.replace(path)
+    write_atomically(path, lambda temporary: table.to_parquet(temporary, index=False))
     known = table[list(STATE_SHARE_COLUMNS)].notna().all(axis=1)
     return identifier, {
         "status": "ok",
@@ -143,7 +142,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if manifest_path.exists()
         else {}
     )
-    ok = ok_epochs(run_manifest)
+    ok = analyzed_run_epochs(run_manifest, str(run_dir))
     todo = [
         i
         for i in ok
