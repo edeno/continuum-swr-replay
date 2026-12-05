@@ -237,11 +237,17 @@ end (the rate history's form); the weak penalty's width; the names of the two se
 - The mPFC figure is Figure 7 since 2026-12-04 (the regression session split Figure 4 in two on
   `content-series`; told to this session 19:37 PST; the decision rows above keep the number the figure had
   when they were written). Renamed here before merging `origin/content-series` with that change: the script,
-  its test, the output folder, the tags 7a to 7h. Left for that merge: the mPFC results text's "Figs. 3 to 5"
-  becomes "Figs. 3 to 6" (the block of Figure 6 does not exist on this branch before it), and in `main.tex`
-  this branch's caption is kept for the Figure 7 block and the other session's text for Figures 3 to 6.
-- The merge into master: `content-series` first, then this branch (agreed with the regression session
-  2026-12-04). It needs the lead's explicit yes in this session.
+  its test, the output folder, the tags 7a to 7h.
+- `content-series` went into `origin/master` on 2026-12-05 (012ef5c8f, by the regression session) and is
+  merged here (a01c672dd): this branch's Figure 7 (script, test, files, caption, question list entry, tags)
+  is kept, Figures 3 to 6 are the other session's, the mPFC text says "Figs. 3 to 6". After it: the older
+  mPFC analysis's docstrings and design docs, which that session's rename had turned into "Figure 7", say
+  "the older mPFC figure" or "the older mPFC analysis"; the mPFC builder reads the shared helpers from
+  `reported/behavior/common.py` (moved there by that session's simplify pass); the mpfc summary is rebuilt
+  (668 values, none changed), and survey, detection and behavior are rebuilt because each records
+  `paths.py` (no value changed in any field). The release check then reports only what is expected: events
+  stale until the planned table rebuild, and the pending draft values the manuscript cites (behavior, mpfc).
+- The merge of this branch into master needs the lead's explicit yes in this session (not yet given).
 - From the second simplify pass (2026-12-04; four reviewers over the code added since the pass of
   2026-12-02; the fixes are merged from `mpfc-simplify2-figure` and `mpfc-simplify2-heldout`, with Figure 7's
   pixels, the 668 values and the stored draft scores' gain tables unchanged). Left, with the next run because
