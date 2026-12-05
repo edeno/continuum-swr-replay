@@ -817,7 +817,8 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     args.started = "2026-01-01T00:00:00+00:00"
     tag = _heldout_folder(run).name
     assert launch.stage_tag(args, "mpfc", "heldout") == tag
-    commands = launch.worker_commands(args, "heldout", tag)
+    plan = rs.read_plan(run)
+    commands = launch.worker_commands(args, plan, "heldout", tag)
     assert len(commands) == 2
     for card, command in zip((2, 3), commands, strict=True):
         words = shlex.split(command.split(" > ")[0])
@@ -838,7 +839,7 @@ def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     # without --penalties the launcher passes none, and the stage takes the
     # shared default (each fold's penalties chosen again)
     plain = launch.worker_commands(
-        launch.parser().parse_args([*argv, *HELDOUT]), "heldout", tag
+        launch.parser().parse_args([*argv, *HELDOUT]), plan, "heldout", tag
     )
     assert "--penalties" not in plain[0]
     words = shlex.split(plain[0].split(" > ")[0])
