@@ -161,6 +161,7 @@ __all__ = [
     "set_title",
     "summary_value",
     "supported_points",
+    "value_group_ticks",
     "values_over_animals",
 ]
 
@@ -784,6 +785,12 @@ def draw_values(
             *(float(rate_ratio(float(summary[c]))) for c in ("estimate", "low", "high")),
             color, tested,
         )  # fmt: skip
+    value_group_ticks(ax)
+
+
+def value_group_ticks(ax: Axes) -> None:
+    """The x axis of a coefficient's three groups (:data:`VALUE_GROUPS`),
+    each labeled at its tick, slanted (:func:`draw_values`)."""
     ax.set_xticks(
         range(len(VALUE_GROUPS)),
         [label for *_, label in VALUE_GROUPS],
@@ -811,17 +818,20 @@ def draw_value_cell(
     axis: tuple[float, float, Sequence[float]],
     family: str,
     title: str,
+    scale: str = "per_raw_unit",
+    ylabel: str | None = None,
 ) -> None:
     """A value cell, the one way the figures draw one: a coefficient's dots
     per animal and its summary over the animals for No SWR, SWR and their
-    ratio (:func:`draw_values`, per raw unit), the groups unrotated
-    (:func:`two_line_groups`), on the log ratio axis ``axis`` (its limits and
-    ticks) with the reference line at 1 (:func:`ratio_axis`), labeled by the
-    family's quantity (:data:`VALUE_YLABELS`), the contrast in ``title``. A
-    figure lays the cell out :data:`VALUE_CELL_WIDTH_IN` wide."""
-    draw_values(ax, tables, estimand, "per_raw_unit", model)
+    ratio (:func:`draw_values`, by default per raw unit; ``scale``), the
+    groups unrotated (:func:`two_line_groups`), on the log ratio axis
+    ``axis`` (its limits and ticks) with the reference line at 1
+    (:func:`ratio_axis`), labeled by the family's quantity
+    (:data:`VALUE_YLABELS`) unless ``ylabel`` is given, the contrast in
+    ``title``. A figure lays the cell out :data:`VALUE_CELL_WIDTH_IN` wide."""
+    draw_values(ax, tables, estimand, scale, model)
     two_line_groups(ax)
-    ratio_axis(ax, *axis, VALUE_YLABELS[family])
+    ratio_axis(ax, *axis, ylabel or VALUE_YLABELS[family])
     set_title(ax, title)
 
 

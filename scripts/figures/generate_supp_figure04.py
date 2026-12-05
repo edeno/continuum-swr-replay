@@ -184,7 +184,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     LEFT,
     RIGHT,
     SUMMARIES,
-    VALUE_GROUPS,
     cell_axes,
     decade_ratio_axis,
     draw_both_kinds,
@@ -193,6 +192,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_leaving,
     draw_reward_history,
     draw_term_gains,
+    draw_value_cell,
     draw_values,
     draw_wells,
     figure_record,
@@ -211,6 +211,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     set_title,
     summaries_record,
     two_line_groups,
+    value_group_ticks,
     values_over_animals,
     visit_time_axis,
 )
@@ -412,10 +413,11 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
-    draw_values(ax, tables, vr.VALUE, "per_visit_sd", VALUE_ONLY)
-    two_line_groups(ax)
-    ratio_axis(ax, 0.82, 1.12, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of value")
-    set_title(ax, "Value\n(value-only model)")
+    draw_value_cell(
+        ax, tables, vr.VALUE, VALUE_ONLY, (0.82, 1.12, [0.85, 0.9, 1, 1.1]), "rate",
+        "Value\n(value-only model)", scale="per_visit_sd",
+        ylabel="Rate ratio\nper SD of value",
+    )  # fmt: skip
 
 
 def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -425,13 +427,7 @@ def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     if values_over_animals(UNCERTAINTY_MODEL) in tables:
         draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL)
     else:
-        ax.set_xticks(
-            range(len(VALUE_GROUPS)),
-            [label for *_, label in VALUE_GROUPS],
-            rotation=30,
-            ha="right",
-        )
-        ax.set_xlim(-0.5, len(VALUE_GROUPS) - 0.4)
+        value_group_ticks(ax)
         not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")
     two_line_groups(ax)
     ratio_axis(ax, 0.82, 1.15, [0.85, 0.9, 1, 1.1], "Rate ratio\nper SD of uncertainty")
