@@ -161,7 +161,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -1046,9 +1045,9 @@ def reward_effect_rows(
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    level = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
-    curve = sr.curve_rows(design, REWARD_EFFECT_TERM, probe)(settings.axis(grid_s))
-    return level[None, :] + curve
+    return sr.level_plus_curve_rows(
+        design, REWARD, REWARD_EFFECT_TERM, probe, settings.axis(grid_s)
+    )
 
 
 def history_curve_rows(
@@ -1194,12 +1193,13 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    applies = APPLIES[count]
-    curve = sr.curve_rows(design, COUNT_CURVE_TERMS[count], probe)(
-        np.log1p(np.asarray(grid, dtype=float))
+    return sr.level_plus_curve_rows(
+        design,
+        APPLIES[count],
+        COUNT_CURVE_TERMS[count],
+        probe,
+        np.log1p(np.asarray(grid, dtype=float)),
     )
-    level = contrasts.coefficient_contrast(design.coef_names, (applies,))
-    return level[None, :] + curve
 
 
 # --- The data counts along each curve's axis --------------------------------------

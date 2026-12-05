@@ -526,9 +526,13 @@ def current_arm_clock_rows(
     ``Design.contrast_on``) plus the clock's curve on the current arm's row
     there, shape ``(n_points, n_coef)``."""
     key = {c: k for k, c in cs.CLOCK_CURVES}[clock]
-    level = coefficient_contrast(design.coef_names, (ESTIMANDS["role_current"][0],))
-    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, key), _probe)
-    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+    return sr.level_plus_curve_rows(
+        design,
+        ESTIMANDS["role_current"][0],
+        sr.curve_name(cs.TERMS, key),
+        _probe,
+        settings.axis(np.asarray(grid_s, dtype=float)),
+    )
 
 
 def current_arm_clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -608,9 +612,13 @@ def reward_effect_rows(
     coefficient plus the reward-effect curve there, the log odds ratio of the
     current arm's share with ``rew`` 1 against ``rew`` 0 at that time (the
     other terms equal), shape ``(n_points, n_coef)``."""
-    level = coefficient_contrast(design.coef_names, (cs.REW_X_CUR,))
-    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY), _probe)
-    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+    return sr.level_plus_curve_rows(
+        design,
+        cs.REW_X_CUR,
+        sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY),
+        _probe,
+        settings.axis(np.asarray(grid_s, dtype=float)),
+    )
 
 
 def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -859,8 +867,7 @@ def count_effect_curves(
     grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:
-        level = coefficient_contrast(design.coef_names, (applies,))
-        return level[None, :] + sr.curve_rows(design, term, _probe)(np.log1p(grid))
+        return sr.level_plus_curve_rows(design, applies, term, _probe, np.log1p(grid))
 
     table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
     return _with_counts(table, fit, count, count)

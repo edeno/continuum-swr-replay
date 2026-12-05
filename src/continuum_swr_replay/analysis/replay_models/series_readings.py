@@ -101,6 +101,7 @@ __all__ = [
     "event_time_estimands",
     "fit_records",
     "lag_curve_rows",
+    "level_plus_curve_rows",
     "point_column",
     "probe_frame",
     "reasons",
@@ -490,6 +491,21 @@ def curve_rows(
         return term_rows(design, term, frame)
 
     return rows
+
+
+def level_plus_curve_rows(
+    design: Design,
+    level: str,
+    term: str,
+    probe: Callable[[Design, int], pd.DataFrame],
+    x: np.ndarray,
+) -> np.ndarray:
+    """The rows of the coefficient vector that give a level plus a curve at
+    each point of ``x`` (the curve's own axis): the coefficient ``level``
+    (``Design.contrast_on`` reads its copies) plus :func:`curve_rows` of
+    ``term`` there, shape ``(n_points, n_coef)``."""
+    level_row = coefficient_contrast(design.coef_names, (level,))
+    return level_row[None, :] + curve_rows(design, term, probe)(x)
 
 
 def value_curve_rows(
