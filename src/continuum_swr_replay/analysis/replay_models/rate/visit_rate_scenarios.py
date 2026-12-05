@@ -192,13 +192,6 @@ def arrival_cell_edges(
     return np.append(edges, np.inf)
 
 
-def _cell(edges: np.ndarray, x: np.ndarray) -> np.ndarray:
-    index = np.searchsorted(edges, np.asarray(x, dtype=float), side="right") - 1
-    if np.any((index < 0) | (index >= edges.size - 1)):
-        raise ValueError("a clock value below its range")
-    return index
-
-
 class Projection(NamedTuple):
     """The Poisson projection of planted expected counts onto B2's form
     (:func:`poisson_projection`).
@@ -257,7 +250,12 @@ def poisson_projection(
     reference = np.asarray(reference, dtype=float)
     rewarded = _rewarded(rows).astype(int)
     arrival_edges = arrival_cell_edges(arrival_cells)
-    arrival_cell = _cell(arrival_edges, rows[ARRIVAL].to_numpy(dtype=float))
+    arrival_cell = cell_index(
+        rows[ARRIVAL].to_numpy(dtype=float),
+        arrival_edges,
+        name=ARRIVAL,
+        beyond="refuse",
+    )
     groups = [(arrival_cell, arrival_edges.size - 1), (rewarded, 2)]
     planted, steps = _proportional_fit(expected, reference, groups)
     arrival = np.where(planted[0] > 0, steps[0], np.nan)

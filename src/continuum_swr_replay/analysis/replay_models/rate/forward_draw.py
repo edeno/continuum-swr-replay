@@ -18,7 +18,7 @@ finer steps); a sample belongs to the step ``(left, right]`` that holds it.
 At the start of a piece (the first step, or a step after time between
 steps) the first sample that can start an event is the first with a whole
 sample interval inside the piece before it, so no start lies within the
-design's tolerance (:data:`PIECE_TOLERANCE_S`) after a piece's start.
+design's tolerance (``visit_design.TIME_TOLERANCE_S``) after a piece's start.
 In a step whose first at-risk instant is ``L`` (its left edge, or the end of
 the dead time after an event ongoing there) the rate of kind ``k`` per
 at-risk second is
@@ -54,18 +54,14 @@ import numpy as np
 
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_MIN_GAP_S
 
+from ..declared_tests import KINDS
+from ..visit_design import TIME_TOLERANCE_S
 from .event_history import MAX_LAG_S
-
-#: Times closer than this are one time, as in the design
-#: (``visit_design.visit_timebins``' tolerance, 1e-5 s): a step that starts
-#: more than this after the step before starts a piece.
-PIECE_TOLERANCE_S = 1e-5
 
 __all__ = [
     "Duration",
     "KINDS",
     "Kernel",
-    "PIECE_TOLERANCE_S",
     "Planted",
     "band_kernel",
     "draw_events",
@@ -73,8 +69,6 @@ __all__ = [
     "quantile_duration",
 ]
 
-#: The two kinds, in the order of the rate columns.
-KINDS: tuple[str, str] = ("SWR", "No SWR")
 #: Lag (s from a past event's end) -> the log rate ratio of one past event.
 Kernel = Callable[[np.ndarray], np.ndarray]
 #: (generator, kind) -> the duration (s) of an event of that kind.
@@ -277,8 +271,8 @@ def draw_events(
         # a whole sample interval inside the piece before them, so that no
         # start lies within the design's tolerance after the piece's start
         x = (left[j] - origin) / dt
-        if j == 0 or left[j] > right[j - 1] + PIECE_TOLERANCE_S:
-            lo = int(np.ceil(x - PIECE_TOLERANCE_S / dt)) + 1
+        if j == 0 or left[j] > right[j - 1] + TIME_TOLERANCE_S:
+            lo = int(np.ceil(x - TIME_TOLERANCE_S / dt)) + 1
         else:
             lo = int(np.floor(x + 1e-6)) + 1
         lo = max(lo, first)

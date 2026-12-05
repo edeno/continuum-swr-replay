@@ -1,4 +1,4 @@
-"""The mpfc summary's unit-population values (question 4.1, Figure 6c and
+"""The mpfc summary's unit-population values (question 4.1, Figure 7c and
 6d): the cohort, the estimator and its fits, the prior binding, the called
 fractions, the null's geometry, and the overlap and size of the responses.
 The statistics are computed in ``analysis.pfc.population_statistics``.
@@ -34,7 +34,7 @@ from continuum_swr_replay.reported.values import (
     Value,
 )
 
-#: The unit tests Figure 6 reports, by the word their keys use.
+#: The unit tests Figure 7 reports, by the word their keys use.
 CLASSES = {
     "swr": "SWR",
     "nonlocal": "non_local",
@@ -372,13 +372,13 @@ def prior_binding_values(
     ]
 
 
-# --- the unit fractions (Figure 6d) -----------------------------------------------
+# --- the unit fractions (Figure 7d) -----------------------------------------------
 
 
 def called_fraction_values(
     population: pd.DataFrame, make: Callable[..., Value]
 ) -> list[Value]:
-    """Figure 6d: the share of units at raw empirical p below ``ALPHA``, per test.
+    """Figure 7d: the share of units at raw empirical p below ``ALPHA``, per test.
 
     The denominator is the units tested for that class
     (:func:`~continuum_swr_replay.analysis.pfc.load_population.significant_fraction`).

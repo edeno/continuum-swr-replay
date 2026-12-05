@@ -131,6 +131,7 @@ EVENT_BUILDERS = (
     "low_rate_values",
     "resolved_content_values",
     "content_occupancy_values",
+    "content_zone_values",
 )
 #: The restriction builders, by the argument holding the canonical windows
 #: (None: none).
@@ -820,7 +821,7 @@ PENDING_CASES = [
     (
         CONTENT_MASS_ALONG_ARMS_DIR,
         ("event_table", {"sha256": "old"}),
-        {"content_occupancy"},
+        {"content_occupancy", "content_zone"},
     ),
     (EVENT_PARTICIPATION_DIR, ("event_table", {"sha256": "old"}), {"participation"}),
     # a participation run off the subset or the visits: its controls are not

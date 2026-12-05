@@ -27,7 +27,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     copy_name,
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
-from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
@@ -82,7 +82,7 @@ def _cohort(effect=None, *, n_visits=80, total=2500.0, seed=0, missing=(), keys=
 
 
 def _folds(cohort, heldout=None):
-    return rc.session_folds(cohort, heldout or rc.HeldoutSettings())
+    return sc.session_folds(cohort, heldout or rc.HeldoutSettings(), rc.RATE)
 
 
 # --- The score -------------------------------------------------------------------
@@ -608,8 +608,9 @@ def test_the_summary_over_animals_counts_the_animals_with_a_positive_gain():
 
 
 def _gain(cohort, model, against, *, penalties="held"):
-    scores = rc.heldout_scores(
+    scores = sc.heldout_scores(
         cohort,
+        family=rc.RATE,
         models=[model, against],
         kind="SWR",
         settings=ANIMAL,
@@ -818,8 +819,9 @@ def test_the_two_models_of_a_gain_must_have_the_same_held_out_rows():
 def _scores(cohort, models, settings=ANIMAL, **heldout):
     """The scores under ``heldout``'s settings, the penalties "held" unless
     given (the tests that are not about them)."""
-    return rc.heldout_scores(
+    return sc.heldout_scores(
         cohort,
+        family=rc.RATE,
         models=models,
         kind="SWR",
         settings=settings,
@@ -891,13 +893,13 @@ def test_a_full_fit_of_another_model_is_refused():
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
     full = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="same model, kind and settings"):
-        rc.fold_fit(cohort, B4, "SWR", ANIMAL, "held", full)
+        sc.fold_fit(cohort, B4, "SWR", ANIMAL, "held", full, rc.RATE)
 
 
 def _fold_coefficients(cohort, folds, k, penalties, full):
     common = {key: np.ones(len(c.rows), bool) for key, c in cohort.items()}
-    train, _, _ = rc.fold_rows(cohort, folds, common, k, list(cohort))
-    (record,) = rc.fold_fit(train, B4, "SWR", ANIMAL, penalties, full).records
+    train, _, _ = sc.fold_rows(cohort, folds, common, k, list(cohort), rc.RATE)
+    (record,) = sc.fold_fit(train, B4, "SWR", ANIMAL, penalties, full, rc.RATE).records
     return np.asarray(record.coef)
 
 
@@ -1027,7 +1029,9 @@ def test_the_summary_counts_the_units_without_a_gain_by_reason():
     )
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert row.n_units_without_value == 2
-    assert {r: getattr(row, without_value_column(r)) for r in rc.NO_GAIN_REASONS} == {
+    assert {
+        r: getattr(row, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    } == {
         rc.NOT_SCORED: 0,
         rc.TERM_NOT_FITTED: 1,
         rc.SHARED_TERM_DIFFERS: 0,
@@ -1181,7 +1185,7 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     assert n == 2
     assert reason == (
         f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
-        f"{sf.WELL_COLUMNS[5]} left out: support"
+        f"{vr.WELL_COLUMNS[5]} left out: support"
     )
     assert question.n_session_folds_with_gain == 6
     assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
@@ -1357,7 +1361,9 @@ def test_the_rival_gain_by_hand():
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert summary.reading == "rival" and summary.n_session_folds_without_gain == 4
     assert summary.n_animals == 1 and summary.n_animals_positive == 1
-    assert {r: getattr(summary, without_value_column(r)) for r in rc.NO_GAIN_REASONS}
+    assert {
+        r: getattr(summary, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    }
     (spread,) = rc.day_spread(gains.assign(fit_by="day")).itertuples()
     assert spread.reading == "rival" and spread.n_days == 1
 
@@ -1531,7 +1537,7 @@ def test_the_settings_refuse_a_count_that_is_not_an_int_and_an_unknown_penalty()
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
     full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="penalties must be one of"):
-        rc.fold_fit(cohort, B4, "SWR", ANIMAL, "Held", full)
+        sc.fold_fit(cohort, B4, "SWR", ANIMAL, "Held", full, rc.RATE)
 
 
 def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
@@ -1539,7 +1545,7 @@ def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
     folds = _folds(cohort)
     key = KEYS[0]
     common = {key: np.ones(len(cohort[key].rows), bool)}
-    train, held, _ = rc.fold_rows(cohort, folds, common, 0, [key])
+    train, held, _ = sc.fold_rows(cohort, folds, common, 0, [key], rc.RATE)
     rows = cohort[key].rows[folds[key] != 0]
     assert train[key].counts == {
         "bins_fold_training": len(rows),
@@ -1555,7 +1561,7 @@ def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
         )
     }
     with pytest.raises(ValueError, match="have no held-out score"):
-        rc.fold_rows(kind_rows, folds, common, 0, [key])
+        sc.fold_rows(kind_rows, folds, common, 0, [key], rc.RATE)
 
 
 def test_the_figure_terms_are_comparisons_of_the_series():

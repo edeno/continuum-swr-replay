@@ -86,6 +86,7 @@ TAGS = {
     "spike_evidence": Tags(("2c.3",), ("2",)),
     "spike_gpi": Tags(("2c.4",)),
     "content_occupancy": Tags(("2d.1",), ("4b",)),
+    "content_zones": Tags(("2d.1",), ("4a", "4b")),
     "content_by_animal": Tags(("2d.1",)),
     "content_well_side": Tags(("2d.1",), ("S3c",)),
     "duration": Tags(("2d.6",), ("3a",)),

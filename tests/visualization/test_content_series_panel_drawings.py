@@ -22,6 +22,7 @@ import pytest  # noqa: E402
 from continuum_swr_replay.visualization import (
     content_series_panels,  # noqa: E402
     figure_utilities,  # noqa: E402
+    rate_series_panels,  # noqa: E402
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
@@ -41,6 +42,7 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 )
 
 P = content_series_panels
+RSP = rate_series_panels
 
 GALLERY = (
     (*P.STACK_CELLS, None),
@@ -128,12 +130,13 @@ def drawn(tables):
 
 
 def test_f_is_one_row_of_the_models_summaries(drawn, tables):
-    """Figure 4f: the current well's arm, its level and its curve by the time
+    """Figure 5c: the current well's arm, its level and its curve by the time
     until leaving on one odds axis (0.25 to 16, the leaving curve's) labeled
-    once; 4g's first cell, the previous well's arm's level, and 4h, the
-    reward effect at the events' times, each on its own labeled odds axis
-    (0.25 to 4); each title the contrast in plain words; the coefficient
-    cells' third group "Ratio, SWR to No SWR"."""
+    once; 5d's first cell, the previous well's arm's level, on c's limits
+    without a y label (the same quantity against the same reference arms);
+    5e, the reward effect at the events' times, on its own labeled odds axis
+    (0.25 to 4); each title the contrast in plain words; the value cells'
+    third group "Ratio, SWR to No SWR"."""
     from tests.support._rate_series_summaries import assert_curve
 
     assert figure.SUMMARY_CELLS == ("role_current", "leaving_curve")
@@ -141,13 +144,14 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
     assert figure.REWARD_MODEL_CELL == "reward_level"
     assert figure.SUMMARY_CELLS in figure.CLOSE
     cells = [figure.panel_axes(drawn, n) for n in figure.SUMMARY_CELLS]
-    for ax in cells:
-        assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
     previous = figure.panel_axes(drawn, "role_previous")
     reward = figure.panel_axes(drawn, "reward_level")
+    for ax in (*cells, previous):
+        assert ax.get_ylim() == figure.SUMMARY_ODDS[:2] == (0.25, 16)
+    assert reward.get_ylim() == (0.25, 4)
+    assert cells[0].get_ylabel() == reward.get_ylabel() == "Odds ratio\nof content"
+    assert not previous.get_ylabel()
     for ax in (previous, reward):
-        assert ax.get_ylim() == (0.25, 4)
-        assert ax.get_ylabel() == "Odds ratio\nof content"
         assert ax.yaxis.get_tick_params()["labelleft"]
     for name, estimand in (
         ("role_current", "role_current"),
@@ -168,7 +172,7 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
         )  # fmt: skip
     assert curve.get_xlim() == (3, 0)
     assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
-    assert cells[0].get_ylabel() == figure.SUMMARY_ODDS_LABEL == "Odds ratio of content"
+    assert cells[0].get_ylabel() == RSP.VALUE_YLABELS["content"]
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in (*cells, previous, reward)] == [
@@ -414,7 +418,7 @@ def test_panel_c_draws_both_states_alike_for_each_class(drawn, tables):
     for ax in every[1:]:
         assert not ax.yaxis.get_tick_params()["labelleft"]
     labeled = [ax for ax in every if ax.get_xlabel()]
-    assert [ax.get_xlabel() for ax in labeled] == ["Time since arrival (s)"]
+    assert [ax.get_xlabel() for ax in labeled] == ["Since\narrival (s)"]
 
 
 def test_the_model_panels_draw_the_joint_models_rows(drawn, tables):
@@ -463,7 +467,10 @@ def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
     ends = list(figure.HELDOUT_GROUP_ENDS)
     assert (steps[ends] > np.delete(steps, ends).max()).all()  # group gaps
     assert ax.get_yscale() == "symlog"
-    assert {-figure.GAIN_LINEAR, 0, figure.GAIN_LINEAR} <= set(ax.get_yticks())
+    linear, limits, ticks = RSP.HELDOUT_AXIS
+    assert list(ax.get_yticks()) == list(ticks) and ax.get_ylim() == limits
+    assert {-linear, 0, linear} <= set(ax.get_yticks())
+    assert ax.get_ylabel() == RSP.HELDOUT_YLABEL
     assert tables[figure.HELDOUT_SUMMARY]["partial"].all()
     assert ax.get_title() == "Prediction of held-out events"
     del pd
@@ -688,7 +695,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
     full = dict(P.HELDOUT_ENTRIES)
     for subset, labels in (
         (
-            P.FIGURE4_HELDOUT_ENTRIES,
+            P.FIGURE5_HELDOUT_ENTRIES,
             [
                 "Arm role",
                 "Since arrival",
@@ -697,7 +704,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
                 "Reward on this visit",
             ],
         ),
-        (P.FIGURE5_HELDOUT_ENTRIES, ["Previous event"]),
+        (P.FIGURE6_HELDOUT_ENTRIES, ["Previous event"]),
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)

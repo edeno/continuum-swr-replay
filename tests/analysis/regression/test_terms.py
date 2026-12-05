@@ -871,7 +871,7 @@ def test_a_contrast_on_a_unit_fit() -> None:
 
 def test_one_rule_names_every_term_and_its_design_terms() -> None:
     """``term_name`` and ``design_names`` give the names ``build_design``
-    gives its design terms, for every kind of term; ``term_of`` maps a
+    gives its design terms, for every kind of term; ``column_terms`` maps a
     coefficient back to its design term."""
     group = Category("g", ("a", "b", "c"), "a", 0.0)
     smooth = Smooth("x", 0.0, 1.0, 6, 1.0)
@@ -912,14 +912,9 @@ def test_one_rule_names_every_term_and_its_design_terms() -> None:
         term_name(slope, "a")
     with pytest.raises(ValueError, match="not a design term"):
         term_name(Offset("e"))
-    for coef in design.coef_names:
-        assert (
-            design.term_of(coef).columns.tolist().count(design.coef_names.index(coef))
-            == 1
-        )
-    assert design.term_of("s(x).2").name == "s(x)"
-    with pytest.raises(KeyError):
-        design.term_of("nothing")
+    for j, term in enumerate(design.column_terms):
+        assert term.columns.tolist().count(j) == 1
+    assert design.column_terms[design.coef_names.index("s(x).2")].name == "s(x)"
 
 
 def test_a_term_at_another_penalty() -> None:

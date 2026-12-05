@@ -24,7 +24,7 @@ SCALE_FILLER = {"per_bin_sd": 7.0, "per_raw_unit": 0.5, "per_visit_sd": 0.6}
 """Every value row not set by a test has its scale's number, so a value read
 at the wrong scale shows."""
 GRIDS = {
-    "point": [0.1, 0.2, 0.3, 0.4, 0.5],
+    "point": [0.1, 0.2, 0.3, 0.4, 0.5, 0.8, 2.0, 3.0, 8.0],
     "time_since_arrival_s": [0.1, 0.2, 0.3, 0.4, 0.5],
     "lag_s": [0.01, 0.1, 1.0],
     "lag": list(range(1, 11)),
@@ -43,6 +43,8 @@ PLAN = {
     "fit_bys": ["animal", "day"],
     "response": "real",
     "inputs": {"event_table": {"sha256": "abc", "hashed_at": "t"}},
+    "n_draws": 200,
+    "seed": 0,
     "not_analyzed": {"FIRST_EXPOSURE": [["a1", "20191231", "02_r1"]]},
 }
 
@@ -138,6 +140,8 @@ def _gains() -> pd.DataFrame:
                 "fit_by": fit_by,
                 "comparison": comparison,
                 "kind": kind,
+                "n_folds": 5,
+                "block_visits": 5,
                 "n_animals_positive": 1,
                 **_summary_row(0.01 if fit_by == "animal" else 5.0),
             }
@@ -313,10 +317,10 @@ def test_each_value_is_read_from_its_table_row_and_scale(tmp_path):
     assert got["rate_well_sd_animal_swr"] == SCALE_FILLER["per_raw_unit"]
     # a curve read at the first, middle and last stored point of the joint model
     assert got["rate_leaving_point_first"] == 0.1
-    assert got["rate_leaving_point_middle"] == 0.3
-    assert got["rate_leaving_point_last"] == 0.5
-    assert got["rate_leaving_swr_last"] == -0.5
-    assert got["rate_leaving_swr_middle_low"] == pytest.approx(-1.3)
+    assert got["rate_leaving_point_middle"] == 0.5
+    assert got["rate_leaving_point_last"] == 8.0
+    assert got["rate_leaving_swr_last"] == -8.0
+    assert got["rate_leaving_swr_middle_low"] == pytest.approx(-1.5)
     assert got["rate_leaving_no_swr_first"] == 0.5
     # after a No SWR event, the SWR rate is the SWR model's other-kind curve
     assert got["rate_after_no_swr_swr_middle"] == 1.7
@@ -532,6 +536,7 @@ def _observed_rows() -> pd.DataFrame:
                 rows.append(
                     {"animal": animal, "kind": kind, "axis": "arrival", "state": "all",
                      "cell": j, "point": start + 0.25, "cell_start_s": start,
+                     "visits": 160 - 10 * j,
                      "cell_end_s": start + 0.5, "events": events, "at_risk_s": 2.0,
                      "rate": events / 2.0}
                 )  # fmt: skip
@@ -541,6 +546,7 @@ def _observed_rows() -> pd.DataFrame:
                 rows.append(
                     {"animal": animal, "kind": kind, "axis": "leaving", "state": "all",
                      "cell": j, "point": start + 0.125, "cell_start_s": start,
+                     "visits": 10,
                      "cell_end_s": start + 0.25, "events": events, "at_risk_s": 1.0,
                      "rate": events}
                 )  # fmt: skip
@@ -554,10 +560,64 @@ def _observed_summary(rows: pd.DataFrame) -> pd.DataFrame:
     return out.assign(low=out["estimate"] - 0.1, high=out["estimate"] + 0.1, **WHOLE)
 
 
+#: Each animal's slope of the per-unit clock curves: the curve at a point
+#: ``x`` is ``slope * x`` (a hand-checkable contrast).
+SLOPES = {
+    ("a1", "SWR"): 0.1,
+    ("a2", "SWR"): 0.3,
+    ("a1", "No SWR"): 0.2,
+    ("a2", "No SWR"): 0.2,
+    ("a1", rate.KIND_MODEL): 0.2,
+    ("a2", rate.KIND_MODEL): 0.4,
+}
+
+
+def _unit_clock_curves() -> pd.DataFrame:
+    rows = [
+        {
+            "animal": animal,
+            "session_date": "",
+            "epoch": "",
+            "fit_by": "animal",
+            "kind": kind,
+            "model": model,
+            "settings": "s",
+            "term": term,
+            "point": x,
+            "estimate": slope * x,
+            "why_no_value": "",
+        }  # fmt: skip
+        for (animal, kind), slope in SLOPES.items()
+        for model in ("joint", "B7")
+        for term in (rate.ARRIVAL_TERM, rate.LEAVING_TERM)
+        for x in GRIDS["point"]
+    ]
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
+def _event_rule_drop() -> pd.DataFrame:
+    rows = [
+        {
+            "animal": animal,
+            "fit_by": "animal",
+            "kind": kind,
+            "centered": True,
+            "point": x,
+            "log_rate_drop": {0.2: -0.1 * k, 2.0: 0.05}.get(x, 0.0),
+        }  # fmt: skip
+        for k, animal in enumerate(("a1", "a2"), start=1)
+        for kind in ("SWR", "No SWR")
+        for x in GRIDS["point"]
+    ]
+    return pd.DataFrame(rows).assign(**WHOLE)
+
+
 def _with_observed(found: dict[str, pd.DataFrame]) -> dict[str, pd.DataFrame]:
     rows = _observed_rows()
     return {
         **found,
+        "clock_curves": _unit_clock_curves(),
+        "event_rule_drop": _event_rule_drop(),
         "observed_rates": rows,
         "observed_rates__over_animals__animal": _observed_summary(rows),
     }
@@ -619,11 +679,79 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert got["rate_ratio_next_kind_after_swr_first"] == pytest.approx(3.0)
     assert got["rate_ratio_next_kind_after_swr_first_high"] == pytest.approx(6.0)
     assert got["rate_ratio_next_kind_after_swr_first_lag"] == pytest.approx(10.0)
-    assert values["rate_ratio_next_kind_after_swr_first"].figures == ("5b",)
+    assert values["rate_ratio_next_kind_after_swr_first"].figures == ("6b",)
     assert values["rate_observed_peak_swr"].figures == ("3e",)
 
 
-def test_the_drawn_range_is_the_figure_s():
-    from continuum_swr_replay.visualization.rate_series_panels import VISIT_AXES
+def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(
+    tmp_path,
+):
+    found = tables()
+    clock = found["clock_curves__over_animals__animal"]
+    _set(
+        clock,
+        {"estimate": np.log(2.0), "low": 0.0, "high": np.log(4.0)},
+        model="joint",
+        kind=rate.KIND_MODEL,
+        term=rate.ARRIVAL_TERM,
+        point=3.0,
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    # 0.75 s is read at 0.8 s, 3 s at 3 s, 8 s at 8 s; 0.25 s at 0.2 s (a tie)
+    assert got["rate_kind_clock_arrival_point_early"] == 0.8
+    assert got["rate_kind_clock_arrival_kind_model_middle"] == pytest.approx(2.0)
+    assert got["rate_kind_clock_arrival_kind_model_middle_high"] == pytest.approx(4.0)
+    assert got["rate_kind_clock_leaving_point_quarter_second"] == 0.2
+    assert got["rate_clock_difference_leaving_point_two_seconds"] == 2.0
+    assert values["rate_kind_clock_arrival_kind_model_middle"].unit == "odds ratio"
+    assert "fixed settings" in values["rate_kind_clock_arrival_point_late"].description
 
-    assert rate.ARRIVAL_DRAWN_END_S == VISIT_AXES["arrival"][0]
+
+def test_the_clock_contrasts_are_each_animal_fit_s_then_the_mean(tmp_path):
+    got = {k: v.value for k, v in build(tmp_path).items()}
+    # late against middle: slope * (8 - 3); SWR 0.5 and 1.5, mean 1
+    assert got["rate_clock_late_against_middle_swr"] == pytest.approx(np.exp(1.0))
+    assert got["rate_clock_late_against_middle_kind_model"] == pytest.approx(
+        np.exp(5 * 0.3)
+    )
+    # SWR minus No SWR, animal by animal: (0.1 - 0.2) * 5 and (0.3 - 0.2) * 5
+    assert got["rate_clock_late_against_middle_difference"] == pytest.approx(1.0)
+    assert got["rate_clock_late_against_middle_swr_animals_same_sign"] == 2
+    # before leaving: slope * (0.2 - 2.0)
+    assert got["rate_clock_leaving_against_earlier_no_swr"] == pytest.approx(
+        np.exp(0.2 * -1.8)
+    )
+    # the event rule alone: a1 -0.1 - 0.05, a2 -0.2 - 0.05
+    assert got["rate_rule_drop_leaving_against_earlier_swr"] == pytest.approx(
+        np.exp(-0.2)
+    )
+    assert got["rate_rule_drop_leaving_against_earlier_swr_lowest"] == pytest.approx(
+        np.exp(-0.25)
+    )
+    # the visits still at risk from 3 s: 100 of 160 in each animal; from 7 s 20
+    assert got["rate_observed_visits_at_risk_three"] == pytest.approx(100 / 160)
+    assert got["rate_observed_visits_at_risk_seven"] == pytest.approx(20 / 160)
+
+
+def test_the_value_slopes_are_read_as_rate_ratios(tmp_path):
+    found = tables()
+    _set(
+        found["values__over_animals__animal__Q-value"],
+        {"estimate": np.log(0.9), "low": np.log(0.8), "high": 0.0},
+        estimand_id="reward_belief_mean_chosen_arm_preoutcome",
+        scale="per_visit_sd",
+        tested="SWR",
+    )
+    values = build(tmp_path, found=found)
+    got = {k: v.value for k, v in values.items()}
+    assert got["rate_ratio_value_only_swr"] == pytest.approx(0.9)
+    assert got["rate_ratio_value_only_swr_low"] == pytest.approx(0.8)
+    assert got["rate_ratio_value_only_swr_high"] == pytest.approx(1.0)
+    # the joint model's value in unrewarded time, per SD of value over visits
+    assert got["rate_ratio_value_unrewarded_time_joint_no_swr"] == pytest.approx(
+        np.exp(SCALE_FILLER["per_visit_sd"])
+    )
+    assert values["rate_ratio_value_only_swr"].figures == ("S4d",)
+    assert values["rate_ratio_value_only_swr"].questions == ("3.18",)
+    assert values["rate_ratio_value_rewarded_time_joint_swr"].figures == ()

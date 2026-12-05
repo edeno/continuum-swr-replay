@@ -42,6 +42,7 @@ __all__ = [
     "assign_visit_current_arm",
     "event_visit_columns",
     "stop_visit_columns",
+    "visit_intervals",
     "visit_context_of_samples",
     "window_visit_context",
 ]
@@ -357,7 +358,7 @@ def visit_context_of_samples(
     )
 
 
-def _visit_intervals(port_experiences: pd.DataFrame) -> tuple[np.ndarray, ...]:
+def visit_intervals(port_experiences: pd.DataFrame) -> tuple[np.ndarray, ...]:
     """Each visit's first poke-in, final poke-out and port, in visit order.
 
     ``experience_id`` runs 0, 1, ... in this order, so a visit id indexes
@@ -437,7 +438,7 @@ def stop_visit_columns(
     start = np.asarray(stop_start, dtype=float)
     end = np.asarray(stop_end, dtype=float)
     n_stops = len(start)
-    arrivals, departures, _ = _visit_intervals(port_experiences)
+    arrivals, departures, _ = visit_intervals(port_experiences)
 
     # The last visit begun by the stop's end; -1 (none) reads the -inf pad.
     latest = np.searchsorted(arrivals, end, side="right") - 1
@@ -527,7 +528,7 @@ def event_visit_columns(
     """
     start = np.asarray(event_start, dtype=float)
     stop_end = np.asarray(stop_end, dtype=float)
-    arrivals, departures, _ = _visit_intervals(port_experiences)
+    arrivals, departures, _ = visit_intervals(port_experiences)
     visit_id = pd.array(well_visit_id, dtype="Int64")
     inside = ~np.asarray(visit_id.isna())
     index = visit_id.to_numpy(dtype=np.int64, na_value=0)
@@ -585,7 +586,7 @@ def assign_visit_current_arm(
     crossing = per_event["visit_context"].eq("spans_visit_end").to_numpy()
     if not crossing.any():
         return per_event
-    _, _, ports = _visit_intervals(port_experiences)
+    _, _, ports = visit_intervals(port_experiences)
     visit_id = per_event["well_visit_id"].to_numpy(dtype=np.int64, na_value=-1)
     arms = arms_of_wells(ports[visit_id[crossing]], track_graph)
     rows = per_event.index[crossing]

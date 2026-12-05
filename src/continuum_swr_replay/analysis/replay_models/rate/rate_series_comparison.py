@@ -53,7 +53,7 @@ Two more readings (the lead's decisions of 2026-12-01):
   ``rew`` and ``s(t_arr, by = rew)``, the steps B2 and B3 read as one
   effect): B3 against B1, two models of the table, beside the two steps.
 
-The folds (:func:`visit_folds`, :func:`session_folds`): in each session the
+The folds (:func:`visit_folds`, ``series_comparison.session_folds``): in each session the
 visits, in their order in time, are cut into blocks of
 ``HeldoutSettings.block_visits`` consecutive visits (the last block may be
 shorter), and the blocks go to the folds in rotation (block ``b`` to fold
@@ -136,9 +136,8 @@ rows, its fit and its score.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import replace
-from typing import Literal
 
 import numpy as np
 import pandas as pd
@@ -158,7 +157,6 @@ from ..series_comparison import (
     GAIN_NOT_FINITE,
     N_FOLDS,
     NO_GAIN_KINDS,
-    NO_GAIN_REASONS,
     NO_HELD_OUT_EVENT,
     NOT_SCORED,
     PENALTIES,
@@ -170,6 +168,7 @@ from ..series_comparison import (
     visit_folds,
 )
 from . import visit_rate as vr
+from .plain_rates import session_counts
 from .visit_rate import (
     MODELS,
     TERMS,
@@ -182,7 +181,7 @@ from .visit_rate import (
 __all__ = [
     "COLUMNS",
     "FIGURE3_HELDOUT_TERMS",
-    "FIGURE5_HELDOUT_TERMS",
+    "FIGURE6_HELDOUT_TERMS",
     "select_terms",
     "COMPARISONS",
     "DROP_ONE",
@@ -197,7 +196,6 @@ __all__ = [
     "BLOCK_VISITS",
     "N_FOLDS",
     "NO_GAIN_KINDS",
-    "NO_GAIN_REASONS",
     "PENALTIES",
     "RATE",
     "REWARD_ON_VISIT",
@@ -210,11 +208,7 @@ __all__ = [
     "gain_summary",
     "heldout_gains",
     "heldout_rows",
-    "heldout_scores",
     "score_rows",
-    "session_folds",
-    "fold_fit",
-    "fold_rows",
     "visit_folds",
 ]
 
@@ -345,10 +339,10 @@ those its paragraphs test, in the order the text makes its claims (the
 timing over the visit, then reward; the lead, 2026-12-04). The supplement
 (S4p) draws the full list."""
 
-FIGURE5_HELDOUT_TERMS = select_terms(
+FIGURE6_HELDOUT_TERMS = select_terms(
     HELDOUT_TERMS, ("Clustering, same kind", "Other kind's events")
 )
-"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 5e draws
+"""The terms of :data:`HELDOUT_TERMS` whose held-out gains Figure 6e draws
 beside the content model's previous event (the events that follow a past
 event; the lead, 2026-12-04). The supplement (S4p) draws the full list."""
 
@@ -500,11 +494,14 @@ def _common(
 
 
 def _counts(rows: pd.DataFrame) -> dict:
+    """The held-out rows' counts: those of ``plain_rates``' unit rows under
+    the score's names (the events as a float)."""
+    counts = session_counts(rows)
     return {
-        "n_bins": len(rows),
-        "n_events": float(rows[vr.RESPONSE].sum()),
-        "at_risk_s": float(rows[vr.EXPOSURE].sum()),
-        "n_visits": int(rows[vr.UNIT].nunique()),
+        "n_bins": counts["bins"],
+        "n_events": float(counts["events"]),
+        "at_risk_s": counts["at_risk_s"],
+        "n_visits": counts["visits"],
     }
 
 
@@ -608,76 +605,6 @@ RATE = sc.HeldoutFamily(
         fit, record, key, _term_pairs
     ),
 )
-
-
-# --- The harness, on the rate's part -------------------------------------------------
-
-
-def session_folds(
-    cohort: Mapping[SessionKey, CohortRows], heldout: HeldoutSettings
-) -> dict[SessionKey, np.ndarray]:
-    """Each session's folds (``series_comparison.session_folds``)."""
-    return sc.session_folds(cohort, heldout, RATE)
-
-
-def fold_fit(
-    train: Mapping[SessionKey, CohortRows],
-    spec: SeriesModel,
-    kind: str,
-    settings: VisitRateSettings,
-    penalties: Literal["held", "reml"],
-    full_fit: VisitRateFit,
-) -> VisitRateFit:
-    """One model's fit of one fold's training rows
-    (``series_comparison.fold_fit``): ``visit_rate.fit_visit_rate``, without
-    the collinearity, ``full_fit`` the model's animal fit on all the rows."""
-    return sc.fold_fit(train, spec, kind, settings, penalties, full_fit, RATE)
-
-
-def fold_rows(
-    cohort: Mapping[SessionKey, CohortRows],
-    folds: Mapping[SessionKey, np.ndarray],
-    common: Mapping[SessionKey, np.ndarray],
-    fold: int,
-    keys: Sequence[SessionKey],
-) -> tuple[dict, dict, dict]:
-    """One fold's training and held-out rows of the sessions ``keys``
-    (``series_comparison.fold_rows``). The training rows' ``counts`` are
-    theirs (``bins_fold_training``, ``events_fold_training``).
-
-    Raises
-    ------
-    ValueError
-        If a session has ``design_rows`` (the rows of the kind given an
-        event): the design's constants would come from all the session's
-        bins, the held-out bins too.
-    """
-    return sc.fold_rows(cohort, folds, common, fold, keys, RATE)
-
-
-def heldout_scores(
-    cohort: Mapping[SessionKey, CohortRows],
-    *,
-    models: Sequence[str | SeriesModel],
-    kind: str,
-    settings: VisitRateSettings,
-    heldout: HeldoutSettings | None = None,
-    full_fits: Mapping[str, VisitRateFit] | None = None,
-) -> pd.DataFrame:
-    """The held-out log likelihood of each model in each unit, session and
-    fold (``series_comparison.heldout_scores`` on :data:`RATE`; module
-    docstring). Its counts are ``n_bins``, ``n_events``, ``at_risk_s`` and
-    ``n_visits`` of the held-out rows, and ``n_bins_not_common`` and
-    ``n_train_bins_not_common``."""
-    return sc.heldout_scores(
-        cohort,
-        family=RATE,
-        models=models,
-        kind=kind,
-        settings=settings,
-        heldout=heldout,
-        full_fits=full_fits,
-    )
 
 
 def heldout_gains(

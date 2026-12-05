@@ -13,7 +13,7 @@ each other.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -45,9 +45,13 @@ from continuum_swr_replay.analysis.regression.terms import (
     term_name,
     with_penalty,
 )
-from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
+from continuum_swr_replay.tables.session_keys import (
+    SESSION_COLUMNS,
+    FitBy,
+    fit_by_columns,
+    unit_key,
+)
 
 from .fit_by import BEHAVIOR_FIT_BY
 from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
@@ -57,6 +61,7 @@ __all__ = [
     "ARRIVAL",
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
+    "AXIS_COUNTS",
     "BaseSeriesModel",
     "category_cells",
     "cell_index",
@@ -71,19 +76,23 @@ __all__ = [
     "OBSERVED_CELLS",
     "clock_grid",
     "CLOCK_GRID_POINTS",
+    "DRAWN_CLOCK_ENDS_S",
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
     "COUNT_BASES",
     "COUNT_GRID",
     "curve_terms",
     "DRIFT_BASIS",
+    "drift_cells",
     "drift_grid",
+    "drift_smooth",
     "DRIFT_GRID_STEP",
     "FIT_NOT_KEPT",
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
+    "lag_functional",
     "LAG_N_BASIS",
     "LAGS",
     "LAYERS",
@@ -102,6 +111,7 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "pooled_units",
     "quantile_cells",
     "resolve_animal_fit",
     "RESIDUAL_BAND",
@@ -132,10 +142,6 @@ __all__ = [
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
-    "WELL_COLUMNS",
-    "well_columns",
-    "well_terms",
-    "WELLS",
     "with_given_penalties",
 ]
 
@@ -167,12 +173,6 @@ TRIAL = _VISIT_INDEX
 #: The visit's well (the port of its port experience, 0 to 5), the same in
 #: every bin of the visit (:func:`outcome_columns`).
 WELL = "visit_well"
-#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
-WELLS: tuple[int, ...] = tuple(WELL_ARMS)
-#: Each well's 0/1 column: 1 on the rows of a visit at that well
-#: (:func:`well_columns` makes them); each is a level of the well term
-#: (:func:`well_terms`).
-WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
 
 #: The unit of the support rule: the well visit.
@@ -356,6 +356,11 @@ class VisitRateSettings:
         """Seconds on a clock -> the log axis, ``log(t + c)``."""
         return np.log(np.asarray(t, dtype=float) + self.axis_constant_s)
 
+    def plain(self) -> VisitRateSettings:
+        """These settings without held or start log penalties (they change
+        no term's name or columns)."""
+        return replace(self, held_log_penalties=None, start_log_penalties=None)
+
 
 # --- The terms -----------------------------------------------------------------
 
@@ -451,6 +456,29 @@ def value_smooth(column: str, settings: VisitRateSettings, **by: Any) -> Smooth:
     return Smooth(column, lo, hi, n_basis, START_LOG_PENALTY, **by)
 
 
+def lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
+    """A curve over ``log k`` read at the lags :data:`LAGS` of ``columns``
+    (one column per lag, lag 1 the most recent), :data:`LAG_N_BASIS` basis
+    functions, at :data:`START_LOG_PENALTY`: the reward-history curves (and
+    the content series' familiarity curve)."""
+    return LinearFunctional(
+        columns,
+        LAGS,
+        0.0,
+        float(np.log(LAGS[-1])),
+        LAG_N_BASIS,
+        START_LOG_PENALTY,
+    )
+
+
+def drift_smooth(**by: Any) -> Smooth:
+    """The drift over the session: a curve over the visit's place among the
+    session's port experiences (:data:`TRIAL`, :data:`DRIFT_BASIS`), at
+    :data:`START_LOG_PENALTY`; ``by`` (a ``by`` and its ``levels``) passed to
+    ``terms.Smooth``."""
+    return Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], START_LOG_PENALTY, **by)
+
+
 def value_cells() -> tuple[np.ndarray, np.ndarray]:
     """The value curve's points (:data:`VALUE_GRID`) and cells: cell ``j``
     is ``[edges[j], edges[j + 1])``, the edges half way between the points
@@ -459,22 +487,6 @@ def value_cells() -> tuple[np.ndarray, np.ndarray]:
     points = np.asarray(VALUE_GRID, dtype=float)
     lo, hi, _ = VALUE_BASIS
     return points, np.r_[lo, (points[:-1] + points[1:]) / 2, hi]
-
-
-def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
-    """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
-    :data:`WELL` is that well."""
-    well = rows[WELL].to_numpy(dtype=float)
-    return rows.assign(
-        **{column: (well == w).astype(float) for w, column in WELL_COLUMNS.items()}
-    )
-
-
-def well_terms(settings: VisitRateSettings) -> list[Term]:
-    """The well term: a slope on each well's 0/1 column
-    (:data:`WELL_COLUMNS`), each with the weak penalty and no reference
-    well."""
-    return [Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS]
 
 
 def with_given_penalties(
@@ -788,6 +800,17 @@ OBSERVED_CELLS: dict[str, tuple[float, float]] = {
 }
 
 
+#: The end (s) of each visit clock the figures draw on a linear axis, from 0
+#: (the arrival, or the final poke-out), by its name: 8 s after arrival (past
+#: 8 s an animal has a few SWR events per cell or none) and 3 s before leaving
+#: (the model's leaving curve ends near 2.8 s); within the observed cells
+#: (:data:`OBSERVED_CELLS`). The figures' axes
+#: (``visualization.rate_series_panels.VISIT_AXES``) and the reported values
+#: read over the cells drawn (the highest observed rate, the merged first
+#: cells of the content shares) use it.
+DRAWN_CLOCK_ENDS_S: dict[str, float] = {"arrival": 8.0, "leaving": 3.0}
+
+
 def observed_cells(clock: str) -> tuple[np.ndarray, np.ndarray]:
     """A clock's observed cells (:data:`OBSERVED_CELLS`): even cells from 0
     to the range's end, then one open-ended cell.
@@ -823,6 +846,24 @@ def drift_grid() -> np.ndarray:
     ``j + 1``, the last also holds the visits beyond."""
     lo, hi, _ = DRIFT_BASIS
     return np.arange(lo, hi + 1e-9, DRIFT_GRID_STEP)
+
+
+def drift_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The drift's grid (:func:`drift_grid`) and its cells' edges: the grid
+    and ``inf`` (the last cell holds the visits beyond).
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    grid = drift_grid()
+    return grid, np.append(grid, np.inf)
+
+
+#: The key of a record's ``cohort_counts`` that holds the counts along the
+#: curves' axes (each family's ``axis_counts``).
+AXIS_COUNTS = "axis_counts"
 
 
 def cell_index(
@@ -1125,6 +1166,24 @@ def unit_columns(record: FitRecord) -> dict[str, str]:
         "epoch": record.epoch,
         "fit_by": record.fit_by,
     }
+
+
+def pooled_units(
+    sessions: Mapping[tuple[str, str, str], pd.DataFrame], fit_bys: Sequence[FitBy]
+) -> Iterator[tuple[FitBy, list[tuple[str, str, str]], pd.DataFrame, dict[str, str]]]:
+    """Each unit of each ``fit_by`` over the sessions (in ``fit_bys`` order,
+    the units in the order of their sorted sessions): its ``fit_by``, its
+    sessions' keys (sorted), their rows pooled (``pd.concat``, a new index)
+    and the unit as table columns (``animal``, ``session_date``, ``epoch``;
+    ``""`` for a part the unit lacks)."""
+    for fit_by in fit_bys:
+        units: dict[tuple, list] = {}
+        for key in sorted(sessions):
+            units.setdefault(unit_key(key, fit_by), []).append(key)
+        for unit, keys in units.items():
+            pooled = pd.concat([sessions[k] for k in keys], ignore_index=True)
+            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
+            yield fit_by, keys, pooled, fields
 
 
 # --- The fit -------------------------------------------------------------------

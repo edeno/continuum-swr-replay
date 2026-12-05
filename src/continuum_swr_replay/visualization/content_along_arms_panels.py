@@ -1,5 +1,6 @@
 """Where the events' content lies on the track: Figure 4a to c (Figure 3e to g
-until the lead regrouped the figures by subject, 2026-12-04).
+until the lead regrouped the figures by subject, 2026-12-04; a figure of its
+own since the lead split the content figure in two, the same day).
 
 Each event's content time is its position distribution at each time bin (the
 posterior of the two non-local states over the place bins) summed over its
@@ -25,7 +26,11 @@ from matplotlib.colors import LinearSegmentedColormap, TwoSlopeNorm
 from matplotlib.ticker import NullLocator
 
 from continuum_swr_replay.analysis.constants import REMOTE_CM
+from continuum_swr_replay.analysis.event_properties.content_along_arms import (
+    N_SEGMENTS,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
+    AT_WELL_CM,
     DISTANCE_BIN_EDGES_CM,
     NEAR_CM,
 )
@@ -36,11 +41,10 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
 )
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
+from continuum_swr_replay.visualization.rate_series_panels import set_title
 
 # Half the width of an arm drawn in the track panel, track units (cm).
 ARM_HALF_WIDTH_CM = 9.0
-# The track and the arms panels: segments per arm, about 4 cm (two 2-cm place bins) each.
-N_SEGMENTS = 13
 # The track panel: the color scale's limit, log2 of a kind's density over even content's,
 # and its tick labels: a segment beyond an end is drawn in the end's color.
 DENSITY_LIMIT_LOG2 = 2
@@ -51,6 +55,8 @@ PROFILE_TOP_PERCENT_PER_CM = 4.0
 # The arms panel: the height of the bars that mark the zones by the center, a patch
 # junction and a well along the x axis, as a part of the axes' height.
 ZONE_BAR_HEIGHT = 0.03
+# The arms panel: the bars' name, written once over the well's bar.
+ZONE_LABEL = f"within {AT_WELL_CM:g} cm"
 # The track panel: the color of content sparser than even content, for either kind.
 C_BELOW_EVEN = "#6e6e6e"
 
@@ -271,6 +277,12 @@ def draw_profiles(
         ax.axvspan(
             low, high, ymin=0, ymax=ZONE_BAR_HEIGHT, color="0.55", lw=0, gid="zone"
         )
+    # the bars named once, over the well's: what the zones are
+    ax.text(
+        2 - leaf / 2, ZONE_BAR_HEIGHT + 0.02, ZONE_LABEL, color="0.4",
+        transform=ax.get_xaxis_transform(), ha="right", va="bottom",
+        fontsize=SMALL_SIZE, gid="zone label",
+    )  # fmt: skip
     ax.text(
         0.03, 0.97, "At a well:", transform=ax.transAxes, color="0.25",
         ha="left", va="top", fontsize=SMALL_SIZE,
@@ -312,13 +324,15 @@ def draw_profiles(
             va="top", fontsize=SMALL_SIZE, color="0.35",
         )  # fmt: skip
     ax.set_ylabel("% content time per cm")
-    ax.set_title("Content time along the arms", fontsize=SMALL_SIZE, pad=8)
+    set_title(ax, "Content time along the arms")
 
 
-DISTANCE_XLABEL = "Distance from\nthe animal (cm)"
-"""The distance panel's x label, under its title "Content distance": each
-event's mean over its bins of the distance along the track of the decoded place
-from the animal's."""
+DISTANCE_XLABEL = "Distance (cm)"
+"""The distance panel's x label, under its title (:data:`DISTANCE_TITLE`):
+each event's mean over its bins of the distance along the track of the
+decoded place from the animal's."""
+DISTANCE_TITLE = "Distance of the content\nfrom the animal"
+"""The distance panel's title: what the distance is (the lead, 2026-12-04)."""
 DISTANCE_YLABEL = "Cumulative %\nof events"
 """The distance panel's y label: the curve is cumulative, the percent of a
 class's events whose content lies at most as far from the animal as the x
@@ -332,11 +346,18 @@ def draw_content_distance(ax: Axes, distribution: pd.DataFrame) -> None:
     distribution's bins summed up to each bin's high edge) on a log axis, a
     thin line per animal and their mean in bold in the class's color, the
     classes named in their colors, and dotted lines at 20 cm (near) and
-    100 cm (remote), where the heights are the shares under 20 cm and under
-    100 cm (``distribution``: ``event_statistics.content_distance_distribution``)."""
+    100 cm (remote), each named along it, where the heights are the
+    shares under 20 cm and under 100 cm (``distribution``: ``event_statistics.content_distance_distribution``)."""
     draw_cumulative_by_animal(ax, distribution)
     for cut in (NEAR_CM, REMOTE_CM):
         ax.axvline(cut, color=REFERENCE_COLOR, lw=0.6, ls=":", zorder=1)
+        # each line named along it, on its left, above the curves there
+        ax.annotate(
+            f"{cut:g} cm", (cut, 0.62), xycoords=ax.get_xaxis_transform(),
+            xytext=(-1.5, 0), textcoords="offset points", ha="right", va="center",
+            rotation=90, color=REFERENCE_COLOR, fontsize=SMALL_SIZE,
+            gid="distance cut",
+        )  # fmt: skip
     name_groups(ax, 0.02, 1.0, 0.1, "left")
     ax.set_xscale("log")
     ax.set_xlim(DISTANCE_BIN_EDGES_CM[0], DISTANCE_BIN_EDGES_CM[-1])
@@ -346,4 +367,4 @@ def draw_content_distance(ax: Axes, distribution: pd.DataFrame) -> None:
     ax.set_yticks([0, 50, 100])
     ax.set_xlabel(DISTANCE_XLABEL)
     ax.set_ylabel(DISTANCE_YLABEL)
-    ax.set_title("Content distance", fontsize=SMALL_SIZE, pad=8)
+    set_title(ax, DISTANCE_TITLE)

@@ -53,6 +53,7 @@ from ..series_form import (
     observed_cells,
     state_index,
 )
+from ..series_readings import animals_without, cells_over_animals, interval_columns
 from ..visit_design import EVENT_KINDS
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
@@ -65,6 +66,7 @@ __all__ = [
     "NO_AT_RISK_TIME",
     "OBSERVED_STATES",
     "OPEN_ENDED_CELL",
+    "axis_cells",
     "bin_cells",
     "cell_rate_ratios",
     "cell_totals",
@@ -72,6 +74,7 @@ __all__ = [
     "plain_rates",
     "summarize_observed_rates",
     "summarize_plain_rates",
+    "visits_at_risk_shares",
     "window_rates",
 ]
 
@@ -81,7 +84,9 @@ COUNT_COLUMNS: tuple[str, ...] = ("events", "at_risk_s", "visits", "bins")
 NO_AT_RISK_TIME = "no at-risk time"
 
 
-def _session_counts(rows: pd.DataFrame) -> dict[str, float]:
+def session_counts(rows: pd.DataFrame) -> dict[str, float]:
+    """One session's (or any rows') counts: the event starts, the at-risk
+    seconds, the visits and the bins (:data:`COUNT_COLUMNS`)."""
     return {
         "events": int(rows[RESPONSE].sum()),
         "at_risk_s": float(rows[EXPOSURE].sum()),
@@ -126,7 +131,7 @@ def plain_rates(cohort: Mapping[SessionKey, CohortRows]) -> pd.DataFrame:
         )
     sessions = pd.DataFrame(
         [
-            {**dict(zip(SESSION_COLUMNS, key, strict=True)), **_session_counts(r.rows)}
+            {**dict(zip(SESSION_COLUMNS, key, strict=True)), **session_counts(r.rows)}
             for key, r in cohort.items()
         ]
     )
@@ -259,6 +264,46 @@ def no_rate_reasons(at_risk: np.ndarray, open_ended: np.ndarray, min_at_risk_s: 
     )
 
 
+def with_rates(
+    table: pd.DataFrame, numerators: Mapping[str, str], min_at_risk_s: float
+) -> pd.DataFrame:
+    """``table`` (cells with ``at_risk_s`` and ``cell_end_s``), in place,
+    with each cell's ``why_no_rate`` (:func:`no_rate_reasons`) and, for each
+    rate column of ``numerators`` (rate column -> its numerator column), the
+    numerator per at-risk second (NaN without a rate)."""
+    at_risk = table["at_risk_s"].to_numpy(dtype=float)
+    open_ended = ~np.isfinite(table["cell_end_s"].to_numpy(dtype=float))
+    table["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
+    has = table["why_no_rate"].to_numpy() == ""
+    for column, numerator in numerators.items():
+        table[column] = np.divide(
+            table[numerator].to_numpy(dtype=float),
+            at_risk,
+            out=np.full(len(table), np.nan),
+            where=has,
+        )
+    return table
+
+
+def axis_cells(axis: str) -> tuple[np.ndarray, np.ndarray]:
+    """An axis' points and cells (s), those of :func:`observed_rates`
+    (``series_form.observed_cells``: equal cells on a linear axis, the last
+    open-ended, its point NaN).
+
+    Parameters
+    ----------
+    axis : {"arrival", "leaving"}
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_cells,)
+    edges : np.ndarray, shape (n_cells + 1,)
+    """
+    if axis not in AXES:
+        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
+    return observed_cells(AXES[axis])
+
+
 def bin_cells(rows: pd.DataFrame, edges: np.ndarray, clock: str) -> pd.DataFrame:
     """One session's cohort rows (bins), each with its cell of ``clock``
     (cell ``j`` is ``[edges[j], edges[j + 1])``) and its reward state (its
@@ -362,9 +407,7 @@ def observed_rates(
     kinds = sorted({rows.kind for rows in cohort.values()})
     if len(kinds) != 1 or kinds[0] not in EVENT_KINDS:
         raise ValueError(f"the sessions of one event kind, not {kinds}")
-    if axis not in AXES:
-        raise ValueError(f"axis must be one of {sorted(AXES)}: {axis!r}")
-    points, edges = observed_cells(AXES[axis])
+    points, edges = axis_cells(axis)
     out = []
     for animal in sorted({key[0] for key in cohort}):
         sessions = [
@@ -378,15 +421,8 @@ def observed_rates(
             : points.size
         ]
         out.append(pooled.assign(state=ALL_VISITS, animal=animal))
-    out = pd.concat(out, ignore_index=True)
-    at_risk = out["at_risk_s"].to_numpy(dtype=float)
-    open_ended = ~np.isfinite(out["cell_end_s"].to_numpy(dtype=float))
-    out["why_no_rate"] = no_rate_reasons(at_risk, open_ended, min_at_risk_s)
-    out["rate"] = np.divide(
-        out["events"].to_numpy(dtype=float),
-        at_risk,
-        out=np.full(len(out), np.nan),
-        where=out["why_no_rate"].to_numpy() == "",
+    out = with_rates(
+        pd.concat(out, ignore_index=True), {"rate": "events"}, min_at_risk_s
     )
     out["kind"] = kinds[0]
     out["axis"] = axis
@@ -434,20 +470,14 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """
     keys = ["kind", "axis", "state", "cell", "point", "cell_start_s", "cell_end_s"]
     out = []
-    for key, rows in rates.groupby(keys, sort=False, dropna=False):
-        rate = rows.set_index("animal")["rate"]
-        without = sorted(rate.index[~np.isfinite(rate.to_numpy(dtype=float))])
-        summary = animal_mean_interval(rate)
+    for entry, rows in cells_over_animals(rates, keys, dropna=False):
+        rate = rows["rate"]
+        has = rate.index[np.isfinite(rate.to_numpy(dtype=float))]
         out.append(
             {
-                **dict(zip(keys, key, strict=True)),
-                "estimate": summary["estimate"],
-                "low": summary["low"],
-                "high": summary["high"],
-                "n_animals": len(rate) - len(without),
-                "n_animals_with_value": len(rate) - len(without),
-                "n_animals_without_rate": len(without),
-                "animals_without_rate": ",".join(without),
+                **entry,
+                **interval_columns(animal_mean_interval(rate)),
+                **animals_without(rate.index, has, "rate"),
                 "events": rows["events"].sum(),
                 "at_risk_s": rows["at_risk_s"].sum(),
             }
@@ -590,4 +620,62 @@ def cell_rate_ratios(
                 "n_animals_below_one": int((ratio < 1).sum()),
             }
         )
+    return pd.DataFrame(out)
+
+
+def visits_at_risk_shares(
+    rates: pd.DataFrame, axis: str, state: str, starts_s: tuple[float, ...]
+) -> pd.DataFrame:
+    """The share of visits still at risk in later cells of a visit clock:
+    the visits with at-risk time in the cell that starts at each of
+    ``starts_s``, summed over the animals, over those of the clock's first
+    cell, by kind.
+
+    Parameters
+    ----------
+    rates : pd.DataFrame
+        :func:`observed_rates` (each animal's cells, with ``visits``).
+    axis, state : str
+        The clock and the reward state, as :func:`window_rates`.
+    starts_s : tuple of float
+        The cells' starts (s on the clock).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per kind and cell: ``kind``, ``cell_start_s``,
+        ``cell_end_s``, ``visits`` (summed over the animals),
+        ``visits_first_cell`` and ``share``.
+
+    Raises
+    ------
+    ValueError
+        If a start is not the start of one cell of the clock, or the first
+        cell has no visit.
+    """
+    out = []
+    for kind in sorted(rates["kind"].unique()):
+        rows = _line(rates, kind, axis, state)
+        by_cell = rows.groupby(["cell_start_s", "cell_end_s"], as_index=False)[
+            "visits"
+        ].sum()
+        by_cell = by_cell.sort_values("cell_start_s")
+        first = float(by_cell["visits"].iloc[0])
+        if not first > 0:
+            raise ValueError(f"The first cell of {kind} ({axis}) has no visit.")
+        for start in starts_s:
+            cell = by_cell[np.isclose(by_cell["cell_start_s"], start)]
+            if len(cell) != 1:
+                raise ValueError(f"{start:g} s is not the start of one cell.")
+            row = cell.iloc[0]
+            out.append(
+                {
+                    "kind": kind,
+                    "cell_start_s": float(row["cell_start_s"]),
+                    "cell_end_s": float(row["cell_end_s"]),
+                    "visits": float(row["visits"]),
+                    "visits_first_cell": first,
+                    "share": float(row["visits"]) / first,
+                }
+            )
     return pd.DataFrame(out)

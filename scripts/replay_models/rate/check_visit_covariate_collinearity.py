@@ -61,7 +61,6 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
-    read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
@@ -71,9 +70,17 @@ from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
+    check_in_visit_timing,
     collinearity_gate,
+    missing_counts,
     model_curve_bases,
     recording_day_index,
+    scale_reference,
+)
+from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
+    cached_experiences,
+    epoch_id,
+    read_session_table,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
@@ -81,16 +88,9 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,
     VALUE,
     VISIT_COVARIATES,
-    check_in_visit_timing,
-    missing_counts,
-    scale_reference,
     visit_covariates,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import visit_timebins
-from continuum_swr_replay.decoding.identifiers import (
-    format_epoch_identifier,
-    nwb_file_name,
-)
 from continuum_swr_replay.paths import replay_content_dir, table_path
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.fit_provenance import (
@@ -155,16 +155,6 @@ def output_paths(smoke: bool) -> dict[str, Path]:
         name: folder / f"visit_covariate_gate_{name}{suffix}.parquet"
         for name in ("terms", "pairs")
     }
-
-
-def epoch_id(key: Sequence[str]) -> str:
-    """A session's HPC epoch identifier, the key of its session-cache entry."""
-    return format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
-
-
-def cached_experiences(key: Sequence[str]) -> pd.DataFrame:
-    """One session's port experiences, from the session cache only."""
-    return prepare_data.cached_port_experiences(epoch_id(key))
 
 
 def _no_events() -> pd.DataFrame:
@@ -346,13 +336,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
 
     inputs = input_paths()
-    stops = read_swr_table(inputs["stop_table"])
+    stops = read_session_table(inputs["stop_table"])
     qvals = read_table(inputs["qvals_table"])
     table_records = record_inputs(inputs)
     if args.max_per_animal is not None:
         stops = subset_max_per_animal(stops, args.max_per_animal)
-    for column in SESSION_COLUMNS:
-        stops[column] = stops[column].astype(str)
     sessions = stops[list(SESSION_COLUMNS)].drop_duplicates()
     logger.info("Building the visits of %d sessions...", len(sessions))
     visits, session_counts = session_visits(

@@ -38,17 +38,17 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import Colormap, ListedColormap, LogNorm, Normalize
-from matplotlib.figure import Figure
 from matplotlib.patches import Rectangle
-from matplotlib.transforms import ScaledTranslation, blended_transform_factory
+from matplotlib.transforms import ScaledTranslation
 
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.palettes import COLORS
-from continuum_swr_replay.visualization.plots import plot_linear_track_graph_strip
+from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 
 __all__ = [
     "CELL_S",
@@ -67,13 +67,11 @@ __all__ = [
     "TRACKS",
     "draw_content_stretch",
     "event_times",
-    "figure_axes",
     "spread_columns",
     "strip_cells",
     "visit_arm_values",
 ]
 
-SMALL = diagram.SMALL
 THIN = diagram.THIN
 
 #: The panel's rows, top to bottom: name, label at the left (None: the row
@@ -378,7 +376,7 @@ def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
     ``kind``, ``well_visit_id``, time since arrival, its largest share
     (``max_share``) and whether its content is spread (``spread``: the
     largest share below :data:`SPREAD_BELOW`)."""
-    keys = [*diagram.SESSION_KEY, cs.UNIT]
+    keys = [*SESSION_COLUMNS, cs.UNIT]
     events = (
         rows.groupby(keys, sort=False)
         .agg(
@@ -415,7 +413,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
         cs.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
         cs.LEFT_PATCH,
     )  # fmt: skip
-    for key, part in rows.groupby(list(diagram.SESSION_KEY), sort=False):
+    for key, part in rows.groupby(list(SESSION_COLUMNS), sort=False):
         agree = (
             (
                 part.groupby([cs.VISIT, cs.ARM])[list(_VISIT_COLUMNS)].nunique(
@@ -439,7 +437,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
             o = v[other.loc[v.index]]
             out.append(
                 {
-                    **dict(zip(diagram.SESSION_KEY, key, strict=True)),
+                    **dict(zip(SESSION_COLUMNS, key, strict=True)),
                     vr.UNIT: int(visit),
                     "all_leaf_visited": not bool(v["_unvisited"].any()),
                     "familiarity": tuple(sorted(o["_fam"].astype(int))),
@@ -547,7 +545,7 @@ def choose_content_stretch(
         If no candidate meets the criteria.
     """
     settings = settings or StretchSettings()
-    keys = list(diagram.SESSION_KEY)
+    keys = list(SESSION_COLUMNS)
 
     def by_session(table):
         return {
@@ -685,33 +683,17 @@ def _bare(ax: Axes, top: float, label: str | None = None) -> None:
     for spine in ax.spines.values():
         spine.set_visible(False)
     if label is not None:
-        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL)
+        ax.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL_SIZE)
 
 
 def _arm_key(ax: Axes, behavior: diagram.Behavior, top: float, label: str) -> Axes:
     """The linearized track as a strip flush to the row's left, its rows'
     key (the posterior's own strip, on the row's y range 0 to ``top``), with
-    the row's label left of it."""
-    fig = ax.figure
-    box = ax.get_position()
-    width_in, height_in = fig.get_size_inches()
-    strip = ax.inset_axes(
-        diagram._inch_box(
-            ax, box.x0 * width_in - diagram.STRIP_GAP_IN - diagram.STRIP_IN,
-            box.y0 * height_in, diagram.STRIP_IN, box.height * height_in,
-        ),
-        label=f"{ax.get_label()}|strip",
-    )  # fmt: skip
-    plot_linear_track_graph_strip(
-        behavior.track_graph, behavior.edge_order, behavior.edge_spacing, ax=strip,
-        max_position=top, node_size=2, edge_linewidth=1.0,
-    )  # fmt: skip
+    the row's label left of it (``rate_covariate_diagram.track_strip``)."""
+    strip = diagram.track_strip(
+        ax, behavior, top, label, node_size=2, edge_linewidth=1.0
+    )
     strip.set_ylim(0.0, top)
-    strip.set_yticks([])
-    strip.spines["left"].set_visible(False)
-    strip.patch.set_visible(False)
-    strip.set_ylabel(label, rotation=0, ha="right", va="center", fontsize=SMALL,
-                     labelpad=2)  # fmt: skip
     return strip
 
 
@@ -724,7 +706,7 @@ def _key_axes(ax: Axes) -> Axes:
     width_in, height_in = fig.get_size_inches()
     row_in = box.height * height_in
     key = ax.inset_axes(
-        diagram._inch_box(ax, box.x1 * width_in + KEY_LEFT_PT / 72,
+        diagram.inch_box(ax, box.x1 * width_in + KEY_LEFT_PT / 72,
                           box.y0 * height_in, KEY_WIDTH_IN, row_in),
         label=f"{ax.get_label()}|key",
     )  # fmt: skip
@@ -742,7 +724,7 @@ def _swatch(key: Axes, x: float, y: float, name: str, **style) -> None:
                   clip_on=False, gid=f"key|{name}", **style)
     )  # fmt: skip
     key.text(x + KEY_SWATCH_IN + 0.04, y, name, ha="left", va="center",
-             fontsize=SMALL)  # fmt: skip
+             fontsize=SMALL_SIZE)  # fmt: skip
 
 
 def _swatch_key(
@@ -770,7 +752,7 @@ def _bar_key(
     width_in, height_in = fig.get_size_inches()
     bottom_in = box.y1 * height_in - KEY_FIRST_IN - KEY_BAR_IN[1] / 2
     bar = ax.inset_axes(
-        diagram._inch_box(ax, box.x1 * width_in + KEY_LEFT_PT / 72, bottom_in,
+        diagram.inch_box(ax, box.x1 * width_in + KEY_LEFT_PT / 72, bottom_in,
                           *KEY_BAR_IN),
         label=f"{ax.get_label()}|scale",
     )  # fmt: skip
@@ -780,11 +762,11 @@ def _bar_key(
     colorbar.outline.set_linewidth(0.5)
     colorbar.set_ticks(list(ticks), labels=list(names))
     bar.minorticks_off()
-    bar.tick_params(labelsize=SMALL, length=1.5, width=0.5, pad=1)
+    bar.tick_params(labelsize=SMALL_SIZE, length=1.5, width=0.5, pad=1)
     if title is not None:
         bar.text(1.0, 0.5, title, transform=bar.transAxes
                  + ScaledTranslation(3 / 72, 0, fig.dpi_scale_trans),
-                 ha="left", va="center", fontsize=SMALL)  # fmt: skip
+                 ha="left", va="center", fontsize=SMALL_SIZE)  # fmt: skip
     if not_used:
         _swatch(_key_axes(ax), 0.0, KEY_FIRST_IN + 2.2 * KEY_LINE_IN, "not used",
                 facecolor="white", hatch=NOT_USED_HATCH, edgecolor=NOT_USED_COLOR)  # fmt: skip
@@ -797,7 +779,7 @@ def _draw_posterior(
     """The decoded position (each window's maximum, ``bone_r``) under the
     animal's position as magenta points, with the two track keys
     (``rate_covariate_diagram``'s position row)."""
-    diagram._draw_position(ax, behavior, zero, window, label)
+    diagram.draw_position(ax, behavior, zero, window, label)
     inside = (posterior.time >= window[0]) & (posterior.time <= window[1])
     window_s = pooling_window_s(ax, window, posterior.time[inside])
     time, peak = diagram.max_in_windows(
@@ -913,25 +895,6 @@ def _draw_strip(
     draw_key(ax)
 
 
-def _shade_visits(axes: Mapping[str, Axes], visits: pd.DataFrame, zero: float) -> None:
-    """One light column per visit from the well-visit row's top to the last
-    strip's bottom, behind every row (their backgrounds left out)."""
-    top, bottom = axes["visits"], axes[STRIPS[-1]]
-    fig = bottom.figure
-    transform = blended_transform_factory(bottom.transData, fig.transFigure)
-    y0, y1 = bottom.get_position().y0, top.get_position().y1
-    for name, ax in axes.items():
-        if name != "posterior":
-            ax.patch.set_visible(False)
-    for visit in visits.itertuples():
-        fig.add_artist(
-            Rectangle((visit.start_s - zero, y0), visit.duration_s, y1 - y0,
-                      transform=transform, facecolor=diagram.VISIT_SHADE,
-                      edgecolor="none", zorder=-1,
-                      gid=f"shade|{int(getattr(visit, vr.UNIT))}")
-        )  # fmt: skip
-
-
 def draw_content_stretch(
     axes: Mapping[str, Axes],
     stretch: diagram.Stretch,
@@ -945,7 +908,8 @@ def draw_content_stretch(
     Parameters
     ----------
     axes : Mapping[str, Axes]
-        Each row's axes, by name (:func:`figure_axes`).
+        Each row's axes, by name (``rate_covariate_diagram.figure_axes``
+        with this module's :data:`TRACKS`).
     stretch : rate_covariate_diagram.Stretch
         The stretch (its visits, and the rate series' bins for the visits'
         wells).
@@ -977,7 +941,7 @@ def draw_content_stretch(
 
     _draw_posterior(axes["posterior"], behavior, posterior, zero, window,
                     labels["posterior"])  # fmt: skip
-    diagram._draw_visit_boxes(axes["visits"], stretch.rows, visits, zero,
+    diagram.draw_visit_boxes(axes["visits"], stretch.rows, visits, zero,
                               labels["visits"])  # fmt: skip
     starts = pd.DataFrame(
         {
@@ -985,42 +949,16 @@ def draw_content_stretch(
             diagram.NO_SWR_COUNT: (events[cs.KIND] != "SWR").astype(float),
         }
     )
-    diagram._draw_events(axes["events"], events["start_s"].to_numpy() - zero, starts)
+    diagram.draw_events(axes["events"], events["start_s"].to_numpy() - zero, starts)
     _draw_outcome(axes["outcome"], rows, events, arms, zero, top)
     _arm_key(axes["outcome"], behavior, top * OUTCOME_TOP, labels["outcome"])
-    top_uncertainty = diagram._round_top(
+    top_uncertainty = diagram.round_top(
         float(np.nanmax(strip_cells(rows, "uncertainty")["value"]))
     )
     for strip in STRIPS:
         _draw_strip(axes[strip], strip, rows, visits, arms, zero, top, top_uncertainty)
         _arm_key(axes[strip], behavior, top, labels[strip])
 
-    lo, hi = window
-    for ax in axes.values():
-        ax.set_xlim(lo - zero, hi - zero)
-    _shade_visits(axes, visits, zero)
-    bottom = axes[STRIPS[-1]]
-    bottom.spines["bottom"].set_visible(True)
+    bottom = diagram.time_axis(axes, visits, zero, window, STRIPS[-1],
+                               keep_background=("posterior",), width=0.5, length=2)  # fmt: skip
     bottom.spines["bottom"].set_linewidth(0.5)
-    bottom.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL,
-                       width=0.5, length=2)  # fmt: skip
-    bottom.set_xticks(np.arange(0.0, hi - zero, 10.0))
-    bottom.set_xlabel("Time from the first visit's poke-in (s)", fontsize=SMALL)
-
-
-def figure_axes(
-    fig: Figure, top_in: float, left_in: float, width_in: float, gap_in: float = 0.03
-) -> dict[str, Axes]:
-    """One axes per row of :data:`TRACKS`, top to bottom from ``top_in`` (in)
-    below the figure's top, ``left_in`` (in) from its left and ``width_in``
-    wide, ``gap_in`` between rows; each labeled ``a|<row>``."""
-    width, height = fig.get_size_inches()
-    axes: dict[str, Axes] = {}
-    y = top_in
-    for name, _, h in TRACKS:
-        axes[name] = fig.add_axes(
-            (left_in / width, (height - y - h) / height, width_in / width, h / height),
-            label=f"a|{name}",
-        )
-        y += h + gap_in
-    return axes

@@ -30,7 +30,7 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   smooth, ``joint:value-smooth``, against value 0.5).
 - over the animals for each kind and for SWR less No SWR, and the spread over
   days: ``series_readings.summarize_estimands``,
-  ``curve_over_animals`` and ``spread_over_days``, re-exported here.
+  ``curve_over_animals`` and ``spread_over_days``.
 
 In the length-adjusted variant every reading is at ``len = 0`` (the event of
 the cohort's median log duration): the length terms are plain products with
@@ -74,7 +74,6 @@ __all__ = [
     "ESTIMANDS",
     "LEAVING_CONTRAST",
     "LEAVING_CONTRAST_TIMES_S",
-    "RECENCY_GRID",
     "REWARD_AT_EVENT_TIMES",
     "SCALES",
     "clock_curves",
@@ -83,7 +82,6 @@ __all__ = [
     "CURRENT_ARM_CLOCK_CURVES",
     "current_arm_clock_curves",
     "current_arm_clock_rows",
-    "curve_over_animals",
     "day_levels",
     "drift_curves",
     "familiarity_curves",
@@ -91,17 +89,11 @@ __all__ = [
     "recency_curves",
     "reward_effect_curves",
     "reward_effect_rows",
-    "spread_over_days",
-    "summarize_estimands",
     "unit_estimands",
     "value_curves",
 ]
 
 REWARD_AT_EVENT_TIMES = sr.REWARD_AT_EVENT_TIMES
-
-summarize_estimands = sr.summarize_estimands
-curve_over_animals = sr.curve_over_animals
-spread_over_days = sr.spread_over_days
 
 
 def _slope_name(column: str) -> str:
@@ -167,9 +159,6 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
 #: level are not scaled, so there it is the coefficient), and per raw unit of
 #: the column.
 SCALES: tuple[str, ...] = ("per_row_sd", "per_raw_unit")
-
-#: The points of the recency curve (``content_series.RECENCY_GRID``).
-RECENCY_GRID = cs.RECENCY_GRID
 
 
 def _has(fit: cs.ContentSeriesFit, key: str) -> bool:
@@ -262,19 +251,16 @@ def unit_estimands(
             else:
                 why = ""
         rows.append(
-            {
-                **sf.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": sr.settings_id(fit.settings),
-                "estimand_id": estimand,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-                "copies_left_out": len(left),
-            }
+            sr.estimand_row(
+                fit,
+                record,
+                estimand,
+                scale,
+                estimate,
+                variance,
+                why,
+                copies_left_out=len(left),
+            )
         )
     return pd.DataFrame(rows)
 
@@ -309,19 +295,16 @@ def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
             estimate, variance = value.estimate, value.variance
             why = "" if np.isfinite(estimate) else sf.no_value(sf.VALUE_NOT_FINITE)
         rows.append(
-            {
-                **sf.unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": sr.settings_id(fit.settings),
-                "estimand_id": LEAVING_CONTRAST,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
-                "copies_left_out": 0,
-            }
+            sr.estimand_row(
+                fit,
+                record,
+                LEAVING_CONTRAST,
+                scale,
+                estimate,
+                variance,
+                why,
+                copies_left_out=0,
+            )
         )
     return pd.DataFrame(rows)
 
@@ -532,9 +515,13 @@ def current_arm_clock_rows(
     ``Design.contrast_on``) plus the clock's curve on the current arm's row
     there, shape ``(n_points, n_coef)``."""
     key = {c: k for k, c in cs.CLOCK_CURVES}[clock]
-    level = coefficient_contrast(design.coef_names, (ESTIMANDS["role_current"][0],))
-    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, key), _probe)
-    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+    return sr.level_plus_curve_rows(
+        design,
+        ESTIMANDS["role_current"][0],
+        sr.curve_name(cs.TERMS, key),
+        _probe,
+        settings.axis(np.asarray(grid_s, dtype=float)),
+    )
 
 
 def current_arm_clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -614,9 +601,13 @@ def reward_effect_rows(
     coefficient plus the reward-effect curve there, the log odds ratio of the
     current arm's share with ``rew`` 1 against ``rew`` 0 at that time (the
     other terms equal), shape ``(n_points, n_coef)``."""
-    level = coefficient_contrast(design.coef_names, (cs.REW_X_CUR,))
-    curve = sr.curve_rows(design, sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY), _probe)
-    return level[None, :] + curve(settings.axis(np.asarray(grid_s, dtype=float)))
+    return sr.level_plus_curve_rows(
+        design,
+        cs.REW_X_CUR,
+        sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY),
+        _probe,
+        settings.axis(np.asarray(grid_s, dtype=float)),
+    )
 
 
 def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
@@ -827,9 +818,9 @@ def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
 def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The curve over the trials since the arm's last visit in each unit, on
     the other-leaf rows of the arms visited before (decision C11), at
-    :data:`RECENCY_GRID` (trials; the curve is over their log), summing to
+    ``content_series.RECENCY_GRID`` (trials; the curve is over their log), summing to
     zero over the unit's visited other-leaf rows."""
-    grid = np.asarray(RECENCY_GRID, dtype=float)
+    grid = np.asarray(cs.RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(
         fit, cs.RECENCY_KEY, np.log(grid), grid, "point", axis, seed, axis
@@ -865,8 +856,7 @@ def count_effect_curves(
     grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:
-        level = coefficient_contrast(design.coef_names, (applies,))
-        return level[None, :] + sr.curve_rows(design, term, _probe)(np.log1p(grid))
+        return sr.level_plus_curve_rows(design, applies, term, _probe, np.log1p(grid))
 
     table = sr.unit_curve_rows(fit, rows, grid, count, seed, (applies, term), key)
     return _with_counts(table, fit, count, count)

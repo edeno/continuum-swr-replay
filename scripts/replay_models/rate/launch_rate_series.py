@@ -67,9 +67,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES  # noqa: E402
 from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
-
-REPO = Path(__file__).resolve().parents[3]
 
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")
@@ -232,9 +231,17 @@ def _gpu_check(gpus: Sequence[int], need_gib: float, n: int = 1) -> list[str]:
     return lines
 
 
-def worker_commands(args, stage: str, tag: str) -> list[str]:
+def n_workers(args, stage: str) -> int:
+    """A stage's workers: one for a stage of one piece, else each card's
+    workers or ``--workers``."""
+    if stage in SINGLE:
+        return 1
+    return len(args.gpus or []) * args.workers_per_gpu or args.workers
+
+
+def worker_commands(args, plan: rs.Plan, stage: str, tag: str) -> list[str]:
     """The shell commands of a stage's workers (each in the background)."""
-    script = REPO / rs.FAMILIES[rs.read_plan(args.run_dir).family].scripts[stage]
+    script = rs.REPO / rs.FAMILIES[plan.family].scripts[stage]
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
@@ -247,14 +254,12 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
         common += heldout_options(args)
     gpus = args.gpus or []
     per_card = args.workers_per_gpu
-    n = 1 if stage in SINGLE else (len(gpus) * per_card or args.workers)
     out = []
-    for k in range(n):
+    for k in range(n_workers(args, stage)):
         first = args.first_core + k * args.cores_per_worker
         cores = f"{first}-{first + args.cores_per_worker - 1}"
         threads = " ".join(
-            f"{name}={args.cores_per_worker}"
-            for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS")
+            f"{name}={args.cores_per_worker}" for name in BLAS_THREAD_VARIABLES
         )
         if gpus and stage not in SINGLE:
             device = ["--device", "gpu", "--gpu", str(gpus[k // per_card])]
@@ -270,7 +275,7 @@ def worker_commands(args, stage: str, tag: str) -> list[str]:
         log = args.run_dir / "logs" / f"{stage}{'__' + tag if tag else ''}__w{k}.log"
         words = " ".join(shlex.quote(w) for w in [str(script), *common, *device])
         out.append(
-            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(REPO / 'src'))} "
+            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(rs.REPO / 'src'))} "
             f"{python} {words} > {shlex.quote(str(log))} 2>&1 &"
         )
     return out
@@ -281,13 +286,13 @@ def driver(args, plan: rs.Plan) -> str:
     it stops (exit status 1, after the manifest) when a worker of a stage ends
     with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
-    fit = shlex.quote(str(REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
+    fit = shlex.quote(str(rs.REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
         "set -eu",
-        f"cd {shlex.quote(str(REPO))}",
-        f"export PYTHONPATH={shlex.quote(str(REPO / 'src'))}",
+        f"cd {shlex.quote(str(rs.REPO))}",
+        f"export PYTHONPATH={shlex.quote(str(rs.REPO / 'src'))}",
     ]
     for stage in args.stages:
         tag = stage_tag(args, plan.family, stage)
@@ -297,7 +302,7 @@ def driver(args, plan: rs.Plan) -> str:
             f"--tag '{tag}' --stale-only",
             "pids=()",
         ]
-        for command in worker_commands(args, stage, tag):
+        for command in worker_commands(args, plan, stage, tag):
             lines += [command, "pids+=($!)"]
         lines += [
             "failed=0",
@@ -332,17 +337,12 @@ def main(argv: Sequence[str] | None = None) -> None:
         )
     if args.workers_per_gpu > 1 and not gpus:
         raise SystemExit("--workers-per-gpu is for --gpus")
-    n_workers = max(
-        1 if stage in SINGLE else (len(gpus) * args.workers_per_gpu or args.workers)
-        for stage in args.stages
-    )
-    wanted = set(
-        range(args.first_core, args.first_core + n_workers * args.cores_per_worker)
-    )
+    most = max(n_workers(args, stage) for stage in args.stages)
+    wanted = set(range(args.first_core, args.first_core + most * args.cores_per_worker))
     missing = sorted(wanted - os.sched_getaffinity(0))
     if missing:
         raise SystemExit(
-            f"{n_workers} workers of {args.cores_per_worker} cores from core "
+            f"{most} workers of {args.cores_per_worker} cores from core "
             f"{args.first_core} need cores this machine does not give this process: "
             f"{missing[:8]}{' ...' if len(missing) > 8 else ''}"
         )
@@ -354,11 +354,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         planned = rs.pieces(plan, stage, tag)
         n = len(planned)
         done = sum(rs.finished(args.run_dir, p, tag) for p in planned)
-        workers = (
-            1
-            if stage in SINGLE
-            else len(args.gpus or []) * args.workers_per_gpu or args.workers
-        )
+        workers = n_workers(args, stage)
         where = "gpu " + str(args.gpus) if args.gpus and stage not in SINGLE else "cpu"
         print(f"  {stage}: {n} pieces ({done} finished), {workers} workers on {where}")
     session = args.session or f"{plan.family}_series_{plan.run_id}"

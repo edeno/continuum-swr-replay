@@ -152,10 +152,8 @@ def test_the_visit_rates_share_one_y_axis_labeled_once(drawn):
     assert not [
         t for t in leaving.get_yticklabels() if t.get_visible() and t.get_text()
     ]
-    assert [arrival.get_title(), leaving.get_title()] == [
-        "Every visit",
-        "Before leaving",
-    ]
+    # no titles: the x labels name the clocks (the review, 2026-12-04)
+    assert [arrival.get_title(), leaving.get_title()] == ["", ""]
 
 
 def test_the_cells_after_a_past_event_share_one_y_axis_labeled_once(drawn):
@@ -187,9 +185,10 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
     """Panels a and b: the observed events per second of one kind, rewarded
     solid and unrewarded dashed in the kind's color, the mean over the
     animals that have a rate thick, at every cell where one does, and each
-    animal thin over its cells with a rate
-    (``plain_rates.summarize_observed_rates``: no threshold); the time
-    before the pump is not drawn."""
+    animal of the rewarded state thin over its cells with a rate
+    (``plain_rates.summarize_observed_rates``: no threshold); the unrewarded
+    state is its mean alone (the review, 2026-12-04); the time before the
+    pump is not drawn."""
     rates, summary = _observed(tables)
     ax = _ax(drawn, panel)
     for state, style in (("rewarded", "-"), ("unrewarded", "--")):
@@ -200,6 +199,12 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
         np.testing.assert_allclose(line.get_xdata(), over["point"])
         np.testing.assert_allclose(line.get_ydata(), over["estimate"])
         assert line.get_linestyle() == style and line.get_color() == COLORS[kind]
+        if state == "unrewarded":
+            assert not [
+                a for a in ax.lines
+                if (a.get_gid() or "").startswith(f"{kind}|{state}|a")
+            ]  # fmt: skip
+            continue
         for animal in ("a1", "a2", "a3"):
             mine = rates[
                 (rates["kind"] == kind)
@@ -220,7 +225,7 @@ def test_the_rate_panels_draw_the_observed_rates(drawn, tables, panel, kind):
     assert ax.get_title() == f"{kind} events"
     # one y axis for b's two cells, labeled at the first
     assert ax.get_ylabel() == ("Events per second" if kind == "No SWR" else "")
-    assert ax.get_xlabel() == "Time since arrival (s)"
+    assert ax.get_xlabel() == "Since\narrival (s)"
     # linear, 0 to 10 s, each point its cell's middle (the lead, 2026-12-02)
     assert ax.get_xscale() == "linear" and ax.get_yscale() == "linear"
     assert ax.get_xlim() == (0, 8)
@@ -285,7 +290,10 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
 def test_the_reward_states_are_named_once_off_the_data(drawn):
     """One legend, of Figure 3f's No SWR cell, in one row above the two
     cells' titles, off the data: rewarded solid, unrewarded dashed."""
-    legends = [ax.get_legend() for ax in drawn.values() if ax.get_legend()]
+    legends = [
+        ax.get_legend() for ax in drawn.values()
+        if ax.get_legend() and ax.get_legend().get_texts()[0].get_text() == "Rewarded"
+    ]  # fmt: skip
     assert len(legends) == 1
     (legend,) = legends
     assert legend.axes is _ax(drawn, "no_swr_rates")
@@ -304,7 +312,7 @@ def test_the_clocks_and_the_history_axes_are_linear(drawn):
     linear")."""
     leaving = _ax(drawn, "leaving")
     assert leaving.get_xscale() == "linear" and leaving.get_xlim() == (3, 0)
-    assert leaving.get_xlabel() == "Time until leaving (s)"
+    assert leaving.get_xlabel() == "Until\nleaving (s)"
     for panel in ("after_swr", "after_no_swr", "next_kind"):
         ax = _ax(drawn, panel)
         assert ax.get_xscale() == "linear"
@@ -371,9 +379,11 @@ def test_the_leaving_panel_draws_the_mean_drop_over_the_animals(drawn, tables):
 
 def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
     """Panel h: the odds of a SWR event after a No SWR event and after a SWR
-    event, each in the color of the past event's kind and named in it."""
+    event, each in its neutral gray and line style
+    (``PAST_KIND_STYLES``), named in the panel's key."""
     ax = _ax(drawn, "next_kind")
     for past in ("SWR", "No SWR"):
+        color, style = figure.PAST_KIND_STYLES[past]
         rows = tables["history_curves__over_animals__animal"]
         rows = rows[
             (rows["kind"] == "SWR given an event") & (rows["past_kind"] == past)
@@ -382,13 +392,14 @@ def test_the_kind_panel_draws_the_kind_model_after_each_kind(drawn, tables):
             a
             for a in ax.lines
             if a.get_gid() == "SWR given an event|over animals"
-            and a.get_color() == COLORS[past]
+            and a.get_color() == color
         ]
+        assert line.get_linestyle() == style
         np.testing.assert_allclose(line.get_ydata(), np.exp(rows["estimate"]))
     assert ax.get_ylabel() == "Odds ratio of a SWR event\n(vs no past event)"
-    assert [t.get_text() for t in ax.texts] == [
-        "After SWR",
-        "After No SWR",
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "after a SWR event",
+        "after a No SWR event",
     ]
 
 
@@ -457,9 +468,10 @@ def test_each_term_draws_its_comparisons_gains_and_summary(drawn, tables):
         label for label, _ in figure.HELDOUT_TERMS
     ]
     assert ax.get_title() == "Prediction of held-out visits"
-    assert ax.get_ylabel() == "Gain in held-out prediction\n(nats per event)"
+    assert ax.get_ylabel() == figure.HELDOUT_YLABEL
     assert ax.get_yscale() == "symlog"
-    assert list(ax.get_yticks()) == list(figure.GAIN_TICKS)
+    assert list(ax.get_yticks()) == list(figure.HELDOUT_AXIS[2])
+    assert ax.get_ylim() == figure.HELDOUT_AXIS[1]
     assert any(
         line.get_linestyle() == "--" and list(line.get_ydata()) == [0, 0]
         for line in ax.lines
@@ -586,7 +598,7 @@ def test_each_figures_subset_of_terms_is_in_the_full_list():
             rsc.FIGURE3_HELDOUT_TERMS,
             ["Time course of a visit", "Before leaving", "Reward on this visit"],
         ),
-        (rsc.FIGURE5_HELDOUT_TERMS, ["Clustering, same kind", "Other kind's events"]),
+        (rsc.FIGURE6_HELDOUT_TERMS, ["Clustering, same kind", "Other kind's events"]),
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)

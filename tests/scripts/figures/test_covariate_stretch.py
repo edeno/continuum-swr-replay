@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from scripts.figures import _covariate_stretch as cst
@@ -54,6 +55,6 @@ def test_no_qualifying_stretch_after_every_relaxation_is_refused(run_dir, monkey
 
 
 def test_the_diagrams_own_no_stretch_error_is_recognized():
-    empty = pd.DataFrame(columns=[*diagram.SESSION_KEY, "visit_index"])
+    empty = pd.DataFrame(columns=[*SESSION_COLUMNS, "visit_index"])
     with pytest.raises(cst.NoStretchError):
         cst._choose_content_stretch(empty, empty, empty, ccd.StretchSettings())

@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
 )
@@ -72,8 +73,9 @@ def baseline_tables() -> dict[str, pd.DataFrame]:
     models = [vr.MODELS["B0"], vr.MODELS["B1"], vr.MODELS["B4"], q_value]
     scores = pd.concat(
         [
-            rc.heldout_scores(
+            sc.heldout_scores(
                 cohort,
+                family=rc.RATE,
                 models=models,
                 kind="SWR",
                 settings=vr.VisitRateSettings(fit_by=fit_by),

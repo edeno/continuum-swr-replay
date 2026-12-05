@@ -75,6 +75,7 @@ from pathlib import Path
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import series_readings  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     event_rasters as er,
 )
@@ -128,7 +129,10 @@ def reading_tables(
     """Every unit table of one fit (module docstring), by name; ``cohort``:
     the cohort rows the fit was made from (session key -> ``CohortRows``)."""
     terms = set(fit.spec.terms)
-    out = {"units": rs.units_table(fit), "axis_counts": vst.axis_count_table(fit)}
+    out = {
+        "units": series_readings.units_table(fit),
+        "axis_counts": vst.axis_count_table(fit),
+    }
     values = [
         vst.unit_estimands(fit, estimand, scale=scale, cohort=cohort)
         for estimand in vst.model_estimands(fit)
@@ -182,7 +186,7 @@ def drop_table(stored: dict, kind: str, settings: vr.VisitRateSettings) -> pd.Da
 def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     path = rs.cohort_path(run_dir, piece.animal, piece.kind)
     rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
-    stored = pd.read_pickle(path)
+    stored = rs.read_cohort(run_dir, piece.animal, piece.kind)
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
@@ -205,18 +209,12 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
             ignore_index=True,
         ),
     }
-    outputs = []
-    for name, table in tables.items():
-        path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table, plan)
-        rs.provenance(plan, piece, path)
-        outputs.append(path)
-    return outputs
+    return rs.write_tables(plan, piece, folder, tables)
 
 
 def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dict]:
     """The readings over units (module docstring), and the errors by name
-    (``_rate_series_run.summaries`` with the rate series' curve tables and
+    (``series_readings.summaries`` with the rate series' curve tables and
     its plain rates)."""
     draws = {"n_draws": plan.n_draws, "seed": plan.seed}
 
@@ -245,7 +243,9 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
             )
         }
 
-    return rs.summaries(tables, plan, CURVE_TABLES, plain_rates)
+    return series_readings.summaries(
+        tables, CURVE_TABLES, plain_rates, n_draws=plan.n_draws, seed=plan.seed
+    )
 
 
 def main(argv: Sequence[str] | None = None) -> None:

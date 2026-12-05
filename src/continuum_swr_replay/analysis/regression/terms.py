@@ -174,6 +174,7 @@ from scipy import sparse
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
 from .constants import check_log_penalty
+from .newton import _reach
 from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
 from .record import FitRecord, PenaltySet
 from .reml import PenaltyBlock
@@ -1218,19 +1219,11 @@ def _finite(x: np.ndarray, name: str) -> np.ndarray:
     return x
 
 
-#: The rows of a design read at once by the design check (a maximum is exact
-#: in any order).
-_CHUNK_ROWS = 65536
-
-
 def _column_sizes(X: np.ndarray) -> np.ndarray:
     """Each column's largest absolute value over the rows of ``X``, shape
     ``(p,)`` (0 with no rows), read in chunks of rows: no temporary of the
-    design's size."""
-    size = np.zeros(X.shape[1])
-    for start in range(0, X.shape[0], _CHUNK_ROWS):
-        np.maximum(size, np.abs(X[start : start + _CHUNK_ROWS]).max(axis=0), out=size)
-    return size
+    design's size (``newton._reach``)."""
+    return _reach(X)[0]
 
 
 def _small_terms(
@@ -1303,11 +1296,14 @@ class LinearPredictor(NamedTuple):
         ``log`` of the exposure; None without an :class:`Offset`.
     missing : np.ndarray of bool, shape (n_rows,)
         True for a row with a missing value the design reads.
+    built : SessionDesign
+        The design built at the rows (its ``X`` and ``level_rows``).
     """
 
     eta: np.ndarray
     offset: np.ndarray | None
     missing: np.ndarray
+    built: SessionDesign
 
 
 @dataclass(frozen=True)
@@ -1368,22 +1364,6 @@ class Design:
     def column_terms(self) -> tuple[DesignTerm, ...]:
         """Each design column's :class:`DesignTerm`, in column order."""
         return tuple(term for term in self.terms for _ in term.columns)
-
-    def term_of(self, coef_name: str) -> DesignTerm:
-        """The :class:`DesignTerm` of a coefficient, by its name.
-
-        Raises
-        ------
-        KeyError
-            If the design has no such coefficient.
-        """
-        if coef_name not in self._coef_index:
-            raise KeyError(f"the design has no coefficient {coef_name!r}")
-        return self.column_terms[self._coef_index[coef_name]]
-
-    @cached_property
-    def _coef_index(self) -> dict[str, int]:
-        return {name: j for j, name in enumerate(self.coef_names)}
 
     def column_sd(self, column: str) -> float:
         """The SD by which the design divides a slope's column: the
@@ -1729,7 +1709,7 @@ class Design:
                 "not finite and not left out by the fit"
             )
         eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
-        return LinearPredictor(eta, built.offset, built.missing)
+        return LinearPredictor(eta, built.offset, built.missing, built)
 
     def for_sessions(self, keys: Sequence[SessionKey]) -> Design:
         """The design of one fit of the sessions ``keys``: each baseline term

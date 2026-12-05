@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure05.py",
-  "git_commit": "46799fc4a5fd",
+  "git_commit": "7df6935d2d34",
   "rate_series_run": "real-draft6__response-real",
   "stretch": {
     "animal": "chimi",
@@ -179,6 +179,10 @@
       },
       "values__over_animals__animal__joint": {
         "sha256": "040ffcfd24a88e6f7b8365919df5b08490adbf4e0c848901a5172158507d0225",
+        "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
+      },
+      "values__over_animals__animal__Q-value": {
+        "sha256": "9562ac5276b53af013bcef58fab70b58b06a48455899c3c416bfcec79f6ad6c2",
         "git_hash": "7c2916d3849b477de6dfab7c23bb4bd298f8b8f4"
       },
       "lag_curves": {

@@ -187,7 +187,7 @@ def test_every_reading_has_a_truth_row_on_its_grid(cohort):
     assert points[("lag_curves", "lag")] == set(map(float, vr.LAGS))
     assert points[("familiarity_curves", "lag")] == set(map(float, vr.LAGS))
     assert points[("recency_curves", "trials_since_last_visit")] == set(
-        map(float, css.RECENCY_GRID)
+        map(float, cs.RECENCY_GRID)
     )
     assert points[("drift_curves", cs.TRIAL)] == set(vr.drift_grid())
     assert points[("clock_curves", cs.ARRIVAL)] == set(
