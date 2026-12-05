@@ -513,9 +513,6 @@ DECODE_FRAME_READERS = {
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
     ),
-    "src/continuum_swr_replay/analysis/detector_comparison/example_windows.py": (
-        "grid, speed, posterior and position; its events are the comparison's tables"
-    ),
     "scripts/detector_comparison/run_event_features.py": (
         "reads it through with_swr_source; its events are the comparison's tables"
     ),
