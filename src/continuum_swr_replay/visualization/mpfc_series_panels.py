@@ -331,13 +331,12 @@ def draw_population(
     animals: pd.DataFrame,
     reading: str,
     floor: str | None = None,
-    kinds: Sequence[str] = tuple(KINDS),
     ratio: bool = False,
 ) -> None:
     """One reading of the kernels over the cells by lag, both kinds: a thin
     line per animal (the mean of its days), the mean over the animals thick
     with its simultaneous band, and, with ``floor``, that reading's mean over
-    the animals dashed in gray (the noise floor of an SD).
+    the animals dashed in the kind's color (the noise floor of an SD).
 
     Parameters
     ----------
@@ -350,14 +349,12 @@ def draw_population(
         ``kernel_curves__spread_over_days`` of the same model, with
         ``kind_label``: ``animal``, ``reading``, ``lag_s``, ``day_mean``.
     reading, floor : str
-    kinds : sequence of str, optional
-        The kinds drawn, by ``kind_label`` (No SWR and SWR by default).
     ratio : bool, optional
         Draw ``exp`` of the values (a log rate change as the rate relative to
         baseline) on a log axis with ``×`` ticks and the dashed line at 1.
     """
     f = np.exp if ratio else np.asarray
-    for kind, color in ((k, KIND_COLORS[k]) for k in kinds):
+    for kind, color in KINDS.items():
         mine = animals[
             (animals["kind_label"] == kind) & (animals["reading"] == reading)
         ]

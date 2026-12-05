@@ -37,6 +37,9 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
+    OUT_OF_REACH,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -51,10 +54,6 @@ __all__ = [
     "rows_in_cell_fit",
     "silent_epochs",
 ]
-
-#: The residual table's lag cell of the rows no event of the set reaches
-#: (``mpfc_series_checks``).
-OUT_OF_REACH = "out_of_reach"
 
 #: How far (a share of a row) the rows' lengths may differ from their median.
 _STEP_TOLERANCE = 1e-3

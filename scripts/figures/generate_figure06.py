@@ -224,20 +224,8 @@ RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: "k(E_lfp_only)"}
 SPREAD_KINDS = {
     (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
     (KINDS_MODEL, KERNELS["SWR"]): "SWR",
-    (LFP_ONLY_MODEL, RIPPLE_KERNELS[RIPPLE_ONLY]): RIPPLE_ONLY,
 }
 
-#: The summary tables read whole, and those read for some models only.
-SUMMARY_TABLES = (
-    "cells",
-    "kernel_curves",
-    "kernel_difference_curves",
-    "peak_times",
-    "kernel_curves__over_animals",
-    "kernel_curves__spread_over_days",
-    "responding_share__over_animals",
-    "responding_share__spread_over_days",
-)
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
 #: ``--gallery-dir``).
 FIGURE, GALLERY, EXAMPLES = (
@@ -344,7 +332,8 @@ def _read_terms(
 
 
 def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's summary tables the figure reads (:data:`SUMMARY_TABLES`)."""
+    """The run's summary tables the figure reads, by name (a table read for
+    another model than ``Q-kinds`` is named for it: ``joint_cells``, ...)."""
     models = [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
     return {
         "cells": _read(run_dir, "cells", [KINDS_MODEL]),
@@ -361,10 +350,10 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
         ),
         "peak_times": _read(run_dir, "peak_times", [KINDS_MODEL]),
         "kernel_curves__over_animals": _read(
-            run_dir, "kernel_curves__over_animals", [KINDS_MODEL, LFP_ONLY_MODEL]
+            run_dir, "kernel_curves__over_animals", [KINDS_MODEL]
         ),
         "kernel_curves__spread_over_days": _read(
-            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL, LFP_ONLY_MODEL]
+            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL]
         ),
         "responding_share__over_animals": _read(
             run_dir, "responding_share__over_animals", models
@@ -1264,15 +1253,6 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
     check_placement(fig, panels)
     return fig, panels
-
-
-def _pull(ax: Axes, share: float) -> None:
-    """Move an axes right by ``share`` of its width, narrowing it (room for
-    its y label)."""
-    box = ax.get_position()
-    ax.set_position(
-        [box.x0 + share * box.width, box.y0, (1 - share) * box.width, box.height]
-    )
 
 
 def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
