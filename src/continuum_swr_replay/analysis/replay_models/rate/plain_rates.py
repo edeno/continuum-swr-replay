@@ -53,6 +53,7 @@ from ..series_form import (
     observed_cells,
     state_index,
 )
+from ..series_readings import animals_without, cells_over_animals, interval_columns
 from ..visit_design import EVENT_KINDS
 from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
 
@@ -435,20 +436,14 @@ def summarize_observed_rates(rates: pd.DataFrame) -> pd.DataFrame:
     """
     keys = ["kind", "axis", "state", "cell", "point", "cell_start_s", "cell_end_s"]
     out = []
-    for key, rows in rates.groupby(keys, sort=False, dropna=False):
-        rate = rows.set_index("animal")["rate"]
-        without = sorted(rate.index[~np.isfinite(rate.to_numpy(dtype=float))])
-        summary = animal_mean_interval(rate)
+    for entry, rows in cells_over_animals(rates, keys, dropna=False):
+        rate = rows["rate"]
+        has = rate.index[np.isfinite(rate.to_numpy(dtype=float))]
         out.append(
             {
-                **dict(zip(keys, key, strict=True)),
-                "estimate": summary["estimate"],
-                "low": summary["low"],
-                "high": summary["high"],
-                "n_animals": len(rate) - len(without),
-                "n_animals_with_value": len(rate) - len(without),
-                "n_animals_without_rate": len(without),
-                "animals_without_rate": ",".join(without),
+                **entry,
+                **interval_columns(animal_mean_interval(rate)),
+                **animals_without(rate.index, has, "rate"),
                 "events": rows["events"].sum(),
                 "at_risk_s": rows["at_risk_s"].sum(),
             }

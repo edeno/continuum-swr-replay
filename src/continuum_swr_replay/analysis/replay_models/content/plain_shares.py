@@ -89,6 +89,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.columns import require_columns
 
 from .. import series_form as sf
+from .. import series_readings as sr
 from . import content_series as cs
 
 __all__ = [
@@ -504,34 +505,24 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         ``events_without_clock`` summed over the animals.
     """
     animals = sorted(shares["animal"].unique())
-    keys = ["kind", "state", "axis", "cell"]
-    first = ["point", "cell_start_s", "cell_end_s"]
     out = []
-    for key, rows in shares.groupby(keys, sort=False):
-        rows = rows.set_index("animal")
+    for entry, rows in sr.cells_over_animals(
+        shares,
+        ["kind", "state", "axis", "cell"],
+        ["point", "cell_start_s", "cell_end_s"],
+    ):
         has = rows["why_no_value"] == ""
-        without = sorted(set(animals) - set(rows.index[has]))
-        entry = {
-            **dict(zip(keys, key, strict=True)),
-            **{c: rows[c].iloc[0] for c in first},
-        }
         for c in ARM_CLASSES:
             column = f"share_{c}"
-            summary = animal_mean_interval(rows[column])
-            entry[column] = summary["estimate"]
-            entry[f"{column}_low"] = summary["low"]
-            entry[f"{column}_high"] = summary["high"]
+            entry.update(
+                sr.interval_columns(animal_mean_interval(rows[column]), column)
+            )
             entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
             per_arm = animal_mean_interval(rows[f"share_per_arm_{c}"])
-            entry[f"share_per_arm_{c}"] = per_arm["estimate"]
-            entry[f"share_per_arm_{c}_low"] = per_arm["low"]
-            entry[f"share_per_arm_{c}_high"] = per_arm["high"]
+            entry.update(sr.interval_columns(per_arm, f"share_per_arm_{c}"))
             entry[f"arms_{c}"] = rows[f"arms_{c}"].mean()
+        entry.update(sr.animals_without(animals, rows.index[has]))
         entry.update(
-            n_animals=len(animals) - len(without),
-            n_animals_with_value=len(animals) - len(without),
-            n_animals_without_value=len(without),
-            animals_without_value=",".join(without),
             events=int(rows["events"].sum()),
             visits=int(rows["visits"].sum()),
             **{
@@ -1005,24 +996,18 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
     """
     animals = sorted(shares["animal"].unique())
     out = []
-    for (kind, axis, cell), rows in shares.groupby(["kind", "axis", "cell"]):
-        rows = rows.set_index("animal")
+    for entry, rows in sr.cells_over_animals(
+        shares,
+        ["kind", "axis", "cell"],
+        ["point", "cell_start", "cell_end"],
+        sort=True,
+    ):
         has = rows.index[rows["why_no_value"] == ""]
-        without = sorted(set(animals) - set(has))
-        summary = animal_mean_interval(rows["share"])
         out.append(
             {
-                "kind": kind,
-                "axis": axis,
-                "cell": cell,
-                **{c: rows[c].iloc[0] for c in ("point", "cell_start", "cell_end")},
-                "share": summary["estimate"],
-                "share_low": summary["low"],
-                "share_high": summary["high"],
-                "n_animals": len(animals) - len(without),
-                "n_animals_with_value": len(animals) - len(without),
-                "n_animals_without_value": len(without),
-                "animals_without_value": ",".join(without),
+                **entry,
+                **sr.interval_columns(animal_mean_interval(rows["share"]), "share"),
+                **sr.animals_without(animals, has),
                 **{c: int(rows[c].sum()) for c in ("rows", "events", "visits")},
             }
         )
@@ -1139,27 +1124,19 @@ def summarize_previous_arm_ratio(ratios: pd.DataFrame) -> pd.DataFrame:
         and ``events`` summed over the animals.
     """
     out = []
-    for (kind, cell), rows in ratios.groupby(["kind", "cell"], sort=False):
-        rows = rows.set_index("animal")
+    for entry, rows in sr.cells_over_animals(
+        ratios, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
+    ):
         ratio = rows["ratio"].to_numpy(dtype=float)
         has = np.isfinite(ratio) & (ratio > 0)
         log = pd.Series(
             np.log(ratio, where=has, out=np.full(ratio.size, np.nan)), index=rows.index
         )
-        summary = animal_mean_interval(log)
+        summary = sr.as_ratio(animal_mean_interval(log))
         out.append(
             {
-                "kind": kind,
-                "cell": cell,
-                **{c: rows[c].iloc[0] for c in ("point", "cell_start_s", "cell_end_s")},
-                **{
-                    name: float(np.exp(summary[part]))
-                    for name, part in (
-                        ("ratio", "estimate"),
-                        ("ratio_low", "low"),
-                        ("ratio_high", "high"),
-                    )
-                },
+                **entry,
+                **sr.interval_columns(summary, "ratio"),
                 "n_animals_with_value": int(has.sum()),
                 "animals_without_value": ",".join(sorted(rows.index[~has])),
                 "events": int(rows["events"].sum()),

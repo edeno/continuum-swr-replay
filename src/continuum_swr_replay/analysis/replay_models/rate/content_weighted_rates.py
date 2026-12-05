@@ -39,6 +39,7 @@ from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
 from ..series_form import STATES, observed_cells
+from ..series_readings import animals_without, cells_over_animals, interval_columns
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .plain_rates import (
     AXES,
@@ -354,23 +355,19 @@ def summarize_content_weighted_rates(rates: pd.DataFrame) -> pd.DataFrame:
         ``content_events`` summed over the animals.
     """
     animals = sorted(rates["animal"].unique())
-    keys = ["kind", "axis", "state", "cell", "grouping", "content"]
-    first = ["point", "cell_start_s", "cell_end_s"]
     out = []
-    for key, rows in rates.groupby(keys, sort=False):
-        rate = rows.set_index("animal")["rate"]
+    for entry, rows in cells_over_animals(
+        rates,
+        ["kind", "axis", "state", "cell", "grouping", "content"],
+        ["point", "cell_start_s", "cell_end_s"],
+    ):
+        rate = rows["rate"]
         has = rate.index[np.isfinite(rate.to_numpy(dtype=float))]
-        without = sorted(set(animals) - set(has))
-        summary = animal_mean_interval(rate)
         out.append(
             {
-                **dict(zip(keys, key, strict=True)),
-                **{c: rows[c].iloc[0] for c in first},
-                **{c: summary[c] for c in ("estimate", "low", "high")},
-                "n_animals": len(animals) - len(without),
-                "n_animals_with_value": len(animals) - len(without),
-                "n_animals_without_rate": len(without),
-                "animals_without_rate": ",".join(without),
+                **entry,
+                **interval_columns(animal_mean_interval(rate)),
+                **animals_without(animals, has, "rate"),
                 "at_risk_s": rows["at_risk_s"].sum(),
                 "events": rows["events"].sum(),
                 "content_events": rows["content_events"].sum(),
