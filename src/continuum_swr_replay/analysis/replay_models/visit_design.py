@@ -103,9 +103,10 @@ from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-from ..behavior.covariates.history import lagged_trial_rewards, prepare_port_experiences
+from ..behavior.covariates.history import lagged_trial_rewards
 from ..behavior.design_constants import RATE_BIN_S, REWARD_HISTORY_N_LAGS
 from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
+from ..event_tables.visit_context import visit_intervals
 from .declared_tests import KINDS
 
 __all__ = [
@@ -408,7 +409,9 @@ def visit_timebins(
     stops = stop_table.sort_values("stop_start", kind="stable").reset_index(drop=True)
     stop_start = stops["stop_start"].to_numpy(dtype=float)
     stop_end = stops["stop_end"].to_numpy(dtype=float)
-    visit_id, arrival, departure = _visit_intervals(port_experiences)
+    # each visit's id is its index (``experience_id`` runs 0, 1, ...)
+    arrival, departure, _ = visit_intervals(port_experiences)
+    visit_id = np.arange(arrival.size, dtype=np.int64)
     _check_visit_times(stops, events, arrival, departure)
 
     # The analyzed time of the stops, cut at the visit boundaries.
@@ -861,26 +864,6 @@ def _of_session(frame: pd.DataFrame, sessions: pd.DataFrame, name: str) -> pd.Da
             "empty frame for a session with none"
         )
     return frame.loc[keep]
-
-
-def _visit_intervals(
-    port_experiences: pd.DataFrame,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """The session's visits, from its port experiences.
-
-    Returns
-    -------
-    visit_id : np.ndarray of int, shape (n_visits,)
-        ``experience_id``, 0, 1, ... in time order.
-    arrival, departure : np.ndarray, shape (n_visits,)
-        First poke-in and final poke-out (absolute s).
-    """
-    experiences = prepare_port_experiences(port_experiences)
-    return (
-        experiences["experience_id"].to_numpy(dtype=np.int64),
-        experiences["arrival_time"].to_numpy(dtype=float),
-        experiences["departure_time"].to_numpy(dtype=float),
-    )
 
 
 def _check_visit_times(
