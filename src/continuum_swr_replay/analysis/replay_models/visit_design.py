@@ -145,10 +145,9 @@ VISIT_BIN_COLUMNS: tuple[str, ...] = (
 
 #: Seconds below which two times are one (absolute session times carry about
 #: 2e-7 s of rounding; a decode sample is 2 ms). Also the at-risk seconds below
-#: which a bin is wholly inside an event.
-_TIME_TOLERANCE_S = 1e-5
-#: The design's time tolerance (s), for a reader that matches its times.
-TIME_TOLERANCE_S = _TIME_TOLERANCE_S
+#: which a bin is wholly inside an event. The design's time tolerance, for a
+#: reader that matches its times too.
+TIME_TOLERANCE_S = 1e-5
 
 #: The label of the bins after the final poke-out of a stop that starts inside
 #: a visit.
@@ -423,7 +422,7 @@ def visit_timebins(
 
     # Bins laid from each piece's start; the last one ends with the piece.
     length = piece_end - piece_start
-    n_bins = np.maximum(np.ceil((length - _TIME_TOLERANCE_S) / bin_s), 1).astype(int)
+    n_bins = np.maximum(np.ceil((length - TIME_TOLERANCE_S) / bin_s), 1).astype(int)
     first_bin = np.cumsum(n_bins) - n_bins
     bin_piece = np.repeat(np.arange(len(pieces)), n_bins)
     binj = np.arange(len(bin_piece)) - first_bin[bin_piece]
@@ -439,7 +438,7 @@ def visit_timebins(
     every_start = every["event_start_s"].to_numpy(dtype=float)
     every_end = every["event_end_s"].to_numpy(dtype=float)
     gap = every_start[1:] - every_end[:-1]
-    close = gap < min_gap_s - _TIME_TOLERANCE_S
+    close = gap < min_gap_s - TIME_TOLERANCE_S
     if close.any():
         first = int(np.flatnonzero(close)[0]) + 1
         raise ValueError(
@@ -489,7 +488,7 @@ def visit_timebins(
         )
     offset = ev_start - piece_start[start_piece]
     start_binj = np.clip(
-        np.ceil((offset - _TIME_TOLERANCE_S) / bin_s).astype(int) - 1,
+        np.ceil((offset - TIME_TOLERANCE_S) / bin_s).astype(int) - 1,
         0,
         n_bins[start_piece] - 1,
     )
@@ -505,9 +504,9 @@ def visit_timebins(
     )
     # on times from the first piece, as the first at-risk instant
     lost = (
-        ~(exposure > _TIME_TOLERANCE_S)[start_bin]
-        | (ev_start - origin <= (risk_start[start_bin] - origin) + _TIME_TOLERANCE_S)
-        | (ev_start - origin <= (previous_end - origin) + _TIME_TOLERANCE_S)
+        ~(exposure > TIME_TOLERANCE_S)[start_bin]
+        | (ev_start - origin <= (risk_start[start_bin] - origin) + TIME_TOLERANCE_S)
+        | (ev_start - origin <= (previous_end - origin) + TIME_TOLERANCE_S)
     )
     count = np.bincount(start_bin[~lost], minlength=len(bin_start)).astype(float)
 
@@ -573,7 +572,7 @@ def visit_timebins(
             **{column: lags[:, j] for j, column in enumerate(REWARD_LAG_COLUMNS)},
         }
     )
-    at_risk = exposure > _TIME_TOLERANCE_S
+    at_risk = exposure > TIME_TOLERANCE_S
     out = out.loc[at_risk].reset_index(drop=True)
     out.attrs["n_bins_not_at_risk"] = int((~at_risk).sum())
     out.attrs["n_bins_split_at_risk"] = int(split[at_risk].sum())
@@ -581,7 +580,7 @@ def visit_timebins(
     out.attrs["starts_not_at_risk_s"] = ev_start[lost].tolist()
     # Why: the start of the piece it starts at, or an event of either kind
     # whose time and dead time fill the bin before it.
-    at_piece_start = offset < _TIME_TOLERANCE_S
+    at_piece_start = offset < TIME_TOLERANCE_S
     reason = np.where(
         at_piece_start,
         _piece_start_reason(piece_start, stop_start[piece_stop], arrival, departure)[
@@ -719,8 +718,8 @@ def past_events_in_visit(
     bin_start = bins["risk_start_s"].to_numpy(dtype=float)
 
     # The candidate events of each bin by their end, then those of its visit.
-    lo = np.searchsorted(ev_end, bin_start - max_lag_s - _TIME_TOLERANCE_S, "left")
-    hi = np.searchsorted(ev_end, bin_start + _TIME_TOLERANCE_S, "right")
+    lo = np.searchsorted(ev_end, bin_start - max_lag_s - TIME_TOLERANCE_S, "left")
+    hi = np.searchsorted(ev_end, bin_start + TIME_TOLERANCE_S, "right")
     n_pairs = np.where(np.isnan(bin_visit), 0, np.maximum(hi - lo, 0))
     pair_bin = np.repeat(np.arange(len(bin_start)), n_pairs)
     pair_event = lo[pair_bin] + (
@@ -749,7 +748,7 @@ def _chain_end(
     before ``until`` (less 1e-5 s). ``ev_end`` is the end of each event's
     blocked time (its end plus the dead time); the blocked times are sorted
     by start and disjoint."""
-    tol = _TIME_TOLERANCE_S
+    tol = TIME_TOLERANCE_S
     t = np.asarray(t, dtype=float).copy()
     if not ev_start.size:
         return t
@@ -794,7 +793,7 @@ def _first_at_risk(
     risk_start : np.ndarray, shape (n_bins,)
     split : np.ndarray of bool, shape (n_bins,)
     """
-    tol = _TIME_TOLERANCE_S
+    tol = TIME_TOLERANCE_S
     risk = np.minimum(_chain_end(ev_start, ev_end, bin_start, bin_end), bin_end)
     split = np.zeros(bin_start.size, dtype=bool)
     if ev_start.size:
@@ -824,14 +823,14 @@ def _piece_start_reason(
     def _at(times: np.ndarray) -> np.ndarray:
         if not times.size:
             return np.zeros(piece_start.shape, dtype=bool)
-        return (np.abs(piece_start[:, None] - times[None, :]) < _TIME_TOLERANCE_S).any(
+        return (np.abs(piece_start[:, None] - times[None, :]) < TIME_TOLERANCE_S).any(
             axis=1
         )
 
     reason = np.full(piece_start.shape, "excluded_end", dtype=object)
     reason[_at(departure)] = "poke_out"
     reason[_at(arrival)] = "poke_in"
-    reason[np.abs(piece_start - piece_stop_start) < _TIME_TOLERANCE_S] = "stop_start"
+    reason[np.abs(piece_start - piece_stop_start) < TIME_TOLERANCE_S] = "stop_start"
     return reason
 
 
@@ -917,10 +916,9 @@ def _check_visit_times(
         known = (index >= 0) & (index < len(arrival))
         bad = ~known
         bad[known] = (
-            np.abs(first_in[placed][known] - arrival[index[known]]) > _TIME_TOLERANCE_S
+            np.abs(first_in[placed][known] - arrival[index[known]]) > TIME_TOLERANCE_S
         ) | (
-            np.abs(last_out[placed][known] - departure[index[known]])
-            > _TIME_TOLERANCE_S
+            np.abs(last_out[placed][known] - departure[index[known]]) > TIME_TOLERANCE_S
         )
         if bad.any():
             raise ValueError(
