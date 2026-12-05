@@ -183,7 +183,6 @@ The main analysis workflow is in `scripts/decoding/run_decoding_bandit.py`, whic
    - `NonLocalSortedSpikesDetector` for mPFC/OFC (uses sorted spikes)
 5. **Organize results**: Compute derived measures (ahead/behind distance, HPD)
 6. **Save outputs**: Results as NetCDF (.nc), models as pickle (.pkl)
-7. **Generate figurl**: Interactive visualization URL (optional)
 
 ### Key Decoding Parameters
 
@@ -211,9 +210,6 @@ uv run --frozen python scripts/decoding/run_decoding_bandit.py --animal chimi --
 
 # Decode specific session
 uv run --frozen python scripts/decoding/run_decoding_bandit.py --animal chimi --date 20200212 --epoch 02_r1
-
-# With an interactive figurl view of each decode
-uv run --frozen python scripts/decoding/run_decoding_bandit.py --animal chimi --create_figurl
 
 # Overwrite existing results
 uv run --frozen python scripts/decoding/run_decoding_bandit.py --animal chimi --overwrite

@@ -672,7 +672,7 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 
 Main script for running continuum neural decoding on spatial bandit task data.
 
-`generate_figurl`, `run_decode`, `main`
+`run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
