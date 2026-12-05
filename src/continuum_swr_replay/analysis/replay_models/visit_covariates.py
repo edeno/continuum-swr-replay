@@ -346,7 +346,6 @@ def visit_covariates(
         port experience.
     """
     require_columns(bins, [*SESSION_COLUMNS, "stop_id", "well_visit_id"], "bins")
-    require_columns(bins, list(SESSION_COLUMNS), "bins")
     key = one_session(
         bins[list(SESSION_COLUMNS)].astype(str), "bins", columns=SESSION_COLUMNS
     )
