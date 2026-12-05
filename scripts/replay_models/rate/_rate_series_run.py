@@ -27,7 +27,7 @@ stage at once; a worker never stops at a failed piece.
 THE RESPONSE. With ``simulated:<scenario>:<seed>`` the events of both kinds
 are drawn forward in time on the real visits from a planted truth
 (``simulated_response``), and the cohort step makes the rows from the drawn
-events (:func:`simulated_cohort`): every count, lag, exposure and duration of
+events (``simulated_response.simulated_cohort``): every count, lag, exposure and duration of
 a simulated run is of the drawn events; only the design (the visits, their
 bins before any event, the covariates) is real. The truth is stored beside
 the data set (``truth/<animal>.parquet``). The response ``real`` is refused
@@ -176,95 +176,6 @@ def require_response_allowed(response: Response, allowed: bool) -> None:
             "the response 'real' fits the real event starts; the project lead has "
             f"to allow it. Give {ALLOW_REAL} as well to run it."
         )
-
-
-def simulated_cohort(
-    sessions: Mapping[tuple, tuple],
-    no_events: pd.DataFrame,
-    qvals: pd.DataFrame | None,
-    response: Response,
-    *,
-    animal: str,
-    fit_bys: Sequence[str],
-    settings: vr.VisitRateSettings,
-) -> tuple[dict, dict, pd.DataFrame]:
-    """One animal's cohort rows of both rate kinds from events drawn forward on
-    its real visits (``simulated_response``), and the planted truth.
-
-    Each session's in-visit bins with no event give the time, the clocks, the
-    outcome and the covariates; the events are drawn there
-    (``simulated_response.draw_session``) and go through the cohort step
-    (``visit_rate.cohort_rows``) as real events do. No real event is read.
-
-    Parameters
-    ----------
-    sessions : mapping of session key to (stops, port experiences, excluded)
-    no_events : pd.DataFrame
-        An event table with no row (the columns only).
-    qvals : pd.DataFrame or None
-    response : Response
-        A simulated response.
-    animal : str
-    fit_bys : sequence of str
-        The run's units (the truth is made for each).
-    settings : VisitRateSettings
-        The run's settings (the grids of the truth).
-
-    Returns
-    -------
-    rate : dict
-        ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows.
-    events : dict
-        Session key -> every drawn event (``simulated_response.draw_session``:
-        with ``in_tables``, the events the rows are made from).
-    truth : pd.DataFrame
-        ``simulated_response.truth_table``.
-    """
-    scenario = sr.SCENARIOS[response.scenario]
-    free = {
-        key: vr.cohort_rows(
-            stops,
-            no_events,
-            experiences,
-            kind="SWR",
-            excluded_intervals=excluded,
-            qvals=qvals,
-        ).rows
-        for key, (stops, experiences, excluded) in sessions.items()
-    }
-    scales = sr.scales_of(free)
-    rate: dict = {"SWR": {}, "No SWR": {}}
-    events = {}
-    for key, (stops, experiences, excluded) in sessions.items():
-        events[key] = sr.draw_session(
-            free[key],
-            stops,
-            experiences,
-            excluded,
-            animal=animal,
-            scenario=scenario,
-            scales=scales,
-            seed=response.seed,
-            key=key,
-        )
-        for kind in rate:
-            rate[kind][key] = vr.cohort_rows(
-                stops,
-                sr.table_events(events[key]),
-                experiences,
-                kind=kind,
-                excluded_intervals=excluded,
-                qvals=qvals,
-            )
-    truth = sr.truth_table(
-        {key: rows.rows for key, rows in rate["SWR"].items()},
-        scenario,
-        scales,
-        animal=animal,
-        fit_bys=fit_bys,
-        settings=settings,
-    )
-    return rate, events, truth
 
 
 def truth_path(run_dir: Path, animal: str) -> Path:
@@ -3011,7 +2922,6 @@ __all__ = [
     "safe",
     "save_content_fit",
     "setup_device",
-    "simulated_cohort",
     "stage_main",
     "stage_parser",
     "stage_scripts",

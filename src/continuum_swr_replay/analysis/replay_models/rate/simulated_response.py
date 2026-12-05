@@ -143,6 +143,7 @@ __all__ = [
     "draw_session",
     "planted_log_ratio",
     "scales_of",
+    "simulated_cohort",
     "step_log_ratio",
     "table_events",
     "visit_rng",
@@ -1051,3 +1052,95 @@ def truth_table(
     columns = [*SESSION_COLUMNS, "fit_by", "kind", "reading", "name", "past_kind"]
     out = pd.concat(parts, ignore_index=True)[[*columns, "point", "truth"]]
     return out.assign(event_rule=scenario.event_rule, truth_of=TRUTH_OF)
+
+
+def simulated_cohort(
+    sessions: Mapping[tuple, tuple],
+    no_events: pd.DataFrame,
+    qvals: pd.DataFrame | None,
+    scenario: str,
+    seed: int,
+    *,
+    animal: str,
+    fit_bys: Sequence[str],
+    settings: vr.VisitRateSettings,
+) -> tuple[dict, dict, pd.DataFrame]:
+    """One animal's cohort rows of both rate kinds from events drawn forward on
+    its real visits, and the planted truth.
+
+    Each session's in-visit bins with no event give the time, the clocks, the
+    outcome and the covariates; the events are drawn there
+    (:func:`draw_session`) and go through the cohort step
+    (``visit_rate.cohort_rows``) as real events do. No real event is read.
+
+    Parameters
+    ----------
+    sessions : mapping of session key to (stops, port experiences, excluded)
+    no_events : pd.DataFrame
+        An event table with no row (the columns only).
+    qvals : pd.DataFrame or None
+    scenario : str
+        The planted scenario (a key of :data:`SCENARIOS`).
+    seed : int
+        The seed of the draw.
+    animal : str
+    fit_bys : sequence of str
+        The run's units (the truth is made for each).
+    settings : VisitRateSettings
+        The run's settings (the grids of the truth).
+
+    Returns
+    -------
+    rate : dict
+        ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows.
+    events : dict
+        Session key -> every drawn event (:func:`draw_session`: with
+        ``in_tables``, the events the rows are made from).
+    truth : pd.DataFrame
+        :func:`truth_table`.
+    """
+    planted = SCENARIOS[scenario]
+    free = {
+        key: vr.cohort_rows(
+            stops,
+            no_events,
+            experiences,
+            kind="SWR",
+            excluded_intervals=excluded,
+            qvals=qvals,
+        ).rows
+        for key, (stops, experiences, excluded) in sessions.items()
+    }
+    scales = scales_of(free)
+    rate: dict = {"SWR": {}, "No SWR": {}}
+    events = {}
+    for key, (stops, experiences, excluded) in sessions.items():
+        events[key] = draw_session(
+            free[key],
+            stops,
+            experiences,
+            excluded,
+            animal=animal,
+            scenario=planted,
+            scales=scales,
+            seed=seed,
+            key=key,
+        )
+        for kind in rate:
+            rate[kind][key] = vr.cohort_rows(
+                stops,
+                table_events(events[key]),
+                experiences,
+                kind=kind,
+                excluded_intervals=excluded,
+                qvals=qvals,
+            )
+    truth = truth_table(
+        {key: rows.rows for key, rows in rate["SWR"].items()},
+        planted,
+        scales,
+        animal=animal,
+        fit_bys=fit_bys,
+        settings=settings,
+    )
+    return rate, events, truth

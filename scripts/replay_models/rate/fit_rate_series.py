@@ -22,7 +22,7 @@ Commands:
   (``visit_rate.cohort_rows`` with ``qvals_table``) and the kind model's rows
   from them (``series_io.kind_cohort_from``); with a simulated response the
   rows are made from events drawn on the real visits
-  (``_rate_series_run.simulated_cohort``) and the planted truth is stored.
+  (``simulated_response.simulated_cohort``) and the planted truth is stored.
   Also each bin's room to its limit and the events' durations (the event
   rule's drop, ``event_rule_drop``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
@@ -131,7 +131,7 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
 def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
     """The cohort piece of a simulated response: every kind's cohort rows of
     one animal made from events drawn on its real visits
-    (``_rate_series_run.simulated_cohort``), the bins' rooms, the drawn
+    (``simulated_response.simulated_cohort``), the bins' rooms, the drawn
     events' durations, and the planted truth (``truth/<animal>.parquet``).
     No real event is read."""
     tables = rs.load_tables()
@@ -139,11 +139,12 @@ def simulated_cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> lis
     keys = plan.session_keys(piece.animal)
     sessions = {key: tables.session(key) for key in keys}
     no_events = next(iter(tables.events.values())).iloc[:0]
-    rate, events, truth = rs.simulated_cohort(
+    rate, events, truth = sr.simulated_cohort(
         {key: (s[0], s[2], s[3]) for key, s in sessions.items()},
         no_events,
         tables.qvals,
-        response,
+        response.scenario,
+        response.seed,
         animal=piece.animal,
         fit_bys=plan.fit_bys,
         settings=plan.visit_settings("animal"),
