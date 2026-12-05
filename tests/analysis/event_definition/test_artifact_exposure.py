@@ -365,17 +365,6 @@ class TestNoArtifactsChangeNothing:
 # --------------------------------------------------------------------------
 
 SCRIPTS = Path(__file__).resolve().parents[3] / "scripts"
-# The content contrast scripts read their tables through this module's
-# ``assemble_arm`` / ``assemble_patch``, so the checks are made there.
-CONTRAST_ASSEMBLY = (
-    SCRIPTS.parent
-    / "src"
-    / "continuum_swr_replay"
-    / "analysis"
-    / "replay_models"
-    / "contrast_aggregation.py"
-)
-
 #: The SWR-derived columns a fit or analysis reads from a stored table.
 SWR_COLUMNS = re.compile(
     r"\b(is_swr|is_swr_stop|n_swr_events|n_nonlocal_swr_events"
@@ -392,7 +381,7 @@ def _supported_scripts() -> list[Path]:
 
 
 def _fit_runners() -> list[Path]:
-    """The rate and content runners: ``replay_models/rate/fit_*`` (none today),
+    """The rate and content runners: ``replay_models/rate/fit_*``,
     ``replay_models/content/*fit*`` and ``replay_models/content/analyze_*content*``."""
     return sorted(
         {
@@ -473,22 +462,19 @@ def test_every_script_checks_the_source_of_the_swr_tables_it_reads():
 
 
 def test_every_fit_runner_reading_swr_columns_checks_its_tables_source():
-    """The content runners: a runner that names an
+    """The rate and content runners: a runner that names an
     SWR-derived column reads it from a schema-checked SWR table, whose source the
-    test above requires it to check."""
+    test above requires it to check. (Until 2026-12-05 the runners named here
+    were the retired content ladders'.)"""
     runners = _fit_runners()
     assert {path.name for path in runners} >= {
-        "fit_replay_content_models.py",
-        "fit_swr_contrast_content.py",
-        "analyze_uncertainty_content.py",
+        "fit_rate_series.py",
+        "fit_content_series.py",
     }
     for path in runners:
         text = path.read_text()
         if not SWR_COLUMNS.search(text):
             continue
-        readers = [path, *([CONTRAST_ASSEMBLY] if "assemble_arm(" in text else [])]
-        read_text = "".join(reader.read_text() for reader in readers)
-        assert "require_covariate_schema(" in read_text, path.name
-        assert "require_swr_source(" in read_text, path.name
-        for reader in readers:
-            assert _swr_tables_read_unchecked(reader) == [], (path.name, reader.name)
+        assert "require_covariate_schema(" in text, path.name
+        assert "require_swr_source(" in text, path.name
+        assert _swr_tables_read_unchecked(path) == [], path.name

@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import ast
 import re
-import sys
 from pathlib import Path
 
 import pytest
@@ -234,60 +233,12 @@ def test_table_path_defaults_to_parquet_under_replay_content():
     assert paths.table_path("qvals_table") == RC / "qvals_table.parquet"
 
 
-def test_every_swr_power_output_resolves_under_its_own_model_dir(tmp_path):
-    """The per-event ripple-power model is not a per-bin rate fit."""
-    import pandas as pd
-
-    from scripts.replay_models.coupling import fit_swr_power_model as mod
-
-    out_dir = paths.model_dir("per_event_swr_power", tmp_path)
-    mod._write_outputs(
-        out_dir,
-        coefs=pd.DataFrame({"a": [1.0]}),
-        z_reference={},
-        gate_audit=pd.DataFrame({"animal": ["chimi"]}),
-        cohort_records=[
-            {
-                "model": "swr_power",
-                "n_in": 1,
-                "n_events_excluded_pre_outcome": 2,
-                "n_events_excluded_outcome_imbalance": 3,
-            }
-        ],
-        smoke=False,
-    )
-    # The cohort CSV carries the power model's two split exclusion counts.
-    cohort = pd.read_csv(out_dir / "swr_power_cohort_audit.csv")
-    assert cohort[list(mod.COHORT_EXTRA_COLUMNS)].to_dict("records") == [
-        {
-            "n_events_excluded_pre_outcome": 2,
-            "n_events_excluded_outcome_imbalance": 3,
-        }
-    ]
-    written = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")}
-    assert written == {
-        "models_per_event_swr_power",
-        "models_per_event_swr_power/swr_power_model.pkl",
-        "models_per_event_swr_power/swr_power_model.z_reference_by_session.json",
-        "models_per_event_swr_power/swr_power_post_outcome_gate_audit.csv",
-        "models_per_event_swr_power/swr_power_cohort_audit.csv",
-    }
-
-
 @pytest.mark.parametrize(
     "name", ["events", "stop_table.parquet", "event_arm_table_swr_HPC", ""]
 )
 def test_table_path_refuses_a_name_outside_the_registry(name):
     with pytest.raises(KeyError, match="not a canonical table"):
         paths.table_path(name)
-
-
-def test_the_swr_power_command_line_writes_under_its_own_model_dir():
-    from scripts.replay_models.coupling import fit_swr_power_model as mod
-
-    assert mod.build_parser().parse_args([]).output_dir == (
-        RC / "models_per_event_swr_power"
-    )
 
 
 def test_the_qvals_builder_writes_beside_the_other_canonical_tables(monkeypatch):
@@ -337,51 +288,3 @@ def test_content_occupancy_writes_its_table_under_the_data_root(tmp_path, monkey
 
     assert output_dir == tmp_path / "content_occupancy"
     assert output_dir == paths.content_occupancy_dir()
-
-
-# Each run_refits figure script (and compare_content_estimators, a fit that
-# also draws), and where it writes: an expression on the imported script, or,
-# for one that calls ``figure_dir`` where it saves, None (its source is checked).
-FIGURE_SCRIPT_DEFAULTS = {
-    "scripts/figures/generate_uncertainty_content_figure.py": (
-        "_parse_args([]).output_dir",
-        "uncertainty_content",
-    ),
-    "scripts/replay_models/content/generate_replay_content_figures.py": (
-        "output_dir()",
-        "replay_content",
-    ),
-    "scripts/figures/generate_supp_pipeline_data_flow.py": (
-        "build_parser().parse_args([]).output_dir",
-        "qc_diagnosis",
-    ),
-    "scripts/figures/plot_swr_contrast_coefs.py": (None, "swr_contrast"),
-    "scripts/replay_models/content/compare_content_estimators.py": (
-        "_parse_args([]).figures_dir",
-        "content_estimators",
-    ),
-}
-
-
-@pytest.mark.parametrize("rel", sorted(FIGURE_SCRIPT_DEFAULTS))
-def test_figure_scripts_write_beside_a_staging_data_root(rel, tmp_path, monkeypatch):
-    # A run on another root (run_refits on a staging root, cwd the repo) must
-    # not write into the paper's figures. The root is read when the figure
-    # directory is resolved, so the script is imported here, root already set.
-    import importlib.util
-
-    expression, topic = FIGURE_SCRIPT_DEFAULTS[rel]
-    path = ROOT_DIR / rel
-    if expression is None:
-        source = path.read_text()
-        assert f'figure_dir("{topic}")' in source
-        assert "FIGURE_DIR" not in source
-        return
-    monkeypatch.setenv(paths.PROCESSED_DATA_DIR_ENV, str(tmp_path / "Processed-Data"))
-    monkeypatch.setenv("MPLBACKEND", "Agg")
-    spec = importlib.util.spec_from_file_location(path.stem, path)
-    module = importlib.util.module_from_spec(spec)
-    monkeypatch.setitem(sys.modules, spec.name, module)  # dataclasses look it up
-    spec.loader.exec_module(module)
-
-    assert eval("module." + expression) == tmp_path / "paper" / "figures" / topic
