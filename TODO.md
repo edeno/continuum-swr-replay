@@ -87,7 +87,7 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Scripts and figures that compute a reported statistic themselves.** Each
   summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d and Figure 6d call them, and the
+  "Reported numbers"). Figure 2's panels b and d call them, and the
   `scripts/pfc/` reports take the summary's statistics from them (the
   marked-family summary's are `analysis/pfc/marked_family_statistics.py`'s); their
   audit-only tables are still computed in the scripts.
@@ -184,12 +184,14 @@ Work that is deferred on purpose. Each item says when it should be done.
   name their own runners. A reason that is a value (what is not current, and what to
   rerun) would need no splitting and could not drift from the text.
   *When:* when another figure refuses on a staleness reason.
-- [ ] **Readers and staleness helpers live in the events builder.** The figures import
+- [ ] **The figures' readers live in the reported-values package.** The figures import
   `read_heldout_restriction`, `checked_reference`, `restriction_inputs_note`,
   `heldout_restriction_refusal` and `event_table_staleness` from
-  `reported/events.py` (removed in fa8fc372), a builder whose job is to name and describe values. Move the
-  readers and their checks into a module the builder and the figures both import.
-  *When:* when a third figure reads them, or at the next reorganization of `reported/`.
+  `reported/inputs.py`, which the events builder imports too. The behavior and
+  mPFC builders keep their inputs in their own packages (`behavior/inputs.py`,
+  `mpfc/inputs.py`). Move the events inputs into the events package, as the other
+  two have them, and the readers the figures use to a module outside `reported/`.
+  *When:* at the next reorganization of `reported/`.
 
 ## Event evidence
 
