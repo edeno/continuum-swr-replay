@@ -84,7 +84,7 @@ import pandas as pd
 
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, one_session
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
 from ..behavior.covariates.history import prepare_port_experiences
@@ -246,16 +246,6 @@ def _after_first_switch(patch: np.ndarray) -> np.ndarray:
     return np.maximum.accumulate(switched).astype(float)
 
 
-def _one_session(frame: pd.DataFrame, name: str) -> tuple:
-    require_columns(frame, list(SESSION_COLUMNS), name)
-    sessions = frame[list(SESSION_COLUMNS)].astype(str).drop_duplicates()
-    if len(sessions) != 1:
-        raise ValueError(
-            f"{name} must hold the rows of one session; it holds {len(sessions)}"
-        )
-    return tuple(sessions.iloc[0])
-
-
 def _visit_trials(
     pairs: pd.DataFrame, qvals: pd.DataFrame, port: np.ndarray
 ) -> pd.DataFrame:
@@ -365,7 +355,10 @@ def visit_covariates(
         port experience.
     """
     require_columns(bins, [*SESSION_COLUMNS, "stop_id", "well_visit_id"], "bins")
-    key = _one_session(bins, "bins")
+    require_columns(bins, list(SESSION_COLUMNS), "bins")
+    key = one_session(
+        bins[list(SESSION_COLUMNS)].astype(str), "bins", columns=SESSION_COLUMNS
+    )
     require_columns(qvals, list(_QVALS_COLUMNS), "qvals")
     if qvals["stop_id"].duplicated().any():
         raise ValueError("qvals must hold one row per stop_id")

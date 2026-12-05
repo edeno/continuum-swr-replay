@@ -224,7 +224,7 @@ def test_a_trial_with_two_values_is_refused():
 def test_bins_of_two_sessions_are_refused():
     bins = _bins()
     bins.loc[0, "epoch"] = "04_r2"
-    with pytest.raises(ValueError, match="one session"):
+    with pytest.raises(ValueError, match="one epoch at a time"):
         visit_covariates(bins, _experiences(), _qvals())
 
 

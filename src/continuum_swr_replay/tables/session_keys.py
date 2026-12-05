@@ -173,15 +173,20 @@ def subset_max_per_animal(
     return frame.merge(keep, on=list(SESSION_COLUMNS))
 
 
-def one_session(frame: pd.DataFrame, what: str) -> tuple:
+def one_session(
+    frame: pd.DataFrame, what: str, *, columns: tuple[str, ...] = SESSION_COLUMNS_DAY
+) -> tuple:
     """The ``(animal, day, epoch)`` of a frame that holds one epoch.
 
     Parameters
     ----------
     frame : pd.DataFrame
-        A per-epoch frame (a decode frame) carrying :data:`SESSION_COLUMNS_DAY`.
+        A per-epoch frame (a decode frame) carrying ``columns``.
     what : str
         What reads the frame, for the error.
+    columns : tuple of str
+        The session's columns: :data:`SESSION_COLUMNS_DAY` (a decode frame)
+        or :data:`SESSION_COLUMNS`.
 
     Returns
     -------
@@ -193,7 +198,7 @@ def one_session(frame: pd.DataFrame, what: str) -> tuple:
     ValueError
         If the frame holds rows of more than one epoch, or no row.
     """
-    sessions = frame[list(SESSION_COLUMNS_DAY)].drop_duplicates()
+    sessions = frame[list(columns)].drop_duplicates()
     if len(sessions) != 1:
         raise ValueError(f"{what} reads one epoch at a time, not {len(sessions)}")
     return tuple(sessions.iloc[0])
