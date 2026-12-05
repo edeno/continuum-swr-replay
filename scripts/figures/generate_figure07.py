@@ -1,898 +1,1375 @@
 #!/usr/bin/env python
-"""Generate Figure 7: mPFC units respond to SWRs and to no-SWR non-local events.
+"""Generate Figure 7: what mPFC units do around SWR and No SWR events, from
+the stored tables of a run of the mPFC model series (``docs/mpfc_series.md``).
+A draft: the runs are draft runs, and the values the text cites from them
+(``reported/mpfc/series.py``, the mPFC summary's ``series_*`` values) are
+pending.
 
-The two kinds of event are drawn separately and named as in Figures 2 and 3
-("SWR", "No SWR"); the figure's legend gives their colors. Here "SWR" is every
-detected SWR (the SWR source's events) and "No SWR" every non-local event that
-overlaps none: the two kernel blocks of the joint ``SWR + non_local_no_SWR``
-model. Each row asks one thing:
+The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
+and ``figure07.provenance.json``); a gallery of candidate example units and
+the table of the chosen units go to ``--gallery-dir`` (a research folder,
+not committed). This script replaced the older mPFC figure (the ``analysis/pfc``
+analysis) on 2026-12-03 (the lead).
 
-    One unit, then every unit
-        a — An example mPFC unit: its fitted modulation by each kind of event
-            (band: the pointwise penalized posterior-mode standard error, from
-            the joint fit's coefficient covariance) over its firing rate around
-            the starts of each kind's events.
-        b — Every unit's modulation by each kind, the units in one order (the
-            time of the peak of their SWR modulation). The color scale's ends
-            say that they also hold the changes beyond them.
-    The population
-        c — Population modulation by each kind, each unit's curve relative to
-            its own value at -200 ms (the reference of the Part 4 timing
-            values), reduced unit -> session -> animal: the mean over animals,
-            ± SEM over animals.
-        d — Left: the share of units whose event term improves held-out
-            deviance beyond the matched non-event control's null, bars pooled
-            over units (the mpfc summary's ``*_called_fraction`` values) and
-            dots one per animal
-            (``population_statistics.called_fraction_by_animal``). Right: each
-            unit's best model by held-out deviance.
+Nothing is fitted here. The script reads the run's summaries, its checks
+(goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
+events), and calls the analysis functions of ``analysis/replay_models/mpfc``
+(``event_rasters``, ``example_cells``, ``mpfc_series_statistics``) on them;
+the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
+colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
+with each kind's events: over all the run's days, the events of the set that
+reach a kept row of the day (the rows ``mpfc_series.prepare_day`` keeps;
+``event_rasters.events_reaching_by_epoch``), counted when the cohort files
+are read. A rate change is drawn as the firing rate relative to the
+baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
 
-Every fitted quantity in the figure comes from the estimator the bundles were
-fit with: a Poisson GLM with a Gaussian prior on the event-basis coefficients,
-and a peri-event kernel that returns to baseline at both ends of the ±250 ms
-fit window. The population significance is an empirical p-value from repeated
-matched-control draws (R = 1,000, with the finite-sample plus-one correction,
-so its minimum is 1/(R+1) ≈ 0.001). Panel d's unit share is a descriptive
-raw-p preview; population inference requires aggregation through session and
-animal.
+    a — example units (the lead's request), one column each, on one time
+        axis (-250 to +250 ms from the event's start, the kernel's window):
+        a raster (one row per event, the No SWR events in one block and the
+        SWR events in another, each in time order, a spike a tick in the
+        kind's color; a lag with no row of the unit's fit gray: no data;
+        each block's number of events beside it); the unit's observed firing
+        rate around each kind's events as a histogram of 20 ms bins (two of
+        the checks' 10 ms lag cells joined, ``event_rasters.joined_lag_rates``;
+        their observed spikes over their seconds; a row is in the lag cell of
+        its nearest event of the set; the outer units are 15 ms, so the last
+        bin is one 15 ms unit) under the model's smooth firing
+        rate around each kind's events (``event_rasters.fitted_lag_rate``: a
+        baseline times the kernel's rate change, the baseline the level that
+        reproduces the ``Q-kinds`` checks' expected spikes over the lag
+        units; the own history and the other terms are averaged into it),
+        with the kernel's band carried onto it; the fitted kernel of each
+        kind as the firing rate relative to baseline with its simultaneous
+        band (``Q-kinds``). Every event is drawn (no subsampling). No titles:
+        the units' identities are in the examples table and the provenance.
+        The rows are :data:`EXAMPLE_ROWS`; any one can be left out.
+    b — every unit's kernel as a rate change, SWR and No SWR images on one
+        diverging scale centered at 1 (its ends hold the values beyond), the
+        units in ONE order for both images: by the sign, then the lag of the
+        unit's SWR peak (``example_cells.image_order``). The order is taken
+        from the SWR image, so its diagonal is made by the ordering; the No
+        SWR image in the same order is the comparison.
+    c — how alike the kinds are per unit: each unit's peak log rate change
+        for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
+        point per unit; the peaks' rank correlation written on it: its mean
+        over the animals and its range over the animals' values), and per
+        animal the share of the units responding to
+        both whose peaks have one sign and the rank correlation of the two
+        peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
+        animal: the mean of its days; the mean over the animals with its
+        interval, ``values_over_animals``). A unit responds when its
+        simultaneous band excludes zero at some lag (``responding_cells``
+        on the stored ``kernel_curves``).
+    d — the population, by lag (``kernel_curves__over_animals``, ``Q-kinds``):
+        the SD over units of the log rate change (``cell_sd``) with its noise
+        floor (``cell_sd_noise_floor``, dashed in the kind's color), and the
+        mean over units (``cell_mean``) with its band; a thin line per animal
+        (``kernel_curves__spread_over_days``' ``day_mean``); and when the
+        responding units' responses peak: a histogram of each kind's peak
+        times (``peak_times``' ``peak_lag_s``) over the units that respond to
+        that kind (band excludes zero somewhere; a unit without a response
+        has no peak time), in 20 ms bins (two points of the 10 ms reading
+        grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
+        its days' shares, then averaged over the animals
+        (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
+        animal at its median peak time (the mean of its days' medians) and a
+        bar at the mean of the animals' medians.
+        The units counted per kind are in the cell's title and the
+        provenance. The kernels are held at zero at -250 and +250 ms, so no
+        peak sits at the window's edges. d has its own row; e and f the row
+        below it; g and h, the content and reward effects, a row of their own
+        (the lead, 2026-12-04).
+    e — the share of units with a response (``responding_share``, a dot per
+        animal from ``__spread_over_days``, the mean over the animals and its
+        interval from ``__over_animals``): SWR events and No SWR events
+        (``Q-kinds``), their difference (``k(E_swr) - k(E_noswr)``), and
+        ripples without a non-local event (``k(E_lfp_only)``, ``Q-lfp-only``).
+    f — the held-out summary: a labeled placeholder until the
+        cross-validation run's summary (``--heldout-dir``, the settings
+        folder ``<run>/heldout/<settings>``, its ``summary/``) exists; then
+        each comparison of :data:`HELDOUT_KIND_ENTRIES`' gain in nats per held-out spike, a row
+        each (non-local events against the SWRs alone, then the two kinds and
+        the SWRs without a non-local event), drawn as the rate and content
+        series' held-out panels turned on their side, at their animal unit: a
+        dot per animal (its units' summed gain over their summed held-out
+        spikes, over all its days, ``animal_gains``) and the mean over the
+        animals with the plain t interval over them in black
+        (``gain_summary``), on a symmetric log x axis with a dashed line at
+        zero (:data:`HELDOUT_F_AXIS`).
+    g — the share of units whose response depends on the content on the
+        current arm and on reward on this visit, per kind (``joint``:
+        ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
+        weights drawn are :data:`DEPENDENCE_PAIRS` (event length is in the
+        model, not drawn: the lead, 2026-12-03).
+    h — the held-out gains of what the response depends on
+        (:data:`HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm
+        and reward on this visit, each against ``Q-kinds``), drawn as f on its
+        own x axis (:data:`HELDOUT_H_AXIS`).
 
-The figure follows the standards of Figures 1 to 3: the publication style, one
-column grid for both rows, letters placed by row and column, and the checks
-that no text or panel runs into another (``check_placement``) and that the
-saved figure is inside the journal's limits (``check_journal_limits``).
+The example units (rule in ``example_cells``, the lead's decision of
+2026-12-03 16:40; the chosen units with their rate, events and strength are
+in the provenance and in ``figure07_draft_examples.csv``): eligible when the
+``Q-kinds`` fit is kept, the unit fires at least ``example_cells.MIN_RATE_HZ``
+on average over the rows of its fit and at least ``MIN_STRONG_EVENTS`` events
+of each kind reach its rows; its strength for a kind is the largest
+``|log rate change|`` over the simultaneous band's half-width at a lag where
+the band excludes zero, and its strength is the smaller of its two kinds'.
+Panel a shows three units whose response increases for both kinds and three
+whose response decreases for both, the strongest, at most two from one
+animal, the animals with the fewest columns first, chosen among the group's
+strongest ``STRONG_PER_GROUP`` units, the gallery's (a wider cut only when
+they cannot fill the columns; ``example_cells.strong_examples``), then the top "non-local only" unit (at
+least ``MIN_RATE_HZ`` too; model ``joint``). The earlier patterns' candidates
+stay in the gallery.
 
-Usage:
-    python scripts/figures/generate_figure07.py
-    python scripts/figures/generate_figure07.py --output-dir paper/figures/figure07
+The gallery (``figure07_draft_example_gallery.pdf``, a page per pattern, and
+the pages as PNG) draws the candidates exactly as panel a, labeled by animal,
+date, unit id, spikes and events.
+
+Usage
+-----
+    python scripts/figures/generate_figure07.py \\
+        --run-dir <data root>/replay_content/models_mpfc_series/draft1__response-real
 """
+
+from __future__ import annotations
 
 import argparse
 import logging
-import warnings
-from collections.abc import Sequence
+import sys
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import matplotlib.ticker as mticker
 import numpy as np
-from matplotlib.gridspec import GridSpec
-from matplotlib.ticker import MaxNLocator
+import pandas as pd
+from matplotlib.axes import Axes
+from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.figure import Figure
 
-import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    stop_cohort_suffix,
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+import continuum_swr_replay.visualization.figure_utilities as figure_utilities  # noqa: E402
+from continuum_swr_replay import paths  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    event_rasters as er,
 )
-from continuum_swr_replay.analysis.pfc import (
-    fit_immobility_models,
-    make_design_matrices,
-    population_statistics,
-    prepare_session,
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    example_cells as ex,
 )
-from continuum_swr_replay.analysis.pfc.batched_glm import DEFAULT_PENALTY_SIGMA
-from continuum_swr_replay.analysis.pfc.cohort import load_session_stop_cohort
-from continuum_swr_replay.analysis.pfc.fit import model_penalties
-from continuum_swr_replay.analysis.pfc.heldout import (
-    DEFAULT_CONTROL_DRAWS,
-    empirical_pvalue_floor,
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series as ms,
 )
-from continuum_swr_replay.analysis.pfc.load_population import (
-    CALLED_ALPHA,
-    MIN_FIRING_RATE_HZ,
-    load_population_data,
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_comparison as msc,
 )
-from continuum_swr_replay.analysis.pfc.modulation import (
-    curve_coefficients,
-    curve_standard_error,
-    in_report_window,
-    peri_event_rate,
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_io as msio,
 )
-from continuum_swr_replay.intervals import get_spikecount_per_time_bin
-from continuum_swr_replay.parameters import (
-    DEFAULT_NON_LOCAL_THRESHOLD,
-    SAMPLING_FREQUENCY,
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.paths import processed_data_dir
-from continuum_swr_replay.runs.device import configure_jax_gpu
-from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.palettes import COLORS
-from continuum_swr_replay.visualization.panel_layout import place_letters
-from continuum_swr_replay.visualization.publication_style import (
+from continuum_swr_replay.runs.io import write_json  # noqa: E402
+from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
+from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
+    save_figure,
+)
+from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+    MEAN_OFFSET,
+    NEUTRAL_DOTS,
+    draw_animal_gain,
+    draw_zero_line,
+)
+from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
+    KIND_COLORS,
+    RIPPLE_ONLY,
+    animal_mark,
+    draw_animal_shares,
+    draw_kernel_image,
+    draw_kernels,
+    draw_lag_rates,
+    draw_peak_scatter,
+    draw_peak_times,
+    draw_population,
+    draw_raster,
+    image_norm,
+    lag_axis,
+)
+from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
+from continuum_swr_replay.visualization.panel_layout import place_letters  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     SMALL_SIZE,
     check_journal_limits,
     check_placement,
     set_publication_style,
 )
+from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    KINDS,
+    check_complete,
+    check_drawn_summary,
+    set_title,
+)
+from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
+from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
-warnings.filterwarnings("ignore")
 
-# Inches: saved with 0.1 in margins, about 17 cm (Cell Press full width).
-WIDTH = 6.5
-HEIGHT = 5.0
+#: The model of the kinds (panels a to e), of the weighted terms (g) and of
+#: the SWRs without a non-local event (e), declared in
+#: ``mpfc_series_statistics`` with the terms (the mpfc summary reads them too).
+KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
+#: Each kind's kernel term and event set.
+KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
+EVENT_SETS = {"No SWR": "E_noswr", "SWR": "E_swr"}
+DIFFERENCE = mss.KIND_DIFFERENCE
+#: The three kinds of the ripple-only examples (model ``joint``): each one's
+#: event set and kernel.
+RIPPLE_SETS = {**EVENT_SETS, RIPPLE_ONLY: "E_lfp_only"}
+RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: mss.LFP_ONLY_KERNEL}
+#: The curves of panel d's spread: (model, term) -> kind.
+SPREAD_KINDS = {
+    (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
+    (KINDS_MODEL, KERNELS["SWR"]): "SWR",
+}
 
-# The two kinds of event, named and colored as in Figures 2 and 3: the bundle's
-# curve, the example session's event set, the population's curve, the name and
-# the color.
-KINDS = (
-    ("no_SWR", "non_local_no_SWR", "no_swr", "No SWR", COLORS["No SWR"]),
-    ("SWR", "SWR", "swr", "SWR", COLORS["SWR"]),
+#: The figure (in ``--output-dir``), the gallery and the examples table (in
+#: ``--gallery-dir``).
+FIGURE, GALLERY, EXAMPLES = (
+    "figure07",
+    "figure07_draft_example_gallery",
+    "figure07_draft_examples",
 )
+#: Lag cells of the checks (10 ms) joined into one bin of panel a's
+#: histogram: 20 ms bins (at 10 ms the low-rate cells' bins hold 0 to 3
+#: spikes and swing widely).
+HISTOGRAM_CELLS = 2
+#: Candidates per pattern in the gallery, and per group of the figure's
+#: strongest examples (pages of :data:`PER_PATTERN`).
+PER_PATTERN, STRONG_PER_GROUP = 5, 10
+#: The bootstrap of the similarity summary over the animals (the mpfc
+#: summary's too).
+N_DRAWS, SEED = mss.SIMILARITY_DRAWS, mss.SIMILARITY_SEED
 
-# ---------------------------------------------------------------------------
-# Panel a — Single-neuron example (overlaid SWR + non-SWR modulation)
-# ---------------------------------------------------------------------------
-
-
-#: Panel a's PSTH bin width, s.
-PSTH_BIN_S = 0.010
-
-#: The range panel a always shows: 0.5x to 2x, on the log-modulation scale.
-MODULATION_REFERENCE_BOUNDS = (np.log(0.5), np.log(2.0))
-
-
-def modulation_axis_bounds(drawn):
-    """Limits of the modulation axis, on the log scale the curves are drawn on.
-
-    The 0.5x to 2x reference range, widened where a curve or its band leaves it,
-    with 5 % of the drawn span as margin so a line on the limit is not half
-    clipped. A fixed range would cut off any curve or band that leaves it.
-
-    Parameters
-    ----------
-    drawn : list of np.ndarray
-        Every curve and band edge drawn on the axis (log modulation).
-
-    Returns
-    -------
-    tuple of float
-        ``(low, high)`` in log modulation.
-    """
-    data_low = min(float(np.min(values)) for values in drawn)
-    data_high = max(float(np.max(values)) for values in drawn)
-    margin = 0.05 * (data_high - data_low)
-    return (
-        min(MODULATION_REFERENCE_BOUNDS[0], data_low - margin),
-        max(MODULATION_REFERENCE_BOUNDS[1], data_high + margin),
-    )
-
-
-def modulation_axis_ticks(bounds):
-    """Fold-change ticks on the modulation axis: each power of two inside it.
-
-    Always 0.5, 1 and 2 (the reference range), plus 0.25, 4, 8 ... when the
-    limits were widened.
-    """
-    tolerance = 1e-9
-    low = int(np.ceil(bounds[0] / np.log(2) - tolerance))
-    high = int(np.floor(bounds[1] / np.log(2) + tolerance))
-    return [2.0**power for power in range(low, high + 1)]
-
-
-def plot_single_neuron_overlay(
-    axes,
-    lag_time,
-    spline_basis,
-    neuron_spike_times,
-    glm_results,
-    event_times,
-    model_configs,
-):
-    """Plot one unit's modulation by each kind of event over its firing rate
-    around the starts of each kind's events.
-
-    Sub-row 1 : one modulation-curve axis with a curve per config (the two
-                kinds of event on the same axes).
-    Sub-row 2 : the firing rate around event starts, one line per kind.
-
-    Each curve is read off its model's basis block exactly as the bundle's
-    shipped curves are (:data:`~continuum_swr_replay.analysis.pfc.modulation.CURVE_SOURCES`),
-    so the example unit shows the quantity the population panels draw. The
-    kinds are named by the figure's legend, so no legend is drawn here.
-
-    Parameters
-    ----------
-    axes : list of 2 matplotlib.axes.Axes
-        [ax_modulation, ax_psth]
-    lag_time : np.ndarray
-        Time lags in seconds (covers both positive and negative lags).
-    spline_basis : np.ndarray, shape (n_lags, n_basis)
-        Spline basis one event block of the parameters multiplies.
-    neuron_spike_times : np.ndarray
-        Spike times for the example unit (seconds).
-    glm_results : dict[str, fitted GLM result]
-        Full dict of fitted GLMs; only the models the configs' curves are read
-        off are plotted. Each needs ``params`` and ``covariance``, the
-        penalized posterior covariance of the parameters. The band is
-        ``curve +/- sqrt(b(lag)' cov b(lag))`` over the curve's own block, off
-        diagonal terms included, so it is the pointwise standard error the
-        shipped estimator gives -- not a maximum-likelihood interval drawn
-        around a penalized point estimate.
-    event_times : dict[str, pd.DataFrame]
-        Event interval tables keyed by name (columns: start_time, end_time).
-    model_configs : list of dict
-        Each entry: ``{"curve": str, "label": str, "color": str,
-        "event_key": str}``. ``curve`` is a key into ``CURVE_SOURCES`` (e.g.
-        ``"SWR"`` or ``"no_SWR"``, the two blocks of the joint
-        ``SWR + non_local_no_SWR`` model), ``event_key`` is a key into
-        ``event_times`` (used for the firing rate).
-
-    """
-    ax_mod, ax_psth = axes
-    lag_bounds = lag_time[0], lag_time[-1]
-    lag_ms = 1e3 * lag_time
-
-    # ── Sub-row 1: overlaid modulation curves ──
-    # The block is the design's own order (``CURVE_SOURCES``), not the order
-    # the model's name lists its classes in.
-    n_basis = spline_basis.shape[1]
-    drawn = []
-    for cfg in model_configs:
-        model, coefficients = curve_coefficients(cfg["curve"], n_basis)
-        result = glm_results[model]
-        modulation, standard_error = curve_standard_error(
-            spline_basis,
-            np.asarray(result.params)[coefficients],
-            np.asarray(result.covariance)[coefficients, coefficients],
-        )
-        upper = modulation + standard_error
-        lower = modulation - standard_error
-        drawn += [modulation, upper, lower]
-
-        ax_mod.plot(lag_ms, modulation, color=cfg["color"], label=cfg["label"])
-        ax_mod.fill_between(lag_ms, lower, upper, color=cfg["color"], alpha=0.2, lw=0)
-
-    ax_mod.axhline(0, color="black", linestyle="--", linewidth=0.5)
-    ax_mod.axvline(0, color="black", linestyle="--", linewidth=0.5)
-    modulation_bounds = modulation_axis_bounds(drawn)
-    ax_mod.set_ylim(modulation_bounds)
-    modulation_ticks = modulation_axis_ticks(modulation_bounds)
-    ax_mod.set_yticks(np.log(modulation_ticks))
-    ax_mod.set_yticklabels([f"{tick:g}" for tick in modulation_ticks])
-    ax_mod.set_ylabel("GLM\nmodulation")
-    ax_mod.tick_params(labelbottom=False)
-    ax_mod.set_title(
-        "Example mPFC unit (penalized fit, ±1 posterior SE)",
-        fontsize=SMALL_SIZE,
-        pad=4,
-    )
-
-    # ── Sub-row 2: the firing rate around event starts ──
-    # The rate in 10-ms lag bins around each event start, per kind of event.
-    for cfg in model_configs:
-        events = event_times[cfg["event_key"]]
-        if len(events) == 0:
-            continue
-        psth_centers, rate = peri_event_rate(
-            neuron_spike_times,
-            events["start_time"].to_numpy(),
-            lag_bounds,
-            bin_s=PSTH_BIN_S,
-        )
-        ax_psth.plot(1e3 * psth_centers, rate, color=cfg["color"], label=cfg["label"])
-
-    ax_psth.axvline(0, color="black", linestyle="--", linewidth=0.5)
-    ax_psth.set_xlim(lag_ms[0], lag_ms[-1])
-    ax_psth.set_xticks((lag_ms[0], 0, lag_ms[-1]))
-    ax_psth.set_xlabel("Time from event start (ms)")
-    ax_psth.set_ylabel("Firing\nrate (Hz)")
-
-
-# ---------------------------------------------------------------------------
-# Panel b — Population heatmaps (accepts axes)
-# ---------------------------------------------------------------------------
-
-
-#: Panel b's color scale ends at this rate change and its inverse; a larger
-#: change is drawn in the end's color, which the scale's end labels say.
-MODULATION_COLOR_LIMIT = 2.0
-
-
-def plot_population_heatmaps(modulations, lag_time, axes):
-    """Every unit's modulation by each kind of event, on ``axes`` (SWR, then
-    No SWR), the units in one order: the time of the peak of their SWR
-    modulation. The SWR panel is first because it sets the order.
-
-    Parameters
-    ----------
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves (log rate), keys ``swr`` and ``no_swr``.
-    lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-    axes : list of 2 matplotlib.axes.Axes
-        The SWR panel and the No SWR panel.
-
-    Returns
-    -------
-    matplotlib.image.AxesImage
-        The last image, for the shared color scale.
-    """
-    peak_times = lag_time[np.argmax(np.abs(modulations["swr"]), axis=0)]
-    order = np.argsort(peak_times)
-    limit = np.log(MODULATION_COLOR_LIMIT)
-    lag_ms = 1e3 * lag_time
-    for ax, (_, _, key, name, color) in zip(axes, reversed(KINDS), strict=True):
-        image = ax.imshow(
-            modulations[key][:, order].T,
-            aspect="auto",
-            cmap="RdBu_r",
-            vmin=-limit,
-            vmax=limit,
-            extent=[lag_ms[0], lag_ms[-1], len(order), 0],
-            interpolation="none",
-        )
-        ax.axvline(0, color="k", linewidth=0.5, linestyle="--")
-        # Half way to each end: the two panels' end ticks would run together.
-        ax.set_xticks((0.5 * lag_ms[0], 0, 0.5 * lag_ms[-1]))
-        ax.yaxis.set_major_locator(MaxNLocator(4, integer=True))
-        ax.set_title(name, fontsize=SMALL_SIZE, color=color, pad=2)
-    return image
-
-
-# ---------------------------------------------------------------------------
-# Panel c — Population average (accepts ax)
-# ---------------------------------------------------------------------------
-
-
-def plot_population_average(modulations, pop_df, lag_time, ax):
-    """Plot the animal-balanced population modulation ± SEM over animals.
-
-    Each unit's curve is taken relative to its own value at the window's first
-    lag (−200 ms), the reference the Part 4 timing values use, so the panel shows
-    the event-locked change rather than the whole-window level that low-rate
-    units carry. The curves are then reduced unit -> session -> animal
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.animal_balanced_unit_curve`):
-    every animal weighs the same however many of the units are its, and the
-    band is the standard error over animals. The kinds are named by the
-    figure's legend.
-
-    Parameters
-    ----------
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves, keys ``swr`` and ``no_swr``.
-    pop_df : pd.DataFrame
-        One row per unit, in the order of the columns of ``modulations``, with
-        ``nwb_file_name``, ``epoch_name`` and ``animal``.
-    lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-    ax : matplotlib.axes.Axes
-        The panel's axes.
-    """
-    lag_ms = lag_time * 1000
-    sessions = (pop_df["nwb_file_name"] + "_" + pop_df["epoch_name"]).to_numpy()
-    animals = pop_df["animal"].to_numpy()
-
-    for _, _, name, label, color in KINDS:
-        arr = modulations[name] - modulations[name][:1]
-        mean, sem = population_statistics.animal_balanced_unit_curve(
-            arr, sessions, animals
-        )
-
-        ax.plot(lag_ms, mean, color=color, label=label)
-        ax.fill_between(lag_ms, mean - sem, mean + sem, color=color, alpha=0.2, lw=0)
-
-    ax.axhline(0, color="k", linewidth=0.5, linestyle="--")
-    ax.axvline(0, color="k", linewidth=0.5, linestyle="--")
-    ax.set_xlabel("Time from event start (ms)")
-    ax.set_ylabel(f"Log firing rate change re {lag_ms[0]:.0f} ms\n(mean over animals)")
-    ax.set_xlim(lag_ms[0], lag_ms[-1])
-    ax.set_xticks((lag_ms[0], 0, lag_ms[-1]))
-    ax.set_title(
-        f"Mean over {pop_df['animal'].nunique()} animals ± SEM "
-        f"({modulations['swr'].shape[1]:,} units)",
-        fontsize=SMALL_SIZE,
-        pad=4,
-    )
-
-
-# ---------------------------------------------------------------------------
-# Panel d — Held-out significance + best model (accepts axes)
-# ---------------------------------------------------------------------------
-
-#: Panel d's bars: how each is labeled, which held-out test it reads, and its
-#: color. "Non-local" is every non-local event, with or without an SWR. The
-#: "beyond control" bar is the engagement comparison -- does a no-SWR event
-#: predict held-out spikes beyond a duration-matched non-event baseline drawn
-#: from the same bouts?
-SIGNIFICANCE_BARS = (
-    ("SWR", "SWR", "SWR"),
-    ("Non-local", "non_local", "Non-Local"),
-    ("No SWR", "non_local_no_SWR", "No SWR"),
-    ("Beyond\ncontrol", "engagement", "Combined"),
+#: Panel e's groups: label, model, term, color.
+SHARE_GROUPS = (
+    ("No\nSWR", KINDS_MODEL, KERNELS["No SWR"], KINDS["No SWR"]),
+    ("SWR", KINDS_MODEL, KERNELS["SWR"], KINDS["SWR"]),
+    ("SWR \u2260\nNo SWR", KINDS_MODEL, DIFFERENCE, NEUTRAL_DOTS),
+    (
+        "SWR\nwithout a\nnon-local\nevent",
+        LFP_ONLY_MODEL,
+        mss.LFP_ONLY_KERNEL,
+        REFERENCE_COLOR,
+    ),
 )
+#: Panel g's pairs: label and the weight of the weighted kernels
+#: (``mpfc_series_statistics.weighted_term``: ``k(E_swr:<weight>)`` and
+#: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
+#: the previous well, the arms of the other patches) is one more line.
+DEPENDENCE_PAIRS = (
+    ("Content on\nthe current\narm", mss.CONTENT_WEIGHT),
+    ("Reward\non this\nvisit", mss.REWARD_WEIGHT),
+)
+#: The held-out panels' comparisons when the held-out summary exists:
+#: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
+#: ``HELDOUT_DEPENDENCE_ENTRIES`` (panel h), declared there because the
+#: mpfc summary reads the same entries.
+HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
+HELDOUT_DEPENDENCE_ENTRIES = msc.HELDOUT_DEPENDENCE_ENTRIES
 
 
-def _label_bars(ax, heights):
-    """Write each bar's percent above it, in one row along the top of the axes:
-    clear of the bars and of the animals' dots, whose spread would otherwise
-    set each label's height."""
-    for x, height in enumerate(heights):
-        if height > 2:
-            ax.annotate(
-                f"{height:.0f}%",
-                (x, 1.0),
-                xycoords=ax.get_xaxis_transform(),
-                xytext=(0, -1),
-                textcoords="offset points",
-                ha="center",
-                va="top",
-                fontsize=SMALL_SIZE,
+@dataclass(frozen=True)
+class HeldoutAxis:
+    """A held-out panel's symmetric log x axis (nats per held-out spike):
+    linear within ``linear`` of zero, its limits, labeled ticks and unlabeled
+    ``minor`` ticks (labels there would run into their neighbors on a narrow
+    axis); its rows at 0, 1, ... down the y axis, with
+    :data:`HELDOUT_GROUP_GAP` more room after row ``group_end`` (none when
+    ``None``)."""
+
+    limits: tuple[float, float]
+    ticks: tuple[float, ...]
+    minor: tuple[float, ...]
+    linear: float = 0.001
+    group_end: int | None = None
+
+
+#: Panel f's axis and panel h's, chosen from the draft run (``draft2cv``'s
+#: ``gain_summary`` and ``animal_gains``) so that every animal's dot and every
+#: interval is inside it and the gains of order 0.001 are resolved. f: the
+#: lowest is j16's dot of ``Q-lfp-only`` (-0.079), the highest an interval's
+#: end (0.028). h: from -0.0046 (content's interval) to 0.0140 (j16's dot of
+#: content). (Chosen at the day unit, -0.087 to 0.045 and -0.0077 to 0.0155;
+#: the animal unit's values lie inside.)
+HELDOUT_F_AXIS = HeldoutAxis(
+    limits=(-0.2, 0.1),
+    ticks=(-0.01, 0, 0.01),
+    minor=(-0.1, -0.001, 0.001, 0.1),
+    group_end=2,
+)
+HELDOUT_H_AXIS = HeldoutAxis(
+    limits=(-0.03, 0.03), ticks=(-0.01, 0, 0.01), minor=(-0.001, 0.001)
+)
+HELDOUT_GROUP_GAP = 0.5
+
+
+# --- Reading -----------------------------------------------------------------------
+
+
+def _read(
+    run_dir: Path,
+    name: str,
+    models: Sequence[str] | None = None,
+    terms: Iterable[str] | None = None,
+) -> pd.DataFrame:
+    """A summary table of the run, its rows of ``models`` and ``terms`` only
+    (every one when None), checked whole."""
+    path = Path(run_dir) / "summaries" / f"{name}.parquet"
+    filters = [("model", "in", list(models))] if models else []
+    if terms is not None:
+        filters.append(("term", "in", list(terms)))
+    table = pd.read_parquet(path, filters=filters or None)
+    check_complete(table, name)
+    return table.drop(columns=["response", "run_id"], errors="ignore")
+
+
+def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
+    """The run's summary tables the figure reads, by name (a table read for
+    another model than ``Q-kinds`` is named for it: ``joint_cells``, ...)."""
+    models = [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
+    return {
+        "cells": _read(run_dir, "cells", [KINDS_MODEL]),
+        "joint_cells": _read(run_dir, "cells", [JOINT]),
+        "joint_kernel_curves": _read(
+            run_dir, "kernel_curves", [JOINT], RIPPLE_KERNELS.values()
+        ),
+        "joint_peak_times": _read(
+            run_dir, "peak_times", [JOINT], RIPPLE_KERNELS.values()
+        ),
+        "kernel_curves": _read(run_dir, "kernel_curves", [KINDS_MODEL]),
+        "kernel_difference_curves": _read(
+            run_dir, "kernel_difference_curves", [KINDS_MODEL]
+        ),
+        "peak_times": _read(run_dir, "peak_times", [KINDS_MODEL]),
+        "kernel_curves__over_animals": _read(
+            run_dir, "kernel_curves__over_animals", [KINDS_MODEL]
+        ),
+        "kernel_curves__spread_over_days": _read(
+            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL]
+        ),
+        "responding_share__over_animals": _read(
+            run_dir, "responding_share__over_animals", models
+        ),
+        "responding_share__spread_over_days": _read(
+            run_dir, "responding_share__spread_over_days", models
+        ),
+    }
+
+
+def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
+    """A day's checks piece of ``model``, named as the runner names it
+    (``assess_mpfc_series.py``)."""
+    piece = rs.Piece("checks", animal, model=model, fit_by=date)
+    return Path(run_dir) / "checks" / piece.name
+
+
+def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
+    """The cross-validation run's held-out summary of one settings folder
+    (``<run>/heldout/<settings>``; ``mpfc_series_io.heldout_summary``:
+    ``gain_summary`` and ``animal_gains``), each checked whole
+    (``check_complete``), or None while the folder has no summary.
+
+    Raises
+    ------
+    ValueError
+        If the summary has no ``animal_gains`` (made before the animal unit,
+        2026-12-04) or a table is partial.
+    """
+    if settings_dir is None:
+        return None
+    if not (Path(settings_dir) / "summary" / "gain_summary.parquet").exists():
+        return None
+    tables = msio.heldout_summary(settings_dir)
+    for name, table in tables.items():
+        check_complete(table, f"heldout {name}")
+    return tables
+
+
+# --- The example cells ---------------------------------------------------------------
+
+
+@dataclass
+class Example:
+    """One cell as panel a draws it."""
+
+    animal: str
+    session_date: str
+    cell_id: int
+    pattern: str
+    n_spikes: int
+    rasters: dict[str, er.EventRaster]
+    observed: dict[str, pd.DataFrame]
+    rates: dict[str, pd.DataFrame]
+    curves: dict[str, pd.DataFrame]
+
+
+@dataclass
+class Inputs:
+    """What the figure draws: the summaries, the examples, the counts; the
+    candidates' table and the figure's units (the examples table, written
+    beside the gallery)."""
+
+    summaries: dict[str, pd.DataFrame]
+    calls: pd.DataFrame
+    similarity_days: pd.DataFrame
+    figure_examples: list[Example]
+    gallery: list[Example]
+    events_by_kind: dict[str, int]
+    heldout: dict[str, pd.DataFrame] | None = None
+    record: dict = field(default_factory=dict)
+    candidates: pd.DataFrame = field(default_factory=pd.DataFrame)
+    figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
+
+
+def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
+    """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
+    which refuses a file of another format), made ready as its models were
+    (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
+    stored = mrun.cohort_file(mrun.cohort_path(run_dir, animal, date))
+    return ms.prepare_day(stored["day"])
+
+
+def _reaching_by_epoch(day: ms.PreparedDay) -> dict[str, pd.Series]:
+    """Each kind's events that reach a row of the day, per epoch
+    (``event_rasters.events_reaching_by_epoch``)."""
+    return {
+        kind: er.events_reaching_by_epoch(day.rows, day.events[s], day.slices)
+        for kind, s in RIPPLE_SETS.items()
+    }
+
+
+def _event_counts(
+    by_epoch: Mapping[str, pd.Series], cells: pd.DataFrame
+) -> pd.DataFrame:
+    """Each cell's events of each kind that reach a row of its fit: the
+    events reaching a row per epoch (:func:`_reaching_by_epoch`), summed over
+    the epochs the cell is not silent in."""
+    out = []
+    for _, cell in cells.iterrows():
+        silent = set(er.silent_epochs(cell["silent_epochs"]))
+        counts = {
+            kind: int(sum(n for epoch, n in series.items() if epoch not in silent))
+            for kind, series in by_epoch.items()
+        }
+        out.append(
+            {
+                "cell_id": int(cell["cell_id"]),
+                "n_events_swr": counts["SWR"],
+                "n_events_noswr": counts["No SWR"],
+                "n_events_lfp_only": counts[RIPPLE_ONLY],
+            }
+        )
+    return pd.DataFrame(out)
+
+
+#: A unit's key in the summary tables.
+KEY = ["animal", "session_date", "cell_id"]
+
+
+def _by_term(table: pd.DataFrame, value: str, **pivot: object) -> pd.DataFrame:
+    """``table``'s ``value`` with a column per term, a row per unit
+    (``pivot_table`` with ``pivot``)."""
+    return table.pivot_table(index=KEY, columns="term", values=value, **pivot)
+
+
+def _with_terms(
+    table: pd.DataFrame, wide: pd.DataFrame, names: Mapping[str, str]
+) -> pd.DataFrame:
+    """``table`` with the terms ``names`` of ``wide`` (:func:`_by_term`), each
+    renamed (term -> column), joined on the unit (a unit without one: NaN)."""
+    columns = wide[list(names)].rename(columns=names).reset_index()
+    return table.merge(columns, on=KEY, how="left")
+
+
+def _fit_kept(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` with ``fit_kept`` (its ``why_no_value`` empty) in place of
+    ``why_no_value``."""
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
+def example_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell of the days with checks, in ``example_cells``' columns."""
+    peaks = _by_term(summaries["peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
+    )
+    table = _with_terms(
+        table, peaks, {KERNELS["SWR"]: "peak_swr", KERNELS["No SWR"]: "peak_noswr"}
+    )
+    table = _with_terms(
+        table,
+        wide,
+        {
+            KERNELS["SWR"]: "call_swr",
+            KERNELS["No SWR"]: "call_noswr",
+            DIFFERENCE: "call_difference",
+        },
+    )
+    return _fit_kept(table)
+
+
+def make_example(
+    day: ms.PreparedDay,
+    row: pd.Series,
+    summaries: Mapping[str, pd.DataFrame],
+    residuals: pd.DataFrame,
+    ripple: bool = False,
+) -> Example:
+    """One cell's rasters, rates and kernels (:class:`Example`): of the two
+    kinds and ``Q-kinds``, or with ``ripple`` of the three kinds and
+    ``joint`` (its cells, kernels and checks), one model for every row."""
+    cell = int(row["cell_id"])
+    sets = RIPPLE_SETS if ripple else EVENT_SETS
+    kernels = RIPPLE_KERNELS if ripple else KERNELS
+    cells = summaries["joint_cells" if ripple else "cells"]
+    info = cells[
+        (cells["animal"] == row["animal"])
+        & (cells["session_date"] == row["session_date"])
+        & (cells["cell_id"] == cell)
+    ].iloc[0]
+    silent = er.silent_epochs(info["silent_epochs"])
+    if silent:
+        keep = er.rows_in_cell_fit(day.rows, silent)
+        rows, counts = day.rows.loc[keep], np.asarray(day.counts)[keep, cell]
+    else:  # every row of the day: no copy
+        rows, counts = day.rows, np.asarray(day.counts)[:, cell]
+    slices = er.cell_fit_slices(day.slices, silent)
+    curves = summaries["joint_kernel_curves" if ripple else "kernel_curves"]
+    mine = curves[
+        (curves["animal"] == row["animal"])
+        & (curves["session_date"] == row["session_date"])
+        & (curves["cell_id"] == cell)
+    ]
+    cell_residuals = residuals[residuals["cell_id"] == cell]
+    return Example(
+        animal=row["animal"],
+        session_date=row["session_date"],
+        cell_id=cell,
+        pattern=row["pattern"],
+        n_spikes=int(info["n_spikes"]),
+        rasters={
+            kind: er.event_raster(rows, counts, day.events[s], slices=slices)
+            for kind, s in sets.items()
+        },
+        observed={
+            kind: er.joined_lag_rates(er.lag_rates(cell_residuals, s), HISTOGRAM_CELLS)
+            for kind, s in sets.items()
+        },
+        rates={
+            kind: er.fitted_lag_rate(
+                er.lag_rates(cell_residuals, s), mine[mine["term"] == kernels[kind]]
             )
-
-
-def plot_significance(
-    df, ax, alpha=CALLED_ALPHA, n_control_draws=DEFAULT_CONTROL_DRAWS
-):
-    """Descriptive share of units whose regressor beats the control null: bars
-    pooled over units, dots one per animal.
-
-    A unit counts when its plus-one Monte Carlo p-value is below ``alpha``.
-    The denominator is the units actually tested for that class: a unit whose
-    session had no events of a class is untested for it, not a negative
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.called_fractions`).
-    An animal's share is the mean of its sessions' shares
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.called_fraction_by_animal`).
-    This is a descriptive implementation preview, not population inference:
-    units within a session and animal are not independent replicates.
-
-    The p-value is ``(r + 1) / (R + 1)`` over ``R`` usable draws, so it cannot
-    be zero. Every share here inherits that resolution, which is why
-    ``n_control_draws`` is drawn on the panel. The dashed line is ``alpha``,
-    the share called by chance.
-
-    Parameters
-    ----------
-    df : pd.DataFrame
-        One row per unit: the held-out p-value columns, and the ``animal``,
-        ``nwb_file_name`` and ``epoch_name`` the animals' shares group by.
-    ax : matplotlib.axes.Axes
-    alpha : float
-        The raw empirical-p threshold.
-    n_control_draws : int
-        Matched-control draws in each unit's null.
-    """
-    fractions = population_statistics.called_fractions(df, alpha)["fraction"]
-    ax.axhline(100 * alpha, color="0.5", linewidth=0.6, linestyle="--")
-    ax.annotate(
-        "chance",
-        (1.0, 100 * alpha),
-        xycoords=ax.get_yaxis_transform(),
-        xytext=(2, 0),
-        textcoords="offset points",
-        ha="left",
-        va="center",
-        color="0.4",
-        fontsize=SMALL_SIZE,
-    )
-    labels, heights, tops = [], [], []
-    for x, (label, name, color) in enumerate(SIGNIFICANCE_BARS):
-        height = 100 * fractions[name]
-        animals = (
-            100
-            * population_statistics.called_fraction_by_animal(df, name, alpha)[
-                "fraction"
-            ].to_numpy()
-        )
-        ax.bar(x, height, width=0.7, color=COLORS[color], edgecolor="none")
-        ax.scatter(
-            x + np.linspace(-0.16, 0.16, len(animals)) * (len(animals) > 1),
-            animals,
-            s=3,
-            color="k",
-            lw=0,
-            zorder=3,
-        )
-        labels.append(label)
-        heights.append(height)
-        tops.append(max(height, animals.max()))
-    _label_bars(ax, heights)
-
-    ax.set_xticks(range(len(labels)), labels, rotation=30, ha="right")
-    ax.set_ylabel("% units")
-    ax.set_ylim(0, max(100 * alpha * 1.2, max(tops) * 1.25))
-    # Say both the raw-p threshold and R on the panel: this is a descriptive
-    # preview, and its Monte Carlo resolution is part of what the bars mean.
-    # Left-aligned and in short lines: the panel is narrow.
-    min_pvalue = empirical_pvalue_floor(n_control_draws)["min_pvalue"]
-    ax.set_title(
-        f"Raw empirical p < {alpha:g}\n(descriptive)\n"
-        f"R={n_control_draws}, min p={min_pvalue:.3f}",
-        fontsize=SMALL_SIZE,
-        loc="left",
+            for kind, s in sets.items()
+        },
+        curves={kind: mine[mine["term"] == t] for kind, t in kernels.items()},
     )
 
 
-def plot_best_model_selection(df, ax):
-    """Distribution of the best model per unit, by held-out deviance.
-
-    Each bar is a share of the units with a best model
-    (:func:`~continuum_swr_replay.analysis.pfc.population_statistics.best_model_fractions`).
-    """
-    model_order = ["constant", "SWR", "non_local", "SWR + non_local_no_SWR"]
-    model_labels = ["Constant", "SWR", "Non-local", "SWR +\nNo SWR"]
-    model_colors = ["0.6", COLORS["SWR"], COLORS["Non-Local"], COLORS["Combined"]]
-
-    fractions = population_statistics.best_model_fractions(df, model_order)
-    heights = [100 * fractions[m] for m in model_order]
-
-    ax.bar(
-        range(len(heights)), heights, width=0.7, color=model_colors, edgecolor="none"
+def ripple_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell, in ``example_cells.ripple_patterns``' columns, from
+    the ``joint`` fits."""
+    names = {"No SWR": "noswr", "SWR": "swr", RIPPLE_ONLY: "lfp_only"}
+    peaks = _by_term(summaries["joint_peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["joint_cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
     )
-    _label_bars(ax, heights)
-    ax.set_xticks(range(len(model_labels)), model_labels, rotation=30, ha="right")
-    ax.set_ylabel("% units")
-    ax.set_ylim(0, max(heights) * 1.25)
-    ax.set_title("Best model\n(held-out deviance)", fontsize=SMALL_SIZE, loc="left")
+    for kind, term in RIPPLE_KERNELS.items():
+        table = _with_terms(table, peaks, {term: f"peak_{names[kind]}"})
+        table = _with_terms(table, wide, {term: f"call_{names[kind]}"})
+    called = [c for c in table if c.startswith("call_")]
+    table[called] = table[called].fillna("")
+    return _fit_kept(table)
 
 
-# ---------------------------------------------------------------------------
-# Main Figure Assembly
-# ---------------------------------------------------------------------------
-
-
-def generate_figure(
-    nwb_file_name="wilbur20210329_.nwb",
-    epoch_name="02_r1",
-    neuron_ind=27,
-    data_dir=None,
-    stop_cohort="at_well",
-    fitter="jax",
-    penalty_sigma=DEFAULT_PENALTY_SIGMA,
-):
-    """Generate composite Figure 7.
-
-    Parameters
-    ----------
-    nwb_file_name : str
-        NWB file for the single-neuron example.
-    epoch_name : str
-        Epoch name.
-    neuron_ind : int
-        mPFC neuron index.
-    data_dir : Path
-        Directory containing processed data.
-    stop_cohort : {"at_well", "all_stops"}
-        Population the panels describe. The example neuron is refit here, so it
-        must be cut the same way the population bundle in ``data_dir`` was; the
-        suffixed ``_allstops`` bundle is read for ``all_stops``.
-    fitter : {"jax"}
-        Backend the example neuron's GLMs are fit with -- the batched one the
-        population bundle was fit with, and the only one with a penalized path.
-    penalty_sigma : float
-        Prior standard deviation of an event-basis coefficient, on the log-rate
-        scale. Only the canonical prior is accepted: the runner writes a
-        sensitivity bundle with ``n_control_draws = 0``, so it has no
-        matched-control null for panel d.
-
-    Returns
-    -------
-    fig : matplotlib.figure.Figure
-
-    Raises
-    ------
-    ValueError
-        If ``penalty_sigma`` is not the canonical prior, before anything is
-        loaded or fit: that bundle has no held-out p-values for panel d.
-    """
-    if data_dir is None:
-        data_dir = processed_data_dir()
-    if float(penalty_sigma) != DEFAULT_PENALTY_SIGMA:
-        raise ValueError(
-            f"penalty_sigma={penalty_sigma} names a sensitivity bundle, which "
-            "run_pfc_analysis_bandit.py writes without "
-            "the matched-control null (n_control_draws=0), so panel d has no "
-            f"held-out p-values to draw. Figure 7 is drawn at the canonical "
-            f"prior ({DEFAULT_PENALTY_SIGMA})."
-        )
-    # --- Load single-neuron data ---
-    # The example neuron is refit here, so its session is prepared exactly as
-    # the runner prepares the population's (``analysis.pfc.session``): the
-    # aligned decode and data, the fit mask and excluded time, and the canonical
-    # event sets with the matched non-event control drawn on the session's seed.
-    print(f"Loading data for {nwb_file_name}, {epoch_name}...")
-    logger = logging.getLogger(f"figure07.{nwb_file_name}.{epoch_name}")
-    cohort_stops = None
-    if stop_cohort != "all_stops":
-        cohort_stops, cohort_report = load_session_stop_cohort(
-            nwb_file_name, epoch_name, cohort=stop_cohort
-        )
-        print(
-            f"Stop cohort {stop_cohort}: "
-            f"{cohort_report['n_stops_after']}/{cohort_report['n_stops_before']} stops"
-        )
-    prepared = prepare_session(
-        nwb_file_name,
-        epoch_name,
-        stop_cohort=stop_cohort,
-        cohort_stops=cohort_stops,
-        sampling_frequency=SAMPLING_FREQUENCY,
-        non_local_threshold=DEFAULT_NON_LOCAL_THRESHOLD,
-        logger=logger,
+def strong_table(
+    summaries: Mapping[str, pd.DataFrame],
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per unit in ``example_cells.strong_eligibility``' columns, from
+    the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
+    spikes over seconds), its events of each kind, each kernel's strength and
+    sign (``example_cells.response_strength`` of the stored kernel curves)."""
+    strength = ex.response_strength(summaries["kernel_curves"])
+    strengths = _by_term(strength, "strength", dropna=False)
+    signs = _by_term(strength, "strength_sign", dropna=False)
+    table = (
+        summaries["cells"][[*KEY, "why_no_value"]]
+        .merge(rates, on=KEY, how="left", validate="one_to_one")
+        .merge(event_counts, on=KEY, how="inner", validate="one_to_one")
     )
-    data = prepared.data
-    time = prepared.time
-    lags = prepared.fit_lags
-    fit_mask = prepared.fit_mask
-    bin_counts = prepared.bin_counts
-    event_times = prepared.event_times
-    event_counts = prepared.event_counts
-    print(
-        f"Fit bins: {bin_counts['n_bins_fit']}/{bin_counts['n_bins_immobile']} "
-        "immobile bins in cohort"
-    )
-    print(
-        f"Events in cohort: {event_counts['n_nonlocal_after']}"
-        f"/{event_counts['n_nonlocal_before']} non-local, "
-        f"{event_counts['n_ripple_after']}/{event_counts['n_ripple_before']} SWRs; "
-        f"matched non-event controls: {len(event_times['matched_control'])}"
-        f"/{len(event_times['non_local'])} placed"
-    )
-
-    immobility_design_matrices, spline_basis, lag_time = make_design_matrices(
-        event_times,
-        data["position_info"],
-        sampling_frequency=SAMPLING_FREQUENCY,
-        lags=lags,
-    )
-
-    neuron_spike_times = data["spike_times"]["mPFC"][neuron_ind]
-    neuron_spike_count = get_spikecount_per_time_bin(neuron_spike_times, time)
-
-    print(f"Fitting GLM models (fitter: {fitter}, prior sigma: {penalty_sigma})...")
-    glm_results, _ = fit_immobility_models(
-        fit_mask,
-        immobility_design_matrices,
-        neuron_spike_count,
-        fitter=fitter,
-        penalties=model_penalties(immobility_design_matrices, penalty_sigma),
-    )
-
-    # The models are fit over +/-250 ms and reported over +/-200 ms, as the
-    # bundle's curves are: the spline's boundary behavior stays outside the
-    # window the panel draws.
-    report_mask = in_report_window(lag_time)
-    spline_basis = spline_basis[report_mask]
-    lag_time = lag_time[report_mask]
-
-    # --- Load population data ---
-    print(
-        f"Loading population data (prior sigma {penalty_sigma}, "
-        f"R={DEFAULT_CONTROL_DRAWS} control draws)..."
-    )
-    pop_df, modulations, pop_lag_time = load_population_data(
-        data_dir,
-        # No firing-rate cutoff, as Part 4's values (the lead, 2026-10-29):
-        # every unit with a usable fit.
-        min_firing_rate=MIN_FIRING_RATE_HZ,
-        artifact_suffix=stop_cohort_suffix(stop_cohort),
-    )
-
-    return assemble_figure(
-        lag_time=lag_time,
-        spline_basis=spline_basis,
-        neuron_spike_times=neuron_spike_times,
-        glm_results=glm_results,
-        event_times=event_times,
-        pop_df=pop_df,
-        modulations=modulations,
-        pop_lag_time=pop_lag_time,
-    )
+    for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
+        table = _with_terms(table, strengths, {KERNELS[kind]: f"strength_{name}"})
+        table = _with_terms(table, signs, {KERNELS[kind]: f"sign_{name}"})
+    return _fit_kept(table)
 
 
-# The panel letters as they sit in the figure: the letters of a row share a
-# height, the letters of a column a left edge.
-LETTER_ROWS = ("ab", "cd")
-LETTER_COLUMNS = ("ac", "bd")
-
-
-def assemble_figure(
-    lag_time,
-    spline_basis,
-    neuron_spike_times,
-    glm_results,
-    event_times,
-    pop_df,
-    modulations,
-    pop_lag_time,
-):
-    """Lay out and draw the four panels from already-loaded inputs.
-
-    Split from ``generate_figure`` so the layout can be drawn, and checked for
-    overlapping text, without loading a session or fitting a unit.
-
-    Parameters
-    ----------
-    lag_time : np.ndarray, shape (n_report_lags,)
-        Reported lags of the example unit's curves, in seconds.
-    spline_basis : np.ndarray, shape (n_report_lags, n_basis)
-        Spline basis one event block of the parameters multiplies.
-    neuron_spike_times : np.ndarray
-        Spike times of the example unit (seconds).
-    glm_results : dict[str, fitted GLM result]
-        The example unit's fits; the two kernel blocks of
-        ``SWR + non_local_no_SWR`` are drawn, with its ``covariance``.
-    event_times : dict[str, pd.DataFrame]
-        Event interval tables for the example unit's firing rate.
-    pop_df : pd.DataFrame
-        One row per population unit (held-out p-values, best model, and the
-        ``nwb_file_name``, ``epoch_name`` and ``animal`` panels c and d group
-        by), in the order of the columns of ``modulations``.
-    modulations : dict[str, np.ndarray], each (n_lag, n_neuron)
-        Population modulation curves, keys ``swr`` and ``no_swr``.
-    pop_lag_time : np.ndarray, shape (n_lag,)
-        Lags of ``modulations``, in seconds.
-
-    Returns
-    -------
-    fig : matplotlib.figure.Figure
-
-    Raises
-    ------
-    ValueError
-        If a text runs into another or a panel's drawing into another panel's
-        (``check_placement``).
-    """
-    print("Assembling composite figure...")
-    fig = plt.figure(figsize=(WIDTH, HEIGHT), layout="none")
-    # One grid for both rows, so the panels of a column share a left edge:
-    # a over c, b over d.
-    grid = GridSpec(
-        2, 4, figure=fig, height_ratios=[1.25, 1.0], hspace=0.62, wspace=0.75,
-        left=0.085, right=0.935, top=0.9, bottom=0.12,
-    )  # fmt: skip
-
-    # ── Panel a: one unit, its modulation over its firing rate ──
-    a_grid = grid[0, :2].subgridspec(2, 1, hspace=0.12, height_ratios=[1.0, 0.8])
-    ax_a_mod = fig.add_subplot(a_grid[0])
-    ax_a_psth = fig.add_subplot(a_grid[1], sharex=ax_a_mod)
-    plot_single_neuron_overlay(
-        axes=[ax_a_mod, ax_a_psth],
-        lag_time=lag_time,
-        spline_basis=spline_basis,
-        neuron_spike_times=neuron_spike_times,
-        glm_results=glm_results,
-        event_times=event_times,
-        model_configs=[
-            {"curve": curve, "label": name, "color": color, "event_key": event_key}
-            for curve, event_key, _, name, color in KINDS
+def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
+    """Read the run and compute what the figure draws (nothing fitted)."""
+    summaries = read_summaries(run_dir)
+    calls = pd.concat(
+        [
+            mss.responding_cells(summaries["kernel_curves"]),
+            mss.responding_cells(summaries["kernel_difference_curves"]),
         ],
+        ignore_index=True,
+    )
+    similarity_days = mss.kind_similarity_by_day(summaries["peak_times"], calls)
+    days = summaries["cells"][["animal", "session_date"]].drop_duplicates()
+    days = sorted(map(tuple, days.to_numpy()))
+    with_checks = [
+        d for d in days if (checks_dir(run_dir, *d) / "residuals.parquet").exists()
+    ]
+    logging.info(f"days with Q-kinds checks: {len(with_checks)} of {len(days)}")
+    events_by_kind = dict.fromkeys(RIPPLE_SETS, 0)
+    counts, rates = [], []
+    for animal, date in days:
+        day = _load_day(run_dir, animal, date)
+        by_epoch = _reaching_by_epoch(day)
+        for kind, reaching in by_epoch.items():
+            events_by_kind[kind] += int(reaching.sum())
+        if (animal, date) in with_checks:
+            cells = summaries["cells"]
+            mine = cells[(cells["animal"] == animal) & (cells["session_date"] == date)]
+            counts.append(
+                _event_counts(by_epoch, mine).assign(animal=animal, session_date=date)
+            )
+            for model in (KINDS_MODEL, JOINT):
+                checked = pd.read_parquet(
+                    checks_dir(run_dir, animal, date, model) / "cells.parquet",
+                    columns=["cell_id", "n_spikes", "seconds"],
+                )
+                rates.append(
+                    checked.assign(
+                        animal=animal, session_date=date, model=model,
+                        rate_hz=checked["n_spikes"] / checked["seconds"],
+                    )
+                )  # fmt: skip
+        del day
+    event_counts = pd.concat(counts, ignore_index=True)
+    table = example_table(summaries, calls, event_counts)
+    chosen = ex.candidates(table, per_pattern=PER_PATTERN)
+    joint_calls = mss.responding_cells(summaries["joint_kernel_curves"])
+    rate_table = pd.concat(rates, ignore_index=True)
+
+    def _rate(model: str) -> pd.DataFrame:
+        return rate_table.loc[rate_table["model"] == model, [*KEY, "rate_hz"]]
+
+    ripples = ripple_table(summaries, joint_calls, event_counts).merge(
+        _rate(JOINT), on=KEY, how="left", validate="one_to_one"
+    )
+    ripple_chosen = ex.ripple_candidates(ripples, per_pattern=PER_PATTERN)
+    strong = strong_table(summaries, event_counts, _rate(KINDS_MODEL))
+    groups, columns = ex.strong_examples(strong, per_group=STRONG_PER_GROUP)
+    groups = groups.assign(pattern="strongest: " + groups["group"])
+    columns = columns.assign(pattern="strongest: " + columns["group"])
+    both = pd.concat(
+        [
+            chosen.assign(_ripple=False),
+            groups.assign(_ripple=False),
+            columns.assign(_ripple=False),
+            ripple_chosen.assign(_ripple=True),
+        ],
+        ignore_index=True,
+    ).drop_duplicates(["_ripple", *KEY])
+    examples = {}
+    for (animal, date), part in both.groupby(["animal", "session_date"], sort=True):
+        day = _load_day(run_dir, animal, date)
+        for ripple, rows in part.groupby("_ripple"):
+            model = JOINT if ripple else KINDS_MODEL
+            sets = RIPPLE_SETS if ripple else EVENT_SETS
+            residuals = pd.read_parquet(
+                checks_dir(run_dir, animal, date, model) / "residuals.parquet",
+                filters=[("axis", "in", [f"lag_{s}" for s in sets.values()])],
+            )
+            for _, row in rows.iterrows():
+                examples[(bool(ripple), animal, date, int(row["cell_id"]))] = (
+                    make_example(day, row, summaries, residuals, ripple=bool(ripple))
+                )
+        del day
+
+    def _pick(rows: pd.DataFrame, ripple: bool) -> list[Example]:
+        return [
+            replace(
+                examples[(ripple, r.animal, r.session_date, int(r.cell_id))],
+                pattern=r.pattern,
+            )
+            for r in rows.itertuples()
+        ]
+
+    order = chosen.sort_values(["pattern", "rank"], key=_pattern_order)
+    ripple_order = ripple_chosen.sort_values(["pattern", "rank"], key=_pattern_order)
+    gallery = _pick(groups, False) + _pick(order, False) + _pick(ripple_order, True)
+    ripple_figure = ripple_chosen[
+        (ripple_chosen["pattern"] == "non-local only") & (ripple_chosen["rank"] == 1)
+    ]
+    figure = _pick(columns, False) + _pick(ripple_figure, True)
+    record = {
+        "days": [f"{a}/{d}" for a, d in days],
+        "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
+        "days_without_checks": [
+            f"{a}/{d}" for a, d in days if (a, d) not in with_checks
+        ],
+        "n_cells_in_example_table": int(len(table)),
+        "n_cells_eligible": int(ex.cell_patterns(table)["eligible"].sum()),
+        "rule": {
+            "min_spikes": ex.MIN_SPIKES,
+            "min_events_each_kind": ex.MIN_EVENTS,
+            "similar_ratio": ex.SIMILAR_RATIO,
+            "patterns": list(ex.PATTERNS),
+            "per_pattern": PER_PATTERN,
+        },
+        "ripple_rule": {
+            "model": JOINT,
+            "min_spikes": ex.MIN_SPIKES,
+            "min_ripple_only_events": ex.MIN_RIPPLE_EVENTS,
+            "patterns": list(ex.RIPPLE_PATTERNS),
+        },
+        "ripple_pattern_counts": ex.ripple_pattern_counts(ripples).to_dict("records"),
+        "n_cells_ripple_eligible": int(ex.ripple_patterns(ripples)["eligible"].sum()),
+        "strong_rule": {
+            "model": KINDS_MODEL,
+            "min_rate_hz": ex.MIN_RATE_HZ,
+            "min_events_each_kind": ex.MIN_STRONG_EVENTS,
+            "strength": "largest |log rate change| over the band's half-width "
+            "where the simultaneous band excludes zero; the smaller of the "
+            "two kinds'",
+            "groups": list(ex.STRONG_GROUPS),
+            "columns_per_group": ex.COLUMNS_PER_GROUP,
+            "max_columns_per_animal": ex.MAX_COLUMNS_PER_ANIMAL,
+        },
+        "n_units_strong_eligible_by_animal": (
+            ex.strong_eligibility(strong)
+            .groupby("animal")["eligible"]
+            .sum()
+            .astype(int)
+            .to_dict()
+        ),
+        "figure_units": columns[
+            [
+                "group",
+                "rank",
+                *KEY,
+                "rate_hz",
+                "n_events_swr",
+                "n_events_noswr",
+                "strength_swr",
+                "strength_noswr",
+                "strength",
+            ]
+        ].to_dict("records"),
+        "seventh_column": ripple_figure[[*KEY, "score"]]
+        .merge(_rate(JOINT), on=KEY, how="left")
+        .to_dict("records"),
+    }
+    return Inputs(
+        summaries=summaries,
+        calls=calls,
+        similarity_days=similarity_days,
+        figure_examples=figure,
+        gallery=gallery,
+        events_by_kind=events_by_kind,
+        heldout=read_heldout(heldout_dir),
+        record=record,
+        candidates=pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
+        figure_units=pd.concat([columns, ripple_figure], ignore_index=True),
     )
 
-    # ── Panel b: every unit, each kind, one order, one color scale ──
-    b_grid = grid[0, 2:].subgridspec(1, 3, width_ratios=[1, 1, 0.07], wspace=0.14)
-    ax_b = [fig.add_subplot(b_grid[0])]
-    ax_b.append(fig.add_subplot(b_grid[1], sharey=ax_b[0]))
-    image = plot_population_heatmaps(modulations, pop_lag_time, ax_b)
-    ax_b[0].set_ylabel("mPFC unit, by time of SWR peak")
-    ax_b[1].tick_params(labelleft=False)
-    # One x label for both: centered under the pair, as a label of the first.
-    first, second = (ax.get_position() for ax in ax_b)
-    ax_b[0].set_xlabel("Time from event start (ms)")
-    ax_b[0].xaxis.label.set_x((0.5 * (first.x0 + second.x1) - first.x0) / first.width)
-    limit = np.log(MODULATION_COLOR_LIMIT)
-    ax_b_scale = fig.add_subplot(b_grid[2])
-    scale = fig.colorbar(image, cax=ax_b_scale, ticks=[-limit, 0, limit])
-    scale.ax.set_yticklabels(
-        [f"≤{1 / MODULATION_COLOR_LIMIT:g}×", "1×", f"≥{MODULATION_COLOR_LIMIT:g}×"]
+
+ALL_PATTERNS = (
+    *(f"strongest: {g}" for g in ex.STRONG_GROUPS),
+    *ex.PATTERNS,
+    *ex.RIPPLE_PATTERNS,
+)
+
+
+def _pattern_order(column: pd.Series) -> pd.Series:
+    if column.name == "pattern":
+        return column.map({p: k for k, p in enumerate(ALL_PATTERNS)})
+    return column
+
+
+# --- Drawing ---------------------------------------------------------------------------
+
+#: The figure's width (in), its parts' heights and gaps (in).
+WIDTH = 6.5
+LEFT, RIGHT = 0.075, 0.975
+TOP_IN, BOTTOM_IN = 0.36, 0.42
+TITLE_IN = 0.42
+#: The room above panel a's columns: none in the figure (no titles), the
+#: gallery's labels there.
+FIGURE_TITLE_IN = 0.05
+#: Panel a's rows, top to bottom, and each one's height (in): any one can be
+#: left out of :data:`EXAMPLE_ROWS` and the column is laid out without it.
+EXAMPLE_ROWS = ("raster", "rate", "kernel")
+ROW_HEIGHTS = {"raster": 0.88, "rate": 0.39, "kernel": 0.39}
+STACK_GAP = 0.05
+ROW_B_IN, ROW_C_IN, ROW_D_IN, ROW_E_IN = 1.02, 0.74, 0.7, 0.7
+GAP_AB, GAP_BC, GAP_CD, GAP_DE = 0.8, 0.74, 0.74, 0.74
+#: The two lower rows' columns (shares of the width): panels e and g; the
+#: held-out panels' row labels (and the gap from e and g); the held-out axes
+#: of f and h.
+LOWER_COLUMNS = (1.9, 2.0, 1.9)
+#: Panel d's peak-time bins (s): two points of the 10 ms reading grid a bin
+#: (20 ms), the last bin holding the grid's last point alone.
+PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
+#: The gap between example columns (a share of a column's width).
+EXAMPLE_GAP = 0.5
+#: The y label of every rate change, and its ticks' unit (``times_formatter``).
+RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
+
+
+def _stack_height() -> float:
+    """Panel a's column height (in): its rows and the gaps between them."""
+    return sum(ROW_HEIGHTS[r] for r in EXAMPLE_ROWS) + STACK_GAP * (
+        len(EXAMPLE_ROWS) - 1
     )
-    scale.ax.tick_params(length=2)
-    scale.outline.set_linewidth(0.5)
-    scale.set_label("Firing rate change", labelpad=1)
 
-    # ── Panel c: the population's modulation, the mean over animals ──
-    ax_c = fig.add_subplot(grid[1, :2])
-    plot_population_average(modulations, pop_df, pop_lag_time, ax_c)
 
-    # ── Panel d: the share of units called, and each unit's best model ──
-    ax_d = [fig.add_subplot(grid[1, 2]), fig.add_subplot(grid[1, 3])]
-    plot_significance(pop_df, ax_d[0])
-    plot_best_model_selection(pop_df, ax_d[1])
+def _example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
+    """``n`` example columns, each an axes per row of :data:`EXAMPLE_ROWS`."""
+    columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP)
+    ratios = []
+    for k, row in enumerate(EXAMPLE_ROWS):
+        ratios += [ROW_HEIGHTS[row]] + (
+            [STACK_GAP] if k < len(EXAMPLE_ROWS) - 1 else []
+        )
+    out = []
+    for k in range(n):
+        stack = columns[k].subgridspec(len(ratios), 1, hspace=0, height_ratios=ratios)
+        axes: dict[str, Axes] = {}
+        for j, row in enumerate(EXAMPLE_ROWS):
+            first = next(iter(axes.values()), None)
+            axes[row] = fig.add_subplot(stack[2 * j], sharex=first)
+        out.append(axes)
+    return out
 
-    handles = [plt.Rectangle((0, 0), 1, 1, color=color) for *_, color in KINDS]
+
+def draw_example(
+    axes: Mapping[str, Axes], example: Example, title: str | None, first: bool
+) -> None:
+    """One example column (panel a's): its rows of :data:`EXAMPLE_ROWS`; a
+    title only when ``title`` is given (the gallery); y labels on the first
+    column only; time tick labels on the last row only."""
+    draw = {
+        "raster": lambda ax: draw_raster(ax, example.rasters),
+        "rate": lambda ax: draw_lag_rates(ax, example.observed, example.rates),
+        "kernel": lambda ax: draw_kernels(ax, example.curves),
+    }
+    labels = {
+        "raster": "Events",
+        "rate": "Firing\nrate (Hz)",
+        "kernel": RELATIVE_LABEL,
+    }
+    for row, ax in axes.items():
+        draw[row](ax)
+        if first:
+            ax.set_ylabel(labels[row], labelpad=18 if row == "raster" else None)
+    top, last = axes[EXAMPLE_ROWS[0]], axes[EXAMPLE_ROWS[-1]]
+    if title is not None:
+        set_title(top, f"{title}\n{example.n_spikes:,} spikes")
+    lag_axis(last, label=False)
+    last.tick_params(labelbottom=True)
+
+
+def _example_title(example: Example) -> str:
+    return f"{example.animal} {example.session_date}\nunit {example.cell_id}"
+
+
+def _with_kind(table: pd.DataFrame) -> pd.DataFrame:
+    """Panel d's rows of :data:`SPREAD_KINDS`, each with its ``kind_label``."""
+    labels = [
+        SPREAD_KINDS.get(k) for k in zip(table["model"], table["term"], strict=True)
+    ]
+    return table.assign(kind_label=labels).dropna(subset=["kind_label"])
+
+
+def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
+    """The kinds in one strip above the panels with each kind's number of
+    events (``events``: over the days, the events reaching a kept row), as
+    ``rate_series_panels.draw_kind_legend`` draws two; the kinds present."""
+    kinds = [k for k in KIND_COLORS if k in events]
+    handles = [plt.Rectangle((0, 0), 1, 1, color=KIND_COLORS[k]) for k in kinds]
+    labels = [f"{k} (n = {events[k]:,})" for k in kinds]
     fig.legend(
-        handles, [name for *_, name, _ in KINDS], frameon=False, loc="upper center",
-        bbox_to_anchor=(0.5, 1.0), ncol=2, handlelength=0.8, columnspacing=1.5,
+        handles, labels, frameon=False, loc="upper center",
+        bbox_to_anchor=(0.5, 1.0), ncol=len(kinds), handlelength=0.8,
+        columnspacing=1.5,
     )  # fmt: skip
 
+
+def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
+    """Panel b: each kind's kernels of every cell in one order (the SWR
+    peak's sign, then lag), a shared diverging scale and its color bar."""
+    curves = inputs.summaries["kernel_curves"]
+    peaks = inputs.summaries["peak_times"]
+    order = ex.image_order(peaks[peaks["term"] == KERNELS["SWR"]])
+    key = ["animal", "session_date", "cell_id"]
+    lags = np.sort(curves["lag_s"].unique())
+    limit = np.log(2.0)
+    norm = image_norm(limit)
+    image = None
+    for ax, kind in zip(axes[:2], ("No SWR", "SWR"), strict=True):
+        wide = curves[curves["term"] == KERNELS[kind]].pivot_table(
+            index=key, columns="lag_s", values="estimate", dropna=False
+        )
+        matrix = wide.reindex(pd.MultiIndex.from_frame(order[key]))[lags].to_numpy()
+        image = draw_kernel_image(ax, lags, matrix, norm)
+        set_title(ax, f"{kind} events")
+        ax.set_yticks([])
+        ax.title.set_color(KINDS[kind])
+    axes[0].set_ylabel(f"Units ({len(order):,}), by SWR peak", labelpad=10)
+    axes[1].set_xlabel("")
+    bar = axes[0].figure.colorbar(image, cax=axes[2])
+    ticks = np.log([0.5, 0.71, 1, 1.41, 2])
+    bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
+    bar.ax.set_title(RELATIVE_LABEL, fontsize=SMALL_SIZE, pad=7, loc="left")
+    bar.ax.tick_params(labelsize=SMALL_SIZE)
+    _label_below(axes[0], 1.14)
+
+
+def _label_below(ax: Axes, x: float) -> None:
+    """Place an x label shared by neighboring axes at ``x`` (axes fraction),
+    as far below the axis as an x label's own place: the tick length, the
+    tick pad, the tick label's size and the label pad (``rcParams``)."""
+    rc = plt.rcParams
+    size = rc["xtick.labelsize"]
+    size = size if isinstance(size, int | float) else SMALL_SIZE
+    drop_pt = (
+        rc["xtick.major.size"] + rc["xtick.major.pad"] + size + rc["axes.labelpad"]
+    )
+    height_in = ax.get_position().height * ax.figure.get_figheight()
+    ax.xaxis.set_label_coords(x, -drop_pt / 72 / height_in)
+
+
+def _per_animal(spread: pd.DataFrame) -> pd.Series:
+    return spread.set_index("animal")["day_mean"].sort_index()
+
+
+def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
+    """Panel c: the peaks' scatter and, per animal, the share of cells
+    responding to both with peaks of one sign and the peaks' rank correlation."""
+    peaks = inputs.summaries["peak_times"]
+    wide = peaks.pivot_table(
+        index=["animal", "session_date", "cell_id"], columns="term", values="peak_value"
+    ).dropna()
+    over = mss.values_over_animals(inputs.similarity_days, n_draws=N_DRAWS, seed=SEED)
+    spread = mss.spread_of_days(inputs.similarity_days)
+    rho = over[over["estimand_id"] == "peak_rank_correlation"].iloc[0]
+    rho_animals = _per_animal(spread[spread["estimand_id"] == "peak_rank_correlation"])
+    note = (
+        f"rank correlation {rho['estimate']:.2f}\n"
+        f"({rho_animals.min():.2f}\u2013{rho_animals.max():.2f} over "
+        f"{len(rho_animals)} animals)"
+    )
+    draw_peak_scatter(
+        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy(),
+        note,
+    )  # fmt: skip
+    set_title(axes[0], f"Each unit ({len(wide):,})")
+    for ax, estimand, label, title in (
+        (axes[1], "same_sign_share", "Share, same sign", "Units responding\nto both"),
+        (axes[2], "peak_rank_correlation", "Rank correlation", "All units"),
+    ):
+        summary = over[over["estimand_id"] == estimand].iloc[0]
+        animals = _per_animal(spread[spread["estimand_id"] == estimand])
+        draw_animal_shares(ax, [("", animals, summary, NEUTRAL_DOTS)])
+        ax.set_xticks([])
+        ax.set_ylabel(label)
+        set_title(ax, title)
+    axes[1].set_ylim(0, 1)
+    axes[1].axhline(0.5, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
+    axes[2].set_ylim(-1, 1)
+    axes[2].axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
+
+
+def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
+    """Panel d: the SD over cells with its noise floor, and the mean over
+    cells, by lag, both kinds."""
+    over = _with_kind(inputs.summaries["kernel_curves__over_animals"])
+    spread = _with_kind(inputs.summaries["kernel_curves__spread_over_days"])
+    draw_population(
+        axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor",
+    )  # fmt: skip
+    axes[0].set_ylabel("Spread over units\n(SD of log firing-\nrate change)")
+    set_title(axes[0], "Spread over units\n(dashed: noise floor)")
+    axes[0].set_ylim(bottom=0)
+    draw_population(axes[1], over, spread, "cell_mean", ratio=True)
+    axes[1].set_ylabel(RELATIVE_LABEL)
+    set_title(axes[1], "Mean over units\n(of the log change)")
+    # one time label under the two curve cells
+    axes[1].set_xlabel("")
+    gap = axes[1].get_position().x0 - axes[0].get_position().x1
+    _label_below(axes[0], 1 + gap / 2 / axes[0].get_position().width)
+    hist, medians = mss.peak_time_histogram(
+        inputs.summaries["peak_times"], inputs.calls, PEAK_EDGES,
+        terms=tuple(KERNELS.values()),
+    )  # fmt: skip
+    draw_peak_times(axes[2], hist, medians, KERNELS)
+    axes[2].set_ylabel("Share of units\n(mean over animals)")
+    counts = hist.groupby("term")["n_cells"].first()
+    set_title(
+        axes[2],
+        "When: units with a response\n"
+        + ", ".join(f"{counts[KERNELS[k]]:,} {k}" for k in KINDS),
+    )
+    inputs.record["peak_time_cells"] = {k: int(counts[t]) for k, t in KERNELS.items()}
+
+
+def _share(inputs: Inputs, model: str, term: str) -> tuple[pd.Series, pd.Series]:
+    """A share of responding cells: per animal and over the animals."""
+    over = inputs.summaries["responding_share__over_animals"]
+    spread = inputs.summaries["responding_share__spread_over_days"]
+    pick = {"model": model, "term": term, "estimand_id": "share_responding"}
+    rows = over.loc[(over[list(pick)] == pd.Series(pick)).all(axis=1)]
+    if len(rows) != 1:
+        raise ValueError(f"{len(rows)} summary rows of {pick}")
+    animals = spread.loc[(spread[list(pick)] == pd.Series(pick)).all(axis=1)]
+    return _per_animal(animals), rows.iloc[0]
+
+
+def draw_shares(ax: Axes, inputs: Inputs) -> None:
+    """Panel e: the share of cells with a response."""
+    groups = [
+        (label, *_share(inputs, model, term), color)
+        for label, model, term, color in SHARE_GROUPS
+    ]
+    draw_animal_shares(ax, groups)
+    ax.tick_params(axis="x", labelsize=SMALL_SIZE)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Share of units\nwith a response")
+    set_title(ax, "Units with a response")
+
+
+def draw_dependence(ax: Axes, inputs: Inputs) -> None:
+    """Panel g: the share of cells whose response depends on each weight,
+    per kind (``joint``)."""
+    groups = []
+    for _, weight in DEPENDENCE_PAIRS:
+        for kind, color in KINDS.items():
+            term = mss.weighted_term(KERNELS[kind], weight)
+            groups.append(("", *_share(inputs, JOINT, term), color))
+    draw_animal_shares(ax, groups)
+    ax.set_xticks(
+        [2 * k + 0.5 for k in range(len(DEPENDENCE_PAIRS))],
+        [label for label, _ in DEPENDENCE_PAIRS],
+        fontsize=SMALL_SIZE,
+    )
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("Share of units")
+    set_title(ax, "Response depends on")
+
+
+def draw_heldout(
+    ax: Axes,
+    inputs: Inputs,
+    entries: Sequence[tuple[str, str, str]],
+    axis: HeldoutAxis,
+) -> None:
+    """A held-out panel (f or h), a horizontal dot plot: a row per comparison
+    of ``entries``, top to bottom, named at the axis' left, with a dot per
+    animal (its gain per held-out spike, ``mpfc_series_io.heldout_comparison``)
+    and the mean over the animals with its
+    interval in black (``heldout_gain_panels.draw_animal_gain`` on its side),
+    the gain on the symmetric log x axis ``axis`` with a dashed line at zero;
+    or a labeled placeholder without a summary.
+    The dots carry ``gid`` ``"<label>|animals"``.
+
+    Raises
+    ------
+    ValueError
+        If the summary has not one row of an entry, it is not over the
+        animals drawn (``check_drawn_summary``), or a dot or a bound of an
+        interval is outside the axis.
+    """
+    set_title(ax, "Prediction of\nheld-out spikes")
+    # right-aligned to the axis, under its rows' labels
+    ax.set_xlabel("Held-out gain (nats per spike)", loc="right")
+    if inputs.heldout is None:
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.text(
+            0.5, 0.5, "cross-validation\nstill running", transform=ax.transAxes,
+            ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
+        )  # fmt: skip
+        return
+    low, high = axis.limits
+    ys = [
+        k + HELDOUT_GROUP_GAP * (axis.group_end is not None and k > axis.group_end)
+        for k in range(len(entries))
+    ]
+    for y, (label, model, against) in zip(ys, entries, strict=True):
+        rows, animals = msio.heldout_comparison(inputs.heldout, model, against)
+        check_drawn_summary(rows, len(animals), "gain_summary", "animal_gains")
+        row = rows.iloc[0]
+        values = [*animals, row["low"], row["high"]]
+        if min(values) < low or max(values) > high:
+            raise ValueError(
+                f"A held-out gain of {model} against {against} is outside the "
+                f"axis {axis.limits}: {min(values):.3g} to {max(values):.3g}."
+            )
+        n_collections = len(ax.collections)
+        draw_animal_gain(
+            ax, y, animal_mark(animals, row), NEUTRAL_DOTS, spread=True,
+            horizontal=True,
+        )  # fmt: skip
+        ax.collections[n_collections].set_gid(f"{label}|animals")
+    draw_zero_line(ax, vertical=True)
+    ax.set_xscale("symlog", linthresh=axis.linear, linscale=1.0)
+    ax.set_xlim(*axis.limits)
+    ax.xaxis.set_major_locator(mticker.FixedLocator(axis.ticks))
+    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
+    ax.xaxis.set_minor_locator(mticker.FixedLocator(axis.minor))
+    ax.set_ylim(ys[-1] + MEAN_OFFSET + 0.6, -0.6)
+    ax.set_yticks(
+        [y + MEAN_OFFSET / 2 for y in ys],
+        [label for label, *_ in entries],
+        fontsize=SMALL_SIZE,
+    )
+    ax.tick_params(axis="y", length=0)
+
+
+def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
+    """The draft figure, its letters placed and its placement checked."""
+    n = len(inputs.figure_examples)
+    row_a = FIGURE_TITLE_IN + _stack_height()
+    height = (
+        TOP_IN + row_a + GAP_AB + ROW_B_IN + GAP_BC + ROW_C_IN + GAP_CD + ROW_D_IN
+        + GAP_DE + ROW_E_IN + BOTTOM_IN
+    )  # fmt: skip
+    fig = plt.figure(figsize=(WIDTH, height), layout="none")
+    grid = fig.add_gridspec(
+        10, 1, left=LEFT, right=RIGHT, top=1 - TOP_IN / height,
+        bottom=BOTTOM_IN / height, hspace=0,
+        height_ratios=[
+            FIGURE_TITLE_IN, row_a - FIGURE_TITLE_IN, GAP_AB, ROW_B_IN, GAP_BC,
+            ROW_C_IN, GAP_CD, ROW_D_IN, GAP_DE, ROW_E_IN,
+        ],
+    )  # fmt: skip
+    a = _example_axes(fig, grid[1], n)
+    for k, (axes, example) in enumerate(zip(a, inputs.figure_examples, strict=True)):
+        draw_example(axes, example, None, k == 0)
+    if n % 2:
+        middle, x = a[n // 2][EXAMPLE_ROWS[-1]], 0.5
+    else:
+        middle, x = a[n // 2 - 1][EXAMPLE_ROWS[-1]], 1 + EXAMPLE_GAP / 2
+    middle.set_xlabel("Time from event start (ms)")
+    _label_below(middle, x)
+    row_b = grid[3].subgridspec(
+        1, 11, wspace=0,
+        width_ratios=[0.8, 0.22, 0.8, 0.05, 0.06, 0.85, 1.3, 0.55, 0.42, 0.5, 0.42],
+    )  # fmt: skip
+    b = [
+        fig.add_subplot(row_b[0]),
+        fig.add_subplot(row_b[2]),
+        fig.add_subplot(row_b[4]),
+    ]
+    c = [fig.add_subplot(row_b[k]) for k in (6, 8, 10)]
+    draw_images(b, inputs)
+    draw_similarity(c, inputs)
+    row_c = grid[5].subgridspec(
+        1, 5, wspace=0, width_ratios=[1.0, 0.75, 1.0, 1.0, 1.25],
+    )  # fmt: skip
+    d = [fig.add_subplot(row_c[k]) for k in (0, 2, 4)]
+    # rows e, f and g, h in three columns: e and g, the held-out panels' row
+    # labels, the held-out axes (f's and h's one above the other)
+    row_d, row_e = (
+        grid[k].subgridspec(1, 3, wspace=0, width_ratios=LOWER_COLUMNS) for k in (7, 9)
+    )
+    e, f = fig.add_subplot(row_d[0]), fig.add_subplot(row_d[2])
+    g, h = fig.add_subplot(row_e[0]), fig.add_subplot(row_e[2])
+    draw_population_panel(d, inputs)
+    draw_shares(e, inputs)
+    draw_heldout(f, inputs, HELDOUT_KIND_ENTRIES, HELDOUT_F_AXIS)
+    draw_dependence(g, inputs)
+    draw_heldout(h, inputs, HELDOUT_DEPENDENCE_ENTRIES, HELDOUT_H_AXIS)
+    draw_legend(fig, inputs.events_by_kind)
+    panels = {
+        "a": [ax for column in a for ax in column.values()],
+        "b": b,
+        "c": c,
+        "d": d,
+        "e": [e],
+        "f": [f],
+        "g": [g],
+        "h": [h],
+    }
     fig.draw_without_rendering()
-    panels_by_letter = {
-        "a": [ax_a_mod, ax_a_psth], "b": [*ax_b, ax_b_scale], "c": [ax_c], "d": ax_d,
-    }  # fmt: skip
-    place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
-    check_placement(fig, panels_by_letter)
-    return fig
+    place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
+    check_placement(fig, panels)
+    return fig, panels
 
 
-def main(argv: Sequence[str] | None = None):
+def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
+    """The gallery: a page per pattern, its candidates drawn as panel a."""
+    pages = []
+    pieces = []
+    for pattern in ALL_PATTERNS:
+        mine = [e for e in examples if e.pattern == pattern]
+        for start in range(0, len(mine), PER_PATTERN):
+            pieces.append((pattern, start, mine[start : start + PER_PATTERN]))
+    for pattern, start, mine in pieces:
+        row_a = TITLE_IN + _stack_height()
+        height = TOP_IN + 0.3 + row_a + BOTTOM_IN + 0.2
+        fig = plt.figure(figsize=(WIDTH, height), layout="none")
+        grid = fig.add_gridspec(
+            2, 1, left=LEFT, right=RIGHT, top=1 - (TOP_IN + 0.3) / height,
+            bottom=(BOTTOM_IN + 0.2) / height, hspace=0,
+            height_ratios=[TITLE_IN, row_a - TITLE_IN],
+        )  # fmt: skip
+        columns = _example_axes(fig, grid[1], PER_PATTERN)
+        for k, axes in enumerate(columns):
+            if k >= len(mine):
+                for ax in axes.values():
+                    ax.set_visible(False)
+                continue
+            draw_example(
+                axes,
+                mine[k],
+                f"{_example_title(mine[k])}\nrank {start + k + 1}",
+                k == 0,
+            )
+            axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
+        fig.suptitle(
+            f"Candidates: {pattern} (draft; rank by the rule of example_cells)",
+            y=1 - 0.05 / height,
+            va="top",
+            fontsize=8,
+        )
+        kinds = list(mine[0].rasters)
+        draw_legend(
+            fig,
+            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
+        )
+        fig.legends[-1].set_bbox_to_anchor((0.5, 1 - 0.3 / height))
+        pages.append(fig)
+    return pages
+
+
+def save(
+    inputs: Inputs,
+    output_dir: Path,
+    run_dir: Path,
+    gallery_dir: Path,
+    over_limit: bool = False,
+) -> None:
+    """The figure (``save_figure``, as Figure 5's) and its provenance in
+    ``output_dir``; the gallery and the examples table in ``gallery_dir``."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    gallery_dir.mkdir(parents=True, exist_ok=True)
+    fig, _ = generate_figure(inputs)
+    if over_limit:
+        try:
+            check_journal_limits(fig)
+        except ValueError as error:
+            logging.warning(f"Drawn over the journal's limits (draft): {error}")
+    else:
+        check_journal_limits(fig)
+    logging.info(f"Saving to {output_dir}...")
+    save_figure(fig, FIGURE, base_dir=output_dir)
+    plt.close(fig)
+    pages = gallery_pages(inputs.gallery)
+    with PdfPages(gallery_dir / f"{GALLERY}.pdf") as pdf:
+        for k, page in enumerate(pages, start=1):
+            pdf.savefig(page)
+            page.savefig(gallery_dir / f"{GALLERY}_page{k}.png", dpi=200)
+            plt.close(page)
+    chosen = inputs.candidates.assign(
+        in_figure=lambda t: list(
+            zip(t["animal"], t["session_date"], t["cell_id"], strict=True)
+        )
+    )
+    figure_keys = set(
+        zip(
+            inputs.figure_units["animal"],
+            inputs.figure_units["session_date"],
+            inputs.figure_units["cell_id"],
+            strict=True,
+        )
+    )
+    chosen["in_figure"] = chosen["in_figure"].map(lambda k: k in figure_keys)
+    chosen.to_csv(gallery_dir / f"{EXAMPLES}.csv", index=False)
+    record = inputs.record | {
+        "mpfc_series_run": run_dir.name,
+        "examples_table": str(gallery_dir / f"{EXAMPLES}.csv"),
+        "produced_by": produced_by(__file__),
+        "heldout": "drawn" if inputs.heldout is not None else "placeholder",
+        # the panels the held-out summary feeds, each with its comparisons
+        "heldout_panels": {
+            letter: [
+                {"label": label, "model": model, "against": against}
+                for label, model, against in entries
+            ]
+            for letter, entries in (
+                ("f", HELDOUT_KIND_ENTRIES),
+                ("h", HELDOUT_DEPENDENCE_ENTRIES),
+            )
+        },
+        "events_by_kind": inputs.events_by_kind,
+    }
+    write_json(
+        output_dir / f"{FIGURE}.provenance.json", record, indent=2, final_newline=True
+    )
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
-        description=__doc__,
+        description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
+    root = paths.mpfc_series_root()
+    parser.add_argument("--run-dir", type=Path, default=root / paths.MPFC_SERIES_RUN)
+    run, settings = paths.MPFC_SERIES_HELDOUT
     parser.add_argument(
-        "--output-dir",
+        "--heldout-dir", type=Path, default=root / run / "heldout" / settings,
+        help="The settings folder of the cross-validation run "
+        "(<run>/heldout/<settings>) whose held-out summary panels f and h read "
+        "(placeholders while it has none).",
+    )  # fmt: skip
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path("paper/figures/figure07")
+    )
+    parser.add_argument(
+        "--gallery-dir",
         type=Path,
-        default=Path("paper/figures/figure07"),
-    )
-    parser.add_argument("--nwb-file-name", type=str, default="wilbur20210329_.nwb")
-    parser.add_argument("--epoch-name", type=str, default="02_r1")
-    parser.add_argument("--neuron-ind", type=int, default=27)
-    parser.add_argument("--data-dir", type=Path, default=processed_data_dir())
-    parser.add_argument(
-        "--stop-cohort",
-        type=str,
-        default="at_well",
-        choices=["at_well", "all_stops"],
-        help=(
-            "Population the figure describes (default: at_well, the canonical "
-            "bundle). 'all_stops' refits the example neuron without the stop "
-            "restriction and reads the '_allstops' population bundle."
-        ),
+        default=Path(".claude/research/2026-12-03-mpfc-series/figure07_draft"),
+        help="Where the gallery of candidate example units and the examples table go.",
     )
     parser.add_argument(
-        "--fitter",
-        type=str,
-        default="jax",
-        choices=["jax"],
-        help=(
-            "Backend the example neuron's GLMs are fit with (default and only "
-            "choice: jax, the one the population bundle was fit with and the "
-            "only one with a penalized path)."
-        ),
-    )
-    parser.add_argument(
-        "--penalty-sigma",
-        type=float,
-        default=DEFAULT_PENALTY_SIGMA,
-        help=(
-            "Prior standard deviation of an event-basis coefficient, on the "
-            f"log-rate scale (default: {DEFAULT_PENALTY_SIGMA}). The example "
-            "neuron is refit under it and the population bundle fit under it "
-            "is read. Only the canonical prior's bundle carries the null panel "
-            "d needs, so another value is refused."
-        ),
-    )
-    parser.add_argument(
-        "--gpu",
-        type=int,
-        default=None,
-        help="Fit on this GPU instead of the emptiest free one.",
-    )
-    parser.add_argument(
-        "--allow-cpu",
+        "--draft-over-limit",
         action="store_true",
-        help="Permit the batched fitter to run on CPU when no GPU is free.",
+        help="Save a figure that fails the journal's limits "
+        "(publication_style.check_journal_limits), with a warning; by default "
+        "such a figure is refused.",
     )
-    parser.add_argument("--show", action="store_true")
-
     args = parser.parse_args(argv)
-    args.output_dir.mkdir(parents=True, exist_ok=True)
-
-    # Before JAX initializes a backend (which is later than the import, and
-    # checked afterward): the panel's fit runs on the same backend the
-    # population bundle was fit with, on a card nobody else is using.
-    if args.fitter == "jax":
-        record = configure_jax_gpu(gpu=args.gpu, allow_cpu=args.allow_cpu)
-        print(f"JAX device: {record}")
-
-    fig = generate_figure(
-        nwb_file_name=args.nwb_file_name,
-        epoch_name=args.epoch_name,
-        neuron_ind=args.neuron_ind,
-        data_dir=args.data_dir,
-        stop_cohort=args.stop_cohort,
-        fitter=args.fitter,
-        penalty_sigma=args.penalty_sigma,
-    )
-
-    check_journal_limits(fig)
-    print(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure07", base_dir=args.output_dir)
-
-    if args.show:
-        plt.show()
-    else:
-        plt.close("all")
-
-    print("Done.")
+    logging.basicConfig(level=logging.INFO)
+    inputs = read_inputs(args.run_dir, args.heldout_dir)
+    save(inputs, args.output_dir, args.run_dir, args.gallery_dir, args.draft_over_limit)
 
 
 if __name__ == "__main__":

@@ -490,6 +490,138 @@ repeat one.
 
 \subsection{Other brain areas: how they respond to the events}
 
+% Draft (Figure 7). Every number is a macro from paper/reported/mpfc.json (the
+% series_* values; paper/reported/questions.md, "Figure 7"), read from draft
+% runs of the mPFC model series on 11 recording days (the fit, draft1; its
+% cross-validation, draft2cv; paths.MPFC_SERIES_RUN, paths.MPFC_SERIES_HELDOUT):
+% pending until the planned rebuild and the next run of the model. Intervals
+% are 95\% intervals over the five animals. The 250 ms window and the 2 ms bins
+% are fixed settings and typed.
+% Held out, the wide intervals of the first two comparisons and of the SWRs
+% without a non-local event come from one recording day (j16, 2021-07-06) with
+% a visit of 17 minutes (diagnostic of 2026-12-04 on draft2cv: on the other ten
+% days the first two gains are positive on every day and the gain of the SWRs
+% without a non-local event is within 0.0005 of zero). No visit is set aside: the
+% masking rule for long visits is in work (branch visit-and-tracking-rules) and
+% these sentences change with it.
+% References to add (not in references.bib): Jadhav, Rothschild, Roumis and
+% Frank 2016, Neuron (doi:10.1016/j.neuron.2016.02.010); Yu and Frank 2021,
+% PLoS Biology (doi:10.1371/journal.pbio.3001393).
+% To come with the next run: the control with matched numbers of SWRs with and
+% without a non-local event; the content terms of Figure 5 (previous arm, trunk
+% arms, arms not visited recently).
+
+SWR and no-SWR events differ in structure and in their dependence on reward,
+but follow similar rules of content (Figs.~\ref{fig:figure03}--\ref{fig:figure06}).
+Do they engage the rest of the brain in the same way? Hippocampal SWRs are
+accompanied by coordinated increases and decreases in the firing of neurons in
+the medial prefrontal cortex (mPFC) (Jadhav et al., 2016; ref to add)
+\cite{YuDistincthippocampalcorticalmemory2017},
+and during movement mPFC activity is coordinated with non-local hippocampal
+representations that occur without SWRs (Yu and Frank, 2021; ref to add).
+We reasoned that if no-SWR events at the reward wells are non-local
+representations of the same kind as SWR events, mPFC activity should change
+around them as it does around SWR events. We analyzed \MpfcSeriesUnits{} mPFC
+units recorded together with the hippocampal tetrodes (\MpfcSeriesDays{} days,
+\MpfcSeriesAnimals{} animals). For each unit we modeled the spike count in 2 ms
+bins during well visits as a function of the time course of the visit, reward,
+the well, the unit's own recent spiking, and a response curve over the 250 ms
+before and after the start of each kind of event (Methods). A unit's response
+curve is its firing rate around an event relative to its rate without one, with
+the other terms accounted for (Fig.~\ref{fig:figure07}a).
+
+\subsubsection{mPFC units respond to no-SWR events much as they respond to SWR events}
+
+Many units responded to SWR events (Fig.~\ref{fig:figure07}a, b). The firing of
+\MpfcSeriesRespondingShareSwr\% of units changed around SWR events (95\%
+confidence interval, \MpfcSeriesRespondingShareSwrLow--\MpfcSeriesRespondingShareSwrHigh),
+by an increase in \MpfcSeriesIncreaseShareSwr\% and a decrease in
+\MpfcSeriesDecreaseShareSwr\% (the remaining units increased at some lags and
+decreased at others), consistent with the excitation and inhibition of
+prefrontal neurons reported during awake SWRs (Jadhav et al., 2016; ref to
+add). No-SWR events also engaged
+mPFC: \MpfcSeriesRespondingShareNoSwr\% of units responded to them
+(\MpfcSeriesRespondingShareNoSwrLow--\MpfcSeriesRespondingShareNoSwrHigh;
+Fig.~\ref{fig:figure07}e). A unit's responses to the two kinds were alike. Among
+the units that responded to both, the two responses had the same sign in
+\MpfcSeriesSameSignShare\% (\MpfcSeriesSameSignShareLow--\MpfcSeriesSameSignShareHigh),
+and across all units the sizes of the two responses were correlated (rank
+correlation \MpfcSeriesPeakRankCorrelation;
+\MpfcSeriesPeakRankCorrelationLow--\MpfcSeriesPeakRankCorrelationHigh;
+Fig.~\ref{fig:figure07}c). The responses were not identical. The difference
+between a unit's two response curves was detectable in
+\MpfcSeriesRespondingShareKindDifference\% of units
+(\MpfcSeriesRespondingShareKindDifferenceLow--\MpfcSeriesRespondingShareKindDifferenceHigh;
+Fig.~\ref{fig:figure07}e), and responses to no-SWR events peaked earlier (median
+\MpfcSeriesPeakTimeMedianNoSwrMs{} ms after the start of the event, against
+\MpfcSeriesPeakTimeMedianSwrMs{} ms for SWR events; Fig.~\ref{fig:figure07}d).
+Thus mPFC units respond to no-SWR events much as they respond to SWR events, with
+differences of timing and degree.
+
+\subsubsection{The non-local event, not the SWR, predicts mPFC activity}
+
+We next asked whether these responses improve the prediction of mPFC spiking on
+held-out visits, and whether it is the non-local event or the SWR that matters.
+A model with a response to non-local events of either kind predicted the
+held-out spikes better than a model with none in
+\MpfcSeriesHeldoutEventsVsNoneAnimalsPositive{} of \MpfcSeriesAnimals{} animals
+(\MpfcSeriesHeldoutEventsVsNone{} nats per held-out spike; 95\% confidence
+interval, \MpfcSeriesHeldoutEventsVsNoneLow{} to \MpfcSeriesHeldoutEventsVsNoneHigh;
+Fig.~\ref{fig:figure07}f). If mPFC responded to SWRs as such, a model with a
+response to every detected SWR should predict as well. It did not. The model
+with non-local events predicted better than the model with every SWR in
+\MpfcSeriesHeldoutEventsVsAllSwrsAnimalsPositive{} of \MpfcSeriesAnimals{} animals
+(\MpfcSeriesHeldoutEventsVsAllSwrs; \MpfcSeriesHeldoutEventsVsAllSwrsLow{} to
+\MpfcSeriesHeldoutEventsVsAllSwrsHigh), and adding the no-SWR events to a model
+that already held every SWR improved its prediction
+(\MpfcSeriesHeldoutNoSwrBesideAllSwrs; \MpfcSeriesHeldoutNoSwrBesideAllSwrsLow{} to
+\MpfcSeriesHeldoutNoSwrBesideAllSwrsHigh;
+\MpfcSeriesHeldoutNoSwrBesideAllSwrsAnimalsPositive{} of \MpfcSeriesAnimals{}
+animals). In contrast, separate response curves for the two kinds did not
+predict better than one curve for both (\MpfcSeriesHeldoutTwoKindsVsOne;
+\MpfcSeriesHeldoutTwoKindsVsOneLow{} to \MpfcSeriesHeldoutTwoKindsVsOneHigh;
+\MpfcSeriesHeldoutTwoKindsVsOneAnimalsPositive{} of \MpfcSeriesAnimals{} animals).
+Thus no-SWR events carry information about mPFC activity that SWRs do not, and
+one response to a non-local event describes both kinds as well as two.
+
+The converse case is an SWR during which the hippocampal representation remains
+local (Fig.~\ref{fig:figure02}c). Fewer units responded to these SWRs
+(\MpfcSeriesRespondingShareSwrWithoutNonlocal\%; range across animals,
+\MpfcSeriesRespondingShareSwrWithoutNonlocalAnimalMin--\MpfcSeriesRespondingShareSwrWithoutNonlocalAnimalMax\%;
+Fig.~\ref{fig:figure07}a, e), and a response to them did not improve the
+prediction of held-out spikes (\MpfcSeriesHeldoutSwrWithoutNonlocal;
+\MpfcSeriesHeldoutSwrWithoutNonlocalLow{} to \MpfcSeriesHeldoutSwrWithoutNonlocalHigh;
+\MpfcSeriesHeldoutSwrWithoutNonlocalAnimalsPositive{} of \MpfcSeriesAnimals{}
+animals; Fig.~\ref{fig:figure07}f). These SWRs are fewer than the SWR events, so
+a response to them is harder to detect, and the animals differed widely. With
+this caveat, mPFC activity follows the non-local representation more closely
+than it follows the SWR.
+
+\subsubsection{The response depends on what the event represents in a minority of units}
+
+Finally, we asked whether the mPFC response depends on what an event represents
+or on the outcome of the visit. In about a fifth of units the response changed
+with the share of the event's content on the arm of the current well, for SWR
+and no-SWR events alike (\MpfcSeriesDependsShareContentSwr\% and
+\MpfcSeriesDependsShareContentNoSwr\% of units; Fig.~\ref{fig:figure07}g). Reward
+on the visit, which increased the rate of SWR events
+(Fig.~\ref{fig:figure03}f), changed the response to an event in few units
+(\MpfcSeriesDependsShareRewardSwr\% and \MpfcSeriesDependsShareRewardNoSwr\%).
+Neither dependence reliably improved the prediction of held-out spikes
+(content, \MpfcSeriesHeldoutContentCurrentArm; \MpfcSeriesHeldoutContentCurrentArmLow{}
+to \MpfcSeriesHeldoutContentCurrentArmHigh; reward, \MpfcSeriesHeldoutReward;
+\MpfcSeriesHeldoutRewardLow{} to \MpfcSeriesHeldoutRewardHigh;
+Fig.~\ref{fig:figure07}h). Thus what an event represents shapes the mPFC
+response in some units, similarly for the two kinds, and reward changes how
+often SWR events occur rather than how mPFC responds to one.
+
+Together, these results indicate that non-local events engage mPFC whether or
+not an SWR is detected. A unit's response to a no-SWR event resembles its
+response to an SWR event, the no-SWR events improve the prediction of mPFC
+spiking beyond what SWRs provide, and a single response to both kinds predicts
+as well as separate responses. The two kinds differ in structure and in their
+dependence on reward, but to mPFC they are largely the same event.
+
 \section{Discussion}
 
 \section{Methods}
@@ -601,12 +733,23 @@ The code for every analysis and figure is at
   \label{fig:figure06}
 \end{figure}
 
-% Figure 7, mPFC: the mPFC session's (branch mpfc-series), whose caption is on
-% its branch.
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure07/figure07.pdf}{scripts/figures/generate_figure07.py}
-  \caption{To be written.}
+  % Caption of the figure as drawn from the draft runs (paths.MPFC_SERIES_RUN,
+  % paths.MPFC_SERIES_HELDOUT); to be revised with the next run of the model
+  % (panel g's content terms, the control with matched numbers of SWRs).
+  \caption{\textbf{mPFC units respond to no-SWR events much as they respond to SWR events.}
+  SWR events (orange) are non-local events that overlapped a sharp-wave ripple (SWR); no-SWR events (wine) are non-local events that did not; SWRs without a non-local event are in gray. The number of events of each kind is given above the panels. Units were recorded in the medial prefrontal cortex (mPFC). A response curve is the firing rate of a unit around an event relative to its rate without one (1$\times$, no change), estimated by the model from 250 ms before to 250 ms after the start of the event. A unit responded to a kind of event when the 95\% simultaneous confidence band of its response curve excluded no change at some time.
+  \textbf{(a)} Example units, one per column, as a function of time from the start of the event (ms). Top, spike rasters, one row per event, in time order within each kind; the number of events is given beside each block, and light gray marks times without data. Middle, the firing rate (Hz) of the unit around the events of each kind (histogram, 20 ms bins) and the firing rate of the model (lines). Bottom, the response curve for each kind (logarithmic axis). Shading in the middle and bottom rows, 95\% simultaneous confidence band. The first three units increased and the next three decreased their firing around both kinds of event; the last unit responded to both kinds but not to SWRs without a non-local event.
+  \textbf{(b)} Response curves of all units around no-SWR events (left) and SWR events (right). Each row is one unit, and the units are in the same order in both images: by the sign and then by the time of the largest change around SWR events. Red, an increase in firing rate; blue, a decrease; the color scale is logarithmic, and changes beyond 0.5$\times$ and 2$\times$ are drawn in the end colors.
+  \textbf{(c)} Left, the largest change in the firing rate of each unit (the value of its response curve farthest from no change) around SWR events as compared with no-SWR events (logarithmic axes; each point is one unit; solid lines, no change; dashed line, equality). Middle, among the units that responded to both kinds, the fraction whose two largest changes had the same sign (dashed line, 0.5). Right, the rank correlation across all units between the two largest changes (dashed line, zero).
+  \textbf{(d)} Left, the standard deviation across units of the response curve (in natural log units) as a function of time from the start of the event (ms); dashed lines, the standard deviation expected from the uncertainty of the estimates alone. Middle, the mean across units of the response curve (dashed line, no change). In both, thick lines are the mean across animals, thin lines are individual animals, and shading is the 95\% confidence interval of the mean across animals. Right, the distribution of the time of the largest change for the units that responded to each kind of event (20 ms bins; mean across animals of the fraction of units; the numbers of units are given above the panel). Above the distribution, the median time for each animal (points) and the mean across animals (black line).
+  \textbf{(e)} Fraction of units that responded to no-SWR events and to SWR events, the fraction whose response curves for the two kinds differed (the band of their difference excluded zero at some time), and the fraction that responded to SWRs without a non-local event.
+  \textbf{(f)} Difference between two models in the predictive log likelihood of the spikes of held-out visits (five folds), in nats per held-out spike. From top to bottom: a response to non-local events of either kind, as compared with no response to events; a response to non-local events, as compared with a response to every SWR; a response to every SWR and to no-SWR events, as compared with a response to every SWR; separate responses to SWR and no-SWR events, as compared with one response to both; and an additional response to SWRs without a non-local event. Positive values favor the first model (dashed line, zero). The horizontal axis is linear near zero and logarithmic beyond.
+  \textbf{(g)} Fraction of units whose response to no-SWR events and to SWR events depended on the fraction of the event's content on the arm of the current well (left) and on whether the visit was rewarded (right).
+  \textbf{(h)} As in f, for a model in which the response depends on the content on the arm of the current well (top) or on reward (bottom), as compared with the model with separate responses to SWR and no-SWR events.
+  In c (middle, right) and e--h, each point is one animal, and crosses show the mean across animals and its 95\% confidence interval (c, e and g, nested bootstrap over animals and recording days; f and h, \textit{t} interval across animals). The text in c (left) gives the mean across animals of the rank correlation and its range across animals. n = \MpfcSeriesUnits{} units, \MpfcSeriesDays{} recording days and \MpfcSeriesAnimals{} animals.}
   \label{fig:figure07}
 \end{figure}
 

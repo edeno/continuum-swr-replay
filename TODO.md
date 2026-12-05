@@ -98,9 +98,9 @@ Work that is deferred on purpose. Each item says when it should be done.
 
   *When:* at each figure's or report's next regeneration.
 
-- [x] **Figure 6c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
+- [x] **The older mPFC figure's panel c: pooled or animal-balanced.** *Decided 2026-11-12: animal-balanced*,
   to match how the paper summarizes its other statistics. Panel c
-  (`scripts/figures/generate_figure06.py`, `plot_population_average`) takes each
+  (that figure's `plot_population_average`; the figure was replaced on 2026-12-03) took each
   unit's curve less its own value at -200 ms and reduces it unit -> session ->
   animal, the mean over animals with the SEM over animals
   (`analysis/pfc/population_statistics.animal_balanced_unit_curve`, the reduction the

@@ -41,6 +41,8 @@ __all__ = [
     "MANUSCRIPT",
     "MEMORYLESS_PILOT_RUN",
     "MODEL_SUBDIRS",
+    "MPFC_SERIES_HELDOUT",
+    "MPFC_SERIES_RUN",
     "PROCESSED_DATA_DIR_ENV",
     "QVALS_STANDARDIZATION_REFERENCE",
     "RATE_SERIES_HELDOUT",
@@ -113,6 +115,12 @@ def content_series_root() -> Path:
     """Where the content series runner writes its run folders, one per run id
     and response (``scripts/replay_models/content/fit_content_series.py``)."""
     return replay_content_dir() / "models_content_series"
+
+
+def mpfc_series_root() -> Path:
+    """Where the mPFC series runner writes its run folders, one per run id
+    and response (``scripts/replay_models/mpfc/fit_mpfc_series.py``)."""
+    return replay_content_dir() / "models_mpfc_series"
 
 
 def rate_series_run_dir() -> Path:
@@ -305,6 +313,32 @@ of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
 ``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
 heldout``), every piece of it done, the animal fits' and the day fits'. A
 draft: not validated on simulated data."""
+
+MPFC_SERIES_RUN = "draft1__response-real"
+"""The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
+mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
+``reported/mpfc/series.py``): the folder of the run ``draft1`` of
+``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
+(``<run id>__response-<response>``), made at commit 504f666c (clean): 11
+recording days of the five animals, the models of the series and their
+variants on the session base. The figure and the builder read its
+``summaries/`` tables (``read_mpfc_series.py summarize``). A draft run: its
+values are reported pending."""
+
+MPFC_SERIES_HELDOUT: tuple[str, str] = (
+    "draft2cv__response-real",
+    "folds5_block5_reml_modelsfd1279c1",
+)
+"""The held-out stage of the cross-validation of :data:`MPFC_SERIES_RUN` whose
+gains Figure 7 f and h draw and the mpfc summary reads: the run folder (the
+run ``draft2cv``, made at commit 2e0f1fc9 with the plan of ``draft1``: the
+same days, models, settings and input tables), under
+:func:`mpfc_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the penalties chosen by REML in each fold;
+``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``), its summary at
+the animal unit (``summary/gain_summary`` and ``animal_gains``). The figure
+and the summary both read the settings folder
+(``mpfc_series_io.heldout_summary``). A draft."""
 
 
 # The events measurements' folders, under the processed-data root: each is

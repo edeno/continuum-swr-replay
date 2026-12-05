@@ -10,8 +10,8 @@ and writes the summary the mpfc summary builder reads.
   deviance improves with a target's kernel, and the deltas' scale.
 - The population curve of per-session curves and its standard error over
   animals are :mod:`~continuum_swr_replay.analysis.shared_statistics`'
-  :func:`animal_balanced_curve` and :func:`animal_curve_sem`, which Figure 7c
-  also uses.
+  :func:`animal_balanced_curve` and :func:`animal_curve_sem`, which the older mPFC
+  figure's panel c also used.
 - :func:`population_curve_summary`: its peak, its pre- and post-onset means
   and how many sessions and animals share their signs.
 - :func:`shuffled_band`: the same curve over shuffled-mark refits, and its

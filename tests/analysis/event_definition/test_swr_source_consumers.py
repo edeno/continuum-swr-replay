@@ -411,7 +411,7 @@ def test_the_overlap_geometry_count_reads_the_event_tables_classes(
 
 
 # --------------------------------------------------------------------------
-# The PFC path (Figure 7, Stage 5B, Stage 6, the PFC QA)
+# The PFC path (the older mPFC figure, Stage 5B, Stage 6, the PFC QA)
 # --------------------------------------------------------------------------
 
 
@@ -797,6 +797,11 @@ DECODE_FRAME_READERS = {
         "read_dot_with_swr_source (position, speed, non-local probability, ripple "
         "power and the source's SWRs); read_pickle reads the environment and the "
         "cohort files"
+    ),
+    "scripts/replay_models/mpfc/_mpfc_run.py": (
+        "reads it through with_swr_source (the time grid, head speed and the "
+        "source's SWRs of an mPFC day's epochs); artifact_event_drops of the frame "
+        "as saved; read_pickle also reads the day's stored cohort file"
     ),
 }
 

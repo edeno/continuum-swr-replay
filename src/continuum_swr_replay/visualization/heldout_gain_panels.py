@@ -110,6 +110,7 @@ def draw_animal_gain(
     *,
     spread: bool = False,
     hollow: bool = False,
+    horizontal: bool = False,
 ) -> None:
     """One group's gain at ``x``: a dot per animal in ``color`` and, at
     ``x + MEAN_OFFSET``, the animals' mean with its 95 % interval in black.
@@ -128,20 +129,28 @@ def draw_animal_gain(
     hollow : bool, optional
         Open dots (an outline in ``color``): a variant of the group drawn
         filled beside it.
+    horizontal : bool, optional
+        The same mark on its side: ``x`` is a position on the y axis and the
+        gains are on the x axis (a row of a horizontal dot plot).
     """
     animals = animal_values(row, "animals")
     offsets = spread_offsets(animals.to_numpy()) if spread else np.zeros(animals.size)
+
+    def place(at, gains):
+        return (gains, at) if horizontal else (at, gains)
+
     if hollow:
         ax.scatter(
-            x + offsets, animals, s=7, facecolors="none", edgecolors=color, lw=0.5,
-            zorder=2,
+            *place(x + offsets, animals), s=7, facecolors="none", edgecolors=color,
+            lw=0.5, zorder=2,
         )  # fmt: skip
     else:
-        ax.scatter(x + offsets, animals, s=6, color=color, lw=0, zorder=2)
+        ax.scatter(*place(x + offsets, animals), s=6, color=color, lw=0, zorder=2)
+    error = [[row["estimate"] - row["ci_low"]], [row["ci_high"] - row["estimate"]]]
     ax.errorbar(
-        x + MEAN_OFFSET, row["estimate"],
-        yerr=[[row["estimate"] - row["ci_low"]], [row["ci_high"] - row["estimate"]]],
-        fmt="_", color="black", ms=5, lw=0.8, capsize=0,
+        *place(x + MEAN_OFFSET, row["estimate"]),
+        **{"xerr" if horizontal else "yerr": error},
+        fmt="|" if horizontal else "_", color="black", ms=5, lw=0.8, capsize=0,
     )  # fmt: skip
 
 
@@ -207,9 +216,11 @@ def gain_range(rows: Iterable[pd.Series]) -> tuple[float, float]:
     return low, high
 
 
-def draw_zero_line(ax: Axes) -> None:
-    """The dashed line at zero, in the reference gray, under the data."""
-    ax.axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
+def draw_zero_line(ax: Axes, *, vertical: bool = False) -> None:
+    """The dashed line at zero, in the reference gray, under the data; across
+    the axis, or up it when ``vertical`` (gains on the x axis)."""
+    line = ax.axvline if vertical else ax.axhline
+    line(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
 
 
 EQUAL_FIT = "equal fit"

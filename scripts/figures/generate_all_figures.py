@@ -19,8 +19,8 @@ Figures it covers (``FIGURE_SCRIPTS``):
   and with experience (the content series run ``paths.CONTENT_SERIES_RUN``)
 - figure06 (``generate_figure06.py``): from one event to the next (the rate
   and the content series runs)
-- figure07 (``generate_figure07.py``): PFC responds regardless (GLM +
-  population heatmaps + significance)
+- figure07 (``generate_figure07.py``): mPFC units around SWR and no-SWR
+  events (the mPFC series run ``paths.MPFC_SERIES_RUN``)
 
 It does not draw the other figure scripts in ``scripts/figures/`` (the
 supplementary, gallery and diagnostic figures, such as

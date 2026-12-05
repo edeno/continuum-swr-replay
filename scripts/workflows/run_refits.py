@@ -51,8 +51,8 @@ code) under ``--log-dir``; a run whose dependency failed gets a "blocked"
 record. Then ``check_fit_provenance.py`` checks every artifact the runs wrote.
 
 Not here: the prerequisites above, the Part 1 and Part 2 checks, the PFC unit GLM (Part 4),
-which runs on GPUs for 14-17 h per card under its own launcher (Figure 7 reads
-it and is drawn after it).
+which runs on GPUs for 14-17 h per card under its own launcher (the older mPFC
+figure read it).
 
 Usage
 -----
