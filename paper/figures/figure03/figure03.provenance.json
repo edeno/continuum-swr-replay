@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_figure03.py",
-  "git_commit": "34d9c8be0b1e-dirty",
+  "git_commit": "a9153bb8d063",
   "rate_series_run": "real-draft6__response-real",
   "tables": {
     "values": {
@@ -37,7 +37,7 @@
       "git_hash": "be5addcea34720859afcd306163336d2a1fccc98"
     }
   },
-  "draft": "Draft: event inputs made before the table rebuild (238 epochs; the cohort is 238)",
+  "draft": "Draft: event inputs made before the table rebuild (the 238 analyzed epochs)",
   "epochs_read": [
     "chimi20200213_02_r1_HPC",
     "chimi20200213_04_r2_HPC",

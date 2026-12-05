@@ -1,13 +1,13 @@
 {
   "produced_by": "scripts/figures/generate_figure04.py",
-  "git_commit": "34d9c8be0b1e-dirty",
+  "git_commit": "a9153bb8d063",
   "event_table": {
     "path": "event_table.parquet",
     "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
   },
   "content_mass_along_arms": "content_mass_along_arms",
   "track_epoch": "wilbur20210329_02_r1_HPC",
-  "draft": "Draft: event inputs made before the table rebuild (238 epochs; the cohort is 238)",
+  "draft": "Draft: event inputs made before the table rebuild (the 238 analyzed epochs)",
   "epochs_read": [
     "chimi20200213_02_r1_HPC",
     "chimi20200213_04_r2_HPC",
