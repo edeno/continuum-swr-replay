@@ -177,7 +177,6 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
-    BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
     JOINT,
@@ -198,6 +197,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     draw_wells,
     figure_record,
     grid_figure,
+    heldout_animals,
     heldout_record,
     letter_panels,
     mark_support,
@@ -481,12 +481,10 @@ def draw_heldout(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     variant with no gain stored is an empty entry with its label."""
     gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
     stored = set(gains["comparison"])
-    (planned,) = tables["plain_rates"]["animals_planned"].unique()
     draw_term_gains(
-        ax, gains[gains["fit_by"] == BY_ANIMAL],
-        summary[summary["fit_by"] == BY_ANIMAL],
+        ax, gains, summary,
         tuple((label, c if c in stored else ()) for label, c in SUPPLEMENT_HELDOUT_TERMS),
-        sorted(planned.split(",")),
+        heldout_animals(tables),
     )  # fmt: skip
     # each label on one line, slanted from its tick, so that none runs into
     # the next (as the content supplement's panel of every term)

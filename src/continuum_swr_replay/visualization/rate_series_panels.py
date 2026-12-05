@@ -117,6 +117,7 @@ __all__ = [
     "KIND_MODEL",
     "KINDS",
     "SUMMARIES",
+    "animal_fits",
     "animal_values",
     "cell_axes",
     "check_same_fits",
@@ -148,6 +149,7 @@ __all__ = [
     "mark_support",
     "name_kinds",
     "over_animals",
+    "planned_animals",
     "rate_ratio",
     "ratio_axis",
     "only_heldout_dir",
@@ -1684,6 +1686,17 @@ def heldout_tables(
 GROUP_GAP = 1.0
 
 
+def animal_fits(table: pd.DataFrame) -> pd.DataFrame:
+    """The rows of the animal fits (``fit_by`` :data:`BY_ANIMAL`)."""
+    return table[table["fit_by"] == BY_ANIMAL]
+
+
+def planned_animals(table: pd.DataFrame) -> list[str]:
+    """The planned animals a table records (its one ``animals_planned``)."""
+    (planned,) = table["animals_planned"].unique()
+    return sorted(planned.split(","))
+
+
 def draw_term_gains(
     ax: Axes,
     gains: pd.DataFrame,
@@ -1704,8 +1717,9 @@ def draw_term_gains(
     ----------
     ax : Axes
     gains, summary : pd.DataFrame
-        The animal units' gains (``series_comparison.heldout_gains``) and
-        their summary over the animals (``gain_summary``), of either family.
+        The gains (``series_comparison.heldout_gains``) and their summary
+        over the animals (``gain_summary``), of either family; only the
+        animal fits' rows are drawn (:func:`animal_fits`).
     terms : sequence of (str, str or sequence of (str, bool))
         Each term's label and its comparison, in order; or its comparisons,
         each with whether its dots are open (``hollow``), drawn side by side
@@ -1728,6 +1742,7 @@ def draw_term_gains(
         row of a term and kind, it is not over the animals drawn or not
         finite (``check_drawn_summary``), or a value is outside the axis.
     """
+    gains, summary = animal_fits(gains), animal_fits(summary)
     animals = sorted(animals)
     linear, limits, ticks = HELDOUT_AXIS
     centers, start, end = [], 0.0, 0.0
@@ -2209,8 +2224,7 @@ def draw_next_kind(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def heldout_animals(tables: Mapping[str, pd.DataFrame]) -> list[str]:
     """The run's animals: the planned animals of its summaries."""
-    (planned,) = tables["plain_rates"]["animals_planned"].unique()
-    return sorted(planned.split(","))
+    return planned_animals(tables["plain_rates"])
 
 
 def pinned_heldout_dir() -> Path:
@@ -2265,12 +2279,10 @@ def draw_heldout(
     ValueError
         As ``draw_term_gains``.
     """
-    gains = tables[HELDOUT_GAINS]
-    summary = tables[HELDOUT_SUMMARY]
     draw_term_gains(
         ax,
-        gains[gains["fit_by"] == BY_ANIMAL],
-        summary[summary["fit_by"] == BY_ANIMAL],
+        tables[HELDOUT_GAINS],
+        tables[HELDOUT_SUMMARY],
         terms,
         heldout_animals(tables),
     )

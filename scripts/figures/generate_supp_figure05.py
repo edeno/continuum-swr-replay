@@ -278,6 +278,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ROW_WIDTH_IN,
     SUMMARIES,
     VALUE_CELL_WIDTH_IN,
+    animal_fits,
     check_complete,
     check_finite,
     draw_both_kinds,
@@ -289,6 +290,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     linear_axis,
     observed_axis,
     over_animals,
+    planned_animals,
     rates_record,
     ratio_axis,
     read_summaries,
@@ -994,12 +996,12 @@ def draw_split(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     mean over the animals with its interval, the two readings named in a
     key above the axes."""
     ax = axes["heldout_split"]
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
+    gains, summary = (
+        animal_fits(tables[HELDOUT_GAINS]),
+        animal_fits(tables[HELDOUT_SUMMARY]),
+    )
     draw_term_gains(
-        ax, gains, summary, split_terms(summary), planned.split(","),
+        ax, gains, summary, split_terms(summary), planned_animals(gains),
     )  # fmt: skip
     # eighteen entries: each label on one line, slanted, so that none runs
     # into the next

@@ -69,6 +69,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     KINDS,
     MEAN_LW,
     VISIT_AXES,
+    animal_fits,
     check_finite,
     draw_band,
     draw_both_kinds,
@@ -80,6 +81,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     observed_axis,
     only_heldout_dir,
     over_animals,
+    planned_animals,
     ratio_axis,
     set_title,
     visit_time_axis,
@@ -1570,12 +1572,12 @@ def draw_heldout_entries(
     (``rate_series_panels.draw_term_gains``, which refuses an animal unit
     without its value), in its groups, on the held-out axis every figure
     shares, under the content family's title (``HELDOUT_TITLES``)."""
-    gains, summary = tables[HELDOUT_GAINS], tables[HELDOUT_SUMMARY]
-    gains = gains[gains["fit_by"] == BY_ANIMAL]
-    summary = summary[summary["fit_by"] == BY_ANIMAL]
-    (planned,) = gains["animals_planned"].unique()
+    gains, summary = (
+        animal_fits(tables[HELDOUT_GAINS]),
+        animal_fits(tables[HELDOUT_SUMMARY]),
+    )
     draw_term_gains(
-        ax, gains, summary, heldout_terms(summary, entries), planned.split(","),
+        ax, gains, summary, heldout_terms(summary, entries), planned_animals(gains),
         group_ends=group_ends,
     )  # fmt: skip
     set_title(ax, HELDOUT_TITLES["content"])
