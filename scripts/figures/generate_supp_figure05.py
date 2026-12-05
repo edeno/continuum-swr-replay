@@ -212,7 +212,6 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # n
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    SUMMARIES,
     check_complete,
     rates_record,
     read_heldout,
@@ -703,14 +702,13 @@ def read_summary_inputs(
     (``series_run_reader.read_heldout``, ``paths.series_heldout_dir``)."""
     if run_dir is None:
         run_dir = paths.content_series_run_dir()
-    current = (CURRENT_ARM_CURVES, over_animals(CURRENT_ARM_CURVES))
-    optional = [
-        name
-        for names in (current, FITTED_BY_SECOND_TABLES, FITTED_RECENCY_TABLES)
-        if all((Path(run_dir) / SUMMARIES / f"{n}.parquet").is_file() for n in names)
-        for name in names
-    ]
-    tables = read_summaries(run_dir, (*TABLES, *optional)) | read_summaries(
+    optional = (
+        CURRENT_ARM_CURVES,
+        over_animals(CURRENT_ARM_CURVES),
+        *FITTED_BY_SECOND_TABLES,
+        *FITTED_RECENCY_TABLES,
+    )
+    tables = read_summaries(run_dir, TABLES, optional) | read_summaries(
         rates_dir or run_dir, RATE_TABLES
     )
     calibration = pd.read_parquet(

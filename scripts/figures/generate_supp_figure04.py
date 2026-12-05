@@ -169,7 +169,6 @@ from continuum_swr_replay.analysis.replay_models.series_comparison import (
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
-    SUMMARIES,
     figure_record,
     heldout_record,
     rates_record,
@@ -307,9 +306,7 @@ def read_inputs(
         run_dir = paths.rate_series_run_dir()
     if heldout is None:
         heldout = paths.series_heldout_dir("rate")
-    uncertainty = values_over_animals(UNCERTAINTY_MODEL)
-    stored = (Path(run_dir) / SUMMARIES / f"{uncertainty}.parquet").is_file()
-    tables = read_summaries(run_dir, (*TABLES, *([uncertainty] if stored else [])))
+    tables = read_summaries(run_dir, TABLES, [values_over_animals(UNCERTAINTY_MODEL)])
     return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
 
 

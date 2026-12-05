@@ -40,6 +40,18 @@ def test_the_complete_made_up_run_is_read(tmp_path, tables):
     assert set(reader.read_summaries(run, tables)) == set(tables)
 
 
+def test_an_optional_table_is_read_when_the_run_holds_it(tmp_path, tables):
+    run = write_run(tmp_path / "run", tables)
+    read = reader.read_summaries(run, ["values"], [CLOCK, "not_stored"])
+    assert list(read) == ["values", CLOCK]
+
+
+def test_a_missing_table_is_refused_naming_the_family_s_run(tmp_path, tables):
+    run = write_run(tmp_path / "models_content_series" / "run", tables)
+    with pytest.raises(FileNotFoundError, match="models_content_series/run.*'nope'"):
+        reader.read_summaries(run, ["nope"])
+
+
 def test_a_table_marked_partial_is_refused_by_name(tmp_path, tables):
     tables[CLOCK_OVER]["partial"] = True
     run = write_run(tmp_path / "run", tables)

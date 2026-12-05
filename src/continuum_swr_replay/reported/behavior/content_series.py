@@ -56,11 +56,16 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    BY_ANIMAL,
     COMPLETENESS,
+    HELDOUT_GAINS,
+    HELDOUT_SUMMARY,
+    SUMMARIES,
     check_complete,
+    read_heldout,
+    read_summaries,
 )
 from continuum_swr_replay.reported.behavior.common import (
-    BY_ANIMAL,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
     JOINT,
@@ -74,7 +79,6 @@ from continuum_swr_replay.reported.behavior.common import (
     _one_row,
     _summary_values,
     _without_value_note,
-    read_series_summaries,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
@@ -329,34 +333,26 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
     Raises
     ------
     FileNotFoundError
-        Naming every file the run or the stage lacks.
+        If the run lacks its plan, a summary table (naming every one it
+        lacks) or the stage its gains.
     ValueError
         If a summary table is partial or not over every planned animal, or
         the held-out stage's animal units are not whole
         (:func:`_require_animal_units`).
     """
     run_dir = Path(run_dir)
-    folder = run_dir / "summaries"
-    heldout = Path(heldout_dir) / "summary"
-    gains_path, summary_path = (
-        heldout / "gains.parquet",
-        heldout / "gain_summary.parquet",
-    )
+    folder = run_dir / SUMMARIES
+    summary_path = Path(heldout_dir) / "summary" / "gain_summary.parquet"
     needed = [
         run_dir / "run.json",
         *(folder / f"{name}.parquet" for name in content_table_names()),
-        gains_path,
+        summary_path.with_name("gains.parquet"),
         summary_path,
     ]
-    missing = [str(p) for p in needed if not p.is_file()]
-    if missing:
-        raise FileNotFoundError(
-            "The content series values cannot be read: the run "
-            f"{run_dir.name!r} lacks {', '.join(missing)}."
-        )
-    tables = read_series_summaries(folder, content_table_names())
-    gains = pd.read_parquet(gains_path)
-    summary = pd.read_parquet(summary_path)
+    plan = json.loads((run_dir / "run.json").read_text())
+    stage = read_heldout(heldout_dir)
+    tables = read_summaries(run_dir, content_table_names())
+    gains, summary = stage[HELDOUT_GAINS], stage[HELDOUT_SUMMARY]
     gains = gains[gains["fit_by"] == BY_ANIMAL]
     summary = summary[summary["fit_by"] == BY_ANIMAL]
     partial = bool(gains["partial"].any() or summary["partial"].any())
@@ -366,7 +362,7 @@ def read_content_run(run_dir: Path, heldout_dir: Path) -> ContentRun:
         for name, table in (("gains", gains), ("gain_summary", summary)):
             check_complete(table, name)
     return ContentRun(
-        plan=json.loads((run_dir / "run.json").read_text()),
+        plan=plan,
         tables=tables,
         gains=gains,
         gain_summary=summary,
