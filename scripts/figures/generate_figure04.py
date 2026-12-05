@@ -176,7 +176,7 @@ def read_event_inputs(draft: bool = False) -> dict:
         events = events_in_epochs(events, epoch_ids)
         with epoch_files(folder, epoch_ids) as linked:
             along, _ = content_mass_along_arms(events, linked, len(epoch_ids))
-        draft_inputs = {"draft": draft_record(epoch_ids, len(epoch_ids))}
+        draft_inputs = {"draft": draft_record(epoch_ids)}
     else:
         along, _ = content_mass_along_arms(events, folder, len(epoch_ids))
     # panel c: the selected events, as the events summary reads them

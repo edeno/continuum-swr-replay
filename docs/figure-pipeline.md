@@ -182,8 +182,8 @@ has one owner in `visualization/rate_series_panels.py` (the width's are in
   analyzed epochs only: the event table's events of those epochs and those
   epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py`).
   It carries a mark, small and gray, under everything it draws, inside the
-  saved page: "Draft: event inputs made before the table rebuild (238 epochs;
-  the cohort is 238)" (`publication_style.draw_draft_mark`, `draft_note`); its
+  saved page: "Draft: event inputs made before the table rebuild (the 238
+  analyzed epochs)" (`publication_style.draw_draft_mark`, `draft_note`); its
   provenance file records the sentence (`"draft"`) and the epochs read
   (`"epochs_read"`). Without the option nothing falls back: the script
   refuses as before. S4 and S5 read no such input and are real renders.

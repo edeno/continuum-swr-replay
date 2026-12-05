@@ -348,7 +348,7 @@ def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
     assert len(kept) < len(events)
     assert inputs["draft"] == {
         "draft": "Draft: event inputs made before the table rebuild "
-        "(7 epochs; the cohort is 7)",
+        "(the 7 analyzed epochs)",
         "epochs_read": analyzed,
     }
 

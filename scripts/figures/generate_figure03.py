@@ -270,7 +270,7 @@ def read_inputs(draft: bool = False) -> dict:
     events = events_in_epochs(events, epoch_ids)
     with epoch_files(inputs.event_speed, epoch_ids) as folder:
         events, _ = with_event_speed(events, folder, len(epoch_ids))
-    return {"events": events, "draft": draft_record(epoch_ids, len(epoch_ids))}
+    return {"events": events, "draft": draft_record(epoch_ids)}
 
 
 RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")

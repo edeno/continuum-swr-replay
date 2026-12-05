@@ -76,10 +76,10 @@ def epoch_files(folder: Path, epoch_ids: Sequence[str]) -> Iterator[Path]:
         yield linked
 
 
-def draft_record(epoch_ids: Sequence[str], cohort: int) -> dict:
+def draft_record(epoch_ids: Sequence[str]) -> dict:
     """What a draft render records beside it: the mark's sentence
     (``publication_style.draft_note``) and the epochs read."""
     return {
-        "draft": draft_note(len(epoch_ids), cohort),
+        "draft": draft_note(len(epoch_ids)),
         "epochs_read": sorted(epoch_ids),
     }

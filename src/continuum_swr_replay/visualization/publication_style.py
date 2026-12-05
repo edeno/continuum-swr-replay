@@ -360,13 +360,13 @@ DRAFT_MARK_COLOR = "0.5"
 """The draft mark's gray."""
 
 
-def draft_note(n_epochs: int, cohort: int) -> str:
+def draft_note(n_epochs: int) -> str:
     """The sentence a draft render carries and records: its event inputs were
-    made before the canonical tables' rebuild, over ``n_epochs`` epochs, and
-    the epoch register's cohort is ``cohort`` epochs."""
+    made before the canonical tables' rebuild, and it reads the epoch
+    register's ``n_epochs`` analyzed epochs of them."""
     return (
         "Draft: event inputs made before the table rebuild "
-        f"({n_epochs} epochs; the cohort is {cohort})"
+        f"(the {n_epochs} analyzed epochs)"
     )
 
 

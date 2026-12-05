@@ -58,8 +58,8 @@ def test_an_epoch_without_a_file_is_refused(tmp_path):
 
 
 def test_the_record_holds_the_marks_sentence_and_the_epochs():
-    assert draft_record(["b_HPC", "a_HPC"], 238) == {
+    assert draft_record(["b_HPC", "a_HPC"]) == {
         "draft": "Draft: event inputs made before the table rebuild "
-        "(2 epochs; the cohort is 238)",
+        "(the 2 analyzed epochs)",
         "epochs_read": ["a_HPC", "b_HPC"],
     }
