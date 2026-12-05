@@ -165,17 +165,12 @@ The decode-folder readers read decode files rather than Spyglass:
   and 3 and the decoder validation supplement;
 - `run_state_evidence.py`;
 - `run_quality_metrics.py`;
-- `analyze_content_occupancy.py`;
 - `analyze_event_spike_evidence.py`.
 
 They take `analyzed_decode_files(directory, suffix)`, which names the analyzed
 epochs' files instead of globbing, so a decode of any other epoch in the folder is
 never read. The two loaders also require every analyzed epoch's
 file. The helper reads only the register, not the database.
-
-`scripts/figures/generate_event_gallery.py` still globs the decode folder. It relies on
-the canonical folder holding only analyzed epochs' decodes, which the audit's
-`decode_folder` check enforces.
 
 `scripts/checks/check_data_availability.py` still reads `get_epoch_info()` itself. It
 diagnoses which inputs load for every epoch Spyglass lists, pending ones included.

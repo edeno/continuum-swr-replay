@@ -54,7 +54,6 @@ __all__ = [
     "TEX_PATH",
     "artifact_intervals_root",
     "carey_root",
-    "content_occupancy_dir",
     "detection_comparison_dir",
     "event_features_root",
     "event_spike_evidence_dir",
@@ -177,11 +176,6 @@ def artifact_intervals_root() -> Path:
 def event_spike_evidence_dir() -> Path:
     """The spike-evidence run that scores every event: one folder per epoch."""
     return processed_data_dir() / "event_spike_evidence"
-
-
-def content_occupancy_dir() -> Path:
-    """Where the content-occupancy analysis writes its per-session table."""
-    return processed_data_dir() / "content_occupancy"
 
 
 # The pinned runs: which stored run of each analysis is the canonical one. A run

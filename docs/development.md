@@ -271,12 +271,10 @@ Event-level `is_swr` means strict positive-duration overlap, not the old
 inclusive `any SWR_event > 0`. (The stop-level `is_swr_stop` flag in
 `build_stop_table` deliberately still uses the inclusive per-timebin rule —
 the two flags do not share a convention.) Because of that dual convention
-the stop-level `n_SWR`/`n_MUA` totals still differ slightly from the
-bin/onset counts, so the count must **not** be cross-substituted between
-the stop-level and bin-level tables — see
-[docs/known_issues/swr_mua_count_conventions.md](known_issues/swr_mua_count_conventions.md).
-The previously recorded Δ82/Δ250 magnitudes predate the unified speed
-gating and **must be re-derived** before being cited.
+the stop-level `n_SWR`/`n_MUA` totals, which count by the inclusive
+per-time-bin rule, differ slightly from the counts of events by onset, so the
+count must **not** be cross-substituted between the stop-level and bin-level
+tables.
 
 The replay-content `build_event_table` in
 `analysis/event_tables/event_table.py` builds on
