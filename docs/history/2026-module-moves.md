@@ -1204,3 +1204,20 @@ Phase 6a; nothing else read them. Paths are under `src/continuum_swr_replay/anal
 | `content_series.previous_event_adjusted`, `_PREVIOUS_EVENT_MODELS`; `ROLE_LEVELS_PER_DAY`; `COUNT_APPLIES` | `content_series.PREVIOUS_EVENT_ADJUSTED`, `ALL_MODELS`; `PER_DAY`; `CLOCK_CURVES`, `BELIEF_SLOPES`, `COUNT_CURVES` | e5550e8c3, 617e9764d |
 | `tests/analysis/replay_models/content/content_tables.py` | `tests/support/_content_series_tables.py` | 47dc55ec2 |
 
+
+## The older simulation engine of the visit rate models retired, 2026-12-05
+
+The lead (2026-12-05): "you can retire the old simulation engine". The rate series is simulated by
+`replay_models/rate/simulated_response.py` and `forward_draw.py` (the rate series runner's
+`--response simulated:<scenario>:<seed>`, `docs/rate_series.md`). Paths are under
+`src/continuum_swr_replay/analysis/`. Branch `retire-old-simulation`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `replay_models/rate/visit_rate_simulation.spread_sessions` | `replay_models/rate/visit_tables.spread_sessions` (the rate series runner's `--max-sessions-per-animal`) | 8a051d90b |
+| `visit_rate_simulation.synthetic_visit_rows`, `synthetic_cohort_rows` | `tests/support/_visit_rate_cohorts.py`, the same names (tests only) | 8a051d90b |
+| `replay_models/rate/visit_rate_scenarios.PlantedClocks`, `constant_ratio`, `_from_curves`, `Planted` | `tests/support/_visit_rate_cohorts.py`: `PlantedClocks`, `constant_ratio`, `from_curves`, `Planted` (the expected counts only; the B2 projection truth `pooled` removed) (tests only) | 8a051d90b |
+| `tests/analysis/replay_models/rate/test_visit_rate_simulation.py::test_the_engine_fits_each_unit_as_the_real_fit_does`, `::test_sessions_spread_over_each_animal` | `test_visit_rate.py::test_the_engine_fits_each_unit_as_the_real_fit_does` (with its cohort), `test_visit_tables.py::test_sessions_spread_over_each_animal` | 8a051d90b |
+| the rest of `visit_rate_simulation.py` (`Config`, `QUICK`, `QUICK_COHORT`, `QUICK_CLOCKS`, `VALIDATION_COHORT`, `SCENARIOS`, `MODEL`, `PRIOR_SDS`, `FIT_BYS`, `DATA_SEED`, `DIFFERING_SEED`, `LOG_RATIO`, `FADE_S`, `DIFFERING_SD`, `RATE_TABLE_*`, `SMOOTHING`, `DESCRIPTIVE`, `TRUTH_FROM_REAL_COUNTS`, `simulation`, `table`, `model_name`, `real_cohort`, `smoothed_log_rate`, `shaped_clocks`) | removed | d4b35d7ee |
+| the rest of `visit_rate_scenarios.py` (`ESTIMAND`, `ARRIVAL_CELLS`, `arrival_cell_edges`, `Projection`, `poisson_projection`, `interpolated_curve`, `no_effect`, `fading_ratio`, `session_log_ratios`, `differing_ratio`, `RateTable`, `rate_table_from_bins`, `rate_table_truth`) | removed | d4b35d7ee |
+| `test_visit_rate_simulation.py` (the rest), `test_visit_rate_scenarios.py`; `tests/scripts/checks/test_run_simulations.py::test_a_config_file_is_passed_to_the_list`; the `visit_rate` entry of `scripts/checks/run_simulations.py` | removed | d4b35d7ee |

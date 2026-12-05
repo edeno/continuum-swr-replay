@@ -3,13 +3,13 @@ uncertainty, ``rew:value``, the drift, and the curves over the trials since
 the rule change and the visits since the patch switch.
 
 Each question's own terms are fitted and tested here on B4
-(``visit_rate.on_b4``, a lighter test path: the simulation engine's bins have
-no event times, so they cannot carry the history terms of the base B6); every
+(``visit_rate.on_b4``, a lighter test path: the synthetic bins have no
+event times, so they cannot carry the history terms of the base B6); every
 model of the table, the joint model among them, is built on B6 on bins whose
 events are drawn forward (``tests/support/_event_history_simulation.py``).
 The fits run on synthetic in-visit bins
-(``visit_rate_simulation.synthetic_visit_rows``) with synthetic visit
-covariates; every fitted number is a simulation number.
+(``tests/support/_visit_rate_cohorts.synthetic_visit_rows``) with synthetic
+visit covariates; every fitted number is a simulation number.
 """
 
 from __future__ import annotations
@@ -23,9 +23,6 @@ from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import Slope, build_design
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_simulation as vs,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     SCALES,
     axis_count_table,
@@ -42,6 +39,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,
     VALUE,
 )
+from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import drawn_cohort
 from tests.support._visit_rate_cohorts import ANIMAL as NEUTRAL
 from tests.support._visit_rate_cohorts import (
@@ -623,7 +621,9 @@ def test_a_unit_that_cannot_be_fitted_for_a_term_gets_a_reason():
     keys = [("rat", "20200101", "02_r1"), ("mouse", "20200101", "02_r1")]
     cohort = _cohort(n_visits=40, seed=81, keys=keys)
     other = cohort[keys[1]]
-    cohort[keys[1]] = vs.synthetic_cohort_rows(other.rows.assign(**{VALUE: 0.5}), "SWR")
+    cohort[keys[1]] = cohorts.synthetic_cohort_rows(
+        other.rows.assign(**{VALUE: 0.5}), "SWR"
+    )
     fit = vr.fit_visit_rate(
         cohort, model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
     )

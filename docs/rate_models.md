@@ -32,8 +32,9 @@ end, the minimum gap, has the second 2 ms as its at-risk time;
 lead, 2026-11-30: "ok take 4 ms out", then "Okay 2 ms"). So a rate is the
 starts per second of time in which a start can be recorded.
 The module docstring gives the terms, the settings and the cohort step. Its
-statistics are in `rate/visit_rate_statistics.py`, its simulation in
-`rate/visit_rate_simulation.py` and `rate/visit_rate_scenarios.py`.
+statistics are in `rate/visit_rate_statistics.py`, its simulated response
+(events drawn forward on the real visits) in `rate/simulated_response.py` and
+`rate/forward_draw.py` ([rate_series.md](rate_series.md)).
 
 The rate questions are asked by a series of models in three layers
 ([rate_series.md](rate_series.md), which mirrors `visit_rate.MODELS`): the base
