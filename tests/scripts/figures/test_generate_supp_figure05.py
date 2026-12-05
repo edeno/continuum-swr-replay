@@ -614,7 +614,7 @@ def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
     from tests.support._rate_series_summaries import assert_values, errorbar
 
     assert figure.VALUE_CELLS == {
-        "value_alone": reported.VALUE_ALONE,
+        "value_alone": reported.VALUE_ONLY,
         "value_joint": reported.JOINT,
     }
     cells = [_curve_cell(third_page, name) for name in figure.VALUE_CELLS]

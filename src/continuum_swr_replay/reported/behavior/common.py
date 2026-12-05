@@ -1,21 +1,25 @@
 """What every part of the behavior summary shares: the tags of its values,
-the note a value read through a refusing per-term gate carries, and the
-checks that refuse a build."""
+the note a value read through a refusing per-term gate carries, the checks
+that refuse a build, and how the rate and the content series builders read a
+series run's summary tables and name their rows' values."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Iterable, Mapping
+from pathlib import Path
 from typing import Any
+
+import numpy as np
+import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.contrast_aggregation import (
     MAX_UNIDENTIFIED_SHARE,
     MIN_SESSIONS_PER_TERM,
 )
+from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.values import (
-    Tags,
-)
+from continuum_swr_replay.reported.values import Tags, Value
 
 TAGS = {
     "dwell": Tags(("3.11",)),
@@ -111,3 +115,251 @@ def _require_every_animal(n_animals: float, what: str) -> None:
         n_animals == expected,
         f"{what}: {n_animals} animals, not the {expected} analyzed",
     )
+
+
+# --- reading a series run's summaries (the rate and the content series) ------------
+
+BY_ANIMAL, BY_DAY = "animal", "day"
+JOINT, VALUE_ONLY = "joint", "Q-value"
+"""The model with every term and the value-only model (value alone on the base)."""
+
+COMPLETENESS = ("partial", "animals_planned", "animals_read")
+"""The columns every summary table of a run carries that say whether it was
+read whole."""
+
+#: The summaries' ``tested`` labels of a value over the animals, by key word.
+TESTED = {"swr": "SWR", "no_swr": "No SWR", "difference": "SWR minus No SWR"}
+TESTED_TEXT = {
+    "swr": "SWR events",
+    "no_swr": "No SWR events",
+    "difference": "SWR less No SWR (each animal's difference, then summarized)",
+}
+KIND_WORDS = ("swr", "no_swr")
+"""The key words of the two kinds of event (:data:`TESTED`'s, less the
+difference)."""
+
+ESTIMATE_TEXT = {
+    BY_ANIMAL: "the mean over the animals of the animal fits' values",
+    BY_DAY: "the animal-balanced mean of the day fits' values",
+}
+FIT_BY_TEXT = {
+    BY_ANIMAL: (
+        "one fit per animal; the mean over the animals with the t interval on "
+        "A - 1 degrees of freedom (95 %)"
+    ),
+    BY_DAY: (
+        "one fit per recording day; the animal-balanced mean over the days with "
+        "the 95 % interval of the nested bootstrap (animals, then their days), "
+        "t-corrected over the animals"
+    ),
+}
+
+
+def _require_whole(table: pd.DataFrame, name: str) -> None:
+    """Refuse a summary table that was not made from every planned piece."""
+    missing = [c for c in COMPLETENESS if c not in table.columns]
+    if missing:
+        raise ValueError(f"The summary table {name!r} lacks {missing}.")
+    if table["partial"].astype(bool).any():
+        raise ValueError(
+            f"The summary table {name!r} is partial: a planned piece of the "
+            "run was not read, so it is not over the whole run."
+        )
+    for planned, read in (
+        table[["animals_planned", "animals_read"]].drop_duplicates().itertuples(False)
+    ):
+        if planned != read:
+            raise ValueError(
+                f"The summary table {name!r} is over the animals {read}, not "
+                f"every planned animal ({planned})."
+            )
+
+
+def read_series_summaries(
+    folder: Path, names: Iterable[str], optional: Iterable[str] = ()
+) -> dict[str, pd.DataFrame]:
+    """The summary tables ``names`` of a series run's ``folder``, and those of
+    ``optional`` it holds, each read whole (:func:`_require_whole`).
+
+    Raises
+    ------
+    FileNotFoundError
+        Naming every table of ``names`` the folder lacks.
+    ValueError
+        If a table is partial or not over every planned animal.
+    """
+    files = {name: folder / f"{name}.parquet" for name in names}
+    missing = [str(p) for p in files.values() if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f"The summaries lack {', '.join(missing)}.")
+    files |= {
+        name: path
+        for name in optional
+        if (path := folder / f"{name}.parquet").is_file()
+    }
+    tables = {name: pd.read_parquet(path) for name, path in files.items()}
+    for name, table in tables.items():
+        _require_whole(table, name)
+    return tables
+
+
+def _rows_where(table: pd.DataFrame, **where: object) -> pd.DataFrame:
+    """The rows of ``table`` with the columns ``where``."""
+    mask = np.ones(len(table), dtype=bool)
+    for column, wanted in where.items():
+        mask &= (table[column] == wanted).to_numpy()
+    return table[mask]
+
+
+def _one_row(table: pd.DataFrame, name: str, **where: object) -> pd.Series:
+    """The one row of ``table`` with the columns ``where``; refuse none or many."""
+    rows = _rows_where(table, **where)
+    if len(rows) != 1:
+        raise ValueError(
+            f"The summary table {name!r} has {len(rows)} rows with {where}; "
+            "the builder reads exactly one."
+        )
+    return rows.iloc[0]
+
+
+def _finite(row: pd.Series, columns: tuple[str, ...], what: str) -> None:
+    bad = [c for c in columns if not np.isfinite(float(row[c]))]
+    if bad:
+        raise ValueError(f"{what}: {bad} not finite in the stored summary.")
+
+
+def _without_value_note(row: pd.Series, what: str) -> str | None:
+    """Why a value read from a summary row with units of the fit without a
+    value is pending, or None."""
+    n = int(row.get("n_units_without_value", 0))
+    if n == 0:
+        return None
+    reasons = [
+        f"{c.removeprefix('n_without_value_').replace('_', ' ')} {int(row[c])}"
+        for c in row.index
+        if c.startswith("n_without_value_") and row[c] > 0
+    ]
+    return f"{what}: {n} units of the fit have no value ({', '.join(reasons)})"
+
+
+def _not_stored_value(
+    make: Callable[..., Value],
+    key: str,
+    what: str,
+    items: list[str],
+    tags: Tags | None = None,
+) -> Value:
+    """The count of ``items`` (each a name) a run does not hold, named in the
+    description after ``what``."""
+    return make(
+        key,
+        len(items),
+        "count",
+        "count",
+        f"{what}: " + (", ".join(items) or "none"),
+        tags=tags,
+    )
+
+
+def _summary_values(
+    make: Callable[..., Value],
+    key: str,
+    row: pd.Series,
+    what: str,
+    interval: str,
+    unit: str,
+    tags: Tags,
+    *,
+    positive: bool = False,
+    ratio: bool = False,
+) -> list[Value]:
+    """The estimate, the two bounds, the animals with the estimate's sign (with
+    ``positive``, the animals with a positive value) and the animals with a
+    value of one summary row, each described by ``what``; with ``ratio``, the
+    estimate and bounds as ratios (``series_readings.as_ratio``). A row with
+    units of the fit without a value makes pending values."""
+    _finite(row, ("estimate", "low", "high"), what)
+    note = _without_value_note(row, what)
+    style = "sig2s"
+    if ratio:
+        row = pd.Series({**row.to_dict(), **as_ratio(row)})
+        style = "sig2"
+    if positive:
+        counted, column, word = (
+            "animals with a positive value (a gain above zero)",
+            "n_animals_positive",
+            "animals_positive",
+        )
+    else:
+        counted, column, word = (
+            "animals whose own value has the estimate's sign"
+            + (" (is on the estimate's side of 1)" if ratio else ""),
+            "n_animals_same_sign",
+            "animals_same_sign",
+        )
+    shared = {"tags": tags, "pending": note}
+    return [
+        make(key, row["estimate"], "quantity", style, what, unit, **shared),
+        make(
+            f"{key}_low",
+            row["low"],
+            "quantity",
+            style,
+            f"{what}: lower bound of {interval}",
+            unit,
+            **shared,
+        ),
+        make(
+            f"{key}_high",
+            row["high"],
+            "quantity",
+            style,
+            f"{what}: upper bound of {interval}",
+            unit,
+            **shared,
+        ),
+        make(
+            f"{key}_{word}",
+            row[column],
+            "count",
+            "count",
+            f"{what}: {counted}",
+            **shared,
+        ),
+        make(
+            f"{key}_animals",
+            row["n_animals"],
+            "count",
+            "count",
+            f"{what}: animals with a value",
+            **shared,
+        ),
+    ]
+
+
+def _bounded(
+    make: Callable[..., Value],
+    key: str,
+    numbers: Mapping[str, float],
+    what: str,
+    interval: str,
+    unit: str,
+    tags: Tags,
+) -> list[Value]:
+    """A positive number (a rate or a ratio) and its two bounds, ``sig2``."""
+    _finite(pd.Series(numbers), ("estimate", "low", "high"), what)
+    return [
+        make(key, numbers["estimate"], "quantity", "sig2", what, unit, tags=tags),
+        *(
+            make(
+                f"{key}_{bound}",
+                numbers[bound],
+                "quantity",
+                "sig2",
+                f"{what}: {word} bound of {interval}",
+                unit,
+                tags=tags,
+            )
+            for bound, word in (("low", "lower"), ("high", "upper"))
+        ),
+    ]
