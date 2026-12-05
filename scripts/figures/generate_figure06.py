@@ -8,7 +8,7 @@ series); it was Figure 5 until the lead split the content figure in two
 (2026-12-04), its letters unchanged. The two kinds are drawn in their colors
 (``palettes.COLORS``), named once in the strip above the panels with their
 numbers of events in the rate series' rows (``plain_rates``,
-``rate_series_panels.events_by_kind``), as before the split. Color always names the kind of the event whose rate, odds or
+``series_figure_standards.events_by_kind``), as before the split. Color always names the kind of the event whose rate, odds or
 content a curve or a dot draws; the kind of a past event is said in words (a's
 titles) or by a line style (b). A thin line or a dot per animal and the mean
 over the animals; a model's reading on a log axis, with the simultaneous 95 %
@@ -46,15 +46,15 @@ coefficient). Nothing is fitted here.
         kind (right) (``prev_self_arm``, ``prev_other_arm``, per raw unit;
         ``values__over_animals__animal__joint:prev``), two close cells on one
         odds axis, drawn as every value cell
-        (``rate_series_panels.draw_value_cell``).
+        (``series_figure_standards.draw_value_cell``).
     e — prediction of held-out data by the terms a to d test (the lead,
         2026-12-04): the rate models' clustering of a kind and the other
         kind's events (``rate_series_comparison.FIGURE6_HELDOUT_TERMS``,
         held-out visits; ``rate_series_panels.draw_heldout``) and the content
-        model's previous event (``content_series_panels.FIGURE6_HELDOUT_ENTRIES``,
+        model's previous event (``content_series_comparison.FIGURE6_HELDOUT_ENTRIES``,
         held-out events; ``draw_heldout_entries``), each family in its own
         cell under its name, the two close on one symmetric log axis
-        (``rate_series_panels.HELDOUT_AXIS``, every held-out panel's: linear
+        (``series_figure_standards.HELDOUT_AXIS``, every held-out panel's: linear
         within 0.001 nats per event of zero, log beyond), labeled once.
         The supplements draw every term (S4p, S5p).
 
@@ -63,7 +63,7 @@ Both runs are drafts and none of their values is reported. The rate run is
 :data:`paths.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
 tables from ``--rates-dir``, by default the content run's). The figure refuses
 a run that was not read whole, or a summary that is not over every animal
-drawn beside it (``rate_series_panels.check_complete``,
+drawn beside it (``series_run_reader.check_complete``,
 ``check_drawn_summary``), and saves beside itself what it read
 (``figure06.provenance.json``). The rate's reward history and its drift over
 the session are the supplement S4's.
@@ -91,18 +91,31 @@ from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
+from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
+    FIGURE6_HELDOUT_ENTRIES,
+)
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     FIGURE6_HELDOUT_TERMS,
+    read_rate_heldout,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    figure_record,
+    heldout_files_record,
+    heldout_record,
+    rates_record,
+    read_heldout,
+    read_summaries,
+    summaries_record,
 )
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
-    FIGURE6_HELDOUT_ENTRIES,
     draw_heldout_entries,
     draw_kinds_over_cells,
-    heldout_files_record,
     name_time_once,
-    read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
@@ -114,29 +127,23 @@ from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
+    draw_after_pair,
+    draw_heldout,
+    draw_next_kind,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
     ROW_WIDTH_IN,
     VALUE_CELL_WIDTH_IN,
     cell_axes,
-    draw_after_pair,
-    draw_heldout,
     draw_kind_legend,
-    draw_next_kind,
     draw_value_cell,
     events_by_kind,
-    figure_record,
     grid_figure,
-    heldout_record,
     letter_panels,
     linear_axis,
-    only_heldout_dir,
     over_animals,
-    pinned_heldout_dir,
-    rates_record,
-    read_rate_heldout,
-    read_summaries,
     set_title,
     share_left_y_axis,
-    summaries_record,
     values_over_animals,
 )
 
@@ -160,7 +167,7 @@ c and d's two cells. The panels are lettered in reading order."""
 
 JOINED = (_A_CELLS, _D_CELLS, _E_CELLS)
 """The cells that make one lettered panel; each pair sits close on one y axis
-(``rate_series_panels.JOINED_GAP``)."""
+(``series_figure_standards.JOINED_GAP``)."""
 
 #: Panel c's table (the content run's ``rates`` stage).
 SUCCESSIVE = "successive_overlap"
@@ -182,6 +189,7 @@ def read_inputs(
     content_run_dir: Path | None = None,
     rates_dir: Path | None = None,
     rate_heldout: Path | None = None,
+    content_heldout: Path | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, pd.DataFrame]]:
     """The rate run's tables :data:`RATE_TABLES` (by default
     ``paths.RATE_SERIES_RUN``'s) and the content run's :data:`CONTENT_TABLES`
@@ -190,20 +198,23 @@ def read_inputs(
     default the content run's), and each run's held-out gains of panel e
     (``rate_series_comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
     held-out stage ``rate_heldout``, by default the pinned one, whose run
-    must have the same fits; ``content_series_panels.FIGURE6_HELDOUT_ENTRIES``
-    from the content run's), as two mappings: both runs hold a table named
+    must have the same fits; ``content_series_comparison.FIGURE6_HELDOUT_ENTRIES``
+    from the content run's held-out stage ``content_heldout``, by default the
+    pinned one), as two mappings: both runs hold a table named
     ``values``."""
     if rate_run_dir is None:
         rate_run_dir = paths.rate_series_run_dir()
     if content_run_dir is None:
         content_run_dir = paths.content_series_run_dir()
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(
-        rate_run_dir, rate_heldout or pinned_heldout_dir(), FIGURE6_HELDOUT_TERMS
+        rate_run_dir,
+        rate_heldout or paths.series_heldout_dir("rate"),
+        FIGURE6_HELDOUT_TERMS,
     )
     content = (
         read_summaries(content_run_dir, CONTENT_TABLES)
         | read_summaries(rates_dir or content_run_dir, CONTENT_RATE_TABLES)
-        | read_heldout(content_run_dir)
+        | read_heldout(content_heldout or paths.series_heldout_dir("content"))
     )
     return rate, content
 
@@ -266,11 +277,11 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 #: Each row's axes height and the gap between the rows (in).
 AXES_HEIGHT, ROW_GAP = 1.1, 0.85
 #: The room (in) above the rows: the titles and letters, and the kinds'
-#: legend above them (``rate_series_panels.draw_kind_legend``).
+#: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62
 #: The rows' cells' relative widths: a's two cells and b; c and d's two
 #: cells (in inches: the row is 5.8175 in wide, so that d's value cells are
-#: ``rate_series_panels.VALUE_CELL_WIDTH_IN`` wide); e's two cells.
+#: ``series_figure_standards.VALUE_CELL_WIDTH_IN`` wide); e's two cells.
 #: The gap between a row's panels (a share of a cell's width; inches in the
 #: second row): room for b's and d's y labels.
 PANEL_GAP = 0.85
@@ -287,7 +298,7 @@ ROW_WIDTHS = {
 
 
 #: Panel e's two cells' titles: each family's held-out title
-#: (``rate_series_panels.HELDOUT_TITLES``) under the family's name, since one
+#: (``series_figure_standards.HELDOUT_TITLES``) under the family's name, since one
 #: panel holds both families and the standard titles alone do not say which.
 FAMILY_TITLES = {
     "rate": "Rate of events:\nprediction of held-out visits",
@@ -383,9 +394,18 @@ def main(argv: Sequence[str] | None = None) -> None:
     content_run = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or content_run
     rate_heldout = (
-        only_heldout_dir(rate_run) if args.rate_run_dir else pinned_heldout_dir()
+        only_heldout_dir(rate_run)
+        if args.rate_run_dir
+        else paths.series_heldout_dir("rate")
     )
-    fig = generate_figure(*read_inputs(rate_run, content_run, rates_dir, rate_heldout))
+    content_heldout = (
+        only_heldout_dir(content_run)
+        if args.content_run_dir
+        else paths.series_heldout_dir("content")
+    )
+    fig = generate_figure(
+        *read_inputs(rate_run, content_run, rates_dir, rate_heldout, content_heldout)
+    )
     check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
@@ -397,7 +417,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         args.rates_dir, content_run, CONTENT_RATE_TABLES
     )
     record["heldout"] = heldout_record(rate_heldout)
-    record["content_heldout"] = heldout_files_record(content_run)
+    record["content_heldout"] = heldout_files_record(content_heldout)
     write_json(
         args.output_dir / "figure06.provenance.json",
         record,

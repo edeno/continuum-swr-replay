@@ -36,6 +36,7 @@ __all__ = [
     "BASENAME_TO_TABLE",
     "CANONICAL_TABLES",
     "CANONICAL_TABLE_BASENAMES",
+    "CONTENT_SERIES_HELDOUT",
     "CONTENT_SERIES_RUN",
     "EVENT_FEATURES_RUN",
     "MANUSCRIPT",
@@ -66,6 +67,7 @@ __all__ = [
     "content_series_root",
     "content_series_run_dir",
     "mpfc_series_run_dir",
+    "series_heldout_dir",
     "replay_content_dir",
     "swr_inventory_root",
     "table_path",
@@ -136,6 +138,26 @@ def mpfc_series_run_dir() -> Path:
     """The pinned mPFC series run's folder (:data:`MPFC_SERIES_RUN` under
     :func:`mpfc_series_root`)."""
     return mpfc_series_root() / MPFC_SERIES_RUN
+
+
+def series_heldout_dir(family: str) -> Path:
+    """The pinned held-out stage's settings folder of a model series family
+    (``"rate"``, ``"content"`` or ``"mpfc"``): ``<run>/heldout/<settings>``
+    under the family's root, from its pin (:data:`RATE_SERIES_HELDOUT`,
+    :data:`CONTENT_SERIES_HELDOUT`, :data:`MPFC_SERIES_HELDOUT`). A run named
+    on the command line has its one stage instead
+    (``series_comparison.only_heldout_dir``)."""
+    run, settings = {
+        "rate": RATE_SERIES_HELDOUT,
+        "content": CONTENT_SERIES_HELDOUT,
+        "mpfc": MPFC_SERIES_HELDOUT,
+    }[family]
+    root = {
+        "rate": rate_series_root,
+        "content": content_series_root,
+        "mpfc": mpfc_series_root,
+    }[family]()
+    return root / run / "heldout" / settings
 
 
 def detection_comparison_dir() -> Path:
@@ -290,10 +312,10 @@ left out (first exposure), 34 models (``joint:prev``, the previous event's
 arm, among them). Its ``rates`` stage made the tables the figures read beside
 the fits (the observed shares, the shares by the second, the previous arm's
 ratio, the successive overlap), so no folder of side tables is needed. Its
-one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is found by
-rule (``series_comparison.only_heldout_dir``); it holds the animal fits'
-folds only (50 of 100 pieces, the day fits not run), and its summary is
-written. A draft run: its values are reported pending."""
+one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is pinned
+(:data:`CONTENT_SERIES_HELDOUT`); it holds the animal fits' folds only (50 of
+100 pieces, the day fits not run), and its summary is written. A draft run:
+its values are reported pending."""
 
 RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft6__response-real",
@@ -306,6 +328,17 @@ of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
 ``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
 heldout``), every piece of it done, the animal fits' and the day fits'. A
 draft: not validated on simulated data."""
+
+CONTENT_SERIES_HELDOUT: tuple[str, str] = (
+    "real-draft5__response-real",
+    "folds5_block5_reml_models41d0fcb1",
+)
+"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5f
+and 6e and the supplement S5p draw and the behavior summary reads: the run
+folder, under :func:`content_series_root`, and its settings folder under
+``heldout/`` (the run's one stage, which ``series_comparison.only_heldout_dir``
+found before it was pinned; ``scripts/replay_models/content/assess_content_series.py
+heldout``). A draft: its day fits were not scored."""
 
 MPFC_SERIES_RUN = "draft1__response-real"
 """The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the

@@ -4,7 +4,7 @@ the rates and the choice of cells are ``analysis.replay_models.mpfc``'s
 (``event_rasters``, ``example_cells``), the curves and shares are the run's
 stored readings.
 
-The two kinds in their colors (``rate_series_panels.KINDS``, No SWR first),
+The two kinds in their colors (``series_figure_standards.KINDS``, No SWR first),
 a thin line or a dot per animal and the mean over the animals, rate changes
 drawn as ``exp`` of the stored log rate change.
 """
@@ -27,7 +27,7 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.publication_style import SMALL_SIZE
 from continuum_swr_replay.visualization.raster_panels import OUTSIDE_COLOR
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
     KINDS,

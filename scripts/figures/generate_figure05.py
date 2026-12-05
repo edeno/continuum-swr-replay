@@ -49,7 +49,7 @@ the track segments; the wells are their end points.
             ``leaving_quarter_s_vs_2_s`` is this curve at 0.25 s over 2 s
             before leaving). The value cells of c, d and e are for No
             SWR, SWR and their ratio, SWR over No SWR, drawn as every value
-            cell of the figures (``rate_series_panels.draw_value_cell``: the
+            cell of the figures (``series_figure_standards.draw_value_cell``: the
             same width, label pattern and reference line; the ratio's tick
             label "Ratio, SWR to No SWR"). The times and "at the events' times" are
             left to the caption.
@@ -87,7 +87,7 @@ the track segments; the wells are their end points.
             gain of the terms a to e test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
             the time until leaving, the arms not visited recently, the reward
-            on this visit (``content_series_panels.FIGURE5_HELDOUT_ENTRIES``),
+            on this visit (``content_series_comparison.FIGURE5_HELDOUT_ENTRIES``),
             drawn as the supplement's full panel S5p draws every entry
             (``content_series_panels.draw_heldout_entries``, on its axis),
             from the run's held-out stage.
@@ -98,7 +98,7 @@ drawn range (``content_series_panels.merged_share_tables``; nothing is
 excluded) and drawn flat over their span. The classes of arm
 (``plain_shares.ARM_CLASSES``) hold the nine arms, one arm in one class, each
 in its color (``palettes.ARM_CLASS_COLORS``). In the observed panels the y
-axis spans the mean lines (``rate_series_panels.observed_axis``); an animal's
+axis spans the mean lines (``series_figure_standards.observed_axis``); an animal's
 line that leaves it is marked at the axis' edge. Every x axis of a to d is
 linear. Nothing is fitted here.
 
@@ -129,12 +129,24 @@ from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
+    FIGURE5_HELDOUT_ENTRIES,
+)
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
+    only_heldout_dir,
+)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    figure_record,
+    heldout_files_record,
+    rates_record,
+    read_heldout,
+    read_summaries,
+)
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
     CURRENT_ARM_CURVES,
-    FIGURE5_HELDOUT_ENTRIES,
     OBSERVED_SHARES,
     RECENCY_CURVES,
     RECENT_CELLS,
@@ -149,10 +161,8 @@ from continuum_swr_replay.visualization.content_series_panels import (
     draw_roles,
     draw_where,
     events_in_fits,
-    heldout_files_record,
     merged_share_tables,
     pairs,
-    read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
@@ -161,17 +171,14 @@ from continuum_swr_replay.visualization.publication_style import (
     check_journal_limits,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     JOINT,
     ROW_WIDTH_IN,
     VALUE_CELL_WIDTH_IN,
     draw_kind_legend,
-    figure_record,
     grid_figure,
     letter_panels,
     over_animals,
-    rates_record,
-    read_summaries,
     values_over_animals,
 )
 
@@ -196,18 +203,21 @@ RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))
 
 
 def read_content_inputs(
-    run_dir: Path | None = None, rates_dir: Path | None = None
+    run_dir: Path | None = None,
+    rates_dir: Path | None = None,
+    heldout: Path | None = None,
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
     default ``paths.content_series_run_dir()``),
     :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
-    same run) and the run's held-out gains."""
+    same run) and the held-out gains of the stage ``heldout`` (by default the
+    pinned one, ``paths.series_heldout_dir("content")``)."""
     if run_dir is None:
         run_dir = paths.content_series_run_dir()
     return (
         read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
-        | read_heldout(run_dir)
+        | read_heldout(heldout or paths.series_heldout_dir("content"))
     )
 
 
@@ -224,7 +234,7 @@ recently (two cells); e, reward (one cell), then f, the held-out gains of
 the terms the text tests, filling the row (as Figure 3's model row)."""
 
 CLOSE = (*pairs(STACK_CELLS), *pairs(CLASS_CELLS), SUMMARY_CELLS)
-"""The cells that sit close on one y axis (``rate_series_panels.JOINED_GAP``):
+"""The cells that sit close on one y axis (``series_figure_standards.JOINED_GAP``):
 c's two; d's two have their own y axes (:data:`D_INNER_GAP`)."""
 
 #: The axes height (in) of every row, as Figures 3 and 6 have them, and the
@@ -234,12 +244,12 @@ c's two; d's two have their own y axes (:data:`D_INNER_GAP`)."""
 AXES_HEIGHT = 0.95
 ROW_GAPS = {0: 0.72, 1: 0.86, 2: 0.82}
 #: The room (in) above the first row: its titles and letters, and the kinds'
-#: legend above them (``rate_series_panels.draw_kind_legend``).
+#: legend above them (``series_figure_standards.draw_kind_legend``).
 TOP_ROOM = 0.62
 #: The rows' cells' relative widths: a clock since arrival (8 s) wider than
 #: until leaving (3 s); a's legend in the empty cell at its end. The model
 #: rows' widths and gaps are in inches (each row is 5.8175 in wide), so that
-#: the value cells are ``rate_series_panels.VALUE_CELL_WIDTH_IN`` wide.
+#: the value cells are ``series_figure_standards.VALUE_CELL_WIDTH_IN`` wide.
 _CLOCK_WIDTHS = (1.45, 1.0)
 #: The gaps between groups of cells (shares of a cell's width in rows a and
 #: b; inches in rows c to f): a's two kinds; b's classes; between c and d (d's
@@ -355,7 +365,12 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     run_dir = args.content_run_dir or paths.content_series_run_dir()
     rates_dir = args.rates_dir or run_dir
-    fig = generate_figure(read_content_inputs(run_dir, rates_dir))
+    heldout = (
+        only_heldout_dir(run_dir)
+        if args.content_run_dir
+        else paths.series_heldout_dir("content")
+    )
+    fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
     check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
@@ -364,7 +379,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
     )
     record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
-    record["heldout"] = heldout_files_record(run_dir)
+    record["heldout"] = heldout_files_record(heldout)
     write_json(
         args.output_dir / "figure05.provenance.json",
         record,

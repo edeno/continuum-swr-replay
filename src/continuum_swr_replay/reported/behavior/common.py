@@ -11,6 +11,9 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    check_complete,
+)
 from continuum_swr_replay.reported.values import Tags, Value
 
 TAGS = {
@@ -70,10 +73,6 @@ BY_ANIMAL, BY_DAY = "animal", "day"
 JOINT, VALUE_ONLY = "joint", "Q-value"
 """The model with every term and the value-only model (value alone on the base)."""
 
-COMPLETENESS = ("partial", "animals_planned", "animals_read")
-"""The columns every summary table of a run carries that say whether it was
-read whole."""
-
 #: The summaries' ``tested`` labels of a value over the animals, by key word.
 TESTED = {"swr": "SWR", "no_swr": "No SWR", "difference": "SWR minus No SWR"}
 TESTED_TEXT = {
@@ -102,31 +101,12 @@ FIT_BY_TEXT = {
 }
 
 
-def _require_whole(table: pd.DataFrame, name: str) -> None:
-    """Refuse a summary table that was not made from every planned piece."""
-    missing = [c for c in COMPLETENESS if c not in table.columns]
-    if missing:
-        raise ValueError(f"The summary table {name!r} lacks {missing}.")
-    if table["partial"].astype(bool).any():
-        raise ValueError(
-            f"The summary table {name!r} is partial: a planned piece of the "
-            "run was not read, so it is not over the whole run."
-        )
-    for planned, read in (
-        table[["animals_planned", "animals_read"]].drop_duplicates().itertuples(False)
-    ):
-        if planned != read:
-            raise ValueError(
-                f"The summary table {name!r} is over the animals {read}, not "
-                f"every planned animal ({planned})."
-            )
-
-
 def read_series_summaries(
     folder: Path, names: Iterable[str], optional: Iterable[str] = ()
 ) -> dict[str, pd.DataFrame]:
     """The summary tables ``names`` of a series run's ``folder``, and those of
-    ``optional`` it holds, each read whole (:func:`_require_whole`).
+    ``optional`` it holds, each read whole
+    (``series_run_reader.check_complete``).
 
     Raises
     ------
@@ -146,7 +126,7 @@ def read_series_summaries(
     }
     tables = {name: pd.read_parquet(path) for name, path in files.items()}
     for name, table in tables.items():
-        _require_whole(table, name)
+        check_complete(table, name)
     return tables
 
 

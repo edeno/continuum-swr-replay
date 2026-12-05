@@ -18,6 +18,9 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
     visit_rate as vr,
 )
+from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (  # noqa: E402
+    heldout_tables,
+)
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
@@ -25,9 +28,8 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     HELDOUT_AXIS,
-    heldout_tables,
 )
 from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
 from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402

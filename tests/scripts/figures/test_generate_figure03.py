@@ -24,7 +24,7 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_journal_limits,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     LEFT,
     RIGHT,
 )
@@ -96,7 +96,9 @@ def drawn(figure):
 
 def _rates(figure):
     """The made-up rate tables with h's held-out gains."""
-    from continuum_swr_replay.visualization.rate_series_panels import heldout_tables
+    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+        heldout_tables,
+    )
 
     return summary_tables() | heldout_tables(
         heldout_scores(), 0, 0, figure.FIGURE3_HELDOUT_TERMS
@@ -196,10 +198,8 @@ def test_f_draws_each_animals_line_of_both_states(figure, drawn):
     """f: a thin line per animal of the rewarded and of the unrewarded state
     (dashed), beside the two means, in both cells: the project's standard,
     an animal line for every state drawn (the lead, 2026-12-05)."""
-    from continuum_swr_replay.visualization.rate_series_panels import (
-        ANIMAL_LW,
-        RATE_PANELS,
-    )
+    from continuum_swr_replay.visualization.rate_series_panels import RATE_PANELS
+    from continuum_swr_replay.visualization.series_figure_standards import ANIMAL_LW
 
     for name in figure.JOINED[1]:
         kind = RATE_PANELS[name]

@@ -7,7 +7,7 @@ a well visit (selected once, where the table is read, by
 ``cohort_selection.select_visit_context``), split by whether they overlap an
 SWR. The two kinds are drawn apart in their colors (``palettes.COLORS``),
 named once in the strip above the panels with their numbers of events in the
-event table, as Figure 3 counts them (``rate_series_panels.events_in_table``);
+event table, as Figure 3 counts them (``series_figure_standards.events_in_table``);
 a thin line per animal and the mean over the animals. Content is on arms, the
 track segments; the wells are their end points. The lead split the content
 figure in two (2026-12-04: a figure is at most 6.5 x 8 in): this figure is
@@ -127,7 +127,7 @@ from continuum_swr_replay.visualization.publication_style import (
     draw_draft_mark,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (
+from continuum_swr_replay.visualization.series_figure_standards import (
     BOTTOM,
     LEFT,
     RIGHT,

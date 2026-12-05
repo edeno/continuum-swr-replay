@@ -19,15 +19,18 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import pytest  # noqa: E402
 
+from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+    content_series_comparison as csc,
+)
 from continuum_swr_replay.visualization import (
     content_series_panels,  # noqa: E402
     figure_utilities,  # noqa: E402
-    rate_series_panels,  # noqa: E402
+    series_figure_standards,  # noqa: E402
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     cell_axes,
     grid_figure,
 )
@@ -42,7 +45,7 @@ from tests.support._rate_series_summaries import (  # noqa: E402
 )
 
 P = content_series_panels
-RSP = rate_series_panels
+SFS = series_figure_standards
 
 GALLERY = (
     (*P.STACK_CELLS, None),
@@ -172,7 +175,7 @@ def test_f_is_one_row_of_the_models_summaries(drawn, tables):
         )  # fmt: skip
     assert curve.get_xlim() == (3, 0)
     assert curve.get_xlabel() == figure.CLOCK_LABELS["leaving"]
-    assert cells[0].get_ylabel() == RSP.VALUE_YLABELS["content"]
+    assert cells[0].get_ylabel() == SFS.VALUE_YLABELS["content"]
     assert cells[1].get_ylabel() == ""
     assert not cells[1].yaxis.get_tick_params()["labelleft"]
     assert [ax.get_title() for ax in (*cells, previous, reward)] == [
@@ -467,10 +470,10 @@ def test_panel_h_draws_one_marker_per_animal_and_its_entries_in_groups(drawn, ta
     ends = list(figure.HELDOUT_GROUP_ENDS)
     assert (steps[ends] > np.delete(steps, ends).max()).all()  # group gaps
     assert ax.get_yscale() == "symlog"
-    linear, limits, ticks = RSP.HELDOUT_AXIS
+    linear, limits, ticks = SFS.HELDOUT_AXIS
     assert list(ax.get_yticks()) == list(ticks) and ax.get_ylim() == limits
     assert {-linear, 0, linear} <= set(ax.get_yticks())
-    assert ax.get_ylabel() == RSP.HELDOUT_YLABEL
+    assert ax.get_ylabel() == SFS.HELDOUT_YLABEL
     assert tables[figure.HELDOUT_SUMMARY]["partial"].all()
     assert ax.get_title() == "Prediction of held-out events"
     del pd
@@ -695,7 +698,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
     full = dict(P.HELDOUT_ENTRIES)
     for subset, labels in (
         (
-            P.FIGURE5_HELDOUT_ENTRIES,
+            csc.FIGURE5_HELDOUT_ENTRIES,
             [
                 "Arm role",
                 "Since arrival",
@@ -704,7 +707,7 @@ def test_each_figures_subset_of_entries_is_in_the_full_list():
                 "Reward on this visit",
             ],
         ),
-        (P.FIGURE6_HELDOUT_ENTRIES, ["Previous event"]),
+        (csc.FIGURE6_HELDOUT_ENTRIES, ["Previous event"]),
     ):
         assert [label for label, _ in subset] == labels
         assert all(full[label] == comparison for label, comparison in subset)
