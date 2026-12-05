@@ -221,6 +221,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 from ...behavior.covariates.history import prepare_port_experiences
 from .. import declared_tests as dt
 from .. import series_form as sf
+from ..covariate_timing import assert_predictor_timing
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -1282,6 +1283,17 @@ class ContentCohort(NamedTuple):
         return session_rows(self.rows.loc[self.rows[KIND] == kind])
 
 
+#: The columns about each candidate arm that the cohort reads from the
+#: event-arm table: each must be known before the event
+#: (``covariate_timing.assert_predictor_timing``, the default rule; checked in
+#: :func:`content_rows`, as the rate series checks the columns of its terms).
+CANDIDATE_ARM_COLUMNS: tuple[str, ...] = (
+    "visit_recency_trials",
+    "is_candidate_arm_never_visited",
+    VALUE_ARM,
+    UNCERT_ARM,
+)
+
 _TABLE_COLUMNS = (
     *SESSION_COLUMNS,
     UNIT,
@@ -1486,11 +1498,13 @@ def content_rows(
     Raises
     ------
     ValueError
-        If a column is missing; the nine rows of an event are not as
+        If a candidate-arm column fails the timing check
+        (:data:`CANDIDATE_ARM_COLUMNS`); a column is missing; the nine rows of an event are not as
         ``check_candidates`` asks; an event's visit has no port
         experience or no row in ``visits``; its well, or its clocks, disagree
         with the port experiences; a session has no port experiences.
     """
+    assert_predictor_timing(CANDIDATE_ARM_COLUMNS)
     require_columns(event_arm_table, list(_TABLE_COLUMNS), "the event-arm table")
     visit_counts = count_visit_context(event_arm_table, contexts, unit_col=UNIT)
     table = select_visit_context(event_arm_table, contexts)
