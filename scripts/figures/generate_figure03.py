@@ -163,8 +163,8 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     FIGURE3_HELDOUT_TERMS,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
-from continuum_swr_replay.reported.inputs import default_inputs
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
@@ -215,6 +215,7 @@ from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     draft_record,
     figure_events,
+    refuse_stale,
 )
 
 logging.basicConfig(
@@ -254,19 +255,31 @@ def read_inputs(draft: bool = False) -> dict:
 
     Without ``draft``, the event table and the speed folder must hold the
     epoch register's analyzed epochs (``_draft_inputs.figure_events``,
-    ``epoch_register.analyzed_epoch_files``); with it, the events of those
-    epochs and their speed files only, and the draft's record (``"draft"``:
-    the mark's sentence and the epochs read).
+    ``epoch_register.analyzed_epoch_files``) and the speed run must be
+    current (``reported.inputs.output_staleness``, as the events summary
+    checks it); with it, the events of those epochs and their speed files
+    only, and the draft's record (``"draft"``: the mark's sentence, the
+    epochs read and why the run is stale, if it is).
     """
     inputs = default_inputs()
     events = figure_events(
         read_swr_table(inputs.event_table), str(inputs.event_table), draft
     )
     speed_paths = analyzed_epoch_files(inputs.event_speed, draft=draft)
+    # the speed run's manifest, as the events summary checks it
+    stale = refuse_stale(
+        [
+            output_staleness(
+                inputs.event_speed,
+                event_table_sha256=sha256_file(inputs.event_table),
+            )
+        ],
+        draft,
+    )
     events = with_event_speed(events, list(speed_paths.values()))
     if not draft:
         return {"events": events}
-    return {"events": events, "draft": draft_record(list(speed_paths))}
+    return {"events": events, "draft": draft_record(list(speed_paths), stale)}
 
 
 RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")

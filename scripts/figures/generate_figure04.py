@@ -105,7 +105,7 @@ from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_file
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported.events.content import content_mass_along_arms
-from continuum_swr_replay.reported.inputs import default_inputs
+from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
@@ -142,6 +142,7 @@ from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     draft_record,
     figure_events,
+    refuse_stale,
 )
 
 figure_utilities.set_figure_defaults(context="paper")
@@ -160,9 +161,10 @@ def read_event_inputs(draft: bool = False) -> dict:
 
     Without ``draft``, the event table and the content-mass folder must hold
     the epoch register's analyzed epochs (``_draft_inputs.figure_events``,
-    ``epoch_register.analyzed_epoch_files``); with it, the events of those
-    epochs and their content-mass files only, and the draft's record in
-    ``"draft"``.
+    ``epoch_register.analyzed_epoch_files``) and the content-mass run must
+    be made from the current event table (``reported.inputs.output_staleness``,
+    as the events summary checks it); with it, the events of those epochs and
+    their content-mass files only, and the draft's record in ``"draft"``.
     """
     inputs = default_inputs()
     events = figure_events(
@@ -170,8 +172,19 @@ def read_event_inputs(draft: bool = False) -> dict:
     )
     folder = inputs.content_mass_along_arms
     mass_paths = analyzed_epoch_files(folder, draft=draft)
+    # the content-mass run's manifest, as the events summary checks it
+    stale = refuse_stale(
+        [
+            output_staleness(
+                folder,
+                event_table_sha256=sha256_file(inputs.event_table),
+                subset=False,
+            )
+        ],
+        draft,
+    )
     along = content_mass_along_arms(events, list(mass_paths.values()))
-    draft_inputs = {"draft": draft_record(list(mass_paths))} if draft else {}
+    draft_inputs = {"draft": draft_record(list(mass_paths), stale)} if draft else {}
     # panel c: the selected events, as the events summary reads them
     distance = content_distance_distribution(events)
     density = content_density_along_arms(along, N_SEGMENTS)

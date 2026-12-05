@@ -9,7 +9,10 @@ until the rebuild) the script reads the register's analyzed epochs only: the
 events of those epochs (:func:`figure_events`) and those epochs' files
 (``epoch_register.analyzed_epoch_files`` with ``draft``), and the figure
 carries the mark ``publication_style.draw_draft_mark`` draws with
-:func:`draft_record`'s note, which its provenance records. Nothing is written.
+:func:`draft_record`'s note, which its provenance records. A stored input
+that is stale (the events summary's checks, ``reported.inputs.output_staleness``)
+is refused without ``--draft`` and recorded with it (:func:`refuse_stale`).
+Nothing is written.
 """
 
 from __future__ import annotations
@@ -55,10 +58,28 @@ def figure_events(table: pd.DataFrame, source: str, draft: bool) -> pd.DataFrame
     return select_visit_context(table)
 
 
-def draft_record(epoch_ids: Sequence[str]) -> dict:
+def refuse_stale(reasons: Sequence[str | None], draft: bool) -> list[str]:
+    """The reasons a figure's stored inputs are stale
+    (``reported.inputs.output_staleness``, the events summary's checks):
+    refused without ``draft``; with it, returned for the draft's record.
+
+    Raises
+    ------
+    ValueError
+        If a reason is not None and ``draft`` is not set.
+    """
+    stale = [reason for reason in reasons if reason is not None]
+    if stale and not draft:
+        raise ValueError("; ".join(stale) + " (or render a marked draft: --draft)")
+    return stale
+
+
+def draft_record(epoch_ids: Sequence[str], stale: Sequence[str] = ()) -> dict:
     """What a draft render records beside it: the mark's sentence
-    (``publication_style.draft_note``) and the epochs read."""
+    (``publication_style.draft_note``), the epochs read and why its stored
+    inputs are stale (:func:`refuse_stale`; empty when none is)."""
     return {
         "draft": draft_note(len(epoch_ids)),
         "epochs_read": sorted(epoch_ids),
+        "stale": list(stale),
     }

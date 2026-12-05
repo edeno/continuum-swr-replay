@@ -11,6 +11,7 @@ from scripts.figures._draft_inputs import (
     draft_record,
     events_in_epochs,
     figure_events,
+    refuse_stale,
 )
 
 ANALYZED = ["chimi20200212_02_r1_HPC", "chimi20200212_04_r2_HPC"]
@@ -56,4 +57,13 @@ def test_the_record_holds_the_marks_sentence_and_the_epochs():
         "draft": "Draft: event inputs made before the table rebuild "
         "(the 2 analyzed epochs)",
         "epochs_read": ["a_HPC", "b_HPC"],
+        "stale": [],
     }
+    assert draft_record(["a_HPC"], ["x is stale"])["stale"] == ["x is stale"]
+
+
+def test_a_stale_input_is_refused_without_draft_and_returned_with_it():
+    assert refuse_stale([None, None], draft=False) == []
+    with pytest.raises(ValueError, match="x is stale; y is stale .*--draft"):
+        refuse_stale(["x is stale", None, "y is stale"], draft=False)
+    assert refuse_stale(["x is stale", None], draft=True) == ["x is stale"]

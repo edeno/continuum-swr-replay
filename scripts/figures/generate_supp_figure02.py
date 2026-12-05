@@ -136,6 +136,7 @@ from continuum_swr_replay.reported.inputs import (
     read_trigger_windows,
 )
 from continuum_swr_replay.reported.values import rel
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -477,7 +478,9 @@ def _refuse_stale(
     table (when ``event_table`` is given), not over the analyses' subset, or,
     for a time-masked output (``epoch_ids`` given), not from the current well
     visits."""
-    reason = output_staleness(folder, event_table=event_table, epoch_ids=epoch_ids)
+    reason = output_staleness(
+        folder, event_table_sha256=sha256_file(event_table), epoch_ids=epoch_ids
+    )
     if reason is not None:
         raise ValueError(panel_refusal(FIGURE, LETTERS[panel], reason, rerun))
 

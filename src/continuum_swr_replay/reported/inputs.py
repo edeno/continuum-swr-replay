@@ -336,15 +336,16 @@ def checked_reference(
         (``epoch_register.require_analyzed_epochs``), or its decode hash
         differs.
     """
-    analyzed = analyzed_epoch_ids()
-    if draft:
-        reference = reference[reference["epoch_id"].isin(analyzed)]
     what = f"the {name} ({folder})"
+    # how the output was made: over every epoch it holds
     note = time_mask_staleness(
         read_output_manifest(folder), reference["epoch_id"], what
     )
     if note is not None:
         raise ValueError(note)
+    analyzed = analyzed_epoch_ids()
+    if draft:
+        reference = reference[reference["epoch_id"].isin(analyzed)]
     require_analyzed_epochs(reference["epoch_id"], what, one_each=True)
     manifest = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
     expected = {
@@ -536,35 +537,52 @@ def read_heldout_restriction(
 def output_staleness(
     folder: Path,
     *,
-    event_table: Path | None = None,
+    event_table_sha256: str | None = None,
+    subset: bool = True,
     epoch_ids: Iterable[str] | None = None,
+    visits_of: Iterable[str] | None = None,
 ) -> str | None:
-    """Why a stored output is stale, or None: the first of its reasons.
+    """Why a stored output is stale, or None: the first of its reasons. The one
+    composition of the staleness rules over an output's ``manifest.json``: the
+    events summary's checks (``reported.events.common.SummaryReads``) and the
+    figures' are this function.
 
-    It was not made from the current event table (checked when ``event_table``
-    is given), or not over the analyses' subset
-    (``cohort_selection.subset_staleness``), or, for a time-masked output
-    (``epoch_ids`` given, the epochs it holds), not over the subset from the
-    current well visits (``prepare_data.time_mask_staleness``).
+    In this order: it was not made from the current event table
+    (``event_table_staleness``, checked when ``event_table_sha256`` is given);
+    for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
+    not over the analyses' subset from the current well visits
+    (``prepare_data.time_mask_staleness``), otherwise, with ``subset``, not
+    over the subset (``cohort_selection.subset_staleness``); with
+    ``visits_of``, it was not made from the current visits of those epochs
+    (``prepare_data.session_cache_staleness``).
 
     Parameters
     ----------
     folder : Path
         The output's folder, with its ``manifest.json``.
-    event_table : Path, optional
-        The current canonical event table.
+    event_table_sha256 : str, optional
+        The current canonical event table's SHA-256.
+    subset : bool, optional
+        Check that it was made over the analyses' subset (the default).
     epoch_ids : iterable of str, optional
         The epochs a time-masked output holds.
+    visits_of : iterable of str, optional
+        The epochs whose well visits it must have read.
     """
     manifest = read_output_manifest(folder)
     what = rel(folder)
     reasons = (
         None
-        if event_table is None
-        else event_table_staleness(manifest, sha256_file(event_table), what),
-        subset_staleness(manifest, what)
-        if epoch_ids is None
-        else time_mask_staleness(manifest, epoch_ids, what),
+        if event_table_sha256 is None
+        else event_table_staleness(manifest, event_table_sha256, what),
+        time_mask_staleness(manifest, epoch_ids, what)
+        if epoch_ids is not None
+        else subset_staleness(manifest, what)
+        if subset
+        else None,
+        None
+        if visits_of is None
+        else session_cache_staleness(manifest, visits_of, what),
     )
     return next((reason for reason in reasons if reason is not None), None)
 

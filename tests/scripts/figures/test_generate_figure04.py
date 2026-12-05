@@ -254,6 +254,13 @@ def test_without_draft_other_epochs_content_files_are_refused(
         ),
     )
     monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
+    # the content-mass run was made from the current event table
+    from continuum_swr_replay.runs.io import sha256_file
+
+    (tmp_path / "e.parquet").write_bytes(b"the event table")
+    (folder / "manifest.json").write_text(
+        json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
+    )
     from continuum_swr_replay.data_loaders import epoch_register
     from scripts.figures import _draft_inputs
 

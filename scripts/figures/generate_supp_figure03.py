@@ -144,9 +144,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_triggered_curves,
     stored_windows_of,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    time_mask_staleness,
-)
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_files,
     analyzed_epoch_ids,
@@ -160,12 +157,12 @@ from continuum_swr_replay.reported.events.content import (
 from continuum_swr_replay.reported.inputs import (
     EventsInputs,
     default_inputs,
+    output_staleness,
     read_example_decode,
     read_gamma_trigger_windows,
 )
-from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -191,6 +188,7 @@ from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     draft_record,
     figure_events,
+    refuse_stale,
 )
 
 logging.basicConfig(
@@ -214,33 +212,32 @@ SIGNALS = tuple(
 )
 
 
-def read_gamma_levels(inputs: EventsInputs, draft: bool = False) -> pd.DataFrame:
+def read_gamma_levels(
+    inputs: EventsInputs, draft: bool = False
+) -> tuple[pd.DataFrame, list[str]]:
     """Each gamma band's quiet-rest and running level
     (``event_statistics.reference_medians`` of the gamma run's reference),
-    over the analyzed epochs.
+    over the analyzed epochs; and why the reference is stale, with ``draft``
+    (``_draft_inputs.refuse_stale``).
 
     Raises
     ------
     ValueError
-        If the gamma reference does not hold one row of each analyzed epoch,
-        or, unless ``draft``, holds another epoch
-        (``epoch_register.require_analyzed_epochs``); or it was not made over
-        the analyses' subset or from the current session cache's well visits
-        (``prepare_data.time_mask_staleness``).
+        If, unless ``draft``, the gamma reference was not made over the
+        analyses' subset or from the current session cache's well visits
+        (``reported.inputs.output_staleness`` over the epochs it holds); or it
+        does not hold one row of each analyzed epoch, or, unless ``draft``,
+        holds another epoch (``epoch_register.require_analyzed_epochs``).
     """
     path = inputs.event_gamma / "reference.parquet"
     reference = pd.read_parquet(path)
+    stale = refuse_stale(
+        [output_staleness(inputs.event_gamma, epoch_ids=reference["epoch_id"])], draft
+    )
     if draft:
         reference = reference[reference["epoch_id"].isin(analyzed_epoch_ids())]
     require_analyzed_epochs(reference["epoch_id"], str(path), one_each=True)
-    note = time_mask_staleness(
-        read_output_manifest(inputs.event_gamma),
-        reference["epoch_id"],
-        str(inputs.event_gamma),
-    )
-    if note is not None:
-        raise ValueError(note)
-    return reference_medians(reference, list(GAMMA_BANDS))
+    return reference_medians(reference, list(GAMMA_BANDS)), stale
 
 
 def read_inputs(draft: bool = False) -> dict:
@@ -263,13 +260,36 @@ def read_inputs(draft: bool = False) -> dict:
     def files(folder: Path) -> list[Path]:
         return list(analyzed_epoch_files(folder, draft=draft).values())
 
+    event_table_sha256 = sha256_file(inputs.event_table)
+    # the per-epoch runs' manifests, as the events summary checks them (the
+    # content-along-arms run, which it does not read, as its content-mass twin)
+    stale = refuse_stale(
+        [
+            output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
+            *(
+                output_staleness(
+                    folder, event_table_sha256=event_table_sha256, subset=False
+                )
+                for folder in (
+                    inputs.content_mass_along_arms,
+                    inputs.content_along_arms,
+                )
+            ),
+        ],
+        draft,
+    )
     with_speed = with_event_speed(events, files(inputs.event_speed))
     # c to f and h: the content-mass run, read once
     mass = content_mass_tables(events, files(inputs.content_mass_along_arms))
     along, with_places = mass["along"], mass["events"]
     # g: the decode's most probable place at each event's first and last bin
     with_ends = with_event_start_end(with_places, files(inputs.content_along_arms))
-    drafted = {"draft": draft_record(analyzed_epoch_ids())} if draft else {}
+    gamma_levels, gamma_stale = read_gamma_levels(inputs, draft)
+    drafted = (
+        {"draft": draft_record(analyzed_epoch_ids(), [*stale, *gamma_stale])}
+        if draft
+        else {}
+    )
     return drafted | {
         "gamma": stored_triggered_curves(
             stored_windows_of(
@@ -278,7 +298,7 @@ def read_inputs(draft: bool = False) -> dict:
             ),
             [f"{band}_z" for band in GAMMA_BANDS],
         ),
-        "gamma_levels": read_gamma_levels(inputs, draft),
+        "gamma_levels": gamma_levels,
         "speed": property_distribution(
             with_speed, TRANSPORT_SPEED_COLUMN, TRANSPORT_SPEED_BIN_EDGES_CM_S
         ),

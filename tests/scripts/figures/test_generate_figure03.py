@@ -313,6 +313,21 @@ def _speed_inputs(figure, monkeypatch, tmp_path):
         ).to_parquet(folder / f"{epoch_id}.parquet")
     analyzed = sorted(ids)[:-1]
     speeds = events.drop(columns="map_line_fit_speed_cm_s")
+    # the speed run was made from the current event table, over the subset
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+    )
+    from continuum_swr_replay.runs.io import sha256_file
+
+    (tmp_path / "events.parquet").write_bytes(b"the event table")
+    (folder / "manifest.json").write_text(
+        json.dumps(
+            {
+                "event_table": {"sha256": sha256_file(tmp_path / "events.parquet")},
+                "subset": ANALYZED_SUBSET,
+            }
+        )
+    )
     monkeypatch.setattr(
         figure,
         "default_inputs",
@@ -361,7 +376,27 @@ def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
         "draft": "Draft: event inputs made before the table rebuild "
         "(the 7 analyzed epochs)",
         "epochs_read": analyzed,
+        "stale": [],
     }
+
+
+def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
+    figure, monkeypatch, tmp_path
+):
+    """The speed run's manifest is checked as the events summary checks it
+    (``reported.inputs.output_staleness``): made from another event table, it
+    is refused without --draft; a draft reads it and records why it is stale."""
+    events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
+    (tmp_path / "events.parquet").write_bytes(b"another event table")
+    # every epoch analyzed: the folder holds the cohort, only the run is stale
+    _analyze(
+        monkeypatch,
+        sorted(p.stem for p in (tmp_path / "event_speed").glob("*.parquet")),
+    )
+    with pytest.raises(ValueError, match="made from another event table.*--draft"):
+        figure.read_inputs()
+    stale = figure.read_inputs(draft=True)["draft"]["stale"]
+    assert len(stale) == 1 and "made from another event table" in stale[0]
 
 
 def test_a_draft_carries_its_mark_and_records_it(
