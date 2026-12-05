@@ -236,9 +236,11 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                     context=contexts[rs.KINDS[kind]],
                 )
             )
-        path = rs.cohort_path(run_dir, piece.animal, kind)
-        rs.write_pickle(
-            path,
+        path = rs.write_cohort(
+            plan,
+            piece,
+            run_dir,
+            kind,
             {
                 "cohort": rows,
                 "counts": cohort.counts,
@@ -246,11 +248,6 @@ def cohort_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path) -> list[Path]:
                 cs.NOT_AT_RISK_LEFT_OUT: left_out,
                 "sessions_without_events": without,
             },
-        )
-        rs.provenance(
-            plan,
-            piece,
-            path,
             {
                 "n_sessions": len(rows),
                 "n_rows": int(sum(len(r) for r in rows.values())),

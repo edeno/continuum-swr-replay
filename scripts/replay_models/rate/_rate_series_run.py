@@ -2750,6 +2750,17 @@ def write_tables(
     return outputs
 
 
+def write_cohort(
+    plan: Plan, piece: Piece, run_dir: Path, kind: str, stored: Mapping, extra: Mapping
+) -> Path:
+    """Store a cohort piece's dict of one kind at :func:`cohort_path`, with its
+    provenance (``extra``); returns the file."""
+    path = cohort_path(run_dir, piece.animal, kind)
+    write_pickle(path, stored)
+    provenance(plan, piece, path, extra)
+    return path
+
+
 def read_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     """The ``read`` piece of any family: the unit tables of one stored fit
     (:attr:`Family.reading_tables`, with the cohort rows it was made from),
@@ -3017,6 +3028,7 @@ __all__ = [
     "without_labels",
     "write_parquet",
     "write_pickle",
+    "write_cohort",
     "write_plan",
     "write_summaries",
     "write_tables",
