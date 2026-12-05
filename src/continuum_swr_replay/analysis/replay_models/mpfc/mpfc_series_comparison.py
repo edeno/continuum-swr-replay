@@ -183,9 +183,9 @@ __all__ = [
     "ADJUSTED",
     "BASES",
     "COMPARISONS",
-    "DAY_COLUMNS",
     "DROP_ONE",
     "FOLD_STARTS",
+    "GAIN_COLUMNS",
     "HELDOUT_DEPENDENCE_ENTRIES",
     "HELDOUT_KIND_ENTRIES",
     "NO_GAIN_KINDS",
@@ -1509,10 +1509,10 @@ def heldout_gains(
 
 # --- From the cells to the days and the animals ------------------------------------------
 
-#: The day table's columns for the shared summary
+#: The day and animal tables' columns for the shared summary
 #: (``series_comparison.GainColumns``): ``n_events`` are the held-out spikes
 #: of the cells with a value.
-DAY_COLUMNS = sc.GainColumns(
+GAIN_COLUMNS = sc.GainColumns(
     same=("n_rows", "n_spikes", "held_out_s"),
     gain=(
         ("n_events", float),
@@ -1608,22 +1608,18 @@ def day_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFram
         (the cells in the sum), ``n_events_event_window`` (their spikes in
         the window), and the same ``..._outside_event_window``.
     """
-    if value not in VALUES:
-        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
-    gains = gains.assign(_reason=_cell_reasons(gains, value))
-    out = []
-    for key, day in gains.groupby([*_GROUP, "animal", "session_date"], sort=False):
-        fields = dict(zip([*_GROUP, "animal", "session_date"], key, strict=True))
-        out.append(
-            {
-                **fields,
-                "unit": f"{fields['animal']}/{fields['session_date']}",
-                "epoch": "",
-                # the day's not-common rows are those of one cell
-                **_pooled(day, value, {c: int(day[c].max()) for c in _NOT_COMMON}),
-            }
-        )
-    return pd.DataFrame(out)
+    return _unit_gains(
+        gains,
+        value,
+        ["animal", "session_date"],
+        lambda fields, cells, summed: {
+            **fields,
+            "unit": f"{fields['animal']}/{fields['session_date']}",
+            "epoch": "",
+        },
+        # the day's not-common rows are those of one cell
+        lambda cells: {c: int(cells[c].max()) for c in _NOT_COMMON},
+    )
 
 
 def animal_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataFrame:
@@ -1654,49 +1650,74 @@ def animal_gains(gains: pd.DataFrame, value: str = "gain_per_spike") -> pd.DataF
         day's, summed over the days; the two regions pooled the same way),
         and ``n_days`` (the days with a cell in the pooled sum).
     """
-    if value not in VALUES:
-        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
-    gains = gains.assign(_reason=_cell_reasons(gains, value))
-    out = []
-    for key, cells in gains.groupby([*_GROUP, "animal"], sort=False):
-        fields = dict(zip([*_GROUP, "animal"], key, strict=True))
-        summed = (
-            np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
-            & (cells["why_no_gain"] == "").to_numpy()
-        )
-        by_day = cells.groupby("session_date", sort=False)
-        out.append(
-            {
-                **fields,
-                "fit_by": "animal",
-                "unit": fields["animal"],
-                "session_date": "",
-                "epoch": "",
-                "n_days": int(cells.loc[summed, "session_date"].nunique()),
-                # each day's not-common rows (those of one cell), summed
-                **_pooled(
-                    cells, value, {c: int(by_day[c].max().sum()) for c in _NOT_COMMON}
-                ),
-            }
-        )
-    return pd.DataFrame(out)
+    return _unit_gains(
+        gains,
+        value,
+        ["animal"],
+        lambda fields, cells, summed: {
+            **fields,
+            "fit_by": "animal",
+            "unit": fields["animal"],
+            "session_date": "",
+            "epoch": "",
+            "n_days": int(cells.loc[summed, "session_date"].nunique()),
+        },
+        # each day's not-common rows (those of one cell), summed
+        lambda cells: {
+            c: int(cells.groupby("session_date", sort=False)[c].max().sum())
+            for c in _NOT_COMMON
+        },
+    )
 
 
 _NOT_COMMON = ("n_rows_not_common", "n_train_rows_not_common")
 
 
-def _pooled(cells: pd.DataFrame, value: str, not_common: Mapping[str, int]) -> dict:
+def _unit_gains(
+    gains: pd.DataFrame,
+    value: str,
+    by: Sequence[str],
+    head: Callable[[dict, pd.DataFrame, np.ndarray], dict],
+    not_common: Callable[[pd.DataFrame], dict[str, int]],
+) -> pd.DataFrame:
+    """The pooled gain (:func:`_pooled`) of the cells of each comparison,
+    settings and group of ``by`` (a day, an animal): each row ``head(fields,
+    cells, summed)`` (the group's key columns ``fields``, its cells, the cells
+    in the pooled sum) followed by the pooled columns, with the not-common
+    counts ``not_common(cells)``."""
+    if value not in VALUES:
+        raise ValueError(f"value must be one of {list(VALUES)}: {value!r}")
+    gains = gains.assign(_reason=_cell_reasons(gains, value))
+    out = []
+    for key, cells in gains.groupby([*_GROUP, *by], sort=False):
+        fields = dict(zip([*_GROUP, *by], key, strict=True))
+        summed = (
+            np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
+            & (cells["why_no_gain"] == "").to_numpy()
+        )
+        out.append(
+            {
+                **head(fields, cells, summed),
+                **_pooled(cells, value, not_common(cells), summed),
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def _pooled(
+    cells: pd.DataFrame,
+    value: str,
+    not_common: Mapping[str, int],
+    summed: np.ndarray,
+) -> dict:
     """The pooled gain of a set of cells, a day's (:func:`day_gains`) or an
     animal's (:func:`animal_gains`), with ``_reason`` from
-    :func:`_cell_reasons`: the columns of :func:`day_gains` from ``value`` on,
-    the not-common counts ``not_common``."""
+    :func:`_cell_reasons` and ``summed`` the cells in the pooled sum (a finite
+    ``gain_nats`` and no ``why_no_gain``): the columns of :func:`day_gains`
+    from ``value`` on, the not-common counts ``not_common``."""
     has = cells["_reason"] == ""
     reasons = cells.loc[~has, "_reason"].tolist()
     x = cells.loc[has, value].to_numpy(dtype=float)
-    summed = (
-        np.isfinite(cells["gain_nats"].to_numpy(dtype=float))
-        & (cells["why_no_gain"] == "").to_numpy()
-    )
     nats = float(cells.loc[summed, "gain_nats"].sum())
     if value == "gain_nats":
         pooled = nats
@@ -1805,13 +1826,12 @@ def gain_summary(
         ``..._n_animals_positive``, ``..._n_units`` (the animals with a value
         there), and the same ``gain_per_spike_outside_event_window_...``.
     """
-    # the animal table has the day table's columns (DAY_COLUMNS)
     animals = animal_gains(gains, value)
     found = sc.gain_summary(
-        animals, DAY_COLUMNS, value=value, n_draws=n_draws, seed=seed
+        animals, GAIN_COLUMNS, value=value, n_draws=n_draws, seed=seed
     )
     share = sc.gain_summary(
-        animals, DAY_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
+        animals, GAIN_COLUMNS, value="share_positive", n_draws=n_draws, seed=seed
     )
     keys = [c for c in _GROUP if c in found and c in share]
     share = share[[*keys, "estimate", "low", "high"]].rename(
@@ -1820,7 +1840,11 @@ def gain_summary(
     found = found.merge(share, on=keys, how="left", validate="one_to_one")
     for r in REGIONS:
         region = sc.gain_summary(
-            animals, DAY_COLUMNS, value=f"gain_per_spike{r}", n_draws=n_draws, seed=seed
+            animals,
+            GAIN_COLUMNS,
+            value=f"gain_per_spike{r}",
+            n_draws=n_draws,
+            seed=seed,
         )
         parts = ("estimate", "low", "high", "n_animals_positive", "n_units")
         region = region[[*keys, *parts]].rename(
