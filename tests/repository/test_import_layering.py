@@ -34,12 +34,11 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
   those of a lower rank, so ``decode_quality`` does not import ``detection``
   and ``event_properties`` and ``detector_comparison`` do not import each
   other.
-- ``event_packages_import_no_behavior`` and
-  ``event_packages_import_no_contfrag``: the packages of
+- ``event_packages_import_no_behavior``: the packages of
   :data:`EVENT_RANK` above ``event_definition`` do not reach into
-  ``behavior``, ``event_tables``, ``replay_models`` or ``contfrag``.
-  Several of those import them, so a back edge is also a cycle; these rules
-  hold the event packages below them even if one stops importing them.
+  ``behavior``, ``event_tables`` or ``replay_models``.
+  Several of those import them, so a back edge is also a cycle; this rule
+  holds the event packages below them even if one stops importing them.
 - ``data_flow_packages_import_one_way``: ``analysis.behavior``,
   ``analysis.event_tables`` and ``analysis.replay_models`` import in that
   order (:data:`DATA_FLOW_RANK`): ``behavior`` imports neither of the others,
@@ -225,12 +224,6 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
             (a, b)
             for a, b in edges
             if EVENT_RANK.get(package_of(a), 0) > 0 and _starts_with(b, *DATA_FLOW_RANK)
-        },
-        "event_packages_import_no_contfrag": {
-            (a, b)
-            for a, b in edges
-            if EVENT_RANK.get(package_of(a), 0) > 0
-            and _starts_with(b, "analysis.contfrag")
         },
         "data_flow_packages_import_one_way": {
             (a, b)
@@ -527,8 +520,8 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     """Each pipeline-order and leaf rule reports the import it forbids.
 
     Forbidden: ``decode_quality`` importing ``detection``, ``event_properties``
-    importing ``detector_comparison``, ``detection`` importing ``event_tables``
-    and ``contfrag``, ``reported`` importing ``visualization``,
+    importing ``detector_comparison``, ``detection`` importing ``event_tables``,
+    ``reported`` importing ``visualization``,
     ``analysis.constants`` importing ``analysis.shared_statistics``, and
     ``analysis.shared_statistics`` importing ``intervals``. Allowed, so not
     reported: ``detection`` importing ``decode_quality``, ``event_properties``
@@ -544,7 +537,6 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
         "event_properties",
         "detector_comparison",
         "event_tables",
-        "contfrag",
     )
     for package in packages:
         (analysis / package).mkdir(parents=True)
@@ -559,16 +551,13 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     (root / "intervals.py").write_text("")
     (root / "visualization" / "v.py").write_text("")
     (analysis / "event_tables" / "t.py").write_text("")
-    (analysis / "contfrag" / "p.py").write_text("")
     (analysis / "detector_comparison" / "c.py").write_text("")
     (analysis / "event_evidence" / "e.py").write_text("")
     (analysis / "decode_quality" / "q.py").write_text(
         f"from {base}.detection import d\n"
     )
     (analysis / "detection" / "d.py").write_text(
-        f"from {base}.decode_quality import q\n"
-        f"from {base}.event_tables import t\n"
-        "def f():\n    from ..contfrag import p\n"
+        f"from {base}.decode_quality import q\nfrom {base}.event_tables import t\n"
     )
     (analysis / "event_properties" / "x.py").write_text(
         f"from {base}.event_evidence import e\n"
@@ -593,9 +582,6 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     }
     assert found["event_packages_import_no_behavior"] == {
         ("analysis.detection.d", "analysis.event_tables.t"),
-    }
-    assert found["event_packages_import_no_contfrag"] == {
-        ("analysis.detection.d", "analysis.contfrag.p"),
     }
     assert found["reported_imports_only_foundation_and_analysis"] == {
         ("reported.r", "visualization.v"),

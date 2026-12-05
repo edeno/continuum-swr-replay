@@ -90,7 +90,7 @@ def build_stop_table(
     ``nearest_well_distance_cm_*`` and the columns derived from them) read only
     its rows outside excluded time (``bouts.summarize_bout_location``, through
     ``bouts.bout_start_context``): a stop wholly inside it is ``unknown``, with
-    NaN well, segment and distances, so it is in no well-anchored cohort. The
+    NaN well, segment and distances. The
     bout-start context columns read the stop's first row, as before. The
     well-visit context (``visit_context``, ``well_visit_id``,
     ``last_completed_well_visit_id``, ``time_since_last_poke_out_s``,
