@@ -305,18 +305,12 @@ def bins_source(plan: rs.Plan):
 def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     path = rs.cohort_path(run_dir, piece.animal, piece.kind)
     rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
-    cohort = pd.read_pickle(path)["cohort"]
+    cohort = rs.read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     bins_of = bins_source(plan)
     kind = rs.KINDS[piece.kind]
     bins = {key: bins_of(key, kind) for key in cohort}
     folder = Path(run_dir) / "readings" / piece.name
-    outputs = []
-    for name, table in rate_tables(cohort, bins).items():
-        out = folder / f"{name}.parquet"
-        rs.write_parquet(out, table, plan)
-        rs.provenance(plan, piece, out)
-        outputs.append(out)
-    return outputs
+    return rs.write_tables(plan, piece, folder, rate_tables(cohort, bins))
 
 
 #: The ``rates`` stage's tables and the function that reads each over the

@@ -182,7 +182,7 @@ def drop_table(stored: dict, kind: str, settings: vr.VisitRateSettings) -> pd.Da
 def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
     path = rs.cohort_path(run_dir, piece.animal, piece.kind)
     rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
-    stored = pd.read_pickle(path)
+    stored = rs.read_cohort(run_dir, piece.animal, piece.kind)
     folder = Path(run_dir) / "readings" / piece.name
     tables = {
         "plain_rates": pr.plain_rates(stored["cohort"]),
@@ -205,13 +205,7 @@ def rates_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Pat
             ignore_index=True,
         ),
     }
-    outputs = []
-    for name, table in tables.items():
-        path = folder / f"{name}.parquet"
-        rs.write_parquet(path, table, plan)
-        rs.provenance(plan, piece, path)
-        outputs.append(path)
-    return outputs
+    return rs.write_tables(plan, piece, folder, tables)
 
 
 def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dict]:

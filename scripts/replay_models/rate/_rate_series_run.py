@@ -2390,7 +2390,7 @@ def heldout_full_fit_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> lis
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = pd.read_pickle(path)["cohort"]
+    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     clock = time.perf_counter()
     fit = harness.fit_full(
         cohort,
@@ -2454,7 +2454,7 @@ def heldout_piece(plan: Plan, piece: Piece, run_dir: Path, args) -> list[Path]:
     settings, models, tag = heldout_settings(args, plan.family)
     path = cohort_path(run_dir, piece.animal, piece.kind)
     require_source(run_dir, Piece("cohort", piece.animal), path)
-    cohort = pd.read_pickle(path)["cohort"]
+    cohort = read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
     scores = sc.heldout_fold_scores(
         cohort,
         family=harness,
@@ -2759,7 +2759,7 @@ def _stored_fit_and_cohort(plan: Plan, piece: Piece, run_dir: Path) -> tuple:
     )
     require_source(run_dir, Piece("cohort", piece.animal), rows)
     fit = FAMILIES[plan.family].load_fit(fit_file)
-    return fit, pd.read_pickle(rows)["cohort"]
+    return fit, read_cohort(run_dir, piece.animal, piece.kind)["cohort"]
 
 
 def write_tables(
