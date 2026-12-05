@@ -1025,102 +1025,6 @@ def test_n_animals_in_direction_takes_each_class_median_over_the_epochs():
     assert stats.n_animals_in_direction(events, "extent", "higher") == 1
 
 
-def test_content_occupancy_shares_weigh_sessions_by_their_time_bins():
-    occupancy = pd.DataFrame(
-        {
-            "animal": ["a", "a", "a", "b", "b", "c", "c"],
-            "epoch_id": ["a1", "a2", "a1", "b1", "b1", "c1", "c1"],
-            "group": ["SWR", "SWR", "nonSWR", "SWR", "nonSWR", "SWR", "nonSWR"],
-            "n": [10, 30, 20, 10, 10, 10, 10],
-            "remote_well": [0.5, 0.1, 0.4, 0.2, 0.1, 0.1, 0.5],
-            "own_well": [0.1, 0.1, 0.2, 0.3, 0.1, 0.1, 0.2],
-            "remote_path": [0.2, 0.4, 0.2, 0.3, 0.4, 0.4, 0.2],
-            "near_off": [0.2, 0.4, 0.2, 0.2, 0.4, 0.4, 0.1],
-        }
-    )
-    shares = stats.content_occupancy_shares(occupancy)
-    assert shares.loc["SWR", "remote_well"] == pytest.approx((5 + 3 + 2 + 1) / 60)
-    assert shares.loc["SWR", "at_well"] == pytest.approx((6 + 6 + 5 + 2) / 60)
-    assert shares.loc["nonSWR", "near_off"] == pytest.approx((4 + 4 + 1) / 40)
-    assert list(shares.columns) == list(stats.OCCUPANCY_PLACES)
-    # a: non-SWR 0.6 at a well against SWR 0.4 (the mean of its sessions' 0.6
-    # and 0.2); b: 0.2 against 0.5; c: 0.7 against 0.2
-    assert stats.n_animals_non_swr_more_at_well(occupancy) == 2
-
-
-def test_n_animals_non_swr_more_at_well_weighs_an_animal_s_sessions_alike():
-    # a's SWR content is at a well in 0.9 of a1's 10 bins and 0.1 of a2's 90:
-    # 0.18 weighted by bins, 0.5 over the sessions, against 0.3 non-SWR
-    occupancy = pd.DataFrame(
-        {
-            "animal": "a",
-            "epoch_id": ["a1", "a2", "a1"],
-            "group": ["SWR", "SWR", "nonSWR"],
-            "n": [10, 90, 10],
-            "remote_well": [0.9, 0.1, 0.3],
-            "own_well": 0.0,
-            "remote_path": [0.1, 0.9, 0.7],
-            "near_off": 0.0,
-        }
-    )
-    assert stats.content_occupancy_shares(occupancy).loc[
-        "SWR", "at_well"
-    ] == pytest.approx(0.18)
-    assert stats.n_animals_non_swr_more_at_well(occupancy) == 0
-    # a session with no share at a place is refused here too
-    occupancy.loc[0, "near_off"] = np.nan
-    with pytest.raises(ValueError, match="1 sessions with time bins have no share"):
-        stats.n_animals_non_swr_more_at_well(occupancy)
-
-
-def test_animal_occupancy_shares_average_an_animal_s_sessions():
-    # a: two non-SWR sessions of 10 and 90 bins, 0.9 and 0.1 at a remote well:
-    # 0.5 over the sessions (0.18 weighted by bins); b: one session, and a
-    # session with no time bin that weighs nothing; c: SWR content only
-    occupancy = pd.DataFrame(
-        {
-            "animal": ["a", "a", "b", "b", "c"],
-            "epoch_id": ["a1", "a2", "b1", "b2", "c1"],
-            "group": ["nonSWR", "nonSWR", "nonSWR", "nonSWR", "SWR"],
-            "n": [10, 90, 20, 0, 5],
-            "remote_well": [0.9, 0.1, 0.25, np.nan, 1.0],
-            "own_well": [0.0, 0.3, 0.25, np.nan, 0.0],
-            "remote_path": [0.1, 0.4, 0.5, np.nan, 0.0],
-            "near_off": [0.0, 0.2, 0.0, np.nan, 0.0],
-        }
-    )
-    shares = stats.animal_occupancy_shares(occupancy, "nonSWR")
-
-    assert list(shares.index) == ["a", "b"]
-    assert list(shares.columns) == list(stats.OCCUPANCY_PLACES)
-    assert shares.loc["a", "remote_well"] == pytest.approx(0.5)
-    assert shares.loc["a", "own_well"] == pytest.approx(0.15)
-    assert shares.loc["a", "at_well"] == pytest.approx(0.65)
-    assert shares.loc["a", "near_off"] == pytest.approx(0.1)
-    assert shares.loc["b", "at_well"] == pytest.approx(0.5)
-    assert list(stats.animal_occupancy_shares(occupancy, "SWR").index) == ["c"]
-
-
-def test_content_occupancy_shares_refuse_a_session_with_time_bins_and_no_share():
-    occupancy = pd.DataFrame(
-        {
-            "animal": ["a", "a", "a"],
-            "group": ["SWR", "SWR", "SWR"],
-            "n": [10, 30, 0],
-            "remote_well": [0.5, np.nan, np.nan],
-            "own_well": [0.1, 0.1, np.nan],
-            "remote_path": [0.2, 0.4, np.nan],
-            "near_off": [0.2, 0.4, np.nan],
-        }
-    )
-    with pytest.raises(ValueError, match="1 sessions with time bins have no share"):
-        stats.content_occupancy_shares(occupancy)
-    # a session with no time bin has no share to give, and weighs nothing
-    occupancy.loc[1, "remote_well"] = 0.1
-    shares = stats.content_occupancy_shares(occupancy)
-    assert shares.loc["SWR", "remote_well"] == pytest.approx((5 + 3) / 40)
-
-
 def test_quadrant_fractions_share_the_bins_with_strict_thresholds():
     # A bin at exactly 20 cm from the animal is near, and at exactly 20 cm from
     # a well is off it.
@@ -1134,26 +1038,7 @@ def test_quadrant_fractions_share_the_bins_with_strict_thresholds():
         "remote_path": 0.2,
         "near_off": 0.2,
     }
-    assert tuple(fractions) == stats.OCCUPANCY_QUADRANTS
-
-
-def test_arm_occupancy_shares_normalize_posterior_mass_within_each_group():
-    event_arm = pd.DataFrame(
-        {
-            "is_swr": [1, 1, 0, 0, 0],
-            "candidate_arm": [0, 6, 0, 0, 1],
-            "arm_posterior_mass": [0.5, 1.5, 0.2, 0.6, 0.2],
-        }
-    )
-    shares = stats.arm_occupancy_shares(event_arm)
-    assert shares.loc[0, "SWR"] == pytest.approx(0.25)
-    assert shares.loc[6, "SWR"] == pytest.approx(0.75)
-    # two rows on arm 0 add before the share is taken
-    assert shares.loc[0, "nonSWR"] == pytest.approx(0.8)
-    assert shares.loc[1, "nonSWR"] == pytest.approx(0.2)
-    # an arm a group has no row for is NaN, not zero
-    assert np.isnan(shares.loc[1, "SWR"])
-    assert np.isnan(shares.loc[6, "nonSWR"])
+    assert tuple(fractions) == ("remote_well", "own_well", "remote_path", "near_off")
 
 
 def test_state_composition_is_the_mean_share_by_epoch_then_animal():

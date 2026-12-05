@@ -16,9 +16,6 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 import pytest  # noqa: E402
 
-from continuum_swr_replay.analysis.event_properties import (
-    content_occupancy,  # noqa: E402
-)
 from continuum_swr_replay.visualization import figure_panels  # noqa: E402
 from scripts.figures import generate_supp_decoder_validation as supp  # noqa: E402
 from tests.support._excluded_time_frames import (  # noqa: E402
@@ -105,13 +102,7 @@ def test_the_immobile_bar_leaves_out_bins_at_the_speed_threshold():
     )
 
 
-STRICT = {
-    **PANELS,
-    "B8 well positions": lambda frame, ax: content_occupancy.well_positions(frame),
-}
-
-
-@pytest.mark.parametrize("name", STRICT)
+@pytest.mark.parametrize("name", PANELS)
 def test_a_filter_refuses_a_column_that_is_not_boolean(name):
     """The same check as the quality metrics (``analyzed_time.analyzed_bins``).
     Cast to bool, a None would read as analyzed and a NaN as excluded."""
@@ -120,4 +111,4 @@ def test_a_filter_refuses_a_column_that_is_not_boolean(name):
     frame.iloc[:10, frame.columns.get_loc("in_excluded_time")] = None
 
     with pytest.raises(TypeError, match="in_excluded_time"):
-        _drawn(STRICT[name], frame)
+        _drawn(PANELS[name], frame)
