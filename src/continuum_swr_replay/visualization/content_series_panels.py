@@ -992,8 +992,11 @@ REWARD_SHARE_CELLS = tuple(
 #: arms visited recently (the previous well's arm, then the recency curve;
 #: the lead, 2026-12-04: the previous arm's suppression is part of the same
 #: effect).
-SUMMARY_CELLS = ("role_current", "leaving_curve", "reward_level")
+SUMMARY_CELLS = ("role_current", "leaving_curve")
 RECENT_CELLS = ("role_previous", "recency")
+#: Figure 4h's one cell, the reward effect on the current well's arm (the
+#: lead, 2026-12-04: reward its own letter).
+REWARD_MODEL_CELL = "reward_level"
 
 
 def pairs(cells: tuple) -> tuple:
@@ -1362,19 +1365,18 @@ KEY_BELOW_PT = 12
 def draw_reward_model(
     axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]
 ) -> None:
-    """Figure 4f's last cell: the model's reward effect on the arm of the
-    current well at the events' times (``rew_at_event_times``: ``rew:cur``
-    and its curve, the odds of content on the current arm against another
-    well arm, rewarded over unrewarded), a dot per animal, on the curves'
-    odds axis (:data:`SUMMARY_ODDS`), the row's one y axis
-    (labeled at its first cell, :data:`SUMMARY_ODDS_LABEL`), the contrast in
-    its title (:data:`SUMMARY_TITLES`; the curve by the time since arrival is
-    the supplement's, S5m)."""
+    """Figure 4h, a panel of its own: the model's reward effect on the arm of
+    the current well at the events' times (``rew_at_event_times``:
+    ``rew:cur`` and its curve, the odds of content on the current arm against
+    another well arm, after the reward against no reward yet), a dot per
+    animal, on its own odds axis (:data:`CURVE_ODDS`) labeled
+    (:data:`PREVIOUS_ODDS_LABEL`), the contrast in its title
+    (:data:`SUMMARY_TITLES`; the curve by the time since arrival is the
+    supplement's, S5m)."""
     ax = axes["reward_level"]
     draw_values(ax, tables, REWARD_AT_EVENT_TIMES, "per_raw_unit", JOINT)
     two_line_groups(ax)
-    ratio_axis(ax, *SUMMARY_ODDS, "")
-    ax.tick_params(labelleft=False)  # the row's one y axis, labeled at cell 1
+    ratio_axis(ax, *CURVE_ODDS, PREVIOUS_ODDS_LABEL)
     set_title(ax, SUMMARY_TITLES["reward_level"])
 
 
@@ -1388,8 +1390,7 @@ def draw_roles(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     S5k)."""
     for name, odds, label in (
         ("role_current", SUMMARY_ODDS, SUMMARY_ODDS_LABEL),
-        # on two lines: the cell's axes are short beside g's letter
-        ("role_previous", CURVE_ODDS, SUMMARY_ODDS_LABEL.replace(" of", "\nof")),
+        ("role_previous", CURVE_ODDS, PREVIOUS_ODDS_LABEL),
     ):
         ax = axes[name]
         draw_values(ax, tables, name, "per_raw_unit", JOINT)
@@ -1508,6 +1509,9 @@ SUMMARY_TITLES = {
 #: Figure 4f's one y label, at its first cell: the four cells are odds
 #: ratios of content on one axis (:data:`SUMMARY_ODDS`).
 SUMMARY_ODDS_LABEL = "Odds ratio of content"
+#: The same label on two lines, for the single cells of Figure 4g and h
+#: (their axes are short beside their letters).
+PREVIOUS_ODDS_LABEL = "Odds ratio\nof content"
 #: Figure 4f's one odds axis (limits and ticks): the leaving curve's
 #: (:data:`LEAVING_ODDS`: the odds reach about 11 and 15 at the poke-out),
 #: which holds the levels of the other cells too.

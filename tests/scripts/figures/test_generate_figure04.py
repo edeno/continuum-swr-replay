@@ -141,23 +141,24 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_in_five_rows_inside_the_limits(figure, drawn):
+def test_nine_letters_in_five_rows_inside_the_limits(figure, drawn):
     """a to c, where the content is on the track; d, the stack; e, the
-    classes; f, the model's summaries, and g (the lead's order of
-    2026-12-04); h, the held-out gains of the terms the text tests: a row's
-    letters at one height, the rows' first letters in one column; f and g's
-    row and h fill the width; within the journal's height."""
+    classes; f, the current well's arm, g, the arms visited recently, h,
+    reward (the lead's order of 2026-12-04); i, the held-out gains of the
+    terms the text tests: a row's letters at one height, the rows' first
+    letters in one column; the model row and i fill the width; within the
+    journal's height."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh") == list(FIGURES["4"].panels)
+    assert sorted(letters) == list("abcdefghi") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
-    assert letters["f"][1] == letters["g"][1]
-    tops = [letters[k][1] for k in "adefh"]
+    assert letters["f"][1] == letters["g"][1] == letters["h"][1]
+    tops = [letters[k][1] for k in "adefi"]
     assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
-    assert len({letters[k][0] for k in "adefh"}) == 1
+    assert len({letters[k][0] for k in "adefi"}) == 1
     heldout = figure.panel_axes(drawn, "heldout").get_position()
     assert heldout.x0 == pytest.approx(0.095) and heldout.x1 == pytest.approx(0.99)
     first = figure.panel_axes(drawn, figure.LAYOUT[2][0]).get_position()
-    last = figure.panel_axes(drawn, "recency").get_position()
+    last = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL).get_position()
     assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
     assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
@@ -212,14 +213,19 @@ def test_h_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn)
     assert ax.get_title() == "Prediction of held-out events"
 
 
-def test_f_is_the_current_arm_and_g_the_arms_visited_recently(figure, drawn):
-    """f: the current well's arm, three close cells; g: the previous well's
-    arm's level, then the recency curve, each on its own labeled y axis (the
-    lead, 2026-12-04); f and g apart."""
+def test_f_is_the_current_arm_g_the_arms_visited_recently_h_reward(figure, drawn):
+    """f: the current well's arm, two close cells on one y axis; g: the
+    previous well's arm's level, then the recency curve, each on its own
+    labeled y axis; h: the reward cell alone on its own labeled odds axis,
+    0.25 to 4 (the lead, 2026-12-04); the panels apart."""
     f = [figure.panel_axes(drawn, n).get_position() for n in figure.SUMMARY_CELLS]
     g = [figure.panel_axes(drawn, n).get_position() for n in figure.RECENT_CELLS]
-    inner_f = max(b.x0 - a.x1 for a, b in zip(f[:-1], f[1:], strict=True))
+    h = figure.panel_axes(drawn, figure.REWARD_MODEL_CELL)
+    inner_f = f[1].x0 - f[0].x1
     assert g[0].x0 - f[-1].x1 > 2 * inner_f
+    assert h.get_position().x0 - g[-1].x1 > 2 * inner_f
+    assert h.get_ylim() == (0.25, 4) and h.get_ylabel() == "Odds ratio\nof content"
+    assert h.get_title() == "Current well's arm:\nreward vs no reward"
     for name in figure.RECENT_CELLS:
         ax = figure.panel_axes(drawn, name)
         assert ax.get_ylabel() and ax.yaxis.get_tick_params()["labelleft"]
@@ -266,7 +272,7 @@ def test_the_rows_of_panels_d_to_g_are_the_moved_cells(figure):
     assert figure.LAYOUT == (
         (*figure.STACK_CELLS, None),
         figure.CLASS_CELLS,
-        (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS),
+        (*figure.SUMMARY_CELLS, *figure.RECENT_CELLS, figure.REWARD_MODEL_CELL),
         ("heldout",),
     )
     assert "successive" not in {c for row in figure.LAYOUT for c in row}
