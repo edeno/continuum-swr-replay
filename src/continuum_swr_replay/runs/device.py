@@ -69,6 +69,7 @@ __all__ = [
     "default_jax_platforms",
     "occupancy_table",
     "parse_gpu_query",
+    "process_is_alive",
     "query_gpus",
     "recompute_device",
     "require_configured_device",
@@ -327,7 +328,7 @@ def _held_by_another(path: Path) -> bool:
         holder = int(path.read_text().strip() or "0")
     except (OSError, ValueError):
         return False
-    return holder != os.getpid() and holder > 0 and _process_is_alive(holder)
+    return holder != os.getpid() and holder > 0 and process_is_alive(holder)
 
 
 def _take(path: Path) -> bool:
@@ -343,7 +344,7 @@ def _take(path: Path) -> bool:
             holder = 0
         if holder == os.getpid():
             return True
-        if holder and _process_is_alive(holder):
+        if holder and process_is_alive(holder):
             return False
         # Stale claim: the holder is gone.
         try:
@@ -365,7 +366,8 @@ def _release(path: Path) -> None:
         pass
 
 
-def _process_is_alive(pid: int) -> bool:
+def process_is_alive(pid: int) -> bool:
+    """Whether a process of this host runs ``pid`` (another user's counts)."""
     try:
         os.kill(pid, 0)
     except ProcessLookupError:

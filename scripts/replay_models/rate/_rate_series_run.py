@@ -86,6 +86,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
 from continuum_swr_replay.paths import content_series_root, rate_series_root
 from continuum_swr_replay.runs.cli import parse_run_id
+from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import (
     fit_provenance_path,
     record_inputs,
@@ -1072,16 +1073,6 @@ def claim_path(run_dir: Path, piece: Piece, tag: str = "") -> Path:
     return Path(run_dir) / "claims" / _stage_folder(piece, tag) / piece.name
 
 
-def _process_alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:  # another user's process
-        return True
-    return True
-
-
 def claim_alive(path: Path) -> bool:
     """Whether a claim may still be held: it names another host (which
     cannot be checked from here) or a live process of this host. A claim of
@@ -1093,7 +1084,7 @@ def claim_alive(path: Path) -> bool:
         return False
     if len(parts) != 2 or not parts[1].isdigit():
         return False
-    return parts[0] != os.uname().nodename or _process_alive(int(parts[1]))
+    return parts[0] != os.uname().nodename or process_is_alive(int(parts[1]))
 
 
 def clear_claims(
