@@ -414,9 +414,7 @@ def observed_shares(
     known = np.isfinite(value)
     unclocked = events.loc[~known]
     events = events.loc[known].reset_index(drop=True)
-    events["cell"] = np.searchsorted(edges, value[known], "right") - 1
-    if (events["cell"] < 0).any():
-        raise ValueError(f"a {clock} below the first cell's start")
+    events["cell"] = sf.cell_index(value[known], edges, name=clock)
     out = []
     share_columns = [f"share_{c}" for c in ARM_CLASSES]
     groups = pd.concat([events, unclocked])[["animal", "kind"]].drop_duplicates()

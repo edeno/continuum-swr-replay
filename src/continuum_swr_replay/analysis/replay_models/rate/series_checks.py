@@ -103,7 +103,6 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import visit_influence as vi
 from ..series_form import (
     N_QUANTILE_CELLS,
-    WELLS,
     category_cells,
     grid_cells,
     quantile_cells,
@@ -448,7 +447,7 @@ def residual_axes(
             ResidualAxis(
                 vr.WELL,
                 vr.WELL_KEY in terms,
-                *category_cells(rows[vr.WELL].to_numpy(), WELLS),
+                *category_cells(rows[vr.WELL].to_numpy(), vr.WELLS),
             )
         )
     lag_term = vr.REWARD_HISTORY_KEY in terms

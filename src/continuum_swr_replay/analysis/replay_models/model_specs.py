@@ -49,7 +49,6 @@ from ..behavior.design_constants import (
 from ..event_tables.content_response import renormalize_fraction_over_candidates
 
 __all__ = [
-    "BELIEF_DEPENDENT_CONTENT_MODELS",
     "CONTENT_ESTIMATOR_COMPARISON_RUNGS",
     "ComparisonRung",
     "MODEL_CHOICE",
@@ -65,9 +64,7 @@ __all__ = [
     "SWR_CONTRAST_CONTENT_ARM_KEY_TERM",
     "SWR_CONTRAST_CONTENT_ARM_LADDER",
     "SWR_CONTRAST_CONTENT_BASEC",
-    "SWR_CONTRAST_CONTENT_BASEC_NT",
     "SWR_CONTRAST_CONTENT_BASEC_PATCH",
-    "SWR_CONTRAST_CONTENT_BASEC_PATCH_NT",
     "SWR_CONTRAST_CONTENT_PATCH_KEY_TERM",
     "SWR_CONTRAST_CONTENT_PATCH_LADDER",
     "default_content_model_names",
@@ -718,9 +715,7 @@ SWR_CONTRAST_CONTENT_PATCH_KEY_TERM = {
     "CPS2_lastrew": "swr_x_is_last_rewarded_noncurrent_patch",
 }
 SWR_CONTRAST_CONTENT_BASEC = BASEc
-SWR_CONTRAST_CONTENT_BASEC_NT = BASEc_NT
 SWR_CONTRAST_CONTENT_BASEC_PATCH = BASEc_PATCH
-SWR_CONTRAST_CONTENT_BASEC_PATCH_NT = BASEc_PATCH_NT
 
 # ── Phase-4 causal-hygiene: descriptive-rung allowlists ──
 #

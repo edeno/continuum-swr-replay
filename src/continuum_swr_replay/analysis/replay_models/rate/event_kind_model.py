@@ -146,6 +146,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
     UnitNotFitted,
 )
 
+from ..declared_tests import KINDS
 from . import visit_rate as vr
 
 __all__ = [
@@ -233,7 +234,7 @@ def kind_cohort_rows(
             bin_s=bin_s,
             qvals=qvals if kind == _ORIENTED_AS else None,
         )
-        for kind in ("SWR", "No SWR")
+        for kind in KINDS
     )
     return kind_cohort_from(swr, no_swr)
 
@@ -271,7 +272,7 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
         count is not a whole number, or the starts are not the kinds'
         ``events_selected``.
     """
-    if (swr.kind, no_swr.kind) != ("SWR", "No SWR"):
+    if (swr.kind, no_swr.kind) != KINDS:
         raise ValueError(f"rows of SWR and No SWR, not {swr.kind!r}, {no_swr.kind!r}")
     a, b = swr.rows, no_swr.rows
     if len(a) != len(b) or not all(

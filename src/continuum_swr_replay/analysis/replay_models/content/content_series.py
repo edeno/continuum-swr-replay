@@ -2449,7 +2449,7 @@ def fit_content_series(
             count_axes=count_axes,
         ),
     )
-    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    plain = settings.plain()
     # one cache for this call: the event-level check and each unit's fit read
     # each design column once
     cache = DesignCache()

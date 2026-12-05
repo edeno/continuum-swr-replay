@@ -102,8 +102,8 @@ columns on the unit's rows):
   does, as ``rew`` and the reward-effect curve.
 
 The well (B7, the last step of the base; lead, 2026-12-01, D46): one level
-for each well (``series_form.WELLS``), the visit's well (:data:`WELL`, the port of
-its port experience), as one 0/1 column per well (``series_form.WELL_COLUMNS``), each
+for each well (:data:`WELLS`), the visit's well (:data:`WELL`, the port of
+its port experience), as one 0/1 column per well (:data:`WELL_COLUMNS`), each
 with the weak penalty and no reference well. With each session's own
 baseline the six columns sum to the baselines' columns, so the likelihood
 does not see the levels' mean: the weak penalty, the same on every level,
@@ -181,6 +181,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     term_reads,
 )
+from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
@@ -346,7 +347,9 @@ __all__ = [
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
+    "WELL_COLUMNS",
     "WELL_KEY",
+    "WELLS",
     "axis_counts",
     "build_visit_rate_design",
     "cell_index",
@@ -378,6 +381,8 @@ __all__ = [
     "unit_columns",
     "not_at_risk_starts",
     "unit_rows",
+    "well_columns",
+    "well_terms",
 ]
 
 # --- The columns the model reads -------------------------------------------
@@ -405,6 +410,12 @@ NEUTRAL_FILLED: tuple[str, ...] = (
 EXPOSURE = "exposure"
 #: The bin's event starts of the kind, the response.
 RESPONSE = "count"
+#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
+WELLS: tuple[int, ...] = tuple(WELL_ARMS)
+#: Each well's 0/1 column: 1 on the rows of a visit at that well
+#: (:func:`well_columns` makes them); each is a level of the well term
+#: (:func:`well_terms`).
+WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
 
 #: Every model's baseline: the intercept, copied for each session in a fit of
@@ -463,6 +474,22 @@ COUNT_TERMS: dict[str, str] = {
     RULE_CHANGE_KEY: SINCE_RULE_CHANGE,
     PATCH_SWITCH_KEY: SINCE_PATCH_SWITCH,
 }
+
+
+def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
+    """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
+    :data:`WELL` is that well."""
+    well = rows[WELL].to_numpy(dtype=float)
+    return rows.assign(
+        **{column: (well == w).astype(float) for w, column in WELL_COLUMNS.items()}
+    )
+
+
+def well_terms(settings: VisitRateSettings) -> list[Term]:
+    """The well term: a slope on each well's 0/1 column
+    (:data:`WELL_COLUMNS`), each with the weak penalty and no reference
+    well."""
+    return [Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS]
 
 
 def _kind(kind: str) -> str:
@@ -555,7 +582,7 @@ TERMS: dict[str, TermDefinition] = {
             "to zero (a well left out by the support rule becomes the "
             "reference)",
             reads=(WELL,),
-            build=sf.well_terms,
+            build=well_terms,
         ),
         TermDefinition(
             REWARD_HISTORY_KEY,
@@ -873,7 +900,7 @@ DERIVED_TIMING: dict[str, tuple[str, ...]] = {
     APPLIES[SINCE_PATCH_SWITCH]: (SINCE_PATCH_SWITCH,),
     eh.LOG_SAME_KIND: (eh.SAME_KIND_LAGS,),
     eh.LOG_OTHER_KIND: (eh.OTHER_KIND_LAGS,),
-    **dict.fromkeys(sf.WELL_COLUMNS.values(), (WELL,)),
+    **dict.fromkeys(WELL_COLUMNS.values(), (WELL,)),
 }
 
 
@@ -982,7 +1009,7 @@ READ_SLOPES: tuple[str, ...] = (
     REW_X_VALUE,
     EVIDENCE,
     *APPLIES.values(),
-    *sf.WELL_COLUMNS.values(),
+    *WELL_COLUMNS.values(),
 )
 
 
@@ -1305,7 +1332,7 @@ def axis_counts(
     ``bins_not_applied``. For the reward history, at each lag
     of :data:`LAGS`, the same measures for each state of the past outcome
     (:data:`PAST_STATES`: an omission, a reward, or unknown). For the well
-    term, at each well of ``series_form.WELLS``, the same measures by state.
+    term, at each well of :data:`WELLS`, the same measures by state.
     For the value as a smooth, on the value's cells
     (``series_form.value_cells``), the same measures by state.
 
@@ -1410,17 +1437,17 @@ def _value_counts(sessions: Sequence[pd.DataFrame]) -> dict:
 
 
 def _well_counts(sessions: Sequence[pd.DataFrame]) -> dict:
-    """The counts at each well (``series_form.WELLS``), by state."""
+    """The counts at each well (:data:`WELLS`), by state."""
 
     def cell(rows: pd.DataFrame) -> np.ndarray:
-        index = pd.Index(sf.WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
+        index = pd.Index(WELLS).get_indexer(rows[WELL].to_numpy(dtype=np.int64))
         if np.any(index < 0):
-            raise ValueError(f"a value of {WELL} is not a well of {sf.WELLS}")
+            raise ValueError(f"a value of {WELL} is not a well of {WELLS}")
         return index
 
     return {
-        "grid": list(sf.WELLS),
-        **_counts_on(sessions, cell, state_index, STATES, len(sf.WELLS)),
+        "grid": list(WELLS),
+        **_counts_on(sessions, cell, state_index, STATES, len(WELLS)),
     }
 
 
@@ -1771,7 +1798,7 @@ def model_rows(
         The rows kept, with :data:`LOG_ARRIVAL` and :data:`LOG_LEAVING` for
         the clocks the model reads (and, for a model with a history curve,
         its lags on the log axis, ``event_history.LOG_COLUMNS``; for a model
-        with the well term, each well's 0/1 column, ``series_form.WELL_COLUMNS``;
+        with the well term, each well's 0/1 column, :data:`WELL_COLUMNS`;
         for a model with the evidence slope, :data:`EVIDENCE`, NaN where the
         value or the uncertainty is missing).
     counts : dict
@@ -1803,7 +1830,7 @@ def model_rows(
         if lags in read:
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
-        kept = sf.well_columns(kept)
+        kept = well_columns(kept)
     if EVIDENCE_KEY in _model(model).terms:
         kept[EVIDENCE] = np.log1p(
             evidence_count(
@@ -2384,7 +2411,7 @@ def fit_visit_rate(
     sessions, design_sessions, counts = _session_rows(
         cohort, spec, kind, settings, family
     )
-    plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    plain = settings.plain()
     built: dict[tuple, tuple[dict, dict, dict]] = {}
 
     def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:

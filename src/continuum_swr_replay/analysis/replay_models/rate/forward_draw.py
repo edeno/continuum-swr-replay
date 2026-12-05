@@ -54,6 +54,7 @@ import numpy as np
 
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S, NON_LOCAL_MIN_GAP_S
 
+from ..declared_tests import KINDS
 from ..visit_design import TIME_TOLERANCE_S
 from .event_history import MAX_LAG_S
 
@@ -68,8 +69,6 @@ __all__ = [
     "quantile_duration",
 ]
 
-#: The two kinds, in the order of the rate columns.
-KINDS: tuple[str, str] = ("SWR", "No SWR")
 #: Lag (s from a past event's end) -> the log rate ratio of one past event.
 Kernel = Callable[[np.ndarray], np.ndarray]
 #: (generator, kind) -> the duration (s) of an event of that kind.

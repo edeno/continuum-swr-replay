@@ -56,6 +56,7 @@ columns of its tables (:class:`GainColumns`).
 
 from __future__ import annotations
 
+import functools
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
@@ -79,7 +80,12 @@ from continuum_swr_replay.analysis.regression.terms import (
     design_names,
 )
 from continuum_swr_replay.analysis.regression.units import summarize_units
-from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
+from continuum_swr_replay.tables.session_keys import (
+    SESSION_COLUMNS,
+    SessionKey,
+    unit_fields,
+    unit_key,
+)
 
 from . import series_form as sf
 
@@ -92,7 +98,6 @@ __all__ = [
     "N_FOLDS",
     "NOT_SCORED",
     "NO_GAIN_KINDS",
-    "NO_GAIN_REASONS",
     "NO_HELD_OUT_EVENT",
     "PENALTIES",
     "PENALTY_ROWS_DIFFER",
@@ -189,17 +194,25 @@ def drop_one(
     of the joint model's class, named ``"joint without <question>"``, its
     parent the joint model. These models exist for the adjusted reading
     only."""
-    joint = models["joint"]
     return {
-        question: type(joint)(
-            f"joint without {question}",
-            "joint",
-            f"The joint model without the terms of {question}",
-            tuple(t for t in joint.terms if t not in terms),
-            "joint",
+        question: _joint_without(
+            models["joint"], question, f"the terms of {question}", terms
         )
         for question, terms in left.items()
     }
+
+
+def _joint_without(joint: Model, label: str, what: str, leave: Sequence[str]) -> Model:
+    """The joint model without the terms ``leave``: named ``"joint without
+    <label>"``, described as the joint model without ``what``, its parent
+    the joint model."""
+    return type(joint)(
+        f"joint without {label}",
+        "joint",
+        f"The joint model without {what}",
+        tuple(t for t in joint.terms if t not in leave),
+        "joint",
+    )
 
 
 def adjusted_pair(
@@ -238,23 +251,16 @@ def group_models(
     the joint model). Named ``"<base> with <label>"`` and ``"joint without
     <label>"``."""
     joint = models["joint"]
-    cls = type(joint)
     return {
-        "alone": cls(
+        "alone": type(joint)(
             f"{base} with {label}",
             "question",
             question,
             (*models[base].terms, *group),
             base,
         ),
-        "adjusted": cls(
-            f"joint without {label}",
-            "joint",
-            f"The joint model without {label}",
-            tuple(
-                t for t in joint.terms if t not in with_needing(models, terms, group)
-            ),
-            "joint",
+        "adjusted": _joint_without(
+            joint, label, label, with_needing(models, terms, group)
         ),
     }
 
@@ -688,7 +694,7 @@ def terms_left_out(
     left = dict(record.model_settings["terms_left_out"])
     if record.left_out and fit.design_of(record) is not None:
         # the settings' penalties do not change a name
-        plain = replace(fit.settings, held_log_penalties=None, start_log_penalties=None)
+        plain = fit.settings.plain()
         owner, category = {}, {}
         for key, t in model_terms(fit.spec, plain):
             for name in design_names(t):
@@ -1054,26 +1060,16 @@ def heldout_scores(
         (:func:`refuse_models_never_fitted`).
     """
     heldout = heldout or HeldoutSettings()
-    specs, folds, common, full_fits, animals = _prepared(
-        cohort, family, models, kind, settings, heldout, full_fits
+    scores = _fold_scores(
+        cohort,
+        family,
+        models,
+        kind,
+        settings,
+        heldout,
+        full_fits,
+        range(heldout.n_folds),
     )
-    out = []
-    for keys in animals.values():
-        for k in range(heldout.n_folds):
-            out += _animal_fold_scores(
-                cohort,
-                keys,
-                k,
-                specs,
-                kind,
-                settings,
-                heldout,
-                full_fits,
-                family,
-                folds,
-                common,
-            )
-    scores = pd.DataFrame(out)
     refuse_models_never_fitted(scores)
     return scores
 
@@ -1113,24 +1109,42 @@ def heldout_fold_scores(
     """
     if not 0 <= fold < heldout.n_folds:
         raise ValueError(f"fold must be in range({heldout.n_folds}): {fold}")
+    return _fold_scores(
+        cohort, family, models, kind, settings, heldout, full_fits, (fold,)
+    )
+
+
+def _fold_scores(
+    cohort: Mapping[SessionKey, Any],
+    family: HeldoutFamily,
+    models: Sequence[Any],
+    kind: str,
+    settings: sf.VisitRateSettings,
+    heldout: HeldoutSettings,
+    full_fits: Mapping[str, Any] | None,
+    fold_numbers: Sequence[int],
+) -> pd.DataFrame:
+    """The score rows of the folds ``fold_numbers`` of each animal in turn
+    (:func:`heldout_scores`, :func:`heldout_fold_scores`)."""
     specs, folds, common, full_fits, animals = _prepared(
         cohort, family, models, kind, settings, heldout, full_fits
     )
     out = []
     for keys in animals.values():
-        out += _animal_fold_scores(
-            cohort,
-            keys,
-            fold,
-            specs,
-            kind,
-            settings,
-            heldout,
-            full_fits,
-            family,
-            folds,
-            common,
-        )
+        for k in fold_numbers:
+            out += _animal_fold_scores(
+                cohort,
+                keys,
+                k,
+                specs,
+                kind,
+                settings,
+                heldout,
+                full_fits,
+                family,
+                folds,
+                common,
+            )
     return pd.DataFrame(out)
 
 
@@ -1354,14 +1368,6 @@ def _training_without(part: pd.DataFrame) -> pd.Series:
     return pd.Series(np.where(redone, without, ""), index=part.index)
 
 
-def _unit_parts(unit: str) -> dict[str, str]:
-    """The unit's key in the session columns, ``""`` for the parts the unit
-    does not have."""
-    parts = unit.split("/")
-    columns = ("animal", "session_date", "epoch")
-    return {c: parts[i] if i < len(parts) else "" for i, c in enumerate(columns)}
-
-
 #: Why a session-fold has no gain, by kind (the start of each reason in
 #: ``why_no_gain``; the order in which a unit's reasons are listed).
 NOT_SCORED = "not scored"
@@ -1390,9 +1396,6 @@ NO_GAIN_KINDS: tuple[str, ...] = (NOT_SCORED, TERM_NOT_FITTED, SHARED_TERM_DIFFE
 #: one in nats: no held-out event; or why the value is not finite otherwise.
 NO_HELD_OUT_EVENT = "no held-out event"
 GAIN_NOT_FINITE = "value not finite"
-#: Why a unit has no gain in :func:`gain_summary`, in order, for a family
-#: whose kinds are :data:`NO_GAIN_KINDS`.
-NO_GAIN_REASONS: tuple[str, ...] = (*NO_GAIN_KINDS, NO_HELD_OUT_EVENT, GAIN_NOT_FINITE)
 
 
 def _model_terms(part: pd.DataFrame, model: str) -> tuple[str, ...]:
@@ -1413,6 +1416,7 @@ def _why_no_gain(
     rival: bool = False,
     scored_set: str | None = None,
     failed_apart: bool = False,
+    loads: Callable[[str], dict] = json.loads,
 ) -> tuple[str, str]:
     """Why one session-fold has no gain, as its kind and its reason (both
     empty when it has one; the reason starts with the kind): one of the
@@ -1424,7 +1428,8 @@ def _why_no_gain(
     only; the rows scored differ. With ``failed_apart``, a model not scored
     because its training fit failed gives :data:`TRAINING_FIT_FAILED`, and
     penalties on other rows :data:`PENALTY_ROWS_DIFFER`, not
-    :data:`NOT_SCORED`."""
+    :data:`NOT_SCORED`. ``loads`` reads a ``terms_left_out`` entry (a cached
+    ``json.loads``)."""
     failed = f"{TRAINING_FIT_FAILED}: "
     for side, suffix in ((model, ""), (against, "_against")):
         if not row[f"scored{suffix}"]:
@@ -1444,8 +1449,8 @@ def _why_no_gain(
         if failed_apart:
             return PENALTY_ROWS_DIFFER, why
         return NOT_SCORED, f"{NOT_SCORED}: {side}: {why}"
-    left = json.loads(row["terms_left_out"])
-    left_against = json.loads(row["terms_left_out_against"])
+    left = loads(row["terms_left_out"])
+    left_against = loads(row["terms_left_out_against"])
     for side, keys, side_left in (
         (model, own, left),
         (against, own_against, left_against),
@@ -1579,6 +1584,8 @@ def heldout_gains(
                 raise ValueError(
                     f"{comparison.name}: the models' held-out rows differ ({column})"
                 )
+        # the rows as dicts and each distinct terms_left_out read once
+        loads = functools.cache(json.loads)
         why = [
             _why_no_gain(
                 row,
@@ -1590,13 +1597,14 @@ def heldout_gains(
                 rival=comparison.reading == "rival",
                 scored_set=columns.scored_set,
                 failed_apart=TRAINING_FIT_FAILED in columns.no_gain_kinds,
+                loads=loads,
             )
-            for _, row in joined.iterrows()
+            for row in joined.to_dict("records")
         ]
         joined["no_gain_kind"] = [kind for kind, _ in why]
         joined["why_no_gain"] = [reason for _, reason in why]
-        for unit_fields, group in joined.groupby(_UNIT, sort=False):
-            fields = dict(zip(_UNIT, unit_fields, strict=True))
+        for unit_values, group in joined.groupby(_UNIT, sort=False):
+            fields = dict(zip(_UNIT, unit_values, strict=True))
             both = group[group["why_no_gain"] == ""]
             without = group.loc[group["why_no_gain"] != "", "why_no_gain"]
             kinds_of = set(group["no_gain_kind"])
@@ -1614,7 +1622,13 @@ def heldout_gains(
                     "model": comparison.model,
                     "against": comparison.against,
                     **{c: fields[c] for c in _UNIT if c != "unit"},
-                    **_unit_parts(fields["unit"]),
+                    **dict(
+                        zip(
+                            SESSION_COLUMNS,
+                            unit_fields(tuple(fields["unit"].split("/"))),
+                            strict=True,
+                        )
+                    ),
                     "gain_nats": gain,
                     "gain_per_event": gain / n_events if n_events > 0 else np.nan,
                     **{c: kind(both[c].sum()) for c, kind in columns.gain},

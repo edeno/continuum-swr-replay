@@ -28,7 +28,6 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
-from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
@@ -1030,7 +1029,9 @@ def test_the_summary_counts_the_units_without_a_gain_by_reason():
     )
     (row,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert row.n_units_without_value == 2
-    assert {r: getattr(row, without_value_column(r)) for r in rc.NO_GAIN_REASONS} == {
+    assert {
+        r: getattr(row, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    } == {
         rc.NOT_SCORED: 0,
         rc.TERM_NOT_FITTED: 1,
         rc.SHARED_TERM_DIFFERS: 0,
@@ -1184,7 +1185,7 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     assert n == 2
     assert reason == (
         f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
-        f"{sf.WELL_COLUMNS[5]} left out: support"
+        f"{vr.WELL_COLUMNS[5]} left out: support"
     )
     assert question.n_session_folds_with_gain == 6
     assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
@@ -1360,7 +1361,9 @@ def test_the_rival_gain_by_hand():
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
     assert summary.reading == "rival" and summary.n_session_folds_without_gain == 4
     assert summary.n_animals == 1 and summary.n_animals_positive == 1
-    assert {r: getattr(summary, without_value_column(r)) for r in rc.NO_GAIN_REASONS}
+    assert {
+        r: getattr(summary, without_value_column(r)) for r in rc.COLUMNS.no_gain_reasons
+    }
     (spread,) = rc.day_spread(gains.assign(fit_by="day")).itertuples()
     assert spread.reading == "rival" and spread.n_days == 1
 
