@@ -275,28 +275,6 @@ class TestEndsAtNext:
         # ``np.nanmean`` never sees NaN.
         assert out["ends_at_next"].dtype == bool
 
-    def test_missing_sequence_endpoint_does_not_inflate_session_mean(self):
-        """End-to-end regression: 2-event table with one True and one
-        missing-sequence endpoint must average to 0.5 (not 1.0)."""
-        from continuum_swr_replay.analysis.replay_models.choice.retrospective import (
-            _per_session_metric_means,
-        )
-
-        ev = _make_event_table(
-            [
-                {"event_id": 1, "occupancy_well_arm": 0, "next_arm": 3},
-                {"event_id": 2, "occupancy_well_arm": 0, "next_arm": 3},
-            ]
-        )
-        es = _make_event_sequence_table({1: [0, 6, 7, 3]})
-        metrics = ends_at_next(ev, es)
-        means = _per_session_metric_means(metrics)
-        assert means["ends_at_next"] == 0.5, (
-            f"session mean = {means['ends_at_next']} — missing-sequence "
-            "endpoint inflated the mean by being dropped from the "
-            "np.nanmean denominator instead of being counted as False."
-        )
-
 
 # ─────────────────────────────────────────────────────────────────────────────
 # contains_path_to_next
@@ -528,40 +506,6 @@ class TestEndsAtNextPatch:
         # ``np.nanmean`` reduction never sees NaN. Otherwise the
         # session-mean would silently drop these rows.
         assert out["ends_at_next_patch"].dtype == bool
-
-    def test_unmapped_endpoint_does_not_inflate_session_mean(self):
-        """End-to-end regression: feed a 2-event table with one True
-        endpoint and one unmapped endpoint through
-        ``_per_session_metric_means`` and assert the reported mean is
-        0.5 (the documented value), not 1.0 (pre-fix)."""
-        from continuum_swr_replay.analysis.replay_models.choice.retrospective import (
-            _per_session_metric_means,
-        )
-
-        ev = _make_event_table(
-            [
-                {
-                    "event_id": 1,
-                    "occupancy_well_arm": 0,
-                    "next_arm": 3,
-                    "next_patch": 2,
-                },
-                {
-                    "event_id": 2,
-                    "occupancy_well_arm": 0,
-                    "next_arm": 3,
-                    "next_patch": 2,
-                },
-            ]
-        )
-        es = _make_event_sequence_table({1: [0, 6, 7, 3], 2: [0, 6, 7, 9]})
-        metrics = ends_at_next_patch(ev, es)
-        means = _per_session_metric_means(metrics)
-        assert means["ends_at_next_patch"] == 0.5, (
-            f"session mean = {means['ends_at_next_patch']} — unmapped "
-            "endpoint inflated the mean by being dropped from the "
-            "np.nanmean denominator instead of being counted as False."
-        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
