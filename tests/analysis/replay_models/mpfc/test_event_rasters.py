@@ -208,3 +208,41 @@ def test_joined_lag_cells_sum_spikes_and_seconds():
     # one cell a bin: the stored cells' rates
     same = er.joined_lag_rates(rates, 1)
     assert same["observed_hz"].tolist() == pytest.approx([2.0, 2.0, 0.0, 2.0, 2.0])
+
+
+def test_the_day_s_slices_passed_give_the_same_rasters_and_counts():
+    """With the day's epoch slices passed (``PreparedDay.slices``, moved up
+    for a silent epoch by ``cell_fit_slices``), the rasters and the counts
+    per epoch are those made from the rows alone."""
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+
+    rng = np.random.default_rng(0)
+    rows = pd.concat(
+        [_rows(e, np.arange(300) * STEP) for e in ("e1", "e2", "e3")],
+        ignore_index=True,
+    )
+    events = pd.concat(
+        [
+            _events(e, list(rng.uniform(0, 0.7, 6)), list(range(10 * k, 10 * k + 6)))
+            for k, e in enumerate(("e1", "e2", "e3"))
+        ],
+        ignore_index=True,
+    )
+    day_slices = ms._epoch_slices(rows)
+    reaching = er.events_reaching_by_epoch(rows, events)
+    pd.testing.assert_series_equal(
+        er.events_reaching_by_epoch(rows, events, day_slices), reaching
+    )
+    counts = rng.poisson(0.3, len(rows))
+    for silent in ([], [("a", "d", "e2")]):
+        keep = er.rows_in_cell_fit(rows, silent)
+        fit_rows, fit_counts = rows.loc[keep], counts[keep]
+        slices = er.cell_fit_slices(day_slices, silent)
+        assert slices == ms._epoch_slices(fit_rows.reset_index(drop=True))
+        alone = er.event_raster(fit_rows, fit_counts, events)
+        passed = er.event_raster(fit_rows, fit_counts, events, slices=slices)
+        pd.testing.assert_frame_equal(passed.events, alone.events)
+        np.testing.assert_array_equal(passed.spikes, alone.spikes)
+        np.testing.assert_array_equal(passed.has_row, alone.has_row)
+        np.testing.assert_array_equal(passed.lag_edges, alone.lag_edges)
+        assert passed.n_events_without_rows == alone.n_events_without_rows

@@ -10,7 +10,8 @@ Figure 6's example rasters draw (``scripts/figures/generate_figure06.py``).
   animal was not at a well, the time was excluded, the epoch is out of the
   fit) is no data, not "no spike".
 - :func:`rows_in_cell_fit`: the rows of a day that a cell's fit holds (an
-  epoch in which the cell is silent is out of its fit, ``DayFit.silent_epochs``).
+  epoch in which the cell is silent is out of its fit, ``DayFit.silent_epochs``);
+  :func:`cell_fit_slices`: each epoch's rows among them.
 - :func:`events_reaching_by_epoch`: per epoch, the events of a set that reach
   a row (a cell's count is the sum over the epochs of its fit).
 - :func:`lag_rates`: the observed and the model's expected firing rate at
@@ -29,6 +30,7 @@ Nothing here is fitted.
 from __future__ import annotations
 
 import json
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 import numpy as np
@@ -46,6 +48,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 __all__ = [
     "OUT_OF_REACH",
     "EventRaster",
+    "cell_fit_slices",
     "event_raster",
     "events_reaching_by_epoch",
     "fitted_lag_rate",
@@ -118,6 +121,37 @@ def rows_in_cell_fit(
     return ~keys.isin(pd.MultiIndex.from_tuples(silent, names=SESSION_COLUMNS))
 
 
+def cell_fit_slices(
+    slices: Mapping[tuple, slice], silent: Iterable[tuple[str, str, str]]
+) -> dict[tuple, slice]:
+    """Each epoch's rows among the rows of a cell's fit (:func:`rows_in_cell_fit`),
+    from each epoch's rows of the day (``mpfc_series.PreparedDay.slices``):
+    the epochs the cell is silent in left out, the others moved up in place
+    of them (each epoch's rows lie together, in the day's order).
+
+    Parameters
+    ----------
+    slices : mapping of tuple to slice
+        The day's epochs, in the order of their rows.
+    silent : iterable of tuple
+        :func:`silent_epochs`.
+
+    Returns
+    -------
+    dict of tuple to slice
+        As ``mpfc_series.kernel_pairs`` takes them for the rows of the fit.
+    """
+    silent = set(silent)
+    out, start = {}, 0
+    for epoch, rows in slices.items():
+        if epoch in silent:
+            continue
+        n = rows.stop - rows.start
+        out[epoch] = slice(start, start + n)
+        start += n
+    return out
+
+
 def _row_step(rows: pd.DataFrame) -> float:
     """The rows' one length (s)."""
     length = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
@@ -132,6 +166,7 @@ def event_raster(
     counts: NDArray,
     events: pd.DataFrame,
     start_column: str = "event_start_s",
+    slices: Mapping[tuple, slice] | None = None,
 ) -> EventRaster:
     """One cell's spikes around each event of a set, in lag cells of one row.
 
@@ -147,6 +182,10 @@ def event_raster(
         The set's events: the session columns, ``event_id`` and
         ``start_column``.
     start_column : str, optional
+    slices : mapping of tuple to slice, optional
+        Each epoch's rows of ``rows`` (:func:`cell_fit_slices`), when the
+        caller has them (``mpfc_series.kernel_pairs``); made from ``rows``
+        when None. The result is the same.
 
     Returns
     -------
@@ -176,7 +215,7 @@ def event_raster(
     edges = -half + step * np.arange(n_lags + 1)
     events = events.sort_values(start_column, kind="stable").reset_index(drop=True)
     starts = events[start_column].to_numpy(dtype=float)
-    row, event, lag = ms.kernel_pairs(rows, events, starts)
+    row, event, lag = ms.kernel_pairs(rows, events, starts, slices=slices)
     reached = np.bincount(event, minlength=len(events))
     keep = np.flatnonzero(reached > 0)
     place = np.full(len(events), -1)
@@ -200,7 +239,11 @@ def event_raster(
     )
 
 
-def events_reaching_by_epoch(rows: pd.DataFrame, events: pd.DataFrame) -> pd.Series:
+def events_reaching_by_epoch(
+    rows: pd.DataFrame,
+    events: pd.DataFrame,
+    slices: Mapping[tuple, slice] | None = None,
+) -> pd.Series:
     """The events of a set that reach at least one row
     (``mpfc_series.kernel_pairs``), per epoch.
 
@@ -210,6 +253,10 @@ def events_reaching_by_epoch(rows: pd.DataFrame, events: pd.DataFrame) -> pd.Ser
         A day's rows (session columns, ``bin_start_s``, ``bin_end_s``).
     events : pd.DataFrame
         The set's events (session columns, ``event_start_s``).
+    slices : mapping of tuple to slice, optional
+        Each epoch's rows (``mpfc_series.PreparedDay.slices``), when the
+        caller has them; their epochs are ``rows``' epochs. Made from
+        ``rows`` when None. The result is the same.
 
     Returns
     -------
@@ -217,14 +264,18 @@ def events_reaching_by_epoch(rows: pd.DataFrame, events: pd.DataFrame) -> pd.Ser
         By epoch (a tuple of the session columns), every epoch of ``rows``.
     """
     rows = rows.reset_index(drop=True)
-    _, event, _ = ms.kernel_pairs(rows, events, events["event_start_s"].to_numpy(float))
+    starts = events["event_start_s"].to_numpy(float)
+    _, event, _ = ms.kernel_pairs(rows, events, starts, slices=slices)
     reached = events.iloc[np.unique(event)]
-    epochs = list(
-        rows[list(SESSION_COLUMNS)]
-        .astype(str)
-        .drop_duplicates()
-        .itertuples(index=False, name=None)
-    )
+    if slices is not None:
+        epochs = list(slices)
+    else:
+        epochs = list(
+            rows[list(SESSION_COLUMNS)]
+            .astype(str)
+            .drop_duplicates()
+            .itertuples(index=False, name=None)
+        )
     counts = reached[list(SESSION_COLUMNS)].astype(str).value_counts()
     return pd.Series({epoch: int(counts.get(epoch, 0)) for epoch in epochs}, dtype=int)
 
