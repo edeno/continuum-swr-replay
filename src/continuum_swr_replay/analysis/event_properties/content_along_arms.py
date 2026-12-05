@@ -55,6 +55,32 @@ from continuum_swr_replay.data_loaders.constants import (
 CENTER_NODE = 9
 """The track graph's center junction."""
 
+N_SEGMENTS = 13
+"""Segments per arm of the profiles along the arms (Figure 4a and 4b; about
+4 cm, two 2-cm place bins, each): the zones (:data:`ZONES`) are of these."""
+
+ZONE_END_SEGMENTS = 2
+"""The segments at an end of an arm that make an end zone (of
+:data:`N_SEGMENTS`)."""
+ZONE_MIDDLE_SEGMENTS = tuple(range(4, 9))
+"""The segments that make the middle of an arm (of :data:`N_SEGMENTS`)."""
+
+_FIRST = tuple(range(ZONE_END_SEGMENTS))
+_LAST = tuple(range(N_SEGMENTS - ZONE_END_SEGMENTS, N_SEGMENTS))
+ZONES: dict[str, tuple[tuple[str, tuple[int, ...]], ...]] = {
+    "center": (("trunk", _FIRST),),
+    "trunk_middle": (("trunk", ZONE_MIDDLE_SEGMENTS),),
+    "junction_trunk_side": (("trunk", _LAST),),
+    "junction_leaf_side": (("leaf", _FIRST),),
+    "junction": (("trunk", _LAST), ("leaf", _FIRST)),
+    "leaf_middle": (("leaf", ZONE_MIDDLE_SEGMENTS),),
+    "well_end": (("leaf", _LAST),),
+}
+"""The named zones of the profiles along the arms: each a set of (arm type,
+segments). A trunk arm runs from the center (segment 0) to its patch junction,
+a leaf arm from its patch junction (segment 0) to the well at its end; the
+patch junction zone takes both sides of the junction."""
+
 WEIGHT = "weight"
 """The column of a content table that holds each row's content time (posterior
 mass summed over time bins); a table without it has one time bin per row."""
@@ -373,6 +399,22 @@ def content_density_along_arms(
         ``by_animal``. Every arm and segment of the arms in ``bins`` is
         present, 0 where no content falls.
     """
+    per_epoch, segment_cm = _epoch_segment_shares(bins, n_segments)
+    per_epoch["density_per_cm"] = per_epoch["share"] / per_epoch["arm"].map(segment_cm)
+    per_epoch = per_epoch.drop(columns="share")
+    if by_animal:
+        return per_epoch.groupby(["is_swr", "animal", "arm", "segment"])[
+            ["density_per_cm"]
+        ].mean()
+    return _animals_mean(per_epoch, ["arm", "segment"])
+
+
+def _epoch_segment_shares(
+    bins: pd.DataFrame, n_segments: int
+) -> tuple[pd.DataFrame, pd.Series]:
+    """Each epoch's and kind's share of its content time in each segment of
+    every arm (:func:`content_density_along_arms`), and each arm's segment
+    length (cm, by ``arm``)."""
     segment_cm = arm_lengths_cm(bins) / n_segments
     # Time bins per place bin, then the part of each place bin in each segment.
     counts = (
@@ -402,13 +444,7 @@ def content_density_along_arms(
     )
     share = per_cell.div(per_cell.sum(axis=1), axis=0)
     per_epoch = share.melt(ignore_index=False, value_name="share").reset_index()
-    per_epoch["density_per_cm"] = per_epoch["share"] / per_epoch["arm"].map(segment_cm)
-    per_epoch = per_epoch.drop(columns="share")
-    if by_animal:
-        return per_epoch.groupby(["is_swr", "animal", "arm", "segment"])[
-            ["density_per_cm"]
-        ].mean()
-    return _animals_mean(per_epoch, ["arm", "segment"])
+    return per_epoch, segment_cm
 
 
 def leaf_and_trunk_profiles(density: pd.DataFrame) -> pd.DataFrame:
@@ -1039,3 +1075,132 @@ def _animals_mean(per_epoch: pd.DataFrame, cells: list[str]) -> pd.DataFrame:
     values = [c for c in per_epoch.columns if c not in [*_EPOCH_KEYS, *cells]]
     by_animal = per_epoch.groupby(["is_swr", "animal", *cells])[values].mean()
     return by_animal.groupby(["is_swr", *cells]).mean()
+
+
+def zone_density_statistics(
+    bins: pd.DataFrame,
+    n_segments: int = N_SEGMENTS,
+    zones: dict[str, tuple[tuple[str, tuple[int, ...]], ...]] | None = None,
+    n_draws: int = 1000,
+    seed: int = 0,
+) -> pd.DataFrame:
+    """Each kind's content density in named zones of the arms against even
+    content, and SWR over No SWR.
+
+    An epoch's value in a zone is its share of the kind's content time in the
+    zone's segments (:func:`content_density_along_arms`' shares) over the
+    zone's share of the track's length: its density there over the density of
+    content spread evenly over the track (:func:`even_content`), 1 where as
+    dense as even. An animal's value is the mean over its epochs, the estimate
+    the mean over animals; the interval is the project's
+    (``shared_statistics.bootstrap_interval``) from the nested bootstrap of the
+    animals, then their epochs (``shared_statistics.animal_balanced_bootstrap``,
+    each epoch its own day), as :func:`place_share_intervals`. SWR over No SWR
+    is the ratio of the two kinds' estimates over the epochs with both kinds,
+    its draws the ratio of the two kinds' means in each replicate.
+
+    Parameters
+    ----------
+    bins : pd.DataFrame
+        As :func:`content_density_along_arms` takes them.
+    n_segments : int, optional
+        :data:`N_SEGMENTS` by default.
+    zones : dict, optional
+        :data:`ZONES` by default.
+    n_draws, seed : int, optional
+        The bootstrap's replicates and seed.
+
+    Returns
+    -------
+    pd.DataFrame
+        Indexed by ``zone`` and ``group`` (``"non_swr"``, ``"swr"``,
+        ``"ratio"``): ``estimate``, ``ci_low``, ``ci_high``, ``n_animals``,
+        ``n_animals_in_direction`` (for a kind, the animals above even; for
+        the ratio, the animals whose own ratio is on the estimate's side of 1)
+        and ``n_epochs``.
+
+    Raises
+    ------
+    ValueError
+        If a zone names a segment beyond ``n_segments``.
+    """
+    zones = ZONES if zones is None else zones
+    per_epoch, segment_cm = _epoch_segment_shares(bins, n_segments)
+    track_cm = float(segment_cm.sum() * n_segments)
+    arm_type = pd.Series(
+        np.where(segment_cm.index.isin(LEAF_ARMS), "leaf", "trunk"),
+        index=segment_cm.index,
+    )
+    per_epoch["arm_type"] = per_epoch["arm"].map(arm_type)
+    rows = []
+    for zone, cells in zones.items():
+        inside = np.zeros(len(per_epoch), dtype=bool)
+        for kind_of_arm, segments in cells:
+            if max(segments) >= n_segments:
+                raise ValueError(f"zone {zone!r} names a segment beyond {n_segments}")
+            inside |= (per_epoch["arm_type"] == kind_of_arm).to_numpy() & per_epoch[
+                "segment"
+            ].isin(segments).to_numpy()
+        zone_cm = float(
+            sum(
+                segment_cm[arm_type == kind_of_arm].sum() * len(segments)
+                for kind_of_arm, segments in cells
+            )
+        )
+        value = per_epoch[inside].groupby(_EPOCH_KEYS)["share"].sum() / (
+            zone_cm / track_cm
+        )
+        by_kind = value.unstack("is_swr")
+        animal = by_kind.index.get_level_values("animal")
+        epoch = by_kind.index.get_level_values("epoch_id")
+        for group, is_swr in (("non_swr", False), ("swr", True)):
+            values = by_kind[is_swr]
+            kept = values.notna().to_numpy()
+            drawn = animal_balanced_bootstrap(
+                values.to_numpy(), animal, epoch, n_draws=n_draws, seed=seed
+            )
+            estimate = float(drawn.estimate)
+            interval = bootstrap_interval(estimate, drawn.draws, drawn.n_animals)
+            animals = values[kept].groupby(animal[kept]).mean()
+            rows.append(
+                {
+                    "zone": zone,
+                    "group": group,
+                    "estimate": estimate,
+                    "ci_low": interval.low,
+                    "ci_high": interval.high,
+                    "n_animals": len(animals),
+                    "n_animals_in_direction": int((animals > 1).sum()),
+                    "n_epochs": int(kept.sum()),
+                }
+            )
+        # the two kinds' columns by name (a list of booleans would be a mask)
+        both = pd.DataFrame({"swr": by_kind[True], "non_swr": by_kind[False]}).dropna()
+        drawn = animal_balanced_bootstrap(
+            both.to_numpy(),
+            both.index.get_level_values("animal"),
+            both.index.get_level_values("epoch_id"),
+            n_draws=n_draws,
+            seed=seed,
+        )
+        estimate = float(drawn.estimate[0] / drawn.estimate[1])
+        interval = bootstrap_interval(
+            estimate, drawn.draws[:, 0] / drawn.draws[:, 1], drawn.n_animals
+        )
+        animals = both.groupby(level="animal").mean()
+        own = animals["swr"] / animals["non_swr"]
+        rows.append(
+            {
+                "zone": zone,
+                "group": "ratio",
+                "estimate": estimate,
+                "ci_low": interval.low,
+                "ci_high": interval.high,
+                "n_animals": len(own),
+                "n_animals_in_direction": int(
+                    ((own > 1) if estimate > 1 else (own < 1)).sum()
+                ),
+                "n_epochs": len(both),
+            }
+        )
+    return pd.DataFrame(rows).set_index(["zone", "group"])
