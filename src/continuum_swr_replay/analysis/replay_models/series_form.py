@@ -57,6 +57,7 @@ __all__ = [
     "ARRIVAL",
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
+    "AXIS_COUNTS",
     "BaseSeriesModel",
     "category_cells",
     "cell_index",
@@ -862,6 +863,11 @@ def drift_cells() -> tuple[np.ndarray, np.ndarray]:
     """
     grid = drift_grid()
     return grid, np.append(grid, np.inf)
+
+
+#: The key of a record's ``cohort_counts`` that holds the counts along the
+#: curves' axes (each family's ``axis_counts``).
+AXIS_COUNTS = "axis_counts"
 
 
 def cell_index(

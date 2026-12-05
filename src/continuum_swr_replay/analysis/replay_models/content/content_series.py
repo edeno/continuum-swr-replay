@@ -2146,9 +2146,7 @@ def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
     return points, np.r_[1.0, middle, np.inf]
 
 
-#: The key of the counts along the curves' axes in a record's
-#: ``cohort_counts``.
-AXIS_COUNTS = "axis_counts"
+AXIS_COUNTS = sf.AXIS_COUNTS
 #: The axis of the reward-effect curve's counts: the arrival clock's cells on
 #: the current arm's rows, by reward state (``series_form.STATES``).
 REWARD_AXIS = "time_since_arrival_by_reward"

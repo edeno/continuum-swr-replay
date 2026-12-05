@@ -194,6 +194,7 @@ from ..series_form import (
     ARRIVAL,
     AXIS_CONSTANT_S,
     AXIS_CONSTANT_SENSITIVITY_S,
+    AXIS_COUNTS,
     CLOCK_BASES,
     CLOCK_GRID_POINTS,
     COEFFICIENT_LEFT_OUT,
@@ -1191,9 +1192,6 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
 
 
 # --- The data counts along each curve's axis --------------------------------------
-
-#: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
-AXIS_COUNTS = "axis_counts"
 
 
 def _counts_on(
