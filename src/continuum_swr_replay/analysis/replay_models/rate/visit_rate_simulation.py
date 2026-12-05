@@ -99,7 +99,7 @@ from continuum_swr_replay.runs.threads import pool_context
 
 from . import visit_rate as vr
 from . import visit_rate_scenarios as sc
-from .visit_tables import load_tables
+from .visit_tables import load_tables, spread_sessions
 
 __all__ = [
     "Config",
@@ -387,20 +387,6 @@ def _synthetic_cohort(kind: str, shape: tuple) -> dict[SessionKey, vr.CohortRows
                 )
                 rows["count"] = rng.poisson(truth.expected).astype(float)
                 out[key] = synthetic_cohort_rows(rows, kind)
-    return out
-
-
-def spread_sessions(keys: Sequence[SessionKey], per_animal: int) -> list[SessionKey]:
-    """``per_animal`` sessions of each animal, spread evenly over its
-    sessions in sorted order (all of an animal with fewer)."""
-    out = []
-    for animal in sorted({key[0] for key in keys}):
-        own = sorted(key for key in keys if key[0] == animal)
-        if len(own) <= per_animal:
-            out += own
-            continue
-        picks = np.unique(np.round(np.linspace(0, len(own) - 1, per_animal)))
-        out += [own[int(i)] for i in picks]
     return out
 
 

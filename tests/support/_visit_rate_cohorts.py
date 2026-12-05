@@ -1,9 +1,9 @@
 """Synthetic cohorts of the visit rate series' tests.
 
-The bins come from the simulation engine
-(``visit_rate_simulation.synthetic_visit_rows``): in-visit at-risk bins of
-one session as the cohort step returns them, with zero counts. A test draws
-the counts from a planted rate (``visit_rate_scenarios``), here by
+:func:`synthetic_visit_rows` lays the in-visit at-risk bins of one session as
+the cohort step returns them (``visit_rate.cohort_rows``), with zero counts.
+A test draws the counts from a planted rate (:class:`PlantedClocks` and a
+reward effect: :func:`constant_ratio`, :func:`from_curves`), here by
 :func:`planted_cohort`, and can give each visit synthetic covariates
 (:func:`with_visit_covariates`). Every fitted number on these cohorts is a
 simulation number.
@@ -17,18 +17,13 @@ with ``seed``, in the order of the keys.
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import NamedTuple
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
-    synthetic_cohort_rows,
-    synthetic_visit_rows,
-)
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -39,6 +34,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     _after_first_switch,
     visits_since_patch_entry,
 )
+from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
 __all__ = [
     "ANIMAL",
@@ -46,13 +42,237 @@ __all__ = [
     "DAY",
     "KEYS",
     "LOG_RATIO",
+    "Planted",
+    "PlantedClocks",
+    "constant_ratio",
+    "from_curves",
     "planted_cohort",
+    "synthetic_cohort_rows",
+    "synthetic_visit_rows",
     "with_visit_covariates",
 ]
 
+LogCurve = Callable[[np.ndarray], np.ndarray]
+
+
+def synthetic_visit_rows(
+    key: tuple[str, str, str],
+    *,
+    n_visits: int,
+    seed: int,
+    bin_s: float = 0.05,
+    p_reward: float = 0.6,
+    two_stretch_share: float = 0.5,
+    length_s: tuple[float, float] = (1.5, 8.0),
+    rewarded_length_s: tuple[float, float] | None = None,
+    pump_delay_s: tuple[float, float] = (0.1, 0.6),
+    p_reward_of: Sequence[float] | None = None,
+) -> pd.DataFrame:
+    """One session's synthetic in-visit bins, as the cohort step returns them.
+
+    A session of ``n_visits`` port experiences, one each 100 s: each of
+    random length, with one or two immobile stretches (with a 0.3 s movement
+    between them), bins of ``bin_s`` from each stretch's start, and the two
+    clocks at the bin center. A rewarded visit's pump onset is
+    ``pump_delay_s`` after its first poke-in (uniform, at most its length);
+    an omission is known 0.3 s after it (or at the final poke-out). The
+    outcome columns come from ``visit_rate.outcome_columns`` on these port
+    experiences, the path the real cohort takes. The counts are zero.
+
+    Parameters
+    ----------
+    key : tuple of str
+        (animal, session_date, epoch).
+    n_visits : int
+    seed : int
+    bin_s : float
+        Bin width (s).
+    p_reward : float
+        The chance that a visit is rewarded.
+    two_stretch_share : float
+        The share of visits with two stretches (a visit shorter than 0.9 s
+        has one).
+    length_s : tuple of float
+        The range of the visits' lengths (uniform).
+    rewarded_length_s : tuple of float, optional
+        The range of the rewarded visits' lengths; None draws them from
+        ``length_s`` too.
+    pump_delay_s : tuple of float
+        The range of the pump onset after the first poke-in (s).
+    p_reward_of : sequence of float, optional
+        Each visit's chance of a reward in place of ``p_reward`` (0 for an
+        omission, 1 for a reward).
+
+    Returns
+    -------
+    pd.DataFrame
+        One row per bin.
+    """
+    gap_s = 0.3
+    rng = np.random.default_rng(seed)
+    chance = (
+        np.full(n_visits, p_reward) if p_reward_of is None else np.asarray(p_reward_of)
+    )
+    rewarded = rng.random(n_visits) < chance
+    arrival = 100.0 * np.arange(n_visits)
+    lengths, parts = np.empty(n_visits), []
+    for visit in range(n_visits):
+        span = rewarded_length_s if rewarded[visit] and rewarded_length_s else length_s
+        length = lengths[visit] = rng.uniform(*span)
+        # A visit too short for two stretches of 0.3 s and the gap has one.
+        if rng.random() < two_stretch_share and length > 2 * 0.3 + gap_s:
+            cut = rng.uniform(0.3, length - gap_s - 0.3)
+            stretches = [(0.0, cut), (cut + gap_s, length)]
+        else:
+            stretches = [(0.0, length)]
+        for index, (start, end) in enumerate(stretches):
+            left = np.arange(start, end - 1e-9, bin_s)
+            right = np.minimum(left + bin_s, end)
+            center = (left + right) / 2
+            parts.append(
+                pd.DataFrame(
+                    {
+                        "well_visit_id": visit,
+                        "visit_stretch_index": index,
+                        "bin_start_s": arrival[visit] + left,
+                        "bin_end_s": arrival[visit] + right,
+                        "exposure": right - left,
+                        "count": 0.0,
+                        vr.ARRIVAL: center,
+                        vr.LEAVING: length - center,
+                    }
+                )
+            )
+    delay = np.minimum(rng.uniform(*pump_delay_s, n_visits), lengths)
+    known = arrival + np.where(rewarded, delay, np.minimum(0.3, lengths))
+    ports = np.arange(n_visits) % 6
+    experiences = pd.DataFrame(
+        {
+            "experience_id": np.arange(n_visits),
+            "movement_trial_number": pd.array(
+                [pd.NA, *range(1, n_visits)], dtype="Int64"
+            ),
+            "is_initial_experience": np.arange(n_visits) == 0,
+            "is_boundary_derived": False,
+            "outcome_observed": True,
+            "port": ports,
+            "patch": [WELL_PATCH_MAPPING[p] for p in ports],
+            "arrival_time": arrival,
+            "departure_time": arrival + lengths,
+            "reward_on_time": np.where(rewarded, known, np.nan),
+            "outcome_known_time": known,
+            "is_reward": rewarded,
+        }
+    )
+    rows = pd.concat(parts, ignore_index=True)
+    rows["visit_context"] = "in_visit"
+    rows["well_visit_id"] = pd.array(rows["well_visit_id"], dtype="Int64")
+    rows = pd.concat([rows, vr.outcome_columns(rows, experiences)], axis=1)
+    for column, value in zip(("animal", "session_date", "epoch"), key, strict=True):
+        rows.insert(0, column, value)
+    return rows
+
+
+def synthetic_cohort_rows(rows: pd.DataFrame, kind: str) -> vr.CohortRows:
+    """Synthetic rows as the cohort step gives them (no step counts but the
+    rows selected)."""
+    counts = {
+        "bins_selected": len(rows),
+        "events_selected": int(rows[vr.RESPONSE].sum()),
+    }
+    return vr.CohortRows(kind, rows, counts)
+
+
+# --- The planted rate ----------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class PlantedClocks:
+    """The planted log-rate curves of the clocks.
+
+    Attributes
+    ----------
+    arrival : callable
+        ``f_s``, over time since arrival (s).
+    leaving : callable
+        ``f_u``, over time until leaving (s).
+    """
+
+    arrival: LogCurve
+    leaving: LogCurve
+
+    def log_rate(self, rows: pd.DataFrame) -> np.ndarray:
+        """``f_s + f_u`` at each row, shape ``(n_rows,)``."""
+        return self.arrival(rows[vr.ARRIVAL].to_numpy(dtype=float)) + self.leaving(
+            rows[vr.LEAVING].to_numpy(dtype=float)
+        )
+
+
+class Planted(NamedTuple):
+    """A planted rate in one session.
+
+    Attributes
+    ----------
+    expected : np.ndarray, shape (n_rows,)
+        The expected count of each bin.
+    """
+
+    expected: np.ndarray
+
+
+def _scaled(
+    rows: pd.DataFrame, log_rate: np.ndarray, total: float | None
+) -> np.ndarray:
+    """``exposure * exp(log_rate)``, scaled to ``total`` when given."""
+    expected = rows[vr.EXPOSURE].to_numpy(dtype=float) * np.exp(log_rate)
+    if total is not None:
+        if not (total > 0 and expected.sum() > 0):
+            raise ValueError("a positive total needs rows with exposure")
+        expected = expected * (total / expected.sum())
+    return expected
+
+
+def _rewarded(rows: pd.DataFrame) -> np.ndarray:
+    reward = rows[vr.REWARD].to_numpy(dtype=float)
+    if not np.isin(reward, (0.0, 1.0)).all():
+        raise ValueError(f"{vr.REWARD} must be 0 or 1 on every row")
+    return reward
+
+
+def from_curves(
+    rows: pd.DataFrame,
+    clocks: PlantedClocks,
+    effect: LogCurve,
+    *,
+    total: float | None,
+) -> Planted:
+    """The planted rate ``log mu = b0 + f_s + f_u + g(s) * rew``: the clock
+    curves ``clocks`` and the reward effect ``effect`` (``g``, over time since
+    arrival), ``b0`` set so that the session's expected total is ``total``
+    (when given; else ``b0 = 0``)."""
+    g = effect(rows[vr.ARRIVAL].to_numpy(dtype=float)) * _rewarded(rows)
+    return Planted(_scaled(rows, clocks.log_rate(rows) + g, total))
+
+
+def constant_ratio(
+    rows: pd.DataFrame,
+    clocks: PlantedClocks,
+    *,
+    log_ratio: float,
+    total: float | None = None,
+) -> Planted:
+    """A constant rate ratio on the rows with ``rew`` 1, ``g = log_ratio``
+    (:func:`from_curves`)."""
+
+    def effect(x: np.ndarray) -> np.ndarray:
+        return np.full(np.shape(x), float(log_ratio))
+
+    return from_curves(rows, clocks, effect, total=total)
+
+
 #: Planted clocks: a fast rise after arrival (time constant 0.3 s) and a drop
 #: in the last half second before leaving.
-CLOCKS = scenarios.PlantedClocks(
+CLOCKS = PlantedClocks(
     arrival=lambda s: -1.0 * np.exp(-np.asarray(s) / 0.3),
     leaving=lambda u: -0.5 * np.exp(-((np.asarray(u) / 0.2) ** 2)),
 )
@@ -145,7 +365,7 @@ def planted_cohort(
     n_visits: int,
     total: float,
     seed: int,
-    clocks: scenarios.PlantedClocks = CLOCKS,
+    clocks: PlantedClocks = CLOCKS,
     log_ratio: float = LOG_RATIO,
     scenario: Callable | None = None,
     effect: Callable[[pd.DataFrame], np.ndarray] | None = None,
@@ -168,10 +388,10 @@ def planted_cohort(
         The seed of the counts (one generator for all sessions), of the rows
         (``seed + i``) and of the covariates (``seed + 10 + i``).
     clocks, log_ratio
-        The planted rate: ``scenarios.constant_ratio`` on ``clocks`` with
+        The planted rate: :func:`constant_ratio` on ``clocks`` with
         ``log_ratio``.
     scenario : callable, optional
-        ``scenario(rows, total)`` -> a planted truth with ``expected``, in
+        ``scenario(rows, total)`` -> a :class:`Planted` (``expected``), in
         place of the constant ratio.
     effect : callable, optional
         ``effect(rows)`` -> a log rate added to every bin.
@@ -186,7 +406,7 @@ def planted_cohort(
     kind : str
         The event kind of the cohort rows.
     **rows_kwargs
-        Passed to ``synthetic_visit_rows``.
+        Passed to :func:`synthetic_visit_rows`.
 
     Returns
     -------
@@ -204,9 +424,7 @@ def planted_cohort(
         if prepare is not None:
             rows = prepare(rows, i, rng)
         if scenario is None:
-            truth = scenarios.constant_ratio(
-                rows, clocks, log_ratio=log_ratio, total=total
-            )
+            truth = constant_ratio(rows, clocks, log_ratio=log_ratio, total=total)
         else:
             truth = scenario(rows, total)
         expected = truth.expected

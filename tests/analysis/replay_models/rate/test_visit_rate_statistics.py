@@ -26,9 +26,6 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_scenarios as scenarios,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
@@ -44,10 +41,11 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     unit_estimands,
 )
 from continuum_swr_replay.analysis.shared_statistics import estimand_summary
+from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._visit_rate_cohorts import planted_cohort
 
 #: This file's clocks: a slow rise after arrival and a drop before leaving.
-RISE_CLOCKS = scenarios.PlantedClocks(
+RISE_CLOCKS = cohorts.PlantedClocks(
     arrival=lambda s: 1.5 * (1.0 - np.exp(-np.asarray(s) / 1.5)),
     leaving=lambda u: -1.0 * np.exp(-np.asarray(u) / 0.3),
 )
@@ -1024,7 +1022,7 @@ def reasons_fit():
     sessions with rewarded visits, one with none (its reward-effect curve
     is left out of its design and the support rule leaves out ``rew``), and
     one with no event (not fitted)."""
-    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
+    from tests.support._visit_rate_cohorts import (
         synthetic_cohort_rows,
         synthetic_visit_rows,
     )
@@ -1043,7 +1041,7 @@ def reasons_fit():
             bin_s=0.1,
             p_reward=p_reward,
         )
-        truth = scenarios.constant_ratio(
+        truth = cohorts.constant_ratio(
             rows, RISE_CLOCKS, log_ratio=np.log(1.3), total=2000
         )
         rows["count"] = rng.poisson(truth.expected).astype(float)

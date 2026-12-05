@@ -67,9 +67,6 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     simulated_response as sr,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
-    spread_sessions,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     settings_id,
 )
@@ -77,6 +74,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
     WITHOUT_ROWS,
     Tables,
     load_tables,
+    spread_sessions,
 )
 from continuum_swr_replay.data_loaders.epoch_register import (
     Status,

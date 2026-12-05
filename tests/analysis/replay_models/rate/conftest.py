@@ -1,7 +1,8 @@
 """Synthetic visit bins for the visit rate series' tests.
 
-``visit_rate_simulation.synthetic_visit_rows`` lays the in-visit at-risk bins
-of one session as the cohort step returns them (``visit_rate.cohort_rows``):
+``tests/support/_visit_rate_cohorts.synthetic_visit_rows`` lays the in-visit
+at-risk bins of one session as the cohort step returns them
+(``visit_rate.cohort_rows``):
 visits of random length, each one or two immobile stretches (with a 0.3 s
 movement between them), bins of ``bin_s`` from each stretch's start, the two
 clocks at the bin center, this visit's outcome from its pump onset, the
@@ -13,7 +14,7 @@ from __future__ import annotations
 
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_simulation import (
+from tests.support._visit_rate_cohorts import (
     synthetic_cohort_rows,
     synthetic_visit_rows,
 )

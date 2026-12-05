@@ -3,8 +3,9 @@
 Every number here is a simulation number: the responses are drawn, from the
 event-history simulator (``tests/support/_event_history_simulation.py``,
 events drawn forward in time with a shared risk set, through the real cohort
-step) or from the simulation engine's expected counts
-(``visit_rate_simulation.synthetic_visit_rows``, the B4 test path).
+step) or from a planted rate's expected counts on synthetic bins
+(``tests/support/_visit_rate_cohorts.synthetic_visit_rows``, the B4 test
+path).
 """
 
 from __future__ import annotations
