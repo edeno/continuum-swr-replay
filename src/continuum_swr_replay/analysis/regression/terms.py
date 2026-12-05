@@ -1365,22 +1365,6 @@ class Design:
         """Each design column's :class:`DesignTerm`, in column order."""
         return tuple(term for term in self.terms for _ in term.columns)
 
-    def term_of(self, coef_name: str) -> DesignTerm:
-        """The :class:`DesignTerm` of a coefficient, by its name.
-
-        Raises
-        ------
-        KeyError
-            If the design has no such coefficient.
-        """
-        if coef_name not in self._coef_index:
-            raise KeyError(f"the design has no coefficient {coef_name!r}")
-        return self.column_terms[self._coef_index[coef_name]]
-
-    @cached_property
-    def _coef_index(self) -> dict[str, int]:
-        return {name: j for j, name in enumerate(self.coef_names)}
-
     def column_sd(self, column: str) -> float:
         """The SD by which the design divides a slope's column: the
         column's standardization (:meth:`standardization_record`), or 1 for

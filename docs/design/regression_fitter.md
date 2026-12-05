@@ -750,7 +750,7 @@ fitter's, for every model family:
   checks (`series_checks.fitted_bins`) read both.
 - *Names.* `terms.term_name` and `terms.design_names` name every kind of term as
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
-  penalty; `Design.term_of(coef_name)` maps a coefficient to its design term;
+  penalty; `Design.column_terms` gives each coefficient's design term;
   `Design.column_sd(column)` is the SD by which a slope's column is divided (1 for a 0/1
   column, which enters as it is); `terms.smooth_basis(term, x)` is a smooth's constrained
   basis on rows `x`. Every log penalty given to the fitter passes
