@@ -30,9 +30,9 @@ from continuum_swr_replay.visualization.raster_panels import OUTSIDE_COLOR
 from continuum_swr_replay.visualization.rate_series_panels import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
-    BAND_ALPHA,
     KINDS,
     MEAN_LW,
+    draw_band,
 )
 
 __all__ = [
@@ -206,10 +206,9 @@ def draw_kernels(ax: Axes, curves: Mapping[str, pd.DataFrame]) -> None:
     for kind, color in ((k, KIND_COLORS[k]) for k in curves):
         table = curves[kind].sort_values("lag_s")
         x = 1e3 * table["lag_s"].to_numpy(dtype=float)
-        ax.fill_between(
-            x, np.exp(table["low"]), np.exp(table["high"]), color=color,
-            alpha=BAND_ALPHA, lw=0, gid=f"{kind}|band",
-        )  # fmt: skip
+        draw_band(
+            ax, x, np.exp(table["low"]), np.exp(table["high"]), color, f"{kind}|band"
+        )
         ax.plot(x, np.exp(table["estimate"]), color=color, lw=0.9, gid=f"{kind}|kernel")
     ax.set_yscale("log")
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=1)
@@ -374,10 +373,7 @@ def draw_population(
         mean = over[(over["kind_label"] == kind) & (over["reading"] == reading)]
         mean = mean.sort_values("lag_s")
         x = 1e3 * mean["lag_s"]
-        ax.fill_between(
-            x, f(mean["low"]), f(mean["high"]), color=color, alpha=BAND_ALPHA, lw=0,
-            gid=f"{kind}|band",
-        )  # fmt: skip
+        draw_band(ax, x, f(mean["low"]), f(mean["high"]), color, f"{kind}|band")
         ax.plot(
             x, f(mean["estimate"]), color=color, lw=MEAN_LW, gid=f"{kind}|over animals"
         )
