@@ -78,7 +78,7 @@ def test_every_row_is_drawn_top_to_bottom_on_one_time_axis(drawn):
 
 
 def test_the_figure_list_names_the_supplement_and_its_panels():
-    assert FIGURES["S5"].panels == "abcdefghijklmnop"
+    assert FIGURES["S5"].panels == "abcdefghijklmnopq"
     assert FIGURES["S5"].script == "scripts/figures/generate_supp_figure05.py"
 
 
@@ -410,19 +410,21 @@ def _curve_cell(fig, name):
     return cell_axes(fig, figure.CURVES_LAYOUT, name)
 
 
-def test_the_third_page_is_lettered_k_to_p_inside_the_limits(third_page):
+def test_the_third_page_is_lettered_k_to_q_inside_the_limits(third_page):
     """k to m in one row, n under k; o (reward, the data by class of arm)
     and p (the held-out gains), Figure 5c and h until the lead regrouped the
-    figures (2026-12-04), appended under them, each a row of its own."""
+    figures (2026-12-04), appended under them, each a row of its own; q,
+    value, a row of its own after p (the lead, 2026-12-04)."""
     letters = {
         t.get_text(): t.get_position()
         for t in third_page.texts
         if len(t.get_text()) == 1 and t.get_fontweight() == "bold"
     }
-    assert sorted(letters) == list("klmnop")
+    assert sorted(letters) == list("klmnopq")
     assert len({letters[k][1] for k in "klm"}) == 1
-    assert letters["k"][1] > letters["n"][1] > letters["o"][1] > letters["p"][1]
-    assert len({letters[k][0] for k in "knop"}) == 1
+    tops = [letters[k][1] for k in "knopq"]
+    assert tops == sorted(tops, reverse=True) and len(set(tops)) == 5
+    assert len({letters[k][0] for k in "knopq"}) == 1
     check_journal_limits(third_page)
 
 
@@ -591,3 +593,46 @@ def test_n_draws_the_recency_data_beside_the_models_ratio(third_page, summary_ta
         artist(ratio, "SWR minus No SWR|over animals").get_ydata(),
         np.exp(curves.sort_values("point")["estimate"]),
     )
+
+
+def test_q_draws_value_alone_and_with_every_term_as_the_summary_reads_them(
+    third_page, summary_tables
+):
+    """q: ``value_arm`` per raw unit, value alone (``Q-value``) then with
+    every other term (``joint``), each a value cell of the figures' width on
+    one odds axis labeled once; the drawn mean and interval of each group are
+    the stored summary's row the behavior summary reads
+    (``reported.behavior.content_series``: ``as_ratio`` of the row of
+    ``VALUE_TABLES[model]``), so the dots' mean is the reported number."""
+    from continuum_swr_replay.analysis.replay_models.series_readings import (
+        as_ratio,
+    )
+    from continuum_swr_replay.reported.behavior import content_series as reported
+    from continuum_swr_replay.visualization.rate_series_panels import (
+        VALUE_CELL_WIDTH_IN,
+    )
+    from tests.support._rate_series_summaries import assert_values, errorbar
+
+    assert figure.VALUE_CELLS == {
+        "value_alone": reported.VALUE_ALONE,
+        "value_joint": reported.JOINT,
+    }
+    cells = [_curve_cell(third_page, name) for name in figure.VALUE_CELLS]
+    for ax, model in zip(cells, figure.VALUE_CELLS.values(), strict=True):
+        assert_values(ax, summary_tables, "value_arm", reported.SCALE, model)
+        over = summary_tables[reported.VALUE_TABLES[model]]
+        for tested in ("No SWR", "SWR", "SWR minus No SWR"):
+            (row,) = over[
+                (over["estimand_id"] == "value_arm")
+                & (over["scale"] == reported.SCALE)
+                & (over["tested"] == tested)
+            ].to_dict("records")
+            ratio = as_ratio(row)
+            got = errorbar(ax, f"{tested}|over animals")
+            assert got == pytest.approx(
+                (ratio["estimate"], ratio["low"], ratio["high"])
+            )
+        width = ax.get_position().width * third_page.get_figwidth()
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN)
+    assert cells[0].get_ylabel() and not cells[1].get_ylabel()
+    assert cells[0].get_ylim() == cells[1].get_ylim()

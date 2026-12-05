@@ -145,7 +145,7 @@ coefficient), a thin line or a dot per animal.
         time since arrival (``reward_effect_curves``: ``rew:cur`` plus the
         curve), the two kinds overlaid, then that curve of SWR over No SWR,
         as k. Figure 5d's first two cells until the same move.
-    n — under k: the data of Figure 4g's model curve (Figure 4g until the
+    n — under k: the data of Figure 5d's model curve (Figure 4g until the
         lead made 4g the model's recency curve, 2026-12-04): the observed
         share of an event's content on one other leaf arm whose well was
         visited before (decision C11), by the trials since that well's last
@@ -160,6 +160,17 @@ coefficient), a thin line or a dot per animal.
         the unit's visited other-leaf rows, so its odds are against their
         mean. Both on a linear axis to 50 trials (the reading's grid: 2 to
         200 trials).
+    q — value (the lead, 2026-12-04: value is of interest even where
+        nothing is found): the odds that content is on an arm whose well has
+        value 1 against one whose well has value 0 (``value_arm``, per raw
+        unit, animal fits), two close value cells on one odds axis labeled
+        once (``rate_series_panels.draw_value_cell``: No SWR, SWR and their
+        ratio, a dot per animal, the mean and its 95 % interval): value
+        alone on the base model (``Q-value``) and with every other term
+        (``joint``). The rows the behavior summary reads for its
+        ``content_series_value_*`` values (``reported/behavior/
+        content_series.py``). Its own row at the third page's foot, the only
+        page with room; the rate models' value is S4d.
 
 The figure saves beside itself what it read
 (``supp_figure05.provenance.json``).
@@ -238,6 +249,7 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     merged_share_tables,
     name_time_once,
     over_animals,
+    pair_title,
     pairs,
     read_heldout,
     stored_terms,
@@ -264,12 +276,15 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     JOINT,
     KINDS,
     MEAN_LW,
+    ROW_WIDTH_IN,
     SUMMARIES,
+    VALUE_CELL_WIDTH_IN,
     check_complete,
     check_finite,
     draw_both_kinds,
     draw_kind_legend,
     draw_term_gains,
+    draw_value_cell,
     grid_figure,
     letter_panels,
     linear_axis,
@@ -498,12 +513,26 @@ RECENCY_CELLS = ("recency_data", "recency_difference")
 #: (2026-12-04): o, reward, the data, by class of arm (Figure 5c before;
 #: ``content_series_panels.draw_reward_shares``), and p, the held-out gains
 #: (Figure 5h before; ``draw_heldout_entries``), across the page's width.
+#: Panel q's cells and the model each reads: value alone on the base model
+#: (``Q-value``) and with every other term (``joint``), as the behavior
+#: summary's ``content_series_value_*`` values.
+VALUE_ALONE = "Q-value"
+VALUE_CELLS = {"value_alone": VALUE_ALONE, "value_joint": JOINT}
+VALUE_TITLES = {"value_alone": "Value alone", "value_joint": "With all terms"}
+VALUE_PANEL_TITLE = "Arm of a well of value 1 vs value 0"
+#: Panel q's odds axis: its limits and ticks (each animal's ratio of SWR to
+#: No SWR reaches about 5 with every other term, draft 5).
+VALUE_ODDS = (0.25, 8, [0.25, 0.5, 1, 2, 4, 8])
+
 HELDOUT_ENTRIES_CELL = "heldout_entries"
+#: q, value (the lead, 2026-12-04), its own row after p, two value cells at
+#: the left (the row's widths in inches).
 CURVES_LAYOUT = (
     (*CURRENT_CELLS, *LEAVING_CELLS, *REWARD_CELLS),
     (*RECENCY_CELLS, None, None, None, None),
     REWARD_SHARE_CELLS,
     (HELDOUT_ENTRIES_CELL,),
+    (*VALUE_CELLS, None),
 )
 CURVES_JOINED = (
     CURRENT_CELLS,
@@ -511,13 +540,24 @@ CURVES_JOINED = (
     REWARD_CELLS,
     RECENCY_CELLS,
     REWARD_SHARE_CELLS,
+    tuple(VALUE_CELLS),
+)
+#: q's row: its two value cells close (in), the rest of the row empty.
+VALUE_INNER_GAP = 0.15
+VALUE_ROW_WIDTHS = (
+    VALUE_CELL_WIDTH_IN,
+    VALUE_CELL_WIDTH_IN,
+    ROW_WIDTH_IN - 2 * VALUE_CELL_WIDTH_IN - 2 * VALUE_INNER_GAP,
 )
 #: The gaps (in) after the third page's rows: after n, room for o's class
 #: titles over its kind titles; after o, its key and time label and p's
 #: title. And the gaps of o's cells (shares of a cell's width): within a
 #: pair, room between one cell's last tick label and the next's first;
 #: between the pairs, as Figure 5c had them.
-CURVES_ROW_GAPS = {1: 1.0, 2: 0.75}
+CURVES_ROW_GAPS = {1: 0.9, 2: 0.75, 3: 0.85}
+#: q's axes height (in): lower than the other rows', so that the page stays
+#: within the journal's height.
+VALUE_AXES_HEIGHT = 0.62
 REWARD_PAIR_INNER_GAP, REWARD_PAIRS_GAP = 0.22, 0.6
 #: Panel n's x axis (trials: the end, as Figure 5d's, and the tick step,
 #: wider for the narrow cells).
@@ -580,6 +620,7 @@ TABLES = (
     "units",
     "values",
     values_over_animals(JOINT),
+    values_over_animals(VALUE_ALONE),
     *(
         name
         for curve in (
@@ -1089,6 +1130,25 @@ def draw_recency_panel(
     set_title(difference, "Model ratio,\nSWR to No SWR")
 
 
+#: How far (pt) above q's cells' titles its panel title sits.
+VALUE_TITLE_PT = 14
+
+
+def draw_value(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> None:
+    """Panel q: ``value_arm`` per raw unit, value alone (``Q-value``) then
+    with every other term (``joint``), each a value cell
+    (``rate_series_panels.draw_value_cell``) on :data:`VALUE_ODDS`, the two
+    on one y axis labeled once, the contrast over both."""
+    cells = [axes[name] for name in VALUE_CELLS]
+    for ax, (name, model) in zip(cells, VALUE_CELLS.items(), strict=True):
+        draw_value_cell(
+            ax, tables, "value_arm", model, VALUE_ODDS, "content", VALUE_TITLES[name]
+        )
+    cells[1].set_ylabel("")
+    cells[1].tick_params(labelleft=False)
+    pair_title(cells, VALUE_PANEL_TITLE, "value|panel title", VALUE_TITLE_PT, False)
+
+
 def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     """Draw the third page (panels k to p, :data:`CURVES_LAYOUT`) from
     :func:`read_summary_inputs`'s tables (o's shares read in merged first
@@ -1103,7 +1163,11 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
         row_gaps=CURVES_ROW_GAPS,
         column_gaps={0: WIDE_GAP},
         joined=CURVES_JOINED,
+        cell_widths={4: VALUE_ROW_WIDTHS},
+        row_heights={4: VALUE_AXES_HEIGHT},
         pair_gaps={
+            tuple(VALUE_CELLS): VALUE_INNER_GAP,
+            (list(VALUE_CELLS)[-1], None): VALUE_INNER_GAP,
             RECENCY_CELLS: RECENCY_PAIR_GAP,
             **dict.fromkeys(reward_pairs, REWARD_PAIR_INNER_GAP),
             **{
@@ -1115,6 +1179,7 @@ def generate_curves_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_curves(axes, tables)
     draw_reward_shares(axes, merged_share_tables(tables))
     draw_heldout_entries(axes[HELDOUT_ENTRIES_CELL], tables)
+    draw_value(axes, tables)
     letter_panels(fig, axes, CURVES_LAYOUT, joined=CURVES_JOINED, start="k")
     draw_kind_legend(fig)
     return fig
