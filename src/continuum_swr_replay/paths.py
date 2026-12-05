@@ -40,7 +40,6 @@ __all__ = [
     "EVENT_FEATURES_RUN",
     "MANUSCRIPT",
     "MEMORYLESS_PILOT_RUN",
-    "MODEL_SUBDIRS",
     "MPFC_SERIES_HELDOUT",
     "MPFC_SERIES_RUN",
     "PROCESSED_DATA_DIR_ENV",
@@ -63,7 +62,6 @@ __all__ = [
     "figure_dir",
     "inventory_comparison_root",
     "memoryless_root",
-    "model_dir",
     "processed_data_dir",
     "rate_series_root",
     "rate_series_run_dir",
@@ -483,29 +481,6 @@ EXPOSURE_IN_VISITS_DIR = "nonlocal_exposure_in_well_visits"
 """Each epoch's non-local detector exposure inside the well visits, under the
 processed-data root (``scripts/detector_comparison/measure_exposure_in_well_visits.py``)."""
 
-# The behavior summary's inputs that are not one of MODEL_SUBDIRS: each folder is
-# written by its script and read by the behavior summary.
-CONTENT_ESTIMATOR_COMPARISON_DIR = "content_estimator_comparison"
-"""The three content estimators compared, under the replay-content root
-(``scripts/replay_models/content/compare_content_estimators.py``)."""
-EVENT_SOURCE_COMPARISON_DIR = "event_source_comparison"
-"""The choice fits by event source, under the replay-content root
-(``scripts/replay_models/content/compare_event_source_models.py``)."""
-
-
-def event_source_comparison_fits_name(event_source: str, brain_area: str) -> str:
-    """One event source's comparison fits, in ``EVENT_SOURCE_COMPARISON_DIR``.
-
-    ``brain_area`` is the area whose data the source's events come from (HPC
-    for ``non_local``). The behavior summary reads ``non_local`` on HPC.
-    """
-    return f"{event_source}_{brain_area}_comparison_fits.pkl"
-
-
-UNCERTAINTY_CONTENT_DIR = "uncertainty_content"
-"""The within-arm horse race and the uncertainty tables, under the
-replay-content root (``scripts/replay_models/content/analyze_uncertainty_content.py``)."""
-
 # The mpfc summary's inputs beside the unit bundles, under the processed-data
 # root: each is written by its script and read by the mpfc summary.
 PFC_TIMING_CALIBRATION = "pfc_response_followups/timing_calibration.json"
@@ -558,52 +533,6 @@ def __getattr__(name: str) -> Path:
     if name in _LEGACY_ROOTS:
         return _LEGACY_ROOTS[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-MODEL_SUBDIRS: dict[str, str] = {
-    "content_arm": "models",
-    "content_patch": "models_patch",
-    "per_bin_rate": "models_per_bin_rate",
-    "per_event_swr_power": "models_per_event_swr_power",
-    "swr_contrast": "models_swr_contrast",
-}
-"""The fitted-model directories, by contents, relative to a replay-content root.
-
-``swr_contrast`` holds the content is_swr-contrast fits (arm and patch) and
-their audit tables. They have their own directory because the arm content
-ladder publishes ``content_arm`` by replacing the whole directory, which would
-delete anything else written there.
-
-:func:`model_dir` joins one to a root; use it rather than joining by hand.
-"""
-
-
-def model_dir(key: str, root: Path | None = None) -> Path:
-    """Return fitted-model directory `key` under `root`.
-
-    Parameters
-    ----------
-    key : str
-        One of :data:`MODEL_SUBDIRS`.
-    root : Path, optional
-        The replay-content root (the canonical one, a staging root, a backup);
-        :func:`replay_content_dir` when None, resolved at the call.
-
-    Returns
-    -------
-    Path
-
-    Raises
-    ------
-    KeyError
-        If `key` is not a fitted-model directory.
-    """
-    if key not in MODEL_SUBDIRS:
-        raise KeyError(
-            f"{key!r} is not a fitted-model directory; expected one of "
-            f"{tuple(MODEL_SUBDIRS)}"
-        )
-    return (replay_content_dir() if root is None else root) / MODEL_SUBDIRS[key]
 
 
 def figure_dir(topic: str, root: Path | None = None) -> Path:

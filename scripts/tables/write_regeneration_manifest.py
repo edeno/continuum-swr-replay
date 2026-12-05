@@ -23,9 +23,6 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
     validate_event_arm_table,
     validate_event_patch_table,
 )
-from continuum_swr_replay.analysis.replay_models._fit_diagnostics import (
-    flagged_nonconverged,
-)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
     QVALS_STANDARDIZATION_REFERENCE,
@@ -34,7 +31,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import git, git_commit, git_dirty
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.io import (
     SWR_SOURCE_ATTR,
     SWR_SOURCE_TABLES,
@@ -48,19 +44,11 @@ from continuum_swr_replay.tables.session_keys import (
 from continuum_swr_replay.tables.session_keys import (
     n_sessions as _sessions,
 )
-from continuum_swr_replay.tables.session_keys import (
-    session_key_set as _session_keys,
-)
 from continuum_swr_replay.tables.standardization import (
     assert_standardized_matches_reference,
     load_reference,
 )
 from continuum_swr_replay.tables.versions import MANIFEST_SCHEMA
-
-MODEL_VALIDATION_BUNDLES = {
-    "replay": ("base_arm", "base_patch", "belief_arm", "belief_patch"),
-    "contfrag": ("mua_arm", "mua_patch", "swr_arm", "swr_patch"),
-}
 
 
 def _release_files(root: Path, pattern: str = "*") -> list[Path]:
@@ -100,13 +88,6 @@ def _inventory_file(path: Path, root: Path) -> dict[str, object]:
     return record
 
 
-def _json_session_keys(keys: set[tuple[object, ...]]) -> list[dict[str, object]]:
-    return [
-        dict(zip(SESSION_COLUMNS, key, strict=True))
-        for key in sorted(keys, key=lambda key: tuple(map(str, key)))
-    ]
-
-
 def _require_one_swr_source(roots: Mapping[str, Path]) -> str:
     """Every SWR-bearing candidate table carries the configured SWR source's stamp.
 
@@ -140,152 +121,6 @@ def _require_one_swr_source(roots: Mapping[str, Path]) -> str:
             f"SWR source {expected!r}: {dict(list(wrong.items())[:10])}"
         )
     return expected
-
-
-def _validate_model_bundle(
-    directory: Path,
-    *,
-    expected_session_keys: set[tuple[object, ...]],
-) -> dict[str, object]:
-    """Validate one atomically published, common-cohort model ladder."""
-    required_paths = {
-        "all_models": directory / "all_models.pkl",
-        "cohort_audit": directory / "all_models_cohort_audit.csv",
-    }
-    missing = [name for name, path in required_paths.items() if not path.is_file()]
-    if missing:
-        raise ValueError(f"{directory} is missing model outputs: {missing}")
-
-    results = pd.read_pickle(required_paths["all_models"])
-    require_columns(
-        results,
-        [*SESSION_COLUMNS, "model", "n_events", "aic", "bic", "llf", "pseudo_r2"],
-        f"{directory}/all_models.pkl",
-    )
-    if results.empty:
-        raise ValueError(f"{directory} contains no model results")
-    key_columns = [*SESSION_COLUMNS, "model"]
-    if results.duplicated(key_columns).any():
-        raise ValueError(f"{directory} has duplicate session/model rows")
-
-    models = sorted(results["model"].astype(str).unique())
-    # A bundle fit before the runner stopped writing model_comparison.pkl still holds
-    # it; it is not a model file.
-    model_files = sorted(
-        path.stem
-        for path in directory.glob("*.pkl")
-        if path.name not in {"all_models.pkl", "model_comparison.pkl"}
-    )
-    if model_files != models:
-        raise ValueError(
-            f"{directory} model files do not match all_models: "
-            f"files={model_files}, rows={models}"
-        )
-
-    session_sets: dict[str, set[tuple[object, ...]]] = {}
-    for model in models:
-        subset = results.loc[results["model"].astype(str).eq(model)]
-        session_sets[model] = _session_keys(subset)
-        saved = pd.read_pickle(directory / f"{model}.pkl")
-        if _session_keys(saved) != session_sets[model] or len(saved) != len(subset):
-            raise ValueError(f"{directory}/{model}.pkl disagrees with all_models.pkl")
-    reference_sessions = session_sets[models[0]]
-    if any(keys != reference_sessions for keys in session_sets.values()):
-        raise ValueError(f"{directory} models do not share an exact session block")
-    unexpected = reference_sessions.difference(expected_session_keys)
-    if unexpected:
-        raise ValueError(f"{directory} contains unexpected sessions: {unexpected}")
-
-    n_events = pd.to_numeric(results["n_events"], errors="coerce")
-    if (
-        not np.isfinite(n_events).all()
-        or (n_events <= 0).any()
-        or not np.equal(n_events, np.floor(n_events)).all()
-    ):
-        raise ValueError(f"{directory} has invalid n_events")
-    if (
-        results.assign(_n_events=n_events)
-        .groupby(list(SESSION_COLUMNS), observed=True)["_n_events"]
-        .nunique()
-        .gt(1)
-        .any()
-    ):
-        raise ValueError(f"{directory} models do not share exact event counts")
-    for column in ("aic", "bic", "llf", "pseudo_r2"):
-        values = pd.to_numeric(results[column], errors="coerce").to_numpy(float)
-        if not np.isfinite(values).all():
-            raise ValueError(f"{directory} has non-finite {column}")
-    if "converged" not in results:
-        raise ValueError(
-            f"{directory} model results lack a 'converged' column; a dropped or "
-            "renamed column must not silently bypass the convergence gate"
-        )
-    if flagged_nonconverged(results).any():
-        raise ValueError(
-            f"{directory} contains published fits that did not converge or have no "
-            "convergence flag; a bundle fitted before the conditional-Poisson null "
-            "rung recorded its flags (commit 745204e8) needs a refit"
-        )
-
-    audit = pd.read_csv(required_paths["cohort_audit"])
-    if set(audit["model"].astype(str)) != set(models):
-        raise ValueError(f"{directory} cohort audit model set is incomplete")
-    expected_n_sessions = len(reference_sessions)
-    if not audit["n_sessions_modeled"].eq(expected_n_sessions).all():
-        raise ValueError(f"{directory} cohort audit has wrong session counts")
-    expected_events = {
-        model: int(
-            results.loc[results["model"].astype(str).eq(model), "n_events"].sum()
-        )
-        for model in models
-    }
-    observed_events = audit.set_index(audit["model"].astype(str))["n_modeled"]
-    if any(int(observed_events[model]) != expected_events[model] for model in models):
-        raise ValueError(f"{directory} cohort audit has wrong modeled-event counts")
-
-    excluded = expected_session_keys.difference(reference_sessions)
-    return {
-        "models": models,
-        "sessions_expected": len(expected_session_keys),
-        "sessions_modeled": expected_n_sessions,
-        "sessions_excluded": _json_session_keys(excluded),
-        "events_modeled_per_model": expected_events,
-        "all_fit_statistics_finite": True,
-        "all_reported_convergence_flags_pass": True,
-    }
-
-
-def _validate_model_bundles(
-    replay_root: Path,
-    contfrag_root: Path,
-    *,
-    replay_sessions: set[tuple[object, ...]],
-    contfrag_sessions: dict[str, set[tuple[object, ...]]],
-) -> dict[str, object]:
-    audits: dict[str, object] = {}
-    for label, root in (("replay", replay_root), ("contfrag", contfrag_root)):
-        validation_root = root / "models_validation"
-        expected_names = MODEL_VALIDATION_BUNDLES[label]
-        observed_names = (
-            sorted(path.name for path in validation_root.iterdir() if path.is_dir())
-            if validation_root.is_dir()
-            else []
-        )
-        if observed_names != sorted(expected_names):
-            raise ValueError(
-                f"{validation_root} has incomplete validation bundles: "
-                f"expected={sorted(expected_names)}, observed={observed_names}"
-            )
-        for name in expected_names:
-            if label == "replay":
-                expected_keys = replay_sessions
-            else:
-                expected_keys = contfrag_sessions[name.split("_", maxsplit=1)[0]]
-            audits[f"{label}/{name}"] = _validate_model_bundle(
-                validation_root / name,
-                expected_session_keys=expected_keys,
-            )
-    return audits
 
 
 def _validate_fraction_sum(
@@ -460,20 +295,13 @@ def _verify_baseline(
 def _inventory_files(
     roots: Mapping[str, Path], *, output: Path
 ) -> dict[str, list[dict[str, object]]]:
-    """Each root's parquet and JSON release files (:func:`_release_files`), and
-    its model-validation bundles."""
+    """Each root's parquet and JSON release files (:func:`_release_files`)."""
     return {
         label: [
             _inventory_file(path, root)
             for path in _release_files(root)
             if path.resolve() != output.resolve()
-            and (
-                path.suffix in {".parquet", ".json"}
-                or (
-                    "models_validation" in path.parts
-                    and path.suffix in {".pkl", ".csv"}
-                )
-            )
+            and path.suffix in {".parquet", ".json"}
         ]
         for label, root in roots.items()
     }
@@ -496,24 +324,11 @@ def write_manifest(
     tracked_dirty = git_dirty(repo)
     if tracked_dirty:
         raise ValueError("tracked working tree is dirty; refusing release manifest")
-    replay_event = read_table(table_path("event_table", replay_root))
-    contfrag_events = {
-        source: read_table(contfrag_root / f"event_table_{source}_HPC")
-        for source in ("swr", "mua")
-    }
     replay_audit = _validate_replay(replay_root, expected_sessions)
     contfrag_audit = {
         source: _validate_contfrag(contfrag_root, source, expected_sessions)
         for source in ("swr", "mua")
     }
-    model_audit = _validate_model_bundles(
-        replay_root,
-        contfrag_root,
-        replay_sessions=_session_keys(replay_event),
-        contfrag_sessions={
-            source: _session_keys(frame) for source, frame in contfrag_events.items()
-        },
-    )
     # Promotion-blocking regression gate: the candidate must match the accepted
     # baseline everywhere except an explicitly declared set of changed columns.
     # Without this, a self-consistent but silently regressed candidate would
@@ -570,7 +385,6 @@ def write_manifest(
         "audits": {
             "replay": replay_audit,
             "contfrag": contfrag_audit,
-            "model_validation": model_audit,
         },
         "files": files,
     }

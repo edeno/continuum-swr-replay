@@ -38,7 +38,7 @@ def test_a_test_without_a_root_reads_and_writes_nothing():
     with pytest.raises(NotADirectoryError):
         paths.table_path("stop_table").read_bytes()
     with pytest.raises(NotADirectoryError):
-        paths.model_dir("per_bin_rate").mkdir(parents=True)
+        (paths.replay_content_dir() / "models").mkdir(parents=True)
     with pytest.raises(NotADirectoryError):
         (paths.swr_inventory_root() / "manifest.json").write_text("{}")
     with pytest.raises(FileExistsError):

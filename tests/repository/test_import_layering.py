@@ -6,13 +6,6 @@ graph (:func:`tests.support._imports.module_edges`) and the package graph built
 from it (:func:`package_graph`). Nothing is imported, so a violation is
 reported as a plain edge rather than as an ``ImportError`` from a cycle:
 
-- ``covariates_import_no_model_specs``: covariate builders
-  (``analysis.behavior.covariates``) must not import the model ladders
-  (``analysis.replay_models.model_specs``). A builder writes columns; a ladder
-  names them. Letting a builder read ``model_specs`` couples the persisted
-  table to the fitted specification, and the shared design constants
-  (``behavior.design_constants``) exist precisely so both sides can read the
-  same numbers without that edge.
 - ``data_loaders_import_no_analysis``: loading is upstream of every analysis;
   the reverse edge makes the loaders unusable on their own and invites an
   import cycle.
@@ -190,12 +183,6 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
         )
 
     return {
-        "covariates_import_no_model_specs": {
-            (a, b)
-            for a, b in edges
-            if _starts_with(a, "analysis.behavior.covariates")
-            and _starts_with(b, "analysis.replay_models.model_specs")
-        },
         "data_loaders_import_no_analysis": {
             (a, b)
             for a, b in edges
@@ -318,7 +305,6 @@ def test_the_graph_is_not_vacuous() -> None:
     ):
         assert node in graph, f"{node} missing from the package graph"
     assert "analysis.behavior.covariates" in module_index(SRC)
-    assert "analysis.replay_models.model_specs" in module_index(SRC)
     assert "analysis.detection" in graph["analysis.event_tables"]
     assert "analysis.decode_quality" in graph["analysis.detection"]
     assert "analysis.detection" in graph["analysis.event_evidence"]
@@ -333,31 +319,6 @@ def test_the_graph_is_not_vacuous() -> None:
 def test_layering_rule(rule: str) -> None:
     violations = rule_violations()[rule]
     assert not violations, f"{rule}:\n" + "\n".join(map(str, sorted(violations)))
-
-
-def test_relative_import_in_a_package_init_is_not_missed(tmp_path: Path) -> None:
-    """A ``covariates/__init__.py`` must not escape the rule on its dot count.
-
-    ``from ...replay_models.model_specs import BIN_S`` inside
-    ``covariates/__init__.py`` names the same module as the absolute spelling.
-    Resolving it against the module's own dotted name instead of its package
-    would yield ``replay_models.model_specs`` -- a module that does not exist --
-    and the edge would silently pass.
-    """
-    root = tmp_path / "continuum_swr_replay"
-    covariates = root / "analysis" / "behavior" / "covariates"
-    covariates.mkdir(parents=True)
-    (covariates / "__init__.py").write_text(
-        "from ...replay_models.model_specs import BIN_S\n"
-    )
-    (root / "analysis" / "replay_models").mkdir()
-    (root / "analysis" / "replay_models" / "model_specs.py").write_text(
-        "BIN_S = 0.02\n"
-    )
-
-    assert rule_violations(root)["covariates_import_no_model_specs"] == {
-        ("analysis.behavior.covariates", "analysis.replay_models.model_specs")
-    }
 
 
 def test_graph_rules_see_function_local_imports_and_cycles(tmp_path: Path) -> None:

@@ -226,8 +226,8 @@ def build_event_patch_table(
 
     Sums ``arm_count_hard`` across arms within each patch, normalizes it
     to ``patch_fraction`` over the event's real-arm bins, and aggregates
-    per-arm predictors to patch level. The result is ready for
-    patch-level conditional Poisson fitting (``MODEL_PATCH``).
+    per-arm predictors to patch level. (It was the response table of the
+    patch-level content ladder, ``MODEL_PATCH``, retired on 2026-12-05.)
 
     Parameters
     ----------
@@ -388,7 +388,7 @@ def build_event_patch_table(
     # ``is_last_rewarded_patch`` overlaps ``is_current_patch`` heavily
     # (the animal is usually rewarded in its current patch); the patch
     # hierarchy uses this disjoint-support residual at P2/P3, mirroring
-    # ``is_last_rewarded_noncurrent_arm``. See model_specs.py.
+    # ``is_last_rewarded_noncurrent_arm`` (the retired ``model_specs.py``).
     # NaN where is_current_patch is unobserved -- casting to int here
     # would turn that NaN into a sentinel integer.
     patch_eat["is_last_rewarded_noncurrent_patch"] = patch_eat[

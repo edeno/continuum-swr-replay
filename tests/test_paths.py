@@ -61,10 +61,6 @@ def test_every_root_follows_the_environment_when_called(monkeypatch, tmp_path):
     assert (
         paths.table_path("stop_table") == tmp_path / "replay_content/stop_table.parquet"
     )
-    assert (
-        paths.model_dir("per_bin_rate")
-        == tmp_path / "replay_content/models_per_bin_rate"
-    )
 
 
 def test_without_the_variable_the_root_is_the_checkouts(monkeypatch):
@@ -153,39 +149,6 @@ def test_no_supported_module_binds_a_root_by_its_upper_case_name():
                 offenders.append(f"{path.relative_to(ROOT_DIR)}: {hits}")
 
     assert offenders == []
-
-
-MODEL_LITERALS = {
-    "content_arm": "models",
-    "content_patch": "models_patch",
-    "per_bin_rate": "models_per_bin_rate",
-    "per_event_swr_power": "models_per_event_swr_power",
-    "swr_contrast": "models_swr_contrast",
-}
-
-
-def test_model_subdirs_equal_the_literals_they_replaced():
-    assert paths.MODEL_SUBDIRS == MODEL_LITERALS
-
-
-@pytest.mark.parametrize("key", sorted(MODEL_LITERALS))
-def test_model_dir_under_the_default_and_a_staging_root(key):
-    assert paths.model_dir(key) == RC / MODEL_LITERALS[key]
-    root = Path("/staging/root")
-    assert paths.model_dir(key, root) == root / MODEL_LITERALS[key]
-
-
-def test_model_dir_keeps_a_nested_subdir_whole(monkeypatch):
-    # The old ``root / MODEL_DIRS[k].name`` idiom kept only the last component.
-    monkeypatch.setitem(paths.MODEL_SUBDIRS, "per_bin_rate", "models/per_bin_rate")
-    root = Path("/staging/root")
-    assert paths.model_dir("per_bin_rate", root) == root / "models" / "per_bin_rate"
-
-
-@pytest.mark.parametrize("key", ["models", "per_bin", "content", ""])
-def test_model_dir_refuses_an_unknown_key(key):
-    with pytest.raises(KeyError, match="not a fitted-model directory"):
-        paths.model_dir(key)
 
 
 def test_registry_is_the_one_parity_reads():
