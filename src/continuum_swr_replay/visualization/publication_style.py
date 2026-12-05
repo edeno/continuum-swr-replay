@@ -6,7 +6,7 @@ and lines (:func:`check_journal_limits`), the journal's full page width that
 Figures 3 to 6 and their supplements are saved at (:data:`FULL_WIDTH_CM`,
 :func:`check_full_width`), the check that no text runs into another and no
 panel into another (:func:`check_placement`), with the drawn extents both
-rest on.
+rest on, and the mark of a draft render (:func:`draw_draft_mark`).
 """
 
 from collections.abc import Mapping, Sequence
@@ -24,12 +24,16 @@ __all__ = [
     "check_full_width",
     "check_journal_limits",
     "check_placement",
+    "draft_note",
+    "draw_draft_mark",
     "drawn_extent",
     "drawn_texts",
     "overlapping_panels",
     "overlapping_texts",
     "saved_size_cm",
     "set_publication_style",
+    "DRAFT_MARK_COLOR",
+    "DRAFT_MARK_GAP_PT",
     "FULL_WIDTH_CM",
     "FULL_WIDTH_IN",
     "FULL_WIDTH_RANGE_CM",
@@ -348,3 +352,44 @@ def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
             "The figure's parts run into each other: " + "; ".join(problems)
         )
 
+
+DRAFT_MARK_GAP_PT = 4.0
+"""The gap (pt) between the lowest point a figure draws and the top of its
+draft mark (:func:`draw_draft_mark`)."""
+DRAFT_MARK_COLOR = "0.5"
+"""The draft mark's gray."""
+
+
+def draft_note(n_epochs: int, cohort: int) -> str:
+    """The sentence a draft render carries and records: its event inputs were
+    made before the canonical tables' rebuild, over ``n_epochs`` epochs, and
+    the epoch register's cohort is ``cohort`` epochs."""
+    return (
+        "Draft: event inputs made before the table rebuild "
+        f"({n_epochs} epochs; the cohort is {cohort})"
+    )
+
+
+def draw_draft_mark(fig: Figure, note: str) -> Text:
+    """Write ``note`` small and gray under everything ``fig`` draws, centered,
+    :data:`DRAFT_MARK_GAP_PT` below its lowest point: inside the saved page
+    (which is cropped to what the figure draws) and off the panels. Call it
+    last.
+
+    Returns
+    -------
+    matplotlib.text.Text
+        The mark, ``gid`` ``"draft mark"``.
+    """
+    fig.draw_without_rendering()
+    lowest = fig.get_tightbbox().y0 / fig.get_figheight()
+    return fig.text(
+        0.5,
+        lowest - DRAFT_MARK_GAP_PT / 72 / fig.get_figheight(),
+        note,
+        ha="center",
+        va="top",
+        fontsize=SMALL_SIZE,
+        color=DRAFT_MARK_COLOR,
+        gid="draft mark",
+    )

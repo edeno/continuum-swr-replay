@@ -6,6 +6,7 @@ paper style and the font of a machine without Arial."""
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 
 import matplotlib
 
@@ -276,7 +277,7 @@ def test_main_records_the_rate_run_it_read(
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
     monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(figure, "read_inputs", lambda: {"events": _events()})
+    monkeypatch.setattr(figure, "read_inputs", lambda draft: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure03.png").is_file()
@@ -287,3 +288,124 @@ def test_main_records_the_rate_run_it_read(
     assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
     assert record["heldout"]["run"] == heldout.name
     assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
+
+
+# --- --draft: the event inputs made before the table rebuild ------------------
+
+
+def _speed_inputs(figure, monkeypatch, tmp_path):
+    """Events of eight epochs (two animals, two days, two epochs), a speed
+    file for each in one folder, and a register that analyzes seven of them:
+    the folder holds an epoch more."""
+    events = _events().assign(epoch=lambda e: np.where(e.index % 4 < 2, "e1", "e2"))
+    events["event_id"] = [f"ev{k}" for k in range(len(events))]
+    events["session_date"] = np.where(events.index % 3 == 0, "d2", "d1")
+    folder = tmp_path / "event_speed"
+    folder.mkdir()
+    ids = []
+    for (animal, date, epoch), rows in events.groupby(
+        ["animal", "session_date", "epoch"]
+    ):
+        epoch_id = f"{animal}{date}_{epoch}_HPC"
+        ids.append(epoch_id)
+        rows[["event_id", "map_line_fit_speed_cm_s"]].assign(
+            transport_slope_speed_cm_s=1.0
+        ).to_parquet(folder / f"{epoch_id}.parquet")
+    analyzed = sorted(ids)[:-1]
+    speeds = events.drop(columns="map_line_fit_speed_cm_s")
+    monkeypatch.setattr(
+        figure,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "events.parquet", event_speed=folder
+        ),
+    )
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: speeds)
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: analyzed)
+    return events, analyzed
+
+
+def test_without_draft_inputs_of_other_epochs_are_refused(
+    figure, monkeypatch, tmp_path
+):
+    _speed_inputs(figure, monkeypatch, tmp_path)
+    with pytest.raises(ValueError, match="holds 8 epochs, not 7"):
+        figure.read_inputs()
+
+
+def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
+    figure, monkeypatch, tmp_path
+):
+    """With --draft the events and the speed files of the register's epochs
+    only are read; the record names the mark's sentence and the epochs."""
+    from scripts.figures._draft_inputs import event_epoch_ids
+
+    events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
+    inputs = figure.read_inputs(draft=True)
+    kept = events[event_epoch_ids(events).isin(analyzed).to_numpy()]
+    assert sorted(inputs["events"]["event_id"]) == sorted(kept["event_id"])
+    assert len(kept) < len(events)
+    assert inputs["draft"] == {
+        "draft": "Draft: event inputs made before the table rebuild "
+        "(7 epochs; the cohort is 7)",
+        "epochs_read": analyzed,
+    }
+
+
+def test_a_draft_carries_its_mark_and_records_it(
+    figure, processed_data_root, monkeypatch, tmp_path
+):
+    """The figure of a draft carries the sentence small and gray under
+    everything it draws, inside the saved page; its provenance records the
+    sentence and the epochs read."""
+    from continuum_swr_replay.visualization.publication_style import (
+        DRAFT_MARK_COLOR,
+        SMALL_SIZE,
+    )
+
+    run = write_plan(
+        write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
+    )
+    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    heldout = paths.rate_series_root() / "trial-heldout__response-real"
+    write_heldout(write_plan(heldout), heldout_scores())
+    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    draft = {"draft": "Draft: a sentence", "epochs_read": ["x_HPC"]}
+    seen = []
+
+    def read_inputs(asked):
+        seen.append(asked)
+        return {"events": _events(), "draft": draft}
+
+    monkeypatch.setattr(figure, "read_inputs", read_inputs)
+    saved = {}
+    monkeypatch.setattr(
+        figure, "save_figure", lambda fig, name, base_dir: saved.update(fig=fig)
+    )
+    with matplotlib.rc_context():
+        figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
+    assert seen == [True]
+    fig = saved["fig"]
+    (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
+    assert mark.get_text() == "Draft: a sentence"
+    assert mark.get_fontsize() == SMALL_SIZE and mark.get_color() == DRAFT_MARK_COLOR
+    fig.draw_without_rendering()
+    box = mark.get_window_extent()
+    for ax in fig.axes:
+        assert ax.get_tightbbox().y0 > box.y1
+    assert fig.get_tightbbox().y0 * fig.dpi <= box.y0 + 1
+    record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
+    assert record["draft"] == "Draft: a sentence"
+    assert record["epochs_read"] == ["x_HPC"]
+    plt.close(fig)
+
+
+def test_the_kinds_legend_and_the_median_key_do_not_touch(figure, drawn):
+    """The kinds' legend, long with its numbers, stays at least
+    MEDIAN_KEY_GAP_PT left of the key of a to c's marks, on one row."""
+    kinds, medians = drawn.legends
+    drawn.draw_without_rendering()
+    left, right = kinds.get_window_extent(), medians.get_window_extent()
+    assert right.x0 - left.x1 >= figure.MEDIAN_KEY_GAP_PT * drawn.dpi / 72 - 0.5
+    assert left.y0 < (right.y0 + right.y1) / 2 < left.y1

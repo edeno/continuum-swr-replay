@@ -6,6 +6,7 @@ without Arial. The panels' drawings are tested where they live
 from __future__ import annotations
 
 import importlib
+import json
 import sys
 import types
 
@@ -186,8 +187,92 @@ def test_the_inputs_count_each_kind_in_the_event_table():
     assert events_in_table(events) == {"No SWR": 3, "SWR": 2}
 
 
-def test_main_saves_the_figure(figure, monkeypatch, tmp_path):
-    monkeypatch.setattr(figure, "read_event_inputs", _events)
+def _read(draft=False):
+    """Made-up inputs as ``read_event_inputs`` returns them, a draft's
+    record with ``draft``."""
+    record = {"record": {"event_table": {"path": "event_table.parquet"}}}
+    if draft:
+        record["draft"] = {"draft": "Draft: a sentence", "epochs_read": ["x_HPC"]}
+    return _events() | record
+
+
+def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
+    monkeypatch.setattr(figure, "read_event_inputs", _read)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure04.png").is_file()
+    record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
+    assert record["produced_by"] == "scripts/figures/generate_figure04.py"
+    assert record["event_table"] == {"path": "event_table.parquet"}
+    assert "git_commit" in record and "draft" not in record
+
+
+def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
+    monkeypatch.setattr(figure, "read_event_inputs", _read)
+    with matplotlib.rc_context():
+        figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
+    record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
+    assert record["draft"] == "Draft: a sentence"
+    assert record["epochs_read"] == ["x_HPC"]
+
+
+def test_the_draft_mark_is_drawn_under_the_panels(figure):
+    with matplotlib.rc_context():
+        figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        fig = figure.generate_figure(_read(draft=True))
+    (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
+    assert mark.get_text() == "Draft: a sentence"
+    fig.draw_without_rendering()
+    assert all(ax.get_tightbbox().y0 > mark.get_window_extent().y1 for ax in fig.axes)
+    check_journal_limits(fig)
+    check_full_width(fig)
+    plt.close(fig)
+
+
+def test_without_draft_other_epochs_content_files_are_refused(
+    figure, monkeypatch, tmp_path
+):
+    """The content-mass folder holds an epoch the register does not analyze:
+    refused without --draft; with it, only the analyzed epochs' files are
+    handed to the reader."""
+    from types import SimpleNamespace
+
+    folder = tmp_path / "content_mass_along_arms"
+    folder.mkdir()
+    for epoch_id in ("ad1_e1_HPC", "ad1_e2_HPC", "bd1_e1_HPC"):
+        pd.DataFrame({"event_id": ["x"]}).to_parquet(folder / f"{epoch_id}.parquet")
+    events = pd.DataFrame(
+        {"animal": ["a", "a", "b"], "session_date": ["d1"] * 3,
+         "epoch": ["e1", "e2", "e1"], "is_swr": [True, False, True]}
+    )  # fmt: skip
+    monkeypatch.setattr(
+        figure,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "e.parquet", content_mass_along_arms=folder
+        ),
+    )
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
+    monkeypatch.setattr(
+        figure, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
+    )
+    with pytest.raises(ValueError, match="holds 3 epochs, not 2"):
+        figure.read_event_inputs()
+
+    class Read(Exception):
+        pass
+
+    def reader(selected, linked, n_epochs):
+        seen = sorted(p.name for p in linked.glob("*.parquet"))
+        raise Read(seen, sorted(selected["animal"]), n_epochs)
+
+    monkeypatch.setattr(figure, "content_mass_along_arms", reader)
+    with pytest.raises(Read) as read:
+        figure.read_event_inputs(draft=True)
+    assert read.value.args == (
+        ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
+        ["a", "a"],
+        2,
+    )
