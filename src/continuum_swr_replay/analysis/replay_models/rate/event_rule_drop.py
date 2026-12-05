@@ -60,7 +60,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.tables.columns import require_columns
 
-from ..visit_design import EVENT_KINDS
+from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .visit_rate import EXPOSURE, LEAVING, VisitRateSettings, cell_index, clock_cells
 
 __all__ = [
@@ -78,9 +78,6 @@ ROOM_START = "room_start_s"
 
 #: The seconds from a bin's end to its limit.
 ROOM_END = "room_end_s"
-
-#: Seconds below which two times are one (``visit_design``'s tolerance).
-_TIME_TOLERANCE_S = 1e-5
 
 #: The smallest bin width the lost share divides by.
 _MIN_WIDTH_S = 1e-12
@@ -135,7 +132,7 @@ def bin_rooms(
     if not np.isfinite(stop_end).all():
         raise ValueError("a bin's stop is not in the stop table")
     excluded = np.sort(excluded_intervals["start_time"].to_numpy(dtype=float))
-    after = np.searchsorted(excluded, end - _TIME_TOLERANCE_S, side="left")
+    after = np.searchsorted(excluded, end - TIME_TOLERANCE_S, side="left")
     next_excluded = np.append(excluded, np.inf)[after]
     limit = np.minimum(stop_end, next_excluded)
     return pd.DataFrame(

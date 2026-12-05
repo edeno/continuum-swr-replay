@@ -96,13 +96,10 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, unit_key
 
 from .. import series_form as sf
 from ..visit_covariates import (
-    AFTER_PATCH_SWITCH,
-    AFTER_RULE_CHANGE,
-    SINCE_PATCH_SWITCH,
-    SINCE_RULE_CHANGE,
     UNCERTAINTY,
     VALUE,
 )
+from ..visit_design import TIME_TOLERANCE_S
 from . import event_history as eh
 from . import visit_rate as vr
 from .forward_draw import (
@@ -493,16 +490,6 @@ def scales_of(rows: Mapping[tuple, pd.DataFrame]) -> Scales:
     return Scales(center, sd)
 
 
-def _applies(rows: pd.DataFrame, count: str) -> np.ndarray:
-    after = {
-        SINCE_RULE_CHANGE: AFTER_RULE_CHANGE,
-        SINCE_PATCH_SWITCH: AFTER_PATCH_SWITCH,
-    }
-    return rows[count].notna().to_numpy() & (
-        rows[after[count]].to_numpy(dtype=float) == 1
-    )
-
-
 def planted_log_ratio(
     rows: pd.DataFrame, scenario: Scenario, scales: Scales
 ) -> np.ndarray:
@@ -536,7 +523,7 @@ def planted_log_ratio(
             out += effect(rows[vr.TRIAL].to_numpy(dtype=float))
         elif key in vr.COUNT_TERMS:
             count = vr.COUNT_TERMS[key]
-            applies = _applies(rows, count)
+            applies = vr.curve_applies(rows, count)
             n = rows[count].fillna(0.0).to_numpy(dtype=float)
             out += np.where(applies, effect(n), 0.0)
         else:
@@ -721,7 +708,7 @@ def draw_session(
     crosses = events["event_end_s"].to_numpy() > pieces[piece, 1]
     # a piece holds starts in [start, end), as the design does: a start on
     # the last sample of a piece, its end, has no at-risk time in the piece
-    on_end = start >= pieces[piece, 1] - _PIECE_END_TOLERANCE_S
+    on_end = start >= pieces[piece, 1] - TIME_TOLERANCE_S
     out = _event_table(events, ordered, port_experiences, stops)
     out["crosses_piece_end"] = crosses
     out["starts_on_piece_end"] = on_end
@@ -736,11 +723,6 @@ def draw_session(
     out.attrs["n_dropped_by_event_rule"] = int(dropped.sum())
     out.attrs["n_starts_on_piece_end_not_kept"] = int((on_end & ~dropped).sum())
     return out
-
-
-#: A start closer than this to its piece's end is on the end (the design's
-#: tolerance, ``visit_design.visit_timebins``).
-_PIECE_END_TOLERANCE_S = 1e-5
 
 
 def table_events(events: pd.DataFrame) -> pd.DataFrame:
@@ -900,7 +882,7 @@ def _truth_rows(
         add(f"count_effect_curves_{count}", count, counts, effect(counts))
         level = np.nan
         if count in rows:
-            n = rows.loc[_applies(rows, count), count].to_numpy(dtype=float)
+            n = rows.loc[vr.curve_applies(rows, count), count].to_numpy(dtype=float)
             level = float(effect(n).mean()) if n.size else np.nan
         add("values", vr.APPLIES[count], [np.nan], [level])
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
