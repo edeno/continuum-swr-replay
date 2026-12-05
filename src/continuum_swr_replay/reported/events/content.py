@@ -5,7 +5,7 @@ that the figures share. The statistics are computed in
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 import pandas as pd
@@ -17,12 +17,12 @@ from continuum_swr_replay.analysis.event_properties import (
     content_along_arms,
     event_statistics,
 )
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
     SummaryReads,
-    _epoch_files,
     _per_spike_interval,
 )
 from continuum_swr_replay.reported.values import (
@@ -182,7 +182,7 @@ _MASS_PLACE = [
 
 
 def _content_mass_rows(
-    events: pd.DataFrame, paths: list[Path]
+    events: pd.DataFrame, paths: Sequence[Path]
 ) -> Iterator[tuple[Path, pd.DataFrame]]:
     """Each epoch file of the content-mass run with its rows of the events of
     ``events`` (``cohort_selection.select_events_in``; the run holds every
@@ -236,10 +236,11 @@ def _mass_by_patch(rows: pd.DataFrame) -> pd.DataFrame:
 
 
 def content_mass_along_arms(
-    events: pd.DataFrame, folder: Path, n_epochs: int
-) -> tuple[pd.DataFrame, list[Path]]:
+    events: pd.DataFrame, paths: Sequence[Path]
+) -> pd.DataFrame:
     """The content time of the events of ``events`` at each place, per epoch and
-    kind, from the content-mass run; and the files read.
+    kind, from the content-mass run's files ``paths`` (the analyzed epochs',
+    ``epoch_register.analyzed_epoch_files``).
 
     The run holds every event of the table; the rows of the events in
     ``events`` are read (``cohort_selection.select_events_in``) and summed per
@@ -254,29 +255,29 @@ def content_mass_along_arms(
         content time, in time bins) and ``distance_to_animal_cm`` (its
         weighted mean), as ``content_along_arms``'s statistics take a weighted
         table.
-    paths : list of Path
 
     Raises
     ------
     ValueError
-        If ``folder`` does not hold ``n_epochs`` epochs, or its rows do not
-        cover every event of ``events``.
+        If the rows do not cover every event of ``events``.
     """
-    paths = _epoch_files(folder, n_epochs)
     tables, n_events = [], 0
     for _, rows in _content_mass_rows(events, paths):
         n_events += rows["event_id"].nunique()
         tables.append(_mass_by_place(rows))
     if n_events != len(events):
-        raise ValueError(f"the rows of {folder} do not cover the event table's events")
-    return pd.concat(tables, ignore_index=True), paths
+        raise ValueError(
+            f"the rows of {Path(paths[0]).parent} do not cover the event table's events"
+        )
+    return pd.concat(tables, ignore_index=True)
 
 
 def content_mass_tables(
-    events: pd.DataFrame, folder: Path, n_epochs: int
-) -> tuple[dict[str, pd.DataFrame], list[Path]]:
-    """The content-mass run read once for the supplement's panels; and the
-    files read.
+    events: pd.DataFrame, paths: Sequence[Path]
+) -> dict[str, pd.DataFrame]:
+    """The content-mass run's files ``paths`` (the analyzed epochs',
+    ``epoch_register.analyzed_epoch_files``) read once for the supplement's
+    panels.
 
     Returns
     -------
@@ -292,15 +293,13 @@ def content_mass_tables(
         ``by_patch``: the content time per epoch, kind, patch of the animal
         (``current_patch``), arm and distance to the well, as
         ``content_along_arms.patch_content_shares`` takes it.
-    paths : list of Path
 
     Raises
     ------
     ValueError
-        If ``folder`` does not hold ``n_epochs`` epochs, an event of
-        ``events`` has no patch (``current_patch``), or an event has no row.
+        If an event of ``events`` has no patch (``current_patch``), or an event
+        has no row.
     """
-    paths = _epoch_files(folder, n_epochs)
     if events["current_patch"].isna().any():
         raise ValueError("an event has no current patch")
     along, by_event, by_patch = [], [], []
@@ -320,23 +319,18 @@ def content_mass_tables(
         "along": pd.concat(along, ignore_index=True),
         "events": joined,
         "by_patch": pd.concat(by_patch, ignore_index=True),
-    }, paths
+    }
 
 
-def with_event_start_end(
-    events: pd.DataFrame, folder: Path, n_epochs: int
-) -> tuple[pd.DataFrame, list[Path]]:
+def with_event_start_end(events: pd.DataFrame, paths: Sequence[Path]) -> pd.DataFrame:
     """``events`` with where each one's content starts and ends
-    (``content_along_arms.event_start_end`` of the content-along-arms run, the
-    decode's most probable place at each time bin); and the files read."""
-    bins, paths = content_along_arms_bins(
-        events,
-        folder,
-        n_epochs,
-        ["time", "distance_to_animal_cm", "distance_to_well_cm"],
+    (``content_along_arms.event_start_end`` of the content-along-arms run's
+    files ``paths``, the decode's most probable place at each time bin)."""
+    bins = content_along_arms_bins(
+        events, paths, ["time", "distance_to_animal_cm", "distance_to_well_cm"]
     )
     places = content_along_arms.event_start_end(bins)
-    return events.join(places, on="event_id"), paths
+    return events.join(places, on="event_id")
 
 
 _ZONE_TEXT = {
@@ -415,20 +409,20 @@ def content_zone_values(bins: pd.DataFrame, source: str) -> list[Value]:
 
 
 def content_along_arms_bins(
-    events: pd.DataFrame, folder: Path, n_epochs: int, columns: list[str]
-) -> tuple[pd.DataFrame, list[Path]]:
-    """Every time bin of the events of ``events`` in the content-along-arms run,
-    with ``columns``, each with its event's ``animal`` and ``is_swr``; and the
-    files read. The run holds the bins of every event of the table; the bins of
-    the events in ``events`` are read (``cohort_selection.select_events_in``).
+    events: pd.DataFrame, paths: Sequence[Path], columns: list[str]
+) -> pd.DataFrame:
+    """Every time bin of the events of ``events`` in the content-along-arms
+    run's files ``paths`` (the analyzed epochs',
+    ``epoch_register.analyzed_epoch_files``), with ``columns``, each with its
+    event's ``animal`` and ``is_swr``. The run holds the bins of every event of
+    the table; the bins of the events in ``events`` are read
+    (``cohort_selection.select_events_in``).
 
     Raises
     ------
     ValueError
-        If ``folder`` does not hold ``n_epochs`` epochs, or its bins do not cover
-        every event of ``events``.
+        If its bins do not cover every event of ``events``.
     """
-    paths = _epoch_files(folder, n_epochs)
     bins = select_events_in(
         pd.concat(
             pd.read_parquet(path, columns=["event_id", "epoch_id", *columns])
@@ -441,8 +435,10 @@ def content_along_arms_bins(
         events[["event_id", "animal", "is_swr"]], on="event_id", validate="m:1"
     )
     if len(bins) != n_bins or bins["event_id"].nunique() != len(events):
-        raise ValueError(f"the bins of {folder} do not cover the event table's events")
-    return bins, paths
+        raise ValueError(
+            f"the bins of {Path(paths[0]).parent} do not cover the event table's events"
+        )
+    return bins
 
 
 def add_content(reads: SummaryReads) -> None:
@@ -450,11 +446,9 @@ def add_content(reads: SummaryReads) -> None:
     summary = reads.summary
     inputs = reads.inputs
     events = reads.events
-    n_epochs = reads.n_epochs
     stale = reads.stale
-    along_bins, along_paths = content_mass_along_arms(
-        events, inputs.content_mass_along_arms, n_epochs
-    )
+    along_paths = list(analyzed_epoch_files(inputs.content_mass_along_arms).values())
+    along_bins = content_mass_along_arms(events, along_paths)
     summary.add(
         *over(
             pend(

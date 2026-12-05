@@ -254,19 +254,29 @@ def test_without_draft_other_epochs_content_files_are_refused(
         ),
     )
     monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
-    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
-    monkeypatch.setattr(
-        figure, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
-    )
-    with pytest.raises(ValueError, match="holds 3 epochs, not 2"):
+    from continuum_swr_replay.data_loaders import epoch_register
+    from scripts.figures import _draft_inputs
+
+    monkeypatch.setattr(_draft_inputs, "select_visit_context", lambda table: table)
+    for module in (epoch_register, _draft_inputs):
+        monkeypatch.setattr(
+            module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
+        )
+    with pytest.raises(ValueError, match="holds 3 epochs, not the 2 analyzed ones"):
         figure.read_event_inputs()
+    # the event table of the analyzed epochs: the folder's extra file is refused
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events.iloc[:2])
+    with pytest.raises(
+        ValueError, match=r"content_mass_along_arms/\*\.parquet holds 3 epochs"
+    ):
+        figure.read_event_inputs()
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
 
     class Read(Exception):
         pass
 
-    def reader(selected, linked, n_epochs):
-        seen = sorted(p.name for p in linked.glob("*.parquet"))
-        raise Read(seen, sorted(selected["animal"]), n_epochs)
+    def reader(selected, paths):
+        raise Read(sorted(p.name for p in paths), sorted(selected["animal"]))
 
     monkeypatch.setattr(figure, "content_mass_along_arms", reader)
     with pytest.raises(Read) as read:
@@ -274,5 +284,4 @@ def test_without_draft_other_epochs_content_files_are_refused(
     assert read.value.args == (
         ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
         ["a", "a"],
-        2,
     )

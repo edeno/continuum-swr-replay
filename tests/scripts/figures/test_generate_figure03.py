@@ -321,16 +321,25 @@ def _speed_inputs(figure, monkeypatch, tmp_path):
         ),
     )
     monkeypatch.setattr(figure, "read_swr_table", lambda path: speeds)
-    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
-    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: analyzed)
+    _analyze(monkeypatch, analyzed)
     return events, analyzed
+
+
+def _analyze(monkeypatch, analyzed):
+    """The register analyzes ``analyzed``; every event starts in a visit."""
+    from continuum_swr_replay.data_loaders import epoch_register
+    from scripts.figures import _draft_inputs
+
+    monkeypatch.setattr(_draft_inputs, "select_visit_context", lambda table: table)
+    for module in (epoch_register, _draft_inputs):
+        monkeypatch.setattr(module, "analyzed_epoch_ids", lambda: analyzed)
 
 
 def test_without_draft_inputs_of_other_epochs_are_refused(
     figure, monkeypatch, tmp_path
 ):
     _speed_inputs(figure, monkeypatch, tmp_path)
-    with pytest.raises(ValueError, match="holds 8 epochs, not 7"):
+    with pytest.raises(ValueError, match="holds 8 epochs, not the 7 analyzed ones"):
         figure.read_inputs()
 
 
@@ -339,7 +348,9 @@ def test_a_draft_reads_only_the_analyzed_epochs_and_says_so(
 ):
     """With --draft the events and the speed files of the register's epochs
     only are read; the record names the mark's sentence and the epochs."""
-    from scripts.figures._draft_inputs import event_epoch_ids
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
 
     events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
     inputs = figure.read_inputs(draft=True)

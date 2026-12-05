@@ -92,10 +92,20 @@ i, j — Whether the two kinds differ in the local field potential: for each
 Usage
 -----
     python scripts/figures/generate_supp_figure03.py
+    python scripts/figures/generate_supp_figure03.py --draft
+
+``--draft`` renders a marked draft, as Figure 3's (``generate_figure03.py``):
+the stored per-epoch event inputs were made before the canonical tables'
+rebuild and hold epochs outside the cohort, which the script refuses without
+it. A draft reads the events of the analyzed epochs and those epochs' part of
+each input only (``scripts/figures/_draft_inputs.py``), carries the draft's
+mark, and records the mark's sentence and the epochs read in
+``supp_figure03.provenance.json``, beside the commit that drew it.
 """
 
 import argparse
 import logging
+import sys
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -108,9 +118,6 @@ from matplotlib.axes import Axes
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
-)
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     EXTENT_BIN_EDGES_CM,
@@ -140,7 +147,11 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     time_mask_staleness,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_files,
+    analyzed_epoch_ids,
+    require_analyzed_epochs,
+)
 from continuum_swr_replay.parameters import EXAMPLE_EPOCH, EXAMPLE_NWB_FILE
 from continuum_swr_replay.reported.events.content import (
     content_mass_tables,
@@ -152,6 +163,8 @@ from continuum_swr_replay.reported.inputs import (
     read_example_decode,
     read_gamma_trigger_windows,
 )
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
 from continuum_swr_replay.visualization.figure_utilities import save_figure
@@ -169,7 +182,15 @@ from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
     check_journal_limits,
     check_placement,
+    draw_draft_mark,
     set_publication_style,
+)
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from scripts.figures._draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    draft_record,
+    figure_events,
 )
 
 logging.basicConfig(
@@ -193,18 +214,25 @@ SIGNALS = tuple(
 )
 
 
-def read_gamma_levels(inputs: EventsInputs) -> pd.DataFrame:
+def read_gamma_levels(inputs: EventsInputs, draft: bool = False) -> pd.DataFrame:
     """Each gamma band's quiet-rest and running level
-    (``event_statistics.reference_medians`` of the gamma run's reference).
+    (``event_statistics.reference_medians`` of the gamma run's reference),
+    over the analyzed epochs.
 
     Raises
     ------
     ValueError
-        If the gamma reference was not made over the analyses' subset or from
-        the current session cache's well visits
+        If the gamma reference does not hold one row of each analyzed epoch,
+        or, unless ``draft``, holds another epoch
+        (``epoch_register.require_analyzed_epochs``); or it was not made over
+        the analyses' subset or from the current session cache's well visits
         (``prepare_data.time_mask_staleness``).
     """
-    reference = pd.read_parquet(inputs.event_gamma / "reference.parquet")
+    path = inputs.event_gamma / "reference.parquet"
+    reference = pd.read_parquet(path)
+    if draft:
+        reference = reference[reference["epoch_id"].isin(analyzed_epoch_ids())]
+    require_analyzed_epochs(reference["epoch_id"], str(path), one_each=True)
     note = time_mask_staleness(
         read_output_manifest(inputs.event_gamma),
         reference["epoch_id"],
@@ -215,32 +243,42 @@ def read_gamma_levels(inputs: EventsInputs) -> pd.DataFrame:
     return reference_medians(reference, list(GAMMA_BANDS))
 
 
-def read_inputs() -> dict:
+def read_inputs(draft: bool = False) -> dict:
     """What each panel draws, over the events that start inside a well visit:
     the example session and events (a), the transport-speed distribution (b),
     the shares of content time by place with their intervals (c), the shares
     of events by wells, patches and where content starts and ends and of
     content time by patch (d to g), the remote-well share by extent (h), and
-    gamma around event starts with each band's levels (i, j)."""
+    gamma around event starts with each band's levels (i, j).
+
+    Without ``draft``, every per-epoch input must hold the epoch register's
+    analyzed epochs (``_draft_inputs.figure_events``,
+    ``epoch_register.analyzed_epoch_files``); with it, the analyzed epochs'
+    part of each is read, and the draft's record is in ``"draft"``."""
     inputs = default_inputs()
-    events = select_visit_context(read_swr_table(inputs.event_table))
-    n_epochs = len(analyzed_epoch_ids())
-    with_speed, _ = with_event_speed(events, inputs.event_speed, n_epochs)
+    events = figure_events(
+        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    )
+
+    def files(folder: Path) -> list[Path]:
+        return list(analyzed_epoch_files(folder, draft=draft).values())
+
+    with_speed = with_event_speed(events, files(inputs.event_speed))
     # c to f and h: the content-mass run, read once
-    mass, _ = content_mass_tables(events, inputs.content_mass_along_arms, n_epochs)
+    mass = content_mass_tables(events, files(inputs.content_mass_along_arms))
     along, with_places = mass["along"], mass["events"]
     # g: the decode's most probable place at each event's first and last bin
-    with_ends, _ = with_event_start_end(
-        with_places, inputs.content_along_arms, n_epochs
-    )
-    return {
+    with_ends = with_event_start_end(with_places, files(inputs.content_along_arms))
+    drafted = {"draft": draft_record(analyzed_epoch_ids())} if draft else {}
+    return drafted | {
         "gamma": stored_triggered_curves(
             stored_windows_of(
-                read_gamma_trigger_windows(inputs.gamma_trigger_windows), events
+                read_gamma_trigger_windows(inputs.gamma_trigger_windows, draft=draft),
+                events,
             ),
             [f"{band}_z" for band in GAMMA_BANDS],
         ),
-        "gamma_levels": read_gamma_levels(inputs),
+        "gamma_levels": read_gamma_levels(inputs, draft),
         "speed": property_distribution(
             with_speed, TRANSPORT_SPEED_COLUMN, TRANSPORT_SPEED_BIN_EDGES_CM_S
         ),
@@ -507,6 +545,8 @@ def generate_figure(inputs: dict):
         fig, panels, rows=["a", "bcd", "efg", "hij"], columns=["abeh", "cfi", "dgj"]
     )
     check_placement(fig, panels)
+    if "draft" in inputs:
+        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -517,12 +557,26 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure03")
     )
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    fig = generate_figure(read_inputs())
+    inputs = read_inputs(args.draft)
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        **inputs.get("draft", {}),
+    }
+    fig = generate_figure(inputs)
     check_journal_limits(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure03", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "supp_figure03.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     plt.close("all")
 
 

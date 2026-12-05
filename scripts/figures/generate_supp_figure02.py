@@ -123,7 +123,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_epoch_ids,
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
@@ -421,7 +420,7 @@ def read_inputs() -> dict:
     """
     inputs = default_inputs()
     table = read_swr_table(inputs.event_table)
-    epochs = event_table_epochs(table, analyzed_epoch_ids())
+    epochs = event_table_epochs(table, rel(inputs.event_table))
     events = select_visit_context(table)
     # the left-out split: the held-out tetrode run over the selected events, as
     # the events summary reads it (refused when not held out in folds of whole trials)

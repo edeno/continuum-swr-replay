@@ -55,7 +55,6 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
     SWR_LABELS,
 )
 from continuum_swr_replay.analysis.event_properties import content_place_rate as cpr
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.encoding_model import (
     load_clusterless_encoding_model,
 )
@@ -162,7 +161,7 @@ def main(argv: list[str] | None = None) -> None:
     output = args.output_dir or data_dir / EVENT_CONTENT_PLACE_RATE_DIR
     event_table = event_table_path(data_dir)
     every_epoch = event_table_epochs(
-        read_swr_table(event_table, columns=EVENT_COLUMNS[:3]), analyzed_epoch_ids()
+        read_swr_table(event_table, columns=EVENT_COLUMNS[:3]), str(event_table)
     )
     header = {
         "produced_by": PRODUCED_BY,

@@ -5,6 +5,7 @@ held-out tetrode test split by SWR."""
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -18,6 +19,7 @@ from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
 )
 from continuum_swr_replay.analysis.event_properties import event_statistics
 from continuum_swr_replay.analysis.event_tables.prepare_data import time_mask_staleness
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
     BOUT_SUBSET,
@@ -42,27 +44,21 @@ _SPIKE_EVIDENCE_GROUPS = {
 }
 
 
-def spike_evidence_metrics(per_epoch_dir: Path, n_epochs: int) -> pd.DataFrame:
+def spike_evidence_metrics(paths: Sequence[Path]) -> pd.DataFrame:
     """The spike-evidence run's per-event metrics, one table per epoch, concatenated.
 
     Parameters
     ----------
-    per_epoch_dir : Path
-        The run's folder, with one folder per epoch.
-    n_epochs : int
-        The epochs the run must hold: it scores every analyzed epoch.
+    paths : sequence of Path
+        Each analyzed epoch's ``<epoch id>/`` :data:`SPIKE_EVIDENCE_METRICS`
+        of the run's folder (``epoch_register.analyzed_epoch_files``): the run
+        scores every analyzed epoch.
 
     Raises
     ------
     ValueError
-        The run does not hold ``n_epochs`` epochs, or an epoch's table names
-        another epoch.
+        An epoch's table names another epoch.
     """
-    paths = sorted(per_epoch_dir.glob(f"*/{SPIKE_EVIDENCE_METRICS}"))
-    if len(paths) != n_epochs:
-        raise ValueError(
-            f"{per_epoch_dir} holds {len(paths)} epochs' metrics, not {n_epochs}"
-        )
     tables = []
     for path in paths:
         table = pd.read_parquet(path)
@@ -331,12 +327,14 @@ def add_spike_evidence(reads: SummaryReads) -> dict[str, object]:
     table = reads.table
     events = reads.events
     visits = reads.visits
-    n_epochs = reads.n_epochs
     # the run scores every event: each scored event takes its event_id, and the
     # events the selection keeps and the quiet windows in a visit are read
-    metrics = with_event_ids(
-        spike_evidence_metrics(inputs.spike_evidence_dir, n_epochs), table
+    metric_paths = list(
+        analyzed_epoch_files(
+            inputs.spike_evidence_dir, f"*/{SPIKE_EVIDENCE_METRICS}"
+        ).values()
     )
+    metrics = with_event_ids(spike_evidence_metrics(metric_paths), table)
     in_subset = in_analyzed_subset(metrics, events["event_id"], visits)
     evidence_source = (
         f"{rel(inputs.spike_evidence_dir)}/*/{SPIKE_EVIDENCE_METRICS} (every event, "
@@ -350,11 +348,7 @@ def add_spike_evidence(reads: SummaryReads) -> dict[str, object]:
         )
     )
     summary.add(*spike_evidence_visit_values(metrics, in_subset, evidence_source))
-    spike_evidence_record = files_record(
-        SPIKE_EVIDENCE_METRICS,
-        inputs.spike_evidence_dir.glob(f"*/{SPIKE_EVIDENCE_METRICS}"),
-        ROOT_DIR,
-    )
+    spike_evidence_record = files_record(SPIKE_EVIDENCE_METRICS, metric_paths, ROOT_DIR)
     summary.inputs.append(spike_evidence_record)
 
     stats = pd.read_csv(inputs.heldout_by_swr)

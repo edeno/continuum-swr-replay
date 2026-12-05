@@ -30,6 +30,7 @@ from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     SPIKE_EVIDENCE_METRICS,
 )
 from continuum_swr_replay.analysis.event_properties import low_rate_places
+from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.reported.events import (
     class_structure,
@@ -1256,22 +1257,30 @@ def test_the_values_read_from_another_output_have_a_builder_of_their_own():
     assert not {v.key for v in properties} & set(start)
 
 
-def test_spike_evidence_metrics_read_every_epoch_and_refuse_a_missing_one(tmp_path):
+def test_spike_evidence_metrics_read_every_epoch_and_refuse_a_missing_one(
+    tmp_path, monkeypatch
+):
     for epoch, group in (("a1", "baseline"), ("b1", "SWR-remote")):
         (tmp_path / epoch).mkdir()
         pd.DataFrame({"epoch_id": [epoch, epoch], "group": group}).to_parquet(
             tmp_path / epoch / SPIKE_EVIDENCE_METRICS
         )
-    metrics = spike_evidence.spike_evidence_metrics(tmp_path, n_epochs=2)
+    pattern = f"*/{SPIKE_EVIDENCE_METRICS}"
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ["a1", "b1"])
+    paths = list(epoch_register.analyzed_epoch_files(tmp_path, pattern).values())
+    metrics = spike_evidence.spike_evidence_metrics(paths)
     assert list(metrics["epoch_id"]) == ["a1", "a1", "b1", "b1"]
-    with pytest.raises(ValueError, match="holds 2 epochs' metrics, not 3"):
-        spike_evidence.spike_evidence_metrics(tmp_path, n_epochs=3)
+    monkeypatch.setattr(
+        epoch_register, "analyzed_epoch_ids", lambda: ["a1", "b1", "c1"]
+    )
+    with pytest.raises(ValueError, match=r"1 analyzed epochs missing \(c1\)"):
+        epoch_register.analyzed_epoch_files(tmp_path, pattern)
     # a table that names another epoch than its folder's
     pd.DataFrame({"epoch_id": ["a1"], "group": "baseline"}).to_parquet(
         tmp_path / "b1" / SPIKE_EVIDENCE_METRICS
     )
     with pytest.raises(ValueError, match="holds epochs \\['a1'\\]"):
-        spike_evidence.spike_evidence_metrics(tmp_path, n_epochs=2)
+        spike_evidence.spike_evidence_metrics(paths)
 
 
 def _windows(rows) -> pd.DataFrame:

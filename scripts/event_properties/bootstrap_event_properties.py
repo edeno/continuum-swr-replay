@@ -96,9 +96,16 @@ def load_events() -> tuple[pd.DataFrame, pd.DataFrame, list[Path], list[Path]]:
         ignore_index=True,
     )
     events = events.merge(start, on="event_id", how="left", validate="1:1")
-    events, speed_paths = with_event_speed(
-        events, processed_data_dir() / EVENT_SPEED_DIR, len(paths)
-    )
+    # today's reading, kept until the lead decides (2026-12-05): the stored
+    # folders hold epochs outside the cohort, which
+    # ``epoch_register.analyzed_epoch_files`` would refuse
+    speed_folder = processed_data_dir() / EVENT_SPEED_DIR
+    speed_paths = sorted(speed_folder.glob("*.parquet"))
+    if len(speed_paths) != len(paths):
+        raise ValueError(
+            f"{speed_folder} holds {len(speed_paths)} epochs, not {len(paths)}"
+        )
+    events = with_event_speed(events, speed_paths)
     if events.start_distance_cm.isna().all():
         raise ValueError(
             f"no start distance in {processed_data_dir() / EVENT_START_REST_THETA_DIR}"

@@ -596,6 +596,18 @@ def require_analyzed_epochs(
             raise ValueError(f"{source} holds {_some(twice)} twice")
 
 
+def files_by_epoch(folder: Path, pattern: str) -> dict[str, Path]:
+    """Every file of `folder` that `pattern` matches, by the epoch id its name
+    holds where the pattern's one ``*`` is, sorted; nothing checked
+    (:func:`analyzed_epoch_files` checks)."""
+    prefix, suffix = pattern.split("*")
+    found = {}
+    for path in sorted(folder.glob(pattern)):
+        name = path.relative_to(folder).as_posix()
+        found[name[len(prefix) : len(name) - len(suffix)]] = path
+    return found
+
+
 def analyzed_epoch_files(
     folder: Path, pattern: str = "*.parquet", *, draft: bool = False
 ) -> dict[str, Path]:
@@ -626,11 +638,7 @@ def analyzed_epoch_files(
         pattern matches is of an epoch outside the cohort (or of no epoch)
         (:func:`coverage_refusal`).
     """
-    prefix, suffix = pattern.split("*")
-    found = {}
-    for path in sorted(folder.glob(pattern)):
-        name = path.relative_to(folder).as_posix()
-        found[name[len(prefix) : len(name) - len(suffix)]] = path
+    found = files_by_epoch(folder, pattern)
     reason = coverage_refusal(found, f"{folder}/{pattern}", draft=draft)
     if reason is not None:
         raise ValueError(reason)
@@ -705,13 +713,17 @@ def analyzed_decode_files(
     FileNotFoundError
         With `require_all`, if an analyzed epoch's file is not in `directory`.
     """
-    paths = [directory / f"{epoch_id}{suffix}" for epoch_id in analyzed_epoch_ids()]
-    present = [path for path in paths if path.exists()]
-    if require_all and len(present) < len(paths):
-        missing = [path.name for path in paths if not path.exists()]
-        raise FileNotFoundError(
-            f"{len(missing)} of the {len(paths)} analyzed epochs have no "
-            f"*{suffix} in {directory}: {', '.join(missing[:10])}"
-            + (", ..." if len(missing) > 10 else "")
+    analyzed = analyzed_epoch_ids()
+    present = [
+        epoch_id
+        for epoch_id in analyzed
+        if (directory / f"{epoch_id}{suffix}").exists()
+    ]
+    if require_all:
+        # a decode folder may hold other epochs' decodes: only a missing one counts
+        reason = coverage_refusal(
+            present, f"{directory}/*{suffix}", analyzed, draft=True
         )
-    return present
+        if reason is not None:
+            raise FileNotFoundError(reason)
+    return [directory / f"{epoch_id}{suffix}" for epoch_id in present]

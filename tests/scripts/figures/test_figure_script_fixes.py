@@ -915,6 +915,19 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
 
     monkeypatch.setattr(figure, "read_swr_table", lambda path: table)
     monkeypatch.setattr(figure, reader, stop)
+    # the register analyzes the table's epochs, and each holds a file
+    from continuum_swr_replay.analysis.event_definition.swr_source import (
+        event_epoch_ids,
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+
+    epochs = sorted(set(event_epoch_ids(table)))
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
+    monkeypatch.setattr(
+        figure,
+        "analyzed_epoch_files",
+        lambda folder, pattern="*.parquet", draft=False: dict.fromkeys(epochs, folder),
+    )
     with pytest.raises(Read):
         getattr(figure, read)()
     assert len(seen[0]) == len(table) - 1
@@ -934,8 +947,10 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
         ANALYZED_SUBSET,
     )
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay.data_loaders import epoch_register
 
     figure = offline("scripts.figures.generate_supp_figure03")
+    monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ["e"])
     monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", tmp_path / "cache")
     entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)

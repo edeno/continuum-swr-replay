@@ -173,31 +173,21 @@ def test_the_event_gallery_catalogs_only_analyzed_epochs(tmp_path):
         "a20200101_02_r1",
         "b20200102_04_r2",
     ]
-    with pytest.raises(FileNotFoundError, match="No analyzed epoch"):
+    with pytest.raises(FileNotFoundError, match="2 analyzed epochs missing"):
         event_gallery.list_epoch_pkls(
             _folder(tmp_path / "other", "_80_data_over_time.pkl", (PENDING,))
         )
 
 
-def test_the_event_gallery_names_an_analyzed_epoch_it_leaves_out(tmp_path, caplog):
+def test_the_event_gallery_refuses_a_folder_missing_an_analyzed_epoch(tmp_path):
+    """It left the epoch out with a warning; a missing analyzed epoch is refused."""
     folder = _folder(tmp_path, "_80_data_over_time.pkl", (ANALYZED[0], PENDING))
 
-    with caplog.at_level("WARNING"):
-        pkls = event_gallery.list_epoch_pkls(folder)
+    with pytest.raises(FileNotFoundError, match="1 analyzed epochs missing") as error:
+        event_gallery.list_epoch_pkls(folder)
 
-    assert pkls == [folder / f"{ANALYZED[0]}_80_data_over_time.pkl"]
-    assert "1 of the 2 analyzed epochs" in caplog.text
-    assert ANALYZED[1] in caplog.text
-    assert PENDING not in caplog.text
-
-
-def test_the_event_gallery_is_quiet_when_every_analyzed_epoch_is_there(
-    tmp_path, caplog
-):
-    with caplog.at_level("WARNING"):
-        event_gallery.list_epoch_pkls(_folder(tmp_path, "_80_data_over_time.pkl"))
-
-    assert "left out" not in caplog.text
+    assert ANALYZED[1] in str(error.value)
+    assert PENDING not in str(error.value)
 
 
 @pytest.mark.parametrize("script", [content_occupancy, spike_evidence])

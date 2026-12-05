@@ -37,7 +37,10 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
     session_cache_staleness,
     time_mask_staleness,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+    require_analyzed_epochs,
+)
 from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 from continuum_swr_replay.decoding.results import load_results
 from continuum_swr_replay.paths import (
@@ -298,7 +301,9 @@ def restriction_inputs_note(
     )
 
 
-def checked_reference(reference: pd.DataFrame, folder: Path, name: str) -> pd.DataFrame:
+def checked_reference(
+    reference: pd.DataFrame, folder: Path, name: str, *, draft: bool = False
+) -> pd.DataFrame:
     """A per-epoch measurement (the brain-state reference, the counts by signal
     of Figure 2i and its supplement), if it was made over the time inside the well visits, from the
     current session cache's visits and from the decodes the event features run
@@ -313,23 +318,38 @@ def checked_reference(reference: pd.DataFrame, folder: Path, name: str) -> pd.Da
         the session-cache entries it read the visits from.
     name : str
         What it is, for the error.
+    draft : bool, optional
+        The draft reading: the rows of epochs outside the cohort are left out
+        instead of refused (a figure's ``--draft``).
+
+    Returns
+    -------
+    pd.DataFrame
+        ``reference``, with the draft reading its analyzed epochs' rows only.
 
     Raises
     ------
     ValueError
         If it was not made over the analyses' subset or from the current
-        session cache (``prepare_data.time_mask_staleness``), an analyzed epoch
-        is missing or extra, or its decode hash differs.
+        session cache (``prepare_data.time_mask_staleness``), it does not hold
+        one row of each analyzed epoch and no other
+        (``epoch_register.require_analyzed_epochs``), or its decode hash
+        differs.
     """
+    analyzed = analyzed_epoch_ids()
+    if draft:
+        reference = reference[reference["epoch_id"].isin(analyzed)]
+    what = f"the {name} ({folder})"
     note = time_mask_staleness(
-        read_output_manifest(folder), reference["epoch_id"], f"the {name} ({folder})"
+        read_output_manifest(folder), reference["epoch_id"], what
     )
     if note is not None:
         raise ValueError(note)
+    require_analyzed_epochs(reference["epoch_id"], what, one_each=True)
     manifest = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
     expected = {
         epoch_id: manifest["epochs"][epoch_id]["decode"]["sha256"]
-        for epoch_id in analyzed_epoch_ids()
+        for epoch_id in analyzed
     }
     recorded = dict(zip(reference["epoch_id"], reference["decode_sha256"], strict=True))
     if recorded != expected:
@@ -639,23 +659,29 @@ def read_trigger_windows(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return windows, checked_reference(epochs, folder, "trigger windows")
 
 
-def read_gamma_trigger_windows(folder: Path) -> pd.DataFrame:
+def read_gamma_trigger_windows(folder: Path, *, draft: bool = False) -> pd.DataFrame:
     """The stored gamma windows around event starts
     (``scripts/event_properties/measure_gamma_trigger_windows.py``): one row
     per window and band (``triggered_analysis.event_start_windows``), with
-    ``epoch_id``, ``animal``, ``session_date`` and ``epoch``.
+    ``epoch_id``, ``animal``, ``session_date`` and ``epoch``; with ``draft``,
+    the analyzed epochs' windows only.
 
     Raises
     ------
     ValueError
         As :func:`checked_reference` refuses a per-epoch measurement: not made
         over the analyses' subset from the current well visits, an analyzed
-        epoch missing or extra, or another decode than the event features run's.
+        epoch missing or (unless ``draft``) extra, or another decode than the
+        event features run's.
     """
     windows = pd.read_parquet(folder / "windows.parquet")
     epochs = windows.groupby("epoch_id", sort=False)["decode_sha256"].first()
-    checked_reference(epochs.reset_index(), folder, "gamma trigger windows")
-    return windows
+    kept = checked_reference(
+        epochs.reset_index(), folder, "gamma trigger windows", draft=draft
+    )
+    if not draft:
+        return windows
+    return windows[windows["epoch_id"].isin(kept["epoch_id"])]
 
 
 EXAMPLE_SESSION_RERUN = "scripts/decoding/store_example_session.py"

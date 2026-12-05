@@ -35,7 +35,6 @@ from continuum_swr_replay.analysis.event_properties.content_place_rate import (
     LOW_RATE_RANK,
 )
 from continuum_swr_replay.analysis.regression.folds import MAX_SEGMENT_S, N_FOLDS
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
     CONTENT_PLACE_RATE_NAME,
     PARTICIPATION_NAME,
@@ -869,8 +868,8 @@ def add_tetrode_holdout(reads: SummaryReads) -> ParticipationReads:
     table = reads.table
     events = reads.events
     stale = reads.stale
-    # every analyzed epoch with an event: an epoch with none has no table
-    analyzed = swr_source.event_table_epochs(table, analyzed_epoch_ids())
+    # the event table's epochs, the analyzed ones: every per-event run holds them
+    analyzed = swr_source.event_table_epochs(table, rel(inputs.event_table))
     selected = events["event_id"]
     participation_table = select_events_in(
         read_complete_run(inputs.event_participation, PARTICIPATION_NAME, analyzed),

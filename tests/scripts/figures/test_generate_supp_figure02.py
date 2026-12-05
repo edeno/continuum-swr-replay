@@ -734,8 +734,7 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
     for name, value in {
         "read_output_manifest": lambda folder: {"settings": TRIAL_FOLD_SETTINGS},
         "read_swr_table": lambda path: stored["table"],
-        "event_table_epochs": lambda table, analyzed: ["e"],
-        "analyzed_epoch_ids": lambda: ["e"],
+        "event_table_epochs": lambda table, source: ["e"],
         "window_scores": lambda table: seen.setdefault("tetrode", []).append(table)
         or table,
         "holdout_statistics": lambda windows, kind, column: seen.setdefault(

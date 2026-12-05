@@ -5,11 +5,16 @@ and gamma during events against quiet rest. The statistics are computed in
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_properties import (
     event_statistics,
+)
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_files,
+    require_analyzed_epochs,
 )
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
@@ -283,8 +288,18 @@ def gamma_db_values(reference: pd.DataFrame, source: str) -> list[Value]:
     return values
 
 
+GAMMA_EVENTS = "*_events.parquet"
+"""The gamma run's per-epoch event files (``<epoch id>_events.parquet``)."""
+
+
+def gamma_event_paths(folder: Path) -> list[Path]:
+    """The analyzed epochs' event files of the gamma run in ``folder``
+    (``epoch_register.analyzed_epoch_files``)."""
+    return list(analyzed_epoch_files(folder, GAMMA_EVENTS).values())
+
+
 def with_brain_state(
-    events: pd.DataFrame, inputs: EventsInputs, n_epochs: int
+    events: pd.DataFrame, inputs: EventsInputs
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
     """``events`` with their slow and fast gamma, and the brain-state reference
     with the gamma reference's columns joined; also the gamma reference itself.
@@ -292,16 +307,20 @@ def with_brain_state(
     Raises
     ------
     ValueError
-        If a reference does not hold ``n_epochs`` epochs, or an event has no
-        gamma value.
+        If a reference does not hold one row of each analyzed epoch and no
+        other (``epoch_register.require_analyzed_epochs``), the gamma run does
+        not hold the analyzed epochs' event files
+        (``epoch_register.analyzed_epoch_files``), or an event has no gamma
+        value.
     """
     reference = pd.read_parquet(inputs.brain_state_reference)
-    gamma_reference = pd.read_parquet(inputs.event_gamma / "reference.parquet")
-    if len(reference) != n_epochs or len(gamma_reference) != n_epochs:
-        raise ValueError(
-            f"the brain-state reference holds {len(reference)} epochs and the gamma "
-            f"reference {len(gamma_reference)}, not {n_epochs}"
-        )
+    gamma_reference_path = inputs.event_gamma / "reference.parquet"
+    gamma_reference = pd.read_parquet(gamma_reference_path)
+    for table, path in (
+        (reference, inputs.brain_state_reference),
+        (gamma_reference, gamma_reference_path),
+    ):
+        require_analyzed_epochs(table["epoch_id"], str(path), one_each=True)
     gamma_columns = [c for c in gamma_reference.columns if "gamma" in c]
     reference = reference.merge(
         gamma_reference[[*SESSION_COLUMNS, *gamma_columns]],
@@ -311,7 +330,7 @@ def with_brain_state(
     )
     gamma_events = pd.concat(
         pd.read_parquet(path, columns=["event_id", "slow_gamma_z", "fast_gamma_z"])
-        for path in sorted(inputs.event_gamma.glob("*_events.parquet"))
+        for path in gamma_event_paths(inputs.event_gamma)
     )
     joined = events.merge(gamma_events, on="event_id", how="left", validate="1:1")
     if joined[["slow_gamma_z", "fast_gamma_z"]].isna().all(axis=1).any():
@@ -324,14 +343,11 @@ def add_signals(reads: SummaryReads) -> None:
     summary = reads.summary
     inputs = reads.inputs
     events = reads.events
-    n_epochs = reads.n_epochs
     stale = reads.stale
     off_subset = reads.off_subset
     off_visits = reads.off_visits
     off_time_mask = reads.off_time_mask
-    events_with_gamma, reference, gamma_reference = with_brain_state(
-        events, inputs, n_epochs
-    )
+    events_with_gamma, reference, gamma_reference = with_brain_state(events, inputs)
     signal_source = (
         f"{rel(inputs.event_table)} (event theta_z, ripple_power_z, mua_rate_z) "
         f"and {rel(inputs.brain_state_reference)} (scripts/event_properties/"
@@ -385,7 +401,5 @@ def add_signals(reads: SummaryReads) -> None:
         file_record(inputs.event_gamma / "reference.parquet", ROOT_DIR)
     )
     summary.inputs.append(
-        files_record(
-            "*_events.parquet", inputs.event_gamma.glob("*_events.parquet"), ROOT_DIR
-        )
+        files_record(GAMMA_EVENTS, gamma_event_paths(inputs.event_gamma), ROOT_DIR)
     )

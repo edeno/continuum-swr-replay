@@ -305,15 +305,6 @@ def _share_interval(
     ]
 
 
-def _epoch_files(folder: Path, n_epochs: int, pattern: str = "*.parquet") -> list[Path]:
-    """The per-epoch files of a run, sorted; refused when they are not
-    ``n_epochs``."""
-    paths = sorted(folder.glob(pattern))
-    if len(paths) != n_epochs:
-        raise ValueError(f"{folder} holds {len(paths)} epochs, not {n_epochs}")
-    return paths
-
-
 @dataclass(frozen=True)
 class SummaryReads:
     """What every part of the events summary reads, and the summary it adds to.
@@ -340,8 +331,6 @@ class SummaryReads:
     """The event table's file record."""
     current_sha256: str
     """The event table's SHA-256."""
-    n_epochs: int
-    """How many epochs the register analyzes: every per-epoch input holds them."""
     source: str
     """The values' source when they are read from the event table."""
 

@@ -488,7 +488,9 @@ def test_a_decode_folder_yields_only_analyzed_epochs_files(small_register, tmp_p
 
     # a20200101 04_r2 is analyzed but has no file: left out, not raised
     assert found == [folder / "a20200101_02_r1_HPC_80_data_over_time.pkl"]
-    with pytest.raises(FileNotFoundError, match="a20200101_04_r2_HPC_80"):
+    with pytest.raises(
+        FileNotFoundError, match=r"1 analyzed epochs missing \(a20200101_04_r2_HPC\)"
+    ):
         analyzed_decode_files(folder, "_80_data_over_time.pkl", require_all=True)
 
 

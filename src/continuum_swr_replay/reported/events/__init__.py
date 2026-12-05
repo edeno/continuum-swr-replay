@@ -142,7 +142,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_tables.prepare_data import well_visit_times
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
 from continuum_swr_replay.reported.events.cohort import add_cohort
@@ -188,8 +187,6 @@ def summarize(inputs: EventsInputs, produced_by: str) -> Summary:
         visits=visits,
         event_table_record=event_table_record,
         current_sha256=event_table_record["sha256"],
-        # every per-epoch input must hold the epoch register's analyzed epochs
-        n_epochs=len(analyzed_epoch_ids()),
         source=f"{rel(inputs.event_table)} (canonical event table)",
     )
 
