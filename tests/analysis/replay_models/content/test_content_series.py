@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pickle
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -489,6 +491,61 @@ def test_the_role_levels_are_per_day_in_an_animals_fit():
         for record in fit.records:
             roles = {n for n in record.coef_names if n.startswith("role[")}
             assert roles == names, fit_by
+
+
+def _fit_bits(sessions, model: str) -> bytes:
+    """A model's fit at the animal, then at its days (held): every record's
+    content and each design's constants, as bytes (equal bytes are equal
+    numbers, to the bit)."""
+    animal = cs.fit_content_series(
+        sessions,
+        model=model,
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="animal"),
+    )
+    day = cs.fit_content_series(
+        sessions,
+        model=model,
+        kind="No SWR",
+        settings=vr.VisitRateSettings(fit_by="day"),
+        animal_fit=animal,
+    )
+    out = []
+    for fit in (animal, day):
+        out.append(fit.records)
+        for design in fit.designs.values():
+            out.append(
+                None
+                if design is None
+                else (
+                    design.coef_names,
+                    design.basis_record(),
+                    design.standardization_record(),
+                    design.log_penalty_record(),
+                )
+            )
+    return pickle.dumps(out)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("model", ["C6", "Q-recency"])
+def test_a_fit_with_its_design_cache_is_the_fit_without_it(monkeypatch, model):
+    """Each fit builds its designs with one ``DesignCache``: the records and
+    the designs are those built without it, to the bit, and the cache was
+    read (it holds pieces)."""
+    sessions = _unit(n_visits=40, keys=(KEY, ("a1", "20200102", "02_r1")))
+    caches = []
+
+    class Recorded(cs.DesignCache):
+        def __init__(self) -> None:
+            super().__init__()
+            caches.append(self)
+
+    monkeypatch.setattr(cs, "DesignCache", Recorded)
+    cached = _fit_bits(sessions, model)
+    assert caches and all(len(c) and c.nbytes > 0 for c in caches)
+    monkeypatch.setattr(cs, "DesignCache", lambda: None)
+    assert _fit_bits(sessions, model) == cached
 
 
 # --- A simulated unit ----------------------------------------------------------------

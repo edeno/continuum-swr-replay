@@ -201,6 +201,7 @@ from continuum_swr_replay.analysis.regression.support import require_tested_pena
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Design,
+    DesignCache,
     LinearFunctional,
     Slope,
     Smooth,
@@ -1089,7 +1090,9 @@ def _require_weak_penalty(design: Design) -> None:
         require_tested_penalized(design, read)
 
 
-def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
+def refuse_event_level_columns(
+    design: Design, rows: pd.DataFrame, cache: DesignCache | None = None
+) -> None:
     """Refuse a design column that is the same on every row of each event
     and not zero on every row (a column zero on every row has no data: the
     fitter's support rule makes it inactive).
@@ -1105,13 +1108,15 @@ def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
         Built on ``rows``.
     rows : pd.DataFrame
         The rows, with :data:`UNIT`.
+    cache : DesignCache, optional
+        The design's pieces built before (``terms.DesignCache``).
 
     Raises
     ------
     ValueError
         Naming the columns that are constant within every event.
     """
-    X = design.build(rows).X
+    X = design.build(rows, cache=cache).X
     order = np.argsort(rows[UNIT].to_numpy(), kind="stable")
     events = rows[UNIT].to_numpy()[order]
     starts = np.flatnonzero(np.r_[True, events[1:] != events[:-1]])
@@ -1162,6 +1167,7 @@ def build_content_design(
     rows: pd.DataFrame,
     settings: sf.VisitRateSettings,
     references: Mapping[SessionKey, int] | None = None,
+    cache: DesignCache | None = None,
 ) -> Design:
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
@@ -1177,7 +1183,9 @@ def build_content_design(
     ``references`` (:func:`reference_arms`, by session in the fit's order):
     each session's reference arm in the arm baseline, so that an arm with no
     content in a session loses its rows there and the other arms keep theirs
-    (module docstring); without it every session's reference is arm 0."""
+    (module docstring); without it every session's reference is arm 0.
+    ``cache`` (``terms.DesignCache``): the pieces of designs built before,
+    read again where they are the same (the design is the same, to the bit)."""
     terms = model_terms(model, settings)
     if references:
         first = next(iter(references.values()))
@@ -1190,12 +1198,12 @@ def build_content_design(
     categories = {t.column for t in terms if isinstance(t, Category)}
     per_day = [c for c in PER_DAY if c in categories]
     design = build_design(
-        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day
+        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day, cache=cache
     )
     if references:
         design = design.with_baseline_references(ARM, references)
     _require_weak_penalty(design)
-    refuse_event_level_columns(design, rows)
+    refuse_event_level_columns(design, rows, cache)
     return design
 
 
@@ -2453,6 +2461,9 @@ def fit_content_series(
         ),
     )
     plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    # one cache for this call: the event-level check and each unit's fit read
+    # each design column once
+    cache = DesignCache()
     built: dict[tuple, tuple[dict, dict]] = {}
 
     def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
@@ -2467,7 +2478,9 @@ def fit_content_series(
         reads = [*term_reads(model_terms(reduced, plain)), UNIT]
         on = pd.concat([rows[reads] for rows in own.values()], ignore_index=True)
         references = reference_arms(own)
-        return UnitDesign(build_content_design(reduced, on, plain, references), own)
+        return UnitDesign(
+            build_content_design(reduced, on, plain, references, cache), own
+        )
 
     fits = fit_units(
         unit_design,
@@ -2483,6 +2496,7 @@ def fit_content_series(
         held_log_penalties=settings.held_log_penalties,
         start_log_penalties=settings.start_log_penalties,
         penalties_from=None if animal_fit is None else animal_fit.records,
+        cache=cache,
         collinearity=collinearity,
     )
     designs, records = {}, []
