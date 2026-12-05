@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
-    compute_local_state_collapse_details,
     compute_non_local_during_movement,
     compute_state_fraction_during_movement,
 )
@@ -70,16 +69,3 @@ class TestImmobileGapBreaksEpisodes:
         assert int(row["n_nonlocal_movement_events"]) == 2, (
             f"expected 2 events, got {int(row['n_nonlocal_movement_events'])}"
         )
-
-    def test_collapse_details_split_by_immobile_gap(self):
-        details = compute_local_state_collapse_details(
-            _three_row_frame(),
-            speed_threshold=4.0,
-            local_prob_threshold=0.5,
-            sampling_frequency=1.0,
-        )
-        # Two 1-bin episodes, not one 3-second episode.
-        assert len(details) == 2
-        # Each episode has a single bin so start_time == end_time.
-        for _, row in details.iterrows():
-            assert row["start_time"] == row["end_time"]

@@ -302,25 +302,6 @@ def _omission_streak(reward_lag_matrix: np.ndarray) -> np.ndarray:
     return out
 
 
-def validate_uncertainty_inputs(
-    stop_table: pd.DataFrame,
-    *,
-    switch_window: int = CANONICAL_SWITCH_WINDOW,
-    q_alpha: float = CANONICAL_LEAKY_Q_ALPHA,
-) -> None:
-    """Every check :func:`add_uncertainty_covariates` makes, without its columns.
-
-    For a reader that needs the stop table's canonical history validated but
-    reads neither ``omission_streak`` nor ``wsls_deviation``.
-
-    Raises
-    ------
-    KeyError, ValueError
-        As :func:`add_uncertainty_covariates`.
-    """
-    _validated_stop_table(stop_table, switch_window=switch_window, q_alpha=q_alpha)
-
-
 def _validated_stop_table(
     stop_table: pd.DataFrame, *, switch_window: int, q_alpha: float
 ) -> pd.DataFrame:

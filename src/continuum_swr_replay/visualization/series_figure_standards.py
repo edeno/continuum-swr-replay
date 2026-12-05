@@ -69,7 +69,6 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
 from continuum_swr_replay.visualization.palettes import (
     EVENT_KINDS,
     REFERENCE_COLOR,
-    readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
@@ -109,7 +108,6 @@ __all__ = [
     "mark_off_axis",
     "observed_axis",
     "observed_means",
-    "name_kinds",
     "not_in_run",
     "over_animals",
     "planned_animals",
@@ -921,23 +919,6 @@ def share_left_y_axis(ax: Axes, hide_spine: bool = False) -> None:
 def set_title(ax: Axes, title: str) -> None:
     """A panel's title, as Figure 2's: the small size, 3 pt above the axes."""
     ax.set_title(title, fontsize=SMALL_SIZE, pad=3)
-
-
-def name_kinds(ax: Axes, names: Mapping[str, str], x: float, top: float) -> None:
-    """Each kind's ``names[kind]`` in its color, in ``names``' order, one
-    under the other from ``top`` down, at ``x`` (axes fractions, left aligned), as
-    ``heldout_gain_panels.name_groups`` names the groups."""
-    for k, (kind, name) in enumerate(names.items()):
-        ax.text(
-            x,
-            top - 0.1 * k,
-            name,
-            transform=ax.transAxes,
-            ha="left",
-            va="top",
-            fontsize=SMALL_SIZE,
-            color=readable_text_color(KINDS[kind]),
-        )
 
 
 def events_in_table(events: pd.DataFrame) -> dict[str, int]:

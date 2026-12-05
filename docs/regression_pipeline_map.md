@@ -44,13 +44,13 @@ How the immobile time inside the well visits is spread over non-local probabilit
 
 Analysis of decoded posterior distributions.
 
-`get_conditional_non_local_posterior`, `load_conditional_posterior`, `get_map_step_distance`, `step_distance_from_nodes`, `map_estimate_to_map_nodes`, `track_distance_cm`, `normalized_replay_position_by_swr`, `get_map_speed`, `get_posterior_stats`
+`get_conditional_non_local_posterior`, `load_conditional_posterior`, `get_map_step_distance`, `step_distance_from_nodes`, `map_estimate_to_map_nodes`, `track_distance_cm`, `get_map_speed`, `get_posterior_stats`
 
 ### `src/continuum_swr_replay/analysis/decode_quality/quality_metrics.py`
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence`, `compute_non_local_event_context`, `compute_local_state_collapse_details`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`, `compute_session_quality_summary`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence`, `compute_non_local_event_context`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`, `compute_session_quality_summary`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -74,7 +74,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The paper's non-local event detector applied to a decode, on one time-indexed frame.
 
-`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`, `compute_swr_nl_event_counts`
+`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`
 
 ### `src/continuum_swr_replay/analysis/detection/ripple_tetrodes.py`
 
@@ -152,7 +152,7 @@ No-Spike periods: when the decoder holds the No-Spike state.
 
 The non-local event rule and the SWR-overlap classification of those events.
 
-`nonlocal_probability`, `nonlocal_state_probability`, `get_confident_times`, `detect_nonlocal_events`, `positive_duration_interval_mask`, `strict_overlap_matrix`, `event_strict_overlap_keys`, `event_strict_overlap_mask`, `nonlocal_event_bins_by_swr`, `get_overlap_times`, `classify_swr_overlap`, `classify_swr_overlap_geometry`
+`nonlocal_probability`, `nonlocal_state_probability`, `get_confident_times`, `detect_nonlocal_events`, `positive_duration_interval_mask`, `strict_overlap_matrix`, `event_strict_overlap_keys`, `event_strict_overlap_mask`, `get_overlap_times`, `classify_swr_overlap`, `classify_swr_overlap_geometry`
 
 ### `src/continuum_swr_replay/analysis/event_definition/swr_source.py`
 
@@ -260,7 +260,7 @@ How much the tetrodes fire, in the encoding model, at an event's decoded place.
 
 Analysis functions for manipulating and characterizing detected events.
 
-`get_immobile_events`, `get_event_start_end_times`, `get_event_durations_ms`
+`get_event_start_end_times`, `get_event_durations_ms`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_speed.py`
 
@@ -444,7 +444,7 @@ Canonical qvals value-block and arm-uncertainty joins.
 
 Value and uncertainty covariates computed from the behavioral stream: the canonical leaky-Q value history and the model-free behavioral-uncertainty covariates.
 
-`canonical_port_value_history`, `canonical_trial_switch_history`, `validate_uncertainty_inputs`, `add_uncertainty_covariates`
+`canonical_port_value_history`, `canonical_trial_switch_history`, `add_uncertainty_covariates`
 
 ### `src/continuum_swr_replay/analysis/behavior/covariates/history/visit_recency.py`
 
@@ -1434,7 +1434,7 @@ The drop of the rate before leaving that the event rule alone gives.
 
 Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
 
-`Planted`, `band_kernel`, `lognormal_duration`, `quantile_duration`, `draw_events`
+`Planted`, `lognormal_duration`, `quantile_duration`, `draw_events`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 

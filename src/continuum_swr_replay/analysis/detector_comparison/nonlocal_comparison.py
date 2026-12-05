@@ -264,24 +264,6 @@ class Comparison:
     directional: pd.DataFrame
 
 
-def comparison_files(run_dir: Path) -> list[Path]:
-    """Every file of the run :func:`read_comparison` and
-    :func:`nonlocal_event_memberships` read: the run's manifest and per-epoch
-    tables, and the inventory run's directional table (the well visits are the
-    caller's)."""
-    inventory_dir = (
-        inventory_comparison_root()
-        / read_manifest(run_dir)["settings"]["input_runs"]["inventory"]
-    )
-    return [
-        run_dir / "manifest.json",
-        *_epoch_paths(run_dir, "features"),
-        *_epoch_paths(run_dir, "state_shares"),
-        *_epoch_paths(run_dir, "pair_membership"),
-        inventory_dir / "report" / "directional_by_animal.csv",
-    ]
-
-
 def read_comparison(run_dir: Path, visits: Mapping[str, Visits]) -> Comparison:
     """The features run's compared events that start inside a well visit, and
     its inventory run's directional table.
