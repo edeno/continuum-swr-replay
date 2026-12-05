@@ -125,6 +125,23 @@ def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
     check_journal_limits(drawn)
 
 
+def test_the_first_row_follows_the_text(figure, drawn):
+    """a duration, b spatial extent, c replay speed (two stacked axes), d the
+    mean state probabilities, the narrow panel at the row's right (the lead,
+    2026-12-04: the text cites them in that order)."""
+    upper = [ax for ax in drawn.axes if ax.get_position().y0 > 0.6]
+    upper.sort(key=lambda ax: (round(ax.get_position().x0, 3), -ax.get_position().y0))
+    labels = [ax.get_xlabel() for ax in upper]
+    assert labels[:2] == ["Duration (ms)", "Spatial extent (cm)"]
+    assert labels[2:4] == ["", "Replay speed (cm/s)"]  # the stacked speed axes
+    state = upper[-1]
+    assert [t.get_text() for t in state.get_xticklabels()] == [
+        "Continuous",
+        "Fragmented",
+    ]
+    assert state.get_position().width < upper[0].get_position().width
+
+
 def test_e_and_f_are_two_joined_cells_each_closer_than_the_panels(figure, drawn):
     """e's two clocks and f's two kinds: each pair close on one y axis,
     labeled once; the gap between the panels wider; g narrower than h and a
