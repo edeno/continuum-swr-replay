@@ -252,8 +252,8 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   `origin/master` fast-forwarded 012ef5c8f -> e68b34815 (this branch's tip) after telling the regression
   session. The main checkout's local master was not touched. Work after this (the next run's branch
   `mpfc-arm-weights`, the parked `visit-and-tracking-rules`) is again outside master until a new yes.
-- The older mPFC analysis is removed on this branch (M43; the worker branches `mpfc-retire-older-code` and
-  `mpfc-retire-older-docs` merged 2026-12-05; master needs the lead's yes). Checked by me: the five moved
+- The older mPFC analysis is removed (M43; the worker branches `mpfc-retire-older-code` and
+  `mpfc-retire-older-docs` merged 2026-12-05; in `origin/master` since 04:17 on the lead's yes, a6c2557cb). Checked by me: the five moved
   functions are code-identical (`plain_responses.py`: `reindex_by`, `THETA_FORMULA`, `build_theta_design`,
   `fit_theta_modulation`; `mpfc_rows.py`: `swr_without_non_local`, `artifact_dropped_events`); the decode
   frame's path now comes from `decoding.files.decode_paths` and is the same path on all 238 analyzed epochs;
@@ -284,6 +284,12 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   decided: `plain_responses.py` (matched windows, theta-phase modulation) is tested but no stage calls it*,
   so M7's "theta is computed" is not yet true in any run; the fit record's `collinearity` is empty*; the
   summary has no firing-rate setting*, though the table above promises one.
+- Figure 7 at the figures' standards (2026-12-05, after the removal): the journal's full width (saved
+  17.3 cm; `fit_full_width`, `check_full_width`), the one legend with "(n = ... events)"
+  (`rate_series_panels.draw_kind_legend`, which takes the entries to draw since this change, agreed with the
+  regression session), the bands by `draw_band`. No draft mark: the run's 74 epochs are all among the
+  register's 238 analyzed epochs. Still over the height limit (about 22.2 cm against 20 cm), deferred with
+  the next run. Not in master yet.
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and

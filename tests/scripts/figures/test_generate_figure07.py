@@ -494,8 +494,29 @@ def test_the_figure_is_inside_the_journals_limits_in_the_ci_font(inputs):
 
     with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
         fig, _ = fig6.generate_figure(inputs)
-    assert fig.get_figwidth() == pytest.approx(6.5)
     check_journal_limits(fig)
+    plt.close(fig)
+
+
+@pytest.mark.parametrize("font", [None, "DejaVu Sans"])
+def test_the_figure_is_saved_at_the_journals_full_width(inputs, font):
+    """As Figures 3 to 6: the saved width is the journal's full page width
+    (``publication_style.check_full_width``), in the paper's font and in the
+    font of a machine without it; the kinds' legend is the figures' one, with
+    each kind's number of events."""
+    from continuum_swr_replay.visualization.publication_style import (
+        check_full_width,
+    )
+
+    with matplotlib.rc_context({"font.sans-serif": [font]} if font else {}):
+        fig, _ = fig6.generate_figure(inputs)
+        check_full_width(fig)
+        (legend,) = fig.legends
+        labels = [t.get_text() for t in legend.get_texts()]
+    assert all(label.endswith(" events)") for label in labels), labels
+    assert [label.split(" (n = ")[0] for label in labels] == [
+        k for k in fig6.KIND_COLORS if k in inputs.events_by_kind
+    ]
     plt.close(fig)
 
 
