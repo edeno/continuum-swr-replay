@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import matplotlib
@@ -72,7 +73,7 @@ class TestFigure:
         fig = figure.make_figure(summary, decoded)
         assert "".join(text.get_text() for text in fig.texts) == FIGURES["S1"].panels
         assert FIGURES["S1"].script == "scripts/figures/generate_supp_figure01.py"
-        figure.check_journal_limits(fig)
+        figure.check_full_width(fig)
         plt.close(fig)
 
     def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(
@@ -83,5 +84,37 @@ class TestFigure:
         still placed and no wider than the journal's page."""
         with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
             fig = figure.make_figure(summary, decoded)
-            figure.check_journal_limits(fig)
+            figure.check_full_width(fig)
         plt.close(fig)
+
+    def test_main_saves_the_figure_and_what_it_was_drawn_from(
+        self, decoded, monkeypatch, tmp_path
+    ):
+        """The figure is saved with its record: the script, the commit, the
+        simulated recording's settings and the sweep summary's sha256; the
+        recording's numbers go where they are asked to."""
+        from continuum_swr_replay.runs.io import sha256_file
+
+        monkeypatch.setattr(figure, "simulate_and_decode", lambda *args: decoded)
+        numbers = tmp_path / "recording.json"
+        figure.main(
+            ["--output-dir", str(tmp_path / "out"), "--recording-numbers", str(numbers)]
+        )
+        record = json.loads(
+            (tmp_path / "out" / "supp_figure01.provenance.json").read_text()
+        )
+        assert record["produced_by"] == "scripts/figures/generate_supp_figure01.py"
+        assert record["git_commit"]
+        simulation = record["simulation"]
+        assert simulation["n_neurons"] == figure.N_NEURONS
+        assert simulation["seed"] == 0
+        assert simulation["shuffle_seed"] == figure.SHUFFLE_RUN_SEED
+        assert (
+            simulation["sliding_window"]["window_duration_s"]
+            == figure.CONFIG.window_duration_s
+        )
+        assert record["sweep_summary"] == {
+            "path": figure.SUMMARY_PATH.name,
+            "sha256": sha256_file(REPO / figure.SUMMARY_PATH),
+        }
+        assert numbers.exists() and (tmp_path / "out" / "supp_figure01.pdf").exists()

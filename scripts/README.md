@@ -89,9 +89,9 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`. Their scripts run the stages of the series' runner
 (`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`):
-`_series_families.py` (not a script) registers the content and mPFC families there and
-imports the rate family (`analysis/replay_models/rate/rate_series_family.py`); every
-series script imports it.
+`_series_families.py` (not a script) registers the mPFC family there and imports the
+rate and content families (`analysis/replay_models/rate/rate_series_family.py`,
+`analysis/replay_models/content/content_series_family.py`); every series script imports it.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
@@ -122,7 +122,7 @@ series script imports it.
 - `generate_supp_figure02.py` — Figure 2's supplement (S2), thirteen panels in six rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal; the share of each detector's events that each other detector's events overlap (reads every analyzed epoch's decode frame with `--workers` processes, 4 by default).
 
 ## `workflows/` — runners that run other scripts
-- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--with-tables --dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
+- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
 
 ## `checks/` — parity, audits, checks and doc writers
 - `_report.py` — not a script: the command line and markdown table several reports share, imported as `scripts.checks._report`.
@@ -146,6 +146,7 @@ series script imports it.
 - `write_regression_reference.py` — writes those cases' outputs to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
+- `run_test_shards.py` — runs test files in parallel shards, one pytest process and one log each, balanced by the last run's times, and prints the failures at the end ([../tests/README.md](../tests/README.md), "Running in parallel shards").
 
 ## `reported/` — the reported values
 

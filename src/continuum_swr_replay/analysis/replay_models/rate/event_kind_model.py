@@ -68,7 +68,7 @@ depends on the covariates; it does not predict, at a start, the kind of the
 event.
 
 **The rows.** The events are those that the two rate models count as starts
-(the same cohort step, ``visit_rate.cohort_rows``, the same bins kept): each
+(the same cohort step, ``visit_cohort.cohort_rows``, the same bins kept): each
 in-visit at-risk bin gives one row for each of its SWR starts and one for each
 of its No SWR starts, with the bin's columns. So an event that starts in the
 bin where ``rew`` becomes 1, before the bin's left edge reaches the pump
@@ -76,7 +76,7 @@ onset, has ``rew`` 0, as its start bin has (the left-edge rule); the lags of
 its past events are from the bin's first at-risk instant
 (``visit_design.visit_timebins``' ``risk_start_s``), so the event whose dead
 time ended inside the start bin is a past event at the lag of the dead time
-(``event_history.MIN_LAG_S``). :func:`kind_cohort_rows` checks
+(``visit_cohort.MIN_LAG_S``). :func:`kind_cohort_rows` checks
 that a session's rows are exactly the two kinds' counted starts and records
 the numbers (``rows``, ``starts_swr``, ``starts_no_swr``), which each record
 holds summed over its unit. In a record of the kind model the series'
@@ -146,6 +146,7 @@ from continuum_swr_replay.analysis.regression.sessions import (
     UnitNotFitted,
 )
 
+from .. import visit_cohort as vc
 from ..declared_tests import KINDS
 from ..visit_design import KIND_GIVEN_AN_EVENT
 from . import visit_rate as vr
@@ -191,22 +192,22 @@ def kind_cohort_rows(
 ) -> vr.CohortRows:
     """One session's rows of the kind model: one row per counted start.
 
-    The two kinds' cohort rows (``visit_rate.cohort_rows``) are the same
+    The two kinds' cohort rows (``visit_cohort.cohort_rows``) are the same
     bins (the shared risk set; checked). Each bin gives one row for each of
     its SWR starts (``is_swr`` 1) and one for each of its No SWR starts
     (``is_swr`` 0), in the bins' order, with every column of the bin as the
     SWR rate's rows have it (so the series' "same kind" history is the past
-    SWR events) but the bin's count of starts (``visit_rate.RESPONSE``): each
+    SWR events) but the bin's count of starts (``visit_cohort.RESPONSE``): each
     row is one event start.
 
     Parameters
     ----------
     stop_table, events, port_experiences : pd.DataFrame
-        As ``visit_rate.cohort_rows`` takes them.
+        As ``visit_cohort.cohort_rows`` takes them.
     excluded_intervals : pd.DataFrame, optional
     bin_s : float
     qvals : pd.DataFrame, optional
-        As ``visit_rate.cohort_rows`` takes them.
+        As ``visit_cohort.cohort_rows`` takes them.
 
     Returns
     -------
@@ -226,7 +227,7 @@ def kind_cohort_rows(
         starts.
     """
     swr, no_swr = (
-        vr.cohort_rows(
+        vc.cohort_rows(
             stop_table,
             events,
             port_experiences,
@@ -244,7 +245,7 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
     """One session's rows of the kind model, from its two kinds' cohort rows.
 
     The rule of :func:`kind_cohort_rows`, on the two kinds' cohort rows
-    already made (``visit_rate.cohort_rows``), so that a runner makes each
+    already made (``visit_cohort.cohort_rows``), so that a runner makes each
     kind's cohort rows once and reads the kind model's rows from them: the
     two kinds' rows are the same bins (checked); each bin gives one row for
     each of its SWR starts (``is_swr`` 1) and one for each of its No SWR
@@ -255,7 +256,7 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
     ----------
     swr, no_swr : CohortRows
         One session's cohort rows of SWR and of No SWR
-        (``visit_rate.cohort_rows``, the same bins). The visit covariates are
+        (``visit_cohort.cohort_rows``, the same bins). The visit covariates are
         read from the SWR rows.
 
     Returns

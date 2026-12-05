@@ -77,11 +77,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate impor
     recording_day_index,
     scale_reference,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_tables import (
-    cached_experiences,
-    epoch_id,
-    read_session_table,
-)
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     SINCE_PATCH_SWITCH,
     SINCE_RULE_CHANGE,
@@ -91,6 +86,11 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     visit_covariates,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import visit_timebins
+from continuum_swr_replay.analysis.replay_models.visit_tables import (
+    cached_experiences,
+    epoch_id,
+    read_session_table,
+)
 from continuum_swr_replay.paths import replay_content_dir, table_path
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.fit_provenance import (
@@ -98,7 +98,7 @@ from continuum_swr_replay.runs.fit_provenance import (
     write_fit_provenance,
 )
 from continuum_swr_replay.runs.io import json_ready
-from continuum_swr_replay.tables.io import read_table, write_atomically
+from continuum_swr_replay.tables.io import read_table, write_parquet_atomically
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     subset_max_per_animal,
@@ -402,9 +402,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     outputs = output_paths(smoke=args.max_per_animal is not None)
     outputs["terms"].parent.mkdir(parents=True, exist_ok=True)
     for name, table in (("terms", terms), ("pairs", pairs)):
-        write_atomically(
-            outputs[name], lambda path, t=table: t.to_parquet(path, index=False)
-        )
+        write_parquet_atomically(table, outputs[name])
         write_fit_provenance(
             outputs[name],
             table_records,

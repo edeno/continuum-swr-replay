@@ -16,7 +16,6 @@ from continuum_swr_replay.analysis.behavior.covariates import (
 )
 from continuum_swr_replay.data_loaders.constants import OMISSION_KNOWN_LATENCY_SEC
 from continuum_swr_replay.data_loaders.trials import (
-    align_port_experiences_to_task_records,
     make_port_experiences_df,
     make_trials_df_from_well_visits,
     make_well_visits_df,
@@ -688,67 +687,6 @@ def test_censored_terminal_beam_sample_does_not_create_a_trial():
     assert experiences.empty
 
 
-def test_task_record_alignment_allows_only_audited_boundary_extras():
-    experiences = pd.DataFrame(
-        {
-            "experience_id": [0, 1, 2, 3],
-            "movement_trial_number": pd.array([pd.NA, 1, 2, 3], dtype="Int64"),
-            "is_initial_experience": [True, False, False, False],
-            "is_boundary_derived": [False] * 4,
-            "outcome_observed": [True] * 4,
-            "port": [5, 0, 2, 4],
-            "patch": [3, 1, 2, 3],
-            "arrival_time": [0.0, 10.0, 20.0, 30.0],
-            "departure_time": [1.0, 11.0, 21.0, 31.0],
-            "first_poke_in_time": [0.0, 10.0, 20.0, 30.0],
-            "final_poke_out_time": [1.0, 11.0, 21.0, 31.0],
-            "n_physical_poke_bouts": [1] * 4,
-            "reward_on_time": [np.nan, 10.2, np.nan, 30.2],
-            "outcome_known_time": [0.3, 10.2, 20.3, 30.2],
-            "is_reward": [False, True, False, True],
-        }
-    )
-    comrie = pd.DataFrame(
-        {
-            "trial_number_by_epoch": [0, 1, 2],
-            "leaf": [1, 3, 5],
-            "reward": [True, False, True],
-            "poke_in_ts": [10.0, 20.0, 30.0],
-            "poke_out_ts": [11.0, 21.0, 31.0],
-        }
-    )
-
-    aligned = align_port_experiences_to_task_records(experiences, comrie)
-
-    assert aligned["is_in_task_record"].tolist() == [False, True, True, True]
-    assert aligned["task_record_number"].tolist()[1:] == [0, 1, 2]
-    assert aligned.attrs["leading_physical_experiences"] == 1
-    assert aligned.attrs["trailing_physical_experiences"] == 0
-    assert aligned.attrs["max_abs_poke_time_difference_s"] == pytest.approx(0.0)
-
-
-def test_task_record_alignment_rejects_an_internal_behavior_mismatch():
-    experiences = pd.DataFrame(
-        {
-            "port": [0, 2, 4],
-            "is_reward": [True, False, True],
-            "arrival_time": [10.0, 20.0, 30.0],
-            "departure_time": [11.0, 21.0, 31.0],
-        }
-    )
-    comrie = pd.DataFrame(
-        {
-            "leaf": [1, 4, 5],
-            "reward": [True, False, True],
-            "poke_in_ts": [10.0, 20.0, 30.0],
-            "poke_out_ts": [11.0, 21.0, 31.0],
-        }
-    )
-
-    with pytest.raises(ValueError, match="contiguous port/reward sequence"):
-        align_port_experiences_to_task_records(experiences, comrie)
-
-
 def test_a_loader_input_without_a_required_column_is_refused_by_name():
     """The loaders use the package's one required-column check."""
     with pytest.raises(
@@ -762,10 +700,3 @@ def test_a_loader_input_without_a_required_column_is_refused_by_name():
         photogate_engagement_at_times(
             np.array([1.0]), pd.DataFrame({"start_time": [0.0], "port": [0]})
         )
-    experiences = pd.DataFrame(
-        {"port": [0], "is_reward": [1], "arrival_time": [0.0], "departure_time": [1.0]}
-    )
-    with pytest.raises(
-        ValueError, match=r"^task_records lacks required column\(s\) \['reward'\]$"
-    ):
-        align_port_experiences_to_task_records(experiences, pd.DataFrame({"port": [0]}))

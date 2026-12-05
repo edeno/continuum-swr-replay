@@ -476,11 +476,9 @@ STORED_RIPPLE_READERS = {
     "src/continuum_swr_replay/analysis/event_definition/classified_table.py": (
         "assert_drawn_class_matches_ripples, a parameter of Figure 2's check"
     ),
-    "src/continuum_swr_replay/visualization/figurl.py": "the decode's figurl view",
     "src/continuum_swr_replay/visualization/plots.py": "decode-session plots",
     "src/continuum_swr_replay/visualization/animation.py": "docstring example",
     "src/continuum_swr_replay/visualization/__init__.py": "docstring example",
-    "scripts/decoding/run_decoding_bandit.py": "the decode's figurl view",
     "scripts/detection/run_swr_detection.py": "the Kay version check against it",
     "scripts/checks/check_data_availability.py": "which decode inputs load",
     # The figures set ``data["ripple_times"]`` from the source before drawing
@@ -512,9 +510,6 @@ DECODE_FRAME_READERS = {
     "src/continuum_swr_replay/analysis/detection/detection_inputs.py": (
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
-    ),
-    "src/continuum_swr_replay/analysis/detector_comparison/example_windows.py": (
-        "grid, speed, posterior and position; its events are the comparison's tables"
     ),
     "scripts/detector_comparison/run_event_features.py": (
         "reads it through with_swr_source; its events are the comparison's tables"

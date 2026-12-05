@@ -118,7 +118,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import logging
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -128,12 +127,11 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
@@ -142,7 +140,6 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_heldout,
     read_summaries,
 )
-from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_CELLS,
@@ -164,11 +161,9 @@ from continuum_swr_replay.visualization.content_series_panels import (
     merged_share_tables,
     pairs,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
-    check_full_width,
-    check_journal_limits,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
@@ -203,21 +198,16 @@ RATE_TABLES = (OBSERVED_SHARES, over_animals(OBSERVED_SHARES))
 
 
 def read_content_inputs(
-    run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    heldout: Path | None = None,
+    run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
-    """The summary tables :data:`TABLES` of the content run ``run_dir`` (by
-    default ``paths.content_series_run_dir()``),
-    :data:`RATE_TABLES` from ``rates_dir``'s ``summaries/`` (by default the
-    same run) and the held-out gains of the stage ``heldout`` (by default the
-    pinned one, ``paths.series_heldout_dir("content")``)."""
-    if run_dir is None:
-        run_dir = paths.content_series_run_dir()
+    """The summary tables :data:`TABLES` of the content run ``run_dir``
+    (``series_comparison.series_run``), :data:`RATE_TABLES` from
+    ``rates_dir``'s ``summaries/`` (None: the same run) and the held-out
+    gains of the stage ``heldout``."""
     return (
         read_summaries(run_dir, TABLES)
         | read_summaries(rates_dir or run_dir, RATE_TABLES)
-        | read_heldout(heldout or paths.series_heldout_dir("content"))
+        | read_heldout(heldout)
     )
 
 
@@ -363,29 +353,15 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.content_run_dir or paths.content_series_run_dir()
+    run_dir, heldout = series_run("content", args.content_run_dir)
     rates_dir = args.rates_dir or run_dir
-    heldout = (
-        only_heldout_dir(run_dir)
-        if args.content_run_dir
-        else paths.series_heldout_dir("content")
-    )
     fig = generate_figure(read_content_inputs(run_dir, rates_dir, heldout))
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure05", base_dir=args.output_dir)
     record = figure_record(
         run_dir, TABLES, produced_by(__file__), run_key="content_series_run"
     )
     record["rates"] = rates_record(args.rates_dir, run_dir, RATE_TABLES)
     record["heldout"] = heldout_files_record(heldout)
-    write_json(
-        args.output_dir / "figure05.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    save_checked(fig, "figure05", args.output_dir, record)
     plt.close(fig)
 
 

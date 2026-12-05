@@ -125,10 +125,9 @@ Usage
 made before the canonical tables' rebuild and holds 242 epochs while the
 epoch register analyzes 238, which the script refuses without it. A draft
 reads the events of the register's analyzed epochs and those epochs' speed
-files only (``scripts/figures/_draft_inputs.py``,
-``epoch_register.analyzed_epoch_files``), carries the mark
-``publication_style.draw_draft_mark`` draws under everything, and records the
-mark's sentence and the epochs read in its provenance file.
+files only (``scripts/figures/_draft_inputs.py``: ``DraftReading``), carries
+the mark ``publication_style.draw_draft_mark`` draws under everything, and
+records the mark's sentence and the epochs read in its provenance file.
 """
 
 from __future__ import annotations
@@ -146,9 +145,11 @@ import pandas as pd
 from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
@@ -164,7 +165,7 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     read_rate_heldout,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    only_heldout_dir,
+    series_run,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
@@ -172,14 +173,13 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     rates_record,
     read_summaries,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
 )
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
@@ -188,10 +188,7 @@ from continuum_swr_replay.visualization.panel_layout import (
 )
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
-    check_full_width,
-    check_journal_limits,
     check_placement,
-    draw_draft_mark,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.rate_series_panels import (
@@ -216,12 +213,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    draft_record,
-    figure_events,
-    refuse_stale,
-)
+from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
@@ -255,36 +247,30 @@ HISTOGRAMS = {
 # ---------------------------------------------------------------------------
 
 
-def read_inputs(draft: bool = False) -> dict:
-    """The events and their speeds (panels a to d).
+def read_inputs(reading: DraftReading | None = None) -> dict:
+    """The events that start inside a well visit and their speeds (panels a
+    to d), read by ``reading`` (``_draft_inputs.DraftReading``; in full by
+    default).
 
-    Without ``draft``, the event table and the speed folder must hold the
-    epoch register's analyzed epochs (``_draft_inputs.figure_events``,
-    ``epoch_register.analyzed_epoch_files``) and the speed run must be
-    current (``reported.inputs.output_staleness``, as the events summary
-    checks it); with it, the events of those epochs and their speed files
-    only, and the draft's record (``"draft"``: the mark's sentence, the
-    epochs read and why the run is stale, if it is).
+    In full, the event table and the speed folder must hold the epoch
+    register's analyzed epochs and the speed run must be current
+    (``reported.inputs.output_staleness``, as the events summary checks it);
+    a draft reads the events of those epochs and their speed files only, and
+    keeps why the run is stale, if it is.
     """
+    reading = reading or DraftReading()
     inputs = default_inputs()
-    events = figure_events(
-        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
-    speed_paths = analyzed_epoch_files(inputs.event_speed, draft=draft)
+    speed_paths = reading.files(inputs.event_speed)
     # the speed run's manifest, as the events summary checks it
-    stale = refuse_stale(
-        [
-            output_staleness(
-                inputs.event_speed,
-                event_table_sha256=sha256_file(inputs.event_table),
-            )
-        ],
-        draft,
+    reading.stale(
+        output_staleness(
+            inputs.event_speed, event_table_sha256=sha256_file(inputs.event_table)
+        )
     )
-    events = with_event_speed(events, list(speed_paths.values()))
-    if not draft:
-        return {"events": events}
-    return {"events": events, "draft": draft_record(list(speed_paths), stale)}
+    return {"events": with_event_speed(events, speed_paths)}
 
 
 RATE_TABLES = ("values", values_over_animals(JOINT), "plain_rates")
@@ -293,26 +279,19 @@ for the run's animals, which h's held-out gains must cover."""
 
 
 def read_rate_inputs(
-    run_dir: Path | None = None,
-    rates_dir: Path | None = None,
-    heldout: Path | None = None,
+    run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`RATE_TABLES` of the rate series run
-    ``run_dir`` (by default the pinned run, ``paths.rate_series_root() /
-    paths.RATE_SERIES_RUN``), the observed rates of panels e and f
-    (``rate_series_panels.OBSERVED_TABLES``) from ``rates_dir``'s
-    ``summaries/`` (by default the run's) and panel h's held-out gains
-    (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the held-out
-    stage ``heldout`` (by default ``paths.series_heldout_dir("rate")``), whose run must
-    have the same fits as ``run_dir``."""
-    if run_dir is None:
-        run_dir = paths.rate_series_run_dir()
+    ``run_dir`` (``series_comparison.series_run``), the observed rates of
+    panels e and f (``rate_series_panels.OBSERVED_TABLES``) from
+    ``rates_dir``'s ``summaries/`` (None: the run's) and panel h's held-out
+    gains (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the
+    held-out stage ``heldout``, whose run must have the same fits as
+    ``run_dir``."""
     return (
         read_summaries(run_dir, RATE_TABLES)
         | read_summaries(rates_dir or run_dir, OBSERVED_TABLES)
-        | read_rate_heldout(
-            run_dir, heldout or paths.series_heldout_dir("rate"), FIGURE3_HELDOUT_TERMS
-        )
+        | read_rate_heldout(run_dir, heldout, FIGURE3_HELDOUT_TERMS)
     )
 
 
@@ -387,7 +366,6 @@ def median_key(fig, kinds) -> None:
                color=REFERENCE_COLOR)
         for marker, _ in MEDIAN_KEY
     ]  # fmt: skip
-    fig.draw_without_rendering()
     to_figure = fig.transFigure.inverted()
     box = kinds.get_window_extent().transformed(to_figure)
     key = fig.legend(
@@ -521,9 +499,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     ``series_figure_standards.grid_figure``, the upper row in the room above it,
     its saved width fitted to the journal's full width
     (``panel_layout.fit_full_width``), its letters placed and its placement
-    checked, the kinds named above the panels and, for a draft
-    (``inputs["draft"]``), the draft's mark under everything
-    (``publication_style.draw_draft_mark``)."""
+    checked and the kinds named above the panels."""
     events = inputs["events"]
     fig, axes = grid_figure(
         (DATA_ROW, MODEL_ROW), above=UPPER_HEIGHT + ROW_GAP,
@@ -566,7 +542,6 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     draw_heldout(axes["heldout"], rates, FIGURE3_HELDOUT_TERMS)
 
     fit_full_width(fig)
-    fig.draw_without_rendering()
     panels_by_letter = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c, ax_c_cumulative], "d": [ax_d],
         "e": visit, "f": [axes[name] for name in JOINED[1]],
@@ -575,8 +550,6 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     place_letters(fig, panels_by_letter, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, panels_by_letter)
     median_key(fig, draw_kind_legend(fig, events_in_table(events)))
-    if "draft" in inputs:
-        draw_draft_mark(fig, inputs["draft"]["draft"])
     return fig
 
 
@@ -612,29 +585,16 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--show", action="store_true")
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    run_dir = args.rate_run_dir or paths.rate_series_run_dir()
+    run_dir, heldout = series_run("rate", args.rate_run_dir)
     rates_dir = args.rates_dir or run_dir
-    heldout = (
-        only_heldout_dir(run_dir)
-        if args.rate_run_dir
-        else paths.series_heldout_dir("rate")
-    )
-    inputs = read_inputs(args.draft)
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(reading)
     fig = generate_figure(inputs, read_rate_inputs(run_dir, rates_dir, heldout))
-    check_journal_limits(fig)
-    check_full_width(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "figure03", base_dir=args.output_dir)
     record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))
     record["rates"] = rates_record(args.rates_dir, run_dir, OBSERVED_TABLES)
     record["heldout"] = heldout_record(heldout)
-    record |= inputs.get("draft", {})
-    write_json(
-        args.output_dir / "figure03.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    reading.finish(fig, record)
+    save_checked(fig, "figure03", args.output_dir, record)
     if args.show:
         plt.show()
     else:

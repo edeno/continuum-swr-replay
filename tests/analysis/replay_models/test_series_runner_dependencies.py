@@ -66,7 +66,7 @@ def run_dir(tmp_path, monkeypatch):
         return folder
 
     monkeypatch.setattr(rs, "code_state", lambda: {"commit": COMMIT, "dirty": False})
-    monkeypatch.setattr(rs, "DEPENDENCY_POLL_S", 0.02)
+    monkeypatch.setattr(sp, "DEPENDENCY_POLL_S", 0.02)
     return install
 
 

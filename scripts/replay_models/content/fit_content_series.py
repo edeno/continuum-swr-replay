@@ -5,8 +5,8 @@ The series is ``content_series.MODELS`` and its length-adjusted variants
 (``content_series.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
 their claims and status, the code state, the manifest and the launcher are the
 series' runner's (``analysis/replay_models/series_runner.py``, the family
-``content`` of ``scripts/replay_models/_series_families.py``); this script makes
-the content rows and the fits, and
+``content`` of ``analysis/replay_models/content/content_series_family.py``,
+where its stages are); this script runs the content rows and the fits, and
 ``read_content_series.py`` the readings.
 
 Commands:
@@ -39,7 +39,7 @@ Commands:
   planned or not), the previous event's columns of ``joint:prev``
   (``content_series.with_previous_events``). Last, the events whose start
   the rate design does not count are left out (by the rate design's own list
-  for the session and kind, ``visit_rate.not_at_risk_starts``, so that the
+  for the session and kind, ``visit_cohort.not_at_risk_starts``, so that the
   two families analyze the same events) and counted per session, by reason
   (``content_series.leave_out_not_at_risk``; stored under
   ``events_not_at_risk_left_out``); they stay earlier events of their visits
@@ -53,9 +53,9 @@ Commands:
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the curves' penalties of the animal fit of the same run
   (``content_series.fit_content_series`` with ``animal_fit``,
-  ``_series_families.content_fit``). Stored as
+  ``content_series_family.content_fit``). Stored as
   ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (the ``ContentSeriesFit``
-  whole after ``series_io``'s header, ``_series_families.save_content_fit``)
+  whole after ``series_io``'s header, ``content_series_family.save_content_fit``)
   and its records as JSON lines beside it.
 - ``manifest``, ``clear-claims``: as the rate series runner's.
 
@@ -76,139 +76,31 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-import pandas as pd
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_runner as rs,
 )
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
-    content_series as cs,
+    content_series_family as content,
 )
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
-    content_series_simulation as sim,
-)
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
-    visit_tables as vt,
-)
-from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from scripts.replay_models import _series_families  # noqa: E402, F401
 
-FAMILY = "content"
 #: The stages this script runs.
 STAGES = ("cohort", "fit")
-
-
-def make_plan(argv: Sequence[str]) -> Path:
-    """Write a content series run's plan; returns the run folder."""
-    return rs.make_plan(argv, FAMILY, vt.load_content_tables)
-
-
-def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
-    """One animal's rows of every kind of the run (module docstring)."""
-    tables = vt.load_content_tables()
-    rs.check_inputs(plan, tables)
-    planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
-    present = [k for k in planned if k in tables.event_arms]
-    reference = cs.reference_log_duration(
-        pd.concat([tables.event_arms[k] for k in present], ignore_index=True)
-    )
-    keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
-    response = plan.parsed_response
-    outputs, truths = [], []
-    contexts = {}
-
-    def draw(kind: str, rows: dict) -> dict:
-        # every kind is drawn (each from its own random streams, so a kind's
-        # draw does not depend on which kinds are planned): the previous
-        # event's columns read both kinds' fitted shares; the draw's context,
-        # of every event, is kept (the truth reads it below)
-        contexts[kind] = sim.animal_context(rows, seed=response.seed)
-        return sim.draw_response(
-            rows,
-            response.scenario,
-            seed=response.seed,
-            reference_log_duration=reference,
-        )
-
-    fitted = cs.fitted_cohort(
-        pd.concat([tables.event_arms[k] for k in keys], ignore_index=True),
-        {k: tables.experiences_of(k) for k in keys},
-        pd.concat([tables.visits_of(k) for k in keys], ignore_index=True),
-        tables.not_at_risk_of,
-        kinds=[rs.KINDS[kind] for kind in plan.kinds],
-        reference_log_duration=reference,
-        draw=draw if response.simulated else None,
-    )
-    cohort = fitted.cohort
-    for kind in plan.kinds:
-        rows = fitted.rows[rs.KINDS[kind]]
-        left_out = fitted.left_out[rs.KINDS[kind]]
-        without = [
-            "/".join(k) for k in plan.session_keys(piece.animal) if k not in rows
-        ]
-        if rs.KINDS[kind] in contexts and rows:
-            # the truth of the fitted rows, with the draw's context
-            truths.append(
-                sim.truth_table(
-                    rows,
-                    response.scenario,
-                    seed=response.seed,
-                    settings=plan.visit_settings(plan.fit_bys[0]),
-                    fit_bys=plan.fit_bys,
-                    context=contexts[rs.KINDS[kind]],
-                )
-            )
-        path = rs.write_cohort(
-            plan,
-            piece,
-            run_dir,
-            kind,
-            {
-                "cohort": rows,
-                "counts": cohort.counts,
-                "reference_log_duration": reference,
-                cs.NOT_AT_RISK_LEFT_OUT: left_out,
-                "sessions_without_events": without,
-            },
-            {
-                "n_sessions": len(rows),
-                "n_rows": int(sum(len(r) for r in rows.values())),
-                "reference_log_duration": reference,
-                cs.NOT_AT_RISK_LEFT_OUT: int(
-                    sum(c["events"] for c in left_out.values())
-                ),
-                "sessions_without_events": without,
-                "n_sessions_without_events": len(without),
-            },
-        )
-        outputs.append(path)
-    if truths:
-        path = sp.truth_path(run_dir, piece.animal)
-        rs.write_parquet(
-            path,
-            pd.concat(truths, ignore_index=True).assign(
-                scenario=response.scenario, seed=response.seed
-            ),
-            plan=plan,
-        )
-        rs.provenance(plan, piece, path)
-        outputs.append(path)
-    return outputs
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     rs.stage_main(
         argv,
-        FAMILY,
+        content.FAMILY,
         STAGES,
         {
-            "cohort": lambda plan, piece, run_dir, args: cohort_piece(
+            "cohort": lambda plan, piece, run_dir, args: content.cohort_piece(
                 plan, piece, run_dir
             )
         },
         description=__doc__.splitlines()[0],
-        make_plan=make_plan,
+        make_plan=content.make_plan,
     )
 
 

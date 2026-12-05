@@ -1,7 +1,7 @@
 """Synthetic cohorts of the visit rate series' tests.
 
 :func:`synthetic_visit_rows` lays the in-visit at-risk bins of one session as
-the cohort step returns them (``visit_rate.cohort_rows``), with zero counts.
+the cohort step returns them (``visit_cohort.cohort_rows``), with zero counts.
 A test draws the counts from a planted rate (:class:`PlantedClocks` and a
 reward effect: :func:`constant_ratio`, :func:`from_curves`), here by
 :func:`planted_cohort`, and can give each visit synthetic covariates

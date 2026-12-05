@@ -54,13 +54,13 @@ from continuum_swr_replay.paths import (
     processed_data_dir,
 )
 from continuum_swr_replay.runs.io import (
-    analyzed_run_epochs,
+    analyzed_decodes,
     output_path,
     read_manifest,
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.tables.io import read_table, write_atomically
+from continuum_swr_replay.tables.io import read_table, write_parquet_atomically
 
 EXPOSURE_ATOL_S = 1e-6
 """How far a rebuilt exposure may be from the stored one (s)."""
@@ -114,18 +114,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     manifest = read_manifest(run)
     inventory = manifest["settings"]["input_runs"]["inventory"]
     inventory_dir = inventory_comparison_root() / inventory
-    jobs = [
-        (identifier, manifest["epochs"][identifier]["decode"]["sha256"], inventory_dir)
-        for identifier in analyzed_run_epochs(manifest, str(run))
-    ]
+    jobs = [(*decode, inventory_dir) for decode in analyzed_decodes(run)]
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         rows = list(pool.map(_epoch, jobs))
     out_dir = processed_data_dir() / EXPOSURE_IN_VISITS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
-    write_atomically(
-        out_dir / "exposure.parquet", lambda path: table.to_parquet(path, index=False)
-    )
+    write_parquet_atomically(table, out_dir / "exposure.parquet")
     write_json(
         out_dir / "manifest.json",
         {

@@ -91,7 +91,7 @@ def bin_rooms(
     Parameters
     ----------
     rows : pd.DataFrame
-        One session's bins (``visit_rate.cohort_rows``): ``stop_id``,
+        One session's bins (``visit_cohort.cohort_rows``): ``stop_id``,
         ``bin_start_s`` and ``bin_end_s``.
     stop_table : pd.DataFrame
         The session's stops: ``stop_id`` (one row per stop) and ``stop_end``.
@@ -223,7 +223,7 @@ def expected_drop(
     ----------
     rows : pd.DataFrame
         Bins of one kind's rows: ``visit_rate.LEAVING`` (s),
-        ``visit_rate.EXPOSURE`` (at-risk s), :data:`ROOM_START` and
+        ``visit_cohort.EXPOSURE`` (at-risk s), :data:`ROOM_START` and
         :data:`ROOM_END` (:func:`bin_rooms`).
     durations_s : np.ndarray, shape (n_durations,)
         The kind's durations (:func:`event_durations`).

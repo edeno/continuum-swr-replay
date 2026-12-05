@@ -1,70 +1,38 @@
-"""Not a script: the content and mPFC series' families of the series' runner
+"""Not a script: the mPFC series' family of the series' runner
 (``analysis/replay_models/series_runner.py``), registered in its
 :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES`
-here, beside the rate series' (``rate/rate_series_family.py``, imported here so
-that a script that imports this module knows every family).
+here, beside the rate and content series' (``rate/rate_series_family.py``,
+``content/content_series_family.py``, imported here so that a script that
+imports this module knows every family).
 
-They are here, not in their own packages, because parts of them cannot be
-there yet: the content series stores its fits with the rate package's
-``series_io`` and summarizes its ``rates`` stage with the rate package's
-``content_weighted_rates`` (``read_content_series.summaries``), and the
-``analysis/replay_models/`` subpackages do not import one another; the mPFC
-series' pieces, dependencies and truth files are its scripts'
+It is here, not in its own package, because the mPFC series' pieces,
+dependencies and truth files are its scripts'
 (``scripts/replay_models/mpfc/_mpfc_run.py``). Every script of the three
 series imports this module.
 """
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Mapping
 from pathlib import Path
 
-# registers the rate family
+# isort: off
+# register the rate and the content family, in that order (FAMILIES keeps the
+# order of registration, which series_runner.read_plan's message lists)
 import continuum_swr_replay.analysis.replay_models.rate.rate_series_family  # noqa: F401
-from continuum_swr_replay.analysis.replay_models import (
-    series_comparison as sc,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_readings,
-)
-from continuum_swr_replay.analysis.replay_models.rate import series_io
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,
-)
+import continuum_swr_replay.analysis.replay_models.content.content_series_family  # noqa: F401
+
+# isort: on
 from continuum_swr_replay.analysis.replay_models.series_runner import (
     _SERIES_STAGES,
     FAMILIES,
-    KINDS,
-    RATE_KINDS,
     Family,
     Plan,
-    fit_statuses,
-    heldout_parents,
     lazy,
     stage_scripts,
 )
-from continuum_swr_replay.paths import (
-    content_series_root,
-    mpfc_series_root,
-)
+from continuum_swr_replay.paths import mpfc_series_root
 from continuum_swr_replay.runs.series_pieces import Piece
-
-
-def _content_models() -> Mapping:
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
-
-    return cs.ALL_MODELS
-
-
-def _content_heldout() -> sc.HeldoutFamily:
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_comparison,
-    )
-
-    return content_series_comparison.CONTENT
 
 
 def _mpfc_models() -> Mapping:
@@ -93,103 +61,6 @@ def _mpfc_pieces(plan: Plan, stage: str, tag: str = "") -> list[Piece]:
     from scripts.replay_models.mpfc import _mpfc_run
 
     return _mpfc_run.pieces(plan, stage, tag)
-
-
-def _content_scenarios() -> Mapping:
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_simulation,
-    )
-
-    return content_series_simulation.SCENARIOS
-
-
-def content_fit(
-    cohort: Mapping,
-    piece: Piece,
-    settings: vr.VisitRateSettings,
-    table_sha256: Mapping,
-    animal_fit: object | None,
-    collinearity: bool = True,
-) -> object:
-    """One content series model's fit of one kind at one unit
-    (``content_series.fit_content_series``; the content family's
-    :attr:`Family.fit`)."""
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
-
-    return cs.fit_content_series(
-        cohort,
-        model=piece.model,
-        kind=KINDS[piece.kind],
-        settings=settings,
-        animal_fit=animal_fit,
-        table_sha256=table_sha256,
-        collinearity=collinearity,
-    )
-
-
-def content_fit_family() -> series_io.FitFamily:
-    """The content series' fits as ``series_io`` stores them: the family
-    ``content``, the digest of its table of models, ``ContentSeriesFit``."""
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
-
-    return series_io.FitFamily(
-        "content",
-        series_io.models_digest("content", cs.ALL_MODELS),
-        cs.ContentSeriesFit,
-    )
-
-
-def save_content_fit(fit: object, path: Path) -> Path:
-    """Store a content fit (``series_io.save_fit`` with its family)."""
-    return series_io.save_fit(fit, path, content_fit_family())
-
-
-def load_content_fit(path: Path) -> object:
-    """A stored content fit (``series_io.load_fit`` with its family)."""
-    return series_io.load_fit(path, content_fit_family())
-
-
-#: The content series (the plan's ``family`` ``content``).
-FAMILIES["content"] = Family(
-    "content",
-    _SERIES_STAGES,
-    RATE_KINDS,
-    _content_models,
-    _content_scenarios,
-    lambda: content_series_root(),
-    "content_series",
-    "content_series_simulation.draw_response",
-    "each event's shares drawn on the real rows from a planted truth "
-    "(content_series_simulation)",
-    ("weak_prior_sd", "axis_constant_s"),
-    kind_models=lambda kind: _content_models(),
-    plan_models=_content_models,
-    # the base and the model with every term
-    check_models=("C6", "joint"),
-    pins_model_terms=True,
-    heldout=_content_heldout,
-    load_fit=load_content_fit,
-    plan_script="fit_content_series.py",
-    scripts=stage_scripts("content", "content"),
-    compared_models=lambda: _content_heldout().compared_models(),
-    fit=content_fit,
-    depends_on=heldout_parents,
-    fit_record=fit_statuses,
-    save_fit=save_content_fit,
-    reading_tables=content_series_readings.reading_tables,
-    summaries=lazy("scripts.replay_models.content.read_content_series", "summaries"),
-    checks=lazy(
-        "continuum_swr_replay.analysis.replay_models.content.content_series_checks",
-        "content_checks",
-    ),
-    check_tables=lambda: importlib.import_module(
-        "continuum_swr_replay.analysis.replay_models.content.content_series_checks"
-    ).CHECK_TABLES,
-)
 
 
 #: The mPFC series (the plan's ``family`` ``mpfc``).

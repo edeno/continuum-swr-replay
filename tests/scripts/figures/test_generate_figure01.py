@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import matplotlib
 
 matplotlib.use("Agg")
@@ -31,14 +33,35 @@ class TestFigure:
         fig = figure.generate_figure(sim)
         assert "".join(text.get_text() for text in fig.texts) == FIGURES["1"].panels
         assert FIGURES["1"].script == "scripts/figures/generate_figure01.py"
-        figure.check_journal_limits(fig)
+        figure.check_full_width(fig)
         plt.close(fig)
 
     def test_the_figure_is_placed_in_the_font_of_a_machine_without_arial(self, sim):
         """In DejaVu Sans, the font matplotlib falls back to (the
         continuous-integration machine's), the letters are wider: the figure is
-        still placed and no wider than the journal's page."""
+        still placed and saved at the journal's full width."""
         with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
             fig = figure.generate_figure(sim)
-            figure.check_journal_limits(fig)
+            figure.check_full_width(fig)
         plt.close(fig)
+
+    def test_main_saves_the_figure_and_what_it_was_drawn_from(
+        self, sim, monkeypatch, tmp_path
+    ):
+        """The figure is saved with its record: the script, the commit and the
+        simulated run's settings it was drawn with; panel a keeps the state
+        diagram's shape."""
+        drawn_with = []
+
+        def simulate(**settings):
+            drawn_with.append(settings)
+            return sim
+
+        monkeypatch.setattr(figure, "simulate_and_decode", simulate)
+        figure.main(["--output-dir", str(tmp_path), "--dpi", "50"])
+        assert drawn_with == [figure.SIMULATION]
+        record = json.loads((tmp_path / "figure01.provenance.json").read_text())
+        assert record["produced_by"] == "scripts/figures/generate_figure01.py"
+        assert record["git_commit"]
+        assert record["simulation"] == {"n_neurons": 30, "seed": 0}
+        assert (tmp_path / "figure01.pdf").exists()

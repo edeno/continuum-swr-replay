@@ -97,6 +97,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from scripts.replay_models import _series_families  # noqa: E402, F401
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
 
@@ -113,17 +114,17 @@ CHECK_TABLES: tuple[str, ...] = (
 )
 
 
-def _cohort(run_dir: Path, piece: rs.Piece) -> Path:
+def _cohort(run_dir: Path, piece: sp.Piece) -> Path:
     path = mrun.cohort_path(run_dir, piece.animal, piece.fit_by)
-    rs.require_source(
-        run_dir, rs.Piece("cohort", piece.animal, fit_by=piece.fit_by), path
+    sp.require_source(
+        run_dir, sp.Piece("cohort", piece.animal, fit_by=piece.fit_by), path
     )
     return path
 
 
 def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
     path = mrun.fit_path(run_dir, animal, date, model)
-    rs.require_source(run_dir, rs.Piece("fit", animal, model=model, fit_by=date), path)
+    sp.require_source(run_dir, sp.Piece("fit", animal, model=model, fit_by=date), path)
     return mio.load_day_fit(path)
 
 
@@ -131,16 +132,16 @@ def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
 
 
 def _full_fit(
-    plan: rs.Plan, run_dir: Path, piece: rs.Piece, model: str, tag: str
+    plan: rs.Plan, run_dir: Path, piece: sp.Piece, model: str, tag: str
 ) -> ms.DayFit:
     """A compared model's full-day fit of a piece's day: the run's stored fit
     where the plan fits the model (its fit piece), else the fit of its
     full-fit piece of the stage; either must be ok and unchanged."""
     if model in plan.models:
         return _stored_fit(run_dir, piece.animal, piece.fit_by, model)
-    source = rs.Piece("heldout", piece.animal, model=model, fit_by=piece.fit_by)
+    source = sp.Piece("heldout", piece.animal, model=model, fit_by=piece.fit_by)
     path = mrun.heldout_full_fit_path(run_dir, tag, source)
-    rs.require_source(run_dir, source, path, tag=tag)
+    sp.require_source(run_dir, source, path, tag=tag)
     fit = pd.read_pickle(path)
     if not isinstance(fit, ms.DayFit) or fit.model.name != model:
         raise ValueError(f"{path} is not a stored day fit of {model}")
@@ -148,7 +149,7 @@ def _full_fit(
 
 
 def heldout_full_fit_piece(
-    plan: rs.Plan, piece: rs.Piece, run_dir: Path, args
+    plan: rs.Plan, piece: sp.Piece, run_dir: Path, args
 ) -> list[Path]:
     """A full-fit piece of the ``heldout`` stage: a compared model's full-day
     fit that the plan does not hold (module docstring)."""
@@ -172,7 +173,7 @@ def heldout_full_fit_piece(
     # a drop-one model is not in mpfc_series.ALL_MODELS, which
     # mpfc_series_io.load_day_fit reads: the fit is pickled whole but its
     # shared design matrix
-    rs.write_pickle(path, mio.stored_fit(fit))
+    sp.write_pickle(path, mio.stored_fit(fit))
     rs.provenance(
         plan,
         piece,
@@ -188,7 +189,7 @@ def heldout_full_fit_piece(
     return [path]
 
 
-def heldout_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def heldout_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """A ``heldout`` piece: a full-fit piece (a model), or one day's and
     fold's held-out scores (module docstring)."""
     if piece.fold is None:
@@ -256,7 +257,7 @@ def heldout_tables(scores: pd.DataFrame, *, n_draws: int, seed: int) -> dict:
 
 
 def heldout_days_read(
-    run_dir: Path, plan: rs.Plan, read: Sequence[rs.Piece], tag: str
+    run_dir: Path, plan: rs.Plan, read: Sequence[sp.Piece], tag: str
 ) -> tuple[pd.DataFrame, dict]:
     """The scores of each day of the ``heldout`` stage that enters the
     summary whole, and the days left out with why: a day enters with every
@@ -278,7 +279,7 @@ def heldout_days_read(
         If no day has every fold piece read, naming the settings folder.
     """
     folder = Path(run_dir) / "heldout" / tag
-    by_day: dict[rs.Piece, list[rs.Piece]] = {}
+    by_day: dict[sp.Piece, list[sp.Piece]] = {}
     for p in rs.pieces(plan, "heldout", tag):
         if p.fold is not None:
             by_day.setdefault(dataclasses.replace(p, fold=None), []).append(p)
@@ -289,7 +290,7 @@ def heldout_days_read(
             left_out[day.name] = {"missing_fold_pieces": missing}
             continue
         parts += [
-            rs.without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
+            sp.without_labels(pd.read_parquet(folder / f"{p.name}.parquet"))
             for p in folds
         ]
     if not parts:
@@ -302,7 +303,7 @@ def heldout_days_read(
 
 
 def heldout_summary_piece(
-    plan: rs.Plan, piece: rs.Piece, run_dir: Path, args
+    plan: rs.Plan, piece: sp.Piece, run_dir: Path, args
 ) -> list[Path]:
     """The run's held-out gains (module docstring)."""
     settings, models, tag = rs.heldout_settings(args, FAMILY)
@@ -378,7 +379,7 @@ def check_tables(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int) -> dict
     }
 
 
-def checks_piece(plan: rs.Plan, piece: rs.Piece, run_dir: Path, args) -> list[Path]:
+def checks_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
     """One day's and model's checks (module docstring)."""
     cohort = _cohort(run_dir, piece)
     fit = _stored_fit(run_dir, piece.animal, piece.fit_by, piece.model)
@@ -414,7 +415,7 @@ def checks_summary_tables(
 
 
 def checks_summary_piece(
-    plan: rs.Plan, piece: rs.Piece, run_dir: Path, args
+    plan: rs.Plan, piece: sp.Piece, run_dir: Path, args
 ) -> list[Path]:
     """The run's checks (module docstring)."""
     read, complete = rs.completeness(run_dir, plan, ("checks",), args.allow_partial)
@@ -422,7 +423,7 @@ def checks_summary_piece(
     tables = {}
     for name in CHECK_TABLES:
         parts = [
-            rs.without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
+            sp.without_labels(pd.read_parquet(folder / p.name / f"{name}.parquet"))
             for p in read
         ]
         tables[name] = pd.concat(

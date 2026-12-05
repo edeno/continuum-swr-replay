@@ -70,7 +70,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
 )
 from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
 from continuum_swr_replay.paths import inventory_comparison_root  # noqa: E402
-from continuum_swr_replay.runs.cli import parse_run_id  # noqa: E402
+from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
 from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
@@ -1134,9 +1134,8 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument(
-        "--run-id",
-        type=parse_run_id,
+    add_run_id_argument(
+        parser,
         required=True,
         help="The inventory run's folder name, under "
         "replay_detection_comparison/inventory/.",

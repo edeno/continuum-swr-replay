@@ -57,6 +57,15 @@ uses the locked versions and does not re-solve them.
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
+- **Run more than a file or two in parallel shards**:
+  `scripts/checks/run_test_shards.py --shards N --log-dir <folder> <paths>` runs
+  the test files in N pytest processes, one log each, and prints the failures at
+  the end ([tests/README.md](../tests/README.md), "Running in parallel shards").
+  Give the run several cores: the model tests' time is the fitter's REML search,
+  which JAX runs on every core the process may use (`OMP_NUM_THREADS` does not
+  limit it), so a run pinned to one core takes several times longer. On a shared
+  host, pin the whole run to a set of idle cores with `taskset`, and set
+  `JAX_PLATFORMS=cpu` where the GPU build is installed.
 - **mypy** is configured but does not pass yet, so neither CI nor pre-commit
   runs it (see `TODO.md`).
 
@@ -589,7 +598,7 @@ still compute a reported statistic themselves are listed in `TODO.md`.
 9. **Model comparison**: the series compare models by held-out gains, each with its own sign (`series_comparison.py`). (This item was the rule for the AIC and BIC differences between the rungs of the model ladders retired on 2026-12-05; it keeps its number so that conventions 10 and 11, which the figure scripts cite, keep theirs.)
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
-12. **Figure standards**: Figures 3 to 6 and their supplements share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/series_figure_standards.py`, the width of `publication_style` and `panel_layout`; a run's tables are read by `analysis/replay_models/series_run_reader.py`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-figures-3-to-6).
+12. **Figure standards**: Figures 1 to 7 and Supplementary Figures S1 and S3 to S5 share one saved width (the journal's full page width, 17.2 to 17.4 cm), one kinds' legend with each kind's number of events, a line per animal for every drawn state, one held-out axis, one value cell, one pair of clock labels and one band, each owned by one function or constant (of `visualization/series_figure_standards.py`, the width of `publication_style` and `panel_layout`; a run's tables are read by `analysis/replay_models/series_run_reader.py`); the list is in [figure-pipeline.md](figure-pipeline.md#standards-of-the-figures).
 
 ## Notes on Data Quality
 

@@ -16,7 +16,6 @@ from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     compute_calibration_curve,
     compute_error_by_track_segment,
     compute_local_decoding_error,
-    compute_local_state_collapse_details,
     compute_no_spike_firing_correspondence,
     compute_non_local_during_movement,
     compute_non_local_event_context,
@@ -596,35 +595,6 @@ def test_behavior_state_breakdown_uses_the_strict_immobility_rule():
     assert row["immobile_fraction"] == pytest.approx(2 / 5)
     assert row["immobile_local_fraction"] == pytest.approx(0.3)
     assert row["immobile_nonlocal_fraction"] == pytest.approx(0.6)
-
-
-class TestComputeLocalStateCollapseDetails:
-    def test_no_collapse_in_perfect_session(self, perfect_session):
-        result = compute_local_state_collapse_details(
-            perfect_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert len(result) == 0
-
-    def test_detects_collapse_episode(self, collapsed_session):
-        result = compute_local_state_collapse_details(
-            collapsed_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert len(result) >= 1
-        episode = result.iloc[0]
-        assert episode["duration_sec"] > 0
-        assert episode["mean_error_cm"] > 0
-        assert episode["classification"] in ("uncertain", "confidently_wrong")
-
-    def test_collapse_classified_as_uncertain_when_hpd_high(self, collapsed_session):
-        """Collapse region has hpd=50, rest has hpd=5, so session median ~ 5.
-        Collapse hpd (50) > median (5) -> uncertain."""
-        result = compute_local_state_collapse_details(
-            collapsed_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert result.iloc[0]["classification"] == "uncertain"
 
 
 class TestComputeCalibrationCurve:

@@ -1,19 +1,16 @@
 """What every part of the behavior summary shares: the tags of its values,
-and how the rate and the content series builders read a series run's summary
-tables and name their rows' values."""
+and how the rate and the content series builders name the values of a series
+run's summary rows."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable, Mapping
-from pathlib import Path
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
-from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    check_complete,
-)
+from continuum_swr_replay.analysis.replay_models.series_run_reader import BY_ANIMAL
 from continuum_swr_replay.reported.values import Tags, Value
 
 TAGS = {
@@ -67,9 +64,9 @@ TAGS = {
 """Each group of values: the questions it answers and the figures that show it."""
 
 
-# --- reading a series run's summaries (the rate and the content series) ------------
+# --- the values of a series run's summaries (the rate and the content series) -----
 
-BY_ANIMAL, BY_DAY = "animal", "day"
+BY_DAY = "day"
 JOINT, VALUE_ONLY = "joint", "Q-value"
 """The model with every term and the value-only model (value alone on the base)."""
 
@@ -99,35 +96,6 @@ FIT_BY_TEXT = {
         "t-corrected over the animals"
     ),
 }
-
-
-def read_series_summaries(
-    folder: Path, names: Iterable[str], optional: Iterable[str] = ()
-) -> dict[str, pd.DataFrame]:
-    """The summary tables ``names`` of a series run's ``folder``, and those of
-    ``optional`` it holds, each read whole
-    (``series_run_reader.check_complete``).
-
-    Raises
-    ------
-    FileNotFoundError
-        Naming every table of ``names`` the folder lacks.
-    ValueError
-        If a table is partial or not over every planned animal.
-    """
-    files = {name: folder / f"{name}.parquet" for name in names}
-    missing = [str(p) for p in files.values() if not p.is_file()]
-    if missing:
-        raise FileNotFoundError(f"The summaries lack {', '.join(missing)}.")
-    files |= {
-        name: path
-        for name in optional
-        if (path := folder / f"{name}.parquet").is_file()
-    }
-    tables = {name: pd.read_parquet(path) for name, path in files.items()}
-    for name, table in tables.items():
-        check_complete(table, name)
-    return tables
 
 
 def _rows_where(table: pd.DataFrame, **where: object) -> pd.DataFrame:

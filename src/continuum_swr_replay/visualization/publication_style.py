@@ -3,7 +3,7 @@
 The type sizes and the matplotlib style every paper figure is drawn with
 (:func:`set_publication_style`), Cell Press's limits on a figure's size, text
 and lines (:func:`check_journal_limits`), the journal's full page width that
-Figures 3 to 6 and their supplements are saved at (:data:`FULL_WIDTH_CM`,
+every paper figure is saved at (:data:`FULL_WIDTH_CM`,
 :func:`check_full_width`), the check that no text runs into another and no
 panel into another (:func:`check_placement`), with the drawn extents both
 rest on, and the mark of a draft render (:func:`draw_draft_mark`).
@@ -30,6 +30,7 @@ __all__ = [
     "drawn_texts",
     "overlapping_panels",
     "overlapping_texts",
+    "saved_extent_in",
     "saved_size_cm",
     "set_publication_style",
     "DRAFT_MARK_COLOR",
@@ -99,32 +100,21 @@ FULL_WIDTH_IN = FULL_WIDTH_CM / 2.54
 made at, before its saved width is fitted."""
 
 
+def saved_extent_in(fig: Figure) -> Bbox:
+    """The box (in) of everything ``fig`` draws: what
+    ``figure_utilities.save_figure`` crops it to, before the saving margin.
+    The figure is drawn."""
+    fig.draw_without_rendering()
+    return fig.get_tightbbox()
+
+
 def saved_size_cm(fig: Figure) -> tuple[float, float]:
     """The width and height (cm) of ``fig`` as ``figure_utilities.save_figure``
-    saves it: cropped to what it draws, with the saving margin. The figure is
-    drawn."""
-    fig.draw_without_rendering()
-    saved = fig.get_tightbbox()
+    saves it: cropped to what it draws (:func:`saved_extent_in`), with the
+    saving margin. The figure is drawn."""
+    saved = saved_extent_in(fig)
     margin = 2 * float(plt.rcParams["savefig.pad_inches"])
     return ((saved.width + margin) * 2.54, (saved.height + margin) * 2.54)
-
-
-def check_full_width(fig: Figure) -> None:
-    """Stop rather than save a full-width figure whose saved width is not
-    within :data:`FULL_WIDTH_RANGE_CM`.
-
-    Raises
-    ------
-    ValueError
-        Naming the saved width.
-    """
-    width = saved_size_cm(fig)[0]
-    low, high = FULL_WIDTH_RANGE_CM
-    if not low <= width <= high:
-        raise ValueError(
-            f"The figure's saved width {width:.2f} cm is not the journal's full "
-            f"width ({low} to {high} cm)."
-        )
 
 
 def check_journal_limits(fig: Figure) -> None:
@@ -147,6 +137,26 @@ def check_journal_limits(fig: Figure) -> None:
         a text is outside :data:`TEXT_SIZE_LIMITS_PT`, or a line is outside
         :data:`LINE_WIDTH_LIMITS_PT`.
     """
+    _check_saved_figure(fig, full_width=False)
+
+
+def check_full_width(fig: Figure) -> None:
+    """Stop rather than save a full-width figure outside Cell Press's figure
+    guidelines (:func:`check_journal_limits`) or whose saved width is not
+    within :data:`FULL_WIDTH_RANGE_CM`, both from one measurement of its saved
+    size.
+
+    Raises
+    ------
+    ValueError
+        Naming each problem, the saved width among them.
+    """
+    _check_saved_figure(fig, full_width=True)
+
+
+def _check_saved_figure(fig: Figure, full_width: bool) -> None:
+    """:func:`check_journal_limits`, and with ``full_width`` the full width
+    (:func:`check_full_width`), from one measurement of the saved size."""
     problems = []
 
     size_cm = saved_size_cm(fig)
@@ -188,6 +198,14 @@ def check_journal_limits(fig: Figure) -> None:
         if width > 0 and not low <= width <= high
     ]
 
+    if (
+        full_width
+        and not FULL_WIDTH_RANGE_CM[0] <= size_cm[0] <= FULL_WIDTH_RANGE_CM[1]
+    ):
+        problems.append(
+            f"saved width {size_cm[0]:.2f} cm is not the journal's full width "
+            f"({FULL_WIDTH_RANGE_CM[0]} to {FULL_WIDTH_RANGE_CM[1]} cm)"
+        )
     if problems:
         raise ValueError(
             "The figure is outside Cell Press's figure guidelines: "
@@ -324,7 +342,7 @@ def overlapping_panels(
 
 def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
     """Stop rather than save a figure in which a text runs into another or a
-    panel's drawing into another panel's.
+    panel's drawing into another panel's. The figure is left drawn.
 
     Parameters
     ----------

@@ -26,6 +26,7 @@ __all__ = [
     "RUN_ID_PATTERN",
     "add_common_args",
     "add_epoch_filters",
+    "add_run_id_argument",
     "epoch_ids_matching",
     "filter_epoch_info",
     "fit_figure_parser",
@@ -63,6 +64,23 @@ def parse_run_id(value: str) -> str:
             "and not '.' or '..'."
         )
     return value
+
+
+def add_run_id_argument(
+    parser: ArgumentParser, name: str = "--run-id", **kwargs: object
+) -> None:
+    """Add the option ``name`` that names one run folder: the one way a
+    script takes a run id, checked by :func:`parse_run_id`.
+
+    Parameters
+    ----------
+    parser : ArgumentParser
+    name : str, optional
+        The option, such as ``"--carey-run-id"``.
+    **kwargs
+        ``ArgumentParser.add_argument``'s others (``required``, ``help``).
+    """
+    parser.add_argument(name, type=parse_run_id, **kwargs)
 
 
 def read_session_list(path: Path) -> list[tuple[str, str]]:

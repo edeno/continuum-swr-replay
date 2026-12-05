@@ -15,10 +15,10 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
+from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_tables as vt
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
@@ -318,7 +318,7 @@ def test_a_piece_finished_by_another_worker_just_before_the_claim_is_skipped(
         path.write_text(json.dumps({"status": "ok", "finished": "9999"}))
         return claim(run_dir_, piece, tag)
 
-    monkeypatch.setattr(rs, "_claim", finished_meanwhile)
+    monkeypatch.setattr(sp, "_claim", finished_meanwhile)
     ran = []
     counts = rs.run_stage(
         run_dir, "cohort", lambda plan, piece: ran.append(piece) or []

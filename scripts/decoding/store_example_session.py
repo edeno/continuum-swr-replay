@@ -40,7 +40,7 @@ from continuum_swr_replay.parameters import EXAMPLE_EPOCH, EXAMPLE_NWB_FILE
 from continuum_swr_replay.paths import EXAMPLE_SESSION_DIR, processed_data_dir
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 
 
 def session_tables(data: dict) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -95,9 +95,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     out_dir = args.output_dir or processed_data_dir() / EXAMPLE_SESSION_DIR / identifier
     out_dir.mkdir(parents=True, exist_ok=True)
     for name, table in (("ripple.parquet", ripple), ("spikes.parquet", spikes)):
-        write_atomically(
-            out_dir / name, lambda path, t=table: t.to_parquet(path, index=False)
-        )
+        write_parquet_atomically(table, out_dir / name)
     write_json(
         out_dir / "manifest.json",
         {

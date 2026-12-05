@@ -7,10 +7,10 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.intervals import interval_mask
 from tests.support._content_series_tables import (
     event_arm_rows,
@@ -116,7 +116,7 @@ def _visit_bins(key=KEY, shift=0.0) -> pd.DataFrame:
     excluded = pd.DataFrame(
         {"start_time": [1.7 + shift], "end_time": [1.8 + shift]}
     ).assign(**dict(zip(("animal", "session_date", "epoch"), key, strict=True)))
-    return vr.cohort_rows(
+    return visit_cohort.cohort_rows(
         s.stop_table, s.events, pe, kind="SWR", excluded_intervals=excluded
     ).rows
 
@@ -235,7 +235,7 @@ def _nonlocal_session():
     cohort = cs.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
     kept = []
     for kind in ("SWR", "No SWR"):
-        starts = vr.not_at_risk_starts(
+        starts = visit_cohort.not_at_risk_starts(
             s.stop_table,
             s.events,
             pe,
@@ -261,7 +261,7 @@ def test_the_nonlocal_sets_are_the_rate_series_events():
         "in_visit",
     ]
     for set_name, kind in (("E_swr", "SWR"), ("E_noswr", "No SWR")):
-        rate = vr.cohort_rows(
+        rate = visit_cohort.cohort_rows(
             s.stop_table,
             s.events,
             pe,

@@ -675,7 +675,7 @@ def _per_epoch_folder(folder: Path, names: list[str]) -> Path:
     return folder
 
 
-def test_a_folder_of_the_analyzed_epochs_gives_their_files_by_epoch(
+def test_a_folder_of_the_analyzed_epochs_gives_their_files_in_epoch_order(
     small_register, tmp_path
 ):
     folder = _per_epoch_folder(
@@ -683,13 +683,10 @@ def test_a_folder_of_the_analyzed_epochs_gives_their_files_by_epoch(
         ["a20200101_04_r2_HPC.parquet", "a20200101_02_r1_HPC.parquet", "manifest.json"],
     )
 
-    found = analyzed_epoch_files(folder)
-
-    assert found == {
-        "a20200101_02_r1_HPC": folder / "a20200101_02_r1_HPC.parquet",
-        "a20200101_04_r2_HPC": folder / "a20200101_04_r2_HPC.parquet",
-    }
-    assert list(found) == sorted(found)
+    assert analyzed_epoch_files(folder) == [
+        folder / "a20200101_02_r1_HPC.parquet",
+        folder / "a20200101_04_r2_HPC.parquet",
+    ]
 
 
 def test_a_folder_missing_an_analyzed_epoch_is_refused_even_in_a_draft(
@@ -726,10 +723,10 @@ def test_a_folder_with_an_epoch_outside_the_cohort_is_refused_unless_drafted(
     ):
         analyzed_epoch_files(folder)
     # the draft reading: the analyzed epochs' files only
-    assert analyzed_epoch_files(folder, draft=True) == {
-        "a20200101_02_r1_HPC": folder / "a20200101_02_r1_HPC.parquet",
-        "a20200101_04_r2_HPC": folder / "a20200101_04_r2_HPC.parquet",
-    }
+    assert analyzed_epoch_files(folder, draft=True) == [
+        folder / "a20200101_02_r1_HPC.parquet",
+        folder / "a20200101_04_r2_HPC.parquet",
+    ]
 
 
 def test_the_pattern_says_where_the_epoch_id_is_in_a_file_name(
@@ -751,11 +748,11 @@ def test_the_pattern_says_where_the_epoch_id_is_in_a_file_name(
         ["a20200101_02_r1_HPC/metrics.parquet", "a20200101_04_r2_HPC/metrics.parquet"],
     )
 
-    assert list(analyzed_epoch_files(gamma, "*_events.parquet").values()) == [
+    assert analyzed_epoch_files(gamma, "*_events.parquet") == [
         gamma / "a20200101_02_r1_HPC_events.parquet",
         gamma / "a20200101_04_r2_HPC_events.parquet",
     ]
-    assert list(analyzed_epoch_files(evidence, "*/metrics.parquet").values()) == [
+    assert analyzed_epoch_files(evidence, "*/metrics.parquet") == [
         evidence / "a20200101_02_r1_HPC" / "metrics.parquet",
         evidence / "a20200101_04_r2_HPC" / "metrics.parquet",
     ]

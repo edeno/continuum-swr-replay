@@ -17,7 +17,7 @@ help:
 	@echo "make check            Run the CI checks: format check, lint, full test suite"
 	@echo "make figures          Regenerate the main figures (needs the lab's processed data)"
 	@echo "make refits           Rebuild the canonical tables (needs the lab's processed data and Spyglass;"
-	@echo "                       ARGS='--with-tables --dry-run' lists the table runs). The rate, content and mPFC"
+	@echo "                       ARGS=--dry-run lists the table runs). The rate, content and mPFC"
 	@echo "                       series are launched by scripts/replay_models/rate/launch_rate_series.py"
 	@echo "                       (docs/rate_series.md, docs/content_series.md)"
 	@echo "make summaries        Rebuild paper/reported/<summary>.json (all but survey need the lab's processed data)"

@@ -13,8 +13,6 @@
 - ``gamma_power``: slow- and fast-gamma power on the decode grid.
 - ``start_and_rest_theta``: each event's start distance and the theta of
   duration-matched quiet rest.
-- ``content_occupancy``: each content bin's track distance to the animal and
-  to the nearest reward well.
 
 Imports ``event_definition``, ``detection``, ``decode_quality`` and
 ``event_evidence``. Submodules are imported by name; nothing is re-exported

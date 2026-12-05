@@ -99,8 +99,15 @@ the stored per-epoch event inputs were made before the canonical tables'
 rebuild and hold epochs outside the cohort, which the script refuses without
 it. A draft reads the events of the analyzed epochs and those epochs' part of
 each input only (``scripts/figures/_draft_inputs.py``), carries the draft's
-mark, and records the mark's sentence and the epochs read in
-``supp_figure03.provenance.json``, beside the commit that drew it.
+mark, and records the mark's sentence, the epochs read and why an input is
+stale in ``supp_figure03.provenance.json``, beside the commit that drew it and
+each input read with its sha256 or its manifest's (:data:`FIGURE_INPUTS`).
+
+The figure follows the standards of Figures 3 to 6 (``docs/figure-pipeline.md``):
+it is saved at the journal's full width (``panel_layout.fit_full_width``,
+``publication_style.check_full_width``), and the two kinds are named once, in
+the strip above the panels, with their numbers of events in the event table
+(``series_figure_standards.draw_kind_legend``, ``events_in_table``).
 """
 
 import argparse
@@ -118,6 +125,9 @@ from matplotlib.axes import Axes
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
+)
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     EXTENT_BIN_EDGES_CM,
@@ -145,7 +155,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_windows_of,
 )
 from continuum_swr_replay.data_loaders.epoch_register import (
-    analyzed_epoch_files,
     analyzed_epoch_ids,
     require_analyzed_epochs,
 )
@@ -161,34 +170,38 @@ from continuum_swr_replay.reported.inputs import (
     read_example_decode,
     read_gamma_trigger_windows,
 )
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
-from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_cumulative_by_animal,
-    name_groups,
 )
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     EVENT_KINDS,
     REFERENCE_COLOR,
 )
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
-    check_journal_limits,
     check_placement,
-    draw_draft_mark,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.series_figure_standards import (
+    draw_kind_legend,
+    events_in_table,
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.figures._draft_inputs import (  # noqa: E402
     DRAFT_HELP,
-    draft_record,
-    figure_events,
-    refuse_stale,
+    DraftReading,
+    stored_input,
 )
 
 logging.basicConfig(
@@ -198,10 +211,22 @@ figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
 warnings.filterwarnings("ignore")
 
-# Inches: the full page width.
-WIDTH = 6.5
-# The journal's page is 20 cm tall with the saving margin.
+# Inches. The figure is made ``FULL_WIDTH_IN`` wide and its saved width fitted
+# to the journal's full width; the journal's page is 20 cm tall with the saving
+# margin, and the kinds' legend takes the room above the panels.
 HEIGHT = 7.6
+KIND_LEGEND_ROOM_IN = 0.26
+
+FIGURE_INPUTS = (
+    "event_table",
+    "event_speed",
+    "content_mass_along_arms",
+    "content_along_arms",
+    "event_gamma",
+    "gamma_trigger_windows",
+)
+"""The inputs of ``reported.inputs.EventsInputs`` the figure reads, beside
+the example session (``parameters.EXAMPLE_NWB_FILE``, ``EXAMPLE_EPOCH``)."""
 
 # Each gamma panel: (band, title).
 SIGNALS = tuple(
@@ -213,34 +238,33 @@ SIGNALS = tuple(
 
 
 def read_gamma_levels(
-    inputs: EventsInputs, draft: bool = False
-) -> tuple[pd.DataFrame, list[str]]:
+    inputs: EventsInputs, reading: DraftReading | None = None
+) -> pd.DataFrame:
     """Each gamma band's quiet-rest and running level
     (``event_statistics.reference_medians`` of the gamma run's reference),
-    over the analyzed epochs; and why the reference is stale, with ``draft``
-    (``_draft_inputs.refuse_stale``).
+    over the analyzed epochs, read by ``reading`` (in full by default; a
+    draft keeps why the reference is stale, ``DraftReading.stale``).
 
     Raises
     ------
     ValueError
-        If, unless ``draft``, the gamma reference was not made over the
+        If, unless a draft, the gamma reference was not made over the
         analyses' subset or from the current session cache's well visits
         (``reported.inputs.output_staleness`` over the epochs it holds); or it
-        does not hold one row of each analyzed epoch, or, unless ``draft``,
+        does not hold one row of each analyzed epoch, or, unless a draft,
         holds another epoch (``epoch_register.require_analyzed_epochs``).
     """
+    reading = reading or DraftReading()
     path = inputs.event_gamma / "reference.parquet"
     reference = pd.read_parquet(path)
-    stale = refuse_stale(
-        [output_staleness(inputs.event_gamma, epoch_ids=reference["epoch_id"])], draft
-    )
-    if draft:
+    reading.stale(output_staleness(inputs.event_gamma, epoch_ids=reference["epoch_id"]))
+    if reading.draft:
         reference = reference[reference["epoch_id"].isin(analyzed_epoch_ids())]
     require_analyzed_epochs(reference["epoch_id"], str(path), one_each=True)
-    return reference_medians(reference, list(GAMMA_BANDS)), stale
+    return reference_medians(reference, list(GAMMA_BANDS))
 
 
-def read_inputs(draft: bool = False) -> dict:
+def read_inputs(reading: DraftReading | None = None) -> dict:
     """What each panel draws, over the events that start inside a well visit:
     the example session and events (a), the transport-speed distribution (b),
     the shares of content time by place with their intervals (c), the shares
@@ -248,52 +272,52 @@ def read_inputs(draft: bool = False) -> dict:
     content time by patch (d to g), the remote-well share by extent (h), and
     gamma around event starts with each band's levels (i, j).
 
-    Without ``draft``, every per-epoch input must hold the epoch register's
-    analyzed epochs (``_draft_inputs.figure_events``,
-    ``epoch_register.analyzed_epoch_files``); with it, the analyzed epochs'
-    part of each is read, and the draft's record is in ``"draft"``."""
+    Read by ``reading`` (``_draft_inputs.DraftReading``; in full by
+    default): in full, every per-epoch input must hold the epoch register's
+    analyzed epochs; a draft reads the analyzed epochs' part of each and
+    keeps why an input is stale."""
+    reading = reading or DraftReading()
     inputs = default_inputs()
-    events = figure_events(
-        read_swr_table(inputs.event_table), str(inputs.event_table), draft
+    events = select_visit_context(
+        reading.events(read_swr_table(inputs.event_table), str(inputs.event_table))
     )
-
-    def files(folder: Path) -> list[Path]:
-        return list(analyzed_epoch_files(folder, draft=draft).values())
-
     event_table_sha256 = sha256_file(inputs.event_table)
     # the per-epoch runs' manifests, as the events summary checks them (the
     # content-along-arms run, which it does not read, as its content-mass twin)
-    stale = refuse_stale(
-        [
-            output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
-            *(
-                output_staleness(
-                    folder, event_table_sha256=event_table_sha256, subset=False
-                )
-                for folder in (
-                    inputs.content_mass_along_arms,
-                    inputs.content_along_arms,
-                )
-            ),
-        ],
-        draft,
+    reading.stale(
+        output_staleness(inputs.event_speed, event_table_sha256=event_table_sha256),
+        *(
+            output_staleness(
+                folder, event_table_sha256=event_table_sha256, subset=False
+            )
+            for folder in (inputs.content_mass_along_arms, inputs.content_along_arms)
+        ),
     )
-    with_speed = with_event_speed(events, files(inputs.event_speed))
+    with_speed = with_event_speed(events, reading.files(inputs.event_speed))
     # c to f and h: the content-mass run, read once
-    mass = content_mass_tables(events, files(inputs.content_mass_along_arms))
+    mass = content_mass_tables(events, reading.files(inputs.content_mass_along_arms))
     along, with_places = mass["along"], mass["events"]
     # g: the decode's most probable place at each event's first and last bin
-    with_ends = with_event_start_end(with_places, files(inputs.content_along_arms))
-    gamma_levels, gamma_stale = read_gamma_levels(inputs, draft)
-    drafted = (
-        {"draft": draft_record(analyzed_epoch_ids(), [*stale, *gamma_stale])}
-        if draft
-        else {}
+    with_ends = with_event_start_end(
+        with_places, reading.files(inputs.content_along_arms)
     )
-    return drafted | {
+    gamma_levels = read_gamma_levels(inputs, reading)
+    return {
+        "record": {
+            "example_session": {
+                "nwb_file_name": EXAMPLE_NWB_FILE,
+                "epoch_name": EXAMPLE_EPOCH,
+            },
+            "inputs": {
+                name: stored_input(getattr(inputs, name)) for name in FIGURE_INPUTS
+            },
+        },
+        "events_by_kind": events_in_table(events),
         "gamma": stored_triggered_curves(
             stored_windows_of(
-                read_gamma_trigger_windows(inputs.gamma_trigger_windows, draft=draft),
+                read_gamma_trigger_windows(
+                    inputs.gamma_trigger_windows, draft=reading.draft
+                ),
                 events,
             ),
             [f"{band}_z" for band in GAMMA_BANDS],
@@ -355,7 +379,6 @@ def draw_transport_speed(ax: Axes, distribution: pd.DataFrame) -> None:
     speed, a thin line per animal and their mean in bold in the class's color
     (``distribution``: :func:`read_inputs`' ``speed``)."""
     draw_cumulative_by_animal(ax, distribution)
-    name_groups(ax, 0.98, 0.3, 0.1, "right")
     ax.set_xlim(TRANSPORT_SPEED_BIN_EDGES_CM_S[0], TRANSPORT_SPEED_BIN_EDGES_CM_S[-1])
     ax.set_xticks(SPEED_TICKS_CM_S)
     ax.set_ylim(0, 100)
@@ -404,7 +427,6 @@ def draw_well_shares(
     ax.set_ylim(bottom=0)
     ax.set_ylabel("Content time (%)")
     ax.set_title("At a well", fontsize=SMALL_SIZE)
-    name_groups(ax, 0.98, 1.0, 0.1, "right")
 
 
 def draw_remote_well_by_extent(ax: Axes, by_extent: pd.DataFrame) -> None:
@@ -525,15 +547,19 @@ def example_windows(events: pd.DataFrame) -> dict[str, tuple[float, float]]:
 
 
 def generate_figure(inputs: dict):
-    """Build the figure from :func:`read_inputs`."""
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
+    """Build the figure from :func:`read_inputs`: the panels, the saved width
+    fitted to the journal's full width (``panel_layout.fit_full_width``), the
+    letters, the kinds named above the panels with their numbers of events
+    (``series_figure_standards.draw_kind_legend``)."""
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, HEIGHT))
     outer = fig.add_gridspec(
         4, 1, height_ratios=[1.5, 1.0, 1.0, 1.0], hspace=0.62,
-        left=0.09, right=0.99, top=0.975, bottom=0.055,
+        left=0.09, right=0.99, top=0.975 - KIND_LEGEND_ROOM_IN / HEIGHT,
+        bottom=0.055,
     )  # fmt: skip
     session = inputs["session"]
     max_pos = float(np.ceil(session["data"]["position_info"].linear_position.max()))
-    ax_a = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)
+    ax_a = draw_examples(fig, outer[0], session, inputs["examples"], max_pos)[0][0]
     rows = [outer[k].subgridspec(1, 3, wspace=0.5) for k in (1, 2, 3)]
     ax_b, ax_c, ax_d, ax_e, ax_f, ax_g, ax_h, ax_i, ax_j = (
         fig.add_subplot(row[k]) for row in rows for k in range(3)
@@ -556,7 +582,8 @@ def generate_figure(inputs: dict):
             textcoords="offset points", ha="left", va="bottom", color=color,
             fontsize=SMALL_SIZE,
         )  # fmt: skip
-    fig.draw_without_rendering()
+    # the saved width is the journal's full width: the panels take the room
+    fit_full_width(fig)
     panels = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c], "d": [ax_d], "e": [ax_e],
         "f": [ax_f], "g": [ax_g], "h": [ax_h], "i": [ax_i], "j": [ax_j],
@@ -565,8 +592,7 @@ def generate_figure(inputs: dict):
         fig, panels, rows=["a", "bcd", "efg", "hij"], columns=["abeh", "cfi", "dgj"]
     )
     check_placement(fig, panels)
-    if "draft" in inputs:
-        draw_draft_mark(fig, inputs["draft"]["draft"])
+    draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 
 
@@ -580,23 +606,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    inputs = read_inputs(args.draft)
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(reading)
     # the commit is read before the figure's own files are overwritten
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
-        **inputs.get("draft", {}),
+        **inputs["record"],
     }
     fig = generate_figure(inputs)
-    check_journal_limits(fig)
-    logging.info(f"Saving to {args.output_dir}...")
-    save_figure(fig, "supp_figure03", base_dir=args.output_dir)
-    write_json(
-        args.output_dir / "supp_figure03.provenance.json",
-        record,
-        indent=2,
-        final_newline=True,
-    )
+    reading.finish(fig, record)
+    save_checked(fig, "supp_figure03", args.output_dir, record)
     plt.close("all")
 
 

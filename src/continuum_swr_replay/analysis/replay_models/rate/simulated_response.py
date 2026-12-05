@@ -5,7 +5,7 @@ The rate series runner's response ``simulated:<scenario>:<seed>``
 (``analysis/replay_models/series_runner.py``) fits events drawn here in
 place of the real ones. Only the events are drawn. The real rows give the
 time: each session's in-visit bins of the cohort step with no event
-(``visit_rate.cohort_rows`` on an empty event table, with ``qvals_table``),
+(``visit_cohort.cohort_rows`` on an empty event table, with ``qvals_table``),
 their clocks, outcome and visit covariates. The drawn events then go through
 the same cohort step as real events, so the bins at risk, the exposure, the
 split bins and the lags of the past events are made from the drawn events by
@@ -95,6 +95,7 @@ from continuum_swr_replay.intervals import subtract
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
+from .. import visit_cohort as vc
 from ..visit_covariates import (
     UNCERTAINTY,
     VALUE,
@@ -242,7 +243,7 @@ def history_kernel(animal: str, kind: str, which: str) -> Kernel:
     ``log(lag + c)`` (``c`` = ``event_history.HISTORY_AXIS_CONSTANT_S``)
     through each band's value at the band's middle (the first band's at
     0.05 s, the others' at their geometric middle) and through 0 at
-    ``event_history.MAX_LAG_S``, where the model holds its curve at zero: a
+    ``visit_cohort.MAX_LAG_S``, where the model holds its curve at zero: a
     cubic spline with zero slope at both ends (``scipy`` ``CubicSpline``,
     clamped), so twice differentiable between the end points; flat before the
     first middle (continuous with its slope there) and 0 beyond 5 s.
@@ -265,7 +266,7 @@ def history_kernel(animal: str, kind: str, which: str) -> Kernel:
 def history_kernel_roughness(n_points: int = 200) -> float:
     """The largest absolute second difference of every planted history kernel
     on ``n_points`` points even on the history axis from the dead time to
-    ``event_history.MAX_LAG_S`` (log rate per step squared of the axis)."""
+    ``visit_cohort.MAX_LAG_S`` (log rate per step squared of the axis)."""
     c = eh.HISTORY_AXIS_CONSTANT_S
     axis = np.linspace(np.log(eh.MIN_LAG_S + c), np.log(eh.MAX_LAG_S + c), n_points)
     lag = np.exp(axis) - c
@@ -640,7 +641,7 @@ def draw_session(
     Parameters
     ----------
     rows : pd.DataFrame
-        The session's cohort rows with no event (``visit_rate.cohort_rows``
+        The session's cohort rows with no event (``visit_cohort.cohort_rows``
         on an empty event table): its in-visit bins, the clocks, ``rew`` and
         the columns the scenario's effects read.
     stops, port_experiences, excluded : pd.DataFrame
@@ -657,7 +658,7 @@ def draw_session(
     Returns
     -------
     pd.DataFrame
-        One row per drawn event, as ``visit_rate.cohort_rows`` takes events
+        One row per drawn event, as ``visit_cohort.cohort_rows`` takes events
         (the session columns, ``event_start_s``, ``event_end_s``,
         ``is_swr``, ``visit_context``: ``in_visit``, or ``spans_visit_end``
         for an event that ends after the final poke-out, ``well_visit_id``,
@@ -1047,7 +1048,7 @@ def simulated_cohort(
     Each session's in-visit bins with no event give the time, the clocks, the
     outcome and the covariates; the events are drawn there
     (:func:`draw_session`) and go through the cohort step
-    (``visit_rate.cohort_rows``) as real events do. No real event is read.
+    (``visit_cohort.cohort_rows``) as real events do. No real event is read.
 
     Parameters
     ----------
@@ -1077,7 +1078,7 @@ def simulated_cohort(
     """
     planted = SCENARIOS[scenario]
     free = {
-        key: vr.cohort_rows(
+        key: vc.cohort_rows(
             stops,
             no_events,
             experiences,
@@ -1103,7 +1104,7 @@ def simulated_cohort(
             key=key,
         )
         for kind in rate:
-            rate[kind][key] = vr.cohort_rows(
+            rate[kind][key] = vc.cohort_rows(
                 stops,
                 table_events(events[key]),
                 experiences,

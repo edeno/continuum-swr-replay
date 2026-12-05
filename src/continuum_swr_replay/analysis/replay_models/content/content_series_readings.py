@@ -101,7 +101,7 @@ def fitted_share_tables(
     """The model's fitted shares in the observed shares' cells: each unit's
     rows of the fit with their predicted share (``content_series_checks
     .fitted_rows``) read by ``plain_shares.observed_shares`` exactly as the
-    ``rates`` stage reads the observed share (``read_content_series.rate_tables``), with the
+    ``rates`` stage reads the observed share (``content_series_family.rate_tables``), with the
     predicted share (``content_series_checks.PREDICTED``) in its place:
     ``fitted_shares`` (the two clocks and the length) and
     ``fitted_shares_by_second`` (the time since arrival in cells of

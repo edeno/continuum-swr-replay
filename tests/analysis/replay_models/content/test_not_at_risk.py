@@ -7,8 +7,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.visit_design import TIME_TOLERANCE_S
 from tests.support._content_series_tables import event_arm_rows, visit_table
 from tests.support._event_history_simulation import simulate_session
 
@@ -53,7 +54,7 @@ def _session(seed: int = 0, on_stop_start: bool = True):
     cohort = cs.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
     starts = {
         kind: {
-            KEY: vr.not_at_risk_starts(
+            KEY: vc.not_at_risk_starts(
                 s.stop_table,
                 events,
                 pe,
@@ -64,7 +65,7 @@ def _session(seed: int = 0, on_stop_start: bool = True):
         for kind in ("SWR", "No SWR")
     }
     rate = {
-        kind: vr.cohort_rows(
+        kind: vc.cohort_rows(
             s.stop_table, events, pe, kind=kind, excluded_intervals=s.excluded_intervals
         )
         for kind in ("SWR", "No SWR")
@@ -141,7 +142,7 @@ def test_the_rate_design_says_which_listed_starts_are_of_the_default_set():
 def test_a_start_is_matched_within_the_designs_tolerance():
     cohort, starts, _ = _session()
     listed = starts["No SWR"][KEY].copy()
-    listed["event_start_s"] += 0.5 * vr.TIME_TOLERANCE_S
+    listed["event_start_s"] += 0.5 * TIME_TOLERANCE_S
     kept, counts = cs.leave_out_not_at_risk(cohort.kind_rows("No SWR"), {KEY: listed})
     assert counts["/".join(KEY)]["events"] == 1
 

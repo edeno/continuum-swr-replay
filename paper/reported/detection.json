@@ -3,11 +3,11 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "4db9629d1102",
+ "commit": "856b9c59a162",
  "code": {
-  "head": "4db9629d110238f1c5b4bb7ff70ac98c5ef750c9",
+  "head": "856b9c59a16286cc5417e91631b15fb78f832662",
   "python": "3.11",
-  "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
+  "uv_lock_sha256": "8623c6ae4c053dc8ee334c51aa2c174022d890bc174559be83eb2fab2a011456",
   "uncommitted": [],
   "files": {
    "scripts/reported/summarize.py": {
@@ -127,8 +127,8 @@
     "code_sha256": "f8eb9a1d3f80534ed229785a3f89767ae18a5e6ea7474ab7f2033d2d3a2cd92b"
    },
    "src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py": {
-    "sha256": "574288e1cc26ca3645d5c0fabc74480a1fb95910310d3544cae1c4885541c2eb",
-    "code_sha256": "be09b1fa67df01a4faf4ca21340980e7e555b58a7ad69b2336ced412b0b90fcf"
+    "sha256": "3f91067a587b9c2405a3287f5612fa82dc81bc2437b97343d42c77b5be526d7a",
+    "code_sha256": "bde176c779419c966c55e1026439d63d6753e11a7e2898a156eb54488796af97"
    },
    "src/continuum_swr_replay/columns.py": {
     "sha256": "ce2b6258d178bf3faf8a65a7fcb140a40ccbb39206df076afe186d5e21b00ae8",
@@ -147,8 +147,8 @@
     "code_sha256": "9f0d91048a63b4f1d9e4a4987e661c5ba5aa41431cc38987df91916a677786b9"
    },
    "src/continuum_swr_replay/data_loaders/epoch_register.py": {
-    "sha256": "b336439ffdee19b3a5a789a1d7758cd2656d6d922fa66108407034cb0c21d780",
-    "code_sha256": "b78abc213d050a5edf398146ac34eb736ff5893b020969e6db7b4c387bdbfed4"
+    "sha256": "f4af6a3be50fc1700a0f7eb7410b98944e15e2e313152502b45cdddcee52990f",
+    "code_sha256": "e0df766c90485ab0b383e33f0121578d370137103e90eea2761ed51c1f8d7d60"
    },
    "src/continuum_swr_replay/data_loaders/utils.py": {
     "sha256": "5cd297e68598a345178dd650cd1bcf71c435310c47837c5bf33470d55501e62b",
@@ -175,8 +175,8 @@
     "code_sha256": "42b43912795dbeec5fa1aeef1b0f8526ae3e4d16ef068519ee8fe9e65fc68d07"
    },
    "src/continuum_swr_replay/decoding/fit.py": {
-    "sha256": "aeea21107f9b019686bacc546c6fceed7fb256d9541f68057a073c9fac0e8e42",
-    "code_sha256": "925fc2a741497bddc863dda58a87564ba68152e535475fbe391eba62b74bd2a2"
+    "sha256": "9b5462a076c1d2ea170a89d57a6738f523b7a3f3d1ccba03eb97e3743056e84c",
+    "code_sha256": "9a255bf1eaa07de200d519f116a2acbdeec225eafea24c7dc949748e26fb55b3"
    },
    "src/continuum_swr_replay/decoding/identifiers.py": {
     "sha256": "84db19f5b6d850321c26737048814bcae19377dd41ede3edc360459fa16a4bba",
@@ -191,8 +191,8 @@
     "code_sha256": "371969c6d9cbf94cf8582512ead2ca7911a010ead2e0908d6c01bb1b16ef40cd"
    },
    "src/continuum_swr_replay/intervals.py": {
-    "sha256": "fa349c5a50e32156c1d3941423fe7647488af156e8ac4394e33a6d3765fc8c7b",
-    "code_sha256": "29b8f0bd66291815e2424c396880e7cd07db1d626650c9d72c356c8b6c91c7ec"
+    "sha256": "82e73f11ed1069414561bb60369f0f3904943bde1ae2dcd554d0faf6601002ec",
+    "code_sha256": "7809c0b8d0a478b38c6d4bbf4dd937c7bc48558a542d670aaff38a30e80ed510"
    },
    "src/continuum_swr_replay/parameters.py": {
     "sha256": "f6d1b3f7e15048b9ba1ab5e70033da78131c97983c15429926b655799fb70f94",
@@ -223,8 +223,8 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/runs/io.py": {
-    "sha256": "3432b10b3507fce3678183ea37c14a55a54e49ede4d71eedb612bdfa18881e22",
-    "code_sha256": "9837e031f8cd85f0e05f5bf2a03a0d27185f247868286c3d7291c981b634be4b"
+    "sha256": "8111061fd5f318dba91065896b7fe1abd9525ac1048e512418da8b60141405c8",
+    "code_sha256": "23a02647febcae6da0c3fdcf5cd0bc8120dcd93be4c61dd28348853d2533f20f"
    },
    "src/continuum_swr_replay/runs/provenance.py": {
     "sha256": "46207e3212c139ffc797b749bfa73f6202c8870d558b0883f6f70b08ff1d1ab5",
@@ -247,8 +247,8 @@
     "code_sha256": "b9e96960eaf5aeddf470b97b17eafcba991a1a890d767a811648c811c5f46b6a"
    },
    "src/continuum_swr_replay/tables/io.py": {
-    "sha256": "95ca0531593ac6baa6d2c94d8f70d52fc7b18615b5b6ed7c927d4f01d6ce9e43",
-    "code_sha256": "9e6eb70d246270d9b19dabc72d897675b01e8a7a8d15035fc999249803900cb6"
+    "sha256": "95b50e283b31dbaa98227bacf604a1faeaaa10469a1e8323a45663060520867d",
+    "code_sha256": "d29e5d54172efa688eb85912e9cb95784cf6d0c7246d2e37cfc4f6d85a74d563"
    },
    "src/continuum_swr_replay/tables/session_keys.py": {
     "sha256": "99e9733b52f61fd0468bfd24e216ca53f69ca16e78baf6da253d7e58b57dbf04",

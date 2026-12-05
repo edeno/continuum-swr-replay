@@ -44,6 +44,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
+    "analyzed_decodes",
     "analyzed_run_epochs",
     "array_sha256",
     "files_sha256",
@@ -57,6 +58,7 @@ __all__ = [
     "recorded_output",
     "remove_unanalyzed_epoch_files",
     "replace_outputs",
+    "requested_analyzed",
     "sha256_file",
     "write_json",
 ]
@@ -301,6 +303,24 @@ def ok_epochs(manifest: Mapping) -> list[str]:
     return sorted(i for i, r in manifest["epochs"].items() if r["status"] == "ok")
 
 
+def requested_analyzed(requested: Iterable[str] | None = None) -> list[str]:
+    """The epoch register's analyzed epochs, or the ``requested`` ones of them
+    (a partial run's ``--epochs``), sorted.
+
+    Raises
+    ------
+    ValueError
+        If a requested epoch is not analyzed.
+    """
+    analyzed = analyzed_epoch_ids()
+    if not requested:
+        return analyzed
+    requested = set(requested)
+    if other := sorted(requested - set(analyzed)):
+        raise ValueError(f"not analyzed epochs: {other}")
+    return [epoch_id for epoch_id in analyzed if epoch_id in requested]
+
+
 def analyzed_run_epochs(
     manifest: Mapping, source: str, requested: Iterable[str] | None = None
 ) -> list[str]:
@@ -323,12 +343,7 @@ def analyzed_run_epochs(
         If a requested epoch is not analyzed, or the upstream run does not mark
         an analyzed epoch ok.
     """
-    analyzed = analyzed_epoch_ids()
-    if requested:
-        requested = set(requested)
-        if other := sorted(requested - set(analyzed)):
-            raise ValueError(f"not analyzed epochs: {other}")
-        analyzed = [epoch_id for epoch_id in analyzed if epoch_id in requested]
+    analyzed = requested_analyzed(requested)
     records = manifest["epochs"]
     not_ok = [
         epoch_id
@@ -340,6 +355,19 @@ def analyzed_run_epochs(
             f"{source} does not mark {len(not_ok)} analyzed epochs ok: {not_ok[:3]}"
         )
     return analyzed
+
+
+def analyzed_decodes(
+    run: Path, requested: Iterable[str] | None = None
+) -> list[tuple[str, str]]:
+    """The epochs a writer makes from the event features run ``run``
+    (:func:`analyzed_run_epochs`), each with the SHA-256 of the decode frame
+    the run recorded for it."""
+    manifest = read_manifest(run)
+    return [
+        (epoch_id, manifest["epochs"][epoch_id]["decode"]["sha256"])
+        for epoch_id in analyzed_run_epochs(manifest, str(run), requested)
+    ]
 
 
 def ok_table_paths(run_dir: Path, name: str) -> list[Path]:
@@ -358,7 +386,11 @@ def ok_table_paths(run_dir: Path, name: str) -> list[Path]:
 
 
 def read_complete_run(
-    run_dir: Path, name: str, expected: Iterable[str] | None = None
+    run_dir: Path,
+    name: str,
+    expected: Iterable[str] | None = None,
+    *,
+    draft: bool = False,
 ) -> pd.DataFrame:
     """Table ``name`` of every epoch of a run whose manifest marks each one ok.
 
@@ -369,6 +401,10 @@ def read_complete_run(
     expected : iterable of str, optional
         The epochs the run must hold, no more and no fewer (the analyzed
         epochs, for a reader that reports on the cohort).
+    draft : bool, optional
+        The draft reading (a figure's ``--draft``): the run's epochs outside
+        ``expected`` are left out instead of refused; each of ``expected``
+        must still be held and ok.
 
     Raises
     ------
@@ -378,14 +414,27 @@ def read_complete_run(
         (``epoch_register.coverage_refusal``'s message).
     """
     manifest = read_manifest(run_dir)
-    failed = sorted(set(manifest["epochs"]) - set(ok_epochs(manifest)))
+    read = [
+        epoch_id
+        for epoch_id in manifest["epochs"]
+        if not draft or epoch_id in set(expected)
+    ]
+    failed = sorted(set(read) - set(ok_epochs(manifest)))
     if failed:
         raise ValueError(f"{len(failed)} epochs of {run_dir} are not ok: {failed[:3]}")
     if expected is not None:
-        reason = coverage_refusal(manifest["epochs"], str(run_dir), expected)
+        reason = coverage_refusal(
+            manifest["epochs"], str(run_dir), expected, ignore_outside=draft
+        )
         if reason is not None:
             raise ValueError(reason)
     paths = ok_table_paths(run_dir, name)
+    if draft:
+        paths = [
+            output_path(epoch_id, run_dir, name)
+            for epoch_id in ok_epochs(manifest)
+            if epoch_id in set(read)
+        ]
     if not paths:
         raise ValueError(f"the manifest of {run_dir} marks no epoch")
     return pd.concat(map(pd.read_parquet, paths), ignore_index=True)
@@ -414,8 +463,9 @@ def remove_unanalyzed_epoch_files(folder: Path, pattern: str) -> list[str]:
     """
     analyzed = set(analyzed_epoch_ids())
     other = sorted(set(files_by_epoch(folder, pattern)) - analyzed)
+    entries = sorted(folder.iterdir()) if other else []
     for epoch_id in other:
-        for path in sorted(folder.iterdir()):
+        for path in entries:
             if path.name != epoch_id and not path.name.startswith(
                 (f"{epoch_id}_", f"{epoch_id}.")
             ):

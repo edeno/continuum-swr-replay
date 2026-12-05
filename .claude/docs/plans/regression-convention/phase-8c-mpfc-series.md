@@ -289,7 +289,15 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (`rate_series_panels.draw_kind_legend`, which takes the entries to draw since this change, agreed with the
   regression session), the bands by `draw_band`. No draft mark: the run's 74 epochs are all among the
   register's 238 analyzed epochs. Still over the height limit (about 22.2 cm against 20 cm), deferred with
-  the next run. Not in master yet.
+  the next run. In `origin/master` since 2026-12-05 04:35 (84802c1a3, on the lead's yes).
+- Figure 7 inside the journal's height (2026-12-05, on the lead's "Fix it"): saved 17.3 by 19.8 cm (was
+  22.2 cm), 19.8 cm in the CI font too. No panel moved or left out: shorter rows and gaps (raster 0.76 in,
+  rows b to e 0.9, 0.66, 0.62, 0.62 in), panel b's color bar label along the bar in two lines, the
+  held-out titles in one line, the group labels of e and g and panel c's y label re-wrapped. The
+  `--draft-over-limit` option is gone; the size-limit test runs in both fonts, with placeholders and with
+  filled held-out panels (the filled figure is the taller one now). Commits 589625018 (code) and
+  2719385fe (render), on top of the regression session's content-series 9f397e709; not in master (needs
+  the lead's yes, after content-series lands).
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and

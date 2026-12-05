@@ -4,12 +4,10 @@ Each function takes a table an analysis wrote (the canonical event table, a
 reference table, a run's per-event metrics), except :func:`quadrant_fractions`,
 which takes one session's per-time-bin content distances. Most return named
 numbers: a dict,
-or a table with one row per group (per animal, for
-:func:`animal_occupancy_shares`). :func:`boundary_offsets` returns one row per
+or a table with one row per group. :func:`boundary_offsets` returns one row per
 event (what a histogram draws), :func:`most_steps` a count with the properties
 that attain it, :func:`animal_class_medians` each animal's median of each
-class, and :func:`n_animals_in_direction` and
-:func:`n_animals_non_swr_more_at_well` one count. They are the statistics the
+class, and :func:`n_animals_in_direction` one count. They are the statistics the
 events summary reports (``continuum_swr_replay.reported.events`` names and
 describes them) and a figure that shows one of them calls the same function.
 
@@ -1706,14 +1704,10 @@ def n_animals_in_direction(events: pd.DataFrame, column: str, direction: str) ->
 
 # --- where content sits -----------------------------------------------------------
 
-OCCUPANCY_QUADRANTS = ("remote_well", "own_well", "remote_path", "near_off")
-"""The four places a content time bin is in, by its distance to the animal and
-to the nearest well: at a remote well, at the animal's own well, on a remote
-path, or near the animal off the wells."""
-
 OCCUPANCY_PLACES = ("remote_well", "own_well", "at_well", "remote_path", "near_off")
-"""Where content can sit: the four :data:`OCCUPANCY_QUADRANTS`, and at either
-well (``at_well``)."""
+"""Where content can sit, by its distance to the animal and to the nearest well:
+at a remote well, at the animal's own well, at either well (``at_well``), on a
+remote path, or near the animal off the wells."""
 
 FAR_CM = 20.0
 """Content farther than this from the animal (track distance, cm) is remote."""
@@ -1729,9 +1723,7 @@ def quadrant_fractions(
     """Fraction of content *timebins* in each (far × at-well) quadrant.
 
     Timebin-weighted (where the decoded content spends its time), not
-    event-weighted; longer events contribute more. Aggregation
-    (:func:`content_occupancy_shares`) keeps this convention (weights
-    per-session fractions by timebin count).
+    event-weighted; longer events contribute more.
 
     Parameters
     ----------
@@ -1748,8 +1740,10 @@ def quadrant_fractions(
     Returns
     -------
     dict of str to float
-        The share of the bins (of the weight) in each of
-        :data:`OCCUPANCY_QUADRANTS`.
+        The share of the bins (of the weight) at a remote well
+        (``remote_well``), at the animal's own well (``own_well``), on a remote
+        path (``remote_path``) and near the animal off the wells
+        (``near_off``).
     """
     far = d_animal > FAR_CM
     at_well = d_well < AT_WELL_CM
@@ -1763,156 +1757,3 @@ def quadrant_fractions(
         "remote_path": share(far & ~at_well),
         "near_off": share(~far & ~at_well),
     }
-
-
-def arm_occupancy_shares(event_arm: pd.DataFrame) -> pd.DataFrame:
-    """Per-arm posterior-mass occupancy, normalized within SWR group.
-
-    Parameters
-    ----------
-    event_arm : pd.DataFrame, shape (n_events * n_arms, n_columns)
-        The event-arm table: ``is_swr``, ``candidate_arm`` and
-        ``arm_posterior_mass`` per event and arm.
-
-    Returns
-    -------
-    shares : pd.DataFrame, shape (n_arms, n_groups)
-        Indexed by ``candidate_arm``, one column per group (``"nonSWR"``,
-        ``"SWR"``): the group's posterior mass on the arm over its mass on every
-        arm. NaN for an arm the group has no row for.
-    """
-    ea = event_arm.assign(
-        group=np.where(event_arm["is_swr"].astype(bool), "SWR", "nonSWR")
-    )
-    occ = ea.groupby(["group", "candidate_arm"])["arm_posterior_mass"].sum().unstack(0)
-    return occ / occ.sum()
-
-
-def content_occupancy_shares(occupancy: pd.DataFrame) -> pd.DataFrame:
-    """Where content sits against the animal and the reward wells.
-
-    Parameters
-    ----------
-    occupancy : pd.DataFrame, shape (n_sessions * n_groups, n_columns)
-        The content-occupancy table: per session and ``group`` (``"SWR"``,
-        ``"nonSWR"``), ``n`` non-local time bins and the share of them at each
-        place (``remote_well``, ``own_well``, ``remote_path``, ``near_off``).
-
-    Returns
-    -------
-    shares : pd.DataFrame, shape (n_groups, 5)
-        For each group, the share of its time bins at each of
-        :data:`OCCUPANCY_PLACES`, weighted by time bins over sessions.
-
-    Raises
-    ------
-    ValueError
-        If a session with time bins has no share at a place.
-    """
-    return _weighted_shares(occupancy, ["group"])
-
-
-def animal_occupancy_shares(occupancy: pd.DataFrame, group: str) -> pd.DataFrame:
-    """Each animal's share of a group's content at each place.
-
-    An animal's share is session -> animal: the mean over its sessions with
-    time bins of the group of each session's share, each session weighing the
-    same however many time bins it holds (``at_well`` is a session's
-    ``remote_well`` plus ``own_well``).
-
-    Parameters
-    ----------
-    occupancy : pd.DataFrame, shape (n_sessions * n_groups, n_columns)
-        The content-occupancy table (:func:`content_occupancy_shares`), with
-        ``animal`` and ``epoch_id``.
-    group : str
-        ``"SWR"`` or ``"nonSWR"``.
-
-    Returns
-    -------
-    shares : pd.DataFrame, shape (n_animals, 5)
-        Indexed by ``animal`` in sorted order, one column per place of
-        :data:`OCCUPANCY_PLACES`. An animal with no session of the group with
-        time bins is not in it.
-
-    Raises
-    ------
-    ValueError
-        If a session with time bins has no share at a place.
-    """
-    with_bins = _sessions_with_bins(occupancy)
-    rows = with_bins[with_bins["group"] == group]
-    rows = rows.assign(at_well=rows["remote_well"] + rows["own_well"])
-    return pd.DataFrame(
-        {
-            place: animal_session_values(
-                rows[place], rows["animal"], rows["epoch_id"], "mean"
-            )
-            for place in OCCUPANCY_PLACES
-        },
-        columns=list(OCCUPANCY_PLACES),
-    ).rename_axis("animal")
-
-
-def n_animals_non_swr_more_at_well(occupancy: pd.DataFrame) -> int:
-    """The animals whose non-SWR content is at a well more often than their SWR
-    content.
-
-    An animal's share at a well of a group is its ``at_well`` of
-    :func:`animal_occupancy_shares`: the mean over its sessions of each
-    session's share.
-
-    Parameters
-    ----------
-    occupancy : pd.DataFrame, shape (n_sessions * n_groups, n_columns)
-        The content-occupancy table (:func:`content_occupancy_shares`), with
-        ``animal`` and ``epoch_id``.
-
-    Returns
-    -------
-    int
-        An animal without one of the groups is not counted.
-
-    Raises
-    ------
-    ValueError
-        If a session with time bins has no share at a place.
-    """
-    with_bins = _sessions_with_bins(occupancy)
-    at_well = pd.DataFrame(
-        {
-            group: animal_occupancy_shares(with_bins, group)["at_well"]
-            for group in sorted(with_bins["group"].unique())
-        }
-    )
-    return int((at_well["nonSWR"] > at_well["SWR"]).sum())
-
-
-def _sessions_with_bins(occupancy: pd.DataFrame) -> pd.DataFrame:
-    """The rows of ``occupancy`` with time bins; raise if one has no share at a
-    place."""
-    with_bins = occupancy[occupancy["n"] > 0]
-    without = with_bins[list(OCCUPANCY_QUADRANTS)].isna().any(axis=1)
-    if without.any():
-        raise ValueError(
-            f"{int(without.sum())} sessions with time bins have no share at a place"
-        )
-    return with_bins
-
-
-def _weighted_shares(occupancy: pd.DataFrame, by: list[str]) -> pd.DataFrame:
-    """The share of time bins at each place, weighted by time bins, per ``by``."""
-    _sessions_with_bins(occupancy)
-    occupancy = occupancy.assign(
-        at_well=occupancy["remote_well"] + occupancy["own_well"]
-    )
-
-    def weighted(frame: pd.DataFrame) -> pd.Series:
-        return pd.Series(
-            {
-                place: float((frame[place] * frame["n"]).sum() / frame["n"].sum())
-                for place in OCCUPANCY_PLACES
-            }
-        )
-
-    return occupancy.groupby(by).apply(weighted, include_groups=False)

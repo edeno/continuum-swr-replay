@@ -86,12 +86,14 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
+    BY_ANIMAL,
+    SUMMARIES,
     check_complete,
     check_same_fits,
+    read_summaries,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
-    BY_ANIMAL,
     BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
@@ -106,7 +108,6 @@ from continuum_swr_replay.reported.behavior.common import (
     _one_row,
     _rows_where,
     _summary_values,
-    read_series_summaries,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
@@ -657,34 +658,34 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     Raises
     ------
     FileNotFoundError
-        Naming every file the run or the stage lacks.
+        Naming every plan the run or the stage lacks, every summary table
+        the run lacks, or the stage's gains.
     ValueError
         If a table is partial or not over every planned animal, or the held-out
         stage's run has other fits than ``run_dir`` (sessions, kinds, models,
         settings, units of the fit, response or input tables).
     """
     run_dir, heldout_dir = Path(run_dir), Path(heldout_dir)
-    folder = run_dir / "summaries"
+    folder = run_dir / SUMMARIES
     gains_path = heldout_dir / "summary" / "gain_summary.parquet"
     heldout_run = heldout_dir.parents[1]
-    needed = [
-        run_dir / "run.json",
-        run_dir / "manifest.json",
-        heldout_run / "run.json",
-        *(folder / f"{name}.parquet" for name in table_names()),
-        gains_path,
-    ]
-    missing = [str(p) for p in needed if not p.is_file()]
+    plans = [run_dir / "run.json", run_dir / "manifest.json", heldout_run / "run.json"]
+    missing = [str(p) for p in plans if not p.is_file()]
     if missing:
         raise FileNotFoundError(
             "The rate values cannot be read: the rate series run "
             f"{run_dir.name!r} or its held-out stage lacks {', '.join(missing)}."
         )
     plan = json.loads((run_dir / "run.json").read_text())
-    check_same_fits(run_dir, heldout_run)
-    tables = read_series_summaries(folder, table_names(), variant_table_names())
     gains = pd.read_parquet(gains_path)
+    tables = read_summaries(run_dir, table_names(), variant_table_names())
+    check_same_fits(run_dir, heldout_run)
     check_complete(gains, "gain_summary")
+    needed = [
+        *plans,
+        *(folder / f"{name}.parquet" for name in table_names()),
+        gains_path,
+    ]
     variants = [
         folder / f"{name}.parquet" for name in variant_table_names() if name in tables
     ]

@@ -425,18 +425,17 @@ def test_with_a_heldout_summary_its_panels_draw_each_comparison(inputs, letter):
 def test_the_heldout_labels_keep_apart_and_inside_the_figure(inputs, font):
     """The row labels of f and h do not touch one another, stay right of the
     panel left of them in their row (e and g; a gap of at least 3 pt) and
-    inside the figure, and the filled panels make the figure no taller than
-    the placeholders do."""
+    inside the figure, with the placeholders and with the filled panels (the
+    figure's size with each is checked by
+    ``test_the_figure_is_inside_the_journals_limits``)."""
     rc = {"font.sans-serif": [font]} if font else {}
     left_of = {"f": "e", "h": "g"}
     with matplotlib.rc_context(rc):
-        heights = []
         for heldout in (None, _heldout()):
             fig, panels = fig6.generate_figure(
                 fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
             )
             renderer = fig.canvas.get_renderer()
-            heights.append(fig.get_tightbbox(renderer).height)
             boxes = {
                 k: [
                     t.get_window_extent(renderer)
@@ -450,7 +449,6 @@ def test_the_heldout_labels_keep_apart_and_inside_the_figure(inputs, font):
             width = fig.bbox.width
             gap_px = 3 / 72 * fig.dpi
             plt.close(fig)
-    assert heights[1] <= heights[0] + 1e-6
     for letter, mine in boxes.items():
         for k, a in enumerate(mine):
             assert a.x0 >= rights[letter] + gap_px, (letter, a, rights[letter])
@@ -480,21 +478,23 @@ def test_the_gallery_has_a_page_per_pattern(inputs):
         plt.close(page)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=ValueError,
-    reason="the content and reward row (g, h; the lead, 2026-12-04) puts the "
-    "draft over the journal's height; rendered with --draft-over-limit until "
-    "the lead decides what gives way",
-)
-def test_the_figure_is_inside_the_journals_limits_in_the_ci_font(inputs):
+@pytest.mark.parametrize("font", [None, "DejaVu Sans"])
+@pytest.mark.parametrize("filled", [False, True])
+def test_the_figure_is_inside_the_journals_limits(inputs, font, filled):
+    """The saved size (17.4 by 20 cm at most), the text sizes and the line
+    widths, in the paper's font and in the font of a machine without it, with
+    the held-out panels as placeholders and filled (the taller of the two:
+    their axis labels are the lowest thing drawn)."""
     from continuum_swr_replay.visualization.publication_style import (
         check_journal_limits,
     )
 
-    with matplotlib.rc_context({"font.sans-serif": ["DejaVu Sans"]}):
-        fig, _ = fig6.generate_figure(inputs)
-    check_journal_limits(fig)
+    heldout = _heldout() if filled else None
+    with matplotlib.rc_context({"font.sans-serif": [font]} if font else {}):
+        fig, _ = fig6.generate_figure(
+            fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
+        )
+        check_journal_limits(fig)
     plt.close(fig)
 
 

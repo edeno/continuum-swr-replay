@@ -40,15 +40,23 @@ commits to a verdict the script checks it and stops rather than draw a figure
 that contradicts itself (:func:`check_recording_claims`,
 :func:`check_summary_claims`).
 
+The figure is saved at the journal's full width (17.2 to 17.4 cm;
+``panel_layout.fit_full_width``, ``publication_style.check_full_width``), as
+every paper figure is, and beside it ``supp_figure01.provenance.json``: the
+commit it was drawn at, the simulated recording's settings (its place cells,
+the seed of the run and of the sliding window's shuffles, the sliding
+window's settings) and the sweep summary's sha256 (:func:`figure_record`).
+
 Usage:
     python scripts/figures/generate_supp_figure01.py
 """
 
 import argparse
+import inspect
 import json
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -99,19 +107,28 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.recording_stati
 from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import (
     DEFAULT_N_SHUFFLES,
 )
-from continuum_swr_replay.analysis.detection.memoryless_sequence.sweep import overlaps
+from continuum_swr_replay.analysis.detection.memoryless_sequence.sweep import (
+    SHUFFLE_RUN_SEED,
+    overlaps,
+)
+from continuum_swr_replay.analysis.detection.simulated_run import simulate_run
 from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
     set_figure_defaults,
 )
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     LABEL_SIZE,
     SMALL_SIZE,
-    check_journal_limits,
+    check_full_width,
     check_placement,
     set_publication_style,
 )
@@ -154,10 +171,9 @@ EVENT_ROWS = (
     (STATE_SPACE, STATE_SPACE_COLOR),
 )
 
-# Inches. Narrower than Figure 1: the event rows' names reach the left edge, and
-# the saved figure must stay within Cell Press's 17.4 cm in DejaVu Sans too (the
-# font of a machine without Arial, whose letters are wider).
-FIGURE_WIDTH = 6.6
+# Inches. The figure is made ``FULL_WIDTH_IN`` wide and its saved width fitted to
+# the journal's full width, in DejaVu Sans too (the font of a machine without
+# Arial, whose letters are wider).
 FIGURE_HEIGHT = 5.9
 # The data axes of the panels that span the figure, in figure fractions: wider
 # margins than Figure 1's, for the event rows' names.
@@ -821,7 +837,9 @@ def make_figure(summary: pd.DataFrame, decoded: dict) -> Figure:
     Returns
     -------
     fig : matplotlib.figure.Figure
-        Its texts and panels run into no other (``check_placement``).
+        Its saved width fitted to the journal's full width
+        (``panel_layout.fit_full_width``); its texts and panels run into no
+        other (``check_placement``).
     """
     check_recording_claims(decoded, CONFIG)
     state_space_vmax = posterior_color_limit(
@@ -835,7 +853,7 @@ def make_figure(summary: pd.DataFrame, decoded: dict) -> Figure:
 
     # The rows are placed by hand below, from what each one draws, so the
     # automatic layout the paper defaults switch on must be off.
-    fig = plt.figure(figsize=(FIGURE_WIDTH, FIGURE_HEIGHT), dpi=450, layout="none")
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, FIGURE_HEIGHT), dpi=450, layout="none")
 
     # Provisional vertical positions; the rows are re-spaced below.
     gs_examples = fig.add_gridspec(
@@ -856,6 +874,8 @@ def make_figure(summary: pd.DataFrame, decoded: dict) -> Figure:
     fig.draw_without_rendering()
 
     space_rows_evenly(fig, [axes_examples, axes_sweep])
+    # the saved width is the journal's full width: the panels take the room
+    fit_full_width(fig)
 
     # Panel letters: a and b share a left edge; the letters of the sweep's row
     # share its top edge. The two grids are one panel, as are onset and offset.
@@ -888,6 +908,28 @@ def write_recording_numbers(numbers: dict, n_neurons: int, path: Path) -> None:
     )
 
 
+def figure_record(summary_path: Path) -> dict:
+    """What the figure was drawn from, to save beside it: the script, the
+    commit, the simulated recording's settings (its place cells, the seed of
+    the run, which ``comparison_simulation`` draws at ``simulate_run``'s
+    default, the seed of the sliding window's shuffles and the sliding
+    window's settings) and the sweep summary's file and sha256."""
+    return {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        "simulation": {
+            "n_neurons": N_NEURONS,
+            "seed": inspect.signature(simulate_run).parameters["seed"].default,
+            "shuffle_seed": SHUFFLE_RUN_SEED,
+            "sliding_window": asdict(CONFIG),
+        },
+        "sweep_summary": {
+            "path": summary_path.name,
+            "sha256": sha256_file(summary_path),
+        },
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> None:
     # the CPU unless JAX_PLATFORMS names another
     default_jax_platforms("cpu")
@@ -911,14 +953,22 @@ def main(argv: Sequence[str] | None = None) -> None:
             "`python scripts/detection/sweep_memoryless_detection.py` first."
         )
     summary = pd.read_csv(args.summary)
+    # the commit is read before the figure's own files are overwritten
+    record = figure_record(args.summary)
     check_caption_settings(CONFIG)
     check_summary_claims(summary)
     decoded = simulate_and_decode(N_NEURONS, CONFIG)
     fig = make_figure(summary, decoded)
 
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    check_journal_limits(fig)
+    check_full_width(fig)
     save_figure(fig, "supp_figure01", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "supp_figure01.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     plt.close(fig)
     write_recording_numbers(
         recording_numbers(decoded), N_NEURONS, args.recording_numbers

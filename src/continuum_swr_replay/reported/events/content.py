@@ -447,7 +447,7 @@ def add_content(reads: SummaryReads) -> None:
     inputs = reads.inputs
     events = reads.events
     stale = reads.stale
-    along_paths = list(analyzed_epoch_files(inputs.content_mass_along_arms).values())
+    along_paths = analyzed_epoch_files(inputs.content_mass_along_arms)
     along_bins = content_mass_along_arms(events, along_paths)
     summary.add(
         *over(

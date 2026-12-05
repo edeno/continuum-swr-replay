@@ -101,7 +101,7 @@ from continuum_swr_replay.runs.provenance import (  # noqa: E402
     described_commit,
     produced_by,
 )
-from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -166,10 +166,7 @@ def run_measure(args: argparse.Namespace) -> None:
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
         for table in pool.map(measure_epoch, jobs):
             identifier = table.epoch_id.iloc[0]
-            write_atomically(
-                folder / f"{identifier}.parquet",
-                lambda path, table=table: table.to_parquet(path, index=False),
-            )
+            write_parquet_atomically(table, folder / f"{identifier}.parquet")
             print(f"{identifier}: {len(table)} events", flush=True)
     if not args.epochs:
         remove_unanalyzed_epoch_files(folder, "*.parquet")
