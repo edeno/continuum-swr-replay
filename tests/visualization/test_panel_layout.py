@@ -202,3 +202,35 @@ def test_a_named_ceiling_keeps_the_letters_tops_under_it(grid):
     for name in "abc":
         box = letters[name].get_window_extent().transformed(to_figure)
         assert box.y1 == pytest.approx(top)
+
+
+def test_fit_full_width_widens_a_figure_to_the_journals_full_width():
+    """A 6 in figure is saved at the full width once its letters are placed;
+    the axes keep their shares of the width (the panels widen), and the
+    height stays."""
+    from continuum_swr_replay.visualization.publication_style import (
+        FULL_WIDTH_CM,
+        check_full_width,
+        saved_size_cm,
+    )
+
+    fig, axes = plt.subplots(1, 3, figsize=(6.0, 2.0), layout="none")
+    for ax in axes:
+        ax.set_ylabel("a label")
+    shares = [ax.get_position().bounds for ax in axes]
+    panel_layout.fit_full_width(fig)
+    assert fig.get_figheight() == 2.0 and fig.get_figwidth() > 6.0
+    assert [ax.get_position().bounds for ax in axes] == shares
+    fig.draw_without_rendering()
+    place_letters(fig, {k: [ax] for k, ax in zip("abc", axes, strict=True)}, ["abc"])
+    assert saved_size_cm(fig)[0] == pytest.approx(FULL_WIDTH_CM, abs=0.02)
+    check_full_width(fig)
+    plt.close(fig)
+
+
+def test_fit_full_width_reruns_the_relayout_at_each_width():
+    calls = []
+    fig, ax = plt.subplots(figsize=(7.5, 2.0), layout="none")
+    panel_layout.fit_full_width(fig, relayout=lambda: calls.append(fig.get_figwidth()))
+    assert len(calls) >= 2 and calls[0] == 7.5 and calls[-1] == fig.get_figwidth()
+    plt.close(fig)

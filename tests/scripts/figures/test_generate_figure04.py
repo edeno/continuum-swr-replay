@@ -24,6 +24,7 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (  # no
     N_SEGMENTS,
 )
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -115,8 +116,8 @@ def test_three_letters_in_one_row_inside_the_limits(drawn):
     letters = _letters(drawn)
     assert sorted(letters) == list("abc") == list(FIGURES["4"].panels)
     assert len({letters[k][1] for k in "abc"}) == 1
-    assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_a_starts_at_its_left_edge_and_keeps_a_gap_to_b(figure, drawn):

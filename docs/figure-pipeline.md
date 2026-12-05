@@ -122,9 +122,22 @@ summary over animals, because a well number is not known to be the same place in
 ### Standards of Figures 3 to 6
 
 Figures 3 to 6 and their supplements S4 and S5 share these standards. Each one
-has one owner in `visualization/rate_series_panels.py`. Do not set them in a
-figure script.
+has one owner in `visualization/rate_series_panels.py` (the width's are in
+`publication_style` and `panel_layout`). Do not set them in a figure script.
 
+- The width: every figure and every page is saved at the journal's full page
+  width, 17.2 to 17.4 cm (Neuron: 17.4 cm; the lead, 2026-12-05). A figure is
+  made at `publication_style.FULL_WIDTH_IN` (17.3 cm) and, once its panels
+  are drawn and before its letters are placed, its width is fitted so that
+  the saved file (cropped to what it draws, with the saving margin) is 17.3 cm
+  wide (`panel_layout.fit_full_width`): the axes keep their shares of the
+  width, so the added width goes to the panels, the text keeps its size and
+  the height does not change. The script refuses to save a figure outside the
+  range (`publication_style.check_full_width`). The saved width was not the
+  nominal 6.5 in before: `save_figure` crops to what the figure draws, so a
+  label past the right edge widened it and an empty left margin narrowed it.
+  Figures 1 and 2 keep their own widths (`simulated_run_panels.FIGURE_WIDTH`,
+  their scripts' `WIDTH`).
 - The kinds' legend: one strip at the top of the figure. It names each kind
   with its number of events ("No SWR (n = 37,735 events)"), counted from the
   source the figure's panels read: the event table in Figures 3 and 4
@@ -151,7 +164,8 @@ figure script.
   the mean and its interval; the dashed line at 1; the y label of the family
   (`VALUE_YLABELS`: "Rate ratio of events" or "Odds ratio of content"); the
   contrast in the title. Owner: `draw_value_cell`. Each figure lays a value
-  cell out `VALUE_CELL_WIDTH_IN` wide (its model rows' widths are in inches,
+  cell out `VALUE_CELL_WIDTH_IN` wide (before the width's fit, which changes
+  it by a few percent) (its model rows' widths are in inches,
   from `ROW_WIDTH_IN`).
 - The visit clocks: every cell on a clock is labeled "Since arrival (s)" (0 to
   8 s) or "Until leaving (s)" (3 s to 0), on two lines. Owner: `CLOCK_LABELS`

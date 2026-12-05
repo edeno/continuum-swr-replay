@@ -22,8 +22,13 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    LEFT,
+    RIGHT,
 )
 from tests.support._content_series_summaries import (  # noqa: E402
     heldout_tables,
@@ -110,12 +115,12 @@ def test_six_letters_in_four_rows_inside_the_limits(figure, drawn):
     for row in figure.LAYOUT[2:]:
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+        assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
     for name in (figure.STACK_CELLS[0], *figure.SUMMARY_CELLS, "heldout"):
         height = figure.panel_axes(drawn, name).get_position().height
         assert height * drawn.get_figheight() == pytest.approx(figure.AXES_HEIGHT)
-    assert drawn.get_figwidth() == 6.5
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_f_draws_the_held_out_gains_of_the_entries_the_text_tests(figure, drawn):
@@ -164,7 +169,8 @@ def test_c_is_the_current_arm_d_the_arms_visited_recently_e_reward(figure, drawn
     assert e.get_title() == "Current well's arm:\nreward vs no reward"
     for ax in (c[0], d[0], e):
         width = ax.get_position().width * drawn.get_figwidth()
-        assert width == pytest.approx(VALUE_CELL_WIDTH_IN)
+        # laid out at VALUE_CELL_WIDTH_IN, then the width's fit (a few percent)
+        assert width == pytest.approx(VALUE_CELL_WIDTH_IN, rel=0.03)
 
 
 def test_d_draws_the_models_recency_curve(figure, drawn):

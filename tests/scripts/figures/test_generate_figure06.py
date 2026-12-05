@@ -23,6 +23,7 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -103,8 +104,9 @@ def test_five_letters_in_three_rows_inside_the_limits(drawn):
         assert last.x1 == pytest.approx(
             figure.panel_axes(drawn, "next_kind").get_position().x1
         )
-    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() < 6.5
+    assert drawn.get_figheight() < 6.5
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_the_cells_of_a_panel_sit_closer_than_the_panels(drawn):

@@ -155,7 +155,9 @@ from continuum_swr_replay.visualization.content_series_panels import (
     read_heldout,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
+from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -309,6 +311,7 @@ def generate_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
     draw_heldout_entries(
         axes["heldout"], tables, FIGURE5_HELDOUT_ENTRIES, group_ends=()
     )
+    fit_full_width(fig)
     letter_panels(
         fig,
         axes,
@@ -354,6 +357,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     rates_dir = args.rates_dir or run_dir
     fig = generate_figure(read_content_inputs(run_dir, rates_dir))
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure05", base_dir=args.output_dir)
     record = figure_record(

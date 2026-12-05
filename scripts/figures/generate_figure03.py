@@ -164,9 +164,13 @@ from continuum_swr_replay.visualization.content_series_panels import (
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -456,8 +460,9 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     """Build Figure 3 from :func:`read_inputs` (panels a to d) and
     :func:`read_rate_inputs` (e to h): the data and the model rows laid out by
     ``rate_series_panels.grid_figure``, the upper row in the room above it,
-    the kinds named above the panels, its letters placed and its placement
-    checked."""
+    its saved width fitted to the journal's full width
+    (``panel_layout.fit_full_width``), its letters placed and its placement
+    checked, the kinds named above the panels."""
     events = inputs["events"]
     fig, axes = grid_figure(
         (DATA_ROW, MODEL_ROW), above=UPPER_HEIGHT + ROW_GAP,
@@ -499,6 +504,7 @@ def generate_figure(inputs: dict, rates: Mapping[str, pd.DataFrame]):
     draw_reward_events(axes["reward_events"], rates)
     draw_heldout(axes["heldout"], rates, FIGURE3_HELDOUT_TERMS)
 
+    fit_full_width(fig)
     fig.draw_without_rendering()
     panels_by_letter = {
         "a": [ax_a], "b": [ax_b], "c": [ax_c, ax_c_cumulative], "d": [ax_d],
@@ -547,6 +553,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     heldout = only_heldout_dir(run_dir) if args.rate_run_dir else pinned_heldout_dir()
     fig = generate_figure(read_inputs(), read_rate_inputs(run_dir, rates_dir, heldout))
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure03", base_dir=args.output_dir)
     record = figure_record(run_dir, RATE_TABLES, produced_by(__file__))

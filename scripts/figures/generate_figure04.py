@@ -107,8 +107,12 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
     label_track,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
-from continuum_swr_replay.visualization.panel_layout import place_letters
+from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
+    place_letters,
+)
 from continuum_swr_replay.visualization.publication_style import (
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
@@ -163,9 +167,11 @@ def read_event_inputs() -> dict:
 #: wide: the row has the page's width to itself) and the room under it (b's
 #: names of the arms, c's two-line x label).
 TOP_ROOM, ROW_HEIGHT = 0.75, 1.5
-#: The row: a (two tracks) as wide as b and c together, b the wider of those
-#: two; the gaps (shares of a panel's width).
-TRACK_WIDTHS, TRACK_WSPACE = (1.0, 1.0), 0.15
+#: The row: a (two tracks) :data:`TRACK_COLUMN_IN` wide (in; the width it had
+#: at the former 6.5 in page, as wide as b and c together there: the tracks
+#: keep their size, and the full width's added room goes to b and c), b the
+#: wider of b and c; the gaps (shares of a panel's width).
+TRACK_COLUMN_IN, TRACK_WSPACE = 2.705, 0.15
 B_C_WIDTHS, B_C_WSPACE = (1.5, 1.0), 0.6
 #: Where a's drawn content starts (in from the figure's left edge): room for
 #: its letter at the letters' distance (``panel_layout.LETTER_LEFT_PT``).
@@ -182,9 +188,12 @@ def draw_track_row(
     """Panels a to c between the figure fractions ``top`` and ``bottom``: a, the track once per kind under one title, as
     wide as b and c together; b, the arms; c, the distance. Returns each
     letter's axes."""
+    # the columns' widths with the gap between them (a share of their mean)
+    columns_in = (RIGHT - LEFT) * fig.get_figwidth() / (1 + TRACK_WSPACE / 2)
     grid = fig.add_gridspec(
         1, 2, left=LEFT, right=RIGHT, top=top, bottom=bottom,
-        width_ratios=TRACK_WIDTHS, wspace=TRACK_WSPACE,
+        width_ratios=(TRACK_COLUMN_IN, columns_in - TRACK_COLUMN_IN),
+        wspace=TRACK_WSPACE,
     )  # fmt: skip
     ax_frame = fig.add_subplot(grid[0])
     ax_frame.axis("off")
@@ -255,8 +264,10 @@ def align_track_panel(
 
 def generate_figure(events: Mapping) -> Figure:
     """Draw the figure from :func:`read_event_inputs`: the one row, a's
-    content from :data:`A_LEFT_IN`, its letters placed, its placement
-    checked and the kinds named above it.
+    content from :data:`A_LEFT_IN`, its saved width fitted to the journal's
+    full width (``panel_layout.fit_full_width``, a's content placed again
+    at each width), its letters placed, its placement checked and the kinds
+    named above it.
 
     Raises
     ------
@@ -268,7 +279,10 @@ def generate_figure(events: Mapping) -> Figure:
     fig = plt.figure(figsize=(WIDTH, height), layout="none")
     top = 1 - TOP_ROOM / height
     track = draw_track_row(fig, events, top, BOTTOM / height)
-    align_track_panel(fig, track, A_LEFT_IN / WIDTH)
+    fit_full_width(
+        fig,
+        relayout=lambda: align_track_panel(fig, track, A_LEFT_IN / fig.get_figwidth()),
+    )
     fig.draw_without_rendering()
     place_letters(fig, track, LETTER_ROWS, LETTER_COLUMNS)
     check_placement(fig, track)
@@ -288,6 +302,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     args.output_dir.mkdir(parents=True, exist_ok=True)
     fig = generate_figure(read_event_inputs())
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure04", base_dir=args.output_dir)
     plt.close(fig)

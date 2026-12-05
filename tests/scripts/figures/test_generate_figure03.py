@@ -19,8 +19,13 @@ from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+    check_full_width,
     check_journal_limits,
     set_publication_style,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+    LEFT,
+    RIGHT,
 )
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _figure03_events,
@@ -119,10 +124,11 @@ def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
     for row in (figure.DATA_ROW, figure.MODEL_ROW):
         first = figure.panel_axes(drawn, row[0]).get_position()
         last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(0.095) and last.x1 == pytest.approx(0.99)
+        assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
     # the page size before the regrouping of rows 2 and 3 was 5.95 in (saved, 5.8)
-    assert drawn.get_figwidth() == 6.5 and drawn.get_figheight() <= 5.9
+    assert drawn.get_figheight() <= 5.9
     check_journal_limits(drawn)
+    check_full_width(drawn)
 
 
 def test_the_first_row_follows_the_text(figure, drawn):

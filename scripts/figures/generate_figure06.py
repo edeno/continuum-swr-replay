@@ -106,8 +106,10 @@ from continuum_swr_replay.visualization.content_series_panels import (
 )
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
+from continuum_swr_replay.visualization.panel_layout import fit_full_width
 from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     set_publication_style,
 )
@@ -341,6 +343,7 @@ def generate_figure(
     draw_successive(axes["successive"], content)
     draw_previous_event(axes, content)
     draw_heldout_pair([axes[name] for name in _E_CELLS], rate, content)
+    fit_full_width(fig)
     letter_panels(fig, axes, LAYOUT, joined=JOINED)
     draw_kind_legend(fig, events_by_kind(rate["plain_rates"]))
     return fig
@@ -384,6 +387,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     fig = generate_figure(*read_inputs(rate_run, content_run, rates_dir, rate_heldout))
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "figure06", base_dir=args.output_dir)
     record = figure_record(rate_run, RATE_TABLES, produced_by(__file__))

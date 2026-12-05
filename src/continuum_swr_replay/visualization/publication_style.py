@@ -2,9 +2,11 @@
 
 The type sizes and the matplotlib style every paper figure is drawn with
 (:func:`set_publication_style`), Cell Press's limits on a figure's size, text
-and lines (:func:`check_journal_limits`), and the check that no text runs into
-another and no panel into another (:func:`check_placement`), with the drawn
-extents both rest on.
+and lines (:func:`check_journal_limits`), the journal's full page width that
+Figures 3 to 6 and their supplements are saved at (:data:`FULL_WIDTH_CM`,
+:func:`check_full_width`), the check that no text runs into another and no
+panel into another (:func:`check_placement`), with the drawn extents both
+rest on.
 """
 
 from collections.abc import Mapping, Sequence
@@ -19,13 +21,18 @@ from matplotlib.text import Text
 from matplotlib.transforms import Bbox
 
 __all__ = [
+    "check_full_width",
     "check_journal_limits",
     "check_placement",
     "drawn_extent",
     "drawn_texts",
     "overlapping_panels",
     "overlapping_texts",
+    "saved_size_cm",
     "set_publication_style",
+    "FULL_WIDTH_CM",
+    "FULL_WIDTH_IN",
+    "FULL_WIDTH_RANGE_CM",
     "LABEL_SIZE",
     "LINE_WIDTH_LIMITS_PT",
     "MAX_FIGURE_SIZE_CM",
@@ -75,6 +82,45 @@ TEXT_SIZE_LIMITS_PT = (6.0, 8.0)
 """Cell Press's smallest and largest text in a figure at its printed size."""
 LINE_WIDTH_LIMITS_PT = (0.5, 1.5)
 """Cell Press's thinnest and thickest line."""
+FULL_WIDTH_RANGE_CM = (17.2, MAX_FIGURE_SIZE_CM[0])
+"""The saved width of a figure at the journal's full page width: from a
+millimeter under the page width up to it (the lead, 2026-12-05: "they don't
+have to be exactly that wide but it does help")."""
+FULL_WIDTH_CM = 17.3
+"""The saved width a full-width figure is fitted to
+(``panel_layout.fit_full_width``), in the middle of
+:data:`FULL_WIDTH_RANGE_CM`."""
+FULL_WIDTH_IN = FULL_WIDTH_CM / 2.54
+""":data:`FULL_WIDTH_CM` in inches: the width a full-width figure is first
+made at, before its saved width is fitted."""
+
+
+def saved_size_cm(fig: Figure) -> tuple[float, float]:
+    """The width and height (cm) of ``fig`` as ``figure_utilities.save_figure``
+    saves it: cropped to what it draws, with the saving margin. The figure is
+    drawn."""
+    fig.draw_without_rendering()
+    saved = fig.get_tightbbox()
+    margin = 2 * float(plt.rcParams["savefig.pad_inches"])
+    return ((saved.width + margin) * 2.54, (saved.height + margin) * 2.54)
+
+
+def check_full_width(fig: Figure) -> None:
+    """Stop rather than save a full-width figure whose saved width is not
+    within :data:`FULL_WIDTH_RANGE_CM`.
+
+    Raises
+    ------
+    ValueError
+        Naming the saved width.
+    """
+    width = saved_size_cm(fig)[0]
+    low, high = FULL_WIDTH_RANGE_CM
+    if not low <= width <= high:
+        raise ValueError(
+            f"The figure's saved width {width:.2f} cm is not the journal's full "
+            f"width ({low} to {high} cm)."
+        )
 
 
 def check_journal_limits(fig: Figure) -> None:
@@ -97,12 +143,9 @@ def check_journal_limits(fig: Figure) -> None:
         a text is outside :data:`TEXT_SIZE_LIMITS_PT`, or a line is outside
         :data:`LINE_WIDTH_LIMITS_PT`.
     """
-    fig.draw_without_rendering()
     problems = []
 
-    saved = fig.get_tightbbox()
-    margin = 2 * float(plt.rcParams["savefig.pad_inches"])
-    size_cm = ((saved.width + margin) * 2.54, (saved.height + margin) * 2.54)
+    size_cm = saved_size_cm(fig)
     if size_cm[0] > MAX_FIGURE_SIZE_CM[0] or size_cm[1] > MAX_FIGURE_SIZE_CM[1]:
         problems.append(
             f"saved size {size_cm[0]:.2f} x {size_cm[1]:.2f} cm is over "
@@ -304,3 +347,4 @@ def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
         raise ValueError(
             "The figure's parts run into each other: " + "; ".join(problems)
         )
+

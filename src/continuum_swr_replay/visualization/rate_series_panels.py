@@ -109,6 +109,7 @@ from continuum_swr_replay.visualization.palettes import (
 )
 from continuum_swr_replay.visualization.panel_layout import place_letters
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
     check_placement,
 )
@@ -197,17 +198,21 @@ was read whole (``_rate_series_run.completeness``): ``partial`` is True when a
 planned piece was not read, and ``animals_read`` lists the animals all of
 whose planned pieces were read, beside ``animals_planned``."""
 
-#: The figure's width (in), as every paper figure's; each row's axes height, the
-#: gap between rows (room for two-line labels and titles), the room above the
-#: first row (the kinds' strip, titles, letters) and below the last (in); the
-#: layout's left and right edges (figure width) and the gap between a row's
-#: panels (a share of a panel's width).
-WIDTH = 6.5
+#: The figure's width (in) as it is made: the journal's full page width
+#: (``publication_style.FULL_WIDTH_IN``), which each figure then fits its
+#: saved width to (``panel_layout.fit_full_width``, before its letters); each
+#: row's axes height, the gap between rows (room for two-line labels and
+#: titles), the room above the first row (the kinds' strip, titles, letters)
+#: and below the last (in); the layout's left and right margins (in; the
+#: y labels' room, as at the former 6.5 in width) and edges (figure width),
+#: and the gap between a row's panels (a share of a panel's width).
+WIDTH = FULL_WIDTH_IN
 AXES_HEIGHT = 1.3
 ROW_GAP = 0.75
 TOP = 0.58
 BOTTOM = 0.5
-LEFT, RIGHT, COLUMN_GAP = 0.095, 0.99, 0.75
+LEFT_IN, RIGHT_IN = 0.6175, 0.065
+LEFT, RIGHT, COLUMN_GAP = LEFT_IN / WIDTH, 1 - RIGHT_IN / WIDTH, 0.75
 #: A row's width (in), from the layout's left to its right edge: a row whose
 #: cells' widths and gaps are given in inches sums to it.
 ROW_WIDTH_IN = (RIGHT - LEFT) * WIDTH
