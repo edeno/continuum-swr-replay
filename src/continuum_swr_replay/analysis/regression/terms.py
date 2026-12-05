@@ -1303,11 +1303,14 @@ class LinearPredictor(NamedTuple):
         ``log`` of the exposure; None without an :class:`Offset`.
     missing : np.ndarray of bool, shape (n_rows,)
         True for a row with a missing value the design reads.
+    built : SessionDesign
+        The design built at the rows (its ``X`` and ``level_rows``).
     """
 
     eta: np.ndarray
     offset: np.ndarray | None
     missing: np.ndarray
+    built: SessionDesign
 
 
 @dataclass(frozen=True)
@@ -1729,7 +1732,7 @@ class Design:
                 "not finite and not left out by the fit"
             )
         eta = built.X @ np.where(np.isfinite(beta), beta, 0.0)
-        return LinearPredictor(eta, built.offset, built.missing)
+        return LinearPredictor(eta, built.offset, built.missing, built)
 
     def for_sessions(self, keys: Sequence[SessionKey]) -> Design:
         """The design of one fit of the sessions ``keys``: each baseline term

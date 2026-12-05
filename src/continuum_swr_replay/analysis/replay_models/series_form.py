@@ -13,7 +13,7 @@ each other.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Collection, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
@@ -47,7 +47,12 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
-from continuum_swr_replay.tables.session_keys import FitBy, fit_by_columns
+from continuum_swr_replay.tables.session_keys import (
+    SESSION_COLUMNS,
+    FitBy,
+    fit_by_columns,
+    unit_key,
+)
 
 from .fit_by import BEHAVIOR_FIT_BY
 from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
@@ -57,6 +62,7 @@ __all__ = [
     "ARRIVAL",
     "AXIS_CONSTANT_S",
     "AXIS_CONSTANT_SENSITIVITY_S",
+    "AXIS_COUNTS",
     "BaseSeriesModel",
     "category_cells",
     "cell_index",
@@ -78,13 +84,16 @@ __all__ = [
     "COUNT_GRID",
     "curve_terms",
     "DRIFT_BASIS",
+    "drift_cells",
     "drift_grid",
+    "drift_smooth",
     "DRIFT_GRID_STEP",
     "FIT_NOT_KEPT",
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
+    "lag_functional",
     "LAG_N_BASIS",
     "LAGS",
     "LAYERS",
@@ -103,6 +112,7 @@ __all__ = [
     "outcome_columns",
     "PAST_OUTCOME_COLUMNS",
     "PAST_STATES",
+    "pooled_units",
     "quantile_cells",
     "resolve_animal_fit",
     "RESIDUAL_BAND",
@@ -450,6 +460,29 @@ def value_smooth(column: str, settings: VisitRateSettings, **by: Any) -> Smooth:
     build)."""
     lo, hi, n_basis = VALUE_BASIS
     return Smooth(column, lo, hi, n_basis, START_LOG_PENALTY, **by)
+
+
+def lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
+    """A curve over ``log k`` read at the lags :data:`LAGS` of ``columns``
+    (one column per lag, lag 1 the most recent), :data:`LAG_N_BASIS` basis
+    functions, at :data:`START_LOG_PENALTY`: the reward-history curves (and
+    the content series' familiarity curve)."""
+    return LinearFunctional(
+        columns,
+        LAGS,
+        0.0,
+        float(np.log(LAGS[-1])),
+        LAG_N_BASIS,
+        START_LOG_PENALTY,
+    )
+
+
+def drift_smooth(**by: Any) -> Smooth:
+    """The drift over the session: a curve over the visit's place among the
+    session's port experiences (:data:`TRIAL`, :data:`DRIFT_BASIS`), at
+    :data:`START_LOG_PENALTY`; ``by`` (a ``by`` and its ``levels``) passed to
+    ``terms.Smooth``."""
+    return Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], START_LOG_PENALTY, **by)
 
 
 def value_cells() -> tuple[np.ndarray, np.ndarray]:
@@ -837,6 +870,24 @@ def drift_grid() -> np.ndarray:
     return np.arange(lo, hi + 1e-9, DRIFT_GRID_STEP)
 
 
+def drift_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The drift's grid (:func:`drift_grid`) and its cells' edges: the grid
+    and ``inf`` (the last cell holds the visits beyond).
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    grid = drift_grid()
+    return grid, np.append(grid, np.inf)
+
+
+#: The key of a record's ``cohort_counts`` that holds the counts along the
+#: curves' axes (each family's ``axis_counts``).
+AXIS_COUNTS = "axis_counts"
+
+
 def cell_index(
     values: np.ndarray,
     edges: np.ndarray,
@@ -1137,6 +1188,24 @@ def unit_columns(record: FitRecord) -> dict[str, str]:
         "epoch": record.epoch,
         "fit_by": record.fit_by,
     }
+
+
+def pooled_units(
+    sessions: Mapping[tuple[str, str, str], pd.DataFrame], fit_bys: Sequence[FitBy]
+) -> Iterator[tuple[FitBy, list[tuple[str, str, str]], pd.DataFrame, dict[str, str]]]:
+    """Each unit of each ``fit_by`` over the sessions (in ``fit_bys`` order,
+    the units in the order of their sorted sessions): its ``fit_by``, its
+    sessions' keys (sorted), their rows pooled (``pd.concat``, a new index)
+    and the unit as table columns (``animal``, ``session_date``, ``epoch``;
+    ``""`` for a part the unit lacks)."""
+    for fit_by in fit_bys:
+        units: dict[tuple, list] = {}
+        for key in sorted(sessions):
+            units.setdefault(unit_key(key, fit_by), []).append(key)
+        for unit, keys in units.items():
+            pooled = pd.concat([sessions[k] for k in keys], ignore_index=True)
+            fields = dict(zip(SESSION_COLUMNS, (*unit, "", "")[:3], strict=True))
+            yield fit_by, keys, pooled, fields
 
 
 # --- The fit -------------------------------------------------------------------

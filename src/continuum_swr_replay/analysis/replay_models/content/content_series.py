@@ -201,7 +201,7 @@ from continuum_swr_replay.analysis.regression.support import require_tested_pena
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Design,
-    LinearFunctional,
+    DesignCache,
     Slope,
     Smooth,
     Term,
@@ -242,6 +242,7 @@ __all__ = [
     "arm_visit_lags",
     "AXIS_COUNTS",
     "RECENCY_GRID",
+    "recency_grid_cells",
     "axis_counts",
     "BASE",
     "BASELINE",
@@ -488,19 +489,6 @@ def _indicator(column: str) -> Category:
     return Category(column, (0, 1), 0, "none")
 
 
-def _lag_functional(columns: tuple[str, ...]) -> LinearFunctional:
-    """A curve over ``log k`` read at the ten lags of ``columns`` (lag 1 the
-    most recent): the reward-history and the familiarity curves."""
-    return LinearFunctional(
-        columns,
-        sf.LAGS,
-        0.0,
-        float(np.log(sf.LAGS[-1])),
-        sf.LAG_N_BASIS,
-        sf.START_LOG_PENALTY,
-    )
-
-
 def _leaf_slope(column: str, settings: sf.VisitRateSettings) -> Slope:
     """One slope fitted on the leaf rows (the trunk rows carry no value), on
     the column's deviation within the event (:func:`unit_rows`), per SD of
@@ -577,14 +565,14 @@ TERMS: dict[str, sf.TermDefinition] = {
             "other-leaf rows: whether the visit k back exists, lag 1 the most "
             "recent (the familiarity curve)",
             reads=ARM_VISIT_LAGS,
-            build=lambda settings: [_lag_functional(ARM_VISIT_LAGS)],
+            build=lambda settings: [sf.lag_functional(ARM_VISIT_LAGS)],
         ),
         sf.TermDefinition(
             HISTORY_KEY,
             "a curve over the outcomes of the arm's own last ten earlier visits, "
             "lag 1 the most recent",
             reads=ARM_REWARD_LAGS,
-            build=lambda settings: [_lag_functional(ARM_REWARD_LAGS)],
+            build=lambda settings: [sf.lag_functional(ARM_REWARD_LAGS)],
         ),
         sf.TermDefinition(
             VALUE_KEY,
@@ -613,16 +601,7 @@ TERMS: dict[str, sf.TermDefinition] = {
             "a drift over the session on the current arm's row: a curve over "
             "the visit's place among the session's port experiences",
             reads=(TRIAL, CUR),
-            build=lambda settings: [
-                Smooth(
-                    TRIAL,
-                    *sf.DRIFT_BASIS[:2],
-                    sf.DRIFT_BASIS[2],
-                    sf.START_LOG_PENALTY,
-                    by=_indicator(CUR),
-                    levels=(1,),
-                )
-            ],
+            build=lambda settings: [sf.drift_smooth(by=_indicator(CUR), levels=(1,))],
         ),
         sf.TermDefinition(
             UNCERTAINTY_KEY,
@@ -1089,7 +1068,9 @@ def _require_weak_penalty(design: Design) -> None:
         require_tested_penalized(design, read)
 
 
-def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
+def refuse_event_level_columns(
+    design: Design, rows: pd.DataFrame, cache: DesignCache | None = None
+) -> None:
     """Refuse a design column that is the same on every row of each event
     and not zero on every row (a column zero on every row has no data: the
     fitter's support rule makes it inactive).
@@ -1105,13 +1086,15 @@ def refuse_event_level_columns(design: Design, rows: pd.DataFrame) -> None:
         Built on ``rows``.
     rows : pd.DataFrame
         The rows, with :data:`UNIT`.
+    cache : DesignCache, optional
+        The design's pieces built before (``terms.DesignCache``).
 
     Raises
     ------
     ValueError
         Naming the columns that are constant within every event.
     """
-    X = design.build(rows).X
+    X = design.build(rows, cache=cache).X
     order = np.argsort(rows[UNIT].to_numpy(), kind="stable")
     events = rows[UNIT].to_numpy()[order]
     starts = np.flatnonzero(np.r_[True, events[1:] != events[:-1]])
@@ -1162,6 +1145,7 @@ def build_content_design(
     rows: pd.DataFrame,
     settings: sf.VisitRateSettings,
     references: Mapping[SessionKey, int] | None = None,
+    cache: DesignCache | None = None,
 ) -> Design:
     """A model's design on the rows given (one unit's rows after
     :func:`unit_rows`, with :data:`UNIT`): no intercept (the grouped softmax
@@ -1177,7 +1161,9 @@ def build_content_design(
     ``references`` (:func:`reference_arms`, by session in the fit's order):
     each session's reference arm in the arm baseline, so that an arm with no
     content in a session loses its rows there and the other arms keep theirs
-    (module docstring); without it every session's reference is arm 0."""
+    (module docstring); without it every session's reference is arm 0.
+    ``cache`` (``terms.DesignCache``): the pieces of designs built before,
+    read again where they are the same (the design is the same, to the bit)."""
     terms = model_terms(model, settings)
     if references:
         first = next(iter(references.values()))
@@ -1190,12 +1176,12 @@ def build_content_design(
     categories = {t.column for t in terms if isinstance(t, Category)}
     per_day = [c for c in PER_DAY if c in categories]
     design = build_design(
-        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day
+        terms, rows, intercept=False, baseline=BASELINE, per_day=per_day, cache=cache
     )
     if references:
         design = design.with_baseline_references(ARM, references)
     _require_weak_penalty(design)
-    refuse_event_level_columns(design, rows)
+    refuse_event_level_columns(design, rows, cache)
     return design
 
 
@@ -2145,9 +2131,22 @@ _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
 #: curve acts on (only a never-visited arm's stand-in can be 2; decision C11).
 RECENCY_GRID: tuple[int, ...] = (2, 3, 4, 6, 8, 11, 16, 23, 32, 45, 64, 100, 141, 200)
 
-#: The key of the counts along the curves' axes in a record's
-#: ``cohort_counts``.
-AXIS_COUNTS = "axis_counts"
+
+def recency_grid_cells() -> tuple[np.ndarray, np.ndarray]:
+    """The recency grid's points (:data:`RECENCY_GRID`, trials) and its cells'
+    edges: from 1, half way between the points on the log axis, to ``inf``.
+
+    Returns
+    -------
+    points : np.ndarray, shape (n_points,)
+    edges : np.ndarray, shape (n_points + 1,)
+    """
+    points = np.asarray(RECENCY_GRID, dtype=float)
+    middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
+    return points, np.r_[1.0, middle, np.inf]
+
+
+AXIS_COUNTS = sf.AXIS_COUNTS
 #: The axis of the reward-effect curve's counts: the arrival clock's cells on
 #: the current arm's rows, by reward state (``series_form.STATES``).
 REWARD_AXIS = "time_since_arrival_by_reward"
@@ -2282,13 +2281,13 @@ def axis_counts(
         points, edges = sf.clock_cells(ARRIVAL, settings)
         out[REWARD_AXIS] = _state_cells(sessions, points, edges)
     if DRIFT_KEY in terms:
-        grid = sf.drift_grid()
+        grid, edges = sf.drift_cells()
         out[TRIAL] = _cells(
             sessions,
             CUR,
             lambda r: r[TRIAL].to_numpy(dtype=float),
             grid,
-            np.append(grid, np.inf),
+            edges,
             TRIAL,
         )
     if HISTORY_KEY in terms:
@@ -2296,9 +2295,7 @@ def axis_counts(
     if FAMILIARITY_KEY in terms:
         out["familiarity_lag"] = _lag_cells(sessions, ARM_VISIT_LAGS)
     if RECENCY_KEY in terms:
-        points = np.asarray(RECENCY_GRID, dtype=float)
-        middle = np.exp((np.log(points[:-1]) + np.log(points[1:])) / 2)
-        edges = np.r_[1.0, middle, np.inf]
+        points, edges = recency_grid_cells()
         out["trials_since_last_visit"] = _cells(
             sessions,
             OTH_VISITED,
@@ -2453,6 +2450,9 @@ def fit_content_series(
         ),
     )
     plain = replace(settings, held_log_penalties=None, start_log_penalties=None)
+    # one cache for this call: the event-level check and each unit's fit read
+    # each design column once
+    cache = DesignCache()
     built: dict[tuple, tuple[dict, dict]] = {}
 
     def unit_design(own: Mapping[SessionKey, pd.DataFrame]) -> UnitDesign:
@@ -2467,7 +2467,9 @@ def fit_content_series(
         reads = [*term_reads(model_terms(reduced, plain)), UNIT]
         on = pd.concat([rows[reads] for rows in own.values()], ignore_index=True)
         references = reference_arms(own)
-        return UnitDesign(build_content_design(reduced, on, plain, references), own)
+        return UnitDesign(
+            build_content_design(reduced, on, plain, references, cache), own
+        )
 
     fits = fit_units(
         unit_design,
@@ -2483,6 +2485,7 @@ def fit_content_series(
         held_log_penalties=settings.held_log_penalties,
         start_log_penalties=settings.start_log_penalties,
         penalties_from=None if animal_fit is None else animal_fit.records,
+        cache=cache,
         collinearity=collinearity,
     )
     designs, records = {}, []

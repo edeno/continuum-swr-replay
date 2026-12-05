@@ -161,7 +161,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.regression import contrasts
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -178,7 +177,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     LinearFunctional,
     Offset,
     Slope,
-    Smooth,
     Term,
     build_design,
     term_reads,
@@ -196,6 +194,7 @@ from ..series_form import (
     ARRIVAL,
     AXIS_CONSTANT_S,
     AXIS_CONSTANT_SENSITIVITY_S,
+    AXIS_COUNTS,
     CLOCK_BASES,
     CLOCK_GRID_POINTS,
     COEFFICIENT_LEFT_OUT,
@@ -562,16 +561,7 @@ TERMS: dict[str, TermDefinition] = {
             REWARD_HISTORY_KEY,
             "a curve over the outcomes of the last ten visits, lag 1 the visit before",
             reads=PAST_OUTCOME_COLUMNS,
-            build=lambda settings: [
-                LinearFunctional(
-                    PAST_OUTCOME_COLUMNS,
-                    LAGS,
-                    0.0,
-                    float(np.log(LAGS[-1])),
-                    LAG_N_BASIS,
-                    sf.START_LOG_PENALTY,
-                )
-            ],
+            build=lambda settings: [sf.lag_functional(PAST_OUTCOME_COLUMNS)],
         ),
         TermDefinition(
             VALUE_KEY,
@@ -593,9 +583,7 @@ TERMS: dict[str, TermDefinition] = {
             "a drift over the session: a curve over the visit's place among the "
             "session's port experiences",
             reads=(TRIAL,),
-            build=lambda settings: [
-                Smooth(TRIAL, *DRIFT_BASIS[:2], DRIFT_BASIS[2], sf.START_LOG_PENALTY)
-            ],
+            build=lambda settings: [sf.drift_smooth()],
         ),
         TermDefinition(
             UNCERTAINTY_KEY,
@@ -1060,9 +1048,9 @@ def reward_effect_rows(
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    level = contrasts.coefficient_contrast(design.coef_names, (REWARD,))
-    curve = sr.curve_rows(design, REWARD_EFFECT_TERM, probe)(settings.axis(grid_s))
-    return level[None, :] + curve
+    return sr.level_plus_curve_rows(
+        design, REWARD, REWARD_EFFECT_TERM, probe, settings.axis(grid_s)
+    )
 
 
 def history_curve_rows(
@@ -1208,18 +1196,16 @@ def count_effect_rows(design: Design, count: str, grid: np.ndarray) -> np.ndarra
     -------
     np.ndarray, shape (n_points, n_coef)
     """
-    applies = APPLIES[count]
-    curve = sr.curve_rows(design, COUNT_CURVE_TERMS[count], probe)(
-        np.log1p(np.asarray(grid, dtype=float))
+    return sr.level_plus_curve_rows(
+        design,
+        APPLIES[count],
+        COUNT_CURVE_TERMS[count],
+        probe,
+        np.log1p(np.asarray(grid, dtype=float)),
     )
-    level = contrasts.coefficient_contrast(design.coef_names, (applies,))
-    return level[None, :] + curve
 
 
 # --- The data counts along each curve's axis --------------------------------------
-
-#: The key of a record's ``cohort_counts`` that holds :func:`axis_counts`.
-AXIS_COUNTS = "axis_counts"
 
 
 def _counts_on(
@@ -1248,11 +1234,23 @@ def _counts_on(
             }
         )
         grouped = frame.groupby(["state", "cell"])
-        for (k, j), group in grouped:
-            name = names[int(k)]
-            measures["visits"][name][int(j)] += int(group["visit"].nunique())
-            measures["bins"][name][int(j)] += len(group)
-            measures["at_risk_s"][name][int(j)] += float(group["exposure"].sum())
+        bins = grouped.size()
+        exposure = frame["exposure"].to_numpy()
+        per = {
+            "visits": grouped["visit"].nunique().reindex(bins.index).to_numpy(),
+            "bins": bins.to_numpy(),
+            # each cell's own sum over its rows in order, as Series.sum adds
+            # them (a groupby sum adds in another order: the last bit moves)
+            "at_risk_s": np.array(
+                [np.nansum(exposure[i]) for i in map(grouped.indices.get, bins.index)]
+            ),
+        }
+        codes = bins.index.get_level_values("state").to_numpy(dtype=int)
+        at = bins.index.get_level_values("cell").to_numpy(dtype=int)
+        for k in np.unique(codes):
+            name, of = names[int(k)], codes == k
+            for measure, values in per.items():
+                measures[measure][name][at[of]] += values[of]
     return {
         m: {name: values.tolist() for name, values in by.items()}
         for m, by in measures.items()
@@ -1374,8 +1372,7 @@ def _clock_counts(
 
 def _drift_counts(sessions: Sequence[pd.DataFrame]) -> dict:
     """The counts along the visit index (:func:`drift_grid`), by state."""
-    grid = drift_grid()
-    edges = np.append(grid, np.inf)
+    grid, edges = sf.drift_cells()
     return {
         "grid": grid.tolist(),
         "edges": edges[:-1].tolist(),

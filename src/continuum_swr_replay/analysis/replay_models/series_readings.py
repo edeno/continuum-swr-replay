@@ -29,7 +29,7 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import json
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from typing import Any, Protocol
 
 import numpy as np
@@ -91,7 +91,9 @@ __all__ = [
     "VALUE_COLUMNS",
     "VALUE_IDENTITY_COLUMNS",
     "FitOfASeries",
+    "animals_without",
     "as_ratio",
+    "cells_over_animals",
     "curve_contrast_units",
     "curve_name",
     "curve_peak",
@@ -99,9 +101,12 @@ __all__ = [
     "curve_over_animals",
     "curve_rows",
     "event_averaged_value",
+    "estimand_row",
     "event_time_estimands",
     "fit_records",
+    "interval_columns",
     "lag_curve_rows",
+    "level_plus_curve_rows",
     "point_column",
     "probe_frame",
     "reasons",
@@ -388,21 +393,48 @@ def event_time_estimands(
                 elif not np.isfinite(estimate):
                     why = no_value(VALUE_NOT_FINITE)
         rows.append(
-            {
-                **unit_columns(record),
-                "kind": fit.kind,
-                "model": fit.model,
-                "settings": settings_id(fit.settings),
-                "estimand_id": REWARD_AT_EVENT_TIMES,
-                "scale": scale,
-                "estimate": estimate,
-                "variance": variance,
-                "se": float(np.sqrt(variance)),
-                "why_no_value": why,
+            estimand_row(
+                fit,
+                record,
+                REWARD_AT_EVENT_TIMES,
+                scale,
+                estimate,
+                variance,
+                why,
                 **dict(extra or {}),
-            }
+            )
         )
     return pd.DataFrame(rows)
+
+
+def estimand_row(
+    fit: FitOfASeries,
+    record: FitRecord,
+    estimand: str,
+    scale: str,
+    estimate: float,
+    variance: float,
+    why: str,
+    **extra: Any,
+) -> dict[str, Any]:
+    """One unit's row of a family's ``unit_estimands``: the unit's key
+    (``series_form.unit_columns``), ``kind``, ``model``, ``settings``,
+    ``estimand_id``, ``scale``, ``estimate``, ``variance``, ``se`` (its
+    square root) and ``why_no_value``, then the columns ``extra``, in that
+    order."""
+    return {
+        **unit_columns(record),
+        "kind": fit.kind,
+        "model": fit.model,
+        "settings": settings_id(fit.settings),
+        "estimand_id": estimand,
+        "scale": scale,
+        "estimate": estimate,
+        "variance": variance,
+        "se": float(np.sqrt(variance)),
+        "why_no_value": why,
+        **extra,
+    }
 
 
 # --- The curves on a design's own terms ------------------------------------------
@@ -466,6 +498,21 @@ def curve_rows(
         return term_rows(design, term, frame)
 
     return rows
+
+
+def level_plus_curve_rows(
+    design: Design,
+    level: str,
+    term: str,
+    probe: Callable[[Design, int], pd.DataFrame],
+    x: np.ndarray,
+) -> np.ndarray:
+    """The rows of the coefficient vector that give a level plus a curve at
+    each point of ``x`` (the curve's own axis): the coefficient ``level``
+    (``Design.contrast_on`` reads its copies) plus :func:`curve_rows` of
+    ``term`` there, shape ``(n_points, n_coef)``."""
+    level_row = coefficient_contrast(design.coef_names, (level,))
+    return level_row[None, :] + curve_rows(design, term, probe)(x)
 
 
 def value_curve_rows(
@@ -1183,6 +1230,56 @@ def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
         ``estimate``, ``low`` and ``high``, each ``exp`` of the stored one.
     """
     return {k: float(np.exp(float(summary[k]))) for k in ("estimate", "low", "high")}
+
+
+def cells_over_animals(
+    table: pd.DataFrame,
+    keys: Sequence[str],
+    first: Sequence[str] = (),
+    *,
+    sort: bool = False,
+    dropna: bool = True,
+) -> Iterator[tuple[dict[str, Any], pd.DataFrame]]:
+    """Each cell of a table with one row per animal and cell (an observed
+    table of a series, before its summary over the animals): the cell's
+    ``keys`` and the ``first`` columns' values (its first row's), and its
+    rows indexed by ``animal``. The cells are those of
+    ``table.groupby(keys)``, ``sort`` and ``dropna`` as there."""
+    for key, rows in table.groupby(list(keys), sort=sort, dropna=dropna):
+        rows = rows.set_index("animal")
+        entry = dict(zip(keys, key, strict=True))
+        entry.update({c: rows[c].iloc[0] for c in first})
+        yield entry, rows
+
+
+def interval_columns(
+    summary: Mapping[str, float], name: str | None = None
+) -> dict[str, float]:
+    """A summary's ``estimate``, ``low`` and ``high``
+    (``shared_statistics.animal_mean_interval``, :func:`as_ratio`) as the
+    columns ``name``, ``name_low`` and ``name_high``; as ``estimate``,
+    ``low`` and ``high`` without ``name``."""
+    parts = ("estimate", "low", "high")
+    names = parts if name is None else (name, f"{name}_low", f"{name}_high")
+    return {n: summary[p] for n, p in zip(names, parts, strict=True)}
+
+
+def animals_without(
+    animals: Sequence[str], with_value: Sequence[str], noun: str = "value"
+) -> dict[str, Any]:
+    """The animals of a cell's summary: ``n_animals`` and
+    ``n_animals_with_value`` (``animals`` that are in ``with_value``),
+    ``n_animals_without_<noun>`` and ``animals_without_<noun>`` (the others,
+    sorted and comma-separated). Each table passes its own rule: the animals
+    of the whole table or of the cell, and which of them have a value."""
+    without = sorted(set(animals) - set(with_value))
+    n = len(animals) - len(without)
+    return {
+        "n_animals": n,
+        "n_animals_with_value": n,
+        f"n_animals_without_{noun}": len(without),
+        f"animals_without_{noun}": ",".join(without),
+    }
 
 
 def curve_peak(curve: pd.DataFrame, point: str) -> dict[str, float]:
