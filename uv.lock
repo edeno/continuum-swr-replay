@@ -514,15 +514,6 @@ wheels = [
 ]
 
 [[package]]
-name = "colorcet"
-version = "3.1.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/5f/c3/ae78e10b7139d6b7ce080d2e81d822715763336aa4229720f49cb3b3e15b/colorcet-3.1.0.tar.gz", hash = "sha256:2921b3cd81a2288aaf2d63dbc0ce3c26dcd882e8c389cc505d6886bf7aa9a4eb", size = 2183107, upload-time = "2024-02-29T19:15:42.976Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/c6/c6/9963d588cc3d75d766c819e0377a168ef83cf3316a92769971527a1ad1de/colorcet-3.1.0-py3-none-any.whl", hash = "sha256:2a7d59cc8d0f7938eeedd08aad3152b5319b4ba3bcb7a612398cc17a384cb296", size = 260286, upload-time = "2024-02-29T19:15:40.494Z" },
-]
-
-[[package]]
 name = "comm"
 version = "0.2.3"
 source = { registry = "https://pypi.org/simple" }
@@ -539,7 +530,6 @@ dependencies = [
     { name = "dask", extra = ["distributed"] },
     { name = "diptest" },
     { name = "h5netcdf" },
-    { name = "holoviews" },
     { name = "jax" },
     { name = "joblib" },
     { name = "kachery-cloud" },
@@ -549,7 +539,6 @@ dependencies = [
     { name = "non-local-detector" },
     { name = "numpy" },
     { name = "pandas" },
-    { name = "panel" },
     { name = "patsy" },
     { name = "pyarrow" },
     { name = "ripple-detection" },
@@ -591,7 +580,6 @@ requires-dist = [
     { name = "dask-cuda", marker = "extra == 'gpu'", specifier = ">=24.12.0" },
     { name = "diptest", specifier = ">=0.8" },
     { name = "h5netcdf", specifier = ">=1.0.0" },
-    { name = "holoviews", specifier = ">=1.17.0" },
     { name = "hypothesis", marker = "extra == 'dev'", specifier = ">=6.0.0" },
     { name = "jax", specifier = ">=0.4.4" },
     { name = "jax-cuda12-plugin", extras = ["with-cuda"], marker = "sys_platform == 'linux' and extra == 'cuda'", specifier = "==0.8.0" },
@@ -605,7 +593,6 @@ requires-dist = [
     { name = "non-local-detector", git = "https://github.com/LorenFrankLab/non_local_detector.git" },
     { name = "numpy", specifier = ">=1.24.0" },
     { name = "pandas", specifier = ">=2.0.0" },
-    { name = "panel", specifier = ">=1.2.0" },
     { name = "patsy", specifier = ">=0.5.3" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = ">=3.0.0" },
     { name = "pyarrow", specifier = ">=14.0.0" },
@@ -1189,27 +1176,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a8/95/ac0729203376d21cde24e61cb133abfe475c940b65bb38929a9dcfb85ace/hdmf-4.1.2.tar.gz", hash = "sha256:deb167871f57d2157972a2eafe3e7d649c08272e5d04717bbc0949c23f1503dd", size = 16616054, upload-time = "2025-11-12T17:56:25.046Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/e1/f29dd43b06b045ca2a1a46eab086b30e12eef5aa452e703033b191e09864/hdmf-4.1.2-py3-none-any.whl", hash = "sha256:fa46eafb58f025624ab02675c032fdb0abf0ed751f618c893739669ac2af3123", size = 339534, upload-time = "2025-11-12T17:56:23.107Z" },
-]
-
-[[package]]
-name = "holoviews"
-version = "1.22.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "bokeh" },
-    { name = "colorcet" },
-    { name = "narwhals" },
-    { name = "numpy" },
-    { name = "packaging" },
-    { name = "pandas" },
-    { name = "panel" },
-    { name = "param" },
-    { name = "python-dateutil" },
-    { name = "pyviz-comms" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8e/03/e8bc53859f385965c2120c585834ec3159ee1362da5a69d355f655ab581f/holoviews-1.22.0.tar.gz", hash = "sha256:2bd3eb5ef5062b893a56c4c42077a3ed92314a92f378d2bc77c75e017b86edba", size = 5504374, upload-time = "2025-11-10T17:45:15.861Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9f/3d/e60b64b6d8af103739914e1d3e1e4bb3b464a4ec6435aa146ff63a24dc3c/holoviews-1.22.0-py3-none-any.whl", hash = "sha256:452f8822c0abb9c8a443d6410d3e6c4c86d8fc7dd5c2ae244ff194a321b1a863", size = 5942373, upload-time = "2025-11-10T17:45:13.56Z" },
 ]
 
 [[package]]
