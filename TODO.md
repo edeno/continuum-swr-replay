@@ -18,8 +18,7 @@ Work that is deferred on purpose. Each item says when it should be done.
   11). These are not in `paper/main.tex` and are named for no main figure; each needs
   a main figure, or a place as panels in a main figure's supplement, before it
   enters the paper: in `reported/questions.py`, `decoder_validation`
-  (`scripts/figures/generate_supp_decoder_validation.py`); and the script
-  `scripts/figures/generate_supp_pipeline_schematic.py`. (The others listed here
+  (`scripts/figures/generate_supp_decoder_validation.py`). (The others listed here
   were retired with the older behavior model families on 2026-12-05.)
   *When:* before any of them enters the paper.
 

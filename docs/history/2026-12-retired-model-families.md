@@ -229,3 +229,9 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
   verification checks, one-time table edits), with a few tests that pinned some of them.
 - **Questions.** None.
 - **Now.** Not part of the paper's path. The folder is in the repository's history at `e68b34815`.
+
+## The pipeline schematic (added to the retirement by the lead, 2026-12-05)
+
+- **What it was.** `scripts/figures/generate_supp_pipeline_schematic.py`, a free-standing schematic of
+  the analysis pipeline that no figure, test or document of the paper used.
+- **Now.** In the repository's history at `e68b34815`.
