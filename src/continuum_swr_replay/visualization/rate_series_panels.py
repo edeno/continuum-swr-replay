@@ -596,6 +596,23 @@ def draw_curve(
     """
     units = select(tables[name], kind, model, fit_by=BY_ANIMAL, **where)
     over = select(tables[over_animals(name)], kind, model, **where).sort_values(point)
+    _draw_units_and_summary(ax, units, over, name, point, kind, color, ls)
+
+
+def _draw_units_and_summary(
+    ax: Axes,
+    units: pd.DataFrame,
+    over: pd.DataFrame,
+    name: str,
+    point: str,
+    label: str,
+    color: str,
+    ls: str = "-",
+) -> None:
+    """Each animal's curve, the summary over the animals (sorted by
+    ``point``) and its band, as rate ratios, after checking them
+    (:func:`draw_curve`, :func:`draw_difference_curve`); the artists' ``gid``
+    start with ``label``."""
     check_finite(units, ["estimate"], name)
     check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
     for animal, rows in units.groupby("animal"):
@@ -607,11 +624,11 @@ def draw_curve(
             lw=ANIMAL_LW,
             alpha=ANIMAL_ALPHA,
             ls=ls,
-            gid=f"{kind}|{animal}",
+            gid=f"{label}|{animal}",
         )
     draw_band(
         ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
-        f"{kind}|band",
+        f"{label}|band",
     )  # fmt: skip
     ax.plot(
         over[point],
@@ -619,7 +636,7 @@ def draw_curve(
         color=color,
         lw=MEAN_LW,
         ls=ls,
-        gid=f"{kind}|over animals",
+        gid=f"{label}|over animals",
     )
 
 
@@ -665,22 +682,7 @@ def draw_difference_curve(
     units = (swr - no_swr).dropna().rename("estimate").reset_index()
     over = select(tables[over_animals(name)], DIFFERENCE, model, **where)
     over = over.sort_values(point)
-    check_finite(units, ["estimate"], name)
-    check_drawn_summary(over, units["animal"].nunique(), over_animals(name), name)
-    for animal, rows in units.groupby("animal"):
-        rows = rows.sort_values(point)
-        ax.plot(
-            rows[point], rate_ratio(rows["estimate"]), color=color, lw=ANIMAL_LW,
-            alpha=ANIMAL_ALPHA, gid=f"{DIFFERENCE}|{animal}",
-        )  # fmt: skip
-    draw_band(
-        ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
-        f"{DIFFERENCE}|band",
-    )  # fmt: skip
-    ax.plot(
-        over[point], rate_ratio(over["estimate"]), color=color, lw=MEAN_LW,
-        gid=f"{DIFFERENCE}|over animals",
-    )  # fmt: skip
+    _draw_units_and_summary(ax, units, over, name, point, DIFFERENCE, color)
 
 
 def draw_both_kinds(
