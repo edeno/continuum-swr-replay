@@ -72,7 +72,7 @@ them and their number.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 import numpy as np
 import pandas as pd
@@ -419,14 +419,21 @@ def observed_shares(
     out = []
     share_columns = [f"share_{c}" for c in ARM_CLASSES]
     groups = pd.concat([events, unclocked])[["animal", "kind"]].drop_duplicates()
+    of_cell = _rows_at(events, ["animal", "kind", "cell"])
+    of_state = _rows_at(events, ["animal", "kind", "state", "cell"])
+    n_none = unclocked.groupby(["animal", "kind"]).size()
+    n_none_state = unclocked.groupby(["animal", "kind", "state"]).size()
     for animal, kind in sorted(groups.itertuples(index=False, name=None)):
-        of = events[(events["animal"] == animal) & (events["kind"] == kind)]
-        none = unclocked[(unclocked["animal"] == animal) & (unclocked["kind"] == kind)]
         for state, k in STATES.items():
-            mine = of if k is None else of[of["state"] == k]
-            n_unclocked = len(none) if k is None else int((none["state"] == k).sum())
+            if k is None:
+                n_unclocked = int(n_none.get((animal, kind), 0))
+            else:
+                n_unclocked = int(n_none_state.get((animal, kind, k), 0))
             for j, label in enumerate(labels):
-                cell = mine[mine["cell"] == j]
+                if k is None:
+                    cell = of_cell((animal, kind, j))
+                else:
+                    cell = of_state((animal, kind, k, j))
                 n = len(cell)
                 enough = n >= min_events
                 has = cell[list(ARM_CLASSES)].notna().sum()
@@ -474,6 +481,16 @@ def observed_shares(
                     }
                 )
     return pd.DataFrame(out)
+
+
+def _rows_at(frame: pd.DataFrame, keys: list[str]) -> Callable[[tuple], pd.DataFrame]:
+    """``key -> `` the rows of ``frame`` whose ``keys`` are ``key``, in the
+    frame's order (the rows a boolean mask of ``key`` selects), from one
+    groupby; no row (an empty frame with the frame's columns) for a key
+    with none."""
+    rows = frame.groupby(keys, sort=False).indices
+    empty = frame.iloc[:0]
+    return lambda key: frame.iloc[rows[key]] if key in rows else empty
 
 
 def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
@@ -953,10 +970,10 @@ def observed_recency_shares(
         np.searchsorted(edges, np.rint(rows["trials"].to_numpy()), "right") - 1
     )
     out = []
+    of_cell = _rows_at(rows[~rows["never"]], ["animal", "kind", "cell"])
     for (animal, kind), mine in rows.groupby(["animal", "kind"], sort=True):
-        visited = mine[~mine["never"]]
         for j, point in enumerate(points):
-            cell = visited[visited["cell"] == j]
+            cell = of_cell((animal, kind, j))
             enough = len(cell) >= min_events
             out.append(
                 {
@@ -1081,9 +1098,10 @@ def previous_arm_ratio(
     events = events[np.isfinite(events["clock"])]
     events["cell"] = np.searchsorted(edges, events["clock"].to_numpy(), "right") - 1
     out = []
-    for (animal, kind), mine in events.groupby(["animal", "kind"], sort=True):
+    of_cell = _rows_at(events, ["animal", "kind", "cell"])
+    for (animal, kind), _ in events.groupby(["animal", "kind"], sort=True):
         for j, label in enumerate(labels):
-            cell = mine[mine["cell"] == j]
+            cell = of_cell((animal, kind, j))
             prev, oth = cell["previous"].mean(), cell["other"].mean()
             why = (
                 "no event with a previous well"
