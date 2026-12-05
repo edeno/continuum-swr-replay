@@ -40,6 +40,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     VALUE,
     evidence_count,
 )
+from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 from tests.support._event_history_simulation import drawn_cohort
 from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
@@ -339,7 +340,7 @@ def test_the_truth_of_the_variants_readings(scenario):
         ]
         assert evidence == 0.0
     # the kind model's truth has them too, as SWR's less No SWR's
-    kind = truth[truth["kind"] == vr.KIND_GIVEN_AN_EVENT]
+    kind = truth[truth["kind"] == KIND_GIVEN_AN_EVENT]
     assert (kind["reading"] == "value_curves").sum() == len(sf.VALUE_GRID)
 
 

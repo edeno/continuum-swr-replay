@@ -15,6 +15,7 @@ from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     plain_rates,
     summarize_plain_rates,
 )
+from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 
 
 def _rows(counts: list[float], exposure: list[float], visits: list[int]):
@@ -160,12 +161,12 @@ def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:
     with pytest.raises(ValueError, match="design_rows"):
         vr.CohortRows("SWR", rows, {}, design_rows=rows)
     with pytest.raises(ValueError, match="design_rows"):
-        vr.CohortRows(vr.KIND_GIVEN_AN_EVENT, rows, {})
+        vr.CohortRows(KIND_GIVEN_AN_EVENT, rows, {})
     with pytest.raises(ValueError, match="must be a count"):
         vr.CohortRows("SWR", rows, {"bins_selected": 2.5})
     with pytest.raises(ValueError, match="must be a count"):
         vr.CohortRows("SWR", rows, {"nested": {"events": np.nan}})
-    events = vr.CohortRows(vr.KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows)
+    events = vr.CohortRows(KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows)
     with pytest.raises(ValueError, match="event kind"):
         plain_rates({("rat0", "20200101", "02_r1"): events})
 

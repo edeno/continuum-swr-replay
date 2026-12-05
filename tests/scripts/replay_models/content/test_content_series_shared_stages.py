@@ -19,16 +19,20 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_readings
+from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
 )
+from continuum_swr_replay.analysis.replay_models.content import (
+    content_series_readings as readings,
+)
+from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 from scripts.replay_models.content import assess_content_series as assess_script
 from scripts.replay_models.content import fit_content_series as fit_script
 from scripts.replay_models.content import read_content_series as read_script
-from scripts.replay_models.rate import _rate_series_run as rs
 from tests.scripts.replay_models.content.test_content_series_runner import (  # noqa: F401
     _plan,
     simulated,
@@ -56,8 +60,8 @@ def _old_save_fit(fit, path):
 
 
 def _old_fit_piece(plan, piece, run_dir):
-    path = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), path)
+    path = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), path)
     sessions = pd.read_pickle(path)["cohort"]
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:
@@ -72,7 +76,7 @@ def _old_fit_piece(plan, piece, run_dir):
             collinearity=True,
         )
         seconds = time.perf_counter() - clock
-        out = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
+        out = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         _old_save_fit(fit, out)
         rs.provenance(
             plan,
@@ -93,17 +97,17 @@ def _old_fit_piece(plan, piece, run_dir):
 
 
 def _old_read_piece(plan, piece, run_dir):
-    path = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
-    rs.require_source(
-        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), path
+    path = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    sp.require_source(
+        run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
     fit = pd.read_pickle(path)
-    rows = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), rows)
+    rows = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), rows)
     cohort = pd.read_pickle(rows)["cohort"]
     folder = Path(run_dir) / "readings" / piece.name
     outputs = []
-    for name, table in read_script.reading_tables(fit, plan.seed, cohort).items():
+    for name, table in readings.reading_tables(fit, plan.seed, cohort).items():
         out = folder / f"{name}.parquet"
         rs.write_parquet(out, table, plan)
         rs.provenance(plan, piece, out)
@@ -115,23 +119,23 @@ def _old_summarize_piece(plan, piece, run_dir):
     read, complete = rs.completeness(run_dir, plan, ("read", "rates"), False)
     made, errors = series_readings.summaries(
         rs.gathered(run_dir, read),
-        read_script.CURVE_TABLES,
+        readings.CURVE_TABLES,
         read_script.rate_summaries,
         n_draws=plan.n_draws,
         seed=plan.seed,
     )
-    made.update(read_script.model_comparisons(made, errors))
+    made.update(readings.model_comparisons(made, errors))
     folder = Path(run_dir) / "summaries"
     return old_write_summaries(plan, piece, folder, made, errors, complete)
 
 
 def _old_checks_piece(plan, piece, run_dir):
-    fit_file = rs.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
-    cohort_file = rs.cohort_path(run_dir, piece.animal, piece.kind)
-    rs.require_source(
-        run_dir, rs.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
+    fit_file = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, piece.fit_by)
+    cohort_file = sp.cohort_path(run_dir, piece.animal, piece.kind)
+    sp.require_source(
+        run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
-    rs.require_source(run_dir, rs.Piece("cohort", piece.animal), cohort_file)
+    sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
     fit = pd.read_pickle(fit_file)
     cohort = pd.read_pickle(cohort_file)["cohort"]
     checks = cc.content_checks(fit, cohort)
@@ -196,12 +200,12 @@ def test_the_shared_stages_write_the_content_scripts_tables(simulated, tmp_path)
         folders[which] = run_dir
     assert_same_tables(folders["old"], folders["new"])
     # a fit stored before the content fits had series_io's header is refused
-    old_fit = rs.fit_path(folders["old"], "chimi", "no_swr", "C1", "animal")
+    old_fit = sp.fit_path(folders["old"], "chimi", "no_swr", "C1", "animal")
     with pytest.raises(ValueError, match="is not a stored fit of format 2"):
         rs.FAMILIES["content"].load_fit(old_fit)
     # one stored now is read back whole, of its class
     new_fit = rs.FAMILIES["content"].load_fit(
-        rs.fit_path(folders["new"], "chimi", "no_swr", "C1", "animal")
+        sp.fit_path(folders["new"], "chimi", "no_swr", "C1", "animal")
     )
     assert isinstance(new_fit, cs.ContentSeriesFit)
     for new, old in zip(new_fit.records, pd.read_pickle(old_fit).records, strict=True):

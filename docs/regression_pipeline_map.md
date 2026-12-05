@@ -704,6 +704,12 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 `swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
+### `scripts/replay_models/_series_families.py`
+
+Not a script: the content and mPFC series' families of the series' runner (``analysis/replay_models/series_runner.py``), registered in its :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES` here, beside the rate series' (``rate/rate_series_family.py``, imported here so that a script that imports this module knows every family).
+
+`content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`
+
 ### `scripts/tables/_table_runner.py`
 
 The runner parts the table drivers share.
@@ -1224,11 +1230,11 @@ Fit the models of the content series, and store the fits.
 
 Read the stored fits of a content series run: the unit tables and the readings over units, without a new fit.
 
-`reading_tables`, `fitted_share_tables`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `model_comparisons`, `main`
+`event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`, `main`
 
 ### `scripts/replay_models/mpfc/_mpfc_run.py`
 
-Not a script: what the mPFC series' family in the shared series runner (``scripts/replay_models/rate/_rate_series_run.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
+Not a script: what the mPFC series' family in the shared series runner (``analysis/replay_models/series_runner.py``, ``FAMILIES["mpfc"]``) needs beside its entry: its pieces, where its outputs are, its real inputs and the prepared day a worker keeps; imported by the entry (its pieces) and by ``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
 
 `days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`
 
@@ -1250,12 +1256,6 @@ Read the stored fits of an mPFC series run: the per-cell readings and the readin
 
 `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece`, `main`
 
-### `scripts/replay_models/rate/_rate_series_run.py`
-
-Not a script: the run folder, the pieces and the response switch that the rate series runner's scripts share (``fit_rate_series.py``, ``read_rate_series.py``, ``assess_rate_series.py``, ``launch_rate_series.py``), and the content series runner's (``scripts/replay_models/content/``) with them: a plan names its family (:data:`FAMILIES`), which sets its stages, its models, its simulated scenarios and its root; everything else is the same code.
-
-`Response`, `require_response_allowed`, `truth_path`, `models_of`, `write_pickle`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `read_cohort`, `design_cohort`, `rate_fit`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `safe`, `Plan`, `analyzed_sessions`, `run_folder`, `plan_path`, `write_plan`, `read_plan`, `code_state`, `require_code`, `Piece`, `pieces`, `summarize_checks`, `cohort_path`, `fit_path`, `status_path`, `claim_path`, `claim_alive`, `clear_claims`, `write_parquet`, `without_labels`, `input_hashes`, `check_inputs`, `setup_device`, `record_output`, `provenance`, `remove_outputs`, `finished`, `SourceNotReady`, `require_source`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `stage_parser`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`, `exit_on_failure`
-
 ### `scripts/replay_models/rate/assess_rate_series.py`
 
 Assess the stored fits of a rate series run: the held-out comparison and the goodness-of-fit checks.
@@ -1272,11 +1272,11 @@ The collinearity gate of the rate series' covariates, on the analyzed visits.
 
 Fit the models of the visit rate series, and store the fits.
 
-`make_plan`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `main`
+`make_plan`, `main`
 
 ### `scripts/replay_models/rate/launch_rate_series.py`
 
-Run the stages of a rate series run in tmux, with many workers.
+Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
 
 `parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
 
@@ -1284,7 +1284,7 @@ Run the stages of a rate series run in tmux, with many workers.
 
 Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
 
-`reading_tables`, `drop_table`, `rates_piece`, `summaries`, `main`
+`main`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1315,6 +1315,12 @@ The held-out log likelihood of the models of the content series, and the gains.
 The noise of the content series' simulated shares, calibrated to the real events' concentration.
 
 `NoiseParameters`, `n_bins`, `draw_shares`, `length_bin_labels`, `concentration_statistics`, `concentration_sd`, `calibrate_noise`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/content_series_readings.py`
+
+The read stage's tables of a stored content series fit, and the comparison of the two full models over the summaries: the content series' readings that its runner (``series_runner``, ``scripts/replay_models/content/``) reaches.
+
+`reading_tables`, `fitted_share_tables`, `model_comparisons`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_simulation.py`
 
@@ -1460,6 +1466,12 @@ The held-out log likelihood of the models of the rate series, and the gains.
 
 `compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`, `heldout_tables`, `read_rate_heldout`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_family.py`
+
+The rate series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/rate/``) run.
+
+`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
 
 The goodness-of-fit checks of a fitted model of the visit rate series.
@@ -1470,7 +1482,7 @@ The goodness-of-fit checks of a fitted model of the visit rate series.
 
 What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
 
-`family_digest`, `FitFamily`, `models_digest`, `records_path`, `save_fit`, `load_fit`
+`family_digest`, `FitFamily`, `models_digest`, `save_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/simulated_response.py`
 
@@ -1506,7 +1518,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 The visit rate and content series' input tables under the data root, read once per process (no database).
 
-`register_analyzed_keys`, `analyzed_without_rows`, `spread_sessions`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
+`register_analyzed_keys`, `analyzed_without_rows`, `epoch_id`, `read_session_table`, `Tables`, `cached_experiences`, `load_tables`, `read_event_arms`, `ContentTables`, `session_not_at_risk`, `load_content_tables`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 
@@ -1531,6 +1543,12 @@ The readings both behavior model series share: each unit's curve with its bands,
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
 `read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`
+
+### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
+
+The runner of the model series (rate, content and mPFC): the plan of a run, the families, and the stages every family shares.
+
+`Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 

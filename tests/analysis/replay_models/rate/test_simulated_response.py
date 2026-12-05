@@ -23,6 +23,7 @@ from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,
     VALUE,
 )
+from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_AN_EVENT
 from continuum_swr_replay.intervals import intersect
 from continuum_swr_replay.parameters import (
     DECODE_SAMPLE_S,
@@ -384,24 +385,24 @@ def test_the_kind_difference_and_the_kind_model_have_their_truth():
     slope = sr.MODERATE_LOG_RATIO / scales.sd[VALUE]
     assert _value(truth, VALUE, "SWR") == pytest.approx(slope)
     assert _value(truth, VALUE, "No SWR") == 0.0
-    assert _value(truth, VALUE, vr.KIND_GIVEN_AN_EVENT) == pytest.approx(slope)
+    assert _value(truth, VALUE, KIND_GIVEN_AN_EVENT) == pytest.approx(slope)
     _, swr_self = _curve(truth, "history_curves", "SWR", past_kind="same")
     _, no_other = _curve(truth, "history_curves", "No SWR", past_kind="other")
     _, kind_past_swr = _curve(
-        truth, "history_curves", vr.KIND_GIVEN_AN_EVENT, past_kind="SWR"
+        truth, "history_curves", KIND_GIVEN_AN_EVENT, past_kind="SWR"
     )
     np.testing.assert_allclose(kind_past_swr, swr_self - no_other)
     _, swr_other = _curve(truth, "history_curves", "SWR", past_kind="other")
     _, no_self = _curve(truth, "history_curves", "No SWR", past_kind="same")
     _, kind_past_no = _curve(
-        truth, "history_curves", vr.KIND_GIVEN_AN_EVENT, past_kind="No SWR"
+        truth, "history_curves", KIND_GIVEN_AN_EVENT, past_kind="No SWR"
     )
     np.testing.assert_allclose(kind_past_no, swr_other - no_self)
     assert not np.allclose(kind_past_no, kind_past_swr)
     # with every effect planted for both kinds the kind model's terms are 0
     both, _, _ = _truth("all_planted", fit_bys=("animal",))
     kind = both[
-        (both["kind"] == vr.KIND_GIVEN_AN_EVENT) & (both["reading"] != "history_curves")
+        (both["kind"] == KIND_GIVEN_AN_EVENT) & (both["reading"] != "history_curves")
     ]
     assert np.allclose(kind["truth"].fillna(0.0), 0.0)
 
@@ -430,7 +431,7 @@ def test_the_value_slope_in_rewarded_time_has_its_truth():
             assert got == pytest.approx(
                 _value(truth, VALUE, kind) + _value(truth, vr.REW_X_VALUE, kind)
             )
-        for kind in (*KINDS, vr.KIND_GIVEN_AN_EVENT):
+        for kind in (*KINDS, KIND_GIVEN_AN_EVENT):
             assert _value(truth, "value_in_unrewarded_time", kind) == _value(
                 truth, VALUE, kind
             )
@@ -438,7 +439,7 @@ def test_the_value_slope_in_rewarded_time_has_its_truth():
                 truth, vr.REW_X_VALUE, kind
             )
         swr, no_swr = (_value(truth, VALUE_IN_REWARDED_TIME, k) for k in KINDS)
-        kind_model = _value(truth, VALUE_IN_REWARDED_TIME, vr.KIND_GIVEN_AN_EVENT)
+        kind_model = _value(truth, VALUE_IN_REWARDED_TIME, KIND_GIVEN_AN_EVENT)
         assert kind_model == pytest.approx(swr - no_swr), name
 
 
@@ -454,13 +455,13 @@ def test_the_reward_at_the_events_times_has_its_truth():
             for unit in units:
                 read = {
                     kind: _value(truth, "rew_at_event_times", kind, fit_by, unit)
-                    for kind in (*KINDS, vr.KIND_GIVEN_AN_EVENT)
+                    for kind in (*KINDS, KIND_GIVEN_AN_EVENT)
                 }
                 for kind in KINDS:
                     assert read[kind] == pytest.approx(
                         _value(truth, "rew", kind, fit_by, unit)
                     ), (name, kind)
-                assert read[vr.KIND_GIVEN_AN_EVENT] == pytest.approx(
+                assert read[KIND_GIVEN_AN_EVENT] == pytest.approx(
                     read["SWR"] - read["No SWR"]
                 )
 
@@ -922,6 +923,6 @@ def test_the_well_readings_have_a_truth_of_zero():
     names = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR]
     rows = truth[(truth["reading"] == "values") & truth["name"].isin(names)]
     units = truth[[*SESSION_COLUMNS, "fit_by"]].drop_duplicates()
-    kinds = (*KINDS, vr.KIND_GIVEN_AN_EVENT)
+    kinds = (*KINDS, KIND_GIVEN_AN_EVENT)
     assert len(rows) == len(units) * len(kinds) * len(names)
     assert (rows["truth"] == 0.0).all() and rows["point"].isna().all()

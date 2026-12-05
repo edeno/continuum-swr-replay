@@ -111,6 +111,7 @@ from .declared_tests import KINDS
 
 __all__ = [
     "EVENT_KINDS",
+    "KIND_GIVEN_AN_EVENT",
     "TIME_TOLERANCE_S",
     "VISIT_BIN_COLUMNS",
     "interval_coverage_by_bin",
@@ -120,6 +121,11 @@ __all__ = [
 
 #: The event kinds of the non-local event table, by their ``is_swr`` value.
 EVENT_KINDS: dict[str, bool] = dict(zip(KINDS, (True, False), strict=True))
+
+#: The ``kind`` of the rows and fits of the kind given an event
+#: (``event_kind_model``): rows that are event starts, not bins.
+KIND_GIVEN_AN_EVENT = "SWR given an event"
+
 
 REWARD_LAG_COLUMNS: tuple[str, ...] = tuple(
     f"known_reward_outcome_lag_{j}" for j in range(1, REWARD_HISTORY_N_LAGS + 1)

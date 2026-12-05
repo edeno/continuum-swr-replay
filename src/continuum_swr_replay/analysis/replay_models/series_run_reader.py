@@ -66,7 +66,7 @@ BY_ANIMAL = "animal"
 
 COMPLETENESS = ("partial", "animals_planned", "animals_read")
 """The columns every summary table of a run carries that say whether the run
-was read whole (``_rate_series_run.completeness``): ``partial`` is True when a
+was read whole (``series_runner.completeness``): ``partial`` is True when a
 planned piece was not read, and ``animals_read`` lists the animals all of
 whose planned pieces were read, beside ``animals_planned``."""
 

@@ -87,15 +87,18 @@ Each is over the events that start inside a well visit and the time inside one
 - `build_qvals_table.py` — build the per-stop behavioral-model covariate table (`qvals_table`).
 
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
-`analysis/replay_models/`.
+`analysis/replay_models/`. Their scripts run the stages of the series' runner
+(`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`):
+`_series_families.py` (not a script) registers the content and mPFC families there and
+imports the rate family (`analysis/replay_models/rate/rate_series_family.py`); every
+series script imports it.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
 - `fit_rate_series.py` — the rate series' runner: `plan` a run (its response, animals, kinds, models, units of the fit and settings), make each animal's cohort rows once (`cohort`), and fit each animal, kind and model at the animal and at the day (`fit`; a day holds the penalties of the animal fit of the same run); stores the fits whole under `models_rate_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. The response `simulated:<scenario>:<seed>` draws events on the real visits from a planted truth (`simulated_response`); `real` is refused without `--allow-real-response`.
 - `read_rate_series.py` — from the stored fits, without a new fit: the unit tables (`read`), the plain rates and the event rule's drop (`rates`), and the readings over animals and over days (`summarize`).
 - `assess_rate_series.py` — the held-out comparison (`heldout`, `heldout_summary`; folds, blocks of visits and penalties are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
-- `launch_rate_series.py` — runs a run's stages in tmux, with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
-- `_rate_series_run.py` — not a script: the run folder, the pieces, the response switch and the device setup that the four share, imported as `scripts.replay_models.rate._rate_series_run`.
+- `launch_rate_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
 - `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.

@@ -172,6 +172,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
     check_complete,
 )
+from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from continuum_swr_replay.runs.io import write_json  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
@@ -218,7 +219,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (  # noqa
     set_title,
 )
 from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -378,7 +378,7 @@ def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
     """A day's checks piece of ``model``, named as the runner names it
     (``assess_mpfc_series.py``)."""
-    piece = rs.Piece("checks", animal, model=model, fit_by=date)
+    piece = sp.Piece("checks", animal, model=model, fit_by=date)
     return Path(run_dir) / "checks" / piece.name
 
 

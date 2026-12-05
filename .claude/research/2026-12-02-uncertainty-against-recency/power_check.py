@@ -91,7 +91,7 @@ from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series_comparison as csc,
 )
-from scripts.replay_models.rate import _rate_series_run as rs  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import series_runner as rs  # noqa: E402
 
 #: The scenarios of the check.
 SCENARIOS = (
