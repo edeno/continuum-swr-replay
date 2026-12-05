@@ -69,6 +69,7 @@ __all__ = [
     "rate_series_run_dir",
     "content_series_root",
     "content_series_run_dir",
+    "mpfc_series_run_dir",
     "replay_content_dir",
     "swr_inventory_root",
     "table_path",
@@ -133,6 +134,12 @@ def content_series_run_dir() -> Path:
     """The pinned content series run's folder (:data:`CONTENT_SERIES_RUN`
     under :func:`content_series_root`)."""
     return content_series_root() / CONTENT_SERIES_RUN
+
+
+def mpfc_series_run_dir() -> Path:
+    """The pinned mPFC series run's folder (:data:`MPFC_SERIES_RUN` under
+    :func:`mpfc_series_root`)."""
+    return mpfc_series_root() / MPFC_SERIES_RUN
 
 
 def contfrag_replay_content_dir() -> Path:
