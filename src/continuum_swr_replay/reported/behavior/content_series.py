@@ -54,23 +54,30 @@ from continuum_swr_replay.analysis.replay_models.content import plain_shares as 
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
     only_heldout_dir,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import as_ratio
-from continuum_swr_replay.reported.behavior.common import TAGS
-from continuum_swr_replay.reported.behavior.inputs import fit_staleness
-from continuum_swr_replay.reported.behavior.rate import (
-    _RATE_LINES,
+from continuum_swr_replay.reported.behavior.common import (
     BY_ANIMAL,
     COMPLETENESS,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
+    JOINT,
+    KIND_WORDS,
+    TAGS,
     TESTED,
     TESTED_TEXT,
+    VALUE_ONLY,
     _bounded,
-    _finite,
+    _not_stored_value,
     _one_row,
     _require_whole,
+    _summary_values,
     _without_value_note,
+    read_series_summaries,
 )
+from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
@@ -81,18 +88,14 @@ DRAFT_NOTE = (
 tables are fitted."""
 
 OBSERVED_SHARES = "observed_shares"
-JOINT, PREVIOUS_EVENT, VALUE_ALONE = "joint", "joint:prev", "Q-value"
+PREVIOUS_EVENT = "joint:prev"
 VALUE_TABLES = {
     model: f"values__over_animals__{BY_ANIMAL}__{model}"
-    for model in (JOINT, PREVIOUS_EVENT, VALUE_ALONE)
+    for model in (JOINT, PREVIOUS_EVENT, VALUE_ONLY)
 }
 SCALE = "per_raw_unit"
 """The scale Figures 5c and 6d draw (``draw_values(..., "per_raw_unit")``)."""
 
-DRAWN_RANGES = {"arrival": 8.0, "leaving": 3.0}
-"""The end (s) of each clock Figure 5a draws
-(``visualization.content_series_panels.SHARE_RANGES``; a test holds the two
-equal): the first cells are merged over it."""
 STATE = "all"
 """Every event, rewarded or not (``plain_shares.STATES``)."""
 EARLY_CELL: tuple[float, float] = (1.5, 2.0)
@@ -105,7 +108,6 @@ _CLASS_TEXT = {
     OTHER_PATCHES: "the arms of wells in the other patches",
     CURRENT: "the arm of the current well",
 }
-_KIND_WORDS = {"no_swr": "No SWR", "swr": "SWR"}
 
 
 @dataclass(frozen=True)
@@ -207,7 +209,7 @@ ESTIMANDS: tuple[Estimand, ...] = (
     ),
     Estimand(
         "value_alone",
-        VALUE_ALONE,
+        VALUE_ONLY,
         "value_arm",
         TAGS["content_series_value"],
         f"{_VALUE_TEXT} in the model with value alone on the base (Q-value), {_VALUE_SCALE_TEXT['per_raw_unit']}",
@@ -215,7 +217,7 @@ ESTIMANDS: tuple[Estimand, ...] = (
     ),
     Estimand(
         "value_alone_per_sd",
-        VALUE_ALONE,
+        VALUE_ONLY,
         "value_arm",
         TAGS["content_series_value"],
         f"{_VALUE_TEXT} in the model with value alone on the base (Q-value), {_VALUE_SCALE_TEXT['per_row_sd']}",
@@ -303,7 +305,7 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
     for _, comparison in csc.HELDOUT_ENTRIES:
         if not (summary["comparison"] == comparison).any():
             continue
-        for kind in (TESTED["swr"], TESTED["no_swr"]):
+        for kind in (TESTED[word] for word in KIND_WORDS):
             rows = gains[(gains["comparison"] == comparison) & (gains["kind"] == kind)]
             finite = rows[np.isfinite(rows["gain_per_event"].to_numpy(dtype=float))]
             if sorted(finite["animal"]) != planned:
@@ -336,22 +338,24 @@ def read_content_run(run_dir: Path) -> ContentRun:
     """
     run_dir = Path(run_dir)
     folder = run_dir / "summaries"
-    files = {name: folder / f"{name}.parquet" for name in content_table_names()}
     heldout = only_heldout_dir(run_dir) / "summary"
     gains_path, summary_path = (
         heldout / "gains.parquet",
         heldout / "gain_summary.parquet",
     )
-    needed = [run_dir / "run.json", *files.values(), gains_path, summary_path]
+    needed = [
+        run_dir / "run.json",
+        *(folder / f"{name}.parquet" for name in content_table_names()),
+        gains_path,
+        summary_path,
+    ]
     missing = [str(p) for p in needed if not p.is_file()]
     if missing:
         raise FileNotFoundError(
             "The content series values cannot be read: the run "
             f"{run_dir.name!r} lacks {', '.join(missing)}."
         )
-    tables = {name: pd.read_parquet(path) for name, path in files.items()}
-    for name, table in tables.items():
-        _require_whole(table, name)
+    tables = read_series_summaries(folder, content_table_names())
     gains = pd.read_parquet(gains_path)
     summary = pd.read_parquet(summary_path)
     gains = gains[gains["fit_by"] == BY_ANIMAL]
@@ -388,7 +392,9 @@ def observed_share_values(run: ContentRun) -> list[Value]:
         observed_share_values, run.source, TAGS["content_series_where"]
     )
     shares = run.tables[OBSERVED_SHARES]
-    stacked = ps.stacked_class_shares(ps.merge_drawn_first_cells(shares, DRAWN_RANGES))
+    stacked = ps.stacked_class_shares(
+        ps.merge_drawn_first_cells(shares, DRAWN_CLOCK_ENDS_S)
+    )
     values = []
     for where, cell, klass in (
         ("early", EARLY_CELL, OTHER_PATCHES),
@@ -398,7 +404,8 @@ def observed_share_values(run: ContentRun) -> list[Value]:
         read = ps.class_share_in_cell(stacked, klass, STATE, "arrival", cell)
         read = read.set_index("kind")
         class_word = "other_patches" if klass == OTHER_PATCHES else "current_arm"
-        for word, kind in _KIND_WORDS.items():
+        for word in KIND_WORDS:
+            kind = TESTED[word]
             row = read.loc[kind]
             key = f"content_series_share_{class_word}_{where}_{word}"
             what = (
@@ -554,24 +561,23 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     entries = [
         (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
     ]
-    not_stored = [
-        (label, c) for label, c in csc.HELDOUT_ENTRIES if (label, c) not in entries
-    ]
     values = [
-        make(
+        _not_stored_value(
+            make,
             "content_series_heldout_entries_not_stored",
-            len(not_stored),
-            "count",
-            "count",
             "entries of the held-out panel (S5p) whose gain the stored held-out "
-            "summary does not hold with the series' question: "
-            + (", ".join(f"{label} ({c})" for label, c in not_stored) or "none"),
+            "summary does not hold with the series' question",
+            [
+                f"{label} ({c})"
+                for label, c in csc.HELDOUT_ENTRIES
+                if (label, c) not in entries
+            ],
         )
     ]
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
     for label, comparison in entries:
         word, tags = HELDOUT_WORDS[comparison]
-        for kind_word in _RATE_LINES:
+        for kind_word in KIND_WORDS:
             row = _one_row(
                 summary, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
@@ -583,22 +589,16 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
                 f"{row['n_folds']} folds of blocks of {row['block_visits']} visits "
                 f"in a row, penalties {row['penalties']}"
             )
-            key = f"content_series_heldout_{word}_{kind_word}"
-            _finite(row, ("estimate", "low", "high"), what)
-            values += [
-                make(key, row["estimate"], "quantity", "sig2s", what,
-                     "nats per held-out event", tags=tags),
-                make(f"{key}_low", row["low"], "quantity", "sig2s",
-                     f"{what}: lower bound of {interval}",
-                     "nats per held-out event", tags=tags),
-                make(f"{key}_high", row["high"], "quantity", "sig2s",
-                     f"{what}: upper bound of {interval}",
-                     "nats per held-out event", tags=tags),
-                make(f"{key}_animals_positive", row["n_animals_positive"], "count",
-                     "count", f"{what}: animals with a positive gain", tags=tags),
-                make(f"{key}_animals", row["n_animals"], "count", "count",
-                     f"{what}: animals with a gain", tags=tags),
-            ]  # fmt: skip
+            values += _summary_values(
+                make,
+                f"content_series_heldout_{word}_{kind_word}",
+                row,
+                what,
+                interval,
+                "nats per held-out event",
+                tags,
+                positive=True,
+            )
     return pend(values, run.heldout_note)
 
 

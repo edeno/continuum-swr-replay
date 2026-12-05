@@ -71,6 +71,7 @@ __all__ = [
     "OBSERVED_CELLS",
     "clock_grid",
     "CLOCK_GRID_POINTS",
+    "DRAWN_CLOCK_ENDS_S",
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
     "COUNT_BASES",
@@ -786,6 +787,17 @@ OBSERVED_CELLS: dict[str, tuple[float, float]] = {
     ARRIVAL: (10.0, 0.5),
     LEAVING: (5.0, 0.25),
 }
+
+
+#: The end (s) of each visit clock the figures draw on a linear axis, from 0
+#: (the arrival, or the final poke-out), by its name: 8 s after arrival (past
+#: 8 s an animal has a few SWR events per cell or none) and 3 s before leaving
+#: (the model's leaving curve ends near 2.8 s); within the observed cells
+#: (:data:`OBSERVED_CELLS`). The figures' axes
+#: (``visualization.rate_series_panels.VISIT_AXES``) and the reported values
+#: read over the cells drawn (the highest observed rate, the merged first
+#: cells of the content shares) use it.
+DRAWN_CLOCK_ENDS_S: dict[str, float] = {"arrival": 8.0, "leaving": 3.0}
 
 
 def observed_cells(clock: str) -> tuple[np.ndarray, np.ndarray]:

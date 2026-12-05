@@ -140,6 +140,8 @@ def _gains() -> pd.DataFrame:
                 "fit_by": fit_by,
                 "comparison": comparison,
                 "kind": kind,
+                "n_folds": 5,
+                "block_visits": 5,
                 "n_animals_positive": 1,
                 **_summary_row(0.01 if fit_by == "animal" else 5.0),
             }
@@ -679,12 +681,6 @@ def test_the_text_s_ratios_are_exp_of_the_stored_log_values(tmp_path):
     assert got["rate_ratio_next_kind_after_swr_first_lag"] == pytest.approx(10.0)
     assert values["rate_ratio_next_kind_after_swr_first"].figures == ("6b",)
     assert values["rate_observed_peak_swr"].figures == ("3e",)
-
-
-def test_the_drawn_range_is_the_figure_s():
-    from continuum_swr_replay.visualization.rate_series_panels import VISIT_AXES
-
-    assert rate.ARRIVAL_DRAWN_END_S == VISIT_AXES["arrival"][0]
 
 
 def test_the_kind_model_s_clock_curves_are_read_as_ratios_at_the_nearest_points(

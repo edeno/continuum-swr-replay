@@ -36,6 +36,7 @@ from __future__ import annotations
 import networkx as nx
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
@@ -634,6 +635,25 @@ INTERVAL_PLACES = ("at_well", "remote_well", "own_well")
 """The places :func:`place_share_intervals` gives an interval for."""
 
 
+def _bootstrap_row(
+    values: np.ndarray,
+    animal: ArrayLike,
+    epoch: ArrayLike,
+    n_draws: int,
+    seed: int,
+    bounds: tuple[float, float] | None = None,
+) -> dict[str, float]:
+    """The animal-balanced mean of ``values`` (one per epoch; NaN for an epoch
+    without a value) and its 95 % interval from the nested bootstrap of the
+    animals, then their epochs (``shared_statistics.animal_balanced_bootstrap``,
+    ``bootstrap_interval``, kept inside ``bounds``): ``estimate``, ``ci_low``,
+    ``ci_high``."""
+    drawn = animal_balanced_bootstrap(values, animal, epoch, n_draws=n_draws, seed=seed)
+    estimate = float(drawn.estimate)
+    interval = bootstrap_interval(estimate, drawn.draws, drawn.n_animals, bounds)
+    return {"estimate": estimate, "ci_low": interval.low, "ci_high": interval.high}
+
+
 def place_share_intervals(
     bins: pd.DataFrame, n_draws: int = 1000, seed: int = 0
 ) -> pd.DataFrame:
@@ -675,27 +695,16 @@ def place_share_intervals(
             "difference": both[False] - both[True],
         }
         for group, values in groups.items():
-            animal = values.index.get_level_values("animal")
-            epoch = values.index.get_level_values("epoch_id")
-            drawn = animal_balanced_bootstrap(
-                values.to_numpy(), animal, epoch, n_draws=n_draws, seed=seed
-            )
-            estimate = float(drawn.estimate)
-            interval = bootstrap_interval(
-                estimate,
-                drawn.draws,
-                drawn.n_animals,
+            interval = _bootstrap_row(
+                values.to_numpy(),
+                values.index.get_level_values("animal"),
+                values.index.get_level_values("epoch_id"),
+                n_draws,
+                seed,
                 None if group == "difference" else (0.0, 1.0),
             )
             rows.append(
-                {
-                    "group": group,
-                    "place": place,
-                    "estimate": estimate,
-                    "ci_low": interval.low,
-                    "ci_high": interval.high,
-                    "n_epochs": len(values),
-                }
+                {"group": group, "place": place, **interval, "n_epochs": len(values)}
             )
     return pd.DataFrame(rows).set_index(["group", "place"])
 
@@ -1156,19 +1165,13 @@ def zone_density_statistics(
         for group, is_swr in (("non_swr", False), ("swr", True)):
             values = by_kind[is_swr]
             kept = values.notna().to_numpy()
-            drawn = animal_balanced_bootstrap(
-                values.to_numpy(), animal, epoch, n_draws=n_draws, seed=seed
-            )
-            estimate = float(drawn.estimate)
-            interval = bootstrap_interval(estimate, drawn.draws, drawn.n_animals)
+            interval = _bootstrap_row(values.to_numpy(), animal, epoch, n_draws, seed)
             animals = values[kept].groupby(animal[kept]).mean()
             rows.append(
                 {
                     "zone": zone,
                     "group": group,
-                    "estimate": estimate,
-                    "ci_low": interval.low,
-                    "ci_high": interval.high,
+                    **interval,
                     "n_animals": len(animals),
                     "n_animals_in_direction": int((animals > 1).sum()),
                     "n_epochs": int(kept.sum()),

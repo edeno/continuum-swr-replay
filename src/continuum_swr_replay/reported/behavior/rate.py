@@ -9,7 +9,11 @@ heldout_summary``). Those were computed at the run's stages by the tested
 functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
 ``summarize_plain_rates``; ``rate_series_comparison``: ``gain_summary``). This
-module only selects rows and counts its inputs; it computes no statistic.
+module selects rows and counts its inputs; what it reads that no stored table
+holds whole is computed at the build by the functions of ``analysis``: the
+observed rates' windows and ratios (``plain_rates``), the highest point of a
+curve (``series_readings.curve_peak``) and the clock contrasts with their
+bootstrap (``series_readings.summarize_curve_contrasts``).
 
 - :func:`cohort_values`: the cohort of the fits, their health and the plain
   rates;
@@ -46,7 +50,7 @@ the fit without a value.
 from __future__ import annotations
 
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -71,6 +75,10 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
     SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
+from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
+from continuum_swr_replay.analysis.replay_models.series_form import (
+    DRAWN_CLOCK_ENDS_S,
+)
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
     curve_contrast_units,
@@ -79,7 +87,25 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
-from continuum_swr_replay.reported.behavior.common import TAGS
+from continuum_swr_replay.reported.behavior.common import (
+    BY_ANIMAL,
+    BY_DAY,
+    ESTIMATE_TEXT,
+    FIT_BY_TEXT,
+    JOINT,
+    KIND_WORDS,
+    TAGS,
+    TESTED,
+    TESTED_TEXT,
+    VALUE_ONLY,
+    _bounded,
+    _not_stored_value,
+    _one_row,
+    _require_whole,
+    _rows_where,
+    _summary_values,
+    read_series_summaries,
+)
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
@@ -92,24 +118,11 @@ DRAFT_NOTE = (
 """The pending note every rate value carries until the rebuilt tables are
 fitted and the held-out comparison is validated on simulated data."""
 
-BY_ANIMAL, BY_DAY = "animal", "day"
-JOINT, BASE, VALUE_ONLY = "joint", "B7", "Q-value"
+BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
 """The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_rate.KIND_GIVEN_AN_EVENT``)."""
-
-COMPLETENESS = ("partial", "animals_planned", "animals_read")
-"""The columns every summary table of a run carries that say whether it was
-read whole."""
-
-#: The summaries' ``tested`` labels of a value over the animals, by key word.
-TESTED = {"swr": "SWR", "no_swr": "No SWR", "difference": "SWR minus No SWR"}
-TESTED_TEXT = {
-    "swr": "SWR events",
-    "no_swr": "No SWR events",
-    "difference": "SWR less No SWR (each animal's difference, then summarized)",
-}
 
 #: What each line of a curve is, by its key word (:attr:`Curve.lines`).
 LINE_TEXT = {
@@ -125,21 +138,6 @@ LINE_TEXT = {
 
 #: The units of the fit whose summaries over the animals are read, by key word.
 FIT_BYS = {"animal": BY_ANIMAL, "day": BY_DAY}
-ESTIMATE_TEXT = {
-    BY_ANIMAL: "the mean over the animals of the animal fits' values",
-    BY_DAY: "the animal-balanced mean of the day fits' values",
-}
-FIT_BY_TEXT = {
-    BY_ANIMAL: (
-        "one fit per animal; the mean over the animals with the t interval on "
-        "A - 1 degrees of freedom (95 %)"
-    ),
-    BY_DAY: (
-        "one fit per recording day; the animal-balanced mean over the days with "
-        "the 95 % interval of the nested bootstrap (animals, then their days), "
-        "t-corrected over the animals"
-    ),
-}
 
 
 @dataclass(frozen=True)
@@ -328,7 +326,7 @@ _ENDS = (
     "the first, the middle and the last point of the stored grid: places to read "
     "the curve, not analysis windows"
 )
-_RATE_LINES = {"swr": {"kind": "SWR"}, "no_swr": {"kind": "No SWR"}}
+_RATE_LINES = {word: {"kind": TESTED[word]} for word in KIND_WORDS}
 ARRIVAL_TERM = "s(log_time_since_visit_start)"
 LEAVING_TERM = "s(log_time_until_visit_end)"
 
@@ -558,11 +556,6 @@ RIVAL = "Q-value against Q-history"
 """The rival reading (D39 of the plan): the value-only model against the
 reward-history model, not nested."""
 
-FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
-"""What defines a run's fits in its ``run.json``, beside each input table's
-``sha256``; the same keys as ``visualization.rate_series_panels.FIT_PLAN``,
-which the figures check."""
-
 
 OBSERVED_TABLES = ("observed_rates", "observed_rates__over_animals__animal")
 """The ``rates`` stage's observed rates: each animal's cells and their summary
@@ -573,14 +566,14 @@ CLOCK_UNIT_TABLES = ("clock_curves", "event_rule_drop")
 """The per-unit clock curves (each animal fit's, for the clock contrasts)
 and the drop the event rule alone gives (``event_rule_drop.expected_drop``)."""
 
-VISITS_AT_RISK_S: tuple[float, ...] = (3.0, 5.0, 7.0)
+VISITS_AT_RISK_S: dict[str, float] = {"three": 3.0, "five": 5.0, "seven": 7.0}
 """The starts (s after arrival) of the cells whose share of visits still at
-risk is read (fixed settings)."""
+risk is read (fixed settings), by their key word."""
 
-ARRIVAL_DRAWN_END_S = 8.0
+ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
 """The end (s) of the time since arrival Figure 3e draws
-(``visualization.rate_series_panels.VISIT_AXES``; a test holds the two
-equal): the highest cell of a mean curve is read over the cells drawn."""
+(``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
+over the cells drawn."""
 FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 """The first second after arrival (s): the cells it is made of."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
@@ -655,26 +648,6 @@ def variant_table_names() -> list[str]:
     return _values_tables(set(VARIANTS))
 
 
-def _require_whole(table: pd.DataFrame, name: str) -> None:
-    """Refuse a summary table that was not made from every planned piece."""
-    missing = [c for c in COMPLETENESS if c not in table.columns]
-    if missing:
-        raise ValueError(f"The rate summary table {name!r} lacks {missing}.")
-    if table["partial"].astype(bool).any():
-        raise ValueError(
-            f"The rate summary table {name!r} is partial: a planned piece of the "
-            "run was not read, so it is not over the whole run."
-        )
-    for planned, read in (
-        table[["animals_planned", "animals_read"]].drop_duplicates().itertuples(False)
-    ):
-        if planned != read:
-            raise ValueError(
-                f"The rate summary table {name!r} is over the animals {read}, not "
-                f"every planned animal ({planned})."
-            )
-
-
 def _plan_fits(plan: Mapping[str, Any], name: str) -> dict[str, Any]:
     missing = [key for key in (*FIT_PLAN, "inputs") if key not in plan]
     if missing:
@@ -699,16 +672,13 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
     """
     run_dir, heldout_dir = Path(run_dir), Path(heldout_dir)
     folder = run_dir / "summaries"
-    names = table_names()
-    files = {name: folder / f"{name}.parquet" for name in names}
-    variants = {name: folder / f"{name}.parquet" for name in variant_table_names()}
     gains_path = heldout_dir / "summary" / "gain_summary.parquet"
     heldout_run = heldout_dir.parents[1]
     needed = [
         run_dir / "run.json",
         run_dir / "manifest.json",
         heldout_run / "run.json",
-        *files.values(),
+        *(folder / f"{name}.parquet" for name in table_names()),
         gains_path,
     ]
     missing = [str(p) for p in needed if not p.is_file()]
@@ -730,17 +700,18 @@ def read_rate_run(run_dir: Path, heldout_dir: Path) -> RateRun:
             f"{run_dir.name!r} differ in {', '.join(differ)}: they are not the same "
             "fits."
         )
-    stored = {name: path for name, path in variants.items() if path.is_file()}
-    tables = {name: pd.read_parquet(path) for name, path in {**files, **stored}.items()}
+    tables = read_series_summaries(folder, table_names(), variant_table_names())
     gains = pd.read_parquet(gains_path)
-    for name, table in [*tables.items(), ("gain_summary", gains)]:
-        _require_whole(table, name)
+    _require_whole(gains, "gain_summary")
+    variants = [
+        folder / f"{name}.parquet" for name in variant_table_names() if name in tables
+    ]
     return RateRun(
         plan=plan,
         manifest=json.loads((run_dir / "manifest.json").read_text()),
         tables=tables,
         gains=gains,
-        paths=(*needed, *stored.values()),
+        paths=(*needed, *variants),
         source=f"{rel(folder)} (the rate series run's summaries)",
         heldout_source=f"{rel(gains_path)} (the held-out gains over the animals)",
     )
@@ -753,116 +724,6 @@ def run_epoch_ids(plan: Mapping[str, Any]) -> list[str]:
         format_epoch_identifier(f"{animal}{date}_.nwb", epoch, "HPC")
         for sessions in plan["sessions"].values()
         for animal, date, epoch in sessions
-    ]
-
-
-def _one_row(table: pd.DataFrame, name: str, **where: object) -> pd.Series:
-    """The one row of ``table`` with the columns ``where``; refuse none or many."""
-    mask = np.ones(len(table), dtype=bool)
-    for column, wanted in where.items():
-        mask &= (table[column] == wanted).to_numpy()
-    rows = table[mask]
-    if len(rows) != 1:
-        raise ValueError(
-            f"The rate summary table {name!r} has {len(rows)} rows with {where}; "
-            "the builder reads exactly one."
-        )
-    return rows.iloc[0]
-
-
-def _finite(row: pd.Series, columns: tuple[str, ...], what: str) -> None:
-    bad = [c for c in columns if not np.isfinite(float(row[c]))]
-    if bad:
-        raise ValueError(f"{what}: {bad} not finite in the stored summary.")
-
-
-def _without_value_note(row: pd.Series, what: str) -> str | None:
-    """Why a value read from a summary row with units of the fit without a
-    value is pending, or None."""
-    n = int(row.get("n_units_without_value", 0))
-    if n == 0:
-        return None
-    reasons = [
-        f"{c.removeprefix('n_without_value_').replace('_', ' ')} {int(row[c])}"
-        for c in row.index
-        if c.startswith("n_without_value_") and row[c] > 0
-    ]
-    return f"{what}: {n} units of the fit have no value ({', '.join(reasons)})"
-
-
-def _summary_values(
-    make: Callable[..., Value],
-    key: str,
-    row: pd.Series,
-    what: str,
-    interval: str,
-    unit: str,
-    tags: Tags,
-    *,
-    positive: bool = False,
-    ratio: bool = False,
-) -> list[Value]:
-    """The estimate, the two bounds, the animals with the estimate's sign (with
-    ``positive``, the animals with a positive value) and the animals with a
-    value of one summary row, each described by ``what``; with ``ratio``, the
-    estimate and bounds as ratios (``series_readings.as_ratio``). A row with
-    units of the fit without a value makes pending values."""
-    _finite(row, ("estimate", "low", "high"), what)
-    note = _without_value_note(row, what)
-    style = "sig2s"
-    if ratio:
-        row = pd.Series({**row.to_dict(), **as_ratio(row)})
-        style = "sig2"
-    if positive:
-        counted, column, word = (
-            "animals with a positive value (a gain above zero)",
-            "n_animals_positive",
-            "animals_positive",
-        )
-    else:
-        counted, column, word = (
-            "animals whose own value has the estimate's sign"
-            + (" (is on the estimate's side of 1)" if ratio else ""),
-            "n_animals_same_sign",
-            "animals_same_sign",
-        )
-    shared = {"tags": tags, "pending": note}
-    return [
-        make(key, row["estimate"], "quantity", style, what, unit, **shared),
-        make(
-            f"{key}_low",
-            row["low"],
-            "quantity",
-            style,
-            f"{what}: lower bound of {interval}",
-            unit,
-            **shared,
-        ),
-        make(
-            f"{key}_high",
-            row["high"],
-            "quantity",
-            style,
-            f"{what}: upper bound of {interval}",
-            unit,
-            **shared,
-        ),
-        make(
-            f"{key}_{word}",
-            row[column],
-            "count",
-            "count",
-            f"{what}: {counted}",
-            **shared,
-        ),
-        make(
-            f"{key}_animals",
-            row["n_animals"],
-            "count",
-            "count",
-            f"{what}: animals with a value",
-            **shared,
-        ),
     ]
 
 
@@ -1003,15 +864,13 @@ def coefficient_values(run: RateRun) -> list[Value]:
         )
     ]
     values = [
-        make(
+        _not_stored_value(
+            make,
             "rate_coefficients_not_stored",
-            len(missing),
-            "count",
-            "count",
             "coefficients of a variant of the joint model whose values the run "
-            "does not hold (a run made before the variants existed): "
-            + (", ".join(f"{c.word} ({c.model})" for c in missing) or "none"),
-            tags=TAGS["rate_uncertainty"],
+            "does not hold (a run made before the variants existed)",
+            [f"{c.word} ({c.model})" for c in missing],
+            TAGS["rate_uncertainty"],
         )
     ]
     for c in COEFFICIENTS:
@@ -1073,10 +932,8 @@ def curve_values(run: RateRun) -> list[Value]:
         table = table[(table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)]
         grids = {}
         for word, where in curve.lines.items():
-            mask = np.ones(len(table), dtype=bool)
-            for column, wanted in where.items():
-                mask &= (table[column] == wanted).to_numpy()
-            grids[word] = np.sort(table.loc[mask, curve.point].to_numpy(dtype=float))
+            line = _rows_where(table, **where)
+            grids[word] = np.sort(line[curve.point].to_numpy(dtype=float))
         grid = next(iter(grids.values()))
         if len(grid) == 0 or any(not np.array_equal(g, grid) for g in grids.values()):
             raise ValueError(
@@ -1115,34 +972,6 @@ def curve_values(run: RateRun) -> list[Value]:
 
 
 # --- observed rates -----------------------------------------------------------------
-
-
-def _bounded(
-    make: Callable[..., Value],
-    key: str,
-    numbers: Mapping[str, float],
-    what: str,
-    interval: str,
-    unit: str,
-    tags: Tags,
-) -> list[Value]:
-    """A positive number (a rate or a ratio) and its two bounds, ``sig2``."""
-    _finite(pd.Series(numbers), ("estimate", "low", "high"), what)
-    return [
-        make(key, numbers["estimate"], "quantity", "sig2", what, unit, tags=tags),
-        *(
-            make(
-                f"{key}_{bound}",
-                numbers[bound],
-                "quantity",
-                "sig2",
-                f"{what}: {word} bound of {interval}",
-                unit,
-                tags=tags,
-            )
-            for bound, word in (("low", "lower"), ("high", "upper"))
-        ),
-    ]
 
 
 _OBSERVED_TEXT = (
@@ -1270,7 +1099,10 @@ def observed_values(run: RateRun) -> list[Value]:
                 f"{what}: animals with a rate in both cells",
             ),
         ]
-    shares = visits_at_risk_shares(rates, "arrival", ALL_VISITS, VISITS_AT_RISK_S)
+    shares = visits_at_risk_shares(
+        rates, "arrival", ALL_VISITS, tuple(VISITS_AT_RISK_S.values())
+    )
+    words = {start: word for word, start in VISITS_AT_RISK_S.items()}
     by_kind = [g["share"].to_numpy() for _, g in shares.groupby("kind")]
     if any(not np.array_equal(by_kind[0], other) for other in by_kind[1:]):
         raise ValueError(
@@ -1278,7 +1110,7 @@ def observed_values(run: RateRun) -> list[Value]:
             "same bins."
         )
     for row in shares[shares["kind"] == shares["kind"].iloc[0]].itertuples():
-        word = {3.0: "three", 5.0: "five", 7.0: "seven"}[row.cell_start_s]
+        word = words[row.cell_start_s]
         values.append(
             make(
                 f"rate_observed_visits_at_risk_{word}",
@@ -1498,11 +1330,9 @@ _BAND = (
 def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.DataFrame:
     """One line of ``curve``: the joint model's animal fits, sorted by point."""
     name = f"{curve.table}__over_animals__animal"
-    table = run.tables[name]
-    mask = (table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)
-    for column, wanted in where.items():
-        mask &= table[column] == wanted
-    rows = table[mask].sort_values(curve.point)
+    rows = _rows_where(
+        run.tables[name], model=JOINT, fit_by=BY_ANIMAL, **where
+    ).sort_values(curve.point)
     if rows.empty:
         raise ValueError(f"The curve {curve.word!r} has no line {where} ({name}).")
     return rows
@@ -1611,7 +1441,6 @@ def heldout_values(run: RateRun) -> list[Value]:
     ``rate_heldout_variants_not_stored``."""
     make = value_factory(heldout_values, run.heldout_source, TAGS["rate_heldout"])
     gains = run.gains[run.gains["fit_by"] == BY_ANIMAL]
-    settings = "5 folds of blocks of 5 visits in a row, every held-out visit scored"
     interval = f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})"
     unit = "nats per held-out event"
     stored = set(gains["comparison"])
@@ -1626,16 +1455,13 @@ def heldout_values(run: RateRun) -> list[Value]:
             TAGS["rate_heldout_variants"],
         ),
     ):
-        not_stored = [(label, c) for label, c in terms_of if c not in stored]
         values.append(
-            make(
+            _not_stored_value(
+                make,
                 f"rate_heldout_{key}_not_stored",
-                len(not_stored),
-                "count",
-                "count",
-                f"{what} whose gain the stored held-out summary does not hold: "
-                + (", ".join(f"{label} ({c})" for label, c in not_stored) or "none"),
-                tags=tags,
+                f"{what} whose gain the stored held-out summary does not hold",
+                [f"{label} ({c})" for label, c in terms_of if c not in stored],
+                tags,
             )
         )
     terms = [
@@ -1667,7 +1493,8 @@ def heldout_values(run: RateRun) -> list[Value]:
                 row,
                 f"held-out gain of {label.lower()} ({comparison}; {reading}); "
                 f"{TESTED_TEXT[kind_word]}; the mean over the animals of the "
-                f"animal fits' gains, {settings}",
+                f"animal fits' gains, {row['n_folds']} folds of blocks of "
+                f"{row['block_visits']} visits in a row, every held-out visit scored",
                 interval,
                 unit,
                 tags,

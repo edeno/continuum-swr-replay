@@ -238,6 +238,20 @@ class Question:
         return SECTION_BY_CODE[self.id.rsplit(".", 1)[0]]
 
 
+_RATE_SERIES_NOTE = (
+    "Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the "
+    "model table's question); the wording waits for the lead. Draft values: the "
+    "run is a draft run and the held-out comparison is not validated on simulated "
+    "data."
+)
+"""The note every question of the rate series values opens with."""
+_CONTENT_SERIES_NOTE = (
+    "Proposed 2026-12-04 with the content series values (docs/content_series.md); "
+    "the wording waits for the lead. Draft values: the content series run is a "
+    "draft run"
+)
+"""The note every question of the content series values opens with."""
+
 QUESTIONS: tuple[Question, ...] = (
     Question(
         "0.1", "What detection and decoding parameters do published replay studies use?"
@@ -432,97 +446,97 @@ QUESTIONS: tuple[Question, ...] = (
         "3.12",
         "How common is each kind of event during the well visits, and on how many animals, sessions, visits and events are the rate models fitted?",
         figures=("6",),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 5 names each kind's number of events above its panels.",
+        note=f"{_RATE_SERIES_NOTE} Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 5 names each kind's number of events above its panels.",
     ),
     Question(
         "3.13",
         "Is the rate of each kind different after a reward on this visit, and does that change with the time since arrival?",
         status="partly computed",
-        reason="the held-out gain of the reward on this visit (B3 against B1) is not in the stored held-out summary",
+        reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
         figures=("3f", "3g", "3h", "S4b", "S4p"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 3g draws the model with every term's animal fits. Figure 3f draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
+        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 3g draws the model with every term's animal fits. Figure 3f draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
     ),
     Question(
         "3.14",
         "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
         status="partly computed",
-        reason="the event rule's drop over the animals, drawn beside the model's leaving curve (S4m; Figure 4d until 2026-12-04), is not in a stored table",
+        reason="the status predates the event rule's drop over the animals (drawn beside the model's leaving curve, S4m), now read from the run's event_rule_drop table (rate_rule_drop_leaving_against_earlier_*); whether it is computed is the lead's call",
         figures=("3e", "3h", "S4m", "S4c", "S4p"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data.",
+        note=_RATE_SERIES_NOTE,
     ),
     Question(
         "3.15",
         "Do events of a kind come in clusters within a visit, and does one kind follow the other?",
         figures=("6a", "6e", "S4p"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The same-kind curve is described as events of a kind clustering within a visit, not as one event raising the rate of the next (D36 of the plan).",
+        note=f"{_RATE_SERIES_NOTE} The same-kind curve is described as events of a kind clustering within a visit, not as one event raising the rate of the next (D36 of the plan).",
     ),
     Question(
         "3.16",
         "Does a past event of either kind change which kind the next event is?",
         figures=("6b",),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The kind model (the odds that an event is a SWR event). Question 3.9, dropped, asked whether the two kinds are recruited differently by behavior; it is left dropped.",
+        note=f"{_RATE_SERIES_NOTE} The kind model (the odds that an event is a SWR event). Question 3.9, dropped, asked whether the two kinds are recruited differently by behavior; it is left dropped.",
     ),
     Question(
         "3.17",
         "Does the rate change slowly over the session, after the reward rule changes, or after the animal moves to a new patch?",
         figures=("S4o", "S4f", "S4g", "S4p"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect.",
+        note=f"{_RATE_SERIES_NOTE} The three slow curves are also read as a group on held-out visits (D41 of the plan); no claim of which curve carries an effect.",
     ),
     Question(
         "3.18",
         "Are events more or less frequent at a well the animal expects to pay?",
         figures=("S4d", "S4p", "S4i"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39); the held-out gain of the value as a smooth, joint:value-smooth against joint (S4i, 2026-12-03).",
+        note=f"{_RATE_SERIES_NOTE} The value-only model's slope (S4d); the three value numbers of the model with every term, read as value beyond the last ten rewards (D39, D43 of the plan; no figure); the held-out gains of value and the rival reading against reward history (D39); the held-out gain of the value as a smooth, joint:value-smooth against joint (S4i, 2026-12-03).",
     ),
     Question(
         "3.19",
         "Are events more frequent when the animal is unsure about this well, beyond time in the patch, time since a rule change, drift, value and recent rewards?",
         figures=("S4e", "S4i"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The uncertainty left the joint model (the lead's decision of 2026-12-03, C14 and D53 of the plan): its slope is read from joint:unc, the joint model with the uncertainty slope (S4e), and its held-out gain is joint:unc against joint (S4i); the held-out gain of the slope on the log evidence count, joint:evidence against joint, is with it (S4i).",
+        note=f"{_RATE_SERIES_NOTE} The uncertainty left the joint model (the lead's decision of 2026-12-03, C14 and D53 of the plan): its slope is read from joint:unc, the joint model with the uncertainty slope (S4e), and its held-out gain is joint:unc against joint (S4i); the held-out gain of the slope on the log evidence count, joint:evidence against joint, is with it (S4i).",
     ),
     Question(
         "3.20",
         "Does the rate differ between the wells?",
         figures=("S4h", "S4p"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The SD of the wells' levels per animal, summarized over the animals, with its noise floor read beside it (docs/rate_series.md, The well).",
+        note=f"{_RATE_SERIES_NOTE} The SD of the wells' levels per animal, summarized over the animals, with its noise floor read beside it (docs/rate_series.md, The well).",
     ),
     Question(
         "3.21",
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
-        reason="the held-out gain of the reward on this visit (B3 against B1) is not in the stored held-out summary",
+        reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
         figures=("3h", "6e", "S4p", "S4i"),
-        note="Proposed 2026-12-01 with the rate series values (docs/rate_series.md, the model table's question); the wording waits for the lead. Draft values: the run is a draft run and the held-out comparison is not validated on simulated data. The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
+        note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
     ),
     Question(
         "3.22",
         "Where does the content of each kind lie over a visit, from arrival to leaving, and does that differ between SWR and no-SWR events?",
         figures=("5a", "5b", "5c", "5f", "S5p"),
-        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
+        note=f"{_CONTENT_SERIES_NOTE}. The observed shares by class of arm over the visit clocks (4d, 4e) and the joint model's odds on the arm of the current well, over the visit and before leaving (4f).",
     ),
     Question(
         "3.23",
         "Does the content of each kind avoid places the animal visited recently: the arm of the previous well, and the arms of wells visited fewer trials ago?",
         figures=("5d", "5f", "S5n", "S5p"),
-        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's odds on the arm of the previous well and its recency curve by the trials since a well's last visit (4g, the arms visited recently); the observed share by those trials is S5n.",
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's odds on the arm of the previous well and its recency curve by the trials since a well's last visit (4g, the arms visited recently); the observed share by those trials is S5n.",
     ),
     Question(
         "3.24",
         "Does reward on this visit change what the events of each kind represent?",
         figures=("5e", "5f", "S5p"),
-        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times; 4h).",
+        note=f"{_CONTENT_SERIES_NOTE}. The joint model's reward effect on the arm of the current well at the events' times (rew_at_event_times; 4h).",
     ),
     Question(
         "3.25",
         "Does an event represent the arm that the event before it represented, and does that depend on the kinds of the two events?",
         figures=("6c", "6d", "6e", "S5p"),
-        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (5d); the overlap of successive events (5c).",
+        note=f"{_CONTENT_SERIES_NOTE}. The model with the previous event's arm (joint:prev): the odds on the arm the previous event of the same kind, and of the other kind, represented (5d); the overlap of successive events (5c).",
     ),
     Question(
         "3.26",
         "Which terms of the content series improve the prediction of held-out events?",
         figures=("5f", "6e", "S5p", "S5q"),
-        note="Proposed 2026-12-04 with the content series values (docs/content_series.md); the wording waits for the lead. Draft values: the content series run is a draft run, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content_series_comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content_series_comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
     ),
     Question(
         "4.1",

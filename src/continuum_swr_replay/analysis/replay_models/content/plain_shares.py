@@ -106,6 +106,7 @@ __all__ = [
     "STATES",
     "arm_classes",
     "class_share_in_cell",
+    "drawn_first_cell_ends",
     "even_class_share",
     "event_class_shares",
     "first_cell_ends",
@@ -779,14 +780,37 @@ def even_class_share(shares: pd.DataFrame, klass: str) -> float:
     return mean_class_arms(shares, klass) / len(ALL_ARMS)
 
 
+def drawn_first_cell_ends(
+    shares: pd.DataFrame, ranges: Mapping[str, float]
+) -> pd.DataFrame:
+    """:func:`first_cell_ends` of each clock of ``ranges`` over its drawn
+    range, one table: where each line's merged first cell ends.
+
+    Parameters
+    ----------
+    shares : pd.DataFrame
+        :func:`observed_shares` (each animal's rows), or the shares by the
+        second.
+    ranges : mapping of str to float
+        Each clock's drawn range's end (s), by its name (:data:`AXES`).
+    """
+    return pd.concat(
+        [
+            first_cell_ends(shares[shares["axis"] == axis], end)
+            for axis, end in ranges.items()
+        ],
+        ignore_index=True,
+    )
+
+
 def merge_drawn_first_cells(
     shares: pd.DataFrame, ranges: Mapping[str, float]
 ) -> pd.DataFrame:
     """:func:`observed_shares`' rows with each line's first cells merged as a
     figure draws them: on each clock of ``ranges``, until they hold
     :data:`FIRST_CELL_SHARE` of the line's events in the drawn range
-    (:func:`first_cell_ends`, :func:`merge_first_cells`). The rows of a clock
-    ``ranges`` does not name are left out.
+    (:func:`drawn_first_cell_ends`, :func:`merge_first_cells`). The rows of a
+    clock ``ranges`` does not name are left out.
 
     Parameters
     ----------
@@ -795,13 +819,7 @@ def merge_drawn_first_cells(
     ranges : mapping of str to float
         Each clock's drawn range's end (s), by its name (:data:`AXES`).
     """
-    ends = pd.concat(
-        [
-            first_cell_ends(shares[shares["axis"] == axis], end)
-            for axis, end in ranges.items()
-        ],
-        ignore_index=True,
-    )
+    ends = drawn_first_cell_ends(shares, ranges)
     return merge_first_cells(shares[shares["axis"].isin(list(ranges))], ends)
 
 

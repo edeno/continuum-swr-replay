@@ -23,6 +23,7 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     SummaryReads,
     _epoch_files,
+    _per_spike_interval,
 )
 from continuum_swr_replay.reported.values import (
     Value,
@@ -388,28 +389,8 @@ def content_zone_values(bins: pd.DataFrame, source: str) -> list[Value]:
                 f"over animals; {setting}"
             )
             key = f"content_zone_{zone}_{group}"
-            how = (
-                "nested bootstrap of the animals and their epochs, small-sample t "
-                "correction over the animals"
-            )
             values += [
-                make(key, row["estimate"], "quantity", "sig2", what, "ratio"),
-                make(
-                    f"{key}_ci_low",
-                    row["ci_low"],
-                    "quantity",
-                    "sig2",
-                    f"lower bound of the 95 % interval of {what} ({how})",
-                    "ratio",
-                ),
-                make(
-                    f"{key}_ci_high",
-                    row["ci_high"],
-                    "quantity",
-                    "sig2",
-                    f"upper bound of the 95 % interval of {what} ({how})",
-                    "ratio",
-                ),
+                *_per_spike_interval(make, key, row, what, "sig2", "ratio"),
                 make(
                     f"{key}_animals_in_direction",
                     row["n_animals_in_direction"],

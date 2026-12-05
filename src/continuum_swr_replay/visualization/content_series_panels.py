@@ -1095,14 +1095,7 @@ def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.Data
     for name, ranges in SHARE_RANGES.items():
         if name not in tables:
             continue
-        table = tables[name]
-        ends[name] = pd.concat(
-            [
-                ps.first_cell_ends(table[table["axis"] == clock], end)
-                for clock, end in ranges.items()
-            ],
-            ignore_index=True,
-        ).assign(table=name)
+        ends[name] = ps.drawn_first_cell_ends(tables[name], ranges).assign(table=name)
     fitted = [
         name
         for name, of in _FITTED_OF.items()
