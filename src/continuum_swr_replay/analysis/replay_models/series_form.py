@@ -45,7 +45,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     term_name,
     with_penalty,
 )
-from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
@@ -143,10 +142,6 @@ __all__ = [
     "WEAK_PRIOR_SD",
     "WEAK_PRIOR_SD_SENSITIVITY",
     "WELL",
-    "WELL_COLUMNS",
-    "well_columns",
-    "well_terms",
-    "WELLS",
     "with_given_penalties",
 ]
 
@@ -178,12 +173,6 @@ TRIAL = _VISIT_INDEX
 #: The visit's well (the port of its port experience, 0 to 5), the same in
 #: every bin of the visit (:func:`outcome_columns`).
 WELL = "visit_well"
-#: The wells, in order (``data_loaders.constants.WELL_ARMS``).
-WELLS: tuple[int, ...] = tuple(WELL_ARMS)
-#: Each well's 0/1 column: 1 on the rows of a visit at that well
-#: (:func:`well_columns` makes them); each is a level of the well term
-#: (:func:`well_terms`).
-WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
 
 
 #: The unit of the support rule: the well visit.
@@ -498,22 +487,6 @@ def value_cells() -> tuple[np.ndarray, np.ndarray]:
     points = np.asarray(VALUE_GRID, dtype=float)
     lo, hi, _ = VALUE_BASIS
     return points, np.r_[lo, (points[:-1] + points[1:]) / 2, hi]
-
-
-def well_columns(rows: pd.DataFrame) -> pd.DataFrame:
-    """``rows`` with each well's 0/1 column (:data:`WELL_COLUMNS`), 1 where
-    :data:`WELL` is that well."""
-    well = rows[WELL].to_numpy(dtype=float)
-    return rows.assign(
-        **{column: (well == w).astype(float) for w, column in WELL_COLUMNS.items()}
-    )
-
-
-def well_terms(settings: VisitRateSettings) -> list[Term]:
-    """The well term: a slope on each well's 0/1 column
-    (:data:`WELL_COLUMNS`), each with the weak penalty and no reference
-    well."""
-    return [Slope(WELL_COLUMNS[w], settings.weak_log_penalty) for w in WELLS]
 
 
 def with_given_penalties(
