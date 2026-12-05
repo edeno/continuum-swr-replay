@@ -289,7 +289,7 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (`rate_series_panels.draw_kind_legend`, which takes the entries to draw since this change, agreed with the
   regression session), the bands by `draw_band`. No draft mark: the run's 74 epochs are all among the
   register's 238 analyzed epochs. Still over the height limit (about 22.2 cm against 20 cm), deferred with
-  the next run. Not in master yet.
+  the next run. In `origin/master` since 2026-12-05 04:35 (84802c1a3, on the lead's yes).
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and
