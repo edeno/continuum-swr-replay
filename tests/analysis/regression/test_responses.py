@@ -1173,3 +1173,31 @@ def test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation(
     assert [f.n_iter for f in ours.responses.fits] == [
         f.n_iter for f in without.responses.fits
     ]
+
+
+@pytest.mark.parametrize("lik", [Poisson(), Bernoulli()])
+def test_the_weighted_diagonals_square_the_design_on_the_device_bit_for_bit(lik):
+    """``_weighted_diagonals`` squares the design's row chunks on the device:
+    the shared part is bit for bit the sum, chunk by chunk in row order, of
+    the weights times the squares made on the host (float64, the fits'
+    type), with chunks of rows and responses that do not divide the day."""
+    X, Y, offset, blocks, Z = _day(4, n_rows=1100, n_responses=5)
+    if isinstance(lik, Bernoulli):
+        Y, offset = (Y > 0).astype(float), None
+    o = responses._Responses(lik, X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False)
+    with jax.enable_x64(True):
+        ours = responses._weighted_diagonals(o)
+        expected = np.zeros((o.n_responses, o.p))
+        groups, size = o.chunks(np.arange(o.n_responses))
+        for group in groups:
+            chunk = o.chunk_of(group, size)
+            w = responses._intercept_weights(
+                o.lik, chunk.Y, o.aux_device, chunk.row_weight
+            )
+            shared = jax.numpy.zeros((size, o.p))
+            for start in range(0, o.n_rows, o.rows):
+                squares = jax.device_put(X[start : start + o.rows] ** 2)
+                shared = shared + w[:, start : start + squares.shape[0]] @ squares
+            expected[group] = np.asarray(shared)[: group.size]
+    assert ours.dtype == np.float64
+    np.testing.assert_array_equal(ours[:, : o.p], expected)
