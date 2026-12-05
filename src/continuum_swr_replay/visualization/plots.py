@@ -1,129 +1,32 @@
-"""Static matplotlib plotting functions for neural decoding visualization.
+"""Static matplotlib panels for decodes and the track.
 
-This module provides matplotlib-based plotting functions for visualizing
-neural data, decoding results, and behavioral variables. These functions
-are designed to be composable and can be combined into multi-panel figures
-for publications and presentations.
-
-The module contains two types of functions:
-
-1. **Component plots**: Individual plotting functions that can be combined
-   (e.g., plot_speed, plot_spike_times, plot_theta_lfp)
-2. **Composite plots**: Functions that create multi-panel figures
-   (e.g., plot_detector)
-
-All plotting functions follow a consistent interface:
-- Take data dictionaries or DataFrames as input
-- Accept matplotlib Axes objects for flexible layout
-- Use the repository's color scheme from COLORS
-- Support rasterization for large datasets
-- Include proper axis labels and formatting
+Each function draws into an existing Axes and returns nothing. Time is in
+seconds, position in cm.
 
 Functions
 ---------
-Component Plots
-~~~~~~~~~~~~~~~
-plot_theta_lfp
-    Plot theta-band filtered LFP trace
-plot_theta_power_zscore
-    Plot z-scored theta power with optional thresholds
-plot_theta_phase
-    Plot instantaneous theta phase (-π to π)
-plot_multiunit_firing
-    Plot multiunit activity rate with high-synchrony events
 plot_ripple_consensus_trace_zscore
     Plot z-scored ripple consensus trace with detected events
 plot_spike_times
     Plot spike raster sorted by place field peak
-plot_acausal_probabilities
-    Plot decoder state probabilities over time
-plot_conditional_non_local_posterior
-    Plot decoded position posterior conditioned on non-local state
-plot_speed
-    Plot animal running speed
-plot_head_direction
-    Plot head direction angle
+plot_linear_track_graph_strip
+    Draw the linearized track as a colored strip beside a posterior
+plot_track_graph_2d
+    Draw the 2D track graph with the animal's positions
 plot_graph_as_1D
     Plot track graph as 1D linearized representation
-
-Composite Plots
-~~~~~~~~~~~~~~~
-plot_detector
-    Create comprehensive 6-8 panel decoding figure
-
-See Also
---------
-continuum_swr_replay.visualization.figurl : Interactive web visualizations
-continuum_swr_replay.visualization.animation : Movie generation
-matplotlib.pyplot : Core plotting library
-seaborn : Statistical plotting enhancements
-
-Notes
------
-**Design Principles:**
-
-- All functions accept existing Axes objects for integration into complex layouts
-- Functions modify axes in-place and do not create or return figures
-- Time is always in seconds, position in cm, speed in cm/s
-- Rasterization is used for dense data (spike rasters, posteriors)
-- Color scheme follows the repository standard (COLORS dictionary)
-
-**Common Parameters:**
-
-- `data` : dict containing time-indexed DataFrames and arrays
-- `time_slice` : slice object defining the time window to plot
-- `ax` : matplotlib Axes object to plot on
-- `plot_thresholds` : bool to show detection thresholds
-
-Examples
---------
-Create a simple decoding figure:
-
->>> import matplotlib.pyplot as plt
->>> from continuum_swr_replay import load_data
->>> from continuum_swr_replay.visualization.plots import (
-...     plot_speed, plot_spike_times, plot_acausal_probabilities
-... )
->>>
->>> data = load_data("chimi20200212_.nwb", "02_r1")
->>> # After running decoding...
->>>
->>> fig, axes = plt.subplots(3, 1, figsize=(10, 6), sharex=True)
->>> time_slice = slice(1234.0, 1240.0)
->>>
->>> plot_speed(data, time_slice, axes[0])
->>> plot_spike_times(data, time_slice, detector, env, results, axes[1])
->>> plot_acausal_probabilities(results, time_slice, axes[2])
->>>
->>> axes[-1].set_xlabel('Time (s)')
->>> plt.tight_layout()
->>> plt.savefig('decoding_example.pdf')
-
-Create a comprehensive decoding figure:
-
->>> from continuum_swr_replay.visualization.plots import plot_detector
->>>
->>> plot_detector(
-...     data, detector, results,
-...     figsize=(11, 8),
-...     plot_theta=True,
-...     plot_multiunit_zscore=True,
-...     time_slice=slice(1234.0, 1240.0)
-... )
->>> plt.savefig('detector_output.pdf', dpi=300)
-
+intervals_to_timebins
+    Mark the time bins inside a set of intervals
 """
 
 from __future__ import annotations
 
-import copy
 from typing import TYPE_CHECKING, Any
 
 import matplotlib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import seaborn as sns
 import xarray as xr
 
 if TYPE_CHECKING:
@@ -131,93 +34,11 @@ if TYPE_CHECKING:
     from matplotlib.axes import Axes
     from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.decode_quality.posterior_analysis import (
-    get_conditional_non_local_posterior,
-)
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_state_probability,
 )
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.visualization.palettes import COLORS
-
-
-def plot_theta_lfp(data: dict[str, Any], time_slice: slice, ax: Axes) -> None:
-    """Plot theta-band filtered LFP.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing 'theta_lfp' key
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-
-    """
-    theta_lfp = data["theta_lfp"].loc[time_slice]
-    ax.plot(theta_lfp.index, theta_lfp, color="black")
-    ax.set_ylabel("Theta\nTrace")
-
-
-def plot_theta_power_zscore(
-    data: dict[str, Any], time_slice: slice, ax: Axes, plot_thresholds: bool = False
-) -> None:
-    """Plot theta power z-score.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing 'theta_power_zscore' key
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-    plot_thresholds : bool, optional
-        Whether to plot threshold lines, by default False
-
-    """
-    theta_power_zscore = data["theta_power_zscore"].loc[time_slice]
-
-    max_consensus = max(int(np.ceil(theta_power_zscore.max())), 5)
-    min_consensus = min(int(np.ceil(theta_power_zscore.min())), -1)
-
-    ax.fill_between(
-        theta_power_zscore.index,
-        theta_power_zscore.values.squeeze(),
-        color="black",
-    )
-    ax.set_ylim((min_consensus, max_consensus))
-    ax.set_yticks((min_consensus, max_consensus))
-    ax.set_ylabel("Theta\nStd")
-
-    if plot_thresholds:
-        ax.axhline(2, color="gray", linestyle="--", linewidth=1, zorder=10)
-
-
-def plot_theta_phase(data: dict[str, Any], time_slice: slice, ax: Axes) -> None:
-    """Plot theta phase.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing 'theta_phase' key
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-
-    """
-    theta_phase = data["theta_phase"].loc[time_slice]
-
-    ax.plot(
-        theta_phase.index,
-        theta_phase.values.squeeze(),
-        color="black",
-    )
-    ax.set_ylim((-np.pi, np.pi))
-    ax.set_yticks((-np.pi, 0, np.pi))
-    ax.set_ylabel("Theta\nPhase")
-    ax.set_yticklabels([r"$-\pi$", r"$0$", r"$\pi$"])
 
 
 def intervals_to_timebins(
@@ -305,86 +126,6 @@ def _intervals_to_mask(
     so existing call sites (e.g., ``plot_spike_times``) don't change.
     """
     return intervals_to_timebins(intervals, time_idx, value_col=None).astype(bool)
-
-
-def plot_multiunit_firing(
-    data: dict[str, Any],
-    time_slice: slice,
-    ax: Axes,
-    plot_multiunit_zscore: bool = False,
-    plot_thresholds: bool = False,
-    brain_area: str = "HPC",
-) -> None:
-    """Plot multiunit activity.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary from load_data(). Uses keys ``multiunit_firing_rate``
-        or ``multiunit_rate_zscore`` (dict[str, pd.DataFrame] keyed by brain
-        area) and ``hse_times`` (dict[str, pd.DataFrame]).
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-    plot_multiunit_zscore : bool, optional
-        Whether to plot z-scored MUA, by default False
-    plot_thresholds : bool, optional
-        Whether to plot threshold lines, by default False
-    brain_area : str, optional
-        Brain area to plot, by default "HPC"
-
-    """
-    key = "multiunit_rate_zscore" if plot_multiunit_zscore else "multiunit_firing_rate"
-    multiunit_data = data[key]
-    # Resolve dict-by-brain-area to a single DataFrame
-    if isinstance(multiunit_data, dict):
-        multiunit_firing = multiunit_data[brain_area]
-    else:
-        multiunit_firing = multiunit_data
-
-    if plot_multiunit_zscore:
-        ax.set_ylabel("MUA\n[Std].")
-        if plot_thresholds:
-            ax.axhline(2, color="gray", linestyle="--", linewidth=1, zorder=10)
-    else:
-        ax.set_ylabel("MUA\n[spikes/s]")
-
-    max_multiunit = np.ceil(multiunit_firing.values.max()).astype(int)
-    min_multiunit = (
-        np.floor(multiunit_firing.values.min()).astype(int)
-        if plot_multiunit_zscore
-        else 0
-    )
-
-    ax.fill_between(
-        multiunit_firing.loc[time_slice].index.to_numpy(),
-        multiunit_firing.loc[time_slice].to_numpy().squeeze(),
-        color="black",
-    )
-
-    # Compute HSE active periods from hse_times
-    time_idx = multiunit_firing.loc[time_slice].index.to_numpy()
-    hse_times = data.get("hse_times", {})
-    if isinstance(hse_times, dict):
-        hse_times = hse_times.get(brain_area, pd.DataFrame())
-    hse_is_active = _intervals_to_mask(hse_times, time_idx)
-
-    ax.fill_between(
-        time_idx,
-        np.ones_like(time_idx) * max_multiunit,
-        where=hse_is_active,
-        color=COLORS["MUA"],
-        zorder=-2,
-        alpha=0.6,
-        step="pre",
-        rasterized=True,
-    )
-    ax.set_ylim((min_multiunit, max_multiunit))
-    ax.set_yticks((min_multiunit, max_multiunit))
-
-    if plot_thresholds:
-        ax.axhline(2, color="gray", linestyle="--", linewidth=1, zorder=10)
 
 
 def plot_ripple_consensus_trace_zscore(
@@ -522,150 +263,6 @@ def plot_spike_times(
         step="pre",
     )
     ax.set_ylabel(cell_label)
-
-
-def plot_acausal_probabilities(
-    results: xr.Dataset,
-    time_slice: slice,
-    ax: Axes,
-    plot_thresholds: bool = False,
-    plot_local: bool = False,
-) -> None:
-    """Plot state probabilities over time.
-
-    Parameters
-    ----------
-    results : xr.Dataset
-        Decoding results containing state probabilities
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-    plot_thresholds : bool, optional
-        Whether to plot threshold lines, by default False
-    plot_local : bool, optional
-        Whether to plot local and no-spike states, by default False
-
-    """
-    time = results.sel(time=time_slice).time
-    non_local_prob = nonlocal_state_probability(
-        results.acausal_state_probabilities.sel(time=time_slice)
-    )
-
-    if plot_local:
-        no_spike_prob = results.acausal_state_probabilities.sel(
-            time=time_slice, states="No-Spike"
-        )
-        local_prob = results.acausal_state_probabilities.sel(
-            time=time_slice, states="Local"
-        )
-
-        ax.plot(
-            time,
-            no_spike_prob,
-            color=COLORS["No-Spike"],
-            label="No-Spike",
-            linewidth=1,
-            clip_on=False,
-        )
-        ax.plot(
-            time,
-            local_prob,
-            color=COLORS["Local"],
-            label="Local",
-            linewidth=1,
-            clip_on=False,
-        )
-    ax.plot(
-        time,
-        non_local_prob,
-        color=COLORS["Non-Local"],
-        label="Non-Local",
-        linewidth=1,
-        clip_on=False,
-    )
-    if plot_local:
-        ax.set_ylabel("State\nProb.")
-    else:
-        ax.set_ylabel("Non-\nLocal\nProb.")
-    ax.set_xlabel("")
-    ax.set_yticks((0, 1))
-    ax.set_yticklabels(["0", "1"])
-    ax.set_ylim((0, 1))
-
-    if plot_thresholds:
-        ax.axhline(
-            DEFAULT_NON_LOCAL_THRESHOLD,
-            color="gray",
-            linestyle="--",
-            linewidth=1,
-            zorder=10,
-        )
-
-
-def plot_conditional_non_local_posterior(
-    data: dict[str, Any],
-    time_slice: slice,
-    results: xr.Dataset,
-    env: Any,
-    ax: Axes,
-    posterior_max: float = 0.25,
-) -> None:
-    """Plot conditional non-local posterior with animal position.
-
-    The posterior is the package's
-    (:func:`~continuum_swr_replay.analysis.decode_quality.posterior_analysis.get_conditional_non_local_posterior`)
-    over the window: a time bin with no non-local mass takes the nearest
-    earlier bin's. Bins off the track interior are drawn gray.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing position information
-    time_slice : slice
-        Time slice to plot
-    results : xr.Dataset
-        Decoding results
-    env : Environment
-        Environment object
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-    posterior_max : float, optional
-        Maximum value for colormap, by default 0.25
-
-    """
-    cmap = copy.copy(plt.get_cmap("bone_r"))
-    cmap.set_bad(color="lightgray", alpha=1.0)
-
-    window = results.sel(time=time_slice)
-    t, x = np.meshgrid(window.time.values, env.place_bin_centers_)
-    conditional_posterior = get_conditional_non_local_posterior(window).values
-    conditional_posterior[:, ~env.is_track_interior_] = np.nan
-
-    ax.pcolormesh(
-        t,
-        x,
-        conditional_posterior.T,
-        vmin=0.0,
-        vmax=posterior_max,
-        cmap=cmap,
-        rasterized=True,
-    )
-    position_info = data["position_info"].loc[time_slice]
-    ax.scatter(
-        position_info.index,
-        position_info.linear_position,
-        s=1,
-        color="magenta",
-        clip_on=False,
-        rasterized=True,
-        zorder=2,
-    )
-    ax.set_xlabel("")
-    max_position = np.ceil(data["position_info"].linear_position.max()).astype(int)
-    ax.set_yticks((0.0, max_position))
-    ax.set_ylim((0.0, max_position))
-    ax.set_ylabel("Position [cm]")
 
 
 def plot_linear_track_graph_strip(
@@ -818,176 +415,6 @@ def plot_track_graph_2d(
                     )
     ax.set_aspect("equal")
     ax.axis("off")
-
-
-def plot_speed(data: dict[str, Any], time_slice: slice, ax: Axes) -> None:
-    """Plot animal speed.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing position information
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-
-    """
-    position_info = data["position_info"].loc[time_slice]
-    # ``data_loaders.position`` canonically produces ``head_speed``;
-    # older datasets used ``nose_vel``. Prefer the canonical column
-    # and fall back so this panel works on legacy data without a
-    # rerun.
-    if "head_speed" in position_info.columns:
-        speed = np.asarray(position_info.head_speed).squeeze()
-    elif "nose_vel" in position_info.columns:
-        speed = np.asarray(position_info.nose_vel).squeeze()
-    else:
-        raise KeyError(
-            "position_info has neither 'head_speed' nor 'nose_vel'; "
-            f"available columns: {list(position_info.columns)}"
-        )
-    max_speed = np.ceil(speed.max()).astype(int)
-    max_speed = max(5, max_speed)
-    ax.fill_between(position_info.index, speed, color="lightgray")
-    ax.set_ylabel("Speed\n[cm/s]")
-    ax.set_yticks((0.0, max_speed))
-    ax.set_ylim((0.0, max_speed))
-
-
-def plot_head_direction(data: dict[str, Any], time_slice: slice, ax: Axes) -> None:
-    """Plot head direction.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary containing position information
-    time_slice : slice
-        Time slice to plot
-    ax : matplotlib.axes.Axes
-        Axes to plot on
-
-    """
-    position_info = data["position_info"].loc[time_slice]
-    direction = np.asarray(position_info.body_dir).squeeze()
-    min_dir, max_dir = -np.pi, np.pi
-    ax.scatter(position_info.index, direction, color="black", s=1, clip_on=False)
-    ax.set_ylim(min_dir, max_dir)
-    ax.set_yticks([min_dir, 0, max_dir])
-    ax.set_yticklabels([r"$-\pi$", r"$0$", r"$\pi$"])
-
-
-def plot_detector(
-    data: dict[str, Any],
-    detector: Any,
-    results: xr.Dataset,
-    figsize: tuple[float, float] = (11, 6.0),
-    plot_multiunit_zscore: bool = True,
-    plot_thresholds: bool = False,
-    plot_direction: bool = False,
-    plot_theta: bool = False,
-    time_slice: slice | None = None,
-    data_type: str = "clusterless",
-    posterior_max: float = 0.25,
-) -> None:
-    """Create comprehensive multi-panel decoding figure.
-
-    Parameters
-    ----------
-    data : dict
-        Data dictionary
-    detector : Detector
-        Fitted detector object
-    results : xr.Dataset
-        Decoding results
-    figsize : tuple, optional
-        Figure size, by default (11, 6.0)
-    plot_multiunit_zscore : bool, optional
-        Whether to plot z-scored MUA, by default True
-    plot_thresholds : bool, optional
-        Whether to plot threshold lines, by default False
-    plot_direction : bool, optional
-        Whether to plot head direction, by default False
-    plot_theta : bool, optional
-        Whether to plot theta oscillation panels, by default False
-    time_slice : slice, optional
-        Time slice to plot, by default None (plot all)
-    data_type : str, optional
-        Type of spike data, by default "clusterless"
-    posterior_max : float, optional
-        Maximum value for posterior colormap, by default 0.25
-
-    """
-    if time_slice is None:
-        time_slice = slice(results.time.values[0], results.time.values[-1])
-
-    env = detector.environments[0]
-
-    n_subplots = 8 if plot_theta else 6
-    height_ratios = np.ones(n_subplots)
-    height_ratios[-2] = 3
-    height_ratios[-4] = 3
-    subplot_offset = 2 if plot_theta else 0
-
-    _, axes = plt.subplots(
-        n_subplots,
-        1,
-        figsize=figsize,
-        sharex=True,
-        constrained_layout=True,
-        gridspec_kw={"height_ratios": height_ratios},
-        dpi=100,
-    )
-
-    if plot_theta:
-        plot_theta_lfp(data, time_slice, axes[0])
-        plot_theta_power_zscore(data, time_slice, axes[1], plot_thresholds)
-        plot_theta_phase(data, time_slice, axes[2])
-
-    else:
-        plot_ripple_consensus_trace_zscore(data, time_slice, axes[0], plot_thresholds)
-
-    plot_multiunit_firing(
-        data,
-        time_slice,
-        axes[subplot_offset + 1],
-        plot_multiunit_zscore,
-        plot_thresholds,
-    )
-
-    plot_spike_times(
-        data,
-        time_slice,
-        detector,
-        env,
-        results,
-        axes[subplot_offset + 2],
-        data_type,
-    )
-
-    plot_acausal_probabilities(
-        results, time_slice, axes[subplot_offset + 3], plot_thresholds=False
-    )
-
-    plot_conditional_non_local_posterior(
-        data,
-        time_slice,
-        results,
-        env,
-        axes[subplot_offset + 4],
-        posterior_max,
-    )
-
-    plot_speed(data, time_slice, axes[subplot_offset + 5])
-
-    if plot_direction:
-        plot_head_direction(data, time_slice, axes[subplot_offset + 5].twinx())
-
-    axes[-1].set_xticks((time_slice.start, time_slice.stop))
-    axes[-1].set_xticklabels((time_slice.start, time_slice.stop))
-    axes[-1].set_xlabel("Time [s]")
-    axes[-1].xaxis.set_major_formatter(plt.FormatStrFormatter("%.1f"))
-    sns.despine(offset=5)
 
 
 def plot_graph_as_1D(

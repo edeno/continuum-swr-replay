@@ -121,19 +121,6 @@ Create a comprehensive figurl visualization:
 ... )
 >>> print(f"View at: {url}")
 
-Create a publication-quality figure:
-
->>> from continuum_swr_replay.visualization import plot_detector
->>> import matplotlib.pyplot as plt
->>>
->>> plot_detector(
-...     data, detector, results,
-...     figsize=(11, 8),
-...     plot_theta=True,
-...     time_slice=slice(1234.0, 1240.0)
-... )
->>> plt.savefig('figure2_decoding.pdf', dpi=300)
-
 Create an interactive notebook visualization:
 
 >>> import holoviews as hv
@@ -185,18 +172,9 @@ from .interactive import (
     create_visualization,
 )
 from .plots import (
-    plot_acausal_probabilities,
-    plot_conditional_non_local_posterior,
-    plot_detector,
     plot_graph_as_1D,
-    plot_head_direction,
-    plot_multiunit_firing,
     plot_ripple_consensus_trace_zscore,
-    plot_speed,
     plot_spike_times,
-    plot_theta_lfp,
-    plot_theta_phase,
-    plot_theta_power_zscore,
 )
 
 __all__ = [
@@ -205,17 +183,8 @@ __all__ = [
     "create_multiregion_figurl",
     "create_2D_decoding_plot",
     # Static plots
-    "plot_theta_lfp",
-    "plot_theta_power_zscore",
-    "plot_theta_phase",
-    "plot_multiunit_firing",
     "plot_ripple_consensus_trace_zscore",
     "plot_spike_times",
-    "plot_acausal_probabilities",
-    "plot_conditional_non_local_posterior",
-    "plot_speed",
-    "plot_head_direction",
-    "plot_detector",
     "plot_graph_as_1D",
     # Interactive components
     "create_scrolling_line_plot",
