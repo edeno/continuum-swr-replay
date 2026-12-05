@@ -3,9 +3,9 @@
  "summary": "behavior",
  "title": "the events and the task: event rate and represented content",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "59c46cfe101a",
+ "commit": "93c467ea6663",
  "code": {
-  "head": "59c46cfe101a6370eafee8acbeee56755e184510",
+  "head": "93c467ea66637b09bfd5783e55e016c9784d6239",
   "python": "3.11",
   "uv_lock_sha256": "a752c3a7f2a8a072b0caac8a84e067b223118136157105afc0c8d2e52e21b375",
   "uncommitted": [],
@@ -278,6 +278,10 @@
     "sha256": "905865aac51e81d8939b12cd90c1c7f2ca4f6d59943b10d4578bfeac39ef40b4",
     "code_sha256": "5f1918beb5468f3676da2a6c059a37591422379030cc9a767f79eb16340b69e6"
    },
+   "src/continuum_swr_replay/analysis/replay_models/content/content_series_statistics.py": {
+    "sha256": "1c4fcc220c5a1423a0cfe1a838a21bad6ea9ffa1fc350bcc75199e3e35b2d207",
+    "code_sha256": "765e30802175ce8bc11e9611684f6ba1911a9e1025cb1aa06397d4c5a168233e"
+   },
    "src/continuum_swr_replay/analysis/replay_models/content/content_statistics.py": {
     "sha256": "775eadda780a81c3180a646da25650c22a467581a7f333a7fcf5f74f3f66c920",
     "code_sha256": "9401a61a311ddfaee9c68409f15d38df3d0fdbc95b76049ba3ed91c8ebb42466"
@@ -342,9 +346,13 @@
     "sha256": "a931a6ed73969b9c639c4cd747ec5f4e16cff9cbf46f290b92f60cb9437e019c",
     "code_sha256": "090046389904857885649e8cf5c7594040e782c821cecf1fb1bd1b8075270963"
    },
+   "src/continuum_swr_replay/analysis/replay_models/rate/event_rule_drop.py": {
+    "sha256": "c967f3fe31b63b6eee72e4d5067aff6c0411dda52c572684c4fc1c72f525ff29",
+    "code_sha256": "ee85c65e4723bd5d2355e2111d1b3b3921fdc56eb6ccc01acc62907759bf196f"
+   },
    "src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py": {
-    "sha256": "3badeb794dafb32ac9be5be681f67ae100d44eb44c4c228331acabca2327e182",
-    "code_sha256": "6c75b3fc7f09c3e32b02a60000af263fef530be88dc32ebccbe9e9939297a779"
+    "sha256": "d01f8e64aa601f963de1e8ae0fdeb7d926366722d22c083259c7de5e2d2a2340",
+    "code_sha256": "eff7d4b167c169a4b1be9787be0bc0828001bcc20caabc81acd9fe4acd2e1aae"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py": {
     "sha256": "b867a832afc8e101bcc79957138cf848a83e738e8d7bcce47f074ca4ba4299c8",
@@ -367,8 +375,8 @@
     "code_sha256": "cdbcdee21c32e3c4dfc548f760cb922bddb96bf221cd52195994d33e3bc021d2"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_readings.py": {
-    "sha256": "8958698010a7fe208c2dffa015315223d37faaa6225276d107eb43048f3ec666",
-    "code_sha256": "fb3f03a7bce443a7b8550aee0b2f09de9c027f77bfc91712f77080adce5b3917"
+    "sha256": "2a656dd76531a85b0fda57bc86032f8b1747b8b179f8c7940e440f5786b61ee6",
+    "code_sha256": "f96917152e7f6ad123e820f94d56231737451b92421f55c6e70e539f856f11c0"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_covariates.py": {
     "sha256": "f004eca606f32f05694ddf3a719cfde5612c73f3be2460a6b236acecf7c5cedd",
@@ -455,8 +463,8 @@
     "code_sha256": "09dce08edde36fd12ac6a3e614213c5d68c80cbc7bd763e3f682d4154e75f7ac"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
-    "sha256": "8df8b25a48c455bafac1701dd8d58f3d91215f87e341bf297c099a4062fc0692",
-    "code_sha256": "5dd34381903881069d2e860a9e24127f11e68397c24dab38b99496142c3e4781"
+    "sha256": "6f2acf95f8f5f0f88a92227bf573ba9a7c10de83efcccccddc6470d0654895ea",
+    "code_sha256": "59d840e464ce51944d99c571e1299c1cbdf4c63e0698242bdb5a3314ca095b0a"
    },
    "src/continuum_swr_replay/reported/behavior/content.py": {
     "sha256": "403e3a80170ca21396ef6ed5ade36e96a3507449c7b77802144ca020dfa30045",
@@ -475,8 +483,8 @@
     "code_sha256": "7f7deb56a01567a6b210bc0b7ead3ae42676939cec9ee24c180aa407cbeb55b9"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "f84bf1f0412e97cd9a12334eee2abc3528255e92d17e172aa08dacbe622c8b9b",
-    "code_sha256": "7ae61bb92a7f17e5eacd2f66c5dfb9cb7e430876e543826620eee3a84f11b0bb"
+    "sha256": "e6b3c9c651551a57bd554681db02d673ff72251028b8f0ddc06a891624af32bd",
+    "code_sha256": "908e7ea9258a4f9f79ab09551e5a190e73e3b0c9b9c9f726b6dea8ca55df01d2"
    },
    "src/continuum_swr_replay/reported/behavior/stops.py": {
     "sha256": "b926f1e77bc78a597079c11860e064cc52e830fa5c0302fd6544e848801488cc",
@@ -668,6 +676,14 @@
   {
    "path": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries/observed_rates__over_animals__animal.parquet",
    "sha256": "bf58b51712c78cbad9a819e7bac108559066b05e7140c5cf275c8eaf182ee121"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries/clock_curves.parquet",
+   "sha256": "38c95de41f0190d6dc09589cc3aa56c4c95df4be719ebbd87d5f4109f73e46a6"
+  },
+  {
+   "path": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries/event_rule_drop.parquet",
+   "sha256": "03be883ca04a67c804e88ace9b32b92cde8d59118314826bdfe2077ab2e18f08"
   },
   {
    "path": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries/plain_rates__over_animals__animal.parquet",
@@ -10209,6 +10225,1026 @@
    "function": "cohort_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
   },
+  "rate_clock_difference_arrival_difference_early": {
+   "value": 0.08276001400942874,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the early reading point (rate_clock_difference_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_early_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the early reading point (rate_clock_difference_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_early_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the early reading point (rate_clock_difference_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_early_high": {
+   "value": 0.6797927149386821,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the early reading point (rate_clock_difference_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_early_low": {
+   "value": 0.010075453543891898,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the early reading point (rate_clock_difference_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_late": {
+   "value": 2.477880767658075,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the late reading point (rate_clock_difference_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_late_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the late reading point (rate_clock_difference_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_late_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the late reading point (rate_clock_difference_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_late_high": {
+   "value": 4.984749639601498,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the late reading point (rate_clock_difference_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_late_low": {
+   "value": 1.2317355018095995,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the late reading point (rate_clock_difference_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_middle": {
+   "value": 2.980788754934609,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the middle reading point (rate_clock_difference_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_middle_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the middle reading point (rate_clock_difference_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_middle_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the middle reading point (rate_clock_difference_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_middle_high": {
+   "value": 6.005109811162726,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the middle reading point (rate_clock_difference_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_difference_middle_low": {
+   "value": 1.479590195840941,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the middle reading point (rate_clock_difference_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_point_early": {
+   "value": 0.7913912643673787,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the early reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_point_late": {
+   "value": 8.390371591508359,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the late reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_arrival_point_middle": {
+   "value": 2.8395949092669657,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the two kinds' time courses compared, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the middle reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_quarter_second": {
+   "value": 0.4076700801564434,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the quarter_second reading point (rate_clock_difference_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_quarter_second_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the quarter_second reading point (rate_clock_difference_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_quarter_second_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the quarter_second reading point (rate_clock_difference_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_quarter_second_high": {
+   "value": 1.231660844998832,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the quarter_second reading point (rate_clock_difference_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_quarter_second_low": {
+   "value": 0.1349355993004053,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the quarter_second reading point (rate_clock_difference_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_two_seconds": {
+   "value": 1.2598894307483066,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the two_seconds reading point (rate_clock_difference_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_two_seconds_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the two_seconds reading point (rate_clock_difference_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_two_seconds_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the two_seconds reading point (rate_clock_difference_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_two_seconds_high": {
+   "value": 1.6469720485225812,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the two_seconds reading point (rate_clock_difference_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_difference_two_seconds_low": {
+   "value": 0.9637816131337513,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "ratio of rate ratios",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); SWR over No SWR (the SWR rate model's curve less the No SWR rate model's); at the two_seconds reading point (rate_clock_difference_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_point_quarter_second": {
+   "value": 0.23264162443417238,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins): the quarter_second reading point (the grid points nearest 0.25 s, 2 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_difference_leaving_point_two_seconds": {
+   "value": 1.976679597770894,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the two kinds' time courses compared, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins): the two_seconds reading point (the grid points nearest 0.25 s, 2 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_difference": {
+   "value": 0.8312835867875626,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_difference_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_difference_high": {
+   "value": 1.2292685821459233,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_difference_low": {
+   "value": 0.5621492419956476,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_kind_model": {
+   "value": 0.7417926684584392,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_kind_model_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_kind_model_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_kind_model_high": {
+   "value": 1.232855969606266,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_kind_model_low": {
+   "value": 0.4463265592609539,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_no_swr": {
+   "value": 0.9044504169986706,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_no_swr_animals_same_sign": {
+   "value": 2,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_no_swr_high": {
+   "value": 1.3676196161583951,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_no_swr_low": {
+   "value": 0.5981418715731015,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_swr": {
+   "value": 0.7518547867141616,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_swr_high": {
+   "value": 1.385583541784603,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_late_against_middle_swr_low": {
+   "value": 0.4079765696241753,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve since arrival at 8.39 s (nearest 8 s) over the same curve at 2.84 s (nearest 3 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4c"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_difference": {
+   "value": 0.32357607755651163,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_difference_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_difference_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_difference_high": {
+   "value": 0.649518144775848,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_difference_low": {
+   "value": 0.1611986960010034,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; SWR over No SWR (each animal's difference), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_kind_model": {
+   "value": 0.31532869639102257,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_kind_model_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_kind_model_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_kind_model_high": {
+   "value": 0.6161386696435511,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_kind_model_low": {
+   "value": 0.16137955896386968,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the kind model (the odds that an event is a SWR event), the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_no_swr": {
+   "value": 0.9084809983566922,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_no_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_no_swr_animals_same_sign": {
+   "value": 4,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_no_swr_high": {
+   "value": 1.2970098701858956,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_no_swr_low": {
+   "value": 0.6363388154146271,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the No SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_swr": {
+   "value": 0.2939627179828822,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_swr_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_swr_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_swr_high": {
+   "value": 0.6030680068997532,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: upper bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_clock_leaving_against_earlier_swr_low": {
+   "value": 0.14329077081724217,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "the clock curve until the final poke-out at 0.233 s (nearest 0.25 s) over the same curve at 1.98 s (nearest 2 s): fixed settings; the SWR rate model, the model with every term (joint); the mean over the animals of each animal fit's contrast, as a ratio: lower bound of the 95 % interval (one fit per animal; the mean over the animals with the t interval on A - 1 degrees of freedom (95 %))",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
   "rate_coefficients_not_stored": {
    "value": 0,
    "kind": "count",
@@ -13115,6 +14151,426 @@
    "function": "heldout_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
   },
+  "rate_kind_clock_arrival_kind_model_early": {
+   "value": 0.14536480814666902,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the early reading point (rate_kind_clock_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_early_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the early reading point (rate_kind_clock_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_early_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the early reading point (rate_kind_clock_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_early_high": {
+   "value": 0.7413259235289973,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the early reading point (rate_kind_clock_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_early_low": {
+   "value": 0.028504233801681354,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the early reading point (rate_kind_clock_arrival_point_early); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_late": {
+   "value": 1.7699708063170716,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the late reading point (rate_kind_clock_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_late_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the late reading point (rate_kind_clock_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_late_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the late reading point (rate_kind_clock_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_late_high": {
+   "value": 4.351053932210391,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the late reading point (rate_kind_clock_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_late_low": {
+   "value": 0.7200086930715666,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the late reading point (rate_kind_clock_arrival_point_late); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_middle": {
+   "value": 2.386072121736316,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the middle reading point (rate_kind_clock_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_middle_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the middle reading point (rate_kind_clock_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_middle_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the middle reading point (rate_kind_clock_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_middle_high": {
+   "value": 3.8491464209119983,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the middle reading point (rate_kind_clock_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_kind_model_middle_low": {
+   "value": 1.4791175880439207,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the middle reading point (rate_kind_clock_arrival_point_middle); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_point_early": {
+   "value": 0.7913912643673787,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the early reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_point_late": {
+   "value": 8.390371591508359,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the late reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_arrival_point_middle": {
+   "value": 2.8395949092669657,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the kind of an event over the visit, by the time since arrival (a centered curve: a ratio against the curve's mean over the unit's bins): the middle reading point (the grid points nearest 0.75 s, 3 s, 8 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_quarter_second": {
+   "value": 0.3958517654720409,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the quarter_second reading point (rate_kind_clock_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_quarter_second_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the quarter_second reading point (rate_kind_clock_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_quarter_second_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the quarter_second reading point (rate_kind_clock_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_quarter_second_high": {
+   "value": 1.065272600188944,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the quarter_second reading point (rate_kind_clock_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_quarter_second_low": {
+   "value": 0.14709720328818984,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the quarter_second reading point (rate_kind_clock_leaving_point_quarter_second); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_two_seconds": {
+   "value": 1.2553623250995398,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the two_seconds reading point (rate_kind_clock_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_two_seconds_animals": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the two_seconds reading point (rate_kind_clock_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): animals with a value",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_two_seconds_animals_same_sign": {
+   "value": 5,
+   "kind": "count",
+   "style": "count",
+   "unit": "",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the two_seconds reading point (rate_kind_clock_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): animals whose own value has the estimate's sign (is on the estimate's side of 1)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_two_seconds_high": {
+   "value": 1.6484885524148507,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the two_seconds reading point (rate_kind_clock_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): upper bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_kind_model_two_seconds_low": {
+   "value": 0.9559875711425205,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "odds ratio",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins); the kind model (the odds that an event is a SWR event); at the two_seconds reading point (rate_kind_clock_leaving_point_two_seconds); the mean over the animals of the animal fits' curves (the model with every term): lower bound of the simultaneous 95 % band over the animals (simultaneous over the curve's points, not pointwise)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_point_quarter_second": {
+   "value": 0.23264162443417238,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins): the quarter_second reading point (the grid points nearest 0.25 s, 2 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_kind_clock_leaving_point_two_seconds": {
+   "value": 1.976679597770894,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "s",
+   "description": "the kind of an event over the visit, by the time until the final poke-out (a centered curve: a ratio against the curve's mean over the unit's bins): the two_seconds reading point (the grid points nearest 0.25 s, 2 s: fixed settings, places to read the curve, not analysis windows)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
   "rate_leaving_no_swr_first": {
    "value": -0.8078094121400458,
    "kind": "quantity",
@@ -14609,6 +16065,54 @@
    "style": "sig2",
    "unit": "s",
    "description": "SWR events: observed rate (events per at-risk second, every visit together; nothing modeled): the middle of the highest cell of the mean over the animals after arrival (rate_observed_peak)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "3e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "observed_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_observed_visits_at_risk_five": {
+   "value": 0.33159577083845587,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of visits still at risk 5 to 5.5 s after arrival (a fixed setting): the visits with at-risk time in that cell over those in the first cell (0 to 0.5 s), summed over the animals, every visit together (13486 of 40670)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "3e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "observed_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_observed_visits_at_risk_seven": {
+   "value": 0.08084583230882715,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of visits still at risk 7 to 7.5 s after arrival (a fixed setting): the visits with at-risk time in that cell over those in the first cell (0 to 0.5 s), summed over the animals, every visit together (3288 of 40670)",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "3e"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "observed_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_observed_visits_at_risk_three": {
+   "value": 0.5314482419473814,
+   "kind": "fraction",
+   "style": "pct",
+   "unit": "",
+   "description": "the share of visits still at risk 3 to 3.5 s after arrival (a fixed setting): the visits with at-risk time in that cell over those in the first cell (0 to 0.5 s), summed over the animals, every visit together (21614 of 40670)",
    "questions": [
     "3.14"
    ],
@@ -18793,6 +20297,166 @@
    ],
    "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
    "function": "curve_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_no_swr": {
+   "value": 0.9398739483437987,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "No SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_no_swr_high": {
+   "value": 0.9775965552522103,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "No SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: upper bound of the t interval over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_no_swr_highest": {
+   "value": 0.9606754855657451,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "No SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: the highest animal's",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_no_swr_low": {
+   "value": 0.9036069470881701,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "No SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: lower bound of the t interval over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_no_swr_lowest": {
+   "value": 0.8900341431484925,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "No SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: the lowest animal's",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_swr": {
+   "value": 0.8250465195253045,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_swr_high": {
+   "value": 0.885993385289827,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: upper bound of the t interval over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_swr_highest": {
+   "value": 0.8845686177449406,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: the highest animal's",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_swr_low": {
+   "value": 0.7682921460617305,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: lower bound of the t interval over the animals",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
+   "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+  },
+  "rate_rule_drop_leaving_against_earlier_swr_lowest": {
+   "value": 0.7835440651447747,
+   "kind": "quantity",
+   "style": "sig2",
+   "unit": "rate ratio",
+   "description": "SWR events: the rate ratio the event rule alone gives at 0.233 s over 1.98 s before the final poke-out (each animal's expected drop, event_rule_drop, a design count with no fit), the mean over the animals: the lowest animal's",
+   "questions": [
+    "3.14"
+   ],
+   "figures": [
+    "S4m"
+   ],
+   "source": "Processed-Data/replay_content/models_rate_series/real-draft6__response-real/summaries (the rate series run's summaries)",
+   "function": "clock_contrast_values",
    "pending": "a draft: the rate series run predates the planned rebuild of the tables (paths.RATE_SERIES_RUN, a draft run), and its held-out comparison (paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
   },
   "rate_sessions": {
