@@ -744,6 +744,12 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
         *VARIANT_RUN_MODELS,
         "--block-visits",
         "2",
+        # two folds, not the default five: each fold refits every model with
+        # REML (most of the test's time), and what is asserted, that every
+        # stage ends ok and every variant has a gain, does not depend on the
+        # number of folds
+        "--n-folds",
+        "2",
     ]
     assess_script.main(["heldout", *common])
     assess_script.main(["heldout_summary", *common])
