@@ -105,7 +105,11 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
     fit_script.main(["fit", "--run-dir", str(run_dir)])
     for stage in ("read", "rates", "summarize"):
         read_script.main([stage, "--run-dir", str(run_dir)])
+    # two folds, not the default five: each fold refits every model with REML
+    # (most of the test's time), and what is asserted, that every stage ends
+    # ok and every variant has a gain, does not depend on the number of folds
     common = ["--run-dir", str(run_dir), "--models", *MODELS, "--block-visits", "2"]
+    common += ["--n-folds", "2"]
     assess.main(["heldout", *common])
     assess.main(["heldout_summary", *common])
     assess.main(["checks", "--run-dir", str(run_dir)])

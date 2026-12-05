@@ -146,6 +146,7 @@ series script imports it.
 - `write_regression_reference.py` — writes those cases' outputs to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
+- `run_test_shards.py` — runs test files in parallel shards, one pytest process and one log each, balanced by the last run's times, and prints the failures at the end ([../tests/README.md](../tests/README.md), "Running in parallel shards").
 
 ## `reported/` — the reported values
 

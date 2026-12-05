@@ -30,6 +30,36 @@ never prunes the folder; delete it to reclaim the space, or when runs warn
 that a cache entry cannot be read (two runs at once can damage one, and JAX
 does not replace it).
 
+## Running in parallel shards
+
+As one process the suite takes hours, most of it in the model tests: their
+time is the regression fitter's REML search, dense float64 products run by
+JAX (compiling is a few seconds once the cache above is warm). Run the test
+files in parallel shards instead, one pytest process and one log per shard:
+
+```bash
+uv run python scripts/checks/run_test_shards.py --shards 8 --log-dir /tmp/shards \
+    tests/analysis/replay_models tests/scripts/replay_models -- -m "not real_data"
+```
+
+- The arguments are folders or files (default `tests`); what follows `--` goes
+  to every pytest process.
+- A test file is never split, so its module fixtures are built once. The files
+  go to the shards by their time in the last run's JUnit files in the log
+  folder (`shard_<i>.xml`), a file not timed there by its size; reuse the
+  folder and the next run balances better.
+- Each shard writes `shard_<i>.log` and `shard_<i>.xml`. At the end the script
+  prints each shard's last line and its `FAILED` and `ERROR` lines, and exits 1
+  when a shard failed.
+- On a shared host, pin the shards to a set of idle cores (for example
+  `taskset -c 8-15 uv run python scripts/checks/run_test_shards.py ...`).
+  JAX runs its products on the cores the process may use, whatever
+  `OMP_NUM_THREADS` says, so a process pinned to one core runs the model tests
+  several times slower than one that shares eight.
+- The longest file sets the wall time: the runner test
+  `tests/scripts/replay_models/rate/test_rate_series_variants_run.py` takes many
+  minutes on its own.
+
 ## Markers
 
 The markers are registered in `pyproject.toml` (`[tool.pytest.ini_options]`).
