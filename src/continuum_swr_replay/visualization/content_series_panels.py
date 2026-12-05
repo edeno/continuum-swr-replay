@@ -85,7 +85,11 @@ from continuum_swr_replay.visualization.rate_series_panels import (
     planned_animals,
     ratio_axis,
     set_title,
+    state_key_handles,
     visit_time_axis,
+)
+from continuum_swr_replay.visualization.rate_series_panels import (
+    STATE_STYLES as REWARD_STYLES,
 )
 
 __all__ = [
@@ -181,7 +185,7 @@ def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) ->
 
 #: The reward states drawn and their line styles, as Figure 3e, f: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
-STATE_STYLES = {"rewarded": "-", "unrewarded": "--", "all": "-"}
+STATE_STYLES = {**REWARD_STYLES, "all": "-"}
 
 
 def draw_stacked_rates(
@@ -1252,9 +1256,6 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     every[0].set_ylabel(SHARE_LABEL)
 
 
-#: S5o's reward states and their line styles (``plain_shares.STATES``:
-#: rewarded from the pump onset on, an omission): the same axes for both.
-REWARD_STYLES = {"rewarded": "-", "unrewarded": "--"}
 #: S5o's pairs of cells: the class of arm, its cells' stem and its title.
 REWARD_PAIRS = (
     ("current", "current", SHARE_CLASSES["current"]),
@@ -1317,10 +1318,7 @@ def draw_reward_shares(
     cells[0].set_xlabel(CLOCK_LABELS["arrival"])
     center_label(cells[0], cells[0], cells[1])
     right = cells[-1].get_position()
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in REWARD_STYLES.values()
-    ]
+    handles = state_key_handles()
     labels = ["Rewarded", "Unrewarded"]
     if fitted:
         handles.append(Line2D([], [], color=MODEL_COLOR, lw=MODEL_LW))

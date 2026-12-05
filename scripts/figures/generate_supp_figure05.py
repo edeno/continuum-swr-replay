@@ -273,7 +273,6 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     HELDOUT_SUMMARY,
     JOINT,
     KINDS,
-    MEAN_LW,
     ROW_WIDTH_IN,
     SUMMARIES,
     VALUE_CELL_WIDTH_IN,
@@ -296,6 +295,7 @@ from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E40
     ratio_axis,
     read_summaries,
     set_title,
+    state_key_handles,
     summaries_record,
     values_over_animals,
     visit_time_axis,
@@ -894,10 +894,7 @@ def draw_weighted_rates(
         ax.tick_params(labelleft=False)
         ax.set_xlabel("")
     cells[0].set_ylabel("Rate of content\nabout the arm class\n(events per second)")
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in ("-", "--")
-    ]
+    handles = state_key_handles()
     cells[0].legend(
         handles,
         ["Rewarded", "Unrewarded"],

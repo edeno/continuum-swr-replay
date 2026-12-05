@@ -1908,6 +1908,15 @@ HISTORY_END_S = 0.5
 HISTORY_RATIO = (0.3, 9, [0.5, 1, 2, 4, 8])
 
 
+def state_key_handles() -> list[Line2D]:
+    """A key's lines of the reward states (:data:`STATE_STYLES`), in the
+    reference gray."""
+    return [
+        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
+        for style in STATE_STYLES.values()
+    ]
+
+
 def draw_observed_rates(
     ax: Axes,
     rates: pd.DataFrame,
@@ -2068,10 +2077,7 @@ def draw_rates(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -> 
     observed_axis([axes[panel] for panel in RATE_PANELS], RATE_HEADROOM)
     axes["swr_rates"].tick_params(labelleft=False)
     axes["swr_rates"].set_ylabel("")
-    handles = [
-        Line2D([], [], color=REFERENCE_COLOR, ls=style, lw=MEAN_LW)
-        for style in STATE_STYLES.values()
-    ]
+    handles = state_key_handles()
     left, right = (axes[panel].get_position() for panel in RATE_PANELS)
     fig = axes["no_swr_rates"].figure
     above = mtransforms.ScaledTranslation(0, KEY_ABOVE_PT / 72, fig.dpi_scale_trans)
