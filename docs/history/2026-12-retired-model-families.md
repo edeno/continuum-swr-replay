@@ -188,3 +188,23 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
   suffix, `decoding/files.py`) and the table code's ContFrag branches (the event-table helpers that took an
   event source) stay, because the non-local decode and tables run through them. The stored ContFrag decodes
   and tables were left on disk. The code is in the repository's history at `e68b34815`.
+
+## The regression package's simulation engine (added to the retirement by the lead, 2026-12-05)
+
+- **What it was.** A general engine in the shared fitter's package: it drew an outcome from a planted truth
+  on a model's own rows, fitted each data set by the real fit and reduced the estimates over units, to
+  measure bias and coverage. Its one scenario list was the declared-penalty rule (one fixed log penalty per
+  per-session smooth), a rule the series do not use (they choose each curve's penalty by REML at the animal
+  and hold it at the day).
+- **Code.** `analysis/regression/simulation.py`; `scripts/checks/run_simulations.py`,
+  `scripts/checks/simulate_declared_penalty.py`; their tests and fixed-seed fixtures
+  (`tests/analysis/regression/data/numpy_reference/simulation_engine.json`,
+  `simulation_declared_penalty.json`); `test_visit_rate.py::test_the_engine_fits_each_unit_as_the_real_fit_does`
+  and `test_sessions.py::test_the_declared_penalty_recovers_a_planted_curve`.
+- **Questions.** None.
+- **Now.** Each series is simulated by its own runner on the real rows and by the real fit
+  (`rate/simulated_response.py` and `forward_draw.py`, `content/content_series_simulation.py`,
+  `mpfc/mpfc_series_simulation.py`); `scripts/checks/simulate_interval_coverage.py` checks the interval rule.
+  `analysis/regression/calibration.py` (the declared penalty for a target edf) stays, because the fitter's
+  reference cases (`scripts/checks/_regression_reference.py`) and its timing script read it. The code is in the
+  repository's history at `e68b34815`.

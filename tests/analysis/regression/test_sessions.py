@@ -15,9 +15,7 @@ from scipy.optimize import brentq
 
 from continuum_swr_replay.analysis.regression import reml, runtime
 from continuum_swr_replay.analysis.regression import sessions as sessions_module
-from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
-from continuum_swr_replay.analysis.regression.contrasts import evaluate_contrast
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Gaussian,
     GroupedSoftmax,
@@ -38,7 +36,6 @@ from continuum_swr_replay.analysis.regression.sessions import (
     fit_units,
     held_from,
 )
-from continuum_swr_replay.analysis.regression.simulation import draw_data_set
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
     SMALLEST_COLUMN_SIZE,
@@ -51,8 +48,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     log_penalty_from_prior_sd,
 )
-from continuum_swr_replay.analysis.shared_statistics import animal_day_session_values
-from scripts.checks import simulate_declared_penalty as sim
 
 from .conftest import ROLE, by_session, cohort, rate_rows
 
@@ -1207,65 +1202,6 @@ def test_a_term_that_is_not_a_level_drops_no_rows(rate_sessions) -> None:
     assert record.left_out == {"flag": Removed.SUPPORT}
     assert record.cohort_counts["rows_dropped"] == {}
     assert record.n_rows == len(sessions[keys[0]])
-
-
-@pytest.mark.slow
-def test_the_declared_penalty_recovers_a_planted_curve() -> None:
-    """30 simulated sessions (5 animals of 2 days of 3 sessions, about 120
-    events each, real-sized visit bins) with a threefold rise over the first
-    3 s after arrival: at the log penalty that gives a median edf of 6
-    (``calibration.log_penalty_for_edf``), every session's fit converges and
-    records its penalty as fixed, and the animal-balanced Q1 contrast (the
-    curve 2 to 4 s after arrival less the first second) is the planted one
-    less the penalty's shrinkage, to three SDs of the estimate over data sets
-    of this size. ``contrast_vector`` itself is tested exactly in
-    ``test_simulate_declared_penalty.py``."""
-    config = sim.Config(days_per_animal=(2,) * 5, sessions_per_day=(3, 3))
-    sessions = sim.cohort(config, seed=7)
-    pooled = pd.concat(sessions.values(), ignore_index=True)
-    data = draw_data_set(
-        sim.model_at("rise", pooled, 0.0),
-        sessions,
-        sim.scenarios()[0],
-        np.random.default_rng(8),
-    )
-    assert len(data) == 30
-    found = log_penalty_for_edf(
-        sim.design_at(pooled, 0.0),
-        data,
-        Poisson(),
-        term=sim.TERM,
-        target_edf=6.0,
-        response="count",
-        unit="cell",
-    )
-    design = sim.design_at(pooled, found.log_penalty)
-    records = _fit(design, data, Poisson(), response="count", unit="cell")
-
-    assert all(r.status == "converged" for r in records)
-    assert all(
-        r.log_penalty == {sim.TERM: {"set": "fixed", "log_penalty": found.log_penalty}}
-        for r in records
-    )
-    assert np.median([r.edf[sim.TERM] for r in records]) == pytest.approx(6.0, abs=0.01)
-    c = sim.contrast_vector(design)
-    estimates = pd.Series(
-        [
-            evaluate_contrast(c, np.array(r.coef), np.array(r.vcov)).estimate
-            for r in records
-        ]
-    )
-    per_animal = animal_day_session_values(
-        estimates, *(pd.Series([key[k] for key in sessions]) for k in range(3))
-    )
-    planted = sim.planted_contrast("rise")
-    print(f"planted {planted:.4f}, estimate {per_animal.mean():.4f}")
-    # Over 40 data sets of this cohort at this penalty (data seeds 100 to
-    # 139), the estimate less the planted value had mean -0.055 (the
-    # penalty's shrinkage) and SD 0.048: the bound is that mean to three SDs,
-    # -0.20 to +0.09. This seed's is +0.020; with the curve at 0 in place of
-    # the reference window (the mean over 0 to 1 s) it is +0.285.
-    assert per_animal.mean() - planted == pytest.approx(-0.055, abs=0.145)
 
 
 def _two_cells(n_low: tuple[float, float], n_high: tuple[float, float]) -> dict:
