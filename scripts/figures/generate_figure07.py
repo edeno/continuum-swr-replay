@@ -208,7 +208,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     FULL_WIDTH_IN,
     SMALL_SIZE,
     check_full_width,
-    check_journal_limits,
     check_placement,
     set_publication_style,
 )
@@ -1287,7 +1286,7 @@ def save(
     output_dir.mkdir(parents=True, exist_ok=True)
     gallery_dir.mkdir(parents=True, exist_ok=True)
     fig, _ = generate_figure(inputs)
-    check_journal_limits(fig)
+    # the journal's limits and the full width, from one measurement
     check_full_width(fig)
     logging.info(f"Saving to {output_dir}...")
     save_figure(fig, FIGURE, base_dir=output_dir)

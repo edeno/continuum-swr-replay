@@ -832,7 +832,7 @@ The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, whic
 their checks; at least 2 Hz and at least 150 SWRs without a non-local event reaching the unit's rows): "non-local only" (responds
 to SWR and No SWR events with one sign, no response to the SWRs without a non-local event) and "ripple-only
 too"; the figure shows the top "non-local only" unit as panel a's seventh column, the gallery five of each.
-The figure is checked by `publication_style.check_journal_limits` and is refused when it fails. With the
+The figure is checked by `publication_style.check_full_width` (the journal's limits of `check_journal_limits` and the full width, from one measurement) and is refused when it fails. With the
 fifth row (2026-12-04) it was over the journal's height (22.2 cm against 20 cm); since 2026-12-05 it is saved
 about 19.8 cm tall: the rows are shorter (no panel moved or left out), panel b's color bar carries its label
 along the bar, the held-out panels' titles are one line, and the group labels of panels e and g are wrapped
