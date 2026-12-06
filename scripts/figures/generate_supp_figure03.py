@@ -170,6 +170,9 @@ from continuum_swr_replay.reported.inputs import (
 )
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.visualization.distribution_panels import (
+    draw_cumulative_by_animal,
+)
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
@@ -177,9 +180,6 @@ from continuum_swr_replay.visualization.draft_inputs import (
 )
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
 from continuum_swr_replay.visualization.figure_utilities import save_checked
-from continuum_swr_replay.visualization.heldout_gain_panels import (
-    draw_cumulative_by_animal,
-)
 from continuum_swr_replay.visualization.palettes import (
     ANIMAL_LINE_COLOR,
     EVENT_KINDS,

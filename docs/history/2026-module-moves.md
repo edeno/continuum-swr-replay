@@ -1597,3 +1597,10 @@ only from the repository root; the tests and the script now import it from the p
   `event_evidence/state_evidence/windows`: `_valid_starts`, `_with_keys`;
   `event_tables/_common._EVENT_SEQUENCE_TABLE_COLUMNS`; `runs/series_pieces._without_times`: all lost their underscore.
   `series_pieces._status`, `_CURRENT` and `_DEVICE` stay private (see the commit message).
+
+## The cumulative drawer out of the held-out gain panels, 2026-12-06
+
+`visualization/heldout_gain_panels.draw_cumulative_by_animal` is `visualization/distribution_panels.draw_cumulative_by_animal`
+(the same body, its mean now taken with `shared_statistics.animal_mean`): the drawer of a cumulative distribution, a thin
+line per animal and their mean, which Figure 4c and Supplementary Figure S3b call. `heldout_gain_panels` keeps only the
+held-out gain drawing.

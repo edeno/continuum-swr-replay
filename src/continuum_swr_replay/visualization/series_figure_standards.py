@@ -171,7 +171,7 @@ ROW_WIDTH_IN = (RIGHT - LEFT) * WIDTH
 JOINED_GAP = 0.12
 
 
-#: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
+#: The marks of a curve, as ``distribution_panels.draw_cumulative_by_animal``
 #: draws an animal's line and the mean, and the band's fill (:func:`draw_band`).
 ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.12
 

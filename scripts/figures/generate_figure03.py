@@ -175,6 +175,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     rates_record,
     read_summaries,
 )
+from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
@@ -383,11 +384,14 @@ def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
     each animal's (``event_statistics.property_distribution``): one column per
     kind's name, one row per bin in the order of ``edges``."""
     distribution = property_distribution(events, column, np.asarray(edges))
-    mean = distribution.groupby(["group", "bin_low"])["percent"].mean()
     return pd.DataFrame(
-        {name: mean[group].sort_index().to_numpy()
-         for group, name in GROUP_NAMES.items()}
-    )  # fmt: skip
+        {
+            name: animal_mean(
+                distribution[distribution["group"] == group], "bin_low", "percent"
+            ).to_numpy()
+            for group, name in GROUP_NAMES.items()
+        }
+    )
 
 
 def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:

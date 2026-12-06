@@ -36,9 +36,11 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     DISTANCE_BIN_EDGES_CM,
     NEAR_CM,
 )
+from continuum_swr_replay.visualization.distribution_panels import (
+    draw_cumulative_by_animal,
+)
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     REFERENCE_COLOR,
-    draw_cumulative_by_animal,
     name_groups,
 )
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
