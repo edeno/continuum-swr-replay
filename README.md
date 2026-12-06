@@ -53,7 +53,7 @@ the analyzed epochs; the survey and detection summaries can.
 | `docs/` | Methods, design specs, and guides ([index](docs/README.md)) |
 | `tests/` | The test suite ([guide](tests/README.md)) |
 | `reference/` | Code and notes of two published methods the project compares against (`widloski_foster_2025/`, `yu_2017_franklab/`); each folder has its own README |
-| `.claude/` | The assistant's working plans and the skill files it loads; not needed to read or run the analysis |
+| `.claude/` | The assistant's working plans not yet carried out; not needed to read or run the analysis |
 
 | Guide | Purpose |
 | --- | --- |

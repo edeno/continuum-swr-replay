@@ -7,8 +7,7 @@
 repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.14.4
-    # The same scope CI formats and lints; the vendored .claude/skills are
-    # left as they are.
+    # The same scope CI formats and lints.
     hooks:
       - id: ruff-format
         files: ^(src|scripts|tests)/
