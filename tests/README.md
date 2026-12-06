@@ -1,7 +1,7 @@
 # Test Suite
 
-On the lab's Linux host, run as parallel shards on about 50 cores (see
-"Running in parallel shards"), the full suite took about 22 minutes on 2026-12-05;
+On the lab's Linux host, run in parallel on about 50 cores (see
+"Running in parallel"), the full suite took about 22 minutes on 2026-12-05;
 as one process it takes hours. A plain
 `uv run pytest` needs no lab VPN, DataJoint connection or `Processed-Data`: the
 tests that do are marked `real_data` and are skipped unless you ask for them.
@@ -19,8 +19,8 @@ uv run pytest -vv                          # verbose, with full assertion diffs
 uv run pytest --lf                         # rerun only last-failed tests
 ```
 
-`pytest-xdist` is not installed, so there is no `-n`. A full check is the two
-runs together: the default run, then `-m real_data` on a host with the data.
+A full check is the two runs together: the default run, then `-m real_data` on
+a host with the data.
 
 JAX keeps what it compiles in a cache on disk,
 `${XDG_CACHE_HOME:-~/.cache}/continuum-swr-replay/jax-compilation-cache`, so a
@@ -32,33 +32,28 @@ never prunes the folder; delete it to reclaim the space, or when runs warn
 that a cache entry cannot be read (two runs at once can damage one, and JAX
 does not replace it).
 
-## Running in parallel shards
+## Running in parallel
 
 As one process the suite takes hours, most of it in the model tests: their
 time is the regression fitter's REML search, dense float64 products run by
 JAX (compiling is a few seconds once the cache above is warm). Run the test
-files in parallel shards instead, one pytest process and one log per shard:
+files in parallel with `pytest-xdist` (in the development tools):
 
 ```bash
-uv run python scripts/checks/run_test_shards.py --shards 8 --log-dir /tmp/shards \
-    tests/analysis/replay_models tests/scripts/replay_models -- -m "not real_data"
+uv run pytest -q -n 20 --dist loadfile tests
+uv run pytest -q -n 8 --dist loadfile tests/analysis/replay_models tests/scripts/replay_models
 ```
 
-- The arguments are folders or files (default `tests`); `--shards` is the number of
-  shards (default 8) and `--log-dir` is required; what follows `--` goes to every
-  pytest process.
-- A test file is never split, so its module fixtures are built once. The files
-  go to the shards by their time in the last run's JUnit files in the log
-  folder (`shard_<i>.xml`), a file not timed there by its size; reuse the
-  folder and the next run balances better.
-- Each shard writes `shard_<i>.log` and `shard_<i>.xml`. At the end the script
-  prints each shard's last line and its `FAILED` and `ERROR` lines, and exits 1
-  when a shard failed.
-- On a shared host, pin the shards to a set of idle cores (for example
-  `taskset -c 8-15 uv run python scripts/checks/run_test_shards.py ...`).
-  JAX runs its products on the cores the process may use, whatever
-  `OMP_NUM_THREADS` says, so a process pinned to one core runs the model tests
-  several times slower than one that shares eight.
+- `-n` is the number of pytest processes. `--dist loadfile` gives a test file
+  to one process, so a file is never split and its module fixtures are built
+  once. Always pass it: several files build expensive module fixtures.
+- Give the run more cores than processes: JAX runs its products on the cores
+  the process may use, whatever `OMP_NUM_THREADS` says, so a process held to
+  one core runs the model tests several times slower than one that shares
+  eight. The full suite's time above is with `-n 20` on 48 cores.
+- On a shared host, pin the run to a set of idle cores (for example
+  `taskset -c 8-55 uv run pytest -n 20 --dist loadfile ...`), and set
+  `JAX_PLATFORMS=cpu` where the GPU build is installed.
 - The longest file sets the wall time: the runner test
   `tests/scripts/replay_models/rate/test_rate_series_variants_run.py` takes many
   minutes on its own.

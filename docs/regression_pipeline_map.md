@@ -838,12 +838,6 @@ Objective AST mutation check for value-critical builder logic.
 
 `check`, `main`
 
-### `scripts/checks/run_test_shards.py`
-
-Run the test files in parallel shards, one pytest process and one log each.
-
-`split_files`, `last_times`, `main`
-
 ### `scripts/checks/simulate_interval_coverage.py`
 
 Coverage of the animal-balanced interval under three ways to resample.

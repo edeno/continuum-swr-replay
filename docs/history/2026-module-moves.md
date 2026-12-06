@@ -1481,3 +1481,10 @@ parameter or a local where it is used: `interleaved._pass`, `reml._search`, `rem
 | `responses._ResponseEvaluator`, `responses._Responses`, `responses._check_rho`, `responses._continued`, `responses._converged_parts`, `responses._derivatives`, `responses._information_and_score`, `responses._initial_from_diagonal`, `responses._initial_penalties`, `responses._linear_predictor`, `responses._pooled_result`, `responses._response_fits`, `responses._scored`, `responses._screen`, `responses._sorted_by_fit`, `responses._summaries`, `responses._summarized`, `responses._weighted_diagonals` | the same names without the underscore |
 | `interleaved._relative_change`, `interleaved._saturated`, `interleaved._steps_each`, `interleaved._stopped`, `interleaved._to_halve`, `interleaved._working_each` | the same names without the underscore |
 | `reml._HeldEvaluator`, `reml._at_boundary`, `reml._block_masks`, `reml._by_status`, `reml._check_blocks`, `reml._coefficient_derivatives`, `reml._grid_start`, `reml._held_blocks`, `reml._laplace_summary`, `reml._named_coordinates`, `reml._null_dimension`, `reml._penalty_stack`, `reml._positions`, `reml._ranks`, `reml._rotate_both`, `reml._summed` | the same names without the underscore |
+
+## The test shard runner replaced by pytest-xdist, 2026-12-05
+
+`scripts/checks/run_test_shards.py` and its test are removed. `pytest -n N --dist loadfile` does the
+same (a test file in one process), and the full suite took the same 22 minutes with either on about
+50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
+`tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.

@@ -53,20 +53,20 @@ uses the locked versions and does not re-solve them.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite is long: on the lab's Linux host, as parallel shards on about 50 cores, it
+  suite is long: on the lab's Linux host, in 20 parallel processes on about 50 cores, it
   took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
-- **Run more than a file or two in parallel shards**:
-  `scripts/checks/run_test_shards.py --shards N --log-dir <folder> <paths>` runs
-  the test files in N pytest processes, one log each, and prints the failures at
-  the end ([tests/README.md](../tests/README.md), "Running in parallel shards").
-  Give the run several cores: the model tests' time is the fitter's REML search,
-  which JAX runs on every core the process may use (`OMP_NUM_THREADS` does not
-  limit it), so a run pinned to one core takes several times longer. On a shared
-  host, pin the whole run to a set of idle cores with `taskset`, and set
-  `JAX_PLATFORMS=cpu` where the GPU build is installed.
+- **Run more than a file or two in parallel** with `pytest-xdist`:
+  `uv run --frozen pytest -n N --dist loadfile <paths>` runs the test files in N
+  pytest processes, a file in one process ([tests/README.md](../tests/README.md),
+  "Running in parallel"). Give the run more cores than processes: the model tests'
+  time is the fitter's REML search, which JAX runs on every core the process may
+  use (`OMP_NUM_THREADS` does not limit it), so a run pinned to one core takes
+  several times longer. On a shared host, pin the whole run to a set of idle
+  cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
+  installed.
 - **mypy** is configured but does not pass yet, so neither CI nor pre-commit
   runs it (see `TODO.md`).
 

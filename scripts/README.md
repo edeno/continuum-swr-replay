@@ -154,7 +154,6 @@ Not on the path to a figure: it checks and audits the other steps and writes the
 - `write_regression_reference.py` — writes the outputs of the shared regression fitter's reference cases (`analysis/regression/reference_cases.py`: seeded inputs, one public entry each, and the rule that compares outputs with their references) to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
-- `run_test_shards.py` — runs test files in parallel shards, one pytest process and one log each, balanced by the last run's times, and prints the failures at the end ([../tests/README.md](../tests/README.md), "Running in parallel shards").
 
 ### Developer checks (not on the path to a figure)
 - `audit_stop_table_reward_history.py` — a keyed-parity audit of a candidate stop table against its reference.
