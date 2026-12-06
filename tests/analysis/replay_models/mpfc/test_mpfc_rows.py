@@ -12,7 +12,7 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.intervals import interval_mask
 from tests.support._content_series_tables import (
     event_arm_rows,
@@ -661,7 +661,9 @@ def test_a_dropped_event_next_to_rows_is_counted_and_one_far_from_any_is_not():
     event at 2.3005 to 2.35 s has its kernel window (2.0505, 2.8005) s over
     the rows centered at 2.051 to 2.199 s: 75 rows, 0.15 s; one at 3.5 to
     3.6 s reaches none; the second epoch has no dropped event."""
-    from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+    from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+        synthetic_days as md,
+    )
 
     rows = md.day_rows(0, n_visits=2).rows
     near, far = (*KEY, 2.3005, 2.35), (*KEY, 3.5, 3.6)
@@ -686,7 +688,9 @@ def test_a_long_dropped_event_reaches_the_rows_to_its_end_and_a_row_is_counted_o
     """An event from 1.5 to 1.9 s reaches the rows centered in (1.25, 1.9):
     1.251 to 1.899 s, 325 rows; a second one at 1.6 s, inside its reach, adds
     the rows to 1.85 s, which it already holds."""
-    from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+    from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+        synthetic_days as md,
+    )
 
     rows = md.day_rows(0, n_visits=2, epochs=("02_r1",)).rows
     found = mr.dropped_reach(

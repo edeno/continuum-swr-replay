@@ -1,8 +1,8 @@
 """Synthetic recording days for the mPFC series' tests and its check against
 mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets
-and cells ``mpfc_rows.day_rows`` gives, made by hand, and Poisson spike counts
+and cells ``rows.day_rows`` gives, made by hand, and Poisson spike counts
 drawn from planted terms. No real table is read (the simulated response of a
-run, drawn on the real rows, is ``mpfc_series_simulation``)."""
+run, drawn on the real rows, is ``simulation``)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import pandas as pd
 
-from .. import series_form as sf
-from . import mpfc_rows as mr
+from ... import series_form as sf
+from .. import rows as mr
 
 DAY = ("a1", "20200101")
 EPOCHS = ("02_r1", "04_r2")
@@ -164,8 +164,8 @@ def spikeless_lead_in(rows: pd.DataFrame, n_cells: int) -> dict:
 
 def lead_in(rows: pd.DataFrame) -> pd.DataFrame:
     """The lead-in bins of rows on an axis of :data:`STEP` bins from 0 s
-    (``mpfc_rows.lead_in_bins`` of each epoch's rows, bin ``i`` starting at
-    ``i STEP``), in ``mpfc_rows.LEAD_IN_COLUMNS``."""
+    (``rows.lead_in_bins`` of each epoch's rows, bin ``i`` starting at
+    ``i STEP``), in ``rows.LEAD_IN_COLUMNS``."""
     n_lags = mr.history_lags(STEP)
     frames = []
     for key, of_epoch in rows.groupby(["animal", "session_date", "epoch"], sort=False):

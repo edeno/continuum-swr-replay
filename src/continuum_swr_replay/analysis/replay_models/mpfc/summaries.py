@@ -1,7 +1,7 @@
 """The readings of the mPFC series over cells, recording days and animals.
 
-A day fit of the series (``mpfc_series.fit_day``) gives one fit per cell, and
-its readings (``mpfc_series.kernel_curves``, ``kernel_difference_curves``,
+A day fit of the series (``fit.fit_day``) gives one fit per cell, and
+its readings (``readings.kernel_curves``, ``kernel_difference_curves``,
 ``own_history_curves``, ``clock_curves``, ``simple_values``) give one row per
 cell (and grid point). Every population number is reduced cell -> day ->
 animal: this module takes the step from the cells of a day to the day; the
@@ -92,8 +92,9 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.columns import require_columns
 
-from . import mpfc_rows as mr
-from . import mpfc_series as ms
+from . import fit as mpfc_fit
+from . import models as mpfc_models
+from . import rows as mr
 
 __all__ = [
     "CELL_COUNT_COLUMNS",
@@ -299,7 +300,7 @@ def cell_curves_by_day(curves: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     curves : pd.DataFrame
-        A per-cell curve table of day fits: ``mpfc_series.kernel_curves``,
+        A per-cell curve table of day fits: ``readings.kernel_curves``,
         ``kernel_difference_curves``, ``own_history_curves`` or
         ``clock_curves`` (or several, concatenated), with ``cell_id``.
 
@@ -404,7 +405,7 @@ def responding_cells(curves: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     curves : pd.DataFrame
-        A per-cell curve table (``mpfc_series.kernel_curves`` or
+        A per-cell curve table (``readings.kernel_curves`` or
         ``kernel_difference_curves``), with ``low`` and ``high`` (the
         simultaneous band).
 
@@ -580,10 +581,10 @@ def peak_of_curve(
 
 
 def peak_times(
-    fit: ms.DayFit, *, n_draws: int = PEAK_DRAWS, seed: int = 0
+    fit: mpfc_fit.DayFit, *, n_draws: int = PEAK_DRAWS, seed: int = 0
 ) -> pd.DataFrame:
     """Each cell's peak time and sign for each kernel of a day fit, on
-    ``mpfc_series.KERNEL_GRID_S`` (:func:`peak_of_curve`). Every cell with a
+    ``models.KERNEL_GRID_S`` (:func:`peak_of_curve`). Every cell with a
     kept fit has its peak, whether its band holds zero or not.
 
     Parameters
@@ -604,16 +605,16 @@ def peak_times(
         (NaN for a cell without a value), ``n_draws``, ``seed`` and
         ``why_no_value``.
     """
-    basis, Z, _ = ms.kernel_basis()
-    grid = ms.KERNEL_GRID_S
+    basis, Z, _ = mpfc_models.kernel_basis()
+    grid = mpfc_models.KERNEL_GRID_S
     rows_of_grid = basis.design(grid) @ Z
     design = fit.design
     settings = sr.settings_id(fit.settings)
     kernels = [
         (key, piece)
         for key in fit.model.terms
-        for piece in ms.TERMS[key].build(fit.settings)
-        if isinstance(piece, ms.KernelTerm)
+        for piece in mpfc_models.TERMS[key].build(fit.settings)
+        if isinstance(piece, mpfc_models.KernelTerm)
     ]
     nan = dict.fromkeys(
         ("peak_lag_s", "peak_sign", "peak_value", "peak_lag_low", "peak_lag_high"),
@@ -649,7 +650,7 @@ def peak_times(
                     "epoch": "",
                     "fit_by": "day",
                     mr.CELL: int(cell),
-                    "kind": ms.KIND,
+                    "kind": mpfc_models.KIND,
                     "model": fit.model.name,
                     "settings": settings,
                     "term": piece.name,
@@ -752,23 +753,24 @@ def peak_times_by_day(peaks: pd.DataFrame, responding: pd.DataFrame) -> pd.DataF
 #: and the model of every term, with the weighted kernels (g).
 KINDS_MODEL, LFP_ONLY_MODEL, JOINT = "Q-kinds", "Q-lfp-only", "joint"
 #: The kernels of SWR events, of No SWR events and of the SWRs without a
-#: non-local event (``mpfc_series.KernelTerm.name``), and the difference of
-#: the two kinds' kernels (``mpfc_series.kernel_difference_curves``' term).
+#: non-local event (``models.KernelTerm.name``), and the difference of
+#: the two kinds' kernels (``readings.kernel_difference_curves``' term).
 SWR_KERNEL, NO_SWR_KERNEL, LFP_ONLY_KERNEL = (
-    ms.KernelTerm(event_set).name for event_set in ("E_swr", "E_noswr", "E_lfp_only")
+    mpfc_models.KernelTerm(event_set).name
+    for event_set in ("E_swr", "E_noswr", "E_lfp_only")
 )
 KIND_DIFFERENCE = f"{SWR_KERNEL} - {NO_SWR_KERNEL}"
 #: The kernels :func:`kind_similarity_by_day` compares by default.
 KIND_KERNELS = (SWR_KERNEL, NO_SWR_KERNEL)
 #: The weights of what a kind's response depends on (Figure 7g; of
-#: ``mpfc_series.WEIGHTS``): the content on the arm of the current well and
+#: ``models.WEIGHTS``): the content on the arm of the current well and
 #: reward on this visit.
 CONTENT_WEIGHT, REWARD_WEIGHT = "cur", "rew"
 
 
 def weighted_term(kernel: str, weight: str) -> str:
     """A kernel's term weighted by ``weight``: ``k(E_swr)`` and ``cur`` give
-    ``k(E_swr:cur)`` (``mpfc_series.KernelTerm.name``)."""
+    ``k(E_swr:cur)`` (``models.KernelTerm.name``)."""
     return f"{kernel[:-1]}:{weight})"
 
 
@@ -1030,7 +1032,7 @@ def cell_values_by_day(values: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     values : pd.DataFrame
-        ``mpfc_series.simple_values`` (one row per cell and estimand).
+        ``readings.simple_values`` (one row per cell and estimand).
 
     Returns
     -------
@@ -1080,7 +1082,7 @@ def penalty_states_by_day(penalties: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     penalties : pd.DataFrame
-        ``mpfc_series_io.penalty_table`` of day fits (one row per cell and
+        ``io.penalty_table`` of day fits (one row per cell and
         block).
 
     Returns
@@ -1338,19 +1340,19 @@ _READING_KEYS: tuple[str, ...] = (
 
 def beside_variants(table: pd.DataFrame, model: str) -> pd.DataFrame:
     """Every reading of ``model`` beside the same reading of its variants on
-    the other bases (``mpfc_series.VARIANTS`` named ``"<model> on <base>"``),
+    the other bases (``models.VARIANTS`` named ``"<model> on <base>"``),
     as the content series' summary puts ``joint`` beside ``joint:prev``
     (``content.summaries.compare_models``).
 
     Parameters
     ----------
     table : pd.DataFrame
-        Any table of this module or of ``mpfc_series``' readings, per cell,
+        Any table of this module or of ``readings``, per cell,
         per day or over the animals, holding ``model`` and its variants (other
         models are ignored), with ``estimate`` and, where it has one, an
         uncertainty column (``se`` or ``sd``) and ``why_no_value``.
     model : str
-        The model of ``mpfc_series.MODELS``.
+        The model of ``models.MODELS``.
 
     Returns
     -------
@@ -1371,7 +1373,7 @@ def beside_variants(table: pd.DataFrame, model: str) -> pd.DataFrame:
     variants = [
         v
         for v in sorted(set(table["model"]))
-        if v.startswith(f"{model} on ") and v in ms.VARIANTS
+        if v.startswith(f"{model} on ") and v in mpfc_models.VARIANTS
     ]
     if model not in set(table["model"]) or not variants:
         raise ValueError(f"the table does not hold {model!r} and a variant of it")

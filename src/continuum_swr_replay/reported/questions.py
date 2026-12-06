@@ -552,7 +552,7 @@ QUESTIONS: tuple[Question, ...] = (
         "4.2",
         "Does the non-local event or the SWR predict mPFC activity on held-out visits?",
         figures=("7f",),
-        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The held-out gains of panel f (mpfc_series_comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
+        note="Proposed 2026-12-04 with the mPFC series values (docs/mpfc_series.md); the wording waits for the lead. Draft values: the mPFC series run and its cross-validation are draft runs. The held-out gains of panel f (mpfc.comparison.HELDOUT_KIND_ENTRIES), in nats per held-out spike, at the animal unit.",
     ),
     Question(
         "4.3",

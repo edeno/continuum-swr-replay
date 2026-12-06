@@ -10,7 +10,7 @@ kept and dropped. :func:`not_at_risk_starts` lists the event starts the design
 does not count. The rate series fits these rows (``rate.fit``); the
 content series leaves out the same starts and reads the bins' at-risk time
 (``content.models``, ``content.content_weighted_rates``); the mPFC
-series reads the bins of a session with no event (``mpfc.mpfc_rows``). So the
+series reads the bins of a session with no event (``mpfc.rows``). So the
 three series analyze the same events, and none imports another for its rows.
 
 A bin's history (:func:`history_columns`) is the lags from the ends of the

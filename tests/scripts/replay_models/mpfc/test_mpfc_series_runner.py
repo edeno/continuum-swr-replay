@@ -14,29 +14,34 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_checks as chk,
+    checks as chk,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
+    comparison as cmp,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as msf,
+    family as msf,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_stages as stages,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
-)
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    stages as stages,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mss,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as mpfc_days,
+)
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -86,7 +91,7 @@ def write_register(path):
 
 
 def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
-    """A day of ``synthetic_days`` under the keys' animal and date, with real
+    """A day of ``validation.synthetic_days`` under the keys' animal and date, with real
     counts of four cells at different rates."""
     animal, date = keys[0][0], keys[0][1]
     seed = DAYS[(animal, date)]
@@ -198,13 +203,13 @@ def _direct_fits():
     for (animal, date), _ in DAYS.items():
         day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
         drawn = sim.draw_response(day, "every_effect", seed=3)
-        prepared = ms.prepare_day(drawn.day)
-        variant = ms.fit_day("Q-kinds on B0", prepared)
+        prepared = mpfc_design.prepare_day(drawn.day)
+        variant = mpfc_fit.fit_day("Q-kinds on B0", prepared)
         out[(animal, date)] = {
             "day": drawn,
-            "Q-kinds": ms.fit_day("Q-kinds", prepared),
+            "Q-kinds": mpfc_fit.fit_day("Q-kinds", prepared),
             "Q-kinds on B0": variant,
-            "Q-lfp-only on B0": ms.fit_day(
+            "Q-lfp-only on B0": mpfc_fit.fit_day(
                 "Q-lfp-only on B0", prepared, parent=variant
             ),
         }
@@ -225,7 +230,7 @@ def test_the_plan_holds_the_sorted_days_analyzed_epochs(run):
     }
     assert plan.not_analyzed == {"FIRST_EXPOSURE": [["a1", "20200101", "06_r3"]]}
     assert plan.models == list(MODELS)
-    assert plan.model_terms["Q-kinds"] == list(ms.MODELS["Q-kinds"].terms)
+    assert plan.model_terms["Q-kinds"] == list(mpfc_models.MODELS["Q-kinds"].terms)
     assert [p.name for p in rs.pieces(plan, "cohort")] == [
         "a1__20200101",
         "a2__20200102",
@@ -261,7 +266,7 @@ def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
             assert fit.design.X.shape == (0, want.design.n_shared)
             assert fit.status == want.status
             assert fit.search.start == want.search.start
-            assert fit.search.choice == want.search.choice == ms.PER_CELL
+            assert fit.search.choice == want.search.choice == mpfc_fit.PER_CELL
             assert fit.search.method == want.search.method == "interleaved"
             np.testing.assert_allclose(fit.beta, want.beta, rtol=1e-9, atol=1e-12)
             np.testing.assert_allclose(
@@ -290,7 +295,7 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
             msf.fit_path(run, animal, date, "Q-kinds on B0")
         )
         assert record["search"]["start"] == "parent start"
-        assert record["search"]["choice"] == ms.PER_CELL
+        assert record["search"]["choice"] == mpfc_fit.PER_CELL
         # a CPU reports no memory limit
         assert record["device_bytes_limit"] is None
         # B6, Q-kinds' parent, is not in the plan: no parent
@@ -316,7 +321,9 @@ def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
     folder = run / "readings" / "a1__Q-kinds__20200101"
     stored = sp.without_labels(pd.read_parquet(folder / "kernel_curves.parquet"))
     fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
-    pd.testing.assert_frame_equal(stored, ms.kernel_curves(fit, seed=plan.seed))
+    pd.testing.assert_frame_equal(
+        stored, mpfc_readings.kernel_curves(fit, seed=plan.seed)
+    )
     names = {p.stem for p in folder.glob("*.parquet")}
     assert names == {
         "cells",
@@ -344,7 +351,8 @@ def test_the_summaries_are_the_statistics_of_the_readings(run, direct):
         mio.load_day_fit(msf.fit_path(run, a, d, m)) for (a, d) in DAYS for m in MODELS
     ]
     curves = pd.concat(
-        [ms.kernel_curves(f, seed=plan.seed) for f in fits], ignore_index=True
+        [mpfc_readings.kernel_curves(f, seed=plan.seed) for f in fits],
+        ignore_index=True,
     )
     by_day = pd.concat(
         [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)], ignore_index=True
@@ -449,10 +457,12 @@ def _records(run_dir, animal, date, model):
 def test_the_fit_stage_records_the_days_collinearity_once_for_its_cells(run):
     for animal, date in DAYS:
         fit = mio.load_day_fit(msf.fit_path(run, animal, date, "Q-kinds"))
-        prepared = ms.prepare_day(
+        prepared = mpfc_design.prepare_day(
             pd.read_pickle(msf.cohort_path(run, animal, date))["day"]
         )
-        want = ms.design_collinearity(ms.build_day_design("Q-kinds", prepared))
+        want = mpfc_design.design_collinearity(
+            mpfc_design.build_day_design("Q-kinds", prepared)
+        )
         assert set(fit.collinearity["terms"]) == set(want["terms"])
         for key, entry in want["terms"].items():
             for measure, value in entry.items():
@@ -695,13 +705,13 @@ def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):
     run_dir = _plan(models=MODELS)
     _run(run_dir, fit_script, "cohort")
     days_made = []
-    prepare_day = ms.prepare_day
+    prepare_day = mpfc_design.prepare_day
 
     def counted(day, *args, **kwargs):
         days_made.append(tuple(day.rows[["animal", "session_date"]].iloc[0]))
         return prepare_day(day, *args, **kwargs)
 
-    monkeypatch.setattr(ms, "prepare_day", counted)
+    monkeypatch.setattr(mpfc_design, "prepare_day", counted)
     _run(run_dir, fit_script, "fit")
     # the pieces are ordered by depth (Q-lfp-only on B0 below Q-kinds on B0),
     # and a worker takes next a free piece of the day it holds
@@ -1150,7 +1160,7 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
         "a2__Q-kinds_on_B0__20200102",
     ]
     fits = direct[("a1", "20200101")]
-    prepared = ms.prepare_day(fits["day"].day)
+    prepared = mpfc_design.prepare_day(fits["day"].day)
     want = chk.day_checks(fits["Q-kinds"], prepared, seed=plan.seed)
     stored = sp.without_labels(
         pd.read_parquet(run / "checks" / "a1__Q-kinds__20200101" / "cells.parquet")
@@ -1169,7 +1179,7 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
 
 def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
     fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
-    prepared = ms.prepare_day(
+    prepared = mpfc_design.prepare_day(
         pd.read_pickle(msf.cohort_path(run, "a2", "20200102"))["day"]
     )
     other = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds on B0"))
@@ -1180,7 +1190,7 @@ def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
 def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     default = rs.read_plan(_plan(models=("B1",)))
     assert {k: default.settings[k] for k in ("choice", "search", "finish")} == {
-        "choice": ms.PER_CELL,
+        "choice": mpfc_fit.PER_CELL,
         "search": "interleaved",
         "finish": False,
     }
@@ -1194,14 +1204,14 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     )
     plan = rs.read_plan(run_dir)
     assert msf.fit_settings(plan) == {
-        "choice": ms.POOLED,
+        "choice": mpfc_fit.POOLED,
         "search": "nested",
         "finish": False,
     }
     _run(run_dir, fit_script, "cohort", "fit")
     for animal, date in DAYS:
         fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "B1"))
-        assert (fit.search.choice, fit.search.method) == (ms.POOLED, "nested")
+        assert (fit.search.choice, fit.search.method) == (mpfc_fit.POOLED, "nested")
         # the pooled choice: one vector on every cell's row
         np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (len(fit.rho), 1)))
     old = dataclasses.replace(
@@ -1213,7 +1223,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
 
 def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
     """``--nuisance measured`` draws the cells with the rate distribution
-    measured on the real cells (``mpfc_series_simulation.MEASURED``); the
+    measured on the real cells (``simulation.MEASURED``); the
     default is the author's values, and the plan and the cohort record which."""
     default = rs.read_plan(_plan(models=("B1",)))
     assert default.settings["nuisance"] == "author"
