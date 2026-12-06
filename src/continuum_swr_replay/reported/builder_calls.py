@@ -4,8 +4,10 @@ A value records the builder function that made it (``Value.function``); the
 statistic is computed by the ``analysis`` functions that builder function calls.
 This module finds those from the builder's source, without importing it: each
 call whose name resolves, through the file's imports, to
-``continuum_swr_replay.analysis``, made in the function or in a helper of the
-same builder that makes no value of its own. A call to another builder function
+``continuum_swr_replay.analysis``, made in the function or in a helper that
+makes no value of its own: one of the same builder, or one defined in another
+module of ``continuum_swr_replay.reported`` (``series_values``), followed in
+turn through its own helpers. A call to another builder function
 that does make values is listed apart (:attr:`BuilderCalls.through`), since its
 own calls are listed under it. ``paper/reported/questions.md`` shows the result
 (:func:`~continuum_swr_replay.reported.emit.questions_view`).
@@ -134,6 +136,27 @@ class _Definitions:
             self._modules[module] = found
         return self._modules[module]
 
+    def function(
+        self, target: str
+    ) -> tuple[ast.FunctionDef, dict[str, str], set[str]] | None:
+        """The function ``<module>.<name>`` (as :meth:`definition` returns it)
+        defines: its node, the names its module imports, and the functions the
+        module defines; None when it is not a function of the package."""
+        module, name = target.rsplit(".", 1)
+        base = self.package_dir.joinpath(*module.split(".")[1:])
+        for path in (base.with_suffix(".py"), base / "__init__.py"):
+            if path.is_file():
+                tree = ast.parse(path.read_text())
+                functions = {
+                    node.name: node
+                    for node in tree.body
+                    if isinstance(node, ast.FunctionDef)
+                }
+                if name not in functions:
+                    return None
+                return functions[name], _imports(tree, module), set(functions)
+        return None
+
     def definition(self, dotted: str, hops: int = 5) -> str | None:
         """The function or class ``dotted`` names, as ``<module>.<name>`` of the
         module that defines it (a name a package imports is followed to its
@@ -231,6 +254,49 @@ def builder_calls(
             return last if last in defined else None
         return None
 
+    def outside(target: str, seen: set[str]) -> set[str]:
+        """The ``analysis`` functions a helper of another ``reported`` module
+        calls, directly or through its own helpers (each followed once)."""
+        seen.add(target)
+        source = definitions.function(target)
+        if source is None:
+            return set()
+        node, imports, functions = source
+        module = target.rsplit(".", 1)[0]
+        found: set[str] = set()
+        for call in ast.walk(node):
+            dotted = _dotted(call.func) if isinstance(call, ast.Call) else None
+            if dotted is None:
+                continue
+            head, _, rest = dotted.partition(".")
+            if head in functions and head not in imports:
+                full = f"{module}.{dotted}"
+            else:
+                full = (
+                    f"{imports.get(head, head)}.{rest}"
+                    if rest
+                    else imports.get(head, head)
+                )
+            found |= followed(full, seen)
+        return found
+
+    def followed(full: str, seen: set[str]) -> set[str]:
+        """The ``analysis`` function ``full`` names (as a set of one), or what
+        the helper of another ``reported`` module it names calls."""
+        if full.startswith(ANALYSIS):
+            target = definitions.definition(full)
+            if target is not None and target.startswith(ANALYSIS):
+                return {target.removeprefix(f"{PACKAGE}.")}
+        elif full.startswith(f"{PACKAGE}.reported."):
+            target = definitions.definition(full)
+            if (
+                target is not None
+                and target not in seen
+                and not target.startswith(f"{builder}.")
+            ):
+                return outside(target, seen)
+        return set()
+
     direct: dict[str, tuple[set[str], set[str]]] = {}
     for name, (_, node, imports) in defined.items():
         found, helpers = set(), set()
@@ -241,12 +307,11 @@ def builder_calls(
             if dotted is None:
                 continue
             full = resolve(dotted, imports)
-            if full.startswith(ANALYSIS):
-                target = definitions.definition(full)
-                if target is not None and target.startswith(ANALYSIS):
-                    found.add(target.removeprefix(f"{PACKAGE}."))
-            elif (other := local(full)) is not None and other != name:
-                helpers.add(other)
+            if (other := local(full)) is not None:
+                if other != name:
+                    helpers.add(other)
+            else:
+                found |= followed(full, set())
         direct[name] = (found, helpers)
 
     calls = {}
