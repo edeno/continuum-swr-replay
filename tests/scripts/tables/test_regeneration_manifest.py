@@ -165,3 +165,41 @@ def test_the_release_leaves_out_underscore_folders(tmp_path: Path):
         "models/fit.json",
     ]
     assert _require_one_swr_source({"replay": root}) == swr_source_name()
+
+
+# ---------------------------------------------------------------------------
+# The methods text states only what the run knows
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("n_sessions", [3, 238])
+def test_the_methods_record_states_the_sessions_the_run_validated_and_no_shards(
+    tmp_path: Path, monkeypatch, n_sessions: int
+):
+    import json
+
+    from continuum_swr_replay.tables.versions import BEHAVIORAL_CONTEXT_CACHE_VERSION
+    from scripts.tables import write_regeneration_manifest as module
+
+    audit = {"sessions": n_sessions, "qvals_sessions": n_sessions}
+    monkeypatch.setattr(module, "git_dirty", lambda repo: [])
+    monkeypatch.setattr(module, "git_commit", lambda repo: "abc")
+    monkeypatch.setattr(module, "git", lambda repo, *args: "")
+    monkeypatch.setattr(module, "_validate_replay", lambda root, expected: audit)
+    monkeypatch.setattr(module, "_require_one_swr_source", lambda roots: "src")
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "uv.lock").write_text("")
+    root = tmp_path / "replay"
+    root.mkdir()
+
+    module.write_manifest(
+        replay_root=root,
+        output=tmp_path / "manifest.json",
+        baseline_replay=None,
+        expected_sessions=n_sessions,
+    )
+
+    methods = json.loads((tmp_path / "manifest.json").read_text())["methods"]
+    text = " ".join(methods.values())
+    assert f"{n_sessions}-session" in text
+    assert "218" not in text or n_sessions == 218
+    assert BEHAVIORAL_CONTEXT_CACHE_VERSION in methods["replay"]
+    assert "shard" not in text
