@@ -2088,3 +2088,11 @@ The look-up of a series run's folders, which five figure scripts import alone:
 | Old | New |
 |---|---|
 | `analysis/replay_models/series_comparison.only_heldout_dir`, `series_run` | `analysis/replay_models/series_run_reader.py` (the one reader of a series run, which already named `only_heldout_dir`; it imports `series_comparison`, not the reverse) |
+
+The tests of the events summary's builders, one file per builder module (by whole test
+functions; the same 51 tests):
+
+| Old | New |
+|---|---|
+| `tests/reported/events/test_reported_events_values.py` (removed: emptied) | `tests/reported/events/test_<module>.py` for `class_structure`, `cohort`, `content`, `decoder`, `detectors`, `properties`, `restriction`, `signals`, `spike_evidence`, `tetrode_holdout` and `validation` (the two tests of `common`'s tags with another builder's are in that builder's file; the test of two builders' pending keys is in `test_signals.py`) |
+| its helpers that more than one file reads (`NAN`, `_by_key`, `_numbers`, `_events`, `_signal_tables`, `_property_events`, `_state_calibration`, `step_fits`, `_restriction_windows`, `_immobile_time_sums`, `_swr_allowed_inputs`) | `tests/support/_events_values.py` (new) |
