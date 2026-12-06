@@ -98,10 +98,23 @@ STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")
 def main(argv: Sequence[str] | None = None) -> None:
     """The stage command (``series_runner.stage_main``), with this
     script's own option ``--fold-starts`` (``cold``, the default, or
-    ``parent``) taken off the command line first."""
-    own = argparse.ArgumentParser(add_help=False)
-    own.add_argument("--fold-starts", choices=cmp.FOLD_STARTS, default="cold")
+    ``parent``) taken off the command line first; a call for help prints
+    this option before the stage command's help, which does not know it."""
+    own = argparse.ArgumentParser(
+        add_help=False,
+        usage="%(prog)s [--fold-starts {cold,parent}] <the stage command, below>",
+    )
+    own.add_argument(
+        "--fold-starts",
+        choices=cmp.FOLD_STARTS,
+        default="cold",
+        help="heldout and heldout_summary: where a fold's penalty search "
+        "starts, cold (the default) or from the parent model's fold fit",
+    )
     known, rest = own.parse_known_args(sys.argv[1:] if argv is None else list(argv))
+    if {"-h", "--help"} & set(rest):
+        own.print_help()
+        print()
     stages.FOLD_STARTS["value"] = known.fold_starts
     rs.stage_main(
         rest, stages.FAMILY, STAGES, stages.WORK, description=__doc__.splitlines()[0]
