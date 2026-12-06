@@ -149,6 +149,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.transforms import ScaledTranslation
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
@@ -367,6 +368,8 @@ def draw_diagram(
 #: panel's SWR curve falls far below it in the first moments of a visit, where
 #: it is marked at the axis' edge.
 ARRIVAL_FLOOR = 1e-3
+REWARD_TITLE_RAISE_PT = 1.0
+"""How far up (pt) panel b's title moves, above its axis' top tick label."""
 
 
 def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
@@ -380,6 +383,11 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     mark_support(ax, tables, "reward_effect_curves", "time_since_arrival_s")
     set_title(ax, "Reward on this visit, model\n(rewarded over unrewarded)")
+    # wider than its axes: above the axis' top tick label
+    ax.title.set_transform(
+        ax.title.get_transform()
+        + ScaledTranslation(0, REWARD_TITLE_RAISE_PT / 72, ax.figure.dpi_scale_trans)
+    )
 
 
 def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
