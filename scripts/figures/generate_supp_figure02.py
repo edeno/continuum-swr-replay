@@ -204,7 +204,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 from continuum_swr_replay.visualization.signal_share_panels import draw_share_by_signal
 from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
 
-
 # ---------------------------------------------------------------------------
 # Data choices
 # ---------------------------------------------------------------------------
