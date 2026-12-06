@@ -47,12 +47,12 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     build_speed_eligible_event_cohort,
     intervals_from_labels,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import total_duration
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     NON_LOCAL_MINIMUM_DURATION_S,
 )
-from continuum_swr_replay.tables.columns import require_columns
 
 # Interval-arithmetic tolerance for floating-point noise (1 μs). Used in
 # classify_swr_overlap_geometry when comparing an event's duration to

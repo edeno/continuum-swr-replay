@@ -116,7 +116,7 @@ same order. Code may import from its own layer and the layers below it, never fr
 layer above:
 
 1. **Foundation** (imported by every stage): `paths.py`, `parameters.py`, `data_types.py`,
-   `intervals.py`, `columns.py` (`require_columns`; `tables.columns` re-exports it),
+   `intervals.py`, `columns.py` (`require_columns`),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
    loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;

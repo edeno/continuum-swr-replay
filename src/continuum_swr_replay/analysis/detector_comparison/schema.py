@@ -27,9 +27,9 @@ from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_definition.immobility import (
     event_speeds_are_immobile,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import BRAIN_AREAS
 from continuum_swr_replay.decoding.identifiers import nwb_file_name, session_name
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 __all__ = [

@@ -105,7 +105,7 @@ import pandas as pd
 from scipy.signal import correlate
 from scipy.stats import norm
 
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 
 from ..series_form import RESIDUAL_BAND
 

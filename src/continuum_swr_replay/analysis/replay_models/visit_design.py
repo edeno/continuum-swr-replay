@@ -98,9 +98,9 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import intersect, subtract
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..behavior.covariates.history import lagged_trial_rewards

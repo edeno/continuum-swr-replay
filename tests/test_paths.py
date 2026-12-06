@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from continuum_swr_replay import parameters, paths
-from continuum_swr_replay.parameters import FIGURE_DIR, ROOT_DIR
+from continuum_swr_replay.parameters import ROOT_DIR
 
 #: The data root these tests point ``$CSR_PROCESSED_DATA_DIR`` at.
 DATA_ROOT = Path("/a/data/root")
@@ -237,15 +237,3 @@ def test_the_qvals_builder_writes_beside_the_other_canonical_tables(monkeypatch)
         "table": paths.table_path("qvals_table", root),
         "ref": root / "qvals_standardization_reference.json",
     }
-
-
-@pytest.mark.parametrize("topic", ["rate", "replay_content", "qc_diagnosis"])
-def test_figure_dir_on_the_default_root_is_the_paper_figure_dir(topic, monkeypatch):
-    monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
-
-    assert paths.figure_dir(topic) == FIGURE_DIR / topic
-
-
-def test_figure_dir_on_a_staging_root_sits_beside_it():
-    root = Path("/staging/Processed-Data")
-    assert paths.figure_dir("rate", root) == Path("/staging/paper/figures/rate")

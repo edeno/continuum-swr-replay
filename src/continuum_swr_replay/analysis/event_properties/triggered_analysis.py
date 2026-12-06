@@ -25,9 +25,9 @@ from continuum_swr_replay.analysis.event_properties.event_analysis import (
     get_event_start_end_times,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_medians
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import overlaps_intervals
 from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
-from continuum_swr_replay.tables.columns import require_columns
 
 logger = logging.getLogger(__name__)
 

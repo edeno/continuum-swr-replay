@@ -16,8 +16,8 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
-from continuum_swr_replay.tables.columns import require_columns
 
 from .clocks import trial_arrival_times, trial_outcome_times
 from .history import (

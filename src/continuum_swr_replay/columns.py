@@ -1,7 +1,7 @@
 """The one check that a table carries the columns a step reads.
 
 A foundation module that imports nothing from the package, so every layer can
-call it, the loaders included; ``tables.columns`` re-exports it.
+call it, the loaders included.
 """
 
 from __future__ import annotations

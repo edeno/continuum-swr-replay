@@ -14,12 +14,12 @@ from collections.abc import Iterable
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
     N_LEAF_ARMS,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..constants import IN_WELL_VISIT, VISIT_CONTEXTS

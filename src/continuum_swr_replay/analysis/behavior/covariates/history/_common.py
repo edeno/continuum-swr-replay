@@ -5,10 +5,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     WELL_PATCH_MAPPING,
 )
-from continuum_swr_replay.tables.columns import require_columns
 
 __all__ = ["prepare_port_experiences"]
 

@@ -12,8 +12,8 @@ import networkx as nx
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
-from continuum_swr_replay.tables.columns import require_columns
 
 from ..design_constants import RECENCY_SPLINE_COLUMNS
 from ..spatial_mapping import arm_to_patch, arm_to_well, build_well_to_arm_map

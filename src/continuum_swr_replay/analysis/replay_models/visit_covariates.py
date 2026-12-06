@@ -82,8 +82,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, one_session
 
 from ..behavior.covariates.history import prepare_port_experiences

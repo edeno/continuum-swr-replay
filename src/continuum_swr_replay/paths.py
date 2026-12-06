@@ -58,7 +58,6 @@ __all__ = [
     "detection_comparison_dir",
     "event_features_root",
     "event_spike_evidence_dir",
-    "figure_dir",
     "inventory_comparison_root",
     "memoryless_root",
     "processed_data_dir",
@@ -534,32 +533,6 @@ def __getattr__(name: str) -> Path:
     if name in _LEGACY_ROOTS:
         return _LEGACY_ROOTS[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def figure_dir(topic: str, root: Path | None = None) -> Path:
-    """Return the figure directory for `topic` beside data root `root`.
-
-    Figures land at ``<root>.parent / "paper" / "figures" / <topic>``, beside
-    the data they were drawn from, not at ``parameters.FIGURE_DIR``. On the
-    default root the two are the same folder; a run on another root
-    (``CSR_PROCESSED_DATA_DIR``, e.g. a ``run_refits`` staging run) writes its
-    figures beside that root instead. That keeps the paper's figures only when
-    the staging root's parent is not the repository, and two roots that share
-    a parent share a figure folder.
-
-    Parameters
-    ----------
-    topic : str
-        The figure topic subdirectory, e.g. ``"rate"``.
-    root : Path, optional
-        The processed-data root; :func:`processed_data_dir` when None,
-        resolved at the call.
-
-    Returns
-    -------
-    Path
-    """
-    return (root or processed_data_dir()).parent / "paper" / "figures" / topic
 
 
 CANONICAL_TABLES: tuple[str, ...] = (
