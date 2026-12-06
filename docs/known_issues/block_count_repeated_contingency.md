@@ -10,6 +10,6 @@ of the later block continues the count of the earlier one in place of starting a
 analyzed visit has the wrong count. In the same check the count's restarts and the changes of the
 programmed probabilities disagree in three of 242 sessions (chimi 20200213 04_r2, peanut 20201127 14_r7,
 peanut 20201202 02_r1); only the first is explained. The rate series reads the column as it is
-(`replay_models/rate/visit_covariates.py`); the table builder is not changed here. A fix counts the
+(`analysis/replay_models/visit_covariates.py`, `SINCE_RULE_CHANGE`); the table builder is not changed here. A fix counts the
 trials since the last change of the programmed probabilities (or of the label, taken in trial order) and
 rebuilds `qvals_table`.
