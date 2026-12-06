@@ -180,7 +180,9 @@ store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step 
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/rate_series_family.py`, the content
-series from `content/content_series_family.py`). The layering
+series from `content/content_series_family.py`, the mPFC series from
+`mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
+that a script that imports it knows every family; nothing in `src/` imports it. The layering
 test checks these too.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in

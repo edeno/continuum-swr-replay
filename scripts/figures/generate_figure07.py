@@ -134,7 +134,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -147,46 +146,45 @@ from matplotlib.axes import Axes
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import continuum_swr_replay.visualization.figure_utilities as figure_utilities  # noqa: E402
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     example_cells as ex,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series as ms,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as msc,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_family as msf,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_io as msio,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
 )
-from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
-from continuum_swr_replay.runs.io import write_json  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
-from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
+from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs.io import write_json
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
 )
-from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.heldout_gain_panels import (
     MEAN_OFFSET,
     NEUTRAL_DOTS,
     draw_animal_gain,
     draw_zero_line,
 )
-from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.mpfc_series_panels import (
     KIND_COLORS,
     RIPPLE_ONLY,
     animal_mark,
@@ -201,19 +199,19 @@ from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E40
     image_norm,
     lag_axis,
 )
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
-from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
+from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
+from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
     SMALL_SIZE,
     check_full_width,
     check_placement,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     KINDS,
     check_drawn_summary,
     draw_kind_legend,

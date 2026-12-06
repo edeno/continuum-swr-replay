@@ -1389,6 +1389,35 @@ start with `scripts/` or `tests/`. Branch `mpfc-family`. No body changed but the
 | `scripts/replay_models/mpfc/read_mpfc_series.py`: `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 | `scripts/replay_models/mpfc/assess_mpfc_series.py`: `FOLD_STARTS`, `CHECK_TABLES`, the held-out and checks pieces and tables, `WORK` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 
+## The scripts' shared modules join the package, 2026-12-05
+
+The modules the scripts shared were `_`-prefixed files under `scripts/`, which a script
+imported only after putting the repository root on `sys.path`. Each moved whole into the
+package it serves, so that a script imports only `continuum_swr_replay`. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch
+`script-imports`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `scripts/checks/_report.py` (moved to `runs/report_text.py` in d7f75192d, then removed: nothing imported it) | removed | 8b6b4297e |
+| `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | 821e91a5a |
+| `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | 821e91a5a |
+| `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | 95824f50e |
+| `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | 95824f50e |
+| `scripts/event_evidence/_per_event_run.py` (its log format goes to each runner's `main`) | `analysis/event_evidence/per_event_run.py` | c83b98311 |
+| `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | c83b98311 |
+| `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | b92b641e8 |
+| `scripts/event_properties/_epoch_counts.py` | `analysis/event_tables/epoch_counts_run.py` (`analysis/event_properties/` may import neither `detector_comparison` nor `event_tables`) | d6ce84b24 |
+| `scripts/tables/_table_runner.py` (its log format goes to each driver's `main`) | `analysis/event_tables/table_runner.py` | d6f4133e5 |
+| `scripts/detector_comparison/_report.py` | `analysis/detector_comparison/report_inputs.py` | 3d3debfff |
+| `scripts/figures/_draft_inputs.py` | `visualization/draft_inputs.py` | 095e45b05 |
+| `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | 095e45b05 |
+| `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | 095e45b05 |
+| `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | 095e45b05 |
+| `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | 3ae03c3fe |
+| `scripts/replay_models/rate/launch_rate_series.py` (it launches every family) | `scripts/replay_models/launch_series.py` | 45db43c64 |
+| `scripts/decoding/_decode_runner.py` (its one importer since the ContFrag runner retired; `run_decode(runner, ...)` renamed `decode_epoch`) | `scripts/decoding/run_decoding_bandit.py` | ecd45ced3 |
+
 ## The assistant's working files, removed 2026-12-05
 
 The assistant's review reports (`.claude/docs/reviews/`), research notes (`.claude/research/`), memory

@@ -24,9 +24,9 @@ from continuum_swr_replay.analysis.replay_models.rate import simulated_response 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
+from scripts.replay_models import launch_series as launch
 from scripts.replay_models.rate import assess_rate_series as assess
 from scripts.replay_models.rate import fit_rate_series as fit_script
-from scripts.replay_models.rate import launch_rate_series as launch
 from scripts.replay_models.rate import read_rate_series as read_script
 from tests.scripts.replay_models.rate.conftest import (
     KEYS,

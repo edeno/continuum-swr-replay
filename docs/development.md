@@ -385,7 +385,7 @@ history models, the SWR-contrast and uncertainty rate models) were retired on
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks
 (`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`), and
 [docs/content_series.md](content_series.md) for the content series. Both series are launched by
-`scripts/replay_models/rate/launch_rate_series.py`.
+`scripts/replay_models/launch_series.py`.
 
 ### Loading data for a session
 

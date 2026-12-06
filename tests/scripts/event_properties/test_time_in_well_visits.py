@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import scripts.event_properties._epoch_counts as epoch_counts
+import continuum_swr_replay.analysis.event_tables.epoch_counts_run as epoch_counts
 import scripts.event_properties.measure_brain_state_reference as brain_state
 import scripts.event_properties.measure_nonlocal_by_signal as by_signal
 from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (

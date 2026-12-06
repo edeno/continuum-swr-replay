@@ -25,9 +25,9 @@ same counts. The helpers the reference does not ship are ``seqle`` and
 of one window has length 0 and is dropped, and dispersion follows the paper's
 Methods.
 
-Written from the vendored reference and the paper's Methods; nothing here is
-imported by the analysis package. Not a script: ``compare_memoryless_to_reference.py``
-imports it as ``scripts.checks._memoryless_reference``.
+Written from the vendored reference and the paper's Methods; nothing else in
+the analysis package imports it. ``scripts/checks/compare_memoryless_to_reference.py``
+runs it beside the port.
 """
 
 from dataclasses import dataclass

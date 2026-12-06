@@ -52,7 +52,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -86,6 +85,10 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
     standardize_event_arm,
 )
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
+from continuum_swr_replay.analysis.event_tables.table_runner import (
+    find_sessions,
+    publish_replay_tables,
+)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.paths import (
     STANDARDIZATION_REFERENCE,
@@ -93,14 +96,6 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.tables._table_runner import (  # noqa: E402
-    find_sessions,
-    publish_replay_tables,
-)
 
 
 def populate_behavioral_context_cache(
@@ -543,6 +538,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
     run_prepare_data(args)

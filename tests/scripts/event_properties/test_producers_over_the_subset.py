@@ -17,6 +17,7 @@ import pytest
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
+from continuum_swr_replay.analysis.event_tables import epoch_counts_run as epoch_counts
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
     EVENT_PROPERTY_BOOTSTRAP_DIR,
@@ -29,7 +30,6 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.runs.io import files_sha256, sha256_file
-from scripts.event_properties import _epoch_counts as epoch_counts
 from scripts.event_properties import bootstrap_event_properties as bootstrap
 from scripts.event_properties import measure_brain_state_reference as brain_state
 from scripts.event_properties import measure_event_gamma as gamma

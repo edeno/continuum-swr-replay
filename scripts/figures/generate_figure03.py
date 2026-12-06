@@ -125,7 +125,7 @@ Usage
 made before the canonical tables' rebuild and holds 242 epochs while the
 epoch register analyzes 238, which the script refuses without it. A draft
 reads the events of the register's analyzed epochs and those epochs' speed
-files only (``scripts/figures/_draft_inputs.py``: ``DraftReading``), carries
+files only (``visualization/draft_inputs.py``: ``DraftReading``), carries
 the mark ``publication_style.draw_draft_mark`` draws under everything, and
 records the mark's sentence and the epochs read in its provenance file.
 """
@@ -134,8 +134,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
-import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -179,6 +177,10 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
 )
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+)
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
@@ -212,16 +214,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     values_over_animals,
 )
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
-
 # Panels a, b, c: (column, x label, scale, bin edges, x ticks). A tick at an
 # end of the axis that starts with ≤ or ≥ says its bin also holds the events
 # beyond the axis; an end without one holds none (``draw_histogram`` checks).
@@ -249,7 +241,7 @@ HISTOGRAMS = {
 
 def read_inputs(reading: DraftReading | None = None) -> dict:
     """The events that start inside a well visit and their speeds (panels a
-    to d), read by ``reading`` (``_draft_inputs.DraftReading``; in full by
+    to d), read by ``reading`` (``draft_inputs.DraftReading``; in full by
     default).
 
     In full, the event table and the speed folder must hold the epoch
@@ -561,6 +553,13 @@ def panel_axes(fig, panel: str):
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

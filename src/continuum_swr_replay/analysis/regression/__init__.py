@@ -45,6 +45,9 @@ package may import it.
   other modules do not.
 - ``padding``: rows and groups padded to bucket sizes, with the weight that
   marks the real rows.
+- ``reference_cases`` and ``mgcv_data_sets``: reference code for the checks,
+  the fitter's seeded reference cases and the rule that compares them, and the
+  synthetic data sets of the mgcv comparisons.
 
 Submodules are imported by name; nothing is re-exported here.
 """

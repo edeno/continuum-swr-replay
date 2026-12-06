@@ -340,7 +340,7 @@ def setup_device(
     On the CPU: ``JAX_PLATFORMS`` is set to cpu whatever it was (and JAX's
     ``jax_platforms`` config with it); the process computes on the CPUs it is
     allowed (pin it with ``taskset`` and set ``OMP_NUM_THREADS`` and the others
-    to the same count before it starts: ``launch_rate_series.py`` does). On a
+    to the same count before it starts: ``launch_series.py`` does). On a
     GPU: one card, ``runs.device.configure_jax_gpu`` (the card ``gpu``, or a
     free one; ``XLA_PYTHON_CLIENT_PREALLOCATE`` false and a memory fraction),
     as one of ``workers_per_gpu`` workers that share the card (one claim slot
@@ -828,7 +828,7 @@ def stage_parser(description: str, stages: Sequence[str]) -> argparse.ArgumentPa
         type=int,
         default=1,
         help="With --device gpu: the workers that share the card (one claim slot "
-        "each; launch_rate_series.py sets it).",
+        "each; launch_series.py sets it).",
     )
     parser.add_argument(
         ALLOW_REAL,

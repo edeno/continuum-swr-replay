@@ -14,27 +14,18 @@ from __future__ import annotations
 import argparse
 import logging
 import traceback
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
 from spyglass.common import PositionIntervalMap
 
-warnings.filterwarnings("ignore")
-logging.getLogger("spyglass").setLevel(logging.CRITICAL)
-logging.getLogger("datajoint").setLevel(logging.CRITICAL)
-logging.getLogger("pynwb").setLevel(logging.CRITICAL)
-logging.getLogger("hdmf").setLevel(logging.CRITICAL)
-
-# Project imports are intentionally placed after warning/logger silencing
-# so that import-time chatter from spyglass/datajoint/pynwb is suppressed.
-from continuum_swr_replay.data_loaders.events import load_dios  # noqa: E402
-from continuum_swr_replay.data_loaders.lfp import get_ripple, get_theta  # noqa: E402
-from continuum_swr_replay.data_loaders.position import get_position_info  # noqa: E402
-from continuum_swr_replay.data_loaders.spikes import get_spike_data  # noqa: E402
-from continuum_swr_replay.data_loaders.utils import get_epoch_info  # noqa: E402
-from continuum_swr_replay.decoding import identifiers  # noqa: E402
+from continuum_swr_replay.data_loaders.events import load_dios
+from continuum_swr_replay.data_loaders.lfp import get_ripple, get_theta
+from continuum_swr_replay.data_loaders.position import get_position_info
+from continuum_swr_replay.data_loaders.spikes import get_spike_data
+from continuum_swr_replay.data_loaders.utils import get_epoch_info
+from continuum_swr_replay.decoding import identifiers
 
 
 def check_position(nwb_file_name: str, epoch_name: str) -> dict:
@@ -237,6 +228,10 @@ def check_session(nwb_file_name: str, epoch_name: str, animal: str, date: int) -
 
 
 def main(argv: Sequence[str] | None = None):
+    logging.getLogger("spyglass").setLevel(logging.CRITICAL)
+    logging.getLogger("datajoint").setLevel(logging.CRITICAL)
+    logging.getLogger("pynwb").setLevel(logging.CRITICAL)
+    logging.getLogger("hdmf").setLevel(logging.CRITICAL)
     parser = argparse.ArgumentParser(
         description="Check data availability for all sessions"
     )

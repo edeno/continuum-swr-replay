@@ -1,12 +1,9 @@
 """What the two detection-comparison reports share.
 
-``report_inventory_comparison.py`` and ``report_event_features.py``: the pending
-marking of the memoryless inventories, the caption and quantile wording,
-and reading a run's tables. Sessions are pooled within an animal by
+``scripts/detector_comparison/report_inventory_comparison.py`` and
+``report_event_features.py``: the pending marking of the memoryless
+inventories, the caption and quantile wording, and reading a run's tables. Sessions are pooled within an animal by
 ``analysis.detector_comparison.pooling``.
-
-Not a script. The reports import it as ``scripts.detector_comparison._report``, after
-putting the repo root on ``sys.path``.
 """
 
 from __future__ import annotations

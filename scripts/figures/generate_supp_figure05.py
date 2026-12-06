@@ -14,7 +14,7 @@ here.
 
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
-        criteria (``_covariate_stretch.read_content_stretch``,
+        criteria (``covariate_stretch.read_content_stretch``,
         ``content_covariate_diagram.choose_content_stretch``: among them, the
         arms' histories are filled, so that the history strips vary;
         searched first in Figure S4a's animal, then the other animals; the
@@ -184,7 +184,6 @@ Usage
 from __future__ import annotations
 
 import argparse
-import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -195,22 +194,21 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-import continuum_swr_replay.visualization.figure_utilities as figure_utilities  # noqa: E402
-from continuum_swr_replay import paths  # noqa: E402
+import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models import (
-    content_cohort as cc,  # noqa: E402
+    content_cohort as cc,
 )
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
-from continuum_swr_replay.analysis.replay_models.content.plain_shares import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     LENGTH_CELLS,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.series_comparison import (
     series_run,
 )
-from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
@@ -220,19 +218,19 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (  # n
     read_summaries,
     summaries_record,
 )
-from continuum_swr_replay.runs.io import sha256_file  # noqa: E402
-from continuum_swr_replay.runs.provenance import (  # noqa: E402
+from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.provenance import (
     described_commit,
     produced_by,
 )
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
+from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import (
     rate_covariate_diagram as diagram,
 )
-from continuum_swr_replay.visualization.content_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.content_series_panels import (
     BY_SECOND,
     CLASS_LABELS,
     CLOCK,
@@ -267,25 +265,30 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     stored_terms,
     supported_curve,
 )
-from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
+from continuum_swr_replay.visualization.covariate_stretch import (
+    read_content_stretch,
+    read_decode_frame,
+    read_stretch,
+)
+from continuum_swr_replay.visualization.figure_utilities import (
     save_checked,
     save_figure,
 )
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR  # noqa: E402
-from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
+from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
+from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     SMALL_SIZE,
     check_full_width,
     check_placement,
     set_publication_style,
 )
-from continuum_swr_replay.visualization.rate_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.rate_series_panels import (
     draw_drift,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     ANIMAL_ALPHA,
     ANIMAL_LW,
     CLOCK_LABELS,
@@ -313,14 +316,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (  # noqa
     values_over_animals,
     visit_time_axis,
 )
-from scripts.figures._covariate_stretch import (  # noqa: E402
-    read_content_stretch,
-    read_decode_frame,
-    read_stretch,
-)
-
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
 
 #: The figure's size and panel a's place (in): its width, the room above the
 #: rows, the left edge of the rows (their labels left of it), their width
@@ -1218,6 +1213,8 @@ KEY_ROOM = 0.0
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

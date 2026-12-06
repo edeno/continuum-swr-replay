@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -37,6 +36,10 @@ from continuum_swr_replay.analysis.event_tables.table_contracts import (
     validate_event_arm_table,
     validate_event_patch_table,
 )
+from continuum_swr_replay.analysis.event_tables.table_runner import (
+    publish_replay_tables,
+    read_disjoint_shards,
+)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.paths import (
     BASENAME_TO_TABLE,
@@ -44,14 +47,6 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schema
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.tables._table_runner import (  # noqa: E402
-    publish_replay_tables,
-    read_disjoint_shards,
-)
 
 _SHARD_TABLES = (
     "event_table",
@@ -235,6 +230,11 @@ def assemble_replay_stop_shards(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shard_dirs", nargs="+", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)

@@ -1,6 +1,6 @@
 """The shared fitter against its committed reference outputs.
 
-Each case of ``scripts/checks/_regression_reference.py`` is run again and its
+Each case of ``src/continuum_swr_replay/analysis/regression/reference_cases.py`` is run again and its
 outputs compared with ``data/numpy_reference/<group>.json``, written by
 ``scripts/checks/write_regression_reference.py`` (the commit and the command
 are in each file). The rule: a float within ``1e-11 + 1e-9 |b|`` of its
@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.checks import _regression_reference as reference
+from continuum_swr_replay.analysis.regression import reference_cases as reference
 
 FIXTURE_DIR = Path(__file__).parent / "data" / "numpy_reference"
 

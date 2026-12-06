@@ -22,4 +22,6 @@ nothing from ``analysis``. Importing it, or any of its modules, loads no dask:
   a shared GPU host (``configure_jax_gpu``); it imports JAX only when called.
 - ``threads``: pins the BLAS thread pools to one thread; it imports only the
   standard library, so a runner calls it above its numpy import.
+- ``per_epoch_run``: the epochs a per-epoch measurement makes, each with the
+  decode the event features run recorded for it.
 """

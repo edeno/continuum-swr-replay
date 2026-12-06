@@ -328,7 +328,7 @@ def test_a_rate_run_folder_is_refused_by_the_content_stages(tmp_path, monkeypatc
 
 
 def test_the_launcher_runs_the_content_scripts(simulated, tmp_path, monkeypatch):
-    from scripts.replay_models.rate import launch_rate_series as launch
+    from scripts.replay_models import launch_series as launch
 
     run_dir = _plan(tmp_path)
     args = launch.parser().parse_args(

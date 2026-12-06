@@ -158,7 +158,7 @@ A figure takes both from `series_comparison.series_run`.
   with the script and the commit it was drawn at. A figure of a model run
   records the run and its tables (`series_run_reader.figure_record`); a
   figure of the event inputs records each input with the sha256 of its file
-  or of its folder's manifest (`scripts/figures/_draft_inputs.py:stored_input`;
+  or of its folder's manifest (`visualization/draft_inputs.py:stored_input`;
   Figures 2, 4 and S3), and Figure 1 and S1 the simulated run's settings and
   seeds (and S1 the sweep summary's sha256).
 - The kinds' legend: one strip at the top of a figure that draws SWR and No
@@ -208,7 +208,7 @@ A figure takes both from `series_comparison.series_run`.
   `event_trigger_windows/`, `event_tetrode_holdout/`, the held-out event run,
   the counts by signal and the event features run hold 242 epochs). A draft reads the register's
   analyzed epochs only: the event table's events of those epochs and those
-  epochs' files of the per-epoch inputs (`scripts/figures/_draft_inputs.py:DraftReading`,
+  epochs' files of the per-epoch inputs (`visualization/draft_inputs.py:DraftReading`,
   `epoch_register.analyzed_epoch_files` with `draft`). The figures check the
   manifests of the per-epoch runs they read as the events summary checks them
   (`reported.inputs.output_staleness`): a stale run is refused without the

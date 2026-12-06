@@ -78,7 +78,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time as clock
 from pathlib import Path
 
@@ -91,6 +90,26 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_evidence import restriction_windows as rw
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     require_tetrode_holdout_folds,
+)
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    WINDOW_EVENT_COLUMNS,
+    add_bin_facts_dir_argument,
+    add_cpu_arguments,
+    add_restriction_dir_argument,
+    add_run_arguments,
+    bin_facts_run_dir,
+    configure_logging,
+    cpu_pool,
+    decode_time,
+    event_table_path,
+    file_input,
+    gather,
+    participation_input,
+    restriction_bin_columns,
+    restriction_run_dir,
+    run,
+    run_input,
+    select_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     epoch_windows,
@@ -119,29 +138,6 @@ from continuum_swr_replay.runs.io import (
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.runs.staleness import recorded_sha256
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
-    WINDOW_EVENT_COLUMNS,
-    add_bin_facts_dir_argument,
-    add_cpu_arguments,
-    add_restriction_dir_argument,
-    add_run_arguments,
-    bin_facts_run_dir,
-    cpu_pool,
-    decode_time,
-    event_table_path,
-    file_input,
-    gather,
-    participation_input,
-    restriction_bin_columns,
-    restriction_run_dir,
-    run,
-    run_input,
-    select_epochs,
-)
 
 PRODUCED_BY = produced_by(__file__)
 HOLDOUT_COLUMNS = [*rw.WINDOW_KEYS, "tetrode", "n_bins", "n_spikes"]
@@ -297,6 +293,7 @@ def event_table_note(header_inputs: dict, holdout_manifest: dict) -> dict | None
 
 
 def main(argv: list[str] | None = None) -> None:
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

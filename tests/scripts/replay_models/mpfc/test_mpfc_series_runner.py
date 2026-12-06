@@ -829,7 +829,7 @@ def test_the_assess_scripts_help_names_its_own_option(argv, capsys):
 def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     import shlex
 
-    from scripts.replay_models.rate import launch_rate_series as launch
+    from scripts.replay_models import launch_series as launch
 
     argv = ["--run-dir", str(run), "--stages", "heldout", "--gpus", "2", "3"]
     args = launch.parser().parse_args([*argv, "--penalties", "reml", *HELDOUT])

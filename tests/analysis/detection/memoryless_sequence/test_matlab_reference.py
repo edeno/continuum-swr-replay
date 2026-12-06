@@ -3,6 +3,9 @@
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.detection.memoryless_sequence import (
+    matlab_reference as reference,
+)
 from continuum_swr_replay.analysis.detection.memoryless_sequence.config import (
     MemorylessSequenceConfig,
 )
@@ -24,7 +27,6 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.window_statisti
     aggregate_windows,
     normalize_windows,
 )
-from scripts.checks import _memoryless_reference as reference
 from scripts.checks.compare_memoryless_to_reference import (
     fields_and_thresholds,
     window_counts,

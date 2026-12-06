@@ -31,9 +31,7 @@ Usage::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -45,14 +43,12 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     TRIGGERED_WINDOW_S,
     epoch_trigger_windows,
 )
+from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
+    run,
+)
 from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
 from continuum_swr_replay.paths import EVENT_TRIGGER_WINDOWS_DIR
 from continuum_swr_replay.runs.provenance import produced_by
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_properties._epoch_counts import run  # noqa: E402
 
 
 def measure(

@@ -19,15 +19,14 @@ import pytest  # noqa: E402
 from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
+from continuum_swr_replay.visualization.draft_inputs import DraftReading  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     LEFT,
     RIGHT,
 )
-from scripts.figures._draft_inputs import DraftReading  # noqa: E402
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _figure03_events,
 )
@@ -86,8 +85,6 @@ def drawn(figure):
     ``generate_figure`` refuses texts or panels that run into each other
     (``check_placement``)."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure({"events": _events()}, _rates(figure))
         yield fig
@@ -344,9 +341,9 @@ def _speed_inputs(figure, monkeypatch, tmp_path):
 def _analyze(monkeypatch, analyzed):
     """The register analyzes ``analyzed``."""
     from continuum_swr_replay.data_loaders import epoch_register
-    from scripts.figures import _draft_inputs
+    from continuum_swr_replay.visualization import draft_inputs
 
-    for module in (epoch_register, _draft_inputs):
+    for module in (epoch_register, draft_inputs):
         monkeypatch.setattr(module, "analyzed_epoch_ids", lambda: analyzed)
 
 
@@ -411,12 +408,12 @@ def test_a_draft_carries_its_mark_and_records_it(
     """The figure of a draft carries the sentence small and gray under
     everything it draws, inside the saved page; its provenance records the
     sentence and the epochs read."""
+    from continuum_swr_replay.visualization import draft_inputs
     from continuum_swr_replay.visualization.publication_style import (
         DRAFT_MARK_COLOR,
         SMALL_SIZE,
         draft_note,
     )
-    from scripts.figures import _draft_inputs
 
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
@@ -432,7 +429,7 @@ def test_a_draft_carries_its_mark_and_records_it(
         return {"events": _events()}
 
     monkeypatch.setattr(figure, "read_inputs", read_inputs)
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     saved = {}
     monkeypatch.setattr(
         figure_utilities,

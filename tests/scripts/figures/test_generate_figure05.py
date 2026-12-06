@@ -20,10 +20,8 @@ import pytest  # noqa: E402
 
 from continuum_swr_replay import paths  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     LEFT,
@@ -83,8 +81,6 @@ def drawn(figure):
     """The figure drawn once, in the paper style with DejaVu Sans;
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(_content(figure))
         yield fig

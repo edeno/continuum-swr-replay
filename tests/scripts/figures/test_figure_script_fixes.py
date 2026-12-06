@@ -466,12 +466,12 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
         event_epoch_ids,
     )
     from continuum_swr_replay.data_loaders import epoch_register
-    from scripts.figures import _draft_inputs
+    from continuum_swr_replay.visualization import draft_inputs
 
     epochs = sorted(set(event_epoch_ids(table)))
     monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
     monkeypatch.setattr(
-        _draft_inputs,
+        draft_inputs,
         "analyzed_epoch_files",
         lambda folder, pattern="*.parquet", draft=False: [folder] * len(epochs),
     )

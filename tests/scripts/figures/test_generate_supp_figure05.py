@@ -15,10 +15,8 @@ from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import (  # noqa: E402
     content_covariate_diagram as ccd,
 )
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    set_publication_style,
 )
 from scripts.figures import generate_supp_figure05 as figure  # noqa: E402
 from tests.support._content_rows import content_rows, posterior  # noqa: E402
@@ -32,8 +30,6 @@ def drawn():
     the_stretch = stretch()
     behavior = session_behavior()
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(
             the_stretch,
@@ -101,8 +97,6 @@ def second_page(summary_tables):
     """The second page drawn once, as the first; ``generate_summary_figure``
     runs ``check_placement``."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_summary_figure(summary_tables)
         yield fig
@@ -413,8 +407,6 @@ def third_page(summary_tables):
     """The third page drawn once, as the others; ``generate_curves_figure``
     runs ``check_placement``."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_curves_figure(summary_tables)
         yield fig

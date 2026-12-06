@@ -36,23 +36,16 @@ from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
 
+import matplotlib
+import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-import matplotlib  # noqa: E402
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-
-from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
 )
-from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.pooling import (
     cells_by_animal,
     counts_by_animal,
     directional_by_animal,
@@ -62,19 +55,10 @@ from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa:
     session_tables,
     summed,
 )
-from continuum_swr_replay.analysis.detector_comparison.populations import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.populations import (
     compared_events,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
-    analyzed_epoch_ids,
-)
-from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
-from continuum_swr_replay.paths import inventory_comparison_root  # noqa: E402
-from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
-from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
-from scripts.detector_comparison._report import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
     PENDING,
     PENDING_DETECTORS,
     PENDING_SENTENCE,
@@ -85,6 +69,15 @@ from scripts.detector_comparison._report import (  # noqa: E402
     read_run,
     with_pending,
 )
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+)
+from continuum_swr_replay.parameters import FIGURE_DIR
+from continuum_swr_replay.paths import inventory_comparison_root
+from continuum_swr_replay.runs.cli import add_run_id_argument
+from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 PRODUCED_BY = produced_by(__file__)
 FIGURE_ROOT = FIGURE_DIR / "inventory_comparison"
@@ -1130,6 +1123,7 @@ def write_report(run_dir: Path, figure_root: Path) -> dict[str, list[Path]]:
 
 def main(argv: list[str] | None = None) -> None:
     # CPU only: the package imports JAX, which the report never needs
+    matplotlib.use("Agg")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

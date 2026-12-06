@@ -255,7 +255,7 @@ The review of the restriction and held-out tetrode runs before the
 - [ ] **A branch only a test uses.** `regression/folds.py:capped_groups`' `max_segment_s=None`
   (every segment whole) is used only by a test.
   *When:* at the next change to `capped_groups`.
-- [ ] **`--shards` values not below `--n-shards`.** `_per_event_run.select_epochs` selects
+- [ ] **`--shards` values not below `--n-shards`.** `analysis/event_evidence/per_event_run.select_epochs` selects
   nothing, without a message, for a shard that is not below `--n-shards`.
   *When:* at the next change to the shared runner arguments.
 - [ ] **The "block" names.** `tetrode_holdout.fold_blocks`, `FoldTerms.block` and the
@@ -298,7 +298,7 @@ The review of the restriction and held-out tetrode runs before the
   in `settings`.
   *When:* before the next re-decode, or when one of these runners is resumed across one or
   across a change to its scoring code.
-- [ ] **One GPU-per-worker setup.** `scripts/event_evidence/_per_event_run.use_gpu` repeats the
+- [ ] **One GPU-per-worker setup.** `analysis/event_evidence/per_event_run.use_gpu` repeats the
   environment setup and device check of `runs/device.configure_jax_gpu`, which it cannot call
   because that allows one process per card. Move the shared part into `runs/device` and have
   both use it.

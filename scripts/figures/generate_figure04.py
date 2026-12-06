@@ -74,7 +74,6 @@ and epochs).
 from __future__ import annotations
 
 import argparse
-import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -116,6 +115,10 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
     draw_profiles,
     label_track,
 )
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+)
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
@@ -135,12 +138,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     set_title,
 )
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
-
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 # The track drawn in panel a: one epoch's track graph (every epoch's arms run
 # the same way, ``content_along_arms.check_arm_orientation``).
 TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
@@ -151,7 +148,7 @@ def read_event_inputs(reading: DraftReading | None = None) -> dict:
     the events' content time at each place, their content's distance from the
     animal and the track drawn in a, each kind's number of events in the event
     table (the legend's), and what was read (``"record"``); read by
-    ``reading`` (``_draft_inputs.DraftReading``; in full by default).
+    ``reading`` (``draft_inputs.DraftReading``; in full by default).
 
     In full, the event table and the content-mass folder must hold the epoch
     register's analyzed epochs and the content-mass run must be made from the
@@ -329,6 +326,8 @@ def generate_figure(events: Mapping) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

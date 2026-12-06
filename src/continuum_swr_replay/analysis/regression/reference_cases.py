@@ -33,9 +33,9 @@ an int, alone or in a list: ``3`` does not match ``3.0``, nor ``3.0`` ``3``. A f
 So statuses, reasons, step counts, the columns left out and every count are
 exact. A dict must have the same keys and a list the same length.
 
-Not a script: ``write_regression_reference.py`` writes the cases' outputs and
+``scripts/checks/write_regression_reference.py`` writes the cases' outputs and
 ``tests/analysis/regression/test_reference_fixtures.py`` compares the fitter
-with them; both import it as ``scripts.checks._regression_reference``.
+with them.
 """
 
 from __future__ import annotations

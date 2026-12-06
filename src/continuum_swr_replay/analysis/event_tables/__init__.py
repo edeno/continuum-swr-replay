@@ -19,6 +19,12 @@ The second of three packages in data-flow order: ``behavior`` ->
   and previous arm, merged into the event table.
 - ``table_contracts``: the scientific contracts each table is validated
   against.
+- ``table_runner``: the runner parts the table drivers share (the sessions a
+  build covers, the per-animal shards, publishing a table set);
+  ``scripts/tables/`` runs it.
+- ``epoch_counts_run``: the skeleton of the per-epoch counts runners (each
+  analyzed epoch's decode, over the time inside its well visits, into one
+  ``counts.parquet``); ``scripts/event_properties/`` runs it.
 - ``_common``: the parts the builders share (column orders, posterior and
   response-matrix alignment, NaN-strict reducers).
 """

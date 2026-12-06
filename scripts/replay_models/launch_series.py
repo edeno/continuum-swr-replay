@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
 
-It launches every family, whatever its name says: the plan's ``family`` (the
-rate, content or mPFC series) sets the scripts its stages run
-(``Family.scripts`` of ``series_runner.FAMILIES``).
+It launches every family: the plan's ``family`` (the rate, content or mPFC
+series) sets the scripts its stages run (``Family.scripts`` of
+``series_runner.FAMILIES``).
 
 Reads the run's plan (``fit_<family>_series.py plan``), prints what it will run
 (each stage's pieces, the workers, their cores or cards, the tmux session),
@@ -49,9 +49,9 @@ is passed on to every worker).
 
 Usage::
 
-    python scripts/replay_models/rate/launch_rate_series.py --run-dir <run folder> \\
+    python scripts/replay_models/launch_series.py --run-dir <run folder> \\
         --stages cohort fit read rates summarize --workers 8 --cores-per-worker 4
-    python scripts/replay_models/rate/launch_rate_series.py --run-dir <run folder> \\
+    python scripts/replay_models/launch_series.py --run-dir <run folder> \\
         --stages fit --gpus 2 3 --go
 """
 
@@ -66,13 +66,12 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
+from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
-from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
-from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES  # noqa: E402
-from scripts.replay_models import _series_families  # noqa: E402, F401
+from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
 
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")

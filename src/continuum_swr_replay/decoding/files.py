@@ -4,7 +4,7 @@ A decode writes four files into its folder, each named
 ``{epoch_identifier}_*``: ``data_over_time`` (named for the non-local threshold
 in percent, or for none in a ContFrag decode), ``results.nc``, ``detector.pkl``
 and ``environment.pkl``. The decode runners write these names
-(``scripts/decoding/_decode_runner.py``) and every reader builds them through
+(``scripts/decoding/run_decoding_bandit.py``) and every reader builds them through
 :func:`decode_paths`, so a reader names what was written. The identifier itself,
 with its run suffixes (ripple detector, non-stationary, training type), is built
 and read back by ``decoding.identifiers``, for the runners and ``load_results``

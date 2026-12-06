@@ -28,9 +28,7 @@ Usage::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -45,6 +43,9 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     event_start_windows,
     frame_event_counts,
 )
+from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
+    run,
+)
 from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
 from continuum_swr_replay.paths import (
     EVENT_GAMMA_DIR,
@@ -53,11 +54,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_properties._epoch_counts import run  # noqa: E402
 
 SIGNALS = tuple(f"{band}_z" for band in GAMMA_BANDS)
 """The gamma run's per-bin columns, and the stored windows' signals."""

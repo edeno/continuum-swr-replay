@@ -196,6 +196,12 @@ Tetrode participation and spike rate of non-local events, against Local rest.
 
 `local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`
 
+### `src/continuum_swr_replay/analysis/event_evidence/per_event_run.py`
+
+What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
+
+`configure_logging`, `event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/restriction_totals.py`
 
 The non-local restriction contrasts over all immobile time, and outside SWRs.
@@ -562,6 +568,12 @@ Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
 `Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
 
+### `src/continuum_swr_replay/analysis/regression/mgcv_data_sets.py`
+
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+
+`stop_bins`, `bins_of`, `make_data`
+
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 
 Penalized Newton fit at fixed penalty strengths, in float64.
@@ -591,6 +603,12 @@ Cubic P-splines: a B-spline basis on fixed, equally spaced knots.
 The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 `NoFit`, `PenaltySet`, `PenaltyEntry`, `reml_outcomes`, `FitRecord`
+
+### `src/continuum_swr_replay/analysis/regression/reference_cases.py`
+
+Reference cases of the shared regression fitter, and the rule that compares them.
+
+`plain`, `differences`, `run`
 
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
@@ -650,12 +668,6 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 `run_build_qvals_table`, `main`
 
-### `scripts/decoding/_decode_runner.py`
-
-The flow of a decode runner, and the record of what a runner sets.
-
-`save_results_and_model`, `organize_results`, `run_decode`, `parse_decode_args`
-
 ### `scripts/decoding/measure_decoder_quality.py`
 
 Measure each analyzed epoch's decoder quality: Local-state error, state fractions, calibration.
@@ -672,7 +684,7 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 
 Main script for running continuum neural decoding on spatial bandit task data.
 
-`run_decode`, `main`
+`save_results_and_model`, `organize_results`, `decode_epoch`, `parse_decode_args`, `run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
@@ -692,17 +704,11 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 `swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
-### `scripts/replay_models/_series_families.py`
+### `scripts/replay_models/launch_series.py`
 
-Not a script, and it holds no family: it imports the three series' family modules (``analysis/replay_models/rate/rate_series_family.py``, ``content/content_series_family.py``, ``mpfc/mpfc_series_family.py``), each of which registers its family in the series' runner's :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES` on import, so that a script that imports this module knows every family.
+Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
 
-_No module-level public symbols._
-
-### `scripts/tables/_table_runner.py`
-
-The runner parts the table drivers share.
-
-`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
+`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
 
 ### `scripts/tables/assemble_replay_content_shards.py`
 
@@ -741,30 +747,6 @@ Per-event replay-trajectory rollups, shared by both event-table builders.
 ## Readers and QA
 
 Artifact I/O, provenance gating, and the diagnostics that check the tables and the fits.
-
-### `scripts/checks/_memoryless_reference.py`
-
-The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track.
-
-`ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
-
-### `scripts/checks/_mgcv_data_sets.py`
-
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
-
-`stop_bins`, `bins_of`, `make_data`
-
-### `scripts/checks/_regression_reference.py`
-
-Reference cases of the shared regression fitter, and the rule that compares them.
-
-`plain`, `differences`, `run`
-
-### `scripts/checks/_report.py`
-
-Report helpers shared by the QA and PFC audit scripts: the run's command line, markdown tables.
-
-_No module-level public symbols._
 
 ### `scripts/checks/american_spelling.py`
 
@@ -904,12 +886,6 @@ What each detector does with activity that is not one clean replay.
 
 `main`
 
-### `scripts/detector_comparison/_report.py`
-
-What the two detection-comparison reports share.
-
-`caption_with_pending`, `read_run`, `with_pending`, `per_session`
-
 ### `scripts/detector_comparison/add_state_shares.py`
 
 Add each compared event's Local, No-Spike, non-local and uncertain shares to an event features run.
@@ -951,12 +927,6 @@ Compare the replay-detection inventories, one epoch at a time.
 Does each detector's content reproduce in cells it never saw?
 
 `main`
-
-### `scripts/event_evidence/_per_event_run.py`
-
-What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
-
-`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
 
 ### `scripts/event_evidence/analyze_event_spike_evidence.py`
 
@@ -1023,18 +993,6 @@ The non-local restriction scores summed over the canonical events and their cont
 Summarize the held-out state calibration over the immobile windows inside the well visits.
 
 `epoch_windows`, `main`
-
-### `scripts/event_properties/_epoch_counts.py`
-
-The skeleton the per-epoch counts runners share.
-
-`run`
-
-### `scripts/event_properties/_per_epoch_run.py`
-
-The epochs a per-epoch measurement makes, and the end of a complete run.
-
-`epochs_to_measure`
 
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
@@ -1250,17 +1208,23 @@ Fit the models of the visit rate series, and store the fits.
 
 `make_plan`, `main`
 
-### `scripts/replay_models/rate/launch_rate_series.py`
-
-Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
-
-`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
-
 ### `scripts/replay_models/rate/read_rate_series.py`
 
 Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
 
 `main`
+
+### `src/continuum_swr_replay/analysis/event_tables/epoch_counts_run.py`
+
+The skeleton the per-epoch counts runners share.
+
+`run`
+
+### `src/continuum_swr_replay/analysis/event_tables/table_runner.py`
+
+The runner parts the table drivers share.
+
+`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
