@@ -25,21 +25,13 @@ time, so a reader can see the window the two bracket.
 The hashed file is the file that was read: a table input is its ``.parquet``
 path (the readers refuse ``.pkl``); a ``.pkl`` input is a fitted bundle, hashed
 as it is.
-
-A runner that skips a bundle already fit reads its sidecar against the fit's
-contract (:func:`matching_sidecar`), and removes a stale bundle whole before
-refitting it (:func:`remove_bundle`).
-
-The is_swr content contrast fitter also records the per-SD unit its
-coefficients are stated in, in its provenance record; a figure takes the unit
-from there (:func:`load_per_sd_scale`).
 """
 
 from __future__ import annotations
 
 import json
 import subprocess
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -50,7 +42,7 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import is_nonempty_file, sha256_file, write_json
+from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import git_commit, git_dirty
 from continuum_swr_replay.tables.io import read_attrs, resolved_table_path
 
@@ -62,9 +54,6 @@ __all__ = [
     "check_fit_provenance",
     "recorded_input_paths",
     "require_fresh_inputs",
-    "matching_sidecar",
-    "remove_bundle",
-    "load_per_sd_scale",
 ]
 
 _REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -380,109 +369,3 @@ def require_fresh_inputs(
             f"{Path(artifact_path).name} is stale: {', '.join(stale)} changed "
             "since it was fit. Refit it, or pass --allow-stale to read it anyway."
         )
-
-
-def matching_sidecar(
-    artifact: Path, fit_contract: Mapping[str, object]
-) -> Mapping[str, object] | None:
-    """A bundle's provenance sidecar, when it records exactly `fit_contract`.
-
-    The sidecar is the bundle's commit marker: it is written last and removed
-    before a refit. Whether the rest of the bundle is complete is each
-    runner's own rule.
-
-    Parameters
-    ----------
-    artifact : Path
-        The bundle's primary ``.pkl`` statistics table.
-    fit_contract : Mapping of str to object
-        Every key must be recorded with the same value in the sidecar.
-
-    Returns
-    -------
-    Mapping of str to object or None
-        The sidecar's record; None when the sidecar is missing, empty, not a
-        JSON mapping, or records another value for a contract key.
-    """
-    sidecar = fit_provenance_path(artifact)
-    if not is_nonempty_file(sidecar):
-        return None
-    try:
-        record = json.loads(sidecar.read_text())
-    except (OSError, json.JSONDecodeError, TypeError):
-        return None
-    if not isinstance(record, Mapping):
-        return None
-    if not all(record.get(key) == value for key, value in fit_contract.items()):
-        return None
-    return record
-
-
-def remove_bundle(artifact: Path, companions: Iterable[Path]) -> None:
-    """Remove every component of a previous bundle before refitting.
-
-    Parameters
-    ----------
-    artifact : Path
-        The bundle's primary ``.pkl`` statistics table.
-    companions : iterable of Path
-        The bundle's other files.
-
-    Returns
-    -------
-    None
-        The sidecar, the table and the companions are unlinked, so an
-        interrupted refit can never leave a mixture of old and new components
-        that looks complete on the next run.
-    """
-    fit_provenance_path(artifact).unlink(missing_ok=True)
-    artifact.unlink(missing_ok=True)
-    for path in companions:
-        path.unlink(missing_ok=True)
-
-
-def load_per_sd_scale(provenance_path: str | Path, cohort: str) -> dict[str, float]:
-    """Per-SD units a fitted contrast table states its coefficients in.
-
-    The fitters freeze one pooled SD per raw-scale covariate, over the row
-    support the rungs carrying it are fitted on (the six leaf arms for the arm
-    cohort), and persist it in the run's provenance record. Readers must take
-    the unit from there rather than recomputing an SD of their own: the same
-    covariate measured over all nine candidate arms has a 2.1x larger SD,
-    because the three trunks are structural zeros, and a figure recomputing it
-    would restate every effect in a unit the audited table does not use.
-
-    Parameters
-    ----------
-    provenance_path : str or Path
-        The runner's provenance JSON (``*_provenance.json``).
-    cohort : str
-        Key within ``per_sd_scale`` (``"arm_cohort"`` / ``"patch_cohort"``).
-
-    Returns
-    -------
-    dict of str to float
-        Covariate -> frozen SD, ready to pass as ``aggregate_contrast``'s ``sd``.
-
-    Raises
-    ------
-    FileNotFoundError
-        If the provenance record is absent.
-    KeyError
-        If it carries no ``per_sd_scale`` entry for ``cohort`` -- a record
-        predating the frozen units, whose fits are in an unknown one.
-    """
-    path = Path(provenance_path)
-    if not path.exists():
-        raise FileNotFoundError(
-            f"{path} is required for the per-SD unit the fit's coefficients are "
-            "stated in; re-run the fitter to write it."
-        )
-    scale = json.loads(path.read_text()).get("per_sd_scale") or {}
-    if cohort not in scale:
-        raise KeyError(
-            f"{path} records no per_sd_scale[{cohort!r}]. It predates the frozen "
-            "per-SD units, so the unit its coefficients are stated in is unknown; "
-            "re-run the fitter rather than recomputing an SD here."
-        )
-    return {cov: float(value) for cov, value in scale[cohort].items()}
