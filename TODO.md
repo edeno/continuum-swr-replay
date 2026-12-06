@@ -15,21 +15,12 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Figures that are the supplement of no main figure.** Each supplementary
   figure is the supplement of one main figure (`docs/development.md`, convention
-  11). These are not in `paper/main.tex` and are named for no main figure; each needs
+  11). This one is not in `paper/main.tex` and is named for no main figure; it needs
   a main figure, or a place as panels in a main figure's supplement, before it
   enters the paper: in `reported/questions.py`, `decoder_validation`
-  (`scripts/figures/generate_supp_decoder_validation.py`). (The others listed here
-  were retired with the older behavior model families on 2026-12-05.)
+  (`scripts/figures/generate_supp_decoder_validation.py`).
   *When:* before any of them enters the paper.
 
-- [ ] **The No-Spike trace is computed in the figure script.** Panel b of Figure 2's
-  supplement reads every analyzed epoch's decode frame on each render
-  (`generate_supp_figure02.read_frame_traces`, which also reads panel k's per-animal traces; about 5 minutes with one process): a
-  per-epoch statistic with no stored output, so the panel has no staleness check and
-  its numbers no summary key. Make it an analysis function with a runner and a stored
-  output that the figure reads.
-  *When:* before the caption of panel b quotes a number from it, or when the render
-  time gets in the way.
 - [ ] **Panel letters are written in four places.** The supplement's letters follow
   from its layout (`LAYOUT`), but they are also written in the question list
   (`FIGURES["S2"].panels`), in the events summary's tags (`TAGS`, `"S2a"` and so on)
@@ -37,12 +28,6 @@ Work that is deferred on purpose. Each item says when it should be done.
   four by hand; `test_each_panels_values_carry_its_letter` catches a tag that
   disagrees, the prose has no check.
   *When:* the next time a figure's panels are reordered.
-- [ ] **Convention 10's letter placement is implemented three times.** Figure 2's
-  `place_letters`, Figure 3's letter table and the supplement's loop in
-  `generate_supp_figure02.generate_figure` each place a row's letters at one height
-  and a column's at one left edge. One helper in `visualization/` would keep the rule
-  in one place.
-  *When:* when a fourth figure needs it, or the convention changes.
 
 ## Reproduction
 
@@ -281,16 +266,6 @@ The review of the restriction and held-out tetrode runs before the
   `tests/integration/` of the restriction and held-out tetrode runs take about 13 and 23
   minutes.
   *When:* when the suite's time matters (CI).
-- [ ] **One definition for the two spread panels.** The lead wants
-  Figure 2h's x axis (the width of the other tetrodes' position estimate) measured
-  as the supplement's panel g spread is, by the 95 % HPD length, so that the two
-  panels use one definition. The stored held-out tetrode tables hold only the effective width
-  (`spread_cm`, exp(entropy) place bins times the bin size), so this needs the
-  held-out tetrode run again with the 95 % HPD length of the other tetrodes'
-  distribution stored per window (`scripts/event_evidence/score_tetrode_holdout.py`,
-  a GPU run), then `shared_content.SPREAD_COLUMN` set to it (and its x label
-  added to `generate_figure02.SHARED_XLABELS`).
-  *When:* after the `figure02g-review` branch is merged.
 - [ ] **Is an event's decoded place where silence alone would put it?** Not done and not planned unless a reviewer asks: compare each event's decoded place with the lowest-rate place bins of the saved encoding model (`decoding/encoding_model.py`), where the ground process alone would put it. The split of the held-out tetrode gain into bins with a spike and silent bins (Figure 2's supplement, panel f) and the events' spike rate against matched Local rest (`non_swr_event_spike_rate_hz`, `non_swr_control_spike_rate_hz`) already speak against a silence-driven estimate; events with a wide estimate (`non_swr_shared_content_hundred_to_two_hundred_cm_share_of_events`, `non_swr_shared_content_two_hundred_cm_or_more_share_of_events`) are where it could still hold.
   *When:* only if a reviewer asks.
 
@@ -379,10 +354,7 @@ reviewer's, on a synthetic session of 40,000 rows and 56 columns, 4 threads.
   failure cases and the mgcv comparison again.
   *When:* only if the small-column check gets in the way.
 - [ ] **Contrasts built from the design.** `range_mean_contrast` is given its term's range and
-  curve rows by the caller, and `SDChangeContrast` is given a pooled mean and SD, although the
-  design holds all of them. Note that "per pooled SD" has two meanings in the declared
-  list: for a smooth's SD change it is the SD on one role's rows; for a slope it is the SD
-  over every level on which a slope of that covariate is fitted.
+  curve rows by the caller, although the design holds both.
   *When:* with the first model's design (rate or content).
 - [ ] **The across-session band on a curve's coefficients.** Every session shares one design,
   so a curve is `C beta` with one `C`; a band built on the term's coefficients needs no
