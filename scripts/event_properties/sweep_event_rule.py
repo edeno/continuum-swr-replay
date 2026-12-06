@@ -32,6 +32,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -66,6 +67,11 @@ from continuum_swr_replay.runs.io import (
     analyzed_decodes,
     sha256_file,
     write_json,
+)
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    exit_if_failed,
+    sort_attempts,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
@@ -136,7 +142,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     event_table = table_path("event_table", replay_content_dir())
     events = select_visit_context(read_swr_table(event_table))
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        table = pd.concat(pool.map(_epoch, jobs), ignore_index=True)
+        attempts = list(pool.map(partial(attempt, _epoch), jobs))
+    measured, failed = sort_attempts([identifier for identifier, _ in jobs], attempts)
+    table = pd.concat([counts for _, counts in measured], ignore_index=True)
+    identifiers = [identifier for identifier, _ in measured]
     check_rule_counts(table, events)
     out_dir = args.output_dir or processed_data_dir() / EVENT_RULE_SWEEP_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -148,23 +157,25 @@ def main(argv: Sequence[str] | None = None) -> None:
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
             "subset": ANALYZED_SUBSET,
-            "session_cache": session_cache_record(identifier for identifier, _ in jobs),
+            "session_cache": session_cache_record(identifiers),
             "inputs": {
                 "event_table": {
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),
                 }
             },
-            "n_epochs": len(jobs),
-            "epochs": [identifier for identifier, _ in jobs],
+            "n_epochs": len(identifiers),
+            "epochs": identifiers,
             "settings": {name: list(values) for name, values in SETTINGS.items()},
             "rule": RULE,
             "checks": {"rule_counts_equal_event_table": True},
+            **({"failed": failed} if failed else {}),
         },
         indent=1,
         final_newline=True,
     )
-    print(f"wrote {len(jobs)} epochs to {out_dir / 'counts.parquet'}")
+    print(f"wrote {len(identifiers)} epochs to {out_dir / 'counts.parquet'}")
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

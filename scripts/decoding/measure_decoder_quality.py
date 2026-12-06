@@ -29,6 +29,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -51,7 +52,12 @@ from continuum_swr_replay.decoding.files import (
     epoch_identifier_of,
 )
 from continuum_swr_replay.paths import DECODER_QUALITY_DIR, processed_data_dir
-from continuum_swr_replay.runs.io import sha256_file, write_json
+from continuum_swr_replay.runs.io import requested_analyzed, sha256_file, write_json
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    exit_if_failed,
+    sort_attempts,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
     session_cache_record,
@@ -85,17 +91,21 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     parser.add_argument("--out-dir", type=Path)
     args = parser.parse_args(argv)
+    # a requested epoch the register does not analyze is refused first
+    requested = requested_analyzed(args.epochs) if args.epochs else None
 
     paths = analyzed_decode_files(
         processed_data_dir(), data_over_time_suffix(), require_all=True
     )
-    if args.epochs:
-        wanted = {f"{epoch}{data_over_time_suffix()}" for epoch in args.epochs}
+    if requested is not None:
+        wanted = {f"{epoch}{data_over_time_suffix()}" for epoch in requested}
         paths = [path for path in paths if path.name in wanted]
-        if len(paths) != len(wanted):
-            raise ValueError(f"not all of {args.epochs} are analyzed epochs")
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        measured = list(pool.map(measure_epoch, paths))
+        attempts = list(pool.map(partial(attempt, measure_epoch), paths))
+    measured, failed = sort_attempts(
+        [path.name.removesuffix(data_over_time_suffix()) for path in paths], attempts
+    )
+    measured = [tables for _, tables in measured]
     sessions = pd.concat([s for s, _ in measured], ignore_index=True)
     calibration = pd.concat([c for _, c in measured], ignore_index=True)
 
@@ -121,11 +131,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             "the immobile bins only those inside a well visit",
             "calibration": "median abs(ahead_behind_distance) per 0.1-wide "
             "Local_prob bin, outside excluded time",
+            **({"failed": failed} if failed else {}),
         },
         indent=1,
         final_newline=True,
     )
     print(f"wrote {len(sessions)} epochs to {out_dir}")
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

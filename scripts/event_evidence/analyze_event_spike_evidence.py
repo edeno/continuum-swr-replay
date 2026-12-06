@@ -106,6 +106,8 @@ from continuum_swr_replay.decoding.identifiers import (
     parse_epoch_identifier,
 )
 from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.runs.io import requested_analyzed
+from continuum_swr_replay.runs.per_epoch_run import exit_if_failed
 from continuum_swr_replay.tables.io import write_atomically
 from continuum_swr_replay.visualization.spike_evidence_figures import (
     render_session_figures,
@@ -161,10 +163,14 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
 
-    if args.epoch_identifier:
-        sessions = [args.epoch_identifier]
-    elif args.epoch_identifiers:
-        sessions = [s.strip() for s in args.epoch_identifiers.split(",")]
+    if args.epoch_identifier or args.epoch_identifiers:
+        sessions = (
+            [args.epoch_identifier]
+            if args.epoch_identifier
+            else [s.strip() for s in args.epoch_identifiers.split(",")]
+        )
+        # a requested epoch the register does not analyze is refused first
+        requested_analyzed(sessions)
     elif args.all:
         sessions = find_sessions(None)
     else:
@@ -173,6 +179,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     all_metrics = []
     left_out_rows = []
+    failed: dict[str, str] = {}
     for epoch_id in sessions:
         try:
             metrics_df, context = analyze_session(
@@ -183,8 +190,9 @@ def main(argv: Sequence[str] | None = None) -> None:
             # comparison. Abort instead of writing a selectively incomplete
             # QA result.
             raise
-        except Exception as exc:  # log and continue the sweep
+        except Exception as exc:  # log and continue; the run exits with it at the end
             print(f"  {epoch_id}: FAILED ({type(exc).__name__}: {exc})")
+            failed[epoch_id] = f"{type(exc).__name__}: {exc}"
             continue
         all_metrics.append(metrics_df)
         left_out = context["left_out"]
@@ -217,6 +225,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     if not all_metrics:
         print("No sessions analyzed.")
+        exit_if_failed(failed)
         return
     metrics = pd.concat(all_metrics, ignore_index=True)
     args.output_dir.mkdir(parents=True, exist_ok=True)
@@ -231,6 +240,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"{args.output_dir}"
     )
     if "baseline" not in set(metrics["group"]):
+        exit_if_failed(failed)
         return
     # the statistics the events summary reports from these metrics; they refuse
     # a run in which an epoch has no quiet window to compare with
@@ -245,6 +255,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             n_animals_scored=metrics.groupby("group")["animal"].nunique()
         ).to_string()
     )
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ import argparse
 import zlib
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 
 import numpy as np
 import pandas as pd
@@ -60,7 +61,12 @@ from continuum_swr_replay.runs.io import (
     sha256_file,
     write_json,
 )
-from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    epochs_to_measure,
+    exit_if_failed,
+    write_measured,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
     session_cache_record,
@@ -122,16 +128,20 @@ def main(argv: Sequence[str] | None = None) -> None:
             events["epoch_id"], str(event_table), args.epochs
         )
     ]
-    identifiers = [identifier for identifier, *_ in jobs]
     folder = processed_data_dir() / EVENT_START_REST_THETA_DIR
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        for measured in pool.map(measure_epoch, jobs):
-            identifier = measured.epoch_id.iloc[0]
-            write_parquet_atomically(measured, folder / f"{identifier}.parquet")
-            print(f"{identifier}: {len(measured)} events", flush=True)
+        failed = write_measured(
+            jobs,
+            pool.map(partial(attempt, measure_epoch), jobs),
+            write_parquet_atomically,
+            folder,
+            lambda measured: f"{len(measured)} events",
+        )
+    identifiers = [identifier for identifier, *_ in jobs if identifier not in failed]
     if not args.epochs:
-        remove_unanalyzed_epoch_files(folder, "*.parquet")
+        if not failed:
+            remove_unanalyzed_epoch_files(folder, "*.parquet")
         write_json(
             folder / "manifest.json",
             {
@@ -148,8 +158,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                     label: int(n)
                     for label, n in count_visit_context(table)["n"].items()
                 },
-                "n_epochs": len(jobs),
+                "n_epochs": len(identifiers),
                 "epochs": identifiers,
+                **({"failed": failed} if failed else {}),
                 "n_windows": args.n_windows,
                 "seed": SEED,
                 "start_distance": "track-graph distance (env.distance_between_nodes_) "
@@ -165,6 +176,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             indent=1,
             final_newline=True,
         )
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

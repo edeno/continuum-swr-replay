@@ -228,6 +228,27 @@ def test_the_gamma_pass_measures_the_selected_events_and_reuses_by_table_subset_
     assert manifest["session_cache"]["sha256"] == files_sha256(entries)
 
 
+def test_a_failed_gamma_epoch_removes_no_file_and_fails_the_run(
+    gamma_inputs, monkeypatch
+):
+    """The epoch is recorded as failed, the manifest written, no file of an
+    epoch outside the cohort removed, and the run exits with an error."""
+    folder = gamma.out_dir()
+    folder.mkdir(parents=True)
+    (folder / "other20200101_02_r1_HPC_events.parquet").write_text("")
+
+    def failing(identifier, record, events, n_windows):
+        raise ValueError("simulated failure")
+
+    monkeypatch.setattr(gamma, "epoch_gamma", failing)
+    with pytest.raises(SystemExit, match=f"1 epochs failed: {EPOCH}"):
+        gamma.main([])
+
+    manifest = json.loads((folder / "manifest.json").read_text())
+    assert manifest["epochs"][EPOCH]["status"] == "failed"
+    assert (folder / "other20200101_02_r1_HPC_events.parquet").exists()
+
+
 def test_the_bootstrap_resamples_the_selected_events(processed_data_root, monkeypatch):
     event_table_sha256 = _write_event_table()
     monkeypatch.setattr(bootstrap, "read_swr_table", lambda path: _table())

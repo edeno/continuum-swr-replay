@@ -42,6 +42,7 @@ from continuum_swr_replay.runs.epoch_records import (
     MANIFEST,
     epochs_to_run,
     gather_manifest,
+    read_record,
     write_record,
 )
 from continuum_swr_replay.runs.io import (
@@ -190,11 +191,16 @@ def select_epochs(
 
 
 def gather(output: Path, name: str, header: Mapping[str, Any]) -> dict[str, Any]:
-    """The end of a complete run: remove the files of epochs outside the
-    cohort (``runs.io.remove_unanalyzed_epoch_files``, named in the log), then
-    gather the manifest from the analyzed epochs' records
-    (``runs.epoch_records.gather_manifest``)."""
-    remove_unanalyzed_epoch_files(output, f"*_{name}.json")
+    """The end of a run of every analyzed epoch: when each of them has an
+    ``ok`` record (a complete run), remove the files of epochs outside the
+    cohort (``runs.io.remove_unanalyzed_epoch_files``, named in the log); then
+    gather the manifest from the records (``runs.epoch_records.gather_manifest``).
+    A run with a failed epoch removes nothing."""
+    if all(
+        (read_record(output, epoch_id, name) or {}).get("status") == "ok"
+        for epoch_id in analyzed_epoch_ids()
+    ):
+        remove_unanalyzed_epoch_files(output, f"*_{name}.json")
     return gather_manifest(output, name, header)
 
 
@@ -353,8 +359,9 @@ def run(
 ) -> None:
     """Run ``task(epoch_id, *task_args)`` for each epoch without an ``ok``
     record of this run, write each record as it arrives, then gather the
-    manifest (after a run of every analyzed epoch, :func:`gather`); exit with
-    an error if an epoch failed.
+    manifest (after a run of every analyzed epoch, :func:`gather`, which
+    removes files only when every epoch is ``ok``); exit with an error if an
+    epoch failed.
     """
     output.mkdir(parents=True, exist_ok=True)
     to_run = epochs_to_run(output, name, epochs, header, overwrite)

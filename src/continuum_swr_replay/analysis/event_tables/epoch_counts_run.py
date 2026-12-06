@@ -6,7 +6,9 @@ epoch of the epoch register, which the event features run must mark ``ok``
 (``runs.io.analyzed_decodes``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
 session cache (``behavior.covariates.visit_intervals.well_visit_times``), and write one
-``counts.parquet`` with a ``manifest.json`` beside it. :func:`run` does that;
+``counts.parquet`` with a ``manifest.json`` beside it; an epoch that fails is
+recorded in the manifest's ``failed``, the others are written, and the run
+exits with an error (``runs.per_epoch_run``). :func:`run` does that;
 each script gives its own measurement of one epoch, its output folder and the
 manifest keys that say what it counted. ``measure_trigger_windows.py`` writes
 its windows the same way (``windows.parquet``), its measurement given the
@@ -35,6 +37,11 @@ from continuum_swr_replay.analysis.event_definition.well_visits import in_well_v
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import event_features_root, processed_data_dir
 from continuum_swr_replay.runs.io import analyzed_decodes, write_json
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    exit_if_failed,
+    sort_attempts,
+)
 from continuum_swr_replay.runs.provenance import described_commit
 from continuum_swr_replay.session_cache import (
     session_cache_record,
@@ -125,11 +132,14 @@ def run(
     jobs = analyzed_decodes(
         event_features_root() / args.event_features_run, args.epochs
     )
+    one_epoch = partial(_epoch, measure=measure, with_visits=with_visits)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        tables, records = zip(
-            *pool.map(partial(_epoch, measure=measure, with_visits=with_visits), jobs),
-            strict=True,
-        )
+        attempts = list(pool.map(partial(attempt, one_epoch), jobs))
+    counted_jobs, failed = sort_attempts(
+        [identifier for identifier, _ in jobs], attempts
+    )
+    tables, records = zip(*(result for _, result in counted_jobs), strict=True)
+    identifiers = [identifier for identifier, _ in counted_jobs]
     out_dir = args.output_dir or processed_data_dir() / output_name
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.concat(tables, ignore_index=True)
@@ -141,16 +151,15 @@ def run(
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
             "subset": ANALYZED_SUBSET,
-            "session_cache": session_cache_record(identifier for identifier, _ in jobs),
+            "session_cache": session_cache_record(identifiers),
             "n_epochs": len(tables),
             "bins": BINS,
             **counted,
-            "epochs": {
-                identifier: record
-                for (identifier, _), record in zip(jobs, records, strict=True)
-            },
+            "epochs": dict(zip(identifiers, records, strict=True)),
+            **({"failed": failed} if failed else {}),
         },
         indent=1,
         final_newline=True,
     )
     print(f"wrote {len(tables)} epochs to {out_dir / output_file}")
+    exit_if_failed(failed)

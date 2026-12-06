@@ -43,6 +43,7 @@ import argparse
 import json
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -93,7 +94,12 @@ from continuum_swr_replay.runs.io import (
     sha256_file,
     write_json,
 )
-from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    epochs_to_measure,
+    exit_if_failed,
+    write_measured,
+)
 from continuum_swr_replay.runs.provenance import (
     described_commit,
     produced_by,
@@ -158,12 +164,16 @@ def run_measure(args: argparse.Namespace) -> None:
     folder = out_dir() / "criterion"
     folder.mkdir(parents=True, exist_ok=True)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        for table in pool.map(measure_epoch, jobs):
-            identifier = table.epoch_id.iloc[0]
-            write_parquet_atomically(table, folder / f"{identifier}.parquet")
-            print(f"{identifier}: {len(table)} events", flush=True)
-    if not args.epochs:
+        failed = write_measured(
+            jobs,
+            pool.map(partial(attempt, measure_epoch), jobs),
+            write_parquet_atomically,
+            folder,
+            lambda table: f"{len(table)} events",
+        )
+    if not args.epochs and not failed:
         remove_unanalyzed_epoch_files(folder, "*.parquet")
+    exit_if_failed(failed)
 
 
 # --- stage analyze: inputs -------------------------------------------------------

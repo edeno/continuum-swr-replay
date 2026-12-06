@@ -84,9 +84,11 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import (
     remove_unanalyzed_epoch_files,
+    requested_analyzed,
     sha256_file,
     write_json,
 )
+from continuum_swr_replay.runs.per_epoch_run import exit_if_failed
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
     behavioral_context_cache_path,
@@ -257,6 +259,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         help="quiet-rest and running windows drawn per event",
     )
     args = parser.parse_args(argv)
+    if args.epoch_id:
+        # a requested epoch the register does not analyze is refused first
+        requested_analyzed(args.epoch_id)
 
     event_table = table_path("event_table", replay_content_dir())
     event_table_sha256 = sha256_file(event_table)
@@ -295,7 +300,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                 f"  {identifier}: {result['status']} {result.get('error', '')}",
                 flush=True,
             )
-    if not args.epoch_id:
+    failed = {i: r for i, r in epochs.items() if r["status"] != "ok"}
+    if not args.epoch_id and not failed:
         remove_unanalyzed_epoch_files(out_dir(args.out_name), "*_events.parquet")
     references = [
         json.loads((out_dir(args.out_name) / f"{i}_reference.json").read_text())
@@ -342,8 +348,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         indent=1,
         final_newline=True,
     )
-    n_failed = sum(r["status"] != "ok" for r in epochs.values())
-    print(f"done: {len(epochs) - n_failed} ok, {n_failed} failed")
+    print(f"done: {len(epochs) - len(failed)} ok, {len(failed)} failed")
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":
