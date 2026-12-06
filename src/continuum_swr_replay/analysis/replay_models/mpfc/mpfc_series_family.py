@@ -19,6 +19,8 @@ family has no kinds: the two event kinds are terms of one model. Its unit of
 fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
+- ``plain``: one recording day, after its cohort piece (the observed
+  responses, ``mpfc_series_stages.plain_piece``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
   then the day, then the table's order, so that a model's piece comes after
@@ -45,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import dataclasses
 import functools
 import sys
 import time
@@ -164,7 +167,7 @@ def pieces(plan: rs.Plan, stage: str, tag: str = "") -> list[sp.Piece]:
     pieces."""
     if stage in ("summarize", "heldout_summary", "checks_summary"):
         return [sp.Piece(stage)]
-    if stage == "cohort":
+    if stage in ("cohort", "plain"):
         return [sp.Piece(stage, a, fit_by=d) for a, d in days(plan)]
     if stage == "heldout":
         full = [
@@ -212,6 +215,19 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 #: another format is refused (:func:`cohort_file`): the cohort stage is run
 #: again.
 COHORT_FORMAT = "mpfc_cohort_2"
+
+
+#: What a cohort file, or its provenance, holds for a count it was made
+#: without (a file made before the count was recorded, or a day without its
+#: dropped windows).
+NOT_RECORDED = "not recorded"
+
+
+def dropped_reach_of(stored: dict) -> dict | str:
+    """A cohort file's count of the dropped events whose kernel window covers
+    fitted rows, per epoch (``mpfc_rows.dropped_reach``, the cohort stage's
+    ``dropped_reach``); :data:`NOT_RECORDED` for a file made without it."""
+    return stored.get("dropped_reach", NOT_RECORDED)
 
 
 def cohort_file(path: Path) -> dict:
@@ -837,7 +853,19 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
     choice = cell_choice(plan, day, nwb)
     day = mio.subset_cells(day, choice.cell_ids)
     response = plan.parsed_response
-    stored = {"cell_choice": choice.record, "read": read, "counts": "real"}
+    # the dropped events in no event set whose kernel window covers the day's
+    # rows: the models treat those rows as free of events
+    reach = (
+        NOT_RECORDED
+        if day.dropped_windows is None
+        else mr.dropped_reach(day.rows, day.dropped_windows)
+    )
+    stored = {
+        "cell_choice": choice.record,
+        "read": read,
+        "counts": "real",
+        "dropped_reach": reach,
+    }
     outputs = []
     if response.simulated:
         clock = time.perf_counter()
@@ -885,6 +913,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
             "cell_ids": choice.record["cell_ids"],
             "counts": stored["counts"],
             "events": {name: int(len(e)) for name, e in day.events.items()},
+            "dropped_events_reaching_rows": reach,
             "read": read,
             "seconds": seconds,
         },
@@ -897,7 +926,9 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
 
 
 def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    """One day's and model's fit over the day's cells (module docstring)."""
+    """One day's and model's fit over the day's cells (module docstring), with
+    the day's design's collinearity (``mpfc_series.design_collinearity``)
+    unless ``args.collinearity`` is ``"skip"``."""
     cohort = cohort_path(run_dir, piece.animal, piece.fit_by)
     sp.require_source(
         run_dir, sp.Piece("cohort", piece.animal, fit_by=piece.fit_by), cohort
@@ -915,6 +946,11 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
     clock = time.perf_counter()
     fit = ms.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
     seconds = time.perf_counter() - clock
+    measured = None
+    if args.collinearity == "measure":
+        clock = time.perf_counter()
+        fit = dataclasses.replace(fit, collinearity=ms.design_collinearity(fit.design))
+        measured = time.perf_counter() - clock
     path = fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
     rs.provenance(
@@ -937,6 +973,10 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
                 ),
             },
             "fit_seconds": seconds,
+            # the day's design's collinearity, once for its cells
+            # (mpfc_series.design_collinearity): "skip" leaves it out
+            "collinearity": args.collinearity,
+            "collinearity_seconds": measured,
             # the bytes the fitter's chunks are sized to (None on a CPU); the
             # chunk sizes it chose are not on the fit
             "device_bytes_limit": device_limit(),
@@ -971,7 +1011,13 @@ def _mpfc_load_fit(path: Path) -> object:
 #: The mPFC series (the plan's ``family`` ``mpfc``).
 FAMILIES["mpfc"] = Family(
     "mpfc",
-    tuple(stage for stage in _SERIES_STAGES if stage != "rates"),
+    # the shared stages but ``rates``, with ``plain`` after ``cohort``
+    tuple(
+        s
+        for stage in _SERIES_STAGES
+        if stage != "rates"
+        for s in ((stage, "plain") if stage == "cohort" else (stage,))
+    ),
     (),
     _mpfc_models,
     _mpfc_scenarios,

@@ -56,16 +56,19 @@ __all__ = [
     "HELDOUT_BASE",
     "HELDOUT_TABLES",
     "READING_OF",
+    "UNITS_BELOW_RATE",
     "cell_rates_hz",
     "cell_table",
     "cell_truth",
     "choose_cells",
+    "day_cell_rates",
     "design_table",
     "given_cells",
     "heldout_comparison",
     "heldout_summary",
     "load_day_fit",
     "penalty_table",
+    "plain_summary_tables",
     "population_truth",
     "reading_tables",
     "response_truth",
@@ -73,6 +76,7 @@ __all__ = [
     "stored_fit",
     "subset_cells",
     "summary_tables",
+    "units_at_rate",
 ]
 
 #: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
@@ -129,6 +133,21 @@ def cell_rates_hz(day: mr.DayRows) -> np.ndarray:
     ``(n_cells,)``, in the order of ``day.cells``."""
     seconds = float((day.rows["bin_end_s"] - day.rows["bin_start_s"]).sum())
     return np.asarray(day.counts).sum(axis=0, dtype=np.int64) / seconds
+
+
+def day_cell_rates(day: mr.DayRows) -> pd.DataFrame:
+    """Each cell's firing rate over the day's rows (:func:`cell_rates_hz`):
+    ``animal``, ``session_date``, ``cell_id``, ``rate_hz``, in the order of
+    ``day.cells``."""
+    animal, date = mr.day_of(day.rows)
+    return pd.DataFrame(
+        {
+            "animal": animal,
+            "session_date": date,
+            mr.CELL: day.cells[mr.CELL].to_numpy(dtype=np.int64),
+            "rate_hz": cell_rates_hz(day),
+        }
+    )
 
 
 def choose_cells(day: mr.DayRows, n: int, *, seed: int) -> CellChoice:
@@ -446,14 +465,95 @@ def _safe(text: str) -> str:
     return re.sub(r"[^A-Za-z0-9._-]", "_", text)
 
 
+#: The table of a summary made with a firing-rate setting
+#: (:func:`summary_tables`' ``min_rate_hz``): per day, the units left out.
+UNITS_BELOW_RATE = "units_below_rate"
+
+
+def units_at_rate(
+    tables: Mapping[str, pd.DataFrame], cell_rates: pd.DataFrame, min_rate_hz: float
+) -> tuple[dict[str, pd.DataFrame], pd.DataFrame]:
+    """The reading tables over the units whose rate over the day's rows is at
+    or above ``min_rate_hz``, and per day the units left out.
+
+    Parameters
+    ----------
+    tables : mapping of str to pd.DataFrame
+        The reading tables; a table without ``cell_id`` (the design) is kept
+        whole.
+    cell_rates : pd.DataFrame
+        :func:`day_cell_rates` of the days read.
+    min_rate_hz : float
+
+    Returns
+    -------
+    kept : dict of str to pd.DataFrame
+    below : pd.DataFrame
+        One row per day of the tables: ``animal``, ``session_date``,
+        ``min_rate_hz``, ``n_units`` (the day's units read), ``n_units_kept``,
+        ``n_units_left_out`` and ``left_out_cell_ids`` (JSON).
+
+    Raises
+    ------
+    ValueError
+        If a unit read has no rate.
+    """
+    keys = ["animal", "session_date", mr.CELL]
+    text = dict.fromkeys(keys[:2], str)
+    rates = cell_rates.astype(text).set_index(keys)["rate_hz"]
+    read = pd.concat(
+        [t[keys].astype(text) for t in tables.values() if mr.CELL in t],
+        ignore_index=True,
+    ).drop_duplicates()
+    index = pd.MultiIndex.from_frame(read)
+    missing = ~index.isin(rates.index)
+    if missing.any():
+        raise ValueError(
+            f"no rate for {int(missing.sum())} units read, among them "
+            f"{list(index[missing][:3])}"
+        )
+    keep = set(index[(rates.reindex(index) >= min_rate_hz).to_numpy()])
+    kept = {}
+    for name, table in tables.items():
+        if mr.CELL not in table:
+            kept[name] = table
+            continue
+        own = pd.MultiIndex.from_frame(table[keys].astype(text))
+        kept[name] = table[own.isin(keep)].reset_index(drop=True)
+    rows = []
+    for (animal, date), units in read.groupby(["animal", "session_date"], sort=True):
+        ids = sorted(units[mr.CELL].astype(int).tolist())
+        left = [c for c in ids if (animal, date, c) not in keep]
+        rows.append(
+            {
+                "animal": animal,
+                "session_date": date,
+                "min_rate_hz": float(min_rate_hz),
+                "n_units": len(ids),
+                "n_units_kept": len(ids) - len(left),
+                "n_units_left_out": len(left),
+                "left_out_cell_ids": json.dumps(left),
+            }
+        )
+    return kept, pd.DataFrame(rows)
+
+
 def summary_tables(
     tables: Mapping[str, pd.DataFrame],
     *,
     n_draws: int,
     seed: int,
+    min_rate_hz: float | None = None,
+    cell_rates: pd.DataFrame | None = None,
 ) -> tuple[dict[str, pd.DataFrame], dict[str, str]]:
     """The readings of a run over cells, days and animals, and the errors by
     name (a summary that fails is listed; the others are made).
+
+    With ``min_rate_hz`` (default None: every unit), every table, the
+    per-unit tables as well as their reductions, is over the units whose
+    firing rate over the day's rows (``cell_rates``) is at or above it
+    (:func:`units_at_rate`), and :data:`UNITS_BELOW_RATE` counts per day the
+    units left out.
 
     From the reading tables of every fit read (:func:`reading_tables`,
     concatenated by name):
@@ -485,12 +585,30 @@ def summary_tables(
     tables : mapping of str to pd.DataFrame
     n_draws, seed : int
         The bootstrap over the animals.
+    min_rate_hz : float, optional
+        The firing rate (Hz) a unit needs to be summarized; None for every
+        unit.
+    cell_rates : pd.DataFrame, optional
+        :func:`day_cell_rates` of the days read; needed with ``min_rate_hz``.
 
     Returns
     -------
     made : dict of str to pd.DataFrame
     errors : dict of str to str
+
+    Raises
+    ------
+    ValueError
+        With ``min_rate_hz`` and no ``cell_rates``, or a unit read without a
+        rate.
     """
+    below = None
+    if min_rate_hz is not None:
+        if cell_rates is None:
+            raise ValueError(
+                "a firing-rate setting needs the cells' rates (cell_rates)"
+            )
+        tables, below = units_at_rate(tables, cell_rates, min_rate_hz)
     out: dict[str, pd.DataFrame] = dict(tables)
     errors: dict[str, str] = {}
     draws = {"n_draws": n_draws, "seed": seed}
@@ -573,7 +691,57 @@ def summary_tables(
                 f"beside_variants/{name}__{_safe(model)}",
                 lambda t=table, m=model: mss.beside_variants(t, m),
             )
+    if below is not None:
+        out[UNITS_BELOW_RATE] = below
     return out, errors
+
+
+def plain_summary_tables(
+    differences: pd.DataFrame,
+    window_counts: pd.DataFrame,
+    *,
+    n_draws: int,
+    seed: int,
+) -> dict[str, pd.DataFrame]:
+    """The observed responses of a run (the ``plain`` stage's tables) over
+    units, days and animals.
+
+    The per-unit curves are ``plain_responses.plain_curves`` of the
+    differences, the difference in Hz and the log ratio, each term one set,
+    reward state and events choice; they are reduced as the fitted curves are
+    (:func:`summary_tables`): ``plain_curves__by_day`` (the mean and the SD
+    over the day's units, ``cell_curves_by_day``, ``cell_sd_by_day``),
+    ``plain_curves__over_animals`` (``curves_over_animals``) and
+    ``plain_curves__spread_over_days`` (``spread_of_days``); with
+    ``plain_window_counts``, the days' matched-window counts as they are.
+
+    Parameters
+    ----------
+    differences : pd.DataFrame
+        ``plain_responses.plain_differences`` of the days.
+    window_counts : pd.DataFrame
+        ``plain_responses.MatchedWindows.counts`` of the days, with the day.
+    n_draws, seed : int
+        The bootstrap over the animals.
+    """
+    from . import plain_responses as pr
+
+    curves = pd.concat(
+        [pr.plain_curves(differences, v) for v in ("difference_hz", "log_ratio")],
+        ignore_index=True,
+    )
+    by_day = pd.concat(
+        [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)],
+        ignore_index=True,
+    )
+    return {
+        "plain_window_counts": window_counts,
+        "plain_curves__by_day": by_day,
+        "plain_curves__over_animals": mss.curves_over_animals(
+            by_day, n_draws=n_draws, seed=seed
+        ),
+        "plain_curves__spread_over_days": mss.spread_of_days(by_day),
+    }
 
 
 # --- The readings joined to their truth ------------------------------------------------

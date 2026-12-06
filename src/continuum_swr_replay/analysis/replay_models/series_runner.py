@@ -422,7 +422,7 @@ def stage_scripts(series: str) -> dict[str, str]:
     ``scripts/replay_models/<series>/{fit,read,assess}_<series>_series.py``."""
     by_script = {
         "fit": ("cohort", "fit"),
-        "read": ("read", "rates", "summarize"),
+        "read": ("read", "plain", "rates", "summarize"),
         "assess": ("heldout", "heldout_summary", "checks", "checks_summary"),
     }
     return {

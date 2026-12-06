@@ -184,8 +184,10 @@ def code_state(repo: Path = REPO) -> dict:
 #: and make no fit: a run of the real response may run them at a later clean
 #: commit than its plan's, so that a new reading does not force a refit (the
 #: lead, 2026-12-03). Each piece's provenance records the commit that made it.
+#: ``plain`` fits the rule: it reads the stored cohort files and makes no fit.
 STAGES_OF_STORED_OUTPUTS: tuple[str, ...] = (
     "read",
+    "plain",
     "rates",
     "summarize",
     "checks",
@@ -199,6 +201,8 @@ STAGES_OF_STORED_OUTPUTS: tuple[str, ...] = (
 #: The stages, in the order they run, and what one piece of each is.
 STAGES: dict[str, str] = {
     "cohort": "an animal: its cohort rows of every kind of the run",
+    "plain": "a recording day: the observed responses around its events and "
+    "matched control windows",
     "fit": "an animal, kind and model: the fit at each unit of the run",
     "read": "an animal, kind, model and unit: the unit tables of the fit",
     "rates": "an animal and rate kind: the plain rates and the event rule's drop",

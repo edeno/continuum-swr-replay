@@ -3,7 +3,9 @@ its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py``
 (``scripts/replay_models/mpfc/``) run on the shared runner's pieces
 (``series_runner``, the family ``mpfc`` of ``mpfc_series_family``):
 
-- ``read`` (:func:`read_piece`) and ``summarize`` (:func:`summarize_piece`);
+- ``plain`` (:func:`plain_piece`), ``read`` (:func:`read_piece`) and
+  ``summarize`` (:func:`summarize_piece`; with a firing-rate setting, its own
+  folder and status, :func:`rate_tag`, :func:`summary_folder`);
 - ``heldout`` (:func:`heldout_piece`, :func:`heldout_full_fit_piece`) and
   ``heldout_summary`` (:func:`heldout_summary_piece`), whose folds' REML
   search starts as :data:`FOLD_STARTS` says (``assess_mpfc_series.py``'s
@@ -19,6 +21,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import math
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -28,13 +31,16 @@ import pandas as pd
 from continuum_swr_replay.runs import series_pieces as sp
 
 from .. import series_runner as rs
+from . import mpfc_rows as mr
 from . import mpfc_series as ms
 from . import mpfc_series_checks as chk
 from . import mpfc_series_comparison as cmp
 from . import mpfc_series_io as mio
 from . import mpfc_series_statistics as mss
+from . import plain_responses as pr
 from .mpfc_series_family import (
     NAME,
+    NOT_RECORDED,
     TRUTH_PARTS,
     cohort_file,
     cohort_path,
@@ -48,9 +54,68 @@ from .mpfc_series_family import (
 )
 
 FAMILY = NAME
+#: The prefix of a summary's settings tag (:func:`rate_tag`).
+_RATE_TAG = "min_rate_"
 #: Where each fold's REML search starts (``--fold-starts``, set by
 #: ``assess_mpfc_series.py``'s ``main``; ``mpfc_series_comparison.FOLD_STARTS``).
 FOLD_STARTS = {"value": "cold"}
+
+
+# --- The observed responses -----------------------------------------------------------
+
+#: The tables of one ``plain`` piece (:func:`plain_tables`).
+PLAIN_TABLES: tuple[str, ...] = ("rates", "differences", "windows", "window_counts")
+
+
+def plain_tables(day, *, seed: int) -> dict[str, pd.DataFrame]:
+    """A day's observed responses (``plain_responses``), by table name:
+    ``windows`` (one matched control window per event of every set, clear of
+    every event, kernel window and dropped event; ``matched_windows`` with
+    ``seed``: each event's window, or why it has none), ``window_counts``
+    (per set, the events with and without a window by reason, with the day),
+    ``rates`` (``peri_event_rates``: every unit's rate at each lag on the
+    event side and the control side) and ``differences``
+    (``plain_differences``: the event rate less the control rate and their
+    log ratio, with bands from the counts)."""
+    windows = pr.matched_windows(day, seed=seed)
+    rates = pr.peri_event_rates(day, windows)
+    animal, date = mr.day_of(day.rows)
+    return {
+        "rates": rates,
+        "differences": pr.plain_differences(rates),
+        "windows": windows.windows,
+        "window_counts": pd.concat(
+            [
+                pd.DataFrame(
+                    {"animal": [animal] * len(windows.counts), "session_date": date}
+                ),
+                windows.counts,
+            ],
+            axis=1,
+        ),
+    }
+
+
+def plain_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
+    """One day's observed responses (:func:`plain_tables`, the run's seed),
+    from its stored cohort file (``plain/<piece>/<table>.parquet``)."""
+    cohort = _cohort(run_dir, piece)
+    day = cohort_file(cohort)["day"]
+    folder = Path(run_dir) / "plain" / piece.name
+    record = {
+        "cohort": str(cohort),
+        "seed": plan.seed,
+        "n_dropped_windows": NOT_RECORDED
+        if day.dropped_windows is None
+        else int(len(day.dropped_windows)),
+    }
+    outputs = []
+    for name, table in plain_tables(day, seed=plan.seed).items():
+        out = folder / f"{name}.parquet"
+        rs.write_parquet(out, table, plan)
+        rs.provenance(plan, piece, out, record)
+        outputs.append(out)
+    return outputs
 
 
 def read_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
@@ -120,11 +185,97 @@ def cell_counts(cells: pd.DataFrame) -> pd.DataFrame:
     return cells.groupby(keys, sort=True).size().rename("n_cells").reset_index()
 
 
-def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    """The run's summaries (module docstring)."""
+def cell_rates_of(run_dir: Path, read: Sequence[sp.Piece]) -> pd.DataFrame:
+    """Each unit's firing rate over its day's rows
+    (``mpfc_series_io.day_cell_rates``) for the days of the pieces read, from
+    each day's cohort file (its cohort piece must be ok and unchanged)."""
+    return pd.concat(
+        [
+            mio.day_cell_rates(cohort_file(_cohort(run_dir, p))["day"])
+            for p in {sp.Piece("cohort", p.animal, fit_by=p.fit_by): p for p in read}
+        ],
+        ignore_index=True,
+    )
+
+
+def rate_tag(min_rate_hz: float) -> str:
+    """The settings tag of a summary made with a firing-rate setting:
+    ``min_rate_<value>hz``, the value as Python writes a float (``0.5``,
+    ``1e-05``), so that the tag reads back to it (:func:`rate_of_tag`) and is
+    a safe folder name (digits, ``.``, ``e``, ``+``, ``-``).
+
+    Raises
+    ------
+    ValueError
+        If the value is not finite or below zero.
+    """
+    value = float(min_rate_hz)
+    if not (math.isfinite(value) and value >= 0):
+        raise ValueError(f"a firing-rate setting is finite and not below 0: {value}")
+    return f"{_RATE_TAG}{value!r}hz"
+
+
+def rate_of_tag(tag: str) -> float | None:
+    """The firing-rate setting of a summary's tag (:func:`rate_tag`); None
+    for the default summary (no tag)."""
+    if not tag:
+        return None
+    return float(tag.removeprefix(_RATE_TAG).removesuffix("hz"))
+
+
+def summary_folder(run_dir: Path, tag: str = "") -> Path:
+    """Where a summary goes: ``summaries/`` by default (the folder the
+    reported values and Figure 7 read), ``summaries__<tag>/`` for a summary
+    made with a firing-rate setting (:func:`rate_tag`), whose piece has its
+    own status (``pieces/summarize__<tag>/``)."""
+    return Path(run_dir) / ("summaries" if not tag else f"summaries__{tag}")
+
+
+def plain_summary(
+    run_dir: Path, plan: rs.Plan, args, min_rate_hz: float | None
+) -> tuple[dict, dict, dict | None]:
+    """The ``plain`` stage's tables over units, days and animals
+    (``mpfc_series_io.plain_summary_tables``), the errors by name, and their
+    completeness (``series_runner.completeness`` of the stage); nothing when
+    no ``plain`` piece is ok (the stage was not run). With a firing-rate
+    setting, over the units at or above it."""
+    found, _ = rs.planned_sources(run_dir, plan, ("plain",))
+    if not found:
+        return {}, {}, None
+    read, complete = rs.completeness(run_dir, plan, ("plain",), args.allow_partial)
+    tables = rs.gathered(run_dir, read)
+    differences = tables["differences"]
+    if min_rate_hz is not None:
+        kept, _ = mio.units_at_rate(
+            {"differences": differences}, cell_rates_of(run_dir, read), min_rate_hz
+        )
+        differences = kept["differences"]
+    try:
+        made = mio.plain_summary_tables(
+            differences, tables["window_counts"], n_draws=plan.n_draws, seed=plan.seed
+        )
+    except Exception as error:  # listed with the others
+        return {}, {"plain": f"{type(error).__name__}: {error}"}, complete
+    return made, {}, complete
+
+
+def summarize_piece(
+    plan: rs.Plan, piece: sp.Piece, run_dir: Path, args, tag: str = ""
+) -> list[Path]:
+    """The run's summaries (module docstring), in :func:`summary_folder`, with
+    the ``plain`` stage's when it ran (:func:`plain_summary`); with a
+    firing-rate setting (the tag, :func:`rate_tag`), over the units at or
+    above it, the units left out counted per day
+    (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting and those counts in
+    each table's provenance."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
+    min_rate_hz = rate_of_tag(tag)
     made, errors = mio.summary_tables(
-        rs.gathered(run_dir, read), n_draws=plan.n_draws, seed=plan.seed
+        rs.gathered(run_dir, read),
+        n_draws=plan.n_draws,
+        seed=plan.seed,
+        min_rate_hz=min_rate_hz,
+        cell_rates=None if min_rate_hz is None else cell_rates_of(run_dir, read),
     )
     if "cells" in made:
         made["cell_counts"] = cell_counts(made["cells"])
@@ -137,9 +288,39 @@ def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list
     columns = dict(complete["columns"])
     if response.simulated:
         columns |= {"scenario": response.scenario, "seed": response.seed}
-    folder = Path(run_dir) / "summaries"
-    return rs.write_summaries(
-        plan, piece, folder, made, errors, {**complete, "columns": columns}
+    folder = summary_folder(run_dir, tag)
+    extra = None
+    if min_rate_hz is not None and mio.UNITS_BELOW_RATE in made:
+        below = made[mio.UNITS_BELOW_RATE]
+        extra = {
+            "min_rate_hz": min_rate_hz,
+            "units_below_rate": {
+                f"{a}__{d}": int(n)
+                for a, d, n in below[
+                    ["animal", "session_date", "n_units_left_out"]
+                ].itertuples(index=False)
+            },
+        }
+    plain, plain_errors, plain_complete = plain_summary(
+        run_dir, plan, args, min_rate_hz
+    )
+    errors |= plain_errors
+    outputs = []
+    if plain:
+        plain_columns = dict(plain_complete["columns"])
+        if response.simulated:
+            plain_columns |= {"scenario": response.scenario, "seed": response.seed}
+        outputs = rs.write_summaries(
+            plan,
+            piece,
+            folder,
+            plain,
+            None,
+            {**plain_complete, "columns": plain_columns},
+            extra,
+        )
+    return outputs + rs.write_summaries(
+        plan, piece, folder, made, errors, {**complete, "columns": columns}, extra
     )
 
 
