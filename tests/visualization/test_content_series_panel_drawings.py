@@ -330,8 +330,8 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
 def test_b_and_c_draw_each_classs_even_share(drawn):
     """b's and c's cells: the dashed even share of the class, its mean
     number of arms over nine (four arms for the other patches' wells in the
-    made-up tables: 4/9); "even" named in b's arrival cells where its level
-    is new (the first group and the other patches' arms);
+    made-up tables: 4/9); "even" named where its level is new: right of the
+    first group's leaving cell, in the other patches' arms' arrival cell;
     one y axis for b from 0 to at least 0.75, labeled once."""
     level = {"current": 1 / 9, "previous": 1 / 9, "other": 4 / 9}
     named = []
@@ -345,8 +345,8 @@ def test_b_and_c_draw_each_classs_even_share(drawn):
             np.testing.assert_allclose(line.get_ydata(), [level[stem]] * 2)
             named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
     assert named == [
-        figure.panel_axes(drawn, f"class_{stem}_arrival")
-        for stem in ("current", "other")
+        figure.panel_axes(drawn, name)
+        for name in ("class_current_leaving", "class_other_arrival")
     ]
     b = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[1]]
     assert {ax.get_ylim() for ax in b} == {b[0].get_ylim()}
