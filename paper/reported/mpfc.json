@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "7c3696cabc24",
+ "commit": "b2dc9132f950",
  "code": {
-  "head": "7c3696cabc2444f89f56052ecf7c698296df81ea",
+  "head": "b2dc9132f950b20957176b32cc1211c9d2005259",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -279,7 +279,7 @@
     "code_sha256": "8133412923d37ad6f993929536560851aafb17fbdf8763fe0392601a679d12f7"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py": {
-    "sha256": "16c2b916890fd1d1ebacf09e3bfbe20646443c2da187a635f48327240bf79b8d",
+    "sha256": "470426f14fa92278ea24e31e1582f83f9051d753ba92b4063b7fd9e99fcb9674",
     "code_sha256": "81d8b04ad3467698f0f71d4a0f04f00e07ff582646a90e41bd79e923d4e9acf5"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py": {
@@ -291,8 +291,8 @@
     "code_sha256": "d57226b4d54c1eea5356a231f7ba1f209646b580ad9910c4e135b39748bd0f84"
    },
    "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py": {
-    "sha256": "492c60bd5b056fd71d8576723f03e34c983ea6c75d79db8ba505fb2241e47ed4",
-    "code_sha256": "2af5b9d0e417bb6718a53f276a6f5392e8113dc7f193fbb3f36f778b4a8cd264"
+    "sha256": "2414566783e6d5e8783dfdecbe7f3928c21e39d5fef106e8d5d8da0490fad1b8",
+    "code_sha256": "a24ee16e9d49d00c04bfd420ee2e94caa9b8638fd63d03f35f45dd920e6ea794"
    },
    "src/continuum_swr_replay/analysis/replay_models/rate/__init__.py": {
     "sha256": "3f143601967213b58a14d7e6f990d081590054f9cc97f78993022f7d02b81c60",
