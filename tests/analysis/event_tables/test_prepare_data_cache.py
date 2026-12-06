@@ -80,9 +80,9 @@ def fake_payload():
 
 
 @pytest.fixture
-def patched(tmp_path, monkeypatch, fake_payload):
-    """Redirect the cache to tmp_path and count/serve load_data calls."""
-    monkeypatch.setattr(pdm, "SESSION_CACHE_DIR", tmp_path)
+def patched(processed_data_root, monkeypatch, fake_payload):
+    """Point the default cache under a temporary data root and count/serve
+    load_data calls."""
     calls = {"n": 0}
     trials, experiences, g = fake_payload
 
@@ -100,7 +100,9 @@ def patched(tmp_path, monkeypatch, fake_payload):
     # via setitem so we don't trigger its PEP-562 __getattr__ (which would
     # import spyglass) while setting up the fake.
     monkeypatch.setitem(dl.__dict__, "load_data", _fake_load_data)
-    return calls, tmp_path
+    cache_dir = pdm.session_cache_dir()
+    cache_dir.mkdir(parents=True)
+    return calls, cache_dir
 
 
 def test_cold_calls_spyglass_and_writes_cache(patched, fake_session, fake_payload):
@@ -357,8 +359,6 @@ def test_canonical_build_aborts_instead_of_publishing_a_partial_session_set(
         "epoch_name": "02_r1",
         "session_id": "rat20200101_02_r1_HPC",
     }
-    # run_prepare_data points the behavioral cache at the output folder.
-    monkeypatch.setattr(pdm, "SESSION_CACHE_DIR", pdm.SESSION_CACHE_DIR)
     monkeypatch.setattr(
         prepare_cli, "find_sessions", lambda max_per_animal=None: [session]
     )
@@ -401,7 +401,7 @@ def test_cache_only_population_fails_if_any_session_is_unavailable(monkeypatch):
         },
     ]
 
-    def one_missing(session, *, from_cache):
+    def one_missing(session, *, from_cache, cache_dir=None):
         if "20200102" in session["nwb_file_name"]:
             return None, None, None, False
         return (
@@ -464,3 +464,92 @@ def test_cached_port_experiences_read_the_entry_and_refuse_a_miss(
         pdm.cached_port_experiences(fake_session["session_id"]), experiences
     )
     assert calls["n"] == 1  # served from the cache
+
+
+def _write_entry(cache_dir, session, payload, departure):
+    """A current cache entry under ``cache_dir`` whose one visit ends at ``departure``."""
+    trials, experiences, graph = payload
+    experiences = experiences.copy()
+    experiences[["departure_time", "first_poke_out_time", "final_poke_out_time"]] = (
+        departure
+    )
+    path = pdm.behavioral_context_cache_path(session, cache_dir=cache_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(path, "wb") as f:
+        pickle.dump(
+            {
+                "cache_schema_version": pdm.BEHAVIORAL_CONTEXT_CACHE_VERSION,
+                "trials": trials,
+                "port_experiences": experiences,
+                "track_graph": graph,
+            },
+            f,
+        )
+
+
+def test_each_read_reads_the_folder_it_is_given_and_otherwise_the_default(
+    processed_data_root, fake_session, fake_payload
+):
+    """Two reads in one process with two folders read their own; a read given
+    no folder reads the default, also after a read that was given one."""
+    epoch = fake_session["session_id"]
+    first, second = processed_data_root / "first", processed_data_root / "second"
+    default = pdm.session_cache_dir()
+    assert default == processed_data_root / "replay_content" / "_session_cache"
+    for folder, departure in ((first, 2.0), (second, 3.0), (default, 4.0)):
+        _write_entry(folder, fake_session, fake_payload, departure)
+
+    assert pdm.well_visit_times(epoch, cache_dir=first)[1].tolist() == [2.0]
+    assert pdm.well_visit_times(epoch, cache_dir=second)[1].tolist() == [3.0]
+    assert pdm.well_visit_times(epoch)[1].tolist() == [4.0]
+    departures = pdm.cached_port_experiences(epoch, cache_dir=first)["departure_time"]
+    assert departures.tolist() == [2.0]
+    assert pdm.cached_port_experiences(epoch)["departure_time"].tolist() == [4.0]
+    version = pdm.BEHAVIORAL_CONTEXT_CACHE_VERSION
+    assert pdm.session_cache_record([epoch], cache_dir=first)["path"] == str(
+        first / version
+    )
+    assert pdm.session_cache_record([epoch])["path"] == str(default / version)
+    assert (
+        pdm.session_cache_record([epoch], cache_dir=first)["sha256"]
+        != pdm.session_cache_record([epoch])["sha256"]
+    )
+
+
+def test_the_table_build_leaves_the_default_cache_folder_unchanged(
+    processed_data_root, monkeypatch, tmp_path
+):
+    """The table driver's --behavior-cache-dir travels down its calls; a later
+    read in the same process still reads the default folder."""
+    session = {
+        "nwb_file_name": "rat20200101_.nwb",
+        "epoch_name": "02_r1",
+        "session_id": "rat20200101_02_r1_HPC",
+    }
+    monkeypatch.setattr(
+        prepare_cli, "find_sessions", lambda max_per_animal=None: [session]
+    )
+    monkeypatch.setattr(prepare_cli, "load_contingency", lambda path: None)
+    seen = []
+
+    def read_context(session, *, from_cache, cache_dir=None):
+        seen.append(cache_dir)
+        return None, None, None, False
+
+    monkeypatch.setattr(prepare_cli, "load_behavioral_context", read_context)
+    default = pdm.session_cache_dir()
+    given = tmp_path / "given_cache"
+
+    with pytest.raises(RuntimeError, match="1 of 1 session"):
+        prepare_cli.main(
+            [
+                "--output-dir",
+                str(tmp_path / "out"),
+                "--behavior-cache-dir",
+                str(given),
+                "--cache-only",
+            ]
+        )
+
+    assert seen == [given.resolve()]
+    assert pdm.session_cache_dir() == default

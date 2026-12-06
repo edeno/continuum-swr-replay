@@ -34,7 +34,7 @@ def test_process_session_cache_parity(tmp_path, monkeypatch):
     session = sessions[0]
 
     # Isolate the cache so the test never touches the canonical _session_cache.
-    monkeypatch.setattr(pdm, "SESSION_CACHE_DIR", tmp_path)
+    cache_dir = tmp_path
     try:
         cont = load_contingency(replay_content_dir() / "qvals_table.parquet")
     except ValueError as exc:
@@ -43,12 +43,16 @@ def test_process_session_cache_parity(tmp_path, monkeypatch):
             raise
         pytest.fail(f"materialized qvals requires canonical regeneration: {exc}")
 
-    cold = pdm.build_session_tables(session, contingency=cont, from_cache=False)
+    cold = pdm.build_session_tables(
+        session, contingency=cont, from_cache=False, cache_dir=cache_dir
+    )
     assert cold is not None, "session could not be loaded (missing trials/track_graph)"
 
     # Cache must now exist; warm pass reads it (no Spyglass).
-    assert pdm.behavioral_context_cache_path(session).exists()
-    warm = pdm.build_session_tables(session, contingency=cont, from_cache=True)
+    assert pdm.behavioral_context_cache_path(session, cache_dir=cache_dir).exists()
+    warm = pdm.build_session_tables(
+        session, contingency=cont, from_cache=True, cache_dir=cache_dir
+    )
     assert warm is not None
 
     for key in _FRAMES:

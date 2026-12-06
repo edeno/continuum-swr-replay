@@ -138,11 +138,14 @@ class Tables:
         return visit_covariates(bins, experiences, self.qvals)
 
 
-def cached_experiences(key: Sequence[str]) -> pd.DataFrame:
-    """One session's port experiences, from the session cache only."""
+def cached_experiences(
+    key: Sequence[str], *, cache_dir: Path | None = None
+) -> pd.DataFrame:
+    """One session's port experiences, from the session cache only (``cache_dir``,
+    default ``prepare_data.session_cache_dir``)."""
     from continuum_swr_replay.analysis.event_tables import prepare_data
 
-    return prepare_data.cached_port_experiences(epoch_id(key))
+    return prepare_data.cached_port_experiences(epoch_id(key), cache_dir=cache_dir)
 
 
 @functools.cache

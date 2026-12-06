@@ -55,6 +55,7 @@ import argparse
 import logging
 import sys
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
@@ -327,8 +328,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(argv)
-    if args.behavior_cache_dir is not None:
-        prepare_data.SESSION_CACHE_DIR = args.behavior_cache_dir.resolve()
+    # The cache the port experiences are read from, passed down to every read.
+    cache_dir = (
+        None if args.behavior_cache_dir is None else args.behavior_cache_dir.resolve()
+    )
 
     # Every covariate is known on every bin inside the visit.
     check_in_visit_timing(
@@ -344,7 +347,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     sessions = stops[list(SESSION_COLUMNS)].drop_duplicates()
     logger.info("Building the visits of %d sessions...", len(sessions))
     visits, session_counts = session_visits(
-        stops, qvals, excluded_intervals_by_session(stops)
+        stops,
+        qvals,
+        excluded_intervals_by_session(stops),
+        experiences_of=partial(cached_experiences, cache_dir=cache_dir),
     )
     n_without_excluded = sum(c["n_excluded_intervals"] == 0 for c in session_counts)
     logger.info(
@@ -363,7 +369,8 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "the canonical stop table"
             ),
             "session_cache": prepare_data.session_cache_record(
-                [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)]
+                [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)],
+                cache_dir=cache_dir,
             ),
             "weighting": (
                 "each visit once, with its whole-visit outcome; the model weights "

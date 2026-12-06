@@ -493,7 +493,7 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
 
 @pytest.mark.parametrize("problem", ["subset", "session_cache"])
 def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
-    offline, monkeypatch, tmp_path, problem
+    offline, monkeypatch, tmp_path, processed_data_root, problem
 ):
     """Quiet rest is the rest inside a well visit: a gamma reference whose
     manifest records another subset, or none, or another session cache's
@@ -508,7 +508,6 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
 
     figure = offline("scripts.figures.generate_supp_figure03")
     analyze(monkeypatch, ["e"])
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", tmp_path / "cache")
     entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")

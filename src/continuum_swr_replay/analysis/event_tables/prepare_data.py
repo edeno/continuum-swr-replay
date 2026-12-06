@@ -10,8 +10,9 @@ tables and derives the assembly-level columns, and
 joined event-arm table. The table drivers in ``scripts/tables`` (the session
 loops, the shard assembly and the publishing) call these.
 
-Also the home of the behavioral-context cache (:func:`load_behavioral_context`,
-:func:`session_cache_dir`), the per-session pickle of the Spyglass trials,
+Also the home of the behavioral-context cache (:func:`load_behavioral_context`;
+its default folder is :func:`session_cache_dir`, and every reader takes a
+``cache_dir``), the per-session pickle of the Spyglass trials,
 port experiences and track graph,
 and of :func:`well_visit_times`, an epoch's well visits read from it, with
 the record a time-masked output keeps of them (:func:`session_cache_record`,
@@ -83,20 +84,19 @@ from continuum_swr_replay.tables.versions import (
     assert_versions_compatible,
 )
 
-SESSION_CACHE_DIR: Path | None = None
-"""The per-session cache of the Spyglass-sourced behavioral context and track
-graph, populated on every full run and read by ``--from-cache`` to skip
-``load_data``. Set by the table drivers (``--behavior-cache-dir``, or the
-output folder's ``_session_cache``); None means
-``paths.replay_content_dir() / "_session_cache"``, resolved when read
-(:func:`session_cache_dir`)."""
-
 
 def session_cache_dir() -> Path:
-    """:data:`SESSION_CACHE_DIR`, or ``<replay_content_dir()>/_session_cache`` while unset."""
-    if SESSION_CACHE_DIR is None:
-        return replay_content_dir() / "_session_cache"
-    return SESSION_CACHE_DIR
+    """The default session cache, ``<replay_content_dir()>/_session_cache``,
+    read at call time.
+
+    The per-session cache of the Spyglass-sourced behavioral context and track
+    graph, populated on every full run and read by ``--from-cache`` to skip
+    ``load_data``. Every reader of the cache takes a ``cache_dir`` that
+    defaults to this folder; a command that reads another folder
+    (``--behavior-cache-dir``, or the table driver's output folder's
+    ``_session_cache``) passes it down.
+    """
+    return replay_content_dir() / "_session_cache"
 
 
 PORT_EXPERIENCE_CACHE_COLUMNS = (
@@ -122,10 +122,15 @@ OUTCOME_CLOCK_TRIAL_COLUMNS = (
 )
 
 
-def behavioral_context_cache_path(session: dict) -> Path:
-    """Return the versioned cache path without mutating an older cache bundle."""
+def behavioral_context_cache_path(
+    session: dict, *, cache_dir: Path | None = None
+) -> Path:
+    """Return the versioned cache path without mutating an older cache bundle.
+
+    ``cache_dir`` is the cache folder (default :func:`session_cache_dir`).
+    """
     return (
-        session_cache_dir()
+        (session_cache_dir() if cache_dir is None else cache_dir)
         / BEHAVIORAL_CONTEXT_CACHE_VERSION
         / f"{session['session_id']}.pkl"
     )
@@ -195,13 +200,14 @@ def _cache_entry_problem(cached: dict) -> str | None:
 
 
 def load_behavioral_context(
-    session: dict, *, from_cache: bool
+    session: dict, *, from_cache: bool, cache_dir: Path | None = None
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None, object | None, bool]:
     """Return trials, port experiences, graph, and cache status.
 
     These behavioral inputs are pulled from Spyglass (the ~3 h cost of a full
     run) and pickled to
-    :func:`session_cache_dir` keyed by ``session_id`` so a covariate-only
+    ``cache_dir`` (default :func:`session_cache_dir`) keyed by ``session_id``
+    so a covariate-only
     rebuild (``from_cache=True``) can skip ``load_data`` entirely.
 
     ``from_cache=True`` reads the cache when present and otherwise falls back
@@ -217,7 +223,7 @@ def load_behavioral_context(
     are treated as cache misses and re-fetched from Spyglass; they are never
     silently interpreted under the current covariate definition.
     """
-    cache_path = behavioral_context_cache_path(session)
+    cache_path = behavioral_context_cache_path(session, cache_dir=cache_dir)
     if from_cache and cache_path.exists():
         cached = _read_cache_entry(cache_path)
         problem = _cache_entry_problem(cached)
@@ -271,7 +277,9 @@ def load_behavioral_context(
     return trials, port_experiences, track_graph, False
 
 
-def cached_port_experiences(epoch_id: str) -> pd.DataFrame:
+def cached_port_experiences(
+    epoch_id: str, *, cache_dir: Path | None = None
+) -> pd.DataFrame:
     """An epoch's port experiences, read from the session cache only.
 
     Read from the behavioral-context cache entry the table builders wrote
@@ -285,6 +293,8 @@ def cached_port_experiences(epoch_id: str) -> pd.DataFrame:
     epoch_id : str
         The epoch identifier, such as ``"chimi20200212_02_r1_HPC"``: the
         cache's key.
+    cache_dir : Path, optional
+        The cache folder (default :func:`session_cache_dir`).
 
     Returns
     -------
@@ -298,7 +308,9 @@ def cached_port_experiences(epoch_id: str) -> pd.DataFrame:
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    cache_path = behavioral_context_cache_path({"session_id": epoch_id})
+    cache_path = behavioral_context_cache_path(
+        {"session_id": epoch_id}, cache_dir=cache_dir
+    )
     if not cache_path.exists():
         raise FileNotFoundError(
             f"{epoch_id} has no session cache entry ({cache_path}); the table "
@@ -311,7 +323,9 @@ def cached_port_experiences(epoch_id: str) -> pd.DataFrame:
     return cached["port_experiences"]
 
 
-def well_visit_times(epoch_id: str) -> tuple[np.ndarray, np.ndarray]:
+def well_visit_times(
+    epoch_id: str, *, cache_dir: Path | None = None
+) -> tuple[np.ndarray, np.ndarray]:
     """An epoch's well visits: each one's first poke-in and final poke-out.
 
     A well visit is one port experience, from ``arrival_time`` (the first
@@ -324,6 +338,8 @@ def well_visit_times(epoch_id: str) -> tuple[np.ndarray, np.ndarray]:
     epoch_id : str
         The epoch identifier, such as ``"chimi20200212_02_r1_HPC"``: the
         cache's key.
+    cache_dir : Path, optional
+        The cache folder (default :func:`session_cache_dir`).
 
     Returns
     -------
@@ -337,14 +353,18 @@ def well_visit_times(epoch_id: str) -> tuple[np.ndarray, np.ndarray]:
     ValueError
         If its entry is off the current behavioral-context contract.
     """
-    experiences = prepare_port_experiences(cached_port_experiences(epoch_id))
+    experiences = prepare_port_experiences(
+        cached_port_experiences(epoch_id, cache_dir=cache_dir)
+    )
     return (
         experiences["arrival_time"].to_numpy(dtype=float),
         experiences["departure_time"].to_numpy(dtype=float),
     )
 
 
-def session_cache_record(epoch_ids: Iterable[str]) -> dict[str, object]:
+def session_cache_record(
+    epoch_ids: Iterable[str], *, cache_dir: Path | None = None
+) -> dict[str, object]:
     """The record a time-masked output keeps of the well visits it read.
 
     An output whose content depends on the visits (quiet rest, immobile time
@@ -357,6 +377,9 @@ def session_cache_record(epoch_ids: Iterable[str]) -> dict[str, object]:
     ----------
     epoch_ids : iterable of str
         The epochs the output read the visits of.
+    cache_dir : Path, optional
+        The cache folder they were read from (default
+        :func:`session_cache_dir`).
 
     Returns
     -------
@@ -369,18 +392,23 @@ def session_cache_record(epoch_ids: Iterable[str]) -> dict[str, object]:
         If an epoch has no cache entry.
     """
     paths = [
-        behavioral_context_cache_path({"session_id": identifier})
+        behavioral_context_cache_path({"session_id": identifier}, cache_dir=cache_dir)
         for identifier in sorted(set(epoch_ids))
     ]
+    folder = session_cache_dir() if cache_dir is None else cache_dir
     return {
-        "path": str(session_cache_dir() / BEHAVIORAL_CONTEXT_CACHE_VERSION),
+        "path": str(folder / BEHAVIORAL_CONTEXT_CACHE_VERSION),
         "n_files": len(paths),
         "sha256": files_sha256(paths),
     }
 
 
 def session_cache_staleness(
-    manifest: Mapping[str, Any], epoch_ids: Iterable[str], what: str
+    manifest: Mapping[str, Any],
+    epoch_ids: Iterable[str],
+    what: str,
+    *,
+    cache_dir: Path | None = None,
 ) -> str | None:
     """Why a time-masked output was not made from the current well visits, or None.
 
@@ -394,6 +422,8 @@ def session_cache_staleness(
         cache entries.
     what : str
         The output, for the note.
+    cache_dir : Path, optional
+        The cache folder (default :func:`session_cache_dir`).
 
     Raises
     ------
@@ -403,7 +433,7 @@ def session_cache_staleness(
     recorded = recorded_sha256(manifest, "session_cache")
     if recorded is None:
         return f"{what} records no session-cache SHA-256; rerun it before citing"
-    current = session_cache_record(epoch_ids)["sha256"]
+    current = session_cache_record(epoch_ids, cache_dir=cache_dir)["sha256"]
     if recorded != current:
         return (
             f"{what} was made from other well visits than the current session "
@@ -414,14 +444,19 @@ def session_cache_staleness(
 
 
 def time_mask_staleness(
-    manifest: Mapping[str, Any], epoch_ids: Iterable[str], what: str
+    manifest: Mapping[str, Any],
+    epoch_ids: Iterable[str],
+    what: str,
+    *,
+    cache_dir: Path | None = None,
 ) -> str | None:
     """Why a time-masked output is not over the analyses' subset and the current
     well visits, or None: ``cohort_selection.subset_staleness`` and
-    :func:`session_cache_staleness`, joined."""
+    :func:`session_cache_staleness` (in ``cache_dir``, default
+    :func:`session_cache_dir`), joined."""
     notes = [
         subset_staleness(manifest, what),
-        session_cache_staleness(manifest, epoch_ids, what),
+        session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),
     ]
     return "; ".join(note for note in notes if note) or None
 
@@ -431,8 +466,12 @@ def build_session_tables(
     contingency: pd.DataFrame | None = None,
     *,
     from_cache: bool = False,
+    cache_dir: Path | None = None,
 ) -> dict[str, pd.DataFrame] | None:
     """Run all four builders on one session; return the four frames or ``None``.
+
+    The behavioral context is read through :func:`load_behavioral_context`
+    from ``cache_dir`` (default :func:`session_cache_dir`).
 
     Returns ``None`` only when the session cannot be loaded (missing
     trials or track graph). Sessions whose decoder produced no
@@ -469,7 +508,7 @@ def build_session_tables(
     # Behavioral context + track_graph come from Spyglass (slow; the ~3 h/full-run cost),
     # unless served from the per-session cache (--from-cache).
     trials, port_experiences, track_graph, hit_cache = load_behavioral_context(
-        session, from_cache=from_cache
+        session, from_cache=from_cache, cache_dir=cache_dir
     )
     if trials is None or port_experiences is None or track_graph is None:
         return None

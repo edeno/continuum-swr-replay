@@ -919,7 +919,6 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     outside = inside.iloc[[3]].assign(event_id=99, visit_context="track_leaf_arm")
     _write_event_table(pd.concat([inside, outside]))
     _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", root / "cache")
     entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")
