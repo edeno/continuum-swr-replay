@@ -45,7 +45,6 @@ Usage
 import argparse
 import logging
 import string
-import warnings
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -204,13 +203,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 from continuum_swr_replay.visualization.signal_share_panels import draw_share_by_signal
 from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 
 # ---------------------------------------------------------------------------
@@ -1323,6 +1315,13 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     inputs = read_inputs()
     # the commit is read before the figure's own files are overwritten
     record = {

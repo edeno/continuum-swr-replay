@@ -21,6 +21,7 @@ from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     check_journal_limits,
     drawn_extent,
+    set_publication_style,
 )
 from scripts.figures import generate_supp_figure02 as figure  # noqa: E402
 from tests.support._figure02_tables import (  # noqa: E402
@@ -269,6 +270,16 @@ def test_the_layout_settles_in_the_font_of_a_machine_without_arial():
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure.generate_figure(_statistics())
     plt.close(fig)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def paper_style():
+    """The paper figures' style, which the script sets in ``main`` and not at
+    import: set here for every test of the module, and undone after it."""
+    with plt.rc_context():
+        figure.figure_utilities.set_figure_defaults(context="paper")
+        set_publication_style()
+        yield
 
 
 @pytest.fixture(scope="module")
