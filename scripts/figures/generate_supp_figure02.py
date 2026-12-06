@@ -40,6 +40,17 @@ values and questions in ``reported/questions.py``.
 Usage
 -----
     python scripts/figures/generate_supp_figure02.py
+    python scripts/figures/generate_supp_figure02.py --draft
+
+``--draft`` renders a marked draft, as Figure 2's (``generate_figure02.py``):
+the stored inputs were made before the canonical tables' rebuild and hold
+epochs outside the cohort, which the script refuses without it. A draft reads
+the events of the analyzed epochs and those epochs' part of each input
+(``visualization/draft_inputs.py``), carries the draft's mark, and records the
+mark's sentence, the epochs read and why a stored input is stale in its
+provenance file. One input is a summary over its epochs and cannot be read in
+part (panel a's calibration bins): a draft draws it as stored and records the
+epochs it holds as a reason.
 """
 
 import argparse
@@ -142,6 +153,8 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+    coverage_refusal,
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
@@ -156,7 +169,12 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
-from continuum_swr_replay.visualization.draft_inputs import panel_refusal
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+    events_in_epochs,
+    panel_refusal,
+)
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -447,8 +465,17 @@ AGREEMENT_LIGHT_TEXT_FROM = 55.0
 # ---------------------------------------------------------------------------
 
 
-def read_inputs() -> dict:
+def read_inputs(reading: DraftReading | None = None) -> dict:
     """The figure's statistics, as the events summary reads them.
+
+    Parameters
+    ----------
+    reading : DraftReading, optional
+        How the inputs are read (``draft_inputs.DraftReading``; in full by
+        default). A draft (``--draft``) reads the event table's events of the
+        analyzed epochs and those epochs' part of each per-epoch input, and
+        keeps why a stored input is stale for the draft's record instead of
+        refusing it.
 
     Returns
     -------
@@ -477,11 +504,14 @@ def read_inputs() -> dict:
     Raises
     ------
     ValueError
-        If a held-out event run, or what it was made from, is not current
-        (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
+        If, unless a draft, a held-out event run, or what it was made from, is
+        not current (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to
+        make again).
     """
+    reading = reading or DraftReading()
+    draft = reading.draft
     inputs = default_inputs()
-    table = read_swr_table(inputs.event_table)
+    table = reading.rows(read_swr_table(inputs.event_table))
     epochs = event_table_epochs(table, rel(inputs.event_table))
     events = select_visit_context(table)
     # the left-out split: the held-out tetrode run over the selected events, as
@@ -492,20 +522,29 @@ def read_inputs() -> dict:
             epochs,
             events["event_id"],
             rel(inputs.tetrode_holdout),
+            draft=draft,
         )
     )
-    heldout, refusal = read_figure_restriction(inputs, epochs)
-    if refusal is not None:
+    heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
+    if refusal is not None and not draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS["outside_distance"], *refusal))
+    if refusal is not None:
+        reading.stale(refusal[0])
     read = {
-        "state_calibration": read_state_calibration(inputs.state_calibration_in_visits),
-        "nonlocal_probability": read_nonlocal_probability(inputs.nonlocal_probability),
-        "decoded_distance": read_decoded_distance(inputs.decoder_quality),
-        "rule_sweep": read_rule_sweep(inputs.event_rule_sweep, inputs.event_table),
+        "state_calibration": read_state_calibration(
+            inputs.state_calibration_in_visits, reading
+        ),
+        "nonlocal_probability": read_nonlocal_probability(
+            inputs.nonlocal_probability, reading
+        ),
+        "decoded_distance": read_decoded_distance(inputs.decoder_quality, reading),
+        "rule_sweep": read_rule_sweep(
+            inputs.event_rule_sweep, inputs.event_table, reading
+        ),
         "boundary_timing": boundary_timing_statistics(boundary_offsets(events), events),
         "nonlocal_mua": (
-            read_mua_shares(inputs.nonlocal_by_signal),
-            read_mua_states(inputs.state_by_signal),
+            read_mua_shares(inputs.nonlocal_by_signal, draft),
+            read_mua_states(inputs.state_by_signal, draft),
         ),
         "left_out_split": {
             column: holdout_statistics(holdout, "event", column)
@@ -522,9 +561,9 @@ def read_inputs() -> dict:
             heldout.events, heldout.time_sums, heldout.bin_s
         ),
     }
-    read.update(read_traces(inputs.trigger_windows, events))
+    read.update(read_traces(inputs.trigger_windows, events, draft))
     read["detector_agreement"] = read_detector_agreement(
-        inputs.event_features_run, events
+        inputs.event_features_run, events, draft
     )
     # the kinds' legend counts the events the panels read; the record is
     # saved beside the figure
@@ -541,7 +580,16 @@ def read_inputs() -> dict:
     }
 
 
+def _analyzed_rows(table: pd.DataFrame, reading: DraftReading) -> pd.DataFrame:
+    """The rows of a per-epoch table (``epoch_id``) the figure reads: with the
+    draft reading, those of the analyzed epochs; in full, every row."""
+    if not reading.draft:
+        return table
+    return table[table["epoch_id"].isin(analyzed_epoch_ids())]
+
+
 def _refuse_stale(
+    reading: DraftReading,
     folder: Path,
     panel: str,
     rerun: str,
@@ -553,40 +601,59 @@ def _refuse_stale(
     (``cohort_selection.output_staleness``): not made from the current event
     table (when ``event_table`` is given), not over the analyses' subset, or,
     for a time-masked output (``epoch_ids`` given), not from the current well
-    visits."""
+    visits. A draft keeps the reason for its record instead
+    (``DraftReading.stale``)."""
     reason = output_staleness(
-        folder, event_table_sha256=sha256_file(event_table), epoch_ids=epoch_ids
+        folder,
+        event_table_sha256=None if event_table is None else sha256_file(event_table),
+        epoch_ids=epoch_ids,
     )
-    if reason is not None:
+    if reason is None:
+        return
+    if not reading.draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS[panel], reason, rerun))
+    reading.stale(reason)
 
 
-def read_state_calibration(folder: Path) -> pd.DataFrame:
+def read_state_calibration(folder: Path, reading: DraftReading) -> pd.DataFrame:
     """The calibration panel's bins: the held-out state calibration over the
     immobile windows inside the well visits, as the events summary reads it
     (``state_evidence.calibration_statistics``' bins, written by
     ``scripts/event_evidence/summarize_state_calibration_in_visits.py``).
 
+    The bins are a summary over the epochs the folder's manifest lists, so a
+    draft cannot read the analyzed epochs' part: it reads the bins as stored
+    and keeps the epochs outside the cohort as a reason for its record.
+
     Raises
     ------
     ValueError
-        If the summary was not made over the analyses' subset from the current
-        well visits, or not over the analyzed epochs.
+        If the summary lacks an analyzed epoch, or, unless a draft, was not
+        made over the analyses' subset from the current well visits or holds
+        an epoch outside the cohort.
     """
     epochs = list(read_output_manifest(folder)["epochs"])
     _refuse_stale(
-        folder, "state_calibration",
+        reading, folder, "state_calibration",
         "scripts/event_evidence/summarize_state_calibration_in_visits.py",
         epoch_ids=epochs,
     )  # fmt: skip
-    require_analyzed_epochs(epochs, f"Figure 2's supplement: {rel(folder)}")
+    source = f"Figure 2's supplement: {rel(folder)}"
+    if reading.draft:
+        missing = coverage_refusal(epochs, source, ignore_outside=True)
+        if missing is not None:
+            raise ValueError(missing)
+        reading.stale(coverage_refusal(epochs, source))
+    else:
+        require_analyzed_epochs(epochs, source)
     return pd.read_csv(folder / "calibration_bins.csv")
 
 
-def read_traces(folder: Path, events: pd.DataFrame) -> dict:
+def read_traces(folder: Path, events: pd.DataFrame, draft: bool = False) -> dict:
     """The No-Spike panel's trace and the traces panel's, from the stored
     windows around event starts and No-Spike starts
-    (``epoch_measurements.read_trigger_windows``).
+    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
+    epochs' windows only).
 
     Returns
     -------
@@ -607,7 +674,7 @@ def read_traces(folder: Path, events: pd.DataFrame) -> dict:
         per-epoch measurement.
     """
     try:
-        windows, epochs = read_trigger_windows(folder)
+        windows, epochs = read_trigger_windows(folder, draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -625,13 +692,15 @@ def read_traces(folder: Path, events: pd.DataFrame) -> dict:
     }
 
 
-def read_nonlocal_probability(folder: Path) -> pd.DataFrame:
+def read_nonlocal_probability(folder: Path, reading: DraftReading) -> pd.DataFrame:
     """The non-local probability panel's distribution: ``nonlocal_probability.animal_probability_distribution``
     of the stored counts (``scripts/decoding/measure_nonlocal_probability.py``),
     refused when they were not made over the analyses' subset from the current
-    well visits, as the events summary marks their values pending."""
-    counts = pd.read_parquet(folder / "counts.parquet")
+    well visits, as the events summary marks their values pending (a draft
+    reads the analyzed epochs' counts and keeps the reason)."""
+    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
     _refuse_stale(
+        reading,
         folder,
         "nonlocal_probability",
         "scripts/decoding/measure_nonlocal_probability.py",
@@ -640,29 +709,34 @@ def read_nonlocal_probability(folder: Path) -> pd.DataFrame:
     return animal_probability_distribution(counts)
 
 
-def read_decoded_distance(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_decoded_distance(
+    folder: Path, reading: DraftReading
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The decoded-place panel's lines: ``quality_metrics.animal_distance_by_local_probability``
     of the decoder-quality run's table (``calibration.parquet``), as the events
-    summary reads it."""
+    summary reads it (a draft reads the analyzed epochs' rows)."""
     return animal_distance_by_local_probability(
-        pd.read_parquet(folder / "calibration.parquet")
+        _analyzed_rows(pd.read_parquet(folder / "calibration.parquet"), reading)
     )
 
 
-def read_rule_sweep(folder: Path, event_table: Path) -> pd.DataFrame:
+def read_rule_sweep(
+    folder: Path, event_table: Path, reading: DraftReading
+) -> pd.DataFrame:
     """The sweep panel's statistics (``rule_sweep.sweep_statistics`` of the
     stored per-epoch counts), as the events summary reads them.
 
     Raises
     ------
     ValueError
-        If the counts were not made from the current event table over the
-        analyses' subset and the current well visits, or do not hold the
-        analyzed epochs.
+        If the counts do not hold the analyzed epochs, or, unless a draft
+        (which reads the analyzed epochs' counts and keeps the reason), were
+        not made from the current event table over the analyses' subset and
+        the current well visits.
     """
-    counts = pd.read_parquet(folder / "counts.parquet")
+    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
     _refuse_stale(
-        folder, "rule_sweep", "scripts/event_properties/sweep_event_rule.py",
+        reading, folder, "rule_sweep", "scripts/event_properties/sweep_event_rule.py",
         event_table=event_table, epoch_ids=counts["epoch_id"].unique(),
     )  # fmt: skip
     require_analyzed_epochs(
@@ -671,7 +745,7 @@ def read_rule_sweep(folder: Path, event_table: Path) -> pd.DataFrame:
     return sweep_statistics(counts)
 
 
-def read_mua_shares(folder: Path) -> pd.DataFrame:
+def read_mua_shares(folder: Path, draft: bool = False) -> pd.DataFrame:
     """The MUA panel's shares: each animal's non-local share of its immobile
     time bins inside the well visits, by MUA
     (``nonlocal_by_signal.animal_nonlocal_shares`` of the stored counts), as the
@@ -685,7 +759,7 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
         analyzed epochs (``epoch_measurements.checked_reference``, as Figure 2i).
     """
     try:
-        counts = read_checked(folder, "counts by signal")
+        counts = read_checked(folder, "counts by signal", draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -698,23 +772,31 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
     return animal_nonlocal_shares(counts, "mua")
 
 
-def read_detector_agreement(run: Path, events: pd.DataFrame) -> pd.DataFrame:
+def read_detector_agreement(
+    run: Path, events: pd.DataFrame, draft: bool = False
+) -> pd.DataFrame:
     """Panel m: ``agreement_matrix.agreement_matrix`` of the event features run
     ``run``, over the non-local events of ``events`` (the selected events) and
     the other detectors' events whose first sample is inside a well visit
-    (each ok epoch's visits from the session cache), as Figure 2e reads them."""
+    (each ok epoch's visits from the session cache), as Figure 2e reads them;
+    with ``draft``, the events of the analyzed epochs only."""
     visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
-    return agreement_matrix(
-        read_memberships(run, read_directional(run), visits, events["event_id"])
+    memberships = read_memberships(
+        run, read_directional(run), visits, events["event_id"]
     )
+    if draft:
+        memberships = events_in_epochs(
+            memberships.rename(columns={"day": "session_date"}), analyzed_epoch_ids()
+        ).rename(columns={"session_date": "day"})
+    return agreement_matrix(memberships)
 
 
-def read_mua_states(folder: Path) -> pd.DataFrame:
+def read_mua_states(folder: Path, draft: bool = False) -> pd.DataFrame:
     """The MUA panel's top strip: ``state_by_signal.state_distribution`` of the
     stored counts by MUA and decoder state, refused as :func:`read_mua_shares`
     refuses its counts."""
     try:
-        counts = read_checked(folder, "counts by signal and state")
+        counts = read_checked(folder, "counts by signal and state", draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -1314,6 +1396,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure02")
     )
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
@@ -1323,7 +1406,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     figure_utilities.set_figure_defaults(context="paper")
     set_publication_style()
-    inputs = read_inputs()
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(reading)
     # the commit is read before the figure's own files are overwritten
     record = {
         "produced_by": produced_by(__file__),
@@ -1331,6 +1415,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         **inputs["record"],
     }
     fig = generate_figure(inputs)
+    reading.finish(fig, record)
     check_journal_limits(fig)
     check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
