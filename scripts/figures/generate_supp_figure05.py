@@ -883,7 +883,8 @@ def draw_weighted_rates(
     cells[0].legend(
         handles,
         ["Rewarded", "Unrewarded"],
-        loc="upper left",
+        # in the corner the animals' curves leave empty, off their rise
+        loc="lower right",
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=1.6,
