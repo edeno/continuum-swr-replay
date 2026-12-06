@@ -41,7 +41,7 @@ from __future__ import annotations
 import numpy as np
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.event_history import MAX_LAG_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S
 
@@ -174,7 +174,7 @@ def simulate_continuous_session(
 
 def continuous_cohort(
     sessions: list[SimulatedSession], kind: str
-) -> dict[tuple, vr.CohortRows]:
+) -> dict[tuple, rate_models.CohortRows]:
     """Each session's cohort rows of one kind, with the dead time and the
     minimum gap of these draws (:data:`GAP_S`): the design that matches
     their truth."""

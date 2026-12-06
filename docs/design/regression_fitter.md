@@ -453,7 +453,7 @@ their terms by this rule.
 
 **Baselines.** A model declares its baseline terms to `build_design` (`baseline`): the
 intercept or a category (the rate models' intercept, the content models' arm category;
-stated in each series' module, `visit_rate` and `content_series`). In a fit of several sessions
+stated in each series' module, `rate.models` and `content.models`). In a fit of several sessions
 (`Design.for_sessions`) each is copied for each session, zero on the other sessions' rows:
 the intercept becomes one 0/1 column per session, each coded level of a category one
 column per session, so each session keeps the reference level. A copy is named
@@ -747,8 +747,8 @@ fitter's, for every model family:
   rows of one of its sessions (the session's own baseline copy and the other coefficients);
   a coefficient the record lists as left out is read as 0, and any other coefficient that is
   not finite is an error. Each family's `log_likelihood(y, eta, aux)` is each row's full log
-  probability. The rate series' held-out score (`rate_series_comparison.score_rows`) and its
-  checks (`series_checks.fitted_bins`) read both.
+  probability. The rate series' held-out score (`rate.comparison.score_rows`) and its
+  checks (`rate.checks.fitted_bins`) read both.
 - *Names.* `terms.term_name` and `terms.design_names` name every kind of term as
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
   penalty; `Design.column_terms` gives each coefficient's design term;
@@ -762,22 +762,22 @@ fitter's, for every model family:
   a closed set, one count column per reason (`units.without_value_column`:
   `n_without_value_<reason>`); with no finite value it has every key, NaN, the counts 0.
 
-**The rate series' use of the loop** (`analysis/replay_models/rate/visit_rate.py`, the
+**The rate series' use of the loop** (`analysis/replay_models/rate/fit.py`, the
 thirty-second round of the convention, 2026-11-29). `VisitRateSettings.fit_by` holds one unit
 for each run: a value of `fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the
 twenty-fourth round), or the session, the earlier design, for the validation and comparison.
-The intercept is every model's baseline (`visit_rate.BASELINE`), so each session keeps its
+The intercept is every model's baseline (`rate.models.BASELINE`), so each session keeps its
 own intercept and every other term is shared in the unit. That the curves are shared in the
 unit is the author's reading of the twenty-fourth and twenty-sixth rounds, not the lead's words
-(`2026-11-24-unit-of-fit.md`, section 11.4). The models are one table, `visit_rate.MODELS`
+(`2026-11-24-unit-of-fit.md`, section 11.4). The models are one table, `rate.models.MODELS`
 (the base B0 to B6, one model for each question, the joint model; mirrored in
-`docs/rate_series.md`), and one builder, `visit_rate.model_terms`, which refuses a model with a
+`docs/rate_series.md`), and one builder, `rate.models.model_terms`, which refuses a model with a
 term not built yet.
 
 The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` gives
 `fit_units` a builder that prepares the unit's rows and builds the design on them), so a unit's curves are centered on its rows and its fit
 does not depend on the other units in the run
-(`test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
+(`test_fit.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
 penalties given, a day's: `test_a_day_holds_its_animals_stiffness`, with the weak penalty on: coefficients, covariance and chosen
 penalties the same to 1e-10). `VisitRateFit.designs` holds each unit's design, and the
 readers map a contrast onto a record through its unit's design. A unit with no row of `rew` 1
@@ -805,9 +805,9 @@ layer, parent and terms, the axis and its constant, the penalty rule, the held p
 weak prior SD and the rows the design is centered on.
 
 The reward effect of B3 and the steps after it is `rew`'s coefficient plus the reward-effect
-curve `s(t_arr, by = rew)` (`visit_rate.reward_effect_rows`), shown with its band; no window
+curve `s(t_arr, by = rew)` (`rate.readings.reward_effect_rows`), shown with its band; no window
 of it is tested (the thirty-first round). Beside every curve each record holds the data
-counts along the curve's axis (`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`):
+counts along the curve's axis (`rate.fit.axis_counts`, `cohort_counts["axis_counts"]`):
 the visits, bins and at-risk seconds of each state (a visit with no reward, a rewarded visit
 before its pump onset, after it) in the cell of each point of a clock, the points even on the
 log axis (on the visit index for the drift, and for each past outcome at each lag for the
@@ -1485,8 +1485,8 @@ variable to rows of the coefficient vector, so the basis and its freedom do not 
 The rules (a range must lie inside the term's range; a coefficient left out of a session
 makes NaN only the contrasts that use it) are stated in `analysis/regression/contrasts.py`.
 The series' readings built from these contrasts are named in the series' modules
-(`replay_models/series_readings.py`, `rate/visit_rate_statistics.py`,
-`content/content_series_statistics.py`).
+(`replay_models/series_readings.py`, `rate/summaries.py`,
+`content/summaries.py`).
 
 ## Folds
 
@@ -1606,8 +1606,8 @@ runner `run_simulations.py` and the declared-penalty scenario list
 `simulate_declared_penalty.py` (both in `scripts/checks/`), with their tests and fixed-seed fixtures,
 were retired on 2026-12-05 (`docs/history/2026-12-retired-model-families.md`). The
 series are simulated by their own runners, on the real rows and by the real fit: the rate
-series by `replay_models/rate/simulated_response.py` and `forward_draw.py`, the content
-series by `replay_models/content/content_series_simulation.py`, the mPFC series by
+series by `replay_models/rate/simulation.py` and `forward_draw.py`, the content
+series by `replay_models/content/simulation.py`, the mPFC series by
 `replay_models/mpfc/simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
 coverage of the interval rule over animals is checked by
@@ -2002,7 +2002,7 @@ make the count the number of row buckets.
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
 `terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `visit_rate` and `visit_rate_statistics`). `folds`,
+rate model's `rate.fit` and `rate.summaries`). `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 

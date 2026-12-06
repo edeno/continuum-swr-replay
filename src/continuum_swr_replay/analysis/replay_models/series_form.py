@@ -1,5 +1,5 @@
 """The form both behavior model series share: the rate series
-(``rate.visit_rate``) and the content series (``content.content_series``).
+(``rate.models``) and the content series (``content.models``).
 
 What a series is made of, whatever its response: the visit's columns and
 their log axes, the curves' bases and the grids they are read on, the
@@ -317,7 +317,7 @@ class VisitRateSettings:
         ``fit_by.BEHAVIOR_FIT_BY`` (the first is the default); ``"session"``
         is the earlier design, kept for the validation and for comparison.
     held_log_penalties : mapping of str to float or None
-        Curve (its design name, such as ``visit_rate.ARRIVAL_TERM``) -> a log
+        Curve (its design name, such as ``rate.models.ARRIVAL_TERM``) -> a log
         penalty held at this value in every unit, in place of the value REML
         chooses: for example a penalty taken from another fit. None: every
         curve's penalty is chosen in each unit. Kept as a read-only copy;
@@ -523,8 +523,8 @@ def with_given_penalties(
 
 @dataclass(frozen=True)
 class BaseSeriesModel:
-    """One model of a series (the rate series' ``visit_rate.SeriesModel``,
-    the content series' ``content_series.ContentModel``).
+    """One model of a series (the rate series' ``rate.models.SeriesModel``,
+    the content series' ``content.models.ContentModel``).
 
     Attributes
     ----------

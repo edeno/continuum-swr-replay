@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.regression.sessions import NumericalFitFailur
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
+    comparison as rsc,
 )
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models import launch_series as launch

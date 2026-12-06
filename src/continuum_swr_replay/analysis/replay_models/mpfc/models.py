@@ -344,7 +344,7 @@ def kernel_key(event_set: str, weight: str | None = None) -> str:
 # A copy of the rate series' well coding: it is to come from the shared
 # definitions, ``series_form.well_columns`` and ``series_form.well_terms``.
 #: Each well's 0/1 column (1 on the rows of a visit at that well); each is a
-#: level of the well term: the rate series' coding (``rate.visit_rate``'s
+#: level of the well term: the rate series' coding (``rate.models``'s
 #: ``WELL_COLUMNS``) of the shared covariate ``series_form.WELL``.
 WELLS: tuple[int, ...] = tuple(WELL_ARMS)
 WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}

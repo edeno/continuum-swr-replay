@@ -7,8 +7,8 @@ Only a run read whole is read: :func:`read_summaries` refuses a table marked
 partial or missing a planned animal (:func:`check_complete`). The held-out
 comparison is read from the scores of a run's held-out stage
 (:func:`read_heldout_scores`, the rate family's, turned into gains by
-``rate_series_comparison.heldout_tables`` in
-``rate_series_comparison.read_rate_heldout``), refused when that run's fits
+``rate.comparison.heldout_tables`` in
+``rate.comparison.read_rate_heldout``), refused when that run's fits
 are not those of the run the other panels read (:func:`check_same_fits`), or
 from the stored gains of the stage (:func:`read_heldout`, the content
 family's). The family-specific readers are in the family's package, which may
@@ -298,7 +298,7 @@ def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) ->
     }
 
 
-#: The tables of the held-out gains (``rate_series_comparison.heldout_tables``,
+#: The tables of the held-out gains (``rate.comparison.heldout_tables``,
 #: :func:`read_heldout`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 

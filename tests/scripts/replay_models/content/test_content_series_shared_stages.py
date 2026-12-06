@@ -20,15 +20,15 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_readings
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_checks as cc,
+    checks as cc,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_family as content_family,
+    family as content_family,
 )
+from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_readings as readings,
+    readings,
 )
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import json_ready
@@ -69,7 +69,7 @@ def _old_fit_piece(plan, piece, run_dir):
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:
         clock = time.perf_counter()
-        fit = cs.fit_content_series(
+        fit = content_fit.fit_content_series(
             sessions,
             model=piece.model,
             kind=rs.KINDS[piece.kind],
@@ -210,6 +210,6 @@ def test_the_shared_stages_write_the_content_scripts_tables(simulated, tmp_path)
     new_fit = rs.FAMILIES["content"].load_fit(
         sp.fit_path(folders["new"], "chimi", "no_swr", "C1", "animal")
     )
-    assert isinstance(new_fit, cs.ContentSeriesFit)
+    assert isinstance(new_fit, content_fit.ContentSeriesFit)
     for new, old in zip(new_fit.records, pd.read_pickle(old_fit).records, strict=True):
         np.testing.assert_array_equal(new.coef, old.coef)

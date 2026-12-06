@@ -63,7 +63,7 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             gain of the terms e to g test (the lead, 2026-12-04), in the order
             the text makes its claims, the time course of a visit, before
             leaving, the reward on this visit
-            (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``), drawn as the
+            (``rate.comparison.FIGURE3_HELDOUT_TERMS``), drawn as the
             supplement's full panel S4p draws every term
             (``rate_series_panels.draw_heldout``, on its axis): in nats per
             held-out event, No SWR then SWR, a dot per animal and the mean
@@ -162,7 +162,7 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     property_distribution,
     state_composition_statistics,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     FIGURE3_HELDOUT_TERMS,
     read_rate_heldout,
 )
@@ -282,7 +282,7 @@ def read_rate_inputs(
     ``run_dir`` (``series_comparison.series_run``), the observed rates of
     panels e and f (``rate_series_panels.OBSERVED_TABLES``) from
     ``rates_dir``'s ``summaries/`` (None: the run's) and panel h's held-out
-    gains (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the
+    gains (``rate.comparison.FIGURE3_HELDOUT_TERMS``) from the
     held-out stage ``heldout``, whose run must have the same fits as
     ``run_dir``."""
     return (

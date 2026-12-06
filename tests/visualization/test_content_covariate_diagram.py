@@ -20,9 +20,6 @@ from matplotlib.lines import Line2D
 from continuum_swr_replay.analysis.replay_models import (
     content_cohort as cc,
 )
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
-)
 from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
@@ -81,17 +78,17 @@ def test_each_strip_draws_its_column_and_no_other(made_up):
     fig, axes = draw(made_up)
     before = strip_faces(axes)
     plt.close(fig)
-    visit = int(rows[cs.VISIT].iloc[0])
-    other = (rows[cs.VISIT] == visit) & (rows[cs.ROLE] == "other_leaf")
-    arm = int(rows.loc[other, cs.ARM].iloc[0])
-    at = (rows[cs.VISIT] == visit) & (rows[cs.ARM] == arm)
+    visit = int(rows[cc.VISIT].iloc[0])
+    other = (rows[cc.VISIT] == visit) & (rows[cc.ROLE] == "other_leaf")
+    arm = int(rows.loc[other, cc.ARM].iloc[0])
+    at = (rows[cc.VISIT] == visit) & (rows[cc.ARM] == arm)
     changes = {
-        "reward": (cs.ARM_REWARD_LAGS[0], 0.5 if rows.loc[at, cs.ARM_REWARD_LAGS[0]].iloc[0] != 0.5 else -0.5),
-        "since_visit": (cs.SINCE_VISIT, np.log(150.0)),
-        "value": (cs.VALUE_ARM, 0.97),
-        "uncertainty": (cs.UNCERT_ARM, 0.001),
+        "reward": (cc.ARM_REWARD_LAGS[0], 0.5 if rows.loc[at, cc.ARM_REWARD_LAGS[0]].iloc[0] != 0.5 else -0.5),
+        "since_visit": (cc.SINCE_VISIT, np.log(150.0)),
+        "value": (cc.VALUE_ARM, 0.97),
+        "uncertainty": (cc.UNCERT_ARM, 0.001),
         "left_patch": (cc.LEFT_PATCH, 1.0 - rows.loc[at, cc.LEFT_PATCH].iloc[0]),
-        "familiarity": (cs.ARM_VISIT_LAGS[-1], 1.0 - rows.loc[at, cs.ARM_VISIT_LAGS[-1]].iloc[0]),
+        "familiarity": (cc.ARM_VISIT_LAGS[-1], 1.0 - rows.loc[at, cc.ARM_VISIT_LAGS[-1]].iloc[0]),
     }  # fmt: skip
     for strip, (column, value) in changes.items():
         changed = rows.copy()
@@ -120,23 +117,23 @@ def test_the_role_strip_draws_each_role_in_its_tint(made_up):
     fig, axes = draw(made_up)
     faces = patches(axes["role"], "role|")
     plt.close(fig)
-    for row in rows.drop_duplicates([cs.VISIT, cs.ARM]).itertuples():
-        gid = f"role|{int(getattr(row, cs.VISIT))}|{getattr(row, cs.ARM)}"
-        assert faces[gid] == to_rgba(ccd.ROLE_COLORS[getattr(row, cs.ROLE)])
+    for row in rows.drop_duplicates([cc.VISIT, cc.ARM]).itertuples():
+        gid = f"role|{int(getattr(row, cc.VISIT))}|{getattr(row, cc.ARM)}"
+        assert faces[gid] == to_rgba(ccd.ROLE_COLORS[getattr(row, cc.ROLE)])
 
 
 def test_the_current_and_previous_arms_are_not_used_in_the_other_arm_strips(made_up):
     _, rows, _, _ = made_up
     fig, axes = draw(made_up)
-    first = rows.drop_duplicates([cs.VISIT, cs.ARM])
+    first = rows.drop_duplicates([cc.VISIT, cc.ARM])
     for strip in ccd.OTHER_ARMS_ONLY:
         hatched = {
             p.get_gid() for p in axes[strip].patches if p.get_gid() and p.get_hatch()
         }
         expected = {
-            f"{strip}|{int(getattr(r, cs.VISIT))}|{getattr(r, cs.ARM)}"
+            f"{strip}|{int(getattr(r, cc.VISIT))}|{getattr(r, cc.ARM)}"
             for r in first.itertuples()
-            if getattr(r, cs.ROLE) in ("current", "previous")
+            if getattr(r, cc.ROLE) in ("current", "previous")
         }
         assert hatched == expected, strip
     plt.close(fig)
@@ -162,17 +159,17 @@ def test_the_outcome_cells_are_the_shares_at_the_posterior_axis_arm_places(made_
     }
     assert len(cells) == len(rows)
     for row in rows.itertuples():
-        cell = cells[f"outcome|{getattr(row, cs.UNIT)}|{getattr(row, cs.ARM)}"]
-        assert to_rgba(cell.get_facecolor()) == to_rgba(cmap(getattr(row, cs.RESPONSE)))
-        arm = arms.loc[getattr(row, cs.ARM)]
+        cell = cells[f"outcome|{getattr(row, cc.UNIT)}|{getattr(row, cc.ARM)}"]
+        assert to_rgba(cell.get_facecolor()) == to_rgba(cmap(getattr(row, cc.RESPONSE)))
+        arm = arms.loc[getattr(row, cc.ARM)]
         assert cell.get_y() == pytest.approx(arm["start_cm"])
         assert cell.get_height() == pytest.approx(arm["end_cm"] - arm["start_cm"])
     # the posterior's axis is the same: its streak for the first event lies on
     # the arm whose cell is darkest
     assert axes["outcome"].get_ylim()[0] == axes["posterior"].get_ylim()[0] == 0.0
-    event = rows.groupby(cs.UNIT).first().sort_values(cs.ARRIVAL).index[0]
-    darkest = rows.loc[rows[cs.UNIT] == event].sort_values(cs.RESPONSE).iloc[-1]
-    assert darkest[cs.ARM] in EVENT_ARMS
+    event = rows.groupby(cc.UNIT).first().sort_values(cc.ARRIVAL).index[0]
+    darkest = rows.loc[rows[cc.UNIT] == event].sort_values(cc.RESPONSE).iloc[-1]
+    assert darkest[cc.ARM] in EVENT_ARMS
     plt.close(fig)
 
 
@@ -202,9 +199,9 @@ def test_each_column_stands_at_its_start_with_a_kind_mark_and_no_line(made_up):
     }  # fmt: skip
     centers = []
     for event in events.itertuples():
-        mark = kinds[f"outcome|kind|{getattr(event, cs.UNIT)}"]
+        mark = kinds[f"outcome|kind|{getattr(event, cc.UNIT)}"]
         assert to_rgba(mark.get_facecolor()) == to_rgba(
-            ccd.COLORS[getattr(event, cs.KIND)]
+            ccd.COLORS[getattr(event, cc.KIND)]
         )
         centers.append(mark.get_x() + mark.get_width() / 2)
     starts = events["start_s"].to_numpy() - zero
@@ -237,7 +234,7 @@ def test_the_position_is_points_on_the_posterior(made_up):
 def test_visits_without_events_leave_their_blocks_empty(made_up):
     the_stretch, rows, _, _ = made_up
     fig, axes = draw(made_up)
-    with_events = set(rows[cs.VISIT].astype(int))
+    with_events = set(rows[cc.VISIT].astype(int))
     without = set(the_stretch.visits["well_visit_id"].astype(int)) - with_events
     assert without
     for strip in ccd.STRIPS:
@@ -248,8 +245,8 @@ def test_visits_without_events_leave_their_blocks_empty(made_up):
 
 def test_an_event_without_a_row_for_an_arm_is_refused(made_up):
     _, rows, _, _ = made_up
-    event = rows[cs.UNIT].iloc[0]
-    short = rows.drop(rows.index[(rows[cs.UNIT] == event) & (rows[cs.ARM] == 7)])
+    event = rows[cc.UNIT].iloc[0]
+    short = rows.drop(rows.index[(rows[cc.UNIT] == event) & (rows[cc.ARM] == 7)])
     with pytest.raises(ValueError, match=r"missing arm\(s\) \[7\]"):
         draw(made_up, short)
     plt.close("all")
@@ -258,7 +255,7 @@ def test_an_event_without_a_row_for_an_arm_is_refused(made_up):
 def test_a_non_finite_share_is_refused(made_up):
     _, rows, _, _ = made_up
     bad = rows.copy()
-    bad.loc[bad.index[3], cs.RESPONSE] = np.nan
+    bad.loc[bad.index[3], cc.RESPONSE] = np.nan
     with pytest.raises(ValueError, match="not finite"):
         draw(made_up, bad)
     plt.close("all")
@@ -267,7 +264,7 @@ def test_a_non_finite_share_is_refused(made_up):
 def test_events_of_one_visit_that_disagree_on_an_arm_covariate_are_refused(made_up):
     _, rows, _, _ = made_up
     bad = rows.copy()
-    bad.loc[bad.index[0], cs.VALUE_ARM] += 0.1
+    bad.loc[bad.index[0], cc.VALUE_ARM] += 0.1
     with pytest.raises(ValueError, match="differ in"):
         ccd.visit_arm_values(bad)
 
@@ -303,8 +300,8 @@ def hand_events(visits=(0, 1, 2, 3, 4, 5, 6, 7), spread_visits=(4, 5)) -> pd.Dat
     rows = [
         {
             "animal": "aa", "session_date": "20200101", "epoch": "02_r1",
-            cs.UNIT: 10 * v + k, cs.KIND: kind, "well_visit_id": v,
-            cs.ARRIVAL: t, "max_share": 0.5 if kind == "SWR" and v in spread_visits
+            cc.UNIT: 10 * v + k, cc.KIND: kind, "well_visit_id": v,
+            cc.ARRIVAL: t, "max_share": 0.5 if kind == "SWR" and v in spread_visits
             else 1.0,
         }
         for v in visits
@@ -388,10 +385,10 @@ def test_the_settings_set_the_thresholds():
 def test_the_visit_history_reads_the_strips_columns(made_up):
     _, rows, _, _ = made_up
     history = ccd.visit_history(rows)
-    assert set(history["well_visit_id"]) == set(rows[cs.VISIT].astype(int))
+    assert set(history["well_visit_id"]) == set(rows[cc.VISIT].astype(int))
     for visit in history.itertuples():
         familiarity = ccd.strip_cells(
-            rows[rows[cs.VISIT] == visit.well_visit_id], "familiarity"
+            rows[rows[cc.VISIT] == visit.well_visit_id], "familiarity"
         )
         used = familiarity[familiarity["used"]]
         assert visit.familiarity == tuple(sorted(used["value"].astype(int)))
@@ -400,6 +397,6 @@ def test_the_visit_history_reads_the_strips_columns(made_up):
 def test_the_event_summary_marks_spread_content(made_up):
     _, rows, _, _ = made_up
     events = ccd.event_summary(rows)
-    assert len(events) == rows[cs.UNIT].nunique()
-    expected = rows.groupby(cs.UNIT)[cs.RESPONSE].max() < ccd.SPREAD_BELOW
-    assert events.set_index(cs.UNIT)["spread"].equals(expected.loc[events[cs.UNIT]])
+    assert len(events) == rows[cc.UNIT].nunique()
+    expected = rows.groupby(cc.UNIT)[cc.RESPONSE].max() < ccd.SPREAD_BELOW
+    assert events.set_index(cc.UNIT)["spread"].equals(expected.loc[events[cc.UNIT]])

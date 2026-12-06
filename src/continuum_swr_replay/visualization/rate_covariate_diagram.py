@@ -39,7 +39,7 @@ from continuum_swr_replay.analysis.detection.swr_detectors import DETECTOR_SETTI
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -126,14 +126,14 @@ TRACKS: tuple[tuple[str, str | None, float], ...] = (
 
 #: The cohort column each covariate track draws. The event starts are the
 #: response of each kind's rows; the reward on earlier visits the lags of
-#: ``visit_rate.PAST_OUTCOME_COLUMNS`` (+1/2 a reward, -1/2 an omission, 0 no
+#: ``series_form.PAST_OUTCOME_COLUMNS`` (+1/2 a reward, -1/2 an omission, 0 no
 #: such visit).
 TRACK_COLUMNS: dict[str, str] = {
-    "visits": vr.WELL,
-    "events": vr.RESPONSE,
-    "reward": vr.REWARD,
-    "arrival": vr.ARRIVAL,
-    "leaving": vr.LEAVING,
+    "visits": rate_models.WELL,
+    "events": rate_models.RESPONSE,
+    "reward": rate_models.REWARD,
+    "arrival": rate_models.ARRIVAL,
+    "leaving": rate_models.LEAVING,
     "value": VALUE,
     "uncertainty": UNCERTAINTY,
     "visit_number": TRIAL,
@@ -160,7 +160,7 @@ SWR_THRESHOLD_Z = float(DETECTOR_SETTINGS["kay"]["zscore_threshold"])
 RIPPLE_RANGE_Z = (-2.0, 8.0)
 
 #: The counts written as a number at each visit, and where a count applies:
-#: the rows after the session's first real change (``visit_rate.APPLIES``).
+#: the rows after the session's first real change (``rate.models.APPLIES``).
 #: Before it nothing is written, and the words say why, once.
 _COUNTS = ("visit_number", "patch_switch", "rule_change")
 _APPLIES = {"patch_switch": AFTER_PATCH_SWITCH, "rule_change": AFTER_RULE_CHANGE}
@@ -198,15 +198,15 @@ WELL_NUMBER_PT = 5.0
 
 _ROW_COLUMNS = (
     *SESSION_COLUMNS,
-    vr.UNIT,
+    rate_models.UNIT,
     "bin_start_s",
     "bin_end_s",
-    vr.RESPONSE,
-    vr.REWARD,
-    vr.VISIT_REWARDED,
-    vr.ARRIVAL,
-    vr.LEAVING,
-    vr.WELL,
+    rate_models.RESPONSE,
+    rate_models.REWARD,
+    rate_models.VISIT_REWARDED,
+    rate_models.ARRIVAL,
+    rate_models.LEAVING,
+    rate_models.WELL,
     TRIAL,
     VALUE,
     UNCERTAINTY,
@@ -214,7 +214,7 @@ _ROW_COLUMNS = (
     SINCE_RULE_CHANGE,
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
-    *vr.PAST_OUTCOME_COLUMNS,
+    *rate_models.PAST_OUTCOME_COLUMNS,
 )
 
 
@@ -222,13 +222,15 @@ def _with_no_swr(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFr
     """The SWR rows with the No SWR rows' response beside them; the two kinds
     share their bins (the shared risk set), which this checks."""
     require_columns(swr_rows, _ROW_COLUMNS, "the SWR rows")
-    require_columns(no_swr_rows, ["bin_start_s", vr.RESPONSE], "the No SWR rows")
+    require_columns(
+        no_swr_rows, ["bin_start_s", rate_models.RESPONSE], "the No SWR rows"
+    )
     if len(swr_rows) != len(no_swr_rows) or not np.array_equal(
         swr_rows["bin_start_s"].to_numpy(), no_swr_rows["bin_start_s"].to_numpy()
     ):
         raise ValueError("the SWR and No SWR rows are not the same bins")
     rows = swr_rows.reset_index(drop=True).copy()
-    rows[NO_SWR_COUNT] = no_swr_rows[vr.RESPONSE].to_numpy(dtype=float)
+    rows[NO_SWR_COUNT] = no_swr_rows[rate_models.RESPONSE].to_numpy(dtype=float)
     rows["mid_s"] = (rows["bin_start_s"] + rows["bin_end_s"]) / 2
     return rows
 
@@ -260,20 +262,20 @@ def visit_table(swr_rows: pd.DataFrame, no_swr_rows: pd.DataFrame) -> pd.DataFra
         If the two kinds' rows are not the same bins.
     """
     rows = _with_no_swr(swr_rows, no_swr_rows)
-    rows["_pump"] = rows["bin_start_s"].where(rows[vr.REWARD] == 1)
-    keys = [*SESSION_COLUMNS, vr.UNIT]
+    rows["_pump"] = rows["bin_start_s"].where(rows[rate_models.REWARD] == 1)
+    keys = [*SESSION_COLUMNS, rate_models.UNIT]
     visits = (
         rows.sort_values([*keys, "bin_start_s"])
         .groupby(keys, sort=True)
         .agg(
             visit_index=(TRIAL, "first"),
-            well=(vr.WELL, "first"),
+            well=(rate_models.WELL, "first"),
             first_mid=("mid_s", "first"),
-            arrival=(vr.ARRIVAL, "first"),
-            leaving=(vr.LEAVING, "first"),
-            rewarded=(vr.VISIT_REWARDED, "first"),
+            arrival=(rate_models.ARRIVAL, "first"),
+            leaving=(rate_models.LEAVING, "first"),
+            rewarded=(rate_models.VISIT_REWARDED, "first"),
             pump_s=("_pump", "min"),
-            n_swr=(vr.RESPONSE, "sum"),
+            n_swr=(rate_models.RESPONSE, "sum"),
             n_no_swr=(NO_SWR_COUNT, "sum"),
             value=(VALUE, "first"),
             uncertainty=(UNCERTAINTY, "first"),
@@ -409,7 +411,7 @@ class Stretch:
         first = self.visits.iloc[0]
         return {
             **{key: str(first[key]) for key in SESSION_COLUMNS},
-            "well_visit_ids": [int(v) for v in self.visits[vr.UNIT]],
+            "well_visit_ids": [int(v) for v in self.visits[rate_models.UNIT]],
             "visit_indices": [int(v) for v in self.visits["visit_index"]],
             "start_s": float(self.visits["start_s"].iloc[0]),
             "end_s": float(self.visits["end_s"].iloc[-1]),
@@ -430,7 +432,7 @@ def stretch_of(
     same_session = np.logical_and.reduce(
         [rows[key].astype(str) == str(first[key]) for key in SESSION_COLUMNS]
     )
-    rows = rows[same_session & rows[vr.UNIT].isin(visits[vr.UNIT])]
+    rows = rows[same_session & rows[rate_models.UNIT].isin(visits[rate_models.UNIT])]
     rows = rows.sort_values("bin_start_s").reset_index(drop=True)
     return Stretch(visits=visits.reset_index(drop=True), rows=rows)
 
@@ -595,14 +597,16 @@ def lag_cells(stretch: Stretch) -> pd.DataFrame:
     pd.DataFrame
         ``well_visit_id``, ``lag``, ``rewarded``.
     """
-    first = stretch.rows.groupby(vr.UNIT, sort=False).first()
+    first = stretch.rows.groupby(rate_models.UNIT, sort=False).first()
     cells = []
-    for visit in stretch.visits[vr.UNIT]:
-        for k, column in enumerate(vr.PAST_OUTCOME_COLUMNS, start=1):
+    for visit in stretch.visits[rate_models.UNIT]:
+        for k, column in enumerate(rate_models.PAST_OUTCOME_COLUMNS, start=1):
             value = float(first.loc[visit, column])
             if value != 0 and np.isfinite(value):
-                cells.append({vr.UNIT: int(visit), "lag": k, "rewarded": value > 0})
-    return pd.DataFrame(cells, columns=[vr.UNIT, "lag", "rewarded"])
+                cells.append(
+                    {rate_models.UNIT: int(visit), "lag": k, "rewarded": value > 0}
+                )
+    return pd.DataFrame(cells, columns=[rate_models.UNIT, "lag", "rewarded"])
 
 
 def _frame(
@@ -819,9 +823,9 @@ def draw_visit_boxes(
     """A box per well visit, first poke-in to final poke-out, in the one
     neutral :data:`VISIT_BOX` with its well's number (the visit's rows'
     ``visit_well``)."""
-    wells = rows.groupby(vr.UNIT, sort=False)[vr.WELL].first()
+    wells = rows.groupby(rate_models.UNIT, sort=False)[rate_models.WELL].first()
     for visit in visits.itertuples():
-        unit = int(getattr(visit, vr.UNIT))
+        unit = int(getattr(visit, rate_models.UNIT))
         well = int(wells.loc[unit])
         left = visit.start_s - zero
         ax.add_patch(
@@ -885,7 +889,10 @@ def _draw_ripple(
 def draw_events(ax: Axes, x: np.ndarray, rows: pd.DataFrame) -> None:
     """A tick at each bin that holds an event start, SWR above No SWR, the
     rows named in the kinds' colors."""
-    for kind, column, y in (("SWR", vr.RESPONSE, 1.0), ("No SWR", NO_SWR_COUNT, 0.0)):
+    for kind, column, y in (
+        ("SWR", rate_models.RESPONSE, 1.0),
+        ("No SWR", NO_SWR_COUNT, 0.0),
+    ):
         starts = rows[column].to_numpy(dtype=float) > 0
         ax.plot(x[starts], np.full(starts.sum(), y), "|", ms=5, mew=THIN,
                 color=COLORS[kind], gid=f"events|{kind}")  # fmt: skip
@@ -899,8 +906,8 @@ def _per_visit_lines(
 ) -> None:
     """One line per visit of ``column`` against ``x`` (no line between
     visits)."""
-    for visit in pd.unique(rows[vr.UNIT]):
-        mask = (rows[vr.UNIT] == visit).to_numpy()
+    for visit in pd.unique(rows[rate_models.UNIT]):
+        mask = (rows[rate_models.UNIT] == visit).to_numpy()
         ax.plot(x[mask], rows.loc[mask, column].to_numpy(dtype=float),
                 color="black", lw=THIN, gid=gid, clip_on=False)  # fmt: skip
 
@@ -908,10 +915,10 @@ def _per_visit_lines(
 def _draw_reward(ax: Axes, rows: pd.DataFrame, zero: float, label: str) -> None:
     """The reward on this visit, a step per visit from its first bin's start
     to its last bin's end."""
-    for visit in pd.unique(rows[vr.UNIT]):
-        part = rows[rows[vr.UNIT] == visit]
+    for visit in pd.unique(rows[rate_models.UNIT]):
+        part = rows[rows[rate_models.UNIT] == visit]
         x = np.append(part["bin_start_s"].to_numpy(), part["bin_end_s"].iloc[-1]) - zero
-        y = part[vr.REWARD].to_numpy(dtype=float)
+        y = part[rate_models.REWARD].to_numpy(dtype=float)
         ax.step(x, np.append(y, y[-1]), where="post", color="black", lw=THIN,
                 gid="reward", clip_on=False)  # fmt: skip
     _frame(ax, label, 0, 1, [0, 1])
@@ -923,10 +930,10 @@ def _draw_count(
 ) -> None:  # fmt: skip
     """A count written as a number at the middle of each visit; nothing where
     it does not apply, and the words saying so once."""
-    first = rows.groupby(vr.UNIT, sort=False).first()
+    first = rows.groupby(rate_models.UNIT, sort=False).first()
     middles = ((visits["start_s"] + visits["end_s"]) / 2 - zero).to_numpy()
     missing = []
-    for visit, middle in zip(visits[vr.UNIT], middles, strict=True):
+    for visit, middle in zip(visits[rate_models.UNIT], middles, strict=True):
         if track in _APPLIES and first.loc[visit, _APPLIES[track]] != 1:
             missing.append(middle)
             continue
@@ -945,17 +952,17 @@ def _draw_earlier(
     """For each visit a column of cells at its middle, the row ``k`` the
     visit ``k`` back (1 at the top): filled where that visit was rewarded,
     open where it was not, none where there was no such visit."""
-    visits = stretch.visits.set_index(vr.UNIT)
-    n_lags = len(vr.PAST_OUTCOME_COLUMNS)
+    visits = stretch.visits.set_index(rate_models.UNIT)
+    n_lags = len(rate_models.PAST_OUTCOME_COLUMNS)
     for cell in lag_cells(stretch).itertuples():
-        visit = visits.loc[getattr(cell, vr.UNIT)]
+        visit = visits.loc[getattr(cell, rate_models.UNIT)]
         middle = (visit["start_s"] + visit["end_s"]) / 2 - zero
         ax.add_patch(
             Rectangle(
                 (middle - CELL_S / 2, cell.lag - 0.32), CELL_S, 0.64,
                 facecolor="0.2" if cell.rewarded else "white",
                 edgecolor="0.2" if cell.rewarded else "0.55",
-                lw=0.5, gid=f"earlier|{getattr(cell, vr.UNIT)}|{cell.lag}|"
+                lw=0.5, gid=f"earlier|{getattr(cell, rate_models.UNIT)}|{cell.lag}|"
                 f"{'rewarded' if cell.rewarded else 'not'}",
             )
         )  # fmt: skip
@@ -1049,7 +1056,7 @@ def time_axis(
         fig.add_artist(
             Rectangle((visit.start_s - zero, y0), visit.duration_s, y1 - y0,
                       transform=transform, facecolor=VISIT_SHADE, edgecolor="none",
-                      zorder=-1, gid=f"shade|{int(getattr(visit, vr.UNIT))}")
+                      zorder=-1, gid=f"shade|{int(getattr(visit, rate_models.UNIT))}")
         )  # fmt: skip
     last.spines["bottom"].set_visible(True)
     last.tick_params(axis="x", bottom=True, labelbottom=True, labelsize=SMALL_SIZE,

@@ -174,3 +174,54 @@ def test_the_scan_lists_the_package_addresses_without_loading(tmp_path):
         (terms, "Category"),
         (terms, "Smooth"),
     }
+
+
+def test_a_stored_address_is_the_inverse_of_a_class_entry(monkeypatch):
+    """An object that moved is known to the stored files by its old address; an
+    object that did not move by its own."""
+    monkeypatch.setattr(
+        stored_objects, "MOVED", {("pkg.oldplace", "Thing"): ("pkg.newplace", "Thing")}
+    )
+    assert stored_objects.stored_address("pkg.newplace", "Thing") == (
+        "pkg.oldplace",
+        "Thing",
+    )
+    assert stored_objects.stored_address("pkg.newplace", "Other") == (
+        "pkg.newplace",
+        "Other",
+    )
+
+
+def test_a_stored_address_follows_a_chain_to_the_oldest(monkeypatch):
+    monkeypatch.setattr(
+        stored_objects,
+        "MOVED",
+        {
+            ("pkg.first", "Thing"): ("pkg.second", "Thing"),
+            ("pkg.second", "Thing"): ("pkg.third", "Renamed"),
+        },
+    )
+    assert stored_objects.stored_address("pkg.third", "Renamed") == (
+        "pkg.first",
+        "Thing",
+    )
+
+
+def test_a_stored_address_refuses_two_old_addresses_of_one_new(monkeypatch):
+    """The inverse would be ambiguous."""
+    monkeypatch.setattr(
+        stored_objects,
+        "MOVED",
+        {
+            ("pkg.a", "Thing"): ("pkg.new", "Thing"),
+            ("pkg.b", "Thing"): ("pkg.new", "Thing"),
+        },
+    )
+    with pytest.raises(ValueError, match="pkg.new.Thing"):
+        stored_objects.stored_address("pkg.other", "Name")
+
+
+def test_the_committed_table_has_an_inverse():
+    for new in stored_objects.MOVED.values():
+        old = stored_objects.stored_address(*new)
+        assert stored_objects.resolve(*old) == new

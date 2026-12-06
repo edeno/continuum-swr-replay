@@ -5,8 +5,8 @@ readings over units, without a new fit.
 Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 
 - ``read``: per animal, kind, model and unit of the fit, from the stored fit
-  (``series_io.load_fit``) and the animal's stored cohort rows of the kind
-  (where the events are), the unit tables of ``visit_rate_statistics``
+  (``rate.io.load_fit``) and the animal's stored cohort rows of the kind
+  (where the events are), the unit tables of ``summaries``
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit:
   status, ``no_fit``, rows, events, penalties, edf), ``axis_counts``
   (``axis_count_table``), ``values`` (``unit_estimands`` of every simple
@@ -75,7 +75,7 @@ from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_family as rate,
+    family as rate,
 )
 
 STAGES = ("read", "rates", "summarize")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Fit the models of the visit rate series, and store the fits.
 
-The series is ``visit_rate.MODELS`` (``docs/rate_series.md``); the kind given
+The series is ``models.MODELS`` (``docs/rate_series.md``); the kind given
 an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
 each animal's cohort rows once (every kind), and fits each animal, kind and
 model at each unit of the fit; the readings are made from the stored fits by
@@ -20,9 +20,9 @@ Commands:
   (``paths.rate_series_root``).
 - ``cohort``: per animal, each session's cohort rows of SWR and of No SWR
   (``visit_cohort.cohort_rows`` with ``qvals_table``) and the kind model's rows
-  from them (``series_io.kind_cohort_from``); with a simulated response the
+  from them (``rate.io.kind_cohort_from``); with a simulated response the
   rows are made from events drawn on the real visits
-  (``simulated_response.simulated_cohort``) and the planted truth is stored.
+  (``simulation.simulated_cohort``) and the planted truth is stored.
   Also each bin's room to its limit and the events' durations (the event
   rule's drop, ``event_rule_drop``). Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
@@ -30,13 +30,13 @@ Commands:
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the penalties of the animal fit of the same run
-  (``rate_series_family.rate_fit``: ``visit_rate.fit_visit_rate`` with
+  (``family.rate_fit``: ``fit.fit_visit_rate`` with
   ``animal_fit``). A worker keeps one design cache for the animal it fits
-  (``visit_rate.PreparedCohort``, both rate kinds,
-  ``rate_series_family.design_cohort``): the pieces of one animal that it takes
+  (``fit.PreparedCohort``, both rate kinds,
+  ``family.design_cohort``): the pieces of one animal that it takes
   one after another compute each design column once, with the same numbers.
   One worker per animal shares the most. Stored as
-  ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``series_io.save_fit``:
+  ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (``rate.io.save_fit``:
   the ``VisitRateFit`` whole, with its designs) and its records as JSON lines
   beside it. ``--collinearity skip`` (synthetic responses only) leaves the
   records' collinearity out (each term's entry says it was not computed); the
@@ -46,10 +46,10 @@ Commands:
   runs).
 
 THE RESPONSE (``--response``): ``simulated:<scenario>:<seed>`` fits events drawn forward in time
-on the real visits from a planted scenario (``simulated_response``; the
+on the real visits from a planted scenario (``simulation``; the
 cohort step rebuilds the rows from the drawn events, and the cohort stage
 also writes the planted truth, ``truth/<animal>.parquet``:
-``rate_series_family.simulated_cohort_piece``); ``real`` fits the real event starts and is refused unless
+``family.simulated_cohort_piece``); ``real`` fits the real event starts and is refused unless
 ``--allow-real-response`` is given too (at ``plan`` and at every stage). The
 choice is in the folder's name, in ``run.json`` and in every output's
 ``.provenance.json`` (``response``, ``response_is_real``).
@@ -83,7 +83,7 @@ from continuum_swr_replay.analysis.replay_models import (
     visit_tables as vt,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_family as rate,
+    family as rate,
 )
 
 #: The stages this script runs.

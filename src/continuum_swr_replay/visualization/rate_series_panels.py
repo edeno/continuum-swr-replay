@@ -28,15 +28,15 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    HELDOUT_TERMS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import ALL_VISITS
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    HELDOUT_TERMS,
-)
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     WELL_LEVEL_ESTIMANDS,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
@@ -90,7 +90,7 @@ __all__ = [
 
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind``: the odds that an event is a SWR event
-(``visit_rate.KIND_GIVEN_AN_EVENT``)."""
+(``rate.fit.KIND_GIVEN_AN_EVENT``)."""
 
 
 #: The event counts' column prefix of each kind on the kind model's rows of
@@ -101,7 +101,7 @@ EVENT_COUNTS = {"No SWR": "no_swr_events", "SWR": "swr_events"}
 #: The reward states of the counts on each side of the reward effect: the
 #: rows with ``rew`` 1 (a rewarded visit from its pump onset on) and those with
 #: ``rew`` 0 (a visit with no reward, and a rewarded visit before its pump
-#: onset) (``visit_rate.STATES``).
+#: onset) (``series_form.STATES``).
 REWARDED_STATES = ("rewarded_after_pump",)
 
 
@@ -542,7 +542,7 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The leaving curve of each kind and, dashed, the drop that the event
     rule alone gives, named at its end."""
-    draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.LEAVING_TERM)
+    draw_both_kinds(ax, tables, "clock_curves", "point", term=rate_models.LEAVING_TERM)
     for kind, color in KINDS.items():
         drop = drop_over_animals(tables["event_rule_drop"], kind)
         ax.plot(
@@ -709,7 +709,7 @@ def draw_heldout(
     terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
 ) -> None:
     """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
-    figure's subset, ``rate_series_comparison.FIGURE3_HELDOUT_TERMS``,
+    figure's subset, ``rate.comparison.FIGURE3_HELDOUT_TERMS``,
     ``FIGURE6_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
     gain per held-out event in the kind's color and the mean over the
     animals with its interval in black (:func:`draw_term_gains`), on the

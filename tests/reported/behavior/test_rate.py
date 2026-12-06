@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
+    comparison as rsc,
 )
 from continuum_swr_replay.reported.behavior import rate
 from continuum_swr_replay.reported.behavior.common import TAGS
@@ -370,7 +370,7 @@ def test_the_heldout_gains_are_the_animal_fits_of_each_term_and_the_rival(tmp_pa
     assert got["rate_heldout_value_against_history_no_swr_animals_positive"] == 0
     # the uncertainty left Figure 4j's terms (the lead's decision of
     # 2026-12-03): its gain is joint:unc against joint, with the other
-    # variants' (rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS, Figure S4i)
+    # variants' (rate.comparison.SUPPLEMENT_HELDOUT_TERMS, Figure S4i)
     assert got["rate_heldout_terms_not_stored"] == 0
     assert got["rate_heldout_variants_not_stored"] == 0
     words = {

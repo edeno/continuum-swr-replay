@@ -9,14 +9,14 @@ event's visit and the arm-level covariates (:func:`arm_reward_lags`,
 :func:`arm_visit_lags`, :func:`left_patch_of`) -> ``len`` against ``L0``, as a
 :class:`ContentCohort` with the counts of what was kept and dropped. The
 columns are named here (:data:`RESPONSE`, :data:`ARM`, :data:`ROLE`, ...);
-what each covariate is, is written in ``content.content_series``' module
+what each covariate is, is written in ``content.models``' module
 docstring. :meth:`ContentCohort.kind_rows` splits one kind's rows by session
 (:func:`session_rows`); :func:`leave_out_not_at_risk` leaves out the events
 whose start the rate design does not count (``visit_cohort.not_at_risk_starts``),
 so that the rate and the content models analyze the same events; and
 :func:`reference_log_duration` is ``L0``, the median log event duration over
 the cohort's events of both kinds. The content series fits these rows
-(``content.content_series``); the mPFC series builds an mPFC day's events from
+(``content.models``); the mPFC series builds an mPFC day's events from
 them (``mpfc.rows``), and neither imports the other for them.
 """
 
@@ -117,7 +117,7 @@ EVENT_START = "event_start_s"
 RESPONSE = "arm_fraction"
 ARM = "candidate_arm"
 ROLE = "role"
-#: The arm roles, the reference first (``content.content_series``' module
+#: The arm roles, the reference first (``content.models``' module
 #: docstring).
 ROLES: tuple[str, ...] = ("other_leaf", "current", "previous", "trunk")
 REFERENCE_ROLE = "other_leaf"
@@ -150,7 +150,7 @@ VALUE_ARM = "reward_belief_mean_candidate_arm_preoutcome"
 UNCERT_ARM = "reward_belief_variance_candidate_arm_preoutcome"
 #: The two belief columns of a candidate arm, on the leaf rows (0 on the trunk
 #: rows): the columns of the content series' belief slopes
-#: (``content_series.BELIEF_SLOPES``, in this order).
+#: (``content.models.BELIEF_SLOPES``, in this order).
 BELIEF_COLUMNS: tuple[str, ...] = (VALUE_ARM, UNCERT_ARM)
 #: The log evidence count of the belief about the arm's well, ``log(n + 1)``
 #: with ``n`` from its mean and variance (``visit_covariates.evidence_count``),
@@ -211,7 +211,7 @@ class ContentCohort(NamedTuple):
         Nine rows per event, events contiguous, sorted by session, event and
         arm: the session columns, ``kind``, ``event_id``, ``well_visit_id``,
         ``visit_context``, ``candidate_arm``, ``role``, ``arm_fraction`` and
-        every covariate (``content.content_series``' module docstring). A
+        every covariate (``content.models``' module docstring). A
         value or uncertainty missing on a leaf row is NaN (the unit step
         fills it); a missing count of the rule change is NaN, with its curve's
         ``by`` 0.
@@ -365,7 +365,7 @@ def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
 def assign_roles(
     candidate_arm: np.ndarray, current_arm: np.ndarray, previous_arm: np.ndarray
 ) -> np.ndarray:
-    """Each candidate row's role (``content.content_series``' module docstring).
+    """Each candidate row's role (``content.models``' module docstring).
 
     Parameters
     ----------
@@ -534,7 +534,7 @@ def _session_covariates(
     table: pd.DataFrame, port_experiences: pd.DataFrame
 ) -> pd.DataFrame:
     """One session's event-level and arm-level covariates from its port
-    experiences (``content.content_series``' module docstring), on ``table``'s index.
+    experiences (``content.models``' module docstring), on ``table``'s index.
 
     Raises
     ------
@@ -602,7 +602,7 @@ def content_rows(
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
     reference_log_duration: float | None = None,
 ) -> ContentCohort:
-    """The cohort rows of the content series (``content.content_series``'
+    """The cohort rows of the content series (``content.models``'
     module docstring).
 
     Parameters

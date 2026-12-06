@@ -1,5 +1,5 @@
 """Made-up cohort rows of one session, in the columns of the rate series'
-stored cohort (``visit_rate.CohortRows.rows``), and the animal's made-up
+stored cohort (``visit_cohort.CohortRows.rows``), and the animal's made-up
 behavior over them, for the covariate diagram of the supplement to Figure 4.
 
 Fourteen visits on bins of 0.25 s: rewarded visits of 8 s (pump 1 s after
@@ -14,7 +14,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 
 BIN_S = 0.25
 N_SESSION_VISITS = 14
@@ -49,22 +49,22 @@ def session_rows(
                 "animal": animal,
                 "session_date": session_date,
                 "epoch": epoch,
-                vr.UNIT: i,
+                rate_models.UNIT: i,
                 "bin_start_s": t0 + left,
                 "bin_end_s": t0 + left + BIN_S,
                 "risk_start_s": t0 + left,
-                vr.RESPONSE: float(
+                rate_models.RESPONSE: float(
                     rewarded[i] and any(left <= s < left + BIN_S for s in SWR_STARTS_S)
                 ),
                 "no_swr": float(
                     rewarded[i]
                     and any(left <= s < left + BIN_S for s in NO_SWR_STARTS_S)
                 ),
-                vr.REWARD: float(rewarded[i] and left >= 1.0),
-                vr.VISIT_REWARDED: float(rewarded[i]),
-                vr.ARRIVAL: mid,
-                vr.LEAVING: duration - mid,
-                vr.WELL: well,
+                rate_models.REWARD: float(rewarded[i] and left >= 1.0),
+                rate_models.VISIT_REWARDED: float(rewarded[i]),
+                rate_models.ARRIVAL: mid,
+                rate_models.LEAVING: duration - mid,
+                rate_models.WELL: well,
                 "visit_index": float(FIRST_VISIT_INDEX + i),
                 "reward_belief_mean_chosen_arm_preoutcome": 0.3 + 0.04 * i,
                 "reward_belief_variance_chosen_arm_preoutcome": 0.02 + 0.002 * i,
@@ -83,12 +83,12 @@ def session_rows(
                     _lags(NO_SWR_STARTS_S, left) if rewarded[i] else []
                 ),
             }
-            for k, column in enumerate(vr.PAST_OUTCOME_COLUMNS, start=1):
+            for k, column in enumerate(rate_models.PAST_OUTCOME_COLUMNS, start=1):
                 row[column] = 0.0 if i - k < 0 else (0.5 if rewarded[i - k] else -0.5)
             rows.append(row)
         t0 += duration + 5.0
     swr = pd.DataFrame(rows)
-    no_swr = swr.assign(**{vr.RESPONSE: swr["no_swr"]})
+    no_swr = swr.assign(**{rate_models.RESPONSE: swr["no_swr"]})
     return swr.drop(columns="no_swr"), no_swr.drop(columns="no_swr")
 
 
@@ -144,9 +144,9 @@ def session_behavior(
     graph = track_graph()
     arms = diagram.arm_ranges(graph, EDGE_ORDER, SPACING_CM)
     well_cm = arms.set_index("well")["well_cm"]
-    visits = swr.groupby(vr.UNIT).agg(
+    visits = swr.groupby(rate_models.UNIT).agg(
         start=("bin_start_s", "min"), end=("bin_end_s", "max"),
-        well=(vr.WELL, "first"), rewarded=(vr.VISIT_REWARDED, "first"),
+        well=(rate_models.WELL, "first"), rewarded=(rate_models.VISIT_REWARDED, "first"),
     )  # fmt: skip
     time = np.arange(visits["start"].min() - 5.0, visits["end"].max() + 5.0, 0.01)
     anchors_t = np.ravel(np.column_stack([visits["start"], visits["end"]]))

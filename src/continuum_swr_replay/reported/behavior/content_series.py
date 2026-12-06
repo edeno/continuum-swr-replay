@@ -20,7 +20,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
   SWR;
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
   (``series_comparison.only_heldout_dir``).
 
@@ -48,7 +48,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.series_form import (
@@ -145,7 +145,7 @@ class Estimand:
 SCALE_TEXT = {
     "per_raw_unit": "per raw unit",
     "per_row_sd": (
-        "per SD (content_series_statistics.SCALES: per SD of its column over the "
+        "per SD (content.summaries.SCALES: per SD of its column over the "
         "unit's rows where it is read)"
     ),
 }
@@ -545,7 +545,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
     read where the stored summary holds it with the question the series
-    declares for it now (``content_series_comparison.COMPARISONS``; the rule
+    declares for it now (``content.comparison.COMPARISONS``; the rule
     of ``content_series_panels.stored_terms``, which the figure draws); one
     row per comparison and kind (its ``reading``: ``step``, ``adjusted`` or
     ``group``). An entry the summary does not hold is counted and named in

@@ -6,9 +6,9 @@ Every number here is read from a table the run already holds: the run's
 ``summaries/`` (``scripts/replay_models/rate/read_rate_series.py summarize``)
 and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
-functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
+functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
-``summarize_plain_rates``; ``rate_series_comparison``: ``gain_summary``). This
+``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
@@ -32,7 +32,7 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   (``series_readings.as_ratio``): the reward on this visit, the highest
   point of each history curve and the kind model's first point;
 - :func:`heldout_values`: the held-out gains of Figure S4p's terms
-  (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
+  (``rate.comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
   ``SUPPLEMENT_HELDOUT_TERMS``).
 
@@ -58,23 +58,23 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models.content.content_series_statistics import (
+from continuum_swr_replay.analysis.replay_models.content.summaries import (
     LEAVING_CONTRAST_TIMES_S,
+)
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    HELDOUT_TERMS,
+    SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import VARIANTS
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
     visits_at_risk_shares,
     window_rates,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    HELDOUT_TERMS,
-    SUPPLEMENT_HELDOUT_TERMS,
-)
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
     FIRST_SECOND,
@@ -127,7 +127,7 @@ fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
+"""The joint model with the uncertainty slope (``rate.models.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
@@ -348,7 +348,7 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 kinds' difference are read, and the clock contrasts made (fixed settings,
 read at the nearest stored grid point): after arrival, early, in the middle
 and late; before leaving, the last quarter second against 2 s before (the
-content series' times, ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``)."""
+content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
 _CLOCK_WORDS = {"arrival": "since arrival", "leaving": "until the final poke-out"}
@@ -649,7 +649,7 @@ def table_names() -> list[str]:
 
 def variant_table_names() -> list[str]:
     """The values tables of the variants of the joint model
-    (``visit_rate.VARIANTS``) the builder reads when the run holds them."""
+    (``rate.models.VARIANTS``) the builder reads when the run holds them."""
     return _values_tables(set(VARIANTS))
 
 
@@ -1417,7 +1417,7 @@ def ratio_values(run: RateRun) -> list[Value]:
 
 
 def heldout_values(run: RateRun) -> list[Value]:
-    """The held-out gain of each term of ``rate_series_comparison.HELDOUT_TERMS``,
+    """The held-out gain of each term of ``rate.comparison.HELDOUT_TERMS``,
     of the rival reading and of each variant of the joint model against it
     (``SUPPLEMENT_HELDOUT_TERMS``), for each kind: the mean over the animals
     of the animal fits' gains, its interval, the animals with a positive gain

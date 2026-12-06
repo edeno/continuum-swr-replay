@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,
+    models as rate_models,
 )
 from continuum_swr_replay.visualization import (
     series_figure_standards as sfs,
@@ -37,7 +37,7 @@ def ax():
 
 
 def _arrival(ax, tables, kind="SWR"):
-    sfs.draw_curve(ax, tables, CLOCK, "point", kind, "k", term=vr.ARRIVAL_TERM)
+    sfs.draw_curve(ax, tables, CLOCK, "point", kind, "k", term=rate_models.ARRIVAL_TERM)
 
 
 # --- A drawn curve or value is the summary's, over all its animals --------------
@@ -56,7 +56,9 @@ def test_a_curve_with_an_animal_dropped_is_refused(ax, tables):
 
 def test_a_curve_with_a_nan_in_the_summary_estimate_is_refused(ax, tables):
     over = tables[CLOCK_OVER]
-    row = over.index[(over["kind"] == "SWR") & (over["term"] == vr.ARRIVAL_TERM)][2]
+    row = over.index[
+        (over["kind"] == "SWR") & (over["term"] == rate_models.ARRIVAL_TERM)
+    ][2]
     over.loc[row, "estimate"] = np.nan
     with pytest.raises(ValueError, match=f"'{CLOCK_OVER}'.*not finite"):
         _arrival(ax, tables)
@@ -64,7 +66,9 @@ def test_a_curve_with_a_nan_in_the_summary_estimate_is_refused(ax, tables):
 
 def test_a_curve_with_a_nan_in_a_band_bound_is_refused(ax, tables):
     over = tables[CLOCK_OVER]
-    row = over.index[(over["kind"] == "SWR") & (over["term"] == vr.ARRIVAL_TERM)][0]
+    row = over.index[
+        (over["kind"] == "SWR") & (over["term"] == rate_models.ARRIVAL_TERM)
+    ][0]
     over.loc[row, "high"] = np.inf
     with pytest.raises(ValueError, match="not finite"):
         _arrival(ax, tables)
@@ -76,7 +80,7 @@ def test_a_curve_with_a_nan_in_an_animal_estimate_is_refused(ax, tables):
         (units["kind"] == "SWR")
         & (units["fit_by"] == "animal")
         & (units["animal"] == "a1")
-        & (units["term"] == vr.ARRIVAL_TERM)
+        & (units["term"] == rate_models.ARRIVAL_TERM)
     ][0]
     units.loc[row, "estimate"] = np.nan
     with pytest.raises(ValueError, match=f"'{CLOCK}'.*not finite"):
@@ -90,7 +94,7 @@ def test_a_curve_with_units_without_a_value_is_refused(ax, tables):
 
 
 def test_the_complete_made_up_values_are_drawn(ax, tables):
-    sfs.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
+    sfs.draw_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_an_animal_dropped_are_refused(ax, tables):
@@ -99,27 +103,27 @@ def test_values_with_an_animal_dropped_are_refused(ax, tables):
         ~((values["animal"] == "a3") & (values["kind"] == "No SWR"))
     ]
     with pytest.raises(ValueError, match="2 animals.*3"):
-        sfs.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
+        sfs.draw_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_a_nan_in_an_animal_value_are_refused(ax, tables):
     values = tables["values"]
     row = values.index[
-        (values["estimand_id"] == vr.UNCERTAINTY)
+        (values["estimand_id"] == rate_models.UNCERTAINTY)
         & (values["kind"] == "SWR")
         & (values["fit_by"] == "animal")
     ][0]
     values.loc[row, "estimate"] = np.nan
     with pytest.raises(ValueError, match="'values'.*not finite"):
-        sfs.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
+        sfs.draw_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 def test_values_with_a_nan_in_the_summary_interval_are_refused(ax, tables):
     name = "values__over_animals__animal__joint"
     over = tables[name]
-    over.loc[over["estimand_id"] == vr.UNCERTAINTY, "low"] = np.nan
+    over.loc[over["estimand_id"] == rate_models.UNCERTAINTY, "low"] = np.nan
     with pytest.raises(ValueError, match=f"'{name}'.*not finite"):
-        sfs.draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint")
+        sfs.draw_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint")
 
 
 # --- A mean curve that leaves its axis is marked at the edge --------------------
