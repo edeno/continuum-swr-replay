@@ -14,7 +14,7 @@ import pandas as pd
 RSCRIPT_ENV = "CSR_MGCV_RSCRIPT"
 """The environment variable that names the ``Rscript`` of an R environment with
 mgcv (the reference environment is in
-``docs/design/2026-11-20-regression-convention-and-figure04.md``)."""
+``docs/design/2026-11-20-regression-convention-and-figure04.md``, in the git history before `38f03a702`)."""
 
 
 def find_rscript() -> Path:

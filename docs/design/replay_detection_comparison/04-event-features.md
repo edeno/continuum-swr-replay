@@ -131,7 +131,7 @@ that published methods detail their detection criteria in full and "report how t
 results manifest under a range of SWR detection parameters," and that feature
 distributions, which are log-normal, be reported rather than means. The robustness plan
 below and the per-cell distributions above are the second half of that; the detector
-table ([detector_comparison.md](detector_comparison.md)) is the first.
+table (`docs/design/replay_detection_comparison/detector_comparison.md`, removed 2026-12-06; in the git history before `1d16805e4`) is the first.
 
 Tingley & Peyrache's `RnR_methods`
 (https://github.com/DavidTingley/RnR_methods, GPL-3, accompanying
@@ -158,7 +158,7 @@ only about those settings and sessions.
 
 Begin with the retained setting and one modest relaxation and tightening of a selected
 threshold, one parameter at a time. Take the candidate values from the literature
-parameter survey in [detector_comparison.md](detector_comparison.md), so "modest" is
+parameter survey in `paper/tables/table_s1_literature_parameters.csv`, so "modest" is
 defined by the published range rather than by us. Prioritize our probability threshold, SWR/MUA
 amplitude thresholds, and the memoryless detector's adapted spread cutoff; choose exact
 values before that analysis. Additional duration, jump, dispersion, or other sweeps

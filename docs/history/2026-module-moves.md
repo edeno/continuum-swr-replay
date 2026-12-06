@@ -455,7 +455,7 @@ Two definitions moved down so that no package imports one after it:
 
 The Part 3 runners moved from `scripts/behavior/` to `scripts/replay_models/`, beside
 `analysis/replay_models/`; `scripts/behavior/` keeps `build_qvals_table.py` and
-`fetch_spatial_bandit_behavior.sh`. The run names of `scripts/workflows/run_refits.py`
+`fetch_spatial_bandit_behavior.sh` (removed 2026-12-06; in the git history before `6340da928`). The run names of `scripts/workflows/run_refits.py`
 (`rate.per_bin.at_well`, `behavior.retrospective.all`, ...) did not change. Fit sidecars
 written before the move record the old script path in `cli`.
 
@@ -1077,7 +1077,7 @@ The lead (2026-11-26, 19:15): "no just two". The rate model has two clocks. Path
 
 The lead (2026-11-29, 02:56): "I don't think we have to be arbitrarily setting windows here. We can
 describe the effect and the variability." The record is the thirty-first round of
-`docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`docs/design/2026-11-20-regression-convention-and-figure04.md` (removed 2026-12-06; in the git history before `38f03a702`). Paths are under
 `src/continuum_swr_replay/analysis/` unless a path says otherwise.
 
 | Old place | New place | Commit |
@@ -1438,7 +1438,7 @@ and `reported-values` (implemented), and `regression-integrity-fixes`, `covariat
 (the April 2026 plans) went too, and so did `joint-replay-departure` and `integrative-replay-roadmap.md`,
 whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leaving.md`. The finished phases 1, 2 and 3
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
-`phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
+`phase-3-visit-tables.md`) went too (the folder was removed 2026-12-06; its decision tables are in [2026-12-06-series-decision-records.md](2026-12-06-series-decision-records.md), the rest in the git history before `cd4095d45`). The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
 
 ## The per-session decode screen retired, 2026-12-05

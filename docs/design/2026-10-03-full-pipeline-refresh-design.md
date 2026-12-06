@@ -763,7 +763,7 @@ that imports Spyglass at import time is stubbed in `sys.modules`, as
 - **Comparison docs:**
   - `replay_detection_comparison/overview.md`: seven inventories, adding Zugaro, and decision
     D1 resolved for Zugaro;
-  - `detector_comparison.md`: Zugaro's row;
+  - `detector_comparison.md` (removed 2026-12-06; in the git history before `1d16805e4`): Zugaro's row;
   - spec 02: the runner's spike source and its parallel mode;
   - spec 01: the package's current parameter names (`zscore_per_channel`) and the direct
     path, now covering Kay and Zugaro.

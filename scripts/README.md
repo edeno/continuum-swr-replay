@@ -111,8 +111,7 @@ Step 5: it builds the canonical event, arm, patch, sequence and stop tables from
 - `write_regeneration_manifest.py` — validate candidate covariate bundles and write the release manifest.
 
 ## `behavior/` — what the animal did and what the behavioral model says
-Step 5's input: it fetches the behavior files and builds the behavioral covariate table the table builder joins to the stops.
-- `fetch_spatial_bandit_behavior.sh` — pull the canonical SpatialBanditTask behavior CSVs.
+Step 5's input: it builds the behavioral covariate table the table builder joins to the stops.
 - `build_qvals_table.py` — build the per-stop behavioral-model covariate table (`qvals_table`).
 
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
