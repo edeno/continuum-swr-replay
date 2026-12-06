@@ -17,7 +17,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.event_tables._common import (
     EVENT_SEQUENCE_TABLE_COLUMNS,
 )
@@ -85,7 +84,7 @@ def _run_prepare(monkeypatch, tmp_path, tables):
     monkeypatch.setattr(
         prepare_cli,
         "_build_all_session_tables",
-        lambda sessions, contingency, *, from_cache, t0: tables,
+        lambda sessions, contingency, *, from_cache, t0, cache_dir: tables,
     )
     monkeypatch.setattr(
         prepare_cli,
@@ -97,8 +96,6 @@ def _run_prepare(monkeypatch, tmp_path, tables):
         "publish_swr_table",
         lambda frame, path, *, table, basename: write_table(frame, path / basename),
     )
-    # run_prepare_data points the behavioral cache at the output folder.
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", None)
     args = argparse.Namespace(
         output_dir=tmp_path,
         behavior_cache_dir=None,

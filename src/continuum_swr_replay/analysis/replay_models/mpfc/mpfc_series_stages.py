@@ -29,6 +29,7 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs import stored_objects
 
 from .. import series_runner as rs
 from . import mpfc_rows as mr
@@ -360,7 +361,7 @@ def _full_fit(
     source = sp.Piece("heldout", piece.animal, model=model, fit_by=piece.fit_by)
     path = heldout_full_fit_path(run_dir, tag, source)
     sp.require_source(run_dir, source, path, tag=tag)
-    fit = pd.read_pickle(path)
+    fit = stored_objects.load(path)
     if not isinstance(fit, ms.DayFit) or fit.model.name != model:
         raise ValueError(f"{path} is not a stored day fit of {model}")
     return fit

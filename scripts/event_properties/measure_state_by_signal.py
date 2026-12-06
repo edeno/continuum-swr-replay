@@ -4,13 +4,13 @@ Ripple power and MUA of confident Local time against confident non-local time
 (the top strips of Figure 2i and of its supplement's MUA panel, and the events
 summary's values of how well a threshold on either tells them apart), over the
 immobile time inside the well visits (the epoch's port experiences, read from
-the session cache: ``event_tables.prepare_data.well_visit_times``). One pass
+the session cache: ``behavior.covariates.visit_intervals.well_visit_times``). One pass
 over each decode frame counts, for each signal, the bins by signal bin (those
 of ``nonlocal_by_signal``) and by state class: Local, non-local or No-Spike
 probability above 0.8, or none of them
 (``analysis.event_properties.state_by_signal.state_signal_counts``). The manifest records each epoch's immobile bins kept and left out as
 outside every visit, and the session-cache entries the visits were read from
-(``prepare_data.session_cache_record``). For the ``ok`` epochs of an event
+(``session_cache.session_cache_record``). For the ``ok`` epochs of an event
 features run, from the same decodes (each decode's sha256 must be the one the
 run recorded), written to ``Processed-Data/state_by_signal/counts.parquet``
 (or ``--output-dir``) with a ``manifest.json`` beside it.

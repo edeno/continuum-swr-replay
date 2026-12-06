@@ -9,13 +9,13 @@ from the tables the inventory run stored and each decode frame's speed trace
 (``nonlocal_comparison.exposure_in_well_visits``); a rebuilt exposure that is not
 the stored one is refused. Its part inside the visits is its intersection with the
 epoch's visits (the session cache's port experiences:
-``event_tables.prepare_data.well_visit_times``).
+``behavior.covariates.visit_intervals.well_visit_times``).
 
 For the ``ok`` epochs of an event features run, from the decodes it recorded
 (each decode's sha256 must be the one the run recorded): one row per epoch in
 ``Processed-Data/<paths.EXPOSURE_IN_VISITS_DIR>/exposure.parquet``,
 with a ``manifest.json`` recording the subset and the session-cache entries the
-visits were read from (``prepare_data.session_cache_record``).
+visits were read from (``session_cache.session_cache_record``).
 
 Usage::
 
@@ -34,6 +34,9 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison import (
     exposure_in_well_visits,
@@ -42,10 +45,6 @@ from continuum_swr_replay.analysis.detector_comparison.schema import STATE_SPACE
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
-)
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
 )
 from continuum_swr_replay.paths import (
     EXPOSURE_IN_VISITS_DIR,
@@ -60,6 +59,9 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import read_table, write_parquet_atomically
 
 EXPOSURE_ATOL_S = 1e-6

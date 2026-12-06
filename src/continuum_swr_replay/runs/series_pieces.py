@@ -42,6 +42,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     register_entry,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
@@ -73,7 +74,7 @@ def read_cohort(run_dir: Path, animal: str, kind: str) -> dict:
     key = (path, path.stat().st_mtime_ns)
     if _COHORT.get("key") != key:
         _COHORT.clear()
-        _COHORT.update(key=key, value=pd.read_pickle(path))
+        _COHORT.update(key=key, value=stored_objects.load(path))
     return _COHORT["value"]
 
 
@@ -333,6 +334,18 @@ _DEVICE: dict = {}
 _CURRENT: dict = {}
 
 
+def device_record() -> dict:
+    """This process's device record (:func:`setup_device`), empty before it ran."""
+    return dict(_DEVICE)
+
+
+def current_piece() -> dict:
+    """The piece this process runs now (:func:`run_pieces`): its run folder,
+    piece, tag, start, status record and the outputs it has written so far;
+    empty outside a piece."""
+    return dict(_CURRENT)
+
+
 def setup_device(
     device: str, gpu: int | None, mem_fraction: float, workers_per_gpu: int = 1
 ) -> dict:
@@ -463,7 +476,7 @@ def remove_outputs(status: Mapping) -> list[str]:
     return removed
 
 
-def _status(run_dir: Path, piece: Piece, tag: str = "") -> dict | None:
+def piece_status(run_dir: Path, piece: Piece, tag: str = "") -> dict | None:
     path = status_path(run_dir, piece, tag)
     return json.loads(path.read_text()) if path.exists() else None
 
@@ -473,7 +486,7 @@ def finished(
 ) -> bool:
     """Whether a piece has the status ``ok`` (with ``before``, an ISO time:
     and finished at or after it, so a piece run again since is finished)."""
-    status = _status(run_dir, piece, tag)
+    status = piece_status(run_dir, piece, tag)
     return (
         status is not None
         and status.get("status") == "ok"
@@ -518,7 +531,7 @@ def require_source(
         With a message that names the source piece.
     """
     name = f"{_stage_folder(source.stage, tag)}/{source.name}"
-    status = _status(run_dir, source, tag)
+    status = piece_status(run_dir, source, tag)
     if status is None:
         raise SourceNotReady(f"the source piece {name} has not run")
     if status.get("status") != "ok":
@@ -589,7 +602,7 @@ def _dependency(
         return _WAIT
     if finished(run_dir, parent, tag, before):  # finished meanwhile
         return None
-    status = _status(run_dir, parent, tag) or {}
+    status = piece_status(run_dir, parent, tag) or {}
     if status.get("status") == "failed":
         return f"it depends on {name}, which failed: {status.get('error', '')}"
     if claim.exists():
@@ -739,7 +752,7 @@ def _run_piece(
     """Run one claimed piece and record its status; returns ``"ok"`` or
     ``"failed"``."""
     stage = piece.stage
-    old = _status(run_dir, piece, tag) or {}
+    old = piece_status(run_dir, piece, tag) or {}
     removed = remove_outputs(old)
     started = datetime.now(UTC).isoformat()
     clock = time.perf_counter()

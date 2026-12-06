@@ -5,7 +5,7 @@
 epoch of the epoch register, which the event features run must mark ``ok``
 (``runs.io.analyzed_decodes``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
-session cache (``event_tables.prepare_data.well_visit_times``), and write one
+session cache (``behavior.covariates.visit_intervals.well_visit_times``), and write one
 ``counts.parquet`` with a ``manifest.json`` beside it. :func:`run` does that;
 each script gives its own measurement of one epoch, its output folder and the
 manifest keys that say what it counted. ``measure_trigger_windows.py`` writes
@@ -23,20 +23,22 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import event_features_root, processed_data_dir
 from continuum_swr_replay.runs.io import analyzed_decodes, write_json
 from continuum_swr_replay.runs.provenance import described_commit
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 Measure = Callable[..., tuple[pd.DataFrame, dict]]

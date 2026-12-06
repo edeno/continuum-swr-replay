@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from continuum_swr_replay.analysis.regression import mgcv_data_sets as mgcv
+from continuum_swr_replay.analysis.regression.validation import mgcv_data_sets as mgcv
 
 
 def test_the_variable_names_the_rscript(tmp_path, monkeypatch):

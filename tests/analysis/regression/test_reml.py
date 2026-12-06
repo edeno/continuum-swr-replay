@@ -156,7 +156,7 @@ def _score_in_jax(lik, data: SessionData, blocks, beta):
     derivatives by up to 8e-7 of themselves at log penalties 8 to 12. Called
     with JAX's 64-bit types on."""
     p = data.X.shape[1]
-    Q = reml._rotate(blocks, np.eye(p))
+    Q = reml.rotate_by_eigenvectors(blocks, np.eye(p))
     blocks = reml._eigenbasis(blocks, p)
     X, y = jnp.asarray(data.X @ Q), jnp.asarray(data.y)
     beta = Q.T @ beta
@@ -313,9 +313,9 @@ def test_a_session_not_finite_is_refused_once_when_made_ready(
     with pytest.raises(ValueError, match=message):
         select_penalties(lik, [broken], blocks)
     checks = []
-    check = reml._check_design_finite
+    check = reml.check_design_finite
     monkeypatch.setattr(
-        reml, "_check_design_finite", lambda X: checks.append(X.shape) or check(X)
+        reml, "check_design_finite", lambda X: checks.append(X.shape) or check(X)
     )
     search = select_penalties(lik, [data], blocks).search
     assert search.n_grid_points > 1 and search.n_outer_steps > 0
@@ -332,9 +332,9 @@ def test_a_second_score_from_zero_at_the_same_penalties_reads_the_first_fit(
     (the session is made ready again for them), and a session released."""
     lik, data, blocks = _session("poisson", 2, seed=7)
     fits = []
-    newton_fit = reml._fit_one
+    newton_fit = reml.fit_one
     monkeypatch.setattr(
-        reml, "_fit_one", lambda *a, **k: fits.append(1) or newton_fit(*a, **k)
+        reml, "fit_one", lambda *a, **k: fits.append(1) or newton_fit(*a, **k)
     )
     rho = np.array([1.0, 3.0])
     with jax.enable_x64(True):
@@ -440,9 +440,9 @@ def test_the_kept_fit_from_zero_follows_the_newton_rules(
     tolerance and step cap; its arrays are read-only."""
     lik, data, blocks = _session("poisson", 2, seed=7)
     fits = []
-    newton_fit = reml._fit_one
+    newton_fit = reml.fit_one
     monkeypatch.setattr(
-        reml, "_fit_one", lambda *a, **k: fits.append(k) or newton_fit(*a, **k)
+        reml, "fit_one", lambda *a, **k: fits.append(k) or newton_fit(*a, **k)
     )
     rho = np.array([1.0, 3.0])
     with jax.enable_x64(True):
@@ -509,13 +509,13 @@ def test_a_converged_fit_whose_a_is_not_positive_definite_raises(
     derivatives with ``LinAlgError`` rather than passing NaN on. The
     Gaussian makes its ``A`` from the rows (the test below)."""
     lik, data, blocks = _session(family, 1, seed=2)
-    newton_fit = reml._fit_one
+    newton_fit = reml.fit_one
 
     def cracked(*args, **kwargs):
         fit = newton_fit(*args, **kwargs)
         return replace(fit, A=-np.eye(fit.A.shape[0]))
 
-    monkeypatch.setattr(reml, "_fit_one", cracked)
+    monkeypatch.setattr(reml, "fit_one", cracked)
     with pytest.raises(np.linalg.LinAlgError, match="not positive definite"):
         _score(lik, data, blocks, [0.5])
 
@@ -1100,7 +1100,7 @@ def test_grid_points_that_fail_are_counted_by_status(
     """A session whose inner fit fails at the weakest penalties only: the
     search goes on from the finite points and records how many failed and why."""
     lik, data, blocks = _session("poisson", 1, seed=4)
-    newton_fit = reml._fit_one
+    newton_fit = reml.fit_one
 
     def fails_when_weak(problem, S, *args, **kwargs):
         fit = newton_fit(problem, S, *args, **kwargs)
@@ -1109,7 +1109,7 @@ def test_grid_points_that_fail_are_counted_by_status(
         weak = strength < np.exp(-4.5)
         return replace(fit, status=STEP_LIMIT) if weak else fit
 
-    monkeypatch.setattr(reml, "_fit_one", fails_when_weak)
+    monkeypatch.setattr(reml, "fit_one", fails_when_weak)
     result = select_penalties(lik, [data], blocks)
     assert sum(result.search.grid_failures.values()) == 6  # log penalties -10 to -5
     assert result.search.grid_failures == {STEP_LIMIT: 6}
@@ -1836,8 +1836,8 @@ def test_a_stiff_term_does_not_set_the_floor_of_a_weak_one(weak: float) -> None:
         value = 5e4 + weak * (r[0] - 12) ** 2
         return value, np.array([2 * weak * (r[0] - 12)]), np.array([[2 * weak]])
 
-    rho, _, _, _ = reml._search(_Quadratic(score), np.array([3.0, 4.0]))
-    single, _, _, _ = reml._search(_Quadratic(alone), np.array([4.0]))
+    rho, _, _, _ = reml.search_log_penalties(_Quadratic(score), np.array([3.0, 4.0]))
+    single, _, _, _ = reml.search_log_penalties(_Quadratic(alone), np.array([4.0]))
     assert rho[0] == pytest.approx(3.0, abs=1e-9)
     assert rho[1] == pytest.approx(single[0], abs=1e-6)
     assert weak * (rho[1] - 12) ** 2 < 1e-7
@@ -1854,7 +1854,9 @@ def test_the_search_does_not_stop_where_the_curvature_is_negative() -> None:
         value = 100 - d**2 + 0.01 * d**4
         return value, np.array([-2 * d + 0.04 * d**3]), np.array([[-2 + 0.12 * d**2]])
 
-    rho, current, _, _ = reml._search(_Quadratic(score), np.array([5.00001]))
+    rho, current, _, _ = reml.search_log_penalties(
+        _Quadratic(score), np.array([5.00001])
+    )
     assert abs(rho[0] - 5) == pytest.approx(np.sqrt(50), abs=1e-6)
     assert current.hessian[0, 0] > 0
 
@@ -1874,7 +1876,7 @@ def test_the_last_allowed_step_does_not_end_where_the_curvature_is_negative(
 
     monkeypatch.setattr(reml, "REML_MAX_STEPS", 0)
     with pytest.raises(ValueError, match="no stationary point in 0 steps"):
-        reml._search(_Quadratic(score), np.array([5.00001]))
+        reml.search_log_penalties(_Quadratic(score), np.array([5.00001]))
 
 
 def test_a_constant_gaussian_outcome_is_named() -> None:

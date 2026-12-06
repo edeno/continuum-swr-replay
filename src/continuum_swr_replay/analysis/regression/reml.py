@@ -85,17 +85,17 @@ from .constants import (
     REML_MAX_STEPS,
     check_log_penalty,
 )
-from .likelihoods import Gaussian, Likelihood, _gram, _mirrored, _upper_pairs
+from .likelihoods import Gaussian, Likelihood, mirrored, upper_pairs, weighted_gram
 from .newton import (
     NO_FINITE_MAXIMUM,
     NOT_IDENTIFIED,
     FitStatus,
     NewtonFit,
-    _check_design_finite,
-    _factored,
-    _fit_one,
-    _Problem,
-    _rounding_slack,
+    Problem,
+    check_design_finite,
+    factor_is_finite,
+    fit_one,
+    rounding_slack,
     running_away_columns,
 )
 from .pspline import penalty_rank
@@ -643,7 +643,7 @@ def free_basis(blocks: Sequence[PenaltyBlock], n_columns: int) -> np.ndarray:
     return np.hstack([np.eye(n_columns)[:, ~penalized], *parts])
 
 
-def _log_pdet(blocks: Sequence[PenaltyBlock], rho: np.ndarray) -> float:
+def log_pseudo_determinant(blocks: Sequence[PenaltyBlock], rho: np.ndarray) -> float:
     """``log|S|_+`` of the disjoint blocks at ``rho``."""
     return float(sum(b.rank * r + b.log_pdet for b, r in zip(blocks, rho, strict=True)))
 
@@ -659,7 +659,7 @@ def _eigenbasis(blocks: Sequence[PenaltyBlock], n_columns: int) -> list[PenaltyB
     return [block.in_eigenbasis for block in blocks]
 
 
-def _rotate(
+def rotate_by_eigenvectors(
     blocks: Sequence[PenaltyBlock], M: np.ndarray, *, inverse: bool = False
 ) -> np.ndarray:
     """``Q M``, or ``Q' M`` when ``inverse``, with ``Q`` the block-diagonal
@@ -676,7 +676,7 @@ def _rotate(
 
 def rotate_both(blocks: Sequence[PenaltyBlock], M: np.ndarray) -> np.ndarray:
     """``Q M Q'`` for a symmetric ``M`` of shape ``(p, p)``."""
-    return _rotate(blocks, _rotate(blocks, M).T)
+    return rotate_by_eigenvectors(blocks, rotate_by_eigenvectors(blocks, M).T)
 
 
 def null_dimension(blocks: Sequence[PenaltyBlock], n_columns: int) -> int:
@@ -776,7 +776,7 @@ def _laplace_derivatives(
     factor are finite (:func:`_require_factored`).
     """
     factor, summary = laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)
-    factored = _factored(A, factor)
+    factored = factor_is_finite(A, factor)
     covariance = summary[1]
     y = Y[0]
     m = S_j.shape[0]
@@ -796,7 +796,7 @@ def _laplace_derivatives(
     b_S_b = S_j_b @ b
     gradient = 0.5 * (b_S_b - ranks + jnp.trace(Ainv_A_j, axis1=1, axis2=2))
 
-    j, k, diagonal = _upper_pairs(m)
+    j, k, diagonal = upper_pairs(m)
     right = (A_j[k] @ b_j[j][:, :, None])[:, :, 0] + (S_j[j] @ b_j[k][:, :, None])[
         :, :, 0
     ]
@@ -815,7 +815,7 @@ def _laplace_derivatives(
         + trace_first
         + jnp.where(diagonal, trace_S[j], 0.0)
     )
-    return (*summary, gradient, _mirrored(upper, j, k, m), factored)
+    return (*summary, gradient, mirrored(upper, j, k, m), factored)
 
 
 @float64_kernel
@@ -834,7 +834,7 @@ def _profiled_gaussian(
     the Hessian and whether ``X'X + S`` and its factor are finite, all on one
     Cholesky factor of ``X'X + S``.
     """
-    gram = _gram(X, weight) + S
+    gram = weighted_gram(X, weight) + S
     residual = Y[0] - X @ b
     weighted_rss = (weight * residual) @ residual
     D_p = weighted_rss + b @ (S @ b)
@@ -850,7 +850,7 @@ def _profiled_gaussian(
     summary = (gram, D_p, scale, score, scale * inverse, edf, edf_total, loglik)
     if S_j is None:
         return summary
-    factored = _factored(gram, factor)
+    factored = factor_is_finite(gram, factor)
     m = S_j.shape[0]
     if m == 0:
         return (*summary, jnp.zeros(0), jnp.zeros((0, 0)), factored)
@@ -859,7 +859,7 @@ def _profiled_gaussian(
     S_j_b, b_j = coefficient_derivatives(S_j, b, factor)
     Ainv_S_j = jax.vmap(lambda M: jax.scipy.linalg.cho_solve(factor, M))(S_j)
     D_j = S_j_b @ b
-    j, k, diagonal = _upper_pairs(m)
+    j, k, diagonal = upper_pairs(m)
     D_jk = 0.5 * (
         2.0 * jnp.where(diagonal, D_j[j], 0.0)
         + 2.0 * jnp.sum(b_j[k] * S_j_b[j], axis=1)
@@ -873,7 +873,7 @@ def _profiled_gaussian(
         + jnp.where(diagonal, trace_j[j], 0.0)
         - trace_jk
     )
-    return (*summary, gradient, _mirrored(upper, j, k, m), factored)
+    return (*summary, gradient, mirrored(upper, j, k, m), factored)
 
 
 @in_float64
@@ -945,7 +945,7 @@ class _PreparedSession:
     the design checked (finite; which coefficients the penalties leave free
     it does not identify); rotated to the penalties' eigenbasis (``X Q``, see
     :func:`reml_and_derivatives`); its rows padded and moved to the device
-    (``newton._Problem``); the blocks' masks, ranks and null dimension. Each
+    (``newton.Problem``); the blocks' masks, ranks and null dimension. Each
     score (:meth:`score`) then makes the penalty at ``rho``, fits, and runs
     one kernel for the score (and its derivatives) on the rows already on the
     device.
@@ -971,7 +971,7 @@ class _PreparedSession:
         The blocks on the active columns (``PenaltyBlock.at_columns``).
     rotated : list of PenaltyBlock, length m
         ``blocks`` in their eigenbasis.
-    problem : newton._Problem
+    problem : newton.Problem
         The rotated design, ready for the Newton fit (for the Gaussian, at
         the working scale ``var(y)``).
     """
@@ -993,7 +993,7 @@ class _PreparedSession:
         self.rotated = _eigenbasis(blocks, n_columns)
         # Counted before the rotation, which spreads a value that is not finite
         # over its row's columns of the block.
-        _check_design_finite(np.asarray(X))
+        check_design_finite(np.asarray(X))
         for array in (data.X, data.y, data.aux, data.active):
             if isinstance(array, np.ndarray):
                 array.setflags(write=False)
@@ -1014,8 +1014,8 @@ class _PreparedSession:
             fit_lik, fit_aux = Gaussian(), self.working
         # X Q as one product: assigning each block's columns by index took 3 to
         # 6 times as long (fancy indexing copies) at the rate model's size.
-        X_rotated = X @ _rotate(blocks, np.eye(n_columns))
-        self.problem = _Problem.of(
+        X_rotated = X @ rotate_by_eigenvectors(blocks, np.eye(n_columns))
+        self.problem = Problem.of(
             fit_lik, X_rotated, data.y, fit_aux, free_basis(self.rotated, n_columns)
         )
         self.masks = block_masks(self.rotated, n_columns)
@@ -1041,7 +1041,7 @@ class _PreparedSession:
             and np.array_equal(self._cold[0][0], rho)
         ):
             return self._cold[1]
-        fit = _fit_one(self.problem, S, start, max_iter=rules[1])
+        fit = fit_one(self.problem, S, start, max_iter=rules[1])
         if cold:
             _read_only(fit)
             self._cold = ((rho.copy(), *rules), fit)
@@ -1085,7 +1085,7 @@ class _PreparedSession:
         S = summed(S_j)
         every = np.arange(len(self.blocks))
         free = every if free is None else np.asarray(free, dtype=int)
-        begin = _rotate(self.blocks, begin, inverse=True)
+        begin = rotate_by_eigenvectors(self.blocks, begin, inverse=True)
         if isinstance(self.lik, Gaussian):
             session = self._gaussian(rho, S_j, S, begin, cold, derivatives)
         else:
@@ -1113,7 +1113,7 @@ class _PreparedSession:
             fit.beta,
             self.masks,
             np.float64(fit.loglik),
-            np.float64(_log_pdet(self.rotated, rho)),
+            np.float64(log_pseudo_determinant(self.rotated, rho)),
             np.float64(self.n_null),
         )
         if derivatives:
@@ -1188,7 +1188,7 @@ class _PreparedSession:
                 S,
                 pls.beta,
                 self.masks,
-                np.float64(_log_pdet(self.rotated, rho)),
+                np.float64(log_pseudo_determinant(self.rotated, rho)),
                 np.int64(n_rows),
                 np.int64(dof),
                 *extra,
@@ -1224,7 +1224,7 @@ class _PreparedSession:
         blocks = self.blocks
         fit = replace(
             session.fit,
-            beta=_rotate(blocks, session.fit.beta),
+            beta=rotate_by_eigenvectors(blocks, session.fit.beta),
             A=rotate_both(blocks, session.fit.A),
         )
         covariance = (
@@ -1235,7 +1235,7 @@ class _PreparedSession:
         directions: tuple[FreeDirection, ...] = ()
         if fit.step is not None:
             directions = _directions(self.rotated, fit.running_away)
-            step = _rotate(blocks, fit.step)
+            step = rotate_by_eigenvectors(blocks, fit.step)
             identifying = self.lik.identifying_design(self._design(), self.aux)
             fit = replace(
                 fit, step=step, running_away=running_away_columns(identifying, step)
@@ -1249,7 +1249,9 @@ class _PreparedSession:
                     key=lambda d: (d.block is not None, d.block or 0, d.index),
                 )
             )
-            fit = replace(fit, unidentified=_rotate(blocks, fit.unidentified))
+            fit = replace(
+                fit, unidentified=rotate_by_eigenvectors(blocks, fit.unidentified)
+            )
         return replace(
             session,
             fit=fit,
@@ -1753,7 +1755,7 @@ def _try_step(
     return reason
 
 
-def _search(
+def search_log_penalties(
     evaluate: _Evaluator, start: np.ndarray
 ) -> tuple[np.ndarray, PooledScore, float, int]:
     """Newton on the log penalties from ``start``.
@@ -1800,7 +1802,7 @@ def _search(
     while True:
         curvature = _Curvature.at(rho, current)
         step = curvature.newton_step(current.gradient)
-        rounding = _rounding_slack(current.score)
+        rounding = rounding_slack(current.score)
         small = -0.5 * float(current.gradient @ step) < max(
             REML_DECREMENT_TOL, rounding
         )
@@ -2233,7 +2235,7 @@ def _screened_search(
     else:
         start = np.asarray(start, dtype=float)[free]
         n_points, failures = 0, Counter()
-    rho, pooled, start_score, n_steps = _search(evaluate, start)
+    rho, pooled, start_score, n_steps = search_log_penalties(evaluate, start)
     rho = evaluate.expand(rho)
     if free.size < len(blocks):
         gradient = np.full(len(blocks), np.nan)
@@ -2309,7 +2311,7 @@ def select_penalties(
     (the score can have two optima; the grid is described beside
     ``REML_GRID_POINTS`` in :mod:`.constants`), then takes Newton steps on the
     log penalties with the exact Hessian, an eigenvalue floor, step halving and
-    the bounds, to the stopping rule of :func:`_search`.
+    the bounds, to the stopping rule of :func:`search_log_penalties`.
 
     A block in ``held`` keeps the log penalty given there (for example the
     weak penalty of a simple coefficient, or a penalty taken from another

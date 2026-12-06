@@ -19,6 +19,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    time_mask_staleness,
+)
 from continuum_swr_replay.analysis.detector_comparison.inventory_run import (
     decode_path,
 )
@@ -34,10 +37,6 @@ from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     require_trial_folds,
 )
 from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import FIT
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_staleness,
-    time_mask_staleness,
-)
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
     require_analyzed_epochs,
@@ -95,6 +94,9 @@ from continuum_swr_replay.runs.io import (
     sha256_file,
 )
 from continuum_swr_replay.runs.staleness import read_output_manifest, recorded_sha256
+from continuum_swr_replay.session_cache import (
+    session_cache_staleness,
+)
 
 
 @dataclass(frozen=True)
@@ -339,7 +341,7 @@ def checked_reference(
     ------
     ValueError
         If it was not made over the analyses' subset or from the current
-        session cache (``prepare_data.time_mask_staleness``), it does not hold
+        session cache (``visit_intervals.time_mask_staleness``), it does not hold
         each analyzed epoch and no other (one row of each, with ``one_each``;
         ``epoch_register.require_analyzed_epochs``), or its decode hash
         differs.
@@ -577,10 +579,10 @@ def output_staleness(
     (``event_table_staleness``, checked when ``event_table_sha256`` is given);
     for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
     not over the analyses' subset from the current well visits
-    (``prepare_data.time_mask_staleness``), otherwise, with ``subset``, not
+    (``visit_intervals.time_mask_staleness``), otherwise, with ``subset``, not
     over the subset (``cohort_selection.subset_staleness``); with
     ``visits_of``, it was not made from the current visits of those epochs
-    (``prepare_data.session_cache_staleness``).
+    (``session_cache.session_cache_staleness``).
 
     Parameters
     ----------
@@ -620,7 +622,7 @@ def participation_staleness(
     current well visits, or None: its settings record no subset or another
     (``cohort_selection.subset_staleness``; the run records the subset in its
     settings), or it read other visits than the current session cache's
-    (``prepare_data.session_cache_staleness``)."""
+    (``session_cache.session_cache_staleness``)."""
     notes = (
         subset_staleness(manifest.get("settings", {}), what),
         session_cache_staleness(manifest, epoch_ids, what),

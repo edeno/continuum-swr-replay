@@ -18,7 +18,9 @@ Reading order for a newcomer tracing how a covariate is derived:
    ``value_uncertainty`` (leaky-Q value history, model-free uncertainty),
    ``value_block`` (the precomputed qvals-artifact joins) and ``diagnostics``
    (offline learner, no cataloged covariate);
-   ``candidate_arm.py`` is the shared nine-arm predictor block.
+   ``candidate_arm.py`` is the shared nine-arm predictor block;
+   ``visit_intervals.py`` gives an epoch's well-visit intervals from its
+   cached port experiences (``continuum_swr_replay.session_cache``).
 5. Pre/post-outcome timing lives in ``../covariate_timing.py``.
 6. ``interactions.py`` declares the factors of every interaction product a
    ladder fits; the fit-time products are built from it, and timing and the

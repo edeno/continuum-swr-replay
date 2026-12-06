@@ -42,7 +42,7 @@ the gamma per event) is read over the selected events
 property bootstrap, the one-class-or-two tests) is made over them by its
 producer. Time and SWRs count only inside a well visit
 (`analysis/event_definition/well_visits.py:in_well_visit`, the visits read from
-the session cache by `analysis/event_tables/prepare_data.py:well_visit_times`):
+the session cache by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`):
 the quiet rest of the brain-state reference, of the rest-theta windows and of
 the gamma reference, the immobile time bins of Figure 2i, and the SWRs and other
 detectors' events of Figure 2c and 2e, which count when their first sample is
@@ -50,9 +50,9 @@ inside a visit (running, the theta-like benchmark, is the epoch's running
 wherever it is). Each producer re-run over the subset records
 `cohort_selection.ANALYZED_SUBSET` in its manifest, and one whose content depends
 on the visits the digest of the session-cache entries it read them from
-(`prepare_data.session_cache_record`); Figure 2 and the gamma figure refuse a
+(`session_cache.session_cache_record`); Figure 2 and the gamma figure refuse a
 reference that records another subset or other visits than the current cache's
-(`prepare_data.time_mask_staleness`), and the events summary marks the values
+(`visit_intervals.time_mask_staleness`), and the events summary marks the values
 read from one pending. What another inventory leaves out (question 2b.2) is over
 the selected non-local events and the non-local detector's exposure inside a
 visit (`scripts/detector_comparison/measure_exposure_in_well_visits.py`, which

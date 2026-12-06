@@ -2,7 +2,7 @@
 """Run the port and the reference's own arithmetic on one input, and compare.
 
 The port's detection and significance test run as the figure and the sweep
-run them; ``analysis/detection/memoryless_sequence/matlab_reference.py`` then recomputes every step
+run them; ``analysis/detection/memoryless_sequence/validation/matlab_reference.py`` then recomputes every step
 the way the reference's MATLAB does, from the same place fields, the same
 window spike counts and the same thresholds, and with the same cell
 permutations in the significance test. What differs is only what the port
@@ -39,9 +39,6 @@ from non_local_detector.simulate.sorted_spikes_simulation import (
     TRACK_HEIGHT,
 )
 
-from continuum_swr_replay.analysis.detection.memoryless_sequence import (
-    matlab_reference as reference,
-)
 from continuum_swr_replay.analysis.detection.memoryless_sequence import sweep
 from continuum_swr_replay.analysis.detection.memoryless_sequence.comparison_simulation import (
     CONFIG,
@@ -77,6 +74,9 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.sweep_replays i
     cell_key,
     drawn_replay,
     planned_cells,
+)
+from continuum_swr_replay.analysis.detection.memoryless_sequence.validation import (
+    matlab_reference as reference,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.window_statistics import (
     aggregate_windows,

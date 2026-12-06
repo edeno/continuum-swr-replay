@@ -37,7 +37,7 @@ row per parameterization, scope and covariate) and
 and pair), each with its ``.provenance.json`` sidecar: the input tables'
 SHA-256, the commit and command line, the subset
 (``cohort_selection.ANALYZED_SUBSET``), the session-cache digest
-(``prepare_data.session_cache_record``), the visits with a missing covariate
+(``session_cache.session_cache_record``), the visits with a missing covariate
 by animal and reason with their rewarded share, the visits whose reward
 disagrees with ``qvals_table``, and each covariate's mean and SD over the
 analyzed visits (the project's rule; the tables keep the raw units). With
@@ -55,10 +55,12 @@ import argparse
 import logging
 import sys
 from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
@@ -66,7 +68,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
@@ -327,8 +328,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     argv = sys.argv[1:] if argv is None else list(argv)
     args = parser.parse_args(argv)
-    if args.behavior_cache_dir is not None:
-        prepare_data.SESSION_CACHE_DIR = args.behavior_cache_dir.resolve()
+    # The cache the port experiences are read from, passed down to every read.
+    cache_dir = (
+        None if args.behavior_cache_dir is None else args.behavior_cache_dir.resolve()
+    )
 
     # Every covariate is known on every bin inside the visit.
     check_in_visit_timing(
@@ -344,7 +347,10 @@ def main(argv: Sequence[str] | None = None) -> None:
     sessions = stops[list(SESSION_COLUMNS)].drop_duplicates()
     logger.info("Building the visits of %d sessions...", len(sessions))
     visits, session_counts = session_visits(
-        stops, qvals, excluded_intervals_by_session(stops)
+        stops,
+        qvals,
+        excluded_intervals_by_session(stops),
+        experiences_of=partial(cached_experiences, cache_dir=cache_dir),
     )
     n_without_excluded = sum(c["n_excluded_intervals"] == 0 for c in session_counts)
     logger.info(
@@ -362,8 +368,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "read) kept by select_visit_context, in the analyzed epochs of "
                 "the canonical stop table"
             ),
-            "session_cache": prepare_data.session_cache_record(
-                [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)]
+            "session_cache": session_cache.session_cache_record(
+                [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)],
+                cache_dir=cache_dir,
             ),
             "weighting": (
                 "each visit once, with its whole-visit outcome; the model weights "

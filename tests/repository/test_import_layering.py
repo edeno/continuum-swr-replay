@@ -69,6 +69,11 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
   within the package, only foundation modules.
 - ``shared_statistics_imports_nothing_from_the_package``:
   ``analysis.shared_statistics`` imports no module of the package.
+- ``validation_imported_only_by_validation``: a module of a ``validation``
+  subpackage (the checks of the fitter and the memoryless detector against
+  stored outputs and other software) is imported by no module of the package
+  outside a ``validation`` subpackage; the scripts under ``scripts/checks/``
+  and the tests import it.
 - ``no_package_cycles``: the package graph is acyclic.
 - ``no_module_cycles``: the module graph is acyclic, so a cycle between the
   modules of one package, which the package graph cannot see, is reported
@@ -176,6 +181,16 @@ def module_cycle_edges(root: Path = SRC) -> set[tuple[str, str]]:
     reachable = {m: reach(m) for m in graph}
     # An edge a -> b closes a cycle exactly when b leads back to a.
     return {(a, b) for a in graph for b in graph[a] if a in reachable[b]}
+
+
+def _in_validation(module: str, index: dict[str, Path]) -> bool:
+    """Whether a module is a ``validation`` subpackage or lies under one.
+
+    A plain module named ``validation`` (``reported.events.validation``) is not.
+    """
+    parts = module.split(".")
+    is_package = module in index and index[module].name == "__init__.py"
+    return "validation" in parts[:-1] or (parts[-1] == "validation" and is_package)
 
 
 def _starts_with(module: str, *prefixes: str) -> bool:
@@ -314,6 +329,11 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
         },
         "shared_statistics_imports_nothing_from_the_package": {
             (a, b) for a, b in edges if a == "analysis.shared_statistics" and b in index
+        },
+        "validation_imported_only_by_validation": {
+            (a, b)
+            for a, b in edges
+            if _in_validation(b, index) and not _in_validation(a, index)
         },
         "no_package_cycles": _cycle_edges(package_graph(root)),
         "no_module_cycles": module_cycle_edges(root),
@@ -711,4 +731,45 @@ def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:
     }
     assert found["shared_statistics_imports_nothing_from_the_package"] == {
         ("analysis.shared_statistics", "intervals"),
+    }
+
+
+def test_validation_rule_sees_a_planted_import(tmp_path: Path) -> None:
+    """Only a ``validation`` module may import a ``validation`` module.
+
+    Forbidden: a module outside any ``validation`` subpackage importing one
+    (at the top of the file, from a package import, and inside a function).
+    Allowed, so not reported: a ``validation`` module importing its neighbor
+    or the package beside it, and a plain module that is named ``validation``.
+    """
+    root = tmp_path / "continuum_swr_replay"
+    analysis = root / "analysis"
+    for package in ("regression", "regression/validation", "detection"):
+        (analysis / package).mkdir(parents=True)
+        (analysis / package / "__init__.py").write_text("")
+    for init in (root, analysis):
+        (init / "__init__.py").write_text("")
+    base = "continuum_swr_replay.analysis"
+    (analysis / "regression" / "fit.py").write_text("")
+    (analysis / "regression" / "validation" / "cases.py").write_text(
+        f"from {base}.regression import fit\n"
+    )
+    (analysis / "regression" / "validation" / "data_sets.py").write_text(
+        f"from {base}.regression.validation import cases\n"
+    )
+    (analysis / "regression" / "other.py").write_text(
+        f"from {base}.regression.validation import cases\n"
+    )
+    (analysis / "detection" / "d.py").write_text(
+        f"def f():\n    import {base}.regression.validation.data_sets\n"
+    )
+    (analysis / "detection" / "validation.py").write_text("")
+    (analysis / "detection" / "e.py").write_text(
+        f"from {base}.detection import validation\n"
+    )
+
+    found = rule_violations(root)
+    assert found["validation_imported_only_by_validation"] == {
+        ("analysis.regression.other", "analysis.regression.validation.cases"),
+        ("analysis.detection.d", "analysis.regression.validation.data_sets"),
     }

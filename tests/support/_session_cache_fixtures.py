@@ -1,11 +1,11 @@
 """Stand-in session-cache entries, for tests of a producer that records the entries
-it read the well visits from (``prepare_data.session_cache_record``)."""
+it read the well visits from (``session_cache.session_cache_record``)."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
+from continuum_swr_replay.session_cache import (
     behavioral_context_cache_path,
 )
 

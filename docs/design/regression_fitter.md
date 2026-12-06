@@ -709,7 +709,7 @@ it would fit one intercept, or one set of arm effects, for all the unit's sessio
 intercept copy that fails the support rule, or that the refit leaves
 out (a session with no event), drops that session's rows, counted under `rows_dropped`.
 A unit of one session is the per-session fit, bit for bit: the stored per-session
-references pass unedited (`analysis/regression/reference_cases.py::_records` checks that
+references pass unedited (`analysis/regression/validation/reference_cases.py::_records` checks that
 `fit_by` is `"session"` and that `sessions` repeats the record's own session before it
 leaves the two fields out of the comparison).
 
@@ -849,7 +849,7 @@ softmax are refused.
   is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
   (from `start`, without the grid) with each response a session of design `[X | Z_b]`:
   the screen at the reference point, the grid and the Newton search are the same
-  functions (`reml.grid_start`, `reml._search`, `reml.HeldEvaluator`), and the fits
+  functions (`reml.grid_start`, `reml.search_log_penalties`, `reml.HeldEvaluator`), and the fits
   are in the penalties' eigenbasis, rotated back. `held` holds blocks at given values.
   It returns the log penalties, `at_boundary` (as `PenaltySearch.at_boundary`), the
   pooled score and its gradient, the responses in the choice and those set aside, the
@@ -1051,7 +1051,7 @@ search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
    the identity), and also the held blocks, a block held at a bound by a gradient
    pointing out of it, and a block whose edf is that of its penalty's null space in every
    kept response (as a converged direction).
-5. Unless `finish=False`: the nested search (`reml._search`) from the iteration's log
+5. Unless `finish=False`: the nested search (`reml.search_log_penalties`) from the iteration's log
    penalties, each response warm-started from its coefficients, to the nested search's
    own stopping rule.
 
@@ -1241,7 +1241,7 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    information and score at its coefficients stay on the device between the pass and the
    small-matrix kernel; the step (eigenvalues made positive and floored, the cap) is one
    compiled function over the responses.
-3. The exact search: each response runs `reml._search`'s rules (the same curvature,
+3. The exact search: each response runs `reml.search_log_penalties`'s rules (the same curvature,
    eigenvalue floor, halvings, last step, probes along negative curvature and stopping
    rule) on its own score, the responses side by side. Every round is one batched
    evaluation (each response's Newton fit at its own penalty, then its own score,
@@ -1661,7 +1661,7 @@ finite; on the CPU both call LAPACK's `potrf` (JAX 0.8.0 replaces the factor by 
 `jax.scipy.linalg.cho_factor` reads one triangle, as SciPy's does.
 
 **No kernel multiplies by the transposed design.** The gradient is written `score @ X`,
-and every weighted Gram `X.T @ (w[:, None] * X)` (`likelihoods._gram`, for weights of
+and every weighted Gram `X.T @ (w[:, None] * X)` (`likelihoods.weighted_gram`, for weights of
 either sign, as the information's derivatives need; the grouped softmax's per-group
 products alike). XLA folds that transpose into the product. Written `X.T @ score` and
 `(X.T * w) @ X`, the NumPy forms, it built the transposed design (36,864 x 76 at the rate
@@ -1708,10 +1708,10 @@ checked once (finite, before the rotation, with the count of the design's own en
 the response finite; the family's check of the response and `aux`), rotated into the
 penalties' eigenbasis (`X Q`, one NumPy product), checked for the coefficients the
 penalties leave free that it does not identify (`newton._unidentified`), and its rows
-padded and moved to the device (`newton._Problem.of`), with the blocks' masks, ranks and
+padded and moved to the device (`newton.Problem.of`), with the blocks' masks, ranks and
 null dimension. The largest `|X_ij|` of each column of the design the likelihood
 identifies is kept too, with whether each column holds a zero (both read in chunks of
-rows, `newton._reach`): the columns running away along a step are those where it times
+rows, `newton.column_reach`): the columns running away along a step are those where it times
 `|step_j|` is above `NO_MAXIMUM_ETA_STEP` (equal to `max_i |X_ij step_j|`, since rounding
 is monotone; for an infinite `step_j` on a column with a zero the part is NaN, as
 `0 * inf` makes it, and the column is not running away). A design without rows is
@@ -1754,7 +1754,7 @@ chosen log penalties by up to 6e-6 where the score is flat.) A session's
 profiled Gaussian makes its derivatives for every block (they need no product with the
 design) and the free ones are kept.
 
-**REML's derivatives.** A score fits by `newton._fit_one` on the session's problem, whose
+**REML's derivatives.** A score fits by `newton.fit_one` on the session's problem, whose
 padded rows are on the device. The score, `A^-1`, the edf and the gradient and Hessian in
 `rho` are then one call of one kernel on those rows and on one Cholesky factor of `A` (`reml._laplace_derivatives`, the family a static argument;
 the profiled Gaussian's are in `reml._profiled_gaussian`, which needs no product with the

@@ -1502,7 +1502,7 @@ def calibration_windows_in_well_visits(
     windows : pd.DataFrame
         One epoch's windows: ``kind``, ``regime`` and ``start_time`` (s).
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
-        The epoch's well visits (``event_tables.prepare_data.well_visit_times``).
+        The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
 
     Returns
     -------
@@ -1545,7 +1545,7 @@ def mark_bouts_in_well_visits(
     time : np.ndarray, shape (n_time,)
         The decode's time bins (s), which ``s`` and ``bout_s`` index.
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
-        The epoch's well visits (``event_tables.prepare_data.well_visit_times``).
+        The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
 
     Returns
     -------

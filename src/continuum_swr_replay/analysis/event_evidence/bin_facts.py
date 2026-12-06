@@ -114,7 +114,7 @@ def bin_facts(
         Each tetrode's spike times (s), as :func:`decoder_bin_spike_counts`.
     visits : tuple of np.ndarray, each shape (n_visits,)
         The epoch's well visits, ``(arrival_times, departure_times)`` (s,
-        ``arrival_times`` ascending), as ``prepare_data.well_visit_times``
+        ``arrival_times`` ascending), as ``visit_intervals.well_visit_times``
         gives them.
     swr_observed : np.ndarray of bool, shape (n_time,)
         Whether SWR detection was observed at each bin (the decode frame's

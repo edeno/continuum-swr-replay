@@ -1,6 +1,6 @@
 """Phase-4 fast path: ``--from-cache`` rebuilds are byte-identical to a Spyglass run.
 
-The unit tests in ``test_prepare_data_cache.py`` pin the cache *seam*
+The unit tests in ``tests/test_session_cache.py`` pin the cache *seam*
 (:func:`load_behavioral_context`) with fake inputs. This slow test closes the
 end-to-end gap the reviewer flagged: it runs the *whole* :func:`build_session_tables`
 (all four table builders) twice for one real session — once populating the cache from
@@ -18,6 +18,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.behavior.covariates import load_contingency
 from continuum_swr_replay.analysis.event_tables import prepare_data as pdm
 from continuum_swr_replay.analysis.event_tables.table_runner import find_sessions
@@ -34,7 +35,7 @@ def test_process_session_cache_parity(tmp_path, monkeypatch):
     session = sessions[0]
 
     # Isolate the cache so the test never touches the canonical _session_cache.
-    monkeypatch.setattr(pdm, "SESSION_CACHE_DIR", tmp_path)
+    cache_dir = tmp_path
     try:
         cont = load_contingency(replay_content_dir() / "qvals_table.parquet")
     except ValueError as exc:
@@ -43,12 +44,18 @@ def test_process_session_cache_parity(tmp_path, monkeypatch):
             raise
         pytest.fail(f"materialized qvals requires canonical regeneration: {exc}")
 
-    cold = pdm.build_session_tables(session, contingency=cont, from_cache=False)
+    cold = pdm.build_session_tables(
+        session, contingency=cont, from_cache=False, cache_dir=cache_dir
+    )
     assert cold is not None, "session could not be loaded (missing trials/track_graph)"
 
     # Cache must now exist; warm pass reads it (no Spyglass).
-    assert pdm.behavioral_context_cache_path(session).exists()
-    warm = pdm.build_session_tables(session, contingency=cont, from_cache=True)
+    assert session_cache.behavioral_context_cache_path(
+        session, cache_dir=cache_dir
+    ).exists()
+    warm = pdm.build_session_tables(
+        session, contingency=cont, from_cache=True, cache_dir=cache_dir
+    )
     assert warm is not None
 
     for key in _FRAMES:

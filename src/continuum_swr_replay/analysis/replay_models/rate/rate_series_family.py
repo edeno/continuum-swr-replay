@@ -33,9 +33,9 @@ from .. import series_runner as rs
 from .. import visit_cohort as vc
 from .. import visit_tables as vt
 from ..series_runner import (
-    _SERIES_STAGES,
     FAMILIES,
     KINDS,
+    SERIES_STAGES,
     Family,
     fit_statuses,
     heldout_parents,
@@ -371,7 +371,7 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
 #: The rate series (the plan's ``family`` ``rate``).
 FAMILIES["rate"] = Family(
     "rate",
-    _SERIES_STAGES,
+    SERIES_STAGES,
     tuple(KINDS),
     lambda: {**vr.ALL_MODELS, **ekm.KIND_MODELS},
     lambda: sr.SCENARIOS,

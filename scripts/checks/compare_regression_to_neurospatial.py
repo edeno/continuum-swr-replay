@@ -119,6 +119,10 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     import scipy
     import scipy.optimize
+
+    # ``_glm`` and ``_glm_numpy`` are neurospatial's private modules, at the
+    # checkout this script reads (its commit is recorded in the fixture); a
+    # public entry for its REML penalty selection and Newton fit would replace them.
     from neurospatial.encoding import _glm, _glm_numpy
 
     data = make_data()

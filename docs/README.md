@@ -116,15 +116,21 @@ same order. Code may import from its own layer and the layers below it, never fr
 layer above:
 
 1. **Foundation** (imported by every stage): `paths.py`, `pinned_runs.py`, `parameters.py`, `data_types.py`,
-   `intervals.py`, `columns.py` (`require_columns`),
+   `intervals.py`, `columns.py` (`require_columns`), `session_cache.py` (the behavioral session
+   cache: where it is, reading an entry, the record of what a run read),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, and `stored_objects.py`, the one loader of the model series' stored pickles with its table of
+   moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
    `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
-   which any `analysis/` package may import; `literature_survey.py` computes the
+   which any `analysis/` package may import; `regression/validation/` and
+   `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
+   reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published
+   one): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
+   and the tests do; `literature_survey.py` computes the
    replay-study survey's numbers and needs no lab data.
 2. **`analysis/`**: one package per question, in the order below. In Part 1 and Part 2 each imports only the
    packages before it, and `detector_comparison` and `event_properties` (same rank) do not import
@@ -152,7 +158,7 @@ allowlist: any violation fails.
 | Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state | `scripts/event_evidence/` |
 | Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
-| Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, design constants, track lookups | `scripts/behavior/` |
+| Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, an epoch's well-visit intervals from the session cache (`covariates/visit_intervals.py`), design constants, track lookups | `scripts/behavior/` |
 | Join | `analysis/event_tables/` | events, behavior and the decode | the canonical event, arm, patch and stop tables and their contracts | `scripts/tables/` |
 | Model | `analysis/replay_models/` | the tables | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), the form, readings and held-out comparison they share, their runner (`series_runner.py`) and the run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) | `scripts/replay_models/{rate,content,mpfc}/` |
 | Report | `reported/` | the stored outputs | the summaries `paper/reported/<summary>.json`, the question list, the macros | `scripts/reported/` |

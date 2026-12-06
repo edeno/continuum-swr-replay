@@ -54,7 +54,7 @@ and the step-halving search). The
 linear predictor is carried on the device from one iteration to the next,
 ``eta + scale * (X @ step)``, rather than recomputed as ``X @ beta``. The
 rows are checked, the design checked and the rows padded and moved to the
-device once for a design (``_Problem.of``), whatever the penalties it is then
+device once for a design (``Problem.of``), whatever the penalties it is then
 fitted at. The rules above and the statuses are a host loop in Python and
 NumPy around the kernels. That loop is written for a batch of fits on one design (a
 leading axis of fits, one per fit; :func:`penalized_newton` fits one), and
@@ -213,7 +213,7 @@ def _unidentified(X: np.ndarray, free_basis: np.ndarray) -> np.ndarray:
     return free_basis @ vectors[:, eigenvalues <= IDENTIFIABILITY_TOL]
 
 
-def _check_design_finite(X: np.ndarray) -> None:
+def check_design_finite(X: np.ndarray) -> None:
     """Raise ``ValueError``, with their count, when entries of ``X`` are not
     finite."""
     if not np.all(np.isfinite(X)):
@@ -226,7 +226,7 @@ def _check_rows(lik: Likelihood, X: np.ndarray, y: np.ndarray, aux: object) -> N
     response or ``aux`` the family does not take."""
     if X.ndim != 2 or y.shape != (X.shape[0],):
         raise ValueError(f"design of shape {X.shape} for a response of shape {y.shape}")
-    _check_design_finite(X)
+    check_design_finite(X)
     if not np.all(np.isfinite(y)):
         raise ValueError(f"response not finite on {np.sum(~np.isfinite(y))} rows")
     lik.check(y, aux)
@@ -273,15 +273,15 @@ def running_away_columns(X: np.ndarray, step: np.ndarray) -> np.ndarray:
     """
     if X.shape[0] == 0:
         raise ValueError("a design without rows has no running-away columns")
-    return _running_away(*_reach(X), step)
+    return running_away_from_reach(*column_reach(X), step)
 
 
-#: The rows of a design read at once by :func:`_reach` (no temporary of the
+#: The rows of a design read at once by :func:`column_reach` (no temporary of the
 #: whole design's size).
 _REACH_CHUNK_ROWS = 65536
 
 
-def _reach(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+def column_reach(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Each column's largest ``|X_ij|`` and whether it holds a zero, shape
     ``(p,)`` each, read in chunks of rows (a maximum is exact in any order);
     0 and False for a design without rows (whose fit never runs away)."""
@@ -294,7 +294,9 @@ def _reach(X: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return reach, zero
 
 
-def _running_away(reach: np.ndarray, zero: np.ndarray, step: np.ndarray) -> np.ndarray:
+def running_away_from_reach(
+    reach: np.ndarray, zero: np.ndarray, step: np.ndarray
+) -> np.ndarray:
     """:func:`running_away_columns` from ``reach``, the largest ``|X_ij|`` of
     each column ``j``, and ``zero``, whether the column holds a zero (shape
     ``(p,)`` each): ``max_i |X_ij step_j|`` is ``reach_j |step_j|`` exactly,
@@ -308,13 +310,13 @@ def _running_away(reach: np.ndarray, zero: np.ndarray, step: np.ndarray) -> np.n
     return columns[np.argsort(-size, kind="stable")]
 
 
-def _factored(A: Any, factor: Any) -> Any:
+def factor_is_finite(A: Any, factor: Any) -> Any:
     """Whether ``A`` and its Cholesky ``factor`` are finite: JAX's factor is
     NaN where SciPy's raises, so ``A`` is positive definite exactly then."""
     return jnp.all(jnp.isfinite(A)) & jnp.all(jnp.isfinite(factor[0]))
 
 
-def _rounding_slack(F: float | np.ndarray) -> np.ndarray:
+def rounding_slack(F: float | np.ndarray) -> np.ndarray:
     """The rounding of an objective ``F``: ``8 eps max(1, |F|)``, a change
     no comparison of ``F`` can resolve."""
     return 8.0 * np.finfo(float).eps * np.maximum(1.0, np.abs(F))
@@ -381,7 +383,7 @@ def _iteration_one(
     g = lik._jax_score(eta, y, aux, weight) @ X - S @ beta
     A = lik._jax_information(X, eta, y, aux, weight) + S
     factor = jax.scipy.linalg.cho_factor(A, lower=True)
-    ok = _factored(A, factor)
+    ok = factor_is_finite(A, factor)
     step = jax.scipy.linalg.cho_solve(factor, g)
     decrement = 0.5 * (g @ step)
     # initial=0: a fit with no columns has no step to shorten.
@@ -443,7 +445,7 @@ def _iterate(lik, X, Y, aux, weight, S, beta, eta, F, cap, decrement_tol, n_halv
 
 
 @dataclass(frozen=True)
-class _Problem:
+class Problem:
     """A design and response made ready once for fits at any penalty: checked,
     its design check done, its rows padded and on the device. The fits are a
     batch on the one design (``Y`` has a leading axis of fits).
@@ -460,9 +462,9 @@ class _Problem:
         identify (:func:`_unidentified`); ``k = 0`` when it identifies them.
     reach : np.ndarray, shape (p,)
         The largest ``|X_ij|`` of each column of the design the likelihood
-        identifies, for the columns running away (:func:`_running_away`).
+        identifies, for the columns running away (:func:`running_away_from_reach`).
     zero : np.ndarray of bool, shape (p,)
-        Whether each column of that design holds a zero (:func:`_reach`).
+        Whether each column of that design holds a zero (:func:`column_reach`).
     """
 
     lik: Likelihood
@@ -480,7 +482,7 @@ class _Problem:
         y: np.ndarray,
         aux: object,
         free_basis: np.ndarray,
-    ) -> _Problem:
+    ) -> Problem:
         """One fit's problem (a batch of one), the rows checked
         (:func:`_check_rows`) and the design checked against ``free_basis``,
         shape ``(p, k)``: the coefficients the penalty leaves free.
@@ -494,7 +496,7 @@ class _Problem:
         _check_rows(lik, X, y, aux)
         identifying = lik.identifying_design(X, aux)
         unidentified = _unidentified(identifying, free_basis)
-        reach, zero = _reach(identifying)
+        reach, zero = column_reach(identifying)
         del identifying
         padded = lik.pad(X, y, aux)
         # One transfer of every array, the batch axis added in NumPy.
@@ -517,7 +519,7 @@ class _Problem:
 
     def iterate(
         self, S_device: Any, beta: np.ndarray, eta: Any, F: np.ndarray, cap: float
-    ) -> _Iteration:
+    ) -> Iteration:
         """:func:`_iteration_one` at ``beta`` (B, p), whose linear predictors
         are ``eta`` (B, n_bucket; on the device) and objectives ``F`` (B,),
         with the penalty ``S_device`` (p, p; on the device), the rule
@@ -537,10 +539,10 @@ class _Problem:
             np.float64(NEWTON_DECREMENT_TOL),
             np.int64(MAX_STEP_HALVINGS),
         )
-        return _Iteration(np.asarray(scalars), arrays)
+        return Iteration(np.asarray(scalars), arrays)
 
 
-class _Iteration(dict):
+class Iteration(dict):
     """One iteration of a batch (:func:`_iterate`) on the host, by name.
 
     The scalars of every fit (``_SCALARS``, shape ``(B,)`` each; the flags as
@@ -624,14 +626,14 @@ def penalized_newton(
     S = np.asarray(S, dtype=float)
     if np.ndim(X) == 2:  # else the rows' check names the design's shape
         _check_penalty_and_start(S, beta0, X.shape[1])
-    problem = _Problem.of(
+    problem = Problem.of(
         lik, X, y, aux, _free_columns(S) if free_basis is None else free_basis
     )
-    return _fit_one(problem, S, beta0, max_iter=max_iter, max_step=max_step)
+    return fit_one(problem, S, beta0, max_iter=max_iter, max_step=max_step)
 
 
-def _fit_one(
-    problem: _Problem,
+def fit_one(
+    problem: Problem,
     S: np.ndarray,
     beta0: np.ndarray,
     *,
@@ -639,17 +641,17 @@ def _fit_one(
     max_step: float = MAX_STEP_LENGTH,
 ) -> NewtonFit:
     """:func:`penalized_newton` on a problem made ready
-    (:meth:`_Problem.of`), at the penalty ``S``, shape ``(p, p)``, from
+    (:meth:`Problem.of`), at the penalty ``S``, shape ``(p, p)``, from
     ``beta0``, shape ``(p,)``, both checked here. Run inside
     ``runtime.in_float64``."""
     S = np.asarray(S, dtype=float)
     _check_penalty_and_start(S, beta0, problem.reach.size)
     beta = np.array(beta0, dtype=float)[None]
-    return _fit(problem, S, beta, max_iter, max_step)[0]
+    return fit_batch(problem, S, beta, max_iter, max_step)[0]
 
 
-def _fit(
-    problem: _Problem,
+def fit_batch(
+    problem: Problem,
     S: np.ndarray,
     beta0: np.ndarray,
     max_iter: int,
@@ -699,7 +701,7 @@ def _fit(
                     n_iter,
                     float(loglik[b]),
                     step,
-                    _running_away(problem.reach, problem.zero, step),
+                    running_away_from_reach(problem.reach, problem.zero, step),
                 )
             else:
                 fits[b] = NewtonFit(
@@ -776,7 +778,7 @@ def _runs_away_at_the_cap(
 
 
 def _last_step(
-    problem: _Problem,
+    problem: Problem,
     S_device: Any,
     beta: np.ndarray,
     r: dict,
@@ -810,7 +812,7 @@ def _last_step(
     F, loglik, _ = problem.evaluate(S_device, beta)
     moved = np.where(members[:, None], beta + r["step"], beta)
     F_new, loglik_new, eta_moved = problem.evaluate(S_device, moved)
-    rounding = _rounding_slack(F)
+    rounding = rounding_slack(F)
     take = members & np.isfinite(F_new) & (F_new <= F + rounding)
     if take.any():
         landed = problem.iterate(S_device, moved, eta_moved, F_new, cap)

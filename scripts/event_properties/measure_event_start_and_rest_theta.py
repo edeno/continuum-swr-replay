@@ -8,13 +8,13 @@ the one the event features run recorded) and environment: the start distance
 and the share of ``--n-windows`` duration-matched windows of quiet rest whose
 theta is theta-like; quiet rest is the rest inside a well visit (the epoch's
 port experiences, read from the session cache:
-``event_tables.prepare_data.well_visit_times``). The measures are
+``behavior.covariates.visit_intervals.well_visit_times``). The measures are
 ``analysis/event_properties/start_and_rest_theta.py``'s; this script selects the
 epochs, reads the frames and writes the tables.
 
 One table per epoch, ``Processed-Data/event_start_rest_theta/<epoch>.parquet``,
 and a ``manifest.json`` (with the session-cache entries the visits were read
-from, ``prepare_data.session_cache_record``).
+from, ``session_cache.session_cache_record``).
 
 Usage::
 
@@ -32,6 +32,9 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
@@ -43,10 +46,6 @@ from continuum_swr_replay.analysis.event_definition.swr_source import event_epoc
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.analysis.event_properties.start_and_rest_theta import (
     start_and_rest_theta,
-)
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
 )
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
@@ -63,6 +62,9 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 SEED = 20261028
