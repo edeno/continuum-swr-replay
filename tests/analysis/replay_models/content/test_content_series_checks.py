@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
@@ -212,7 +213,7 @@ ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
 def unit_rows() -> pd.DataFrame:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(table, pe, visits)
     return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
 
 
@@ -277,7 +278,7 @@ def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
         y[np.arange(len(y)), ADJACENT[top]] += 0.4
     else:
         y = _one_hot(p, rng)
-    sessions = cs.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
+    sessions = content_cohort.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
     fit = cs.fit_content_series(
         sessions, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
     )
@@ -308,7 +309,7 @@ def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
     rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
-    sessions = cs.session_rows(rows)
+    sessions = content_cohort.session_rows(rows)
     fit = cs.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )
@@ -332,7 +333,7 @@ def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
     rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
-    sessions = cs.session_rows(rows)
+    sessions = content_cohort.session_rows(rows)
     empty, other = sessions
     sessions[empty] = sessions[empty].assign(**{cs.RESPONSE: 0.0})
     fit = cs.fit_content_series(
@@ -456,7 +457,7 @@ def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
     assert recency.in_model and (recency.codes[visited] >= 0).all()
     assert "never" not in [label for label, *_ in recency.labels]
     earlier = axes["earlier_visits"]
-    never = unit_rows[cs.NEVER_X_OTH].to_numpy() == 1
+    never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
     assert never.any() and (earlier.codes[never] == 0).all()
 
 
@@ -515,7 +516,7 @@ def test_the_visit_influence_table_holds_every_visit_and_term(unit_rows):
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
     rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
-    sessions = cs.session_rows(rows)
+    sessions = content_cohort.session_rows(rows)
     fit = cs.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )

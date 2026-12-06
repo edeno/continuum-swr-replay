@@ -112,7 +112,7 @@ so far are drafts, and no value from them is a reported number.
 | Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/content_series_family.py`) |
-| The timing check of the columns read about each candidate arm | `content_series.CANDIDATE_ARM_COLUMNS`, checked in `content_series.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
+| The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares

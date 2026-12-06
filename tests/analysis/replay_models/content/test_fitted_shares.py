@@ -21,6 +21,7 @@ def _with_recency(rows):
     """The hand session's rows with the recency columns the fit's rows
     carry: every other leaf arm is another well arm (``oth`` 1), visited 3
     trials before (``log`` of it), the arm 2 never."""
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models.content import (
         content_series as cs,
     )
@@ -28,7 +29,7 @@ def _with_recency(rows):
     oth = (rows[cs.ROLE] == "other_leaf").to_numpy(dtype=float)
     never = oth * (rows[cs.ARM] == 2).to_numpy(dtype=float)
     return rows.assign(
-        **{cs.OTH: oth, cs.NEVER_X_OTH: never, cs.SINCE_VISIT: oth * np.log(3.0)}
+        **{cc.OTH: oth, cc.NEVER_X_OTH: never, cs.SINCE_VISIT: oth * np.log(3.0)}
     )
 
 

@@ -335,9 +335,7 @@ def _tables(cache: dict) -> dict:
         return cache
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.paths import table_path
@@ -362,7 +360,7 @@ def _tables(cache: dict) -> dict:
     cache.update(
         tables=tables,
         qvals=read_table(table_path("qvals_table")),
-        reference=cs.reference_log_duration(
+        reference=cc.reference_log_duration(
             arm.merge(sessions, on=list(SESSION_COLUMNS))
         ),
         excluded=analyzed_time.excluded_intervals_by_session(tables["stop_table"]),
@@ -382,9 +380,9 @@ def real_day_rows(
     theirs: the rate design's in-visit bins with no event counted
     (``visit_cohort.cohort_rows``) and their visit table
     (``visit_covariates``); the content rows of both kinds
-    (``content_series.content_rows``, with ``len`` read against the median
+    (``content_cohort.content_rows``, with ``len`` read against the median
     log duration over every analyzed epoch's events) less the events the rate
-    design does not count (``content_series.leave_out_not_at_risk`` on
+    design does not count (``content_cohort.leave_out_not_at_risk`` on
     ``visit_cohort.not_at_risk_starts``); the SWR source's intervals and the
     windows the analyzed-time rule dropped, from the decode frame.
 
@@ -402,10 +400,8 @@ def real_day_rows(
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         visit_covariates,
     )
@@ -451,7 +447,7 @@ def real_day_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
         ).rows
         visits = visit_covariates(bins, experiences, qvals)
-        cohort = cs.content_rows(
+        cohort = cc.content_rows(
             of(tables["event_arm_table"], key),
             {key: experiences},
             visits,
@@ -462,7 +458,7 @@ def real_day_rows(
             starts = vc.not_at_risk_starts(
                 stops, events, experiences, kind=kind, excluded_intervals=excluded
             )
-            rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
+            rows, _ = cc.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
             if key in rows:
                 kept.append(rows[key])
         raw = pd.read_pickle(

@@ -21,6 +21,7 @@ from collections.abc import Mapping
 
 import pandas as pd
 
+from .. import content_cohort as cc
 from .. import series_readings
 from . import content_series as cs
 from . import content_series_checks as checks
@@ -114,7 +115,7 @@ def fitted_share_tables(
         key: rows
         for frame in fitted.values()
         if len(frame)
-        for key, rows in cs.session_rows(frame).items()
+        for key, rows in cc.session_rows(frame).items()
     }
     if not sessions:
         return {}

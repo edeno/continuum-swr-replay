@@ -1101,8 +1101,8 @@ refuses, when a model is built, every column that would let the outcome or the f
 The rate series runs the check on the columns of every term it builds (`visit_rate.terms_of`, with
 `in_visit_bin=True`; a clock that counts down to the visit's end is marked descriptive). The content series
 runs it with the default rule on the columns about each candidate arm that it reads from the event-arm
-table (`content_series.CANDIDATE_ARM_COLUMNS`: the arm's recency, whether it was ever visited, its value and
-its uncertainty), in `content_series.content_rows`; its other columns it makes itself from the event's roles
+table (`content_cohort.CANDIDATE_ARM_COLUMNS`: the arm's recency, whether it was ever visited, its value and
+its uncertainty), in `content_cohort.content_rows`; its other columns it makes itself from the event's roles
 and the session's port experiences.
 
 ## How to run

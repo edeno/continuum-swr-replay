@@ -22,11 +22,11 @@ Commands:
   is ``<data root>/replay_content/models_content_series/<run id>__response-<...>``
   (``paths.content_series_root``).
 - ``cohort``: per animal, each session's rows of each kind
-  (``content_series.content_rows``: the event-arm table's rows of the events
+  (``content_cohort.content_rows``: the event-arm table's rows of the events
   that start inside a well visit, the rate series' visit covariates of the
   session joined on the event's visit, the cached port experiences), with
   ``len`` read against the median log duration over every planned session's
-  events (``content_series.reference_log_duration``: of the cohort's events
+  events (``content_cohort.reference_log_duration``: of the cohort's events
   before the events the rate design does not count are left out, below). With a simulated
   response the shares of each kind are drawn on these rows
   (``content_series_simulation.draw_response``, the scenario and seed of the
@@ -41,7 +41,7 @@ Commands:
   the rate design does not count are left out (by the rate design's own list
   for the session and kind, ``visit_cohort.not_at_risk_starts``, so that the
   two families analyze the same events) and counted per session, by reason
-  (``content_series.leave_out_not_at_risk``; stored under
+  (``content_cohort.leave_out_not_at_risk``; stored under
   ``events_not_at_risk_left_out``); they stay earlier events of their visits
   for the previous event's columns. Stored as
   ``cohorts/<animal>__<kind>.pkl``: a dict with ``cohort`` (session key ->
