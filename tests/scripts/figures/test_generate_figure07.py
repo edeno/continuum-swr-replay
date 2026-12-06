@@ -26,6 +26,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
+from continuum_swr_replay.visualization import mpfc_series_panels as msp
 from scripts.figures import generate_figure07 as fig6
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
@@ -110,9 +111,9 @@ def _over_and_spread() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 def _shares() -> tuple[pd.DataFrame, pd.DataFrame]:
-    terms = [(m, t) for _, m, t, _ in fig6.SHARE_GROUPS] + [
+    terms = [(m, t) for _, m, t, _ in msp.SHARE_GROUPS] + [
         (fig6.JOINT, f"k({s}:{w})")
-        for _, w in fig6.DEPENDENCE_PAIRS
+        for _, w in msp.DEPENDENCE_PAIRS
         for s in ("E_swr", "E_noswr")
     ]
     over = pd.DataFrame(
@@ -174,10 +175,10 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
                 "high": 0.4,
             }
         )
-        for kind in fig6.KINDS
+        for kind in msp.KINDS
     }
-    observed = {k: er.joined_lag_rates(cells, fig6.HISTOGRAM_CELLS) for k in fig6.KINDS}
-    rates = {k: er.fitted_lag_rate(cells, curves[k]) for k in fig6.KINDS}
+    observed = {k: er.joined_lag_rates(cells, fig6.HISTOGRAM_CELLS) for k in msp.KINDS}
+    rates = {k: er.fitted_lag_rate(cells, curves[k]) for k in msp.KINDS}
     return fig6.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
     )
@@ -254,7 +255,7 @@ def test_the_dependence_shares_are_panel_g(inputs):
     assert titles["g"] == ["Response depends on"]
     assert all("Response depends on" not in t for k in "abcdefh" for t in titles[k])
     labels = [t.get_text() for t in panels["g"][0].get_xticklabels()]
-    assert labels == [label for label, _ in fig6.DEPENDENCE_PAIRS]
+    assert labels == [label for label, _ in msp.DEPENDENCE_PAIRS]
     plt.close(fig)
 
 
