@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S2, the supplement to Figure 2, its panels in
 the order the text cites them, in six rows: the decoder on these recordings
-(a to d), the count is robust (e, f), the held-out tests (g to i), the animals
-agree and the posterior's spread (j, k), a fourth decoder (l), and how the
-detectors agree (m). Each panel's
+(a to e), the count is robust (f, g), the held-out tests (h to j), the animals
+agree and the posterior's spread (k, l), a fourth decoder (m), and how the
+detectors agree (n). Each panel's
 question, and the analysis function it draws:
 
     a — do the decoder's states mean what they claim, by held-out spikes?
@@ -14,22 +14,24 @@ question, and the analysis function it draws:
         (``nonlocal_probability.animal_probability_distribution``).
     d — how far the decoded place is from the animal by Local probability
         (``quality_metrics.animal_distance_by_local_probability``).
-    e — the share of events with no SWR at other settings of the event rule and
+    e — the share of time in each decoder state while the animal moves and
+        while it is still at a well (``quality_metrics.animal_state_fractions``).
+    f — the share of events with no SWR at other settings of the event rule and
         the SWR detector (``rule_sweep.sweep_statistics``).
-    f — each event's start and end against its SWR's
+    g — each event's start and end against its SWR's
         (``event_statistics.boundary_timing_statistics``).
-    g — where non-local time sits in MUA (``nonlocal_by_signal.animal_nonlocal_shares``).
-    h — Figure 2j's first comparison by bins with and without a spike
+    h — where non-local time sits in MUA (``nonlocal_by_signal.animal_nonlocal_shares``).
+    i — Figure 2j's first comparison by bins with and without a spike
         (``tetrode_holdout.holdout_statistics``).
-    i — Figure 2k's gain outside SWRs, away from the SWRs
+    j — Figure 2k's gain outside SWRs, away from the SWRs
         (``restriction_totals.outside_swr_subset_statistics``).
-    j — Figure 2g's traces, animal by animal
+    k — Figure 2g's traces, animal by animal
         (``triggered_analysis.stored_animal_window_medians``).
-    k — how concentrated the decoded position is, no-SWR against SWR events
+    l — how concentrated the decoded position is, no-SWR against SWR events
         (``event_statistics.hpd_distribution``).
-    l — Figure 2k against a fourth decoder, SWR-allowed
+    m — Figure 2k against a fourth decoder, SWR-allowed
         (``restriction_totals.swr_allowed_statistics``).
-    m — Figure 2e for every pair of detectors: the share of each detector's
+    n — Figure 2e for every pair of detectors: the share of each detector's
         events that each other detector's events overlap
         (``agreement_matrix.agreement_matrix``).
 
@@ -77,7 +79,10 @@ from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
     animal_probability_distribution,
 )
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
+    MOVEMENT_STATES,
+    STATE_PROBABILITY_COLUMNS,
     animal_distance_by_local_probability,
+    animal_state_fractions,
 )
 from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
     MATRIX_DETECTORS,
@@ -241,7 +246,7 @@ TIMING_CASES = (
     ("Starts and ends later", "later", "later"),
     ("Starts and ends earlier", "earlier", "earlier"),
 )
-"""Panel f's rows, top to bottom: each case's name and the start and end class
+"""Panel g's rows, top to bottom: each case's name and the start and end class
 its drawing shows (``event_statistics.TIMING_CLASSES``): the same start and
 end, the four cases with one bound apart, then the four with both apart; each
 case beside its opposite (a fixed order, not sorted by share)."""
@@ -264,7 +269,7 @@ HEIGHT = 7.7
 
 #: Where the y label of the top axis of two stacked axes is centered, as a
 #: share of that axis' height: above the middle, clear of the end of the
-#: bottom axis' label (panels e and g).
+#: bottom axis' label (panels f and h).
 STACKED_YLABEL_Y = 0.62
 
 #: The input folders and runs named in the figure's provenance file, by their
@@ -283,19 +288,24 @@ RECORDED_INPUTS = (
     "trigger_windows",
     "event_features_run",
 )
-COLUMNS = {"a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774}
+COLUMNS = {
+    "a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774,
+    "a2": 0.252, "a3": 0.446, "a4": 0.622, "a5": 0.828,
+}  # fmt: skip
 """Where the drawings of the panels of each letter column start (figure width;
-convention 10), named for the first row's panel that starts there: the rows'
-first panels (at the figure's edge: it is saved cropped to its ink), then
-three columns set by the first row's panels b, c and d."""
+convention 10): the rows' first panels (``a``, at the figure's edge: it is
+saved cropped to its ink), three columns the later rows' panels share (``b``,
+``c``, ``d``), and the first row's second to fifth panels (``a2`` to ``a5``),
+five panels that share no column with the rows below."""
 LAYOUT = (
     (
         (0.8525, 0.925),
         (
-            ("state_calibration", "a", 0.2746),
-            ("no_spike_mua", "b", 0.545),
-            ("nonlocal_probability", "c", 0.7585),
-            ("decoded_distance", "d", 0.9935),
+            ("state_calibration", "a", 0.232),
+            ("no_spike_mua", "a2", 0.430),
+            ("nonlocal_probability", "a3", 0.606),
+            ("decoded_distance", "a4", 0.808),
+            ("state_fractions", "a5", 0.9935),
         ),
     ),
     (
@@ -381,9 +391,9 @@ is centered under the parts, clear of that column), so that it sits well above
 the next row's letters."""
 HPD_TICKS_CM = (10, 25, 50, 100, 400)
 FOUR_DECODER_STEP = 0.75
-"""Panel l, second axis: the x distance between the two differences at one time."""
+"""Panel m, second axis: the x distance between the two differences at one time."""
 FOUR_DECODER_GROUP = 2.0
-"""Panel l, second axis: the x distance between one time and the next."""
+"""Panel m, second axis: the x distance between one time and the next."""
 
 # ---------------------------------------------------------------------------
 # Labels and colors
@@ -396,6 +406,19 @@ CALIBRATION_COLORS = {
 }
 """The calibration panel's states (``state_evidence.IN_VISIT_CALIBRATION_METRICS``),
 in the decoder figures' state colors."""
+STATE_FRACTION_STATES = {
+    "Local": STATE_COLORS["Local"],
+    "No-Spike": STATE_COLORS["No-Spike"],
+    "Cont.": STATE_COLORS["Continuous"],
+    "Frag.": STATE_COLORS["Fragmented"],
+}
+"""The state-fractions panel's states, in ``quality_metrics.STATE_PROBABILITY_COLUMNS``'
+order, each with its name under the axis (Continuous and Fragmented shortened;
+panel a names them in full in the same colors) and the decoder figures' color."""
+STATE_FRACTION_LABELS = {"moving": "moving", "immobile": "still, at a well"}
+"""The state-fractions panel's name of each of ``quality_metrics.MOVEMENT_STATES``."""
+STATE_FRACTION_OFFSETS = (-0.2, 0.2)
+"""Where each movement state's dots sit about a state's place on the x axis."""
 CALIBRATION_YLABEL = "State's place over a\nmismatched place\n(nats/spike)"
 """The calibration panel's y label."""
 NO_SPIKE_COLOR = COLORS["No-Spike"]
@@ -406,10 +429,10 @@ SWEEP_XLABELS = {
 }
 """The sweep panel's x label of each swept setting."""
 TIMING_NOTE = f"same: within {1000 * OFFSET_TAILS_S[TIMING_TOLERANCE]:g} ms"
-"""Panel f's note of what "same" means (the tolerance of
+"""Panel g's note of what "same" means (the tolerance of
 ``event_statistics.TIMING_TOLERANCE``)."""
 TIMING_BAR_COLOR = "#bbbbbb"
-"""Panel f's bars of the mean over animals: a neutral gray, under the animals'
+"""Panel g's bars of the mean over animals: a neutral gray, under the animals'
 dots."""
 LEFT_OUT_YLABEL = "Left-out tetrode:\nbetter fit (nats/spike)"
 """The y label of the left-out tetrode's split."""
@@ -425,13 +448,13 @@ FOUR_DECODER_TIMES = {
     "inside_swr": "inside_swr",
     "outside_swr": "outside_swr",
 }
-"""Panel l, second axis: each time of ``restriction_totals.CONTRAST_TIMES``, in
+"""Panel m, second axis: each time of ``restriction_totals.CONTRAST_TIMES``, in
 drawing order, by its label's key in ``DIFFERENCE_LABELS``."""
 FOUR_DECODER_DIFFERENCES = {
     "full_minus_swr_allowed_per_spike": ("Full \u2212 SWR-allowed", False),
     "swr_allowed_minus_swr_per_spike": ("SWR-allowed \u2212 SWR-only", True),
 }
-"""Panel l, second axis: each difference of
+"""Panel m, second axis: each difference of
 ``restriction_totals.SWR_ALLOWED_FIGURE_DIFFERENCES``, its name in the legend
 and whether its dots are open (the one against the SWR-only decoder, of which
 the SWR-allowed decoder is a variant)."""
@@ -446,18 +469,18 @@ AGREEMENT_LABELS = dict(
         strict=True,
     )
 )  # fmt: skip
-"""Panel m's name of each detector (``agreement_matrix.MATRIX_DETECTORS``, in
+"""Panel n's name of each detector (``agreement_matrix.MATRIX_DETECTORS``, in
 its order): the non-local detector, then Figure 2e's detectors by its names."""
 AGREEMENT_ROWS_LABEL = "Events of"
 AGREEMENT_COLUMNS_LABEL = "% overlapped by an event of"
 AGREEMENT_COLORS = LinearSegmentedColormap.from_list(
     "agreement", ("#ffffff", "#3b3b3b")
 )
-"""Panel m's shades, from no event overlapped (white) to every event."""
+"""Panel n's shades, from no event overlapped (white) to every event."""
 AGREEMENT_SAME = "\u2013"
-"""Panel m: what a detector's cell against itself holds (an en dash)."""
+"""Panel n: what a detector's cell against itself holds (an en dash)."""
 AGREEMENT_LIGHT_TEXT_FROM = 55.0
-"""Panel m: a cell at or above this percent is written in white."""
+"""Panel n: a cell at or above this percent is written in white."""
 
 
 # ---------------------------------------------------------------------------
@@ -487,6 +510,7 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
         counts; ``decoded_distance``,
         ``quality_metrics.animal_distance_by_local_probability`` of the
         decoder-quality run's table (each animal's values and the statistics);
+        ``state_fractions``, :func:`read_state_fractions`;
         ``rule_sweep``, :func:`read_rule_sweep`; ``boundary_timing``, the
         selected events' ``boundary_timing_statistics``; ``nonlocal_mua``,
         :func:`read_mua_shares` and :func:`read_mua_states`; ``left_out_split``,
@@ -538,6 +562,7 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
             inputs.nonlocal_probability, reading
         ),
         "decoded_distance": read_decoded_distance(inputs.decoder_quality, reading),
+        "state_fractions": read_state_fractions(inputs.decoder_quality, reading),
         "rule_sweep": read_rule_sweep(
             inputs.event_rule_sweep, inputs.event_table, reading
         ),
@@ -720,6 +745,35 @@ def read_decoded_distance(
     )
 
 
+def read_state_fractions(folder: Path, reading: DraftReading) -> pd.DataFrame:
+    """The state-fractions panel's values:
+    ``quality_metrics.animal_state_fractions`` of the decoder-quality run's
+    sessions (``sessions.parquet``), as the events summary reads them: the
+    moving fractions over all analyzed time, the immobile ones inside the well
+    visits.
+
+    Raises
+    ------
+    ValueError
+        If the sessions do not hold the analyzed epochs, or, unless a draft
+        (which reads the analyzed epochs' sessions and keeps the reason), the
+        run was not made over the analyses' subset from the current well
+        visits (the events summary marks the immobile fractions pending then).
+    """
+    sessions = _analyzed_rows(pd.read_parquet(folder / "sessions.parquet"), reading)
+    _refuse_stale(
+        reading,
+        folder,
+        "state_fractions",
+        "scripts/decoding/measure_decoder_quality.py",
+        epoch_ids=sessions["epoch_id"].unique(),
+    )
+    require_analyzed_epochs(
+        sessions["epoch_id"], f"Figure 2's supplement: {rel(folder)}/sessions.parquet"
+    )
+    return animal_state_fractions(sessions)
+
+
 def read_rule_sweep(
     folder: Path, event_table: Path, reading: DraftReading
 ) -> pd.DataFrame:
@@ -775,7 +829,7 @@ def read_mua_shares(folder: Path, draft: bool = False) -> pd.DataFrame:
 def read_detector_agreement(
     run: Path, events: pd.DataFrame, draft: bool = False
 ) -> pd.DataFrame:
-    """Panel m: ``agreement_matrix.agreement_matrix`` of the event features run
+    """Panel n: ``agreement_matrix.agreement_matrix`` of the event features run
     ``run``, over the non-local events of ``events`` (the selected events) and
     the other detectors' events whose first sample is inside a well visit
     (each ok epoch's visits from the session cache), as Figure 2e reads them;
@@ -885,7 +939,7 @@ def draw_no_spike_mua(ax: Axes, trace: dict) -> None:
     ax.axhline(trace["level"], color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=3)
     # the level's name stands 2 pt above its line, not on it
     ax.annotate(
-        "outside\nperiods", (t_ms[-1], trace["level"]), xytext=(0, 2),
+        "other times", (t_ms[-1], trace["level"]), xytext=(0, 2),
         textcoords="offset points", ha="right", va="bottom",
         fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
     )  # fmt: skip
@@ -949,6 +1003,52 @@ def draw_decoded_distance(
     ax.set_title(
         "Decoded place against\nthe animal's place", fontsize=SMALL_SIZE, pad=3
     )
+
+
+def draw_state_fractions(ax: Axes, animals: pd.DataFrame) -> None:
+    """The state-fractions panel: for each decoder state, the percent of time
+    in it while the animal moves (faster than 4 cm/s, all analyzed time; filled
+    dots) and while it is still inside a well visit (open dots), a dot per
+    animal and the mean over animals as a bar, each state named under the axis
+    in its color and the two kinds of dot named above it, where a title would be (``animals``: :func:`read_inputs`' ``state_fractions``,
+    ``quality_metrics.animal_state_fractions``)."""
+    for k, (column, color) in enumerate(
+        zip(STATE_PROBABILITY_COLUMNS, STATE_FRACTION_STATES.values(), strict=True)
+    ):
+        for movement, offset in zip(
+            MOVEMENT_STATES, STATE_FRACTION_OFFSETS, strict=True
+        ):
+            values = 100.0 * animals[(movement, column)].to_numpy()
+            x = np.full(len(values), k + offset)
+            ax.plot(
+                x, values, "o", ms=2.5, mew=0.6, color=color,
+                mfc=color if movement == "moving" else "white", clip_on=False,
+            )  # fmt: skip
+            ax.plot(
+                [k + offset - 0.14, k + offset + 0.14], [values.mean()] * 2,
+                color="black", lw=1.2, solid_capstyle="butt",
+            )  # fmt: skip
+    ax.set_xlim(-0.5, len(STATE_FRACTION_STATES) - 0.5)
+    ax.set_xticks(
+        range(len(STATE_FRACTION_STATES)), list(STATE_FRACTION_STATES), rotation=90
+    )
+    for label, color in zip(
+        ax.get_xticklabels(), STATE_FRACTION_STATES.values(), strict=True
+    ):
+        label.set_color(readable_text_color(color))
+    ax.set_ylim(0, 100)
+    ax.set_yticks([0, 50, 100])
+    ax.set_ylabel("% of time")
+    ax.legend(
+        handles=[
+            Line2D([], [], ls="", marker="o", ms=2.5, mew=0.6, color=NEUTRAL_DOTS,
+                   mfc=NEUTRAL_DOTS if movement == "moving" else "white", label=label)
+            for movement, label in STATE_FRACTION_LABELS.items()
+        ],
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.0), frameon=False, fontsize=SMALL_SIZE, handletextpad=0.1,
+        borderaxespad=0.0, borderpad=0.0, labelspacing=0.2,
+    )  # fmt: skip
 
 
 def draw_rule_sweep(axes: Sequence[Axes], sweep: pd.DataFrame) -> None:
@@ -1259,7 +1359,7 @@ def draw_four_decoders(axes: Sequence[Axes], statistics: SwrAllowedStatistics) -
 
 
 def draw_detector_agreement(ax: Axes, matrix: pd.DataFrame) -> None:
-    """Panel m: for each detector (a row), the percent of its events that an
+    """Panel n: for each detector (a row), the percent of its events that an
     event of each other detector (a column) overlaps, the mean over animals
     written in the cell and shaded by it (a dash for a detector against
     itself); the detectors in
@@ -1356,6 +1456,7 @@ def generate_figure(inputs: dict) -> Figure:
         axes["nonlocal_probability"][0], inputs["nonlocal_probability"]
     )
     draw_decoded_distance(axes["decoded_distance"][0], *inputs["decoded_distance"])
+    draw_state_fractions(axes["state_fractions"][0], inputs["state_fractions"])
     draw_rule_sweep(axes["rule_sweep"], inputs["rule_sweep"])
     draw_boundary_timing(*axes["boundary_timing"], inputs["boundary_timing"])
     draw_nonlocal_mua(*axes["nonlocal_mua"], *inputs["nonlocal_mua"])

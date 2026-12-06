@@ -8,12 +8,6 @@ lists, wells, patches, track segments) are in ``data_loaders/constants.py``.
 Colors are in ``visualization.palettes.COLORS``.
 """
 
-import numpy as np
-
-# Histogram bin edges, read by ``visualization/figure_panels.py``.
-BINS_DURATION_MS = np.arange(0, 250, 10)
-"""Bin edges for event duration histograms (milliseconds)."""
-
 # Spike evidence
 REMOTE_CM = 100.0
 """How far (cm along the track graph) a place must be from the animal's to be

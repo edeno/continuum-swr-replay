@@ -25,9 +25,8 @@ Figures it covers (``FIGURE_SCRIPTS``):
 With ``--include-supp`` it then draws the supplementary figures S1 to S5
 (``SUPPLEMENTARY_FIGURE_SCRIPTS``, ``generate_supp_figure01.py`` to
 ``generate_supp_figure05.py``), each given the options its script takes.
-It does not draw the other figure scripts in ``scripts/figures/`` (the
-gallery and diagnostic figures, such as
-``generate_supp_decoder_validation.py``); run those directly.
+It does not run ``generate_supp_literature_table.py`` (Supplementary Table
+S1); run it directly.
 
 Usage:
     uv run python scripts/figures/generate_all_figures.py

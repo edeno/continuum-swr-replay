@@ -44,7 +44,7 @@ Analysis of decoded posterior distributions.
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `animal_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 

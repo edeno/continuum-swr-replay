@@ -273,7 +273,7 @@ def _class_median_values(
 
 
 def hpd_tight_values(events: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2d.5 and the posterior-spread panel of Figure 2's supplement (S2k):
+    """Question 2d.5 and the posterior-spread panel of Figure 2's supplement (S2l):
     the share of each class's events with a tight posterior, HPD coverage below
     ``event_statistics.HPD_TIGHT_CM``
     (``event_statistics.hpd_tight_share_statistics``), the animals in which the

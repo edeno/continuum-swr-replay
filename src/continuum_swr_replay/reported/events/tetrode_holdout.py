@@ -214,7 +214,7 @@ def tetrode_holdout_values(windows: pd.DataFrame, source: str) -> list[Value]:
     agreement, per spike, of the events and their Local-rest controls. The
     events' gain is drawn on Figure 2j (the fit to the decoded place over the
     animal's place) and, with its parts in the bins with and without a spike,
-    on Figure 2's supplement (S2h), and carries their tags; the controls' gain
+    on Figure 2's supplement (S2i), and carries their tags; the controls' gain
     and the agreement are drawn on no figure."""
     make_figure = value_factory(tetrode_holdout_values, source, TAGS["tetrode_holdout"])
     make_split = value_factory(

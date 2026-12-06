@@ -2045,3 +2045,21 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 |---|---|
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
+
+## The decoder-validation figure retired into Figure S2, 2026-12-06
+
+The decoder-validation figure was the supplement of no main figure (convention 11) and was not in the
+manuscript. Four of its five panels were already drawn elsewhere from stored outputs: the non-local
+probability over immobile time (S2c), the decoding error against Local probability (S2d), the event
+durations (Figure 3a) and the traces around event starts (Figure 2g and S2k). The fifth, the decoder's
+state fractions while the animal moves and while it is still, is now Figure S2e, a dot per animal from the
+decoder-quality run's sessions (`quality_metrics.animal_state_fractions`), and S2's later panels moved one
+letter on (e to m became f to n). The lead approved it on 2026-12-06. Branch `supp-figure02-state-fractions`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_decoder_validation.py` (removed: retired) | panel e of `scripts/figures/generate_supp_figure02.py` |
+| `visualization/figure_panels.py` (removed: only that script called it) | `draw_state_fractions` in `generate_supp_figure02.py`; the other three panels have no successor |
+| `tests/visualization/test_excluded_time_plots.py` (removed: its panels are gone) | `tests/scripts/figures/test_generate_supp_figure02.py` |
+| `analysis/constants.BINS_DURATION_MS` (removed: only `figure_panels.py` read it) | |
+| the figure `decoder_validation` of `reported/questions.py` | `S2e` (the moving and the immobile state fractions) |
