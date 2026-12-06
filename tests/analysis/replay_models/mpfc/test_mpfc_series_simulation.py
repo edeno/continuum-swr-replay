@@ -19,6 +19,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     simulation as sim,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mpfc_summaries,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
@@ -550,6 +553,163 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     at_peak = swr.loc[swr["truth"].abs().groupby(swr[mr.CELL]).idxmax()]
     same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
     assert same_sign.mean() >= 0.8
+
+
+def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
+    """One seeded check of the arm weights (plan row M36): on a drawn day of
+    20 cells that all respond to the share on the previous well's arm, on
+    both kinds, with no base and no own history planted, Q-content on the
+    session base holds every planted term. Asserted: the sign at the planted
+    peak of the two ``prev`` kernels for most cells, and the bands of the
+    ``cur``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted)
+    holding zero for most cells. The events of an epoch's first visit have no previous well: they
+    leave the ``prev`` kernels and carry no planted ``prev`` response."""
+    raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
+    assert raw.events["E_swr"]["prev"].isna().any()
+    nuisance = replace(
+        QUIET,
+        median_rate_hz=15.0,
+        rate_log_sd=0.5,
+        share_responding=1.0,
+        weight_median={**QUIET.weight_median, "prev": 6.0},
+    )
+    drawn = sim.draw_response(raw, "previous_arm_only", seed=23, nuisance=nuisance)
+    model = "Q-content on B0"
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
+    assert truth["specified"].all()
+    fit = mpfc_fit.fit_day(model, mpfc_design.prepare_day(drawn.day))
+    assert fit.kept.all()
+    curves = mpfc_readings.kernel_curves(fit)
+    joined = curves.merge(
+        truth[[mr.CELL, "term", "point", "truth"]].rename(columns={"point": "lag_s"}),
+        on=[mr.CELL, "term", "lag_s"],
+        validate="one_to_one",
+    )
+    assert len(joined) == len(curves)
+    inside = (joined["low"] <= 0) & (0 <= joined["high"])
+    holds_zero = inside.groupby([joined["term"], joined[mr.CELL]]).all()
+    share = holds_zero.groupby(level=0).mean()
+    print("share of cells whose band holds zero:", share.to_dict())
+    for kind in ("E_swr", "E_noswr"):
+        for weight in ("cur", "trunk_cur", "trunk_oth"):
+            assert share[f"k({kind}:{weight})"] >= 0.8
+        prev = joined[joined["term"] == f"k({kind}:prev)"]
+        at_peak = prev.loc[prev["truth"].abs().groupby(prev[mr.CELL]).idxmax()]
+        same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
+        print(kind, "prev: same sign at the planted peak", same_sign.mean())
+        assert same_sign.mean() >= 0.8
+
+
+def test_every_effect_plants_the_five_content_weights_on_both_kinds():
+    """``every_effect`` plants every weight of Q-content and the joint model:
+    the five content weights (plan rows M36, M41: the content figures'
+    classes against the other leaf arms, and the recency) and reward, on both
+    kinds; no ``oth`` and no single ``trunk`` weight."""
+    planted = {(r.event_set, r.weight) for r in sim.SCENARIOS["every_effect"].responses}
+    assert {w for _, w in planted} == {
+        None,
+        "cur",
+        "prev",
+        "trunk_cur",
+        "trunk_oth",
+        "rec",
+        "rew",
+    }
+    for weight in ("cur", "prev", "trunk_cur", "trunk_oth", "rec", "rew"):
+        for kind in ("E_swr", "E_noswr"):
+            assert (kind, weight) in planted
+    only = sim.SCENARIOS["recency_only"].responses
+    assert {(r.event_set, r.weight) for r in only} == {
+        ("E_swr", "rec"),
+        ("E_noswr", "rec"),
+    }
+
+
+def test_q_content_recovers_a_recency_response_and_invents_no_other():
+    """One seeded check of the recency weight (plan row M41), as the
+    previous-arm check above: 20 cells that all respond to ``rec`` on both
+    kinds, no base and no own history planted; Q-content on the session base
+    holds every planted term. Asserted: the sign at the planted peak of the
+    two ``rec`` kernels for most cells, and the bands of the ``cur``,
+    ``prev``, ``trunk_cur`` and ``trunk_oth`` kernels (nothing planted) holding zero for
+    most cells. The events with no visited other leaf arm have ``rec`` 0 and
+    stay in the kernel."""
+    raw = md.day_rows(23, n_visits=20, visit_s=1.0, events_per_visit=4, n_cells=20)
+    assert (raw.events["E_swr"]["rec"] == 0).any()
+    nuisance = replace(
+        QUIET,
+        median_rate_hz=15.0,
+        rate_log_sd=0.5,
+        share_responding=1.0,
+        # rec spans about -1.8 to 1.8 here, wider than a share: 6 per unit (the
+        # previous-arm check's) drives a cell's rate past a finite fit
+        weight_median={**QUIET.weight_median, "rec": 3.0},
+    )
+    drawn = sim.draw_response(raw, "recency_only", seed=23, nuisance=nuisance)
+    model = "Q-content on B0"
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
+    assert truth["specified"].all()
+    fit = mpfc_fit.fit_day(model, mpfc_design.prepare_day(drawn.day))
+    assert fit.kept.all()
+    curves = mpfc_readings.kernel_curves(fit)
+    joined = curves.merge(
+        truth[[mr.CELL, "term", "point", "truth"]].rename(columns={"point": "lag_s"}),
+        on=[mr.CELL, "term", "lag_s"],
+        validate="one_to_one",
+    )
+    assert len(joined) == len(curves)
+    inside = (joined["low"] <= 0) & (0 <= joined["high"])
+    holds_zero = inside.groupby([joined["term"], joined[mr.CELL]]).all()
+    share = holds_zero.groupby(level=0).mean()
+    print("share of cells whose band holds zero:", share.to_dict())
+    for kind in ("E_swr", "E_noswr"):
+        for weight in ("cur", "prev", "trunk_cur", "trunk_oth"):
+            assert share[f"k({kind}:{weight})"] >= 0.8
+        rec = joined[joined["term"] == f"k({kind}:rec)"]
+        at_peak = rec.loc[rec["truth"].abs().groupby(rec[mr.CELL]).idxmax()]
+        same_sign = np.sign(at_peak["estimate"]) == np.sign(at_peak["truth"])
+        print(kind, "rec: same sign at the planted peak", same_sign.mean())
+        assert same_sign.mean() >= 0.8
+
+
+def _shares(fit: mpfc_fit.DayFit) -> pd.Series:
+    """The share of the fit's cells whose band excludes zero, per kernel."""
+    calls = mpfc_summaries.responding_cells(mpfc_readings.kernel_curves(fit))
+    return (calls["call"] != "none").groupby(calls["term"]).mean()
+
+
+def test_the_matched_count_control_equals_the_shares_of_an_equal_response():
+    """The lead, 2026-12-03 16:40 PST; one seeded check: 40 cells, half of them with the SAME response
+    (one draw, ``equal_kinds``) to SWR events, No SWR events and the LFP's
+    SWRs with no non-local event; three of each kind of non-local event per
+    visit against one ripple-only event. On every event (Q-lfp-only, session
+    base) the non-local kernels rest on three times the events and call more
+    cells; in the matched-count control (same base) the three matched kernels
+    rest on as many events each and call about as many. With nothing planted
+    the five kernels of the control call few cells."""
+    raw = md.day_rows(31, n_visits=20, visit_s=1.0, events_per_visit=6, n_cells=40)
+    for matched, rest in mr.MATCHED_SETS.values():
+        n_matched, n_only = len(raw.events[matched]), len(raw.events["E_lfp_only"])
+        assert n_matched == n_only and len(raw.events[rest]) == 2 * n_only
+    nuisance = replace(QUIET, share_responding=0.5)
+    drawn = sim.draw_response(raw, "equal_kinds", seed=31, nuisance=nuisance)
+    prepared = mpfc_design.prepare_day(drawn.day)
+    full = _shares(mpfc_fit.fit_day(mpfc_models.on_base("Q-lfp-only", "B0"), prepared))
+    control = mpfc_models.on_base(mpfc_models.MATCHED, "B0")
+    truth = sim.truth_table(drawn.day, drawn.planted, models=[control]).readings
+    assert truth["specified"].all()
+    matched = _shares(mpfc_fit.fit_day(control, prepared))
+    print("share of cells called, every event:", full.round(3).to_dict())
+    print("share of cells called, matched count:", matched.round(3).to_dict())
+    three = matched[["k(E_swr_matched)", "k(E_noswr_matched)", "k(E_lfp_only)"]]
+    assert three.max() - three.min() <= 0.15
+    non_local = ["k(E_swr)", "k(E_noswr)"]
+    assert full[non_local].mean() > full["k(E_lfp_only)"] + 0.1
+    assert full[non_local].mean() > three.mean() + 0.1
+    nothing = sim.draw_response(raw, "nothing", seed=31, nuisance=nuisance)
+    called = _shares(mpfc_fit.fit_day(control, mpfc_design.prepare_day(nothing.day)))
+    print("share of cells called, nothing planted:", called.round(3).to_dict())
+    assert len(called) == 5 and (called <= 0.1).all()
 
 
 @pytest.mark.slow
