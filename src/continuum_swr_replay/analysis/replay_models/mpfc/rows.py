@@ -69,11 +69,40 @@ end and id:
   ``cohort_selection.select_visit_context``, after
   ``content_cohort.leave_out_not_at_risk`` with the rate design's own list,
   ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
-  Each carries the weights ``cur`` (the event's share on the row whose role
-  is ``current``), ``len`` (the content series' ``len``) and ``rew`` (the rate
-  series' ``rew`` at the event's start, ``series_form.outcome_columns``), as
-  the content rows hold them (:func:`nonlocal_event_sets`). The caller builds
-  the content rows with those functions; this package imports neither family.
+  Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
+  classes of arm of the content series (``content.plain_shares.arm_classes``,
+  exactly Figure 5's classes; plan row M41, the lead, 2026-12-04 13:31 PST)
+  and the recency of what it represents: ``cur`` the share on the arm of the
+  current well (the row whose role is ``current``), ``prev`` the share on the
+  arm of the previous well (the row whose role is ``previous``: there is a
+  previous well and it is not the current well's; NaN for an event with no
+  such row, so the event leaves the ``prev`` kernels only), ``trunk_cur`` the
+  share on the trunk arm of the current patch (the class
+  ``trunk_current_patch``: the row whose role is ``trunk`` on an arm of the
+  current well's patch) and ``trunk_oth`` the summed share on the trunk arms
+  of the two other patches (the class ``trunk_other_patches``). The reference
+  class, with no weight, is the other leaf arms: those of the wells in the
+  other patches (``leaf_other_patches``) with the current patch's other leaf
+  arm when it is not the previous well's (``other_leaf_current_patch``). The
+  four shares and the reference class's share sum to 1, so each share's
+  kernel is the change in the response per unit of content moved from the
+  reference class to its class. ``rec`` (plan row M41; its form is the
+  author's proposal, agreed by the lead): over the event's rows where the content series' recency curve
+  acts (``oth_visited`` 1, the visited other leaf arms, decision C11: not the
+  current arm, not the previous well's, not an arm never visited in the
+  session), the sum of the share times ``r - c``, ``r`` the content rows'
+  recency (``log_trials_since_last_visit``, the log of the trials since the
+  arm's well was last visited, clipped to 1 to 200, the column the content
+  model reads) and ``c`` the day's center (:func:`recency_center`: the
+  share-weighted mean of ``r`` over those rows of the day's events of both
+  kinds, :attr:`DayRows.recency_center`); 0 for an event with no such arm.
+  It acts within the reference class (the visited other leaf arms).
+  It is the linear form "response change = sum over arms of share times
+  (class level + slope times recency)", so an event with little content on
+  those arms weighs little and no threshold is needed. Beside them ``rew`` (the rate series' ``rew`` at the event's start,
+  ``series_form.outcome_columns``), as the content rows hold them
+  (:func:`nonlocal_event_sets`). The caller builds the content rows with
+  those functions; this package imports neither family.
 - ``E_swr@lfp``: the events of ``E_swr`` (the same ids and rows), each with
   a second start, ``lfp_start_s``: the start of the SWR the classified table
   matched to it (``matched_swr_start``,
@@ -91,7 +120,8 @@ end and id:
 from __future__ import annotations
 
 import dataclasses
-from collections.abc import Sequence
+import zlib
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -112,6 +142,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
 from continuum_swr_replay.intervals import (
     interval_mask,
     merge_intervals,
@@ -127,6 +158,7 @@ from .. import visit_covariates as vc
 
 __all__ = [
     "ARTIFACT_DROP_COLUMNS",
+    "ARM_WEIGHTS",
     "CELL",
     "DayRows",
     "EVENT_SETS",
@@ -134,6 +166,8 @@ __all__ = [
     "KERNEL_HALF_WIDTH_S",
     "LEAD_IN_COLUMNS",
     "LEFT_OUT_REASONS",
+    "MATCHED_EVENT_SETS",
+    "MATCHED_SETS",
     "OWN_HISTORY_REACH_S",
     "day_cells",
     "day_of",
@@ -147,11 +181,14 @@ __all__ = [
     "lead_in_bins",
     "row_centers",
     "lfp_event_sets",
+    "matched_event_sets",
     "nonlocal_event_sets",
     "artifact_dropped_events",
+    "recency_center",
     "spike_counts",
     "swr_at_lfp_start",
     "swr_without_non_local",
+    "with_matched_sets",
 ]
 
 #: A cell's id: its place in the day's list of units.
@@ -192,23 +229,54 @@ EVENT_SETS: tuple[str, ...] = (
     "E_lfp_only",
 )
 
+#: The matched-count sets (:func:`matched_event_sets`): each kind's set ->
+#: its events drawn to match the ripple-only count, and the rest.
+MATCHED_SETS: dict[str, tuple[str, str]] = {
+    "E_swr": ("E_swr_matched", "E_swr_rest"),
+    "E_noswr": ("E_noswr_matched", "E_noswr_rest"),
+}
+
+#: The matched-count sets, by name: not built by :func:`day_rows`, added to a
+#: day by :func:`with_matched_sets` with the run's seed.
+MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for n in p)
+
+#: The weights of a non-local event on the classes of arm (module docstring;
+#: the content figures' classes, plan row M41): the current well's arm, the
+#: previous well's arm, the current patch's trunk arm, the other patches'
+#: trunk arms, and the share-weighted recency of the visited other leaf arms.
+#: The other leaf arms are the reference class, with no weight. Plain labels:
+#: "arm of the current well", "arm of the previous well", "trunk arm, same
+#: patch", "trunk arms, other patches", "arms not visited recently".
+ARM_WEIGHTS: tuple[str, ...] = ("cur", "prev", "trunk_cur", "trunk_oth", "rec")
+
+#: The content rows' recency of the arm (``content_cohort.SINCE_VISIT``: the
+#: log of the trials since the arm's well was last visited, clipped) and the
+#: rows the content series' recency curve acts on
+#: (``content_cohort.OTH_VISITED``: the other leaf arms visited before in the
+#: session, decision C11).
+_RECENCY = "log_trials_since_last_visit"
+_RECENCY_ACTS = "oth_visited"
+
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
 #: The content rows' columns read (``content_cohort.content_rows``): the
-#: event, its kind, the arm's role and share, the event's times, its visit and
-#: label, ``len`` and ``rew``.
+#: event, its kind, the arm, its role and share, the arm's recency and whether
+#: the recency curve acts on it, the event's times, its visit and label, and
+#: ``rew``.
 _CONTENT_COLUMNS = (
     *SESSION_COLUMNS,
     "event_id",
     "kind",
+    "candidate_arm",
     "role",
     "arm_fraction",
+    _RECENCY,
+    _RECENCY_ACTS,
     "event_start_s",
     "event_end_s",
     sf.UNIT,
     "visit_context",
-    "len",
     sf.REWARD,
 )
 
@@ -594,7 +662,48 @@ def epoch_rows(
 # --- Event sets ---------------------------------------------------------------------
 
 
-def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
+def _recency_rows(content_rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
+    """The rows the content series' recency curve acts on, and the recency.
+
+    Raises
+    ------
+    ValueError
+        If such a row has no finite recency.
+    """
+    acts = content_rows[_RECENCY_ACTS].to_numpy(dtype=float) == 1
+    recency = content_rows[_RECENCY].to_numpy(dtype=float)
+    if not np.isfinite(recency[acts]).all():
+        raise ValueError(
+            f"{int((~np.isfinite(recency[acts])).sum())} visited other leaf arm "
+            "row(s) have no finite recency"
+        )
+    return acts, recency
+
+
+def recency_center(content_rows: pd.DataFrame) -> float:
+    """The center ``c`` of ``rec``: the share-weighted mean of the content
+    series' recency over the rows its recency curve acts on (the visited other
+    leaf arms, decision C11), over every event of the rows given (a day's, of
+    both kinds); NaN with no such row or no share on them.
+
+    Parameters
+    ----------
+    content_rows : pd.DataFrame
+        Content rows as :func:`nonlocal_event_sets` takes them (``arm_fraction``,
+        ``oth_visited``, ``log_trials_since_last_visit``).
+    """
+    require_columns(
+        content_rows, ["arm_fraction", _RECENCY, _RECENCY_ACTS], "the content rows"
+    )
+    acts, recency = _recency_rows(content_rows)
+    share = content_rows["arm_fraction"].to_numpy(dtype=float)[acts]
+    total = float(share.sum())
+    return float((share * recency[acts]).sum() / total) if total > 0 else np.nan
+
+
+def nonlocal_event_sets(
+    content_rows: pd.DataFrame, center: float | None = None
+) -> dict[str, pd.DataFrame]:
     """``E_swr``, ``E_noswr`` and ``E_nonlocal`` with their weights, from the
     content series' rows.
 
@@ -604,6 +713,9 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         The content series' rows of both kinds (``content_cohort.content_rows``
         after ``content_cohort.leave_out_not_at_risk``, each kind's sessions
         concatenated): nine rows per event.
+    center : float, optional
+        ``rec``'s center ``c``; by default :func:`recency_center` of
+        ``content_rows`` (:func:`day_rows` gives the day's).
 
     Returns
     -------
@@ -611,21 +723,30 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
         Each set one row per event, in session and start order: the session
         columns, ``event_id``, ``kind``, ``event_start_s``, ``event_end_s``,
         ``well_visit_id``, ``visit_context``, ``cur`` (the share on the
-        event's ``current`` row), ``len`` and ``rew``.
+        event's ``current`` row), ``prev`` (on its ``previous`` row; NaN
+        without one), ``trunk_cur`` (on its ``trunk`` row of the current
+        well's patch), ``trunk_oth`` (summed over its ``trunk`` rows of the
+        other patches),
+        ``rec`` (summed over its rows where the recency curve acts, the share
+        times the recency less ``c``; 0 with no such row) and ``rew`` (module
+        docstring).
 
     Raises
     ------
     ValueError
         If a column is missing, a kind is not one of ``declared_tests.KINDS``,
-        or an event has no ``current`` row or more than one.
+        an event has no ``current`` row or more than one, or a row the
+        recency curve acts on has no finite recency.
     """
     require_columns(content_rows, list(_CONTENT_COLUMNS), "the content rows")
     unknown = set(content_rows["kind"]) - set(_KIND_SETS)
     if unknown:
         raise ValueError(f"unknown kinds in the content rows: {sorted(unknown)}")
+    acts, recency = _recency_rows(content_rows)
+    center = recency_center(content_rows) if center is None else float(center)
     keys = [*SESSION_COLUMNS, "event_id"]
     events = content_rows.groupby(keys, sort=False)[
-        [c for c in _EVENT_COLUMNS if c not in keys] + ["len", sf.REWARD]
+        [c for c in _EVENT_COLUMNS if c not in keys] + [sf.REWARD]
     ].first()
     current = content_rows[content_rows["role"] == "current"]
     n_current = current.groupby(keys, sort=False).size().reindex(events.index)
@@ -634,14 +755,47 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
             f"{int((n_current.fillna(0) != 1).sum())} event(s) have no current "
             "row or more than one"
         )
-    events["cur"] = current.set_index(keys)["arm_fraction"].reindex(events.index)
+    current = current.set_index(keys)
+    events["cur"] = current["arm_fraction"].reindex(events.index)
+    previous = content_rows[content_rows["role"] == "previous"].set_index(keys)
+    events["prev"] = previous["arm_fraction"].reindex(events.index)
+    share = content_rows["arm_fraction"].to_numpy(dtype=float)
+    on = pd.MultiIndex.from_frame(content_rows[keys])
+    patch = content_rows["candidate_arm"].astype(int).map(TRACK_SEGMENT_TO_PATCH)
+    current_patch = (
+        current["candidate_arm"]
+        .astype(int)
+        .map(TRACK_SEGMENT_TO_PATCH)
+        .reindex(on)
+        .to_numpy()
+    )
+    trunk = (content_rows["role"] == "trunk").to_numpy()
+    here = patch.to_numpy() == current_patch
+    # the content figures' classes trunk_current_patch and trunk_other_patches
+    for name, rows in (("trunk_cur", trunk & here), ("trunk_oth", trunk & ~here)):
+        events[name] = (
+            pd.Series(np.where(rows, share, 0.0), index=on)
+            .groupby(level=keys, sort=False)
+            .sum()
+            .reindex(events.index, fill_value=0.0)
+        )
+    # 0 off the rows the recency curve acts on (not NaN times 0); an event with
+    # none has rec 0
+    product = np.zeros(len(content_rows))
+    product[acts] = share[acts] * (recency[acts] - center)
+    events["rec"] = (
+        pd.Series(product, index=on)
+        .groupby(level=keys, sort=False)
+        .sum()
+        .reindex(events.index, fill_value=0.0)
+    )
     events = (
         events.reset_index()
         .rename(columns={sf.REWARD: "rew"})
         .sort_values([*SESSION_COLUMNS, "event_start_s"], kind="stable")
         .reset_index(drop=True)
     )
-    columns = [*_EVENT_COLUMNS, "cur", "len", "rew"]
+    columns = [*_EVENT_COLUMNS, *ARM_WEIGHTS, "rew"]
     events = events[columns]
     out = {
         name: events[events["kind"] == kind].reset_index(drop=True)
@@ -798,6 +952,68 @@ def swr_without_non_local(
         "n_swr_no_non_local": int(keep.sum()),
         "n_swr_no_non_local_unknown": int(unknown.sum()),
     }
+
+
+def _hash(*parts: object) -> int:
+    return zlib.crc32("/".join(str(p) for p in parts).encode())
+
+
+def matched_event_sets(
+    events: Mapping[str, pd.DataFrame], seed: int, day: tuple[str, str]
+) -> dict[str, pd.DataFrame]:
+    """The matched-count sets of a day (:data:`MATCHED_SETS`; the project
+    lead's decision of 2026-12-03 16:40 PST: the share of cells that respond depends
+    on how many events a kernel rests on, and the ripple-only events are few).
+
+    In each epoch, ``m`` events of ``E_swr`` and ``m`` of ``E_noswr`` are drawn
+    without replacement, ``m`` the epoch's ``E_lfp_only`` events (all of a
+    kind's events when it has fewer than ``m``); the events not drawn are the
+    kind's ``_rest`` set, so a model with both keeps a kernel for every
+    event. The draw of an epoch and set is its own stream, keyed by the run's
+    seed, the day, the epoch and the set, as the family's other draws are; no
+    other set is read or changed but the three named.
+
+    Parameters
+    ----------
+    events : mapping of str to pd.DataFrame
+        The day's event sets (``DayRows.events``): ``E_swr``, ``E_noswr`` and
+        ``E_lfp_only`` with the session columns and ``event_start_s``.
+    seed : int
+        The run's seed.
+    day : tuple of str
+        ``(animal, session_date)``.
+
+    Returns
+    -------
+    dict of str to pd.DataFrame
+        Each of :data:`MATCHED_EVENT_SETS`: rows of its kind's set, in its
+        order.
+    """
+    epoch = SESSION_COLUMNS[-1]
+    m = events["E_lfp_only"][epoch].astype(str).value_counts()
+    out = {}
+    for kind, (matched, rest) in MATCHED_SETS.items():
+        frame = events[kind]
+        drawn = np.zeros(len(frame), dtype=bool)
+        epochs = frame[epoch].astype(str).to_numpy()
+        for name in dict.fromkeys(epochs):
+            at = np.flatnonzero(epochs == name)
+            k = min(int(m.get(name, 0)), at.size)
+            rng = np.random.default_rng(
+                [int(seed), _hash(*day), _hash(name), _hash("matched", kind)]
+            )
+            drawn[rng.choice(at, size=k, replace=False)] = True
+        out[matched] = frame[drawn].reset_index(drop=True)
+        out[rest] = frame[~drawn].reset_index(drop=True)
+    return out
+
+
+def with_matched_sets(day: DayRows, seed: int) -> DayRows:
+    """The day with :func:`matched_event_sets` added to its event sets (every
+    other input unchanged); the cohort stage adds them with the run's seed."""
+    animal, date = (str(v) for v in day.rows[list(SESSION_COLUMNS[:2])].iloc[0])
+    sets = matched_event_sets(day.events, seed, (animal, date))
+    return dataclasses.replace(day, events={**day.events, **sets})
 
 
 def lfp_event_sets(
@@ -1042,6 +1258,11 @@ class DayRows:
         of every epoch: the session columns, ``start_time`` and ``end_time``.
         Those events are in no event set. None when not recorded (a day made
         by hand, or stored before the field).
+    recency_center : float
+        The center ``c`` of the non-local events' ``rec`` (:func:`recency_center`
+        over the day's content rows of every epoch and both kinds), stored
+        with the day so that every fit, fold and simulation reads the
+        ``rec`` made with it; NaN when not made by :func:`day_rows`.
     """
 
     cells: pd.DataFrame
@@ -1053,6 +1274,7 @@ class DayRows:
     left_out: dict = field(default_factory=dict)
     event_counts: dict = field(default_factory=dict)
     dropped_windows: pd.DataFrame | None = None
+    recency_center: float = np.nan
 
 
 def keep_rows(day: DayRows, keep: NDArray) -> DayRows:
@@ -1130,6 +1352,8 @@ def day_rows(
         raise ValueError("an epoch is given twice")
     all_rows, left_out, event_counts = [], {}, {}
     sets: dict[str, list[pd.DataFrame]] = {name: [] for name in EVENT_SETS}
+    # rec's center: once over the day's events of both kinds (covariates only)
+    center = recency_center(pd.concat([e.content_rows for e in epochs]))
     for epoch in epochs:
         key = tuple(epoch.session)
         rows, left_out[key] = epoch_rows(
@@ -1151,7 +1375,7 @@ def day_rows(
             raise ValueError(
                 f"the content rows of {'/'.join(key)} hold another session"
             )
-        nonlocal_sets = nonlocal_event_sets(content)
+        nonlocal_sets = nonlocal_event_sets(content, center)
         nonlocal_sets["E_swr@lfp"], at_lfp_counts = swr_at_lfp_start(
             nonlocal_sets["E_swr"],
             epoch.matched_swrs,
@@ -1236,4 +1460,5 @@ def day_rows(
             ],
             columns=[*SESSION_COLUMNS, "start_time", "end_time"],
         ),
+        recency_center=center,
     )
