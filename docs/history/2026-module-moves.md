@@ -1639,3 +1639,21 @@ or `tests/`. Branch `one-definition`.
 | `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
 | `visualization/series_figure_standards.rate_ratio`, and the inline `np.exp` of `reported/behavior/rate.py`'s rule-drop ends | `analysis/replay_models/series_readings.ratio_from_log`, which `as_ratio` calls for each of its three values |
 | `analysis/behavior/design_constants.RATE_BIN_S` | `analysis/replay_models/series_form.RATE_BIN_S`, beside `HISTORY_AXIS_CONSTANT_S`, which is one bin |
+
+## Run-record helpers of the retired families removed, 2026-12-06
+
+Five functions of `runs/` served the model families retired on 2026-12-05 and had no caller:
+`fit_provenance.matching_sidecar` and `remove_bundle` (a fit "bundle" and its contract),
+`fit_provenance.load_per_sd_scale` (the per-SD units of a contrast table), `staleness.table_hashes`
+and `staleness.stale_counts` (the records of a PFC bundle). The series write no bundle. Read them at
+commit 6d2b7fa7a.
+
+## Paths of one machine leave the code, 2026-12-06
+
+- `analysis/regression/mgcv_data_sets.RSCRIPT` (a path under a home directory) is `find_rscript()`:
+  `$CSR_MGCV_RSCRIPT`, else the `Rscript` on `PATH`. The scripts' `--rscript` defaults to it.
+- `mgcv_data_sets.FIXTURE_DIR` (a `tests/` path inside the package) is defined by the two scripts that
+  write there, `scripts/checks/compare_regression_to_mgcv.py` and `compare_interleaved_to_bam.py`.
+- `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
+  the imported package lives in, not from a fixed folder.
+- `scripts/checks/table_parity.py` no longer edits `sys.path`.

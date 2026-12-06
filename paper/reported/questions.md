@@ -18,8 +18,8 @@ it calls.
 | `survey.json` | `029aae623be8` | yes | 32 | 0 |
 | `detection.json` | `029aae623be8` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 52 |
-| `behavior.json` | `029aae623be8` | yes | 1267 | 0 |
-| `mpfc.json` | `029aae623be8` | yes | 64 | 0 |
+| `behavior.json` | `94775ca5050c` | yes | 1267 | 0 |
+| `mpfc.json` | `94775ca5050c` | yes | 64 | 0 |
 
 ## Part 0: introduction
 

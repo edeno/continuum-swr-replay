@@ -413,7 +413,6 @@ def _step(register: str | None, script: str, args: list[str]) -> None:
 
         epoch_register.REGISTER_PATH = Path(register)
     sys.argv = [script, *args]
-    sys.path.insert(0, str(REPO))
     runpy.run_path(str(REPO / script), run_name="__main__")
 
 

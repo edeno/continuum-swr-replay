@@ -15,6 +15,12 @@ enforces this for scripts, and
 The first test's `ALLOWED` table is the exception list, and it only shrinks; it
 is empty.
 
+**Importing a script changes no global state.** Logging, the matplotlib backend, the figure
+style and warning filters are set in `main()`, never at module level, and no script edits
+`sys.path` (`tests/repository/test_no_import_side_effects_in_scripts.py`). The mgcv comparisons
+(`checks/compare_*_to_mgcv.py`, `compare_interleaved_to_bam.py`) find their `Rscript` in
+`$CSR_MGCV_RSCRIPT`, else on `PATH`, or take `--rscript`.
+
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
 

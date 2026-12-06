@@ -58,13 +58,13 @@ import pandas as pd
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.mgcv_data_sets import (
-    FIXTURE_DIR,
     GRID,
     HI,
     LO,
     N_BASIS,
-    RSCRIPT,
+    RSCRIPT_ENV,
     SMOOTHS,
+    find_rscript,
     make_data,
 )
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
@@ -74,6 +74,16 @@ from continuum_swr_replay.analysis.regression.response_search import (
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
+
+FIXTURE_DIR = (
+    Path(__file__).resolve().parents[2]
+    / "tests"
+    / "analysis"
+    / "regression"
+    / "data"
+    / "mgcv"
+)
+"""Where the comparison's outputs are stored: the tests' fixtures."""
 
 R_SCRIPT = Path(__file__).with_suffix(".R")
 #: Variant name -> (data set, ``epsilon``, ``discrete``).
@@ -202,8 +212,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=FIXTURE_DIR,
         help="Where bam's outputs are written (default: the test fixtures).",
     )
-    parser.add_argument("--rscript", type=Path, default=RSCRIPT)
+    parser.add_argument(
+        "--rscript",
+        type=Path,
+        default=None,
+        help=f"The Rscript of an R environment with mgcv (default: ${RSCRIPT_ENV}, else the Rscript on PATH).",
+    )
     args = parser.parse_args(argv)
+    args.rscript = args.rscript or find_rscript()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         for variant, (name, epsilon, discrete) in VARIANTS.items():

@@ -4,7 +4,7 @@
 Run with neurospatial's own interpreter (this repository does not install or
 import neurospatial)::
 
-    /cumulus/edeno/neurospatial/.venv/bin/python scripts/checks/compare_regression_to_neurospatial.py
+    <neurospatial checkout>/.venv/bin/python scripts/checks/compare_regression_to_neurospatial.py
 
 The data (:func:`make_data`, NumPy and SciPy only, so the suite can rebuild them
 from the same seed): three units' spike counts in 100 position bins over
@@ -60,7 +60,6 @@ FIXTURE = (
     / "neurospatial"
     / "one_term_poisson.json"
 )
-NEUROSPATIAL = Path("/cumulus/edeno/neurospatial")
 
 SEED = 11
 N_BINS = 100
@@ -163,7 +162,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         float(_glm_numpy._reml_objective_numpy(r, *extra)) for r in SCORE_GRID
     ]
     commit = subprocess.run(
-        ["git", "-C", str(NEUROSPATIAL), "rev-parse", "--short", "HEAD"],
+        # the checkout the imported neurospatial lives in
+        ["git", "-C", str(Path(_glm.__file__).parent), "rev-parse", "--short", "HEAD"],
         capture_output=True,
         text=True,
         check=True,
