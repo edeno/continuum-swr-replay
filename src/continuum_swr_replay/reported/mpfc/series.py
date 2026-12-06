@@ -170,7 +170,6 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
         heldout_dir,
         {name: mrr.Table(name, models) for name, models in TABLE_MODELS.items()},
         heldout="required",
-        same_fits=True,
     )
     tables = reading.tables
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()

@@ -22,12 +22,11 @@ It owns, once:
 - the record of what was read (:class:`RunReading`: ``files`` and
   :meth:`RunReading.record`).
 
-The two callers differ in two settings, arguments of :func:`read_run`:
+The two callers differ in one setting, an argument of :func:`read_run`:
 ``heldout`` (``"required"``: a stage without its summary is refused, the
 summary's case; ``"optional"``: no stage, or a stage without
-``gain_summary``, reads as no held-out summary, the figure's placeholders) and
-``same_fits`` (whether the held-out stage's run is checked against the run's
-fits; the figure does not check it today).
+``gain_summary``, reads as no held-out summary, the figure's placeholders).
+A held-out stage that is given is always checked against the run's fits.
 """
 
 from __future__ import annotations
@@ -242,7 +241,6 @@ def read_run(
     tables: Mapping[str, Table],
     *,
     heldout: str = "required",
-    same_fits: bool = True,
 ) -> RunReading:
     """Read the summary tables ``tables`` of the mPFC series run ``run_dir``
     and the held-out summary of the stage ``heldout_dir``.
@@ -262,11 +260,6 @@ def read_run(
         it is named with the run's (the summary builder). ``"optional"``: no
         stage, or one without ``gain_summary``, reads as no held-out summary
         (Figure 7's placeholders); see :func:`read_heldout`.
-    same_fits : bool
-        Refuse a held-out stage whose run was not made on the same fits as
-        ``run_dir`` (``series_run_reader.check_same_fits``, on the two
-        ``run.json``, then needed files too).
-
     Returns
     -------
     RunReading
@@ -296,7 +289,7 @@ def read_run(
     )
     plans = (
         [run_dir / "run.json", stage.parents[1] / "run.json"]
-        if same_fits and stage is not None
+        if stage is not None
         else []
     )
     needed = [*plans, *files, *(heldout_files if heldout == "required" else [])]

@@ -122,9 +122,7 @@ def test_the_record_names_the_run_the_stage_and_every_file_read(tmp_path):
             f"cv__response-real/heldout/{SETTINGS}/summary/animal_gains.parquet",
         ],
     }
-    without = mrr.read_run(
-        run_dir, None, REQUEST, heldout="optional", same_fits=False
-    ).record()
+    without = mrr.read_run(run_dir, None, REQUEST, heldout="optional").record()
     assert without["heldout_stage"] is None
     assert without["files"] == [
         "fit__response-real/summaries/cells.parquet",
@@ -155,14 +153,11 @@ def test_a_partial_table_is_refused(tmp_path):
         mrr.read_run(run_dir, stage, REQUEST)
 
 
-def test_a_heldout_stage_of_other_fits_is_refused_where_it_is_checked(tmp_path):
+def test_a_heldout_stage_of_other_fits_is_refused_for_both_callers(tmp_path):
     run_dir, stage = write_runs(tmp_path, heldout_plan={**PLAN, "models": ["B6"]})
-    with pytest.raises(ValueError, match="differ in models"):
-        mrr.read_run(run_dir, stage, REQUEST)
-    # Figure 7 reads the stage without the comparison
-    reading = mrr.read_run(run_dir, stage, REQUEST, heldout="optional", same_fits=False)
-    assert reading.heldout is not None
-    assert reading.files[0] == run_dir / "summaries" / "cells.parquet"
+    for heldout in ("required", "optional"):
+        with pytest.raises(ValueError, match="differ in models"):
+            mrr.read_run(run_dir, stage, REQUEST, heldout=heldout)
 
 
 def test_the_heldout_summary_required_or_optional(tmp_path):
@@ -184,7 +179,7 @@ def test_the_heldout_summary_required_or_optional(tmp_path):
     del held["animal_gains"]
     run_dir, stage = write_runs(tmp_path / "b", heldout=held)
     with pytest.raises(ValueError, match="animal_gains.*heldout_summary"):
-        mrr.read_run(run_dir, stage, REQUEST, heldout="optional", same_fits=False)
+        mrr.read_run(run_dir, stage, REQUEST, heldout="optional")
 
 
 def test_a_table_outside_the_catalog_is_refused():

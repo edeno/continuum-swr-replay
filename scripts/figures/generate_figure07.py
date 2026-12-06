@@ -354,11 +354,10 @@ SUMMARY_TABLES = {
 def read_run(run_dir: Path, heldout_dir: Path | None) -> mrr.RunReading:
     """The run's summary tables (:data:`SUMMARY_TABLES`, each checked whole)
     and the held-out summary of ``heldout_dir``, through the run reader: the
-    summary is optional (panels f and h are placeholders without it), and the
-    held-out stage's run is not compared with the run's fits."""
-    return mrr.read_run(
-        run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional", same_fits=False
-    )
+    summary is optional (panels f and h are placeholders without it); a
+    held-out stage that is read must have been made on the run's fits (the
+    reader's same-fits check, as the summary builder's reading)."""
+    return mrr.read_run(run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional")
 
 
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
