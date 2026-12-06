@@ -805,7 +805,7 @@ The author's reading of these two answers (**call**). The author told the lead t
   **one fixed log penalty per term**, declared in the model and the same in every session.
 - No natural-spline basis is added. Option A of the fifteenth round is dropped.
 - No penalty is chosen from the data for a per-session smooth term. The REML selection stays in the
-  package (`reml.select_penalties`), for a family that may still need it.
+  package (`penalty_search.select_penalties`), for a family that may still need it.
 - The value of each declared penalty is set per model, on that model's own real rows, by a target median
   number of effective parameters over the sessions (`regression/calibration.py:log_penalty_for_edf`,
   built on branch `regression-declared-penalty`, b47faec9 and 39a51d3a). A simulation on those rows
@@ -1496,8 +1496,8 @@ What is built (`analysis/replay_models/rate/visit_rate.py`):
   is at 0 (where no bin is), and the last cell also holds the rows beyond the range.
 - The stiffness (D18, D28): in an animal's fit every curve's penalty is chosen by REML on the animal's rows
   (`sessions.fit_sessions(..., reml_terms=...)`, with every other block held at its design value, so the
-  weak penalty stays fixed). The search starts from the start value (Newton, `reml.refine_penalties`, the
-  warm start) and falls back to the grid start of `reml.select_penalties` when the warm start does not
+  weak penalty stays fixed). The search starts from the start value (Newton, `penalty_search.refine_penalties`, the
+  warm start) and falls back to the grid start of `penalty_search.select_penalties` when the warm start does not
   converge or ends with a curve at a bound; the record names the path. In a day's (or a session's) fit
   each curve's penalty is held at the value its animal's fit chose (same model and kind; the animal fit is
   made first in the same call, or given), and the day keeps its own coefficients

@@ -12,8 +12,10 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.regression import sessions as loop
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    PenaltySearchNotConverged,
+)
 from continuum_swr_replay.analysis.regression.record import PenaltySet
-from continuum_swr_replay.analysis.regression.reml import PenaltySearchNotConverged
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,

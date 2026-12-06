@@ -1,6 +1,6 @@
 """The fitting loop: one design, one fit for each unit of the fit.
 
-:func:`fit_sessions` takes a :class:`.terms.Design`, each session's rows, a
+:func:`fit_sessions` takes a :class:`.design.Design`, each session's rows, a
 likelihood, the names of the response and unit columns and the unit of the fit
 (``fit_by``: ``"session"``, ``"day"`` or ``"animal"``,
 :data:`continuum_swr_replay.tables.session_keys.FitBy`), and returns one
@@ -47,9 +47,9 @@ sessions:
   unit in each session;
 - each baseline term of the design is copied for each session, and each
   coded level of a per-day category for each day when the sessions span two
-  days or more (:meth:`.terms.Design.for_sessions`). A copy is a level, so the
+  days or more (:meth:`.design.Design.for_sessions`). A copy is a level, so the
   steps below judge and drop it as a level; what that drops is stated once, in
-  :mod:`.terms` ("Baselines", "Day copies"). A copy's dropped rows are counted
+  :mod:`.design` ("Baselines", "Day copies"). A copy's dropped rows are counted
   under ``rows_dropped`` by the copy's name.
 
 The fit's design is built once, on all its rows; from then on one mask over
@@ -77,7 +77,7 @@ design of the kept rows is a slice. For each fit, in order:
    The record holds those counts, and for a removed level the counts that
    made it fail.
 4. The session is fitted at the design's fixed log penalties by
-   :func:`.reml.refit_session`, which makes the columns running away inactive
+   :func:`.penalty_search.refit_session`, which makes the columns running away inactive
    while the fit has no finite maximum along unpenalized columns only. A
    penalized simple term (a slope or a category with a fixed log penalty)
    always has a finite maximum, so it stays in the fit where the support rule
@@ -96,12 +96,12 @@ design of the kept rows is a slice. For each fit, in order:
    lag functional), the whole term is removed and the session is fitted
    again without it. With ``reml_terms`` (:func:`fit_sessions`), once that
    refit converges with nothing left out, the log penalties of those terms
-   are chosen by REML on the fit's rows (``reml.select_penalties``, every
+   are chosen by REML on the fit's rows (``penalty_search.select_penalties``, every
    other block held at the design's value, so a weak penalty stays fixed)
    and the session is fitted again at them; the record's ``log_penalty``
    gives each chosen value with ``"set": "reml"``. The search starts from the
-   design's values (Newton, ``reml.refine_penalties``) and falls back to the
-   grid start of ``reml.select_penalties`` when that does not converge, ends
+   design's values (Newton, ``penalty_search.refine_penalties``) and falls back to the
+   grid start of ``penalty_search.select_penalties`` when that does not converge, ends
    with a chosen term at the lower bound, or ends at the upper bound where
    the score is not flat or falling toward it (:func:`_choose_penalties`);
    the record names the path. A term of
@@ -143,33 +143,39 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.tables.session_keys import FitBy, unit_fields, unit_key
+from continuum_swr_replay.tables.session_keys import (
+    FitBy,
+    SessionKey,
+    unit_fields,
+    unit_key,
+)
 
 from .collinearity import NOT_ASKED, not_measured, term_collinearity
 from .constants import LOG_PENALTY_BOUNDS
+from .design import (
+    ColumnsTooSmall,
+    Design,
+    DesignCache,
+    DesignTerm,
+    UnitFitRefused,
+)
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
-from .record import FitRecord, NoFit, PenaltyEntry, PenaltySet
-from .reml import (
-    PenaltyBlock,
+from .penalty_search import (
     PenaltySearch,
     PenaltySearchNotConverged,
-    RemlScore,
-    SessionData,
     SessionRefit,
     refine_penalties,
     refit_session,
     select_penalties,
 )
-from .support import Removed, Support, design_support
-from .terms import (
-    ColumnsTooSmall,
-    Design,
-    DesignCache,
-    DesignTerm,
-    SessionKey,
-    UnitFitRefused,
+from .record import FitRecord, NoFit, PenaltyEntry, PenaltySet
+from .reml import (
+    PenaltyBlock,
+    RemlScore,
+    SessionData,
 )
+from .support import Removed, Support, design_support
 
 __all__ = [
     "NOT_FITTED",
@@ -441,7 +447,7 @@ class _Session:
         """Refuse a category without rows of its reference level on the rows
         kept: in the fit, and, for a category whose levels are copied, in
         each group of its copies with rows kept (each session for a baseline
-        category, each day for a per-day category; :mod:`.terms`).
+        category, each day for a per-day category; :mod:`.design`).
 
         Raises
         ------
@@ -631,7 +637,7 @@ class _Session:
         """The session's refit at the design's log penalties; then, when the
         design has active blocks of ``reml_terms`` and that refit converged
         with nothing left out, the refit at the log penalties REML chooses
-        for those blocks (``reml.select_penalties``, the other blocks held at
+        for those blocks (``penalty_search.select_penalties``, the other blocks held at
         the design's values; step 4 of the module docstring).
 
         Raises
@@ -805,14 +811,14 @@ def _choose_penalties(
     name: str,
 ):
     """REML's log penalties for the blocks ``chosen``, the others held: first
-    Newton from the start values ``rho`` (``reml.refine_penalties``, the
+    Newton from the start values ``rho`` (``penalty_search.refine_penalties``, the
     warm start). Its result is kept when no chosen block ends at a bound, or
     when every chosen block at a bound is at the UPPER bound with the score
     there no worse than at the start and its derivative in that log penalty
     not positive (the score flat or still falling toward the bound: the term
     is in its penalty's null space, a flat curve's usual end; mgcv ends
-    there too). The grid start of ``reml.select_penalties`` is taken when the
-    warm start does not converge (``reml.PenaltySearchNotConverged``; any
+    there too). The grid start of ``penalty_search.select_penalties`` is taken when the
+    warm start does not converge (``penalty_search.PenaltySearchNotConverged``; any
     other error of the warm start is raised), a chosen block ends at the
     LOWER bound, or that check fails. Returns the fit, the path used and what
     became of the warm start (``"kept"``, ``"rejected: <why>"`` or ``"did
@@ -1253,7 +1259,7 @@ def fit_units(
     reml_terms : sequence of str
         The penalized curves (smooths and lag functionals, by their design
         names) whose log penalties are chosen by REML in each unit's fit
-        (``reml.select_penalties`` on the unit's rows), less those held; every
+        (``penalty_search.select_penalties`` on the unit's rows), less those held; every
         other penalty stays at the design's value. A unit's own design
         (``design`` a builder) may lack a curve; it is skipped there.
     held_log_penalties : mapping of str to float, optional
@@ -1269,7 +1275,7 @@ def fit_units(
     cache : DesignCache, optional
         Each unit's design columns are read from it where computed before at
         rows of the same values (and kept there): the same numbers
-        (``terms.DesignCache``).
+        (``design.DesignCache``).
     collinearity : bool
         Measure each term's collinearity at the fit (the record's
         ``collinearity``). False for a fit whose readers do not read it (a

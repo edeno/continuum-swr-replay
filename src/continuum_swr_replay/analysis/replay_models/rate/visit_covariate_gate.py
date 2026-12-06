@@ -50,7 +50,12 @@ from continuum_swr_replay.analysis.regression.collinearity import (
     concurvity,
     vif,
 )
-from continuum_swr_replay.analysis.regression.terms import Smooth, smooth_basis
+from continuum_swr_replay.analysis.regression.design import (
+    smooth_basis,
+)
+from continuum_swr_replay.analysis.regression.terms import (
+    Smooth,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
@@ -154,7 +159,7 @@ def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
     """Each curve covariate of the series -> its basis as the model builds it.
 
     The basis of the model's own ``Smooth`` (``models.TERMS``;
-    ``terms.smooth_basis``): the drift's on the visit index
+    ``design.smooth_basis``): the drift's on the visit index
     (:data:`series_form.TRIAL`), a count's (:data:`models.COUNT_TERMS`) on
     ``log(1 + n)``. Each is clamped to its range and constrained to sum to
     zero over the rows given. The count curves' ``by`` (where a curve

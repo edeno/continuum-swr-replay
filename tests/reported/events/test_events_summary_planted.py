@@ -40,6 +40,7 @@ from continuum_swr_replay.analysis.event_evidence import (
     restriction_windows,
     tetrode_holdout,
 )
+from continuum_swr_replay.analysis.event_properties import epoch_measurements
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
@@ -67,15 +68,15 @@ from continuum_swr_replay.paths import (
     RIPPLE_CLASS_STRUCTURE_DIR,
     STATE_BY_SIGNAL_DIR,
     STATE_CALIBRATION_IN_VISITS_DIR,
+    EventsInputs,
 )
 from continuum_swr_replay.reported import events as builder
-from continuum_swr_replay.reported import inputs as stored_inputs
 from continuum_swr_replay.reported.events import (
     common,
     restriction,
 )
-from continuum_swr_replay.reported.inputs import EventsInputs
 from continuum_swr_replay.reported.values import Summary, Tags, pend, value_factory
+from continuum_swr_replay.runs import staleness
 from continuum_swr_replay.session_cache import (
     session_cache_record,
 )
@@ -570,8 +571,9 @@ class _Run:
         }.items():
             patch_builder(monkeypatch, name, value)
             # the shared readers of the stored outputs, where they are defined
-            if hasattr(stored_inputs, name):
-                monkeypatch.setattr(stored_inputs, name, value)
+            for readers in (epoch_measurements, staleness, heldout_runs):
+                if hasattr(readers, name):
+                    monkeypatch.setattr(readers, name, value)
         # the held-out tetrode run's reader, beside the scoring code
         monkeypatch.setattr(heldout_runs, "read_complete_run", _read_complete_run)
         monkeypatch.setattr(
@@ -582,7 +584,13 @@ class _Run:
         monkeypatch.setattr(nonlocal_comparison, "read_comparison", comparison)
         # the inputs' epoch check reads the register where it is defined
         monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: EPOCHS)
-        monkeypatch.setattr(stored_inputs, "analyzed_epoch_ids", lambda: EPOCHS)
+        monkeypatch.setattr(epoch_measurements, "analyzed_epoch_ids", lambda: EPOCHS)
+        # output_staleness reads the manifests where it is defined
+        monkeypatch.setattr(
+            cohort_selection,
+            "read_output_manifest",
+            lambda folder: self.manifests[folder.name],
+        )
 
         def memberships(run, directional, event_ids):
             seen["nonlocal_event_memberships"] = (list(event_ids),)

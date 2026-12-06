@@ -9,9 +9,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.detector_comparison import example_session
 from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.paths import EXAMPLE_SESSION_DIR
-from continuum_swr_replay.reported import inputs as stored_inputs
 from scripts.decoding import store_example_session as runner
 
 EPOCH = "wilbur20210329_02_r1_HPC"
@@ -41,7 +41,7 @@ def stored(processed_data_root, monkeypatch):
 
 
 def test_the_stored_session_reads_back_as_load_data_gave_it(stored):
-    trace, spikes = stored_inputs.read_example_session(stored, EPOCH, "d" * 64)
+    trace, spikes = example_session.read_example_session(stored, EPOCH, "d" * 64)
     planted = _data()
     pd.testing.assert_series_equal(
         trace, planted["zscored_ripple_consensus_trace"], check_names=False
@@ -67,11 +67,11 @@ def test_a_stored_session_that_is_not_current_is_refused(stored, change, message
     path = stored / "manifest.json"
     path.write_text(json.dumps({**json.loads(path.read_text()), **change}))
     with pytest.raises(ValueError, match=message):
-        stored_inputs.read_example_session(stored, EPOCH, "d" * 64)
+        example_session.read_example_session(stored, EPOCH, "d" * 64)
 
 
 def test_a_missing_session_is_refused(processed_data_root):
     with pytest.raises(ValueError, match="holds no stored session"):
-        stored_inputs.read_example_session(
+        example_session.read_example_session(
             processed_data_root / EXAMPLE_SESSION_DIR / EPOCH, EPOCH, "d" * 64
         )

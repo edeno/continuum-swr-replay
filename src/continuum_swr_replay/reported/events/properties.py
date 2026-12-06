@@ -29,15 +29,8 @@ from continuum_swr_replay.reported.events.common import (
     share_interval,
 )
 from continuum_swr_replay.reported.formatting import MS_PER_S, format_number
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, rel
 
 
 def state_composition_values(events: pd.DataFrame, source: str) -> list[Value]:

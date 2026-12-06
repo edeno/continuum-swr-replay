@@ -19,6 +19,11 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    DesignCache,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood, Poisson
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -28,9 +33,6 @@ from continuum_swr_replay.analysis.regression.sessions import (
     fit_units,
 )
 from continuum_swr_replay.analysis.regression.terms import (
-    Design,
-    DesignCache,
-    build_design,
     term_reads,
 )
 from continuum_swr_replay.columns import require_columns
@@ -763,7 +765,7 @@ class PreparedCohort(Mapping):
     fit before it computed at rows of the same values (another model with the
     term, the other kind's fit for a term that does not read the kind, a
     day's fit of another model), and keeps there those it computes: the
-    numbers are those of the cohort alone, to the bit (``terms.DesignCache``).
+    numbers are those of the cohort alone, to the bit (``design.DesignCache``).
 
     Attributes
     ----------

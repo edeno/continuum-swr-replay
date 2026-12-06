@@ -159,16 +159,18 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    DesignCache,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
-    Design,
-    DesignCache,
     LinearFunctional,
     Offset,
     Slope,
     Term,
-    build_design,
 )
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
 

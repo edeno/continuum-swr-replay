@@ -5,7 +5,7 @@ refitted here. This package names and describes the values. The statistics are
 computed in ``analysis.event_properties.event_statistics``,
 ``analysis.decode_quality.quality_metrics`` and
 ``analysis.detector_comparison.nonlocal_comparison``; here only the size of an
-input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_replay.reported.inputs.EventsInputs`):
+input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_replay.paths.EventsInputs`):
 
 - the canonical event table (``replay_content/event_table.parquet``): the
   immobile non-local events, their SWR-overlap class, timing against the
@@ -56,7 +56,7 @@ input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_r
   from ``scripts/event_evidence/score_nonlocal_restriction.py``): each epoch's
   per-bin scores of the local-only, SWR-only and full decoders, each fold's bins
   under the whole decoder fit on the other folds (a run of the earlier design,
-  which held out only the encodings, is refused, :func:`~continuum_swr_replay.reported.inputs.require_fold_fit`),
+  which held out only the encodings, is refused, :func:`~continuum_swr_replay.analysis.event_evidence.heldout_runs.require_fold_fit`),
   summed over the windows of the canonical events and their Local-rest
   controls (``Processed-Data/event_nonlocal_restriction_windows``, from
   ``scripts/event_evidence/sum_nonlocal_restriction_windows.py``), and over the
@@ -89,17 +89,17 @@ epoch's decode, not over events.
 Each derived output above that reads the canonical event table records the
 table's SHA-256 in its manifest; an output made from another table than the
 current one, or recording none, makes the values read from it pending
-(:func:`~continuum_swr_replay.reported.inputs.event_table_staleness`). The restriction window values are also pending
+(:func:`~continuum_swr_replay.runs.staleness.event_table_staleness`). The restriction window values are also pending
 when the window run read another event table than the held-out tetrode run whose
 spike counts it adds (:func:`~.restriction.window_run_note_staleness`); the values of the
 held-out event run when it read another restriction run, per-bin facts run or
-event table than the current ones (:func:`~continuum_swr_replay.reported.inputs.read_heldout_restriction`); and those
+event table than the current ones (:func:`~continuum_swr_replay.analysis.event_evidence.heldout_runs.read_heldout_restriction`); and those
 that read the well visits through the per-bin facts (the time sums inside a
 visit, the held-out events' start, the window counts after a visit) when the
 facts run was not made from the current session cache (``session_cache.session_cache_staleness``).
 Every restriction value, over the canonical windows or the held-out events and
 time, is also pending when the restriction run's recorded decode frames or SWR
-source are not the current ones (:func:`~continuum_swr_replay.reported.inputs.restriction_input_staleness`: the
+source are not the current ones (:func:`~continuum_swr_replay.analysis.event_evidence.heldout_runs.restriction_input_staleness`: the
 source by name, the decode frames against the event features run's record of
 them). The held-out tetrode values and
 the restriction window values are against Local-rest controls inside one well
@@ -129,8 +129,14 @@ two, and the immobile time by signal and state) and :mod:`.validation` (the
 immobile time by non-local probability, the rule sweep and the state
 calibration). :mod:`.common` holds the tags table, the subsets the
 descriptions name, the reads every part takes (:class:`~.common.SummaryReads`)
-and the helpers several parts call; the readers shared with the figures stay
-in :mod:`continuum_swr_replay.reported.inputs`. :func:`summarize`, here, reads
+and the helpers several parts call. The stored outputs are read by readers
+outside this package, which the figures share: where each output is
+(``paths.EventsInputs``), why one is stale (``runs.staleness``), the held-out
+event run (``analysis.event_evidence.heldout_runs``) and the content runs
+(``analysis.event_properties.content_runs``), the per-epoch measurements
+checked against the decodes (``analysis.event_properties.epoch_measurements``)
+and the one composition of the staleness rules
+(``analysis.event_definition.cohort_selection.output_staleness``). :func:`summarize`, here, reads
 the event table and the visits and calls each part.
 """
 
@@ -144,7 +150,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
     select_visit_context,
 )
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import ROOT_DIR, EventsInputs, default_inputs
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
 from continuum_swr_replay.reported.events.cohort import add_cohort
 from continuum_swr_replay.reported.events.common import TAGS, SummaryReads
@@ -157,9 +163,8 @@ from continuum_swr_replay.reported.events.signals import add_signals
 from continuum_swr_replay.reported.events.spike_evidence import add_spike_evidence
 from continuum_swr_replay.reported.events.tetrode_holdout import add_tetrode_holdout
 from continuum_swr_replay.reported.events.validation import add_validation
-from continuum_swr_replay.reported.inputs import EventsInputs, default_inputs
-from continuum_swr_replay.reported.values import Summary, file_record, rel
-from continuum_swr_replay.runs.io import ok_epochs, read_manifest
+from continuum_swr_replay.reported.values import Summary
+from continuum_swr_replay.runs.io import file_record, ok_epochs, read_manifest, rel
 
 __all__ = ["TAGS", "default_inputs", "summarize"]
 

@@ -14,10 +14,12 @@ import pytest
 from continuum_swr_replay.analysis.regression import collinearity, newton
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
-    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.regression.runtime import in_float64

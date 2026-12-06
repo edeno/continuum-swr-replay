@@ -45,11 +45,8 @@ from continuum_swr_replay.reported.behavior.rate import (
     read_rate_run,
     run_epoch_ids,
 )
-from continuum_swr_replay.reported.values import (
-    Summary,
-    file_record,
-    rel,
-)
+from continuum_swr_replay.reported.values import Summary
+from continuum_swr_replay.runs.io import file_record, rel
 
 __all__ = ["TAGS", "default_inputs", "summarize"]
 

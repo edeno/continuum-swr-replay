@@ -75,7 +75,8 @@ from continuum_swr_replay.reported.series_values import (
     summary_values,
     without_value_note,
 )
-from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
+from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
+from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
     "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its "

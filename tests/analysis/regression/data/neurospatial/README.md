@@ -24,7 +24,7 @@ is the same Laplace REML score as the shared fitter's, less terms that do not de
 per unit), and with a 1e-10 ridge on the Hessian. Its inner fit stops on the relative
 decrease of the objective (`tol = 1e-13` here) rather than the Newton decrement.
 
-`tests/analysis/regression/test_reml.py::test_one_penalty_matches_neurospatial_fixture`
+`tests/analysis/regression/test_penalty_search.py::test_one_penalty_matches_neurospatial_fixture`
 checks, with the measured agreement in brackets:
 
 - the two scores differ by exactly those constants on a grid of `log lam` from -2 to 10

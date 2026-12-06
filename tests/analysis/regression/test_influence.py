@@ -1,9 +1,9 @@
 """The one-step leave-one-group-out influence of a fit's groups of rows.
 
 The rows are the conftest's synthetic visits and events, the designs the
-fitter's own (``terms.build_design``), the outcomes drawn by
+fitter's own (``design.build_design``), the outcomes drawn by
 ``likelihoods.draw`` and the fits and refits the fitter's
-(``reml.refit_session``, ``newton.penalized_newton`` at the penalty held).
+(``penalty_search.refit_session``, ``newton.penalized_newton`` at the penalty held).
 """
 
 from __future__ import annotations
@@ -12,6 +12,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.influence import (
     NOT_IDENTIFIED_WITHOUT_GROUP,
     fit_penalty,
@@ -25,17 +28,18 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     draw,
 )
 from continuum_swr_replay.analysis.regression.newton import penalized_newton
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    refit_session,
+)
 from continuum_swr_replay.analysis.regression.reml import (
     SessionData,
     assemble_penalty,
-    refit_session,
 )
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
-    build_design,
 )
 
 from .conftest import ROLE, content_rows, rate_rows
