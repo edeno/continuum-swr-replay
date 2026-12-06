@@ -334,28 +334,28 @@ output files keep the stage names.
 root of `replay_content/`, and the per-event ripple-power model to its own folder,
 `models_per_event_swr_power/`. Nothing is left at the old `models_per_bin_rate/` paths
 (the "Phase D disk move" entry of
-[the code-organization plan](../../.claude/docs/plans/code-organization/PLAN.md)).
+the code-organization plan, not kept in the repository).
 
 ## Dated audits the docs once cited
 
-These point-in-time audits are in `.claude/docs/reviews/`. The indexes and
+These point-in-time audits are no longer in the repository (see the last section). The indexes and
 `docs/rate_models.md` cited them until 2026-11-12; they no longer do, because the rule
 each one checked is in a design doc and the current numbers are in `paper/reported/`.
-A design doc may still link one as its dated source. Their numbers describe the data
+A design doc may still name one as its dated source. Their numbers describe the data
 of their date.
 
-- [2026-09-06-rate-refit-arrival-clock.md](../../.claude/docs/reviews/2026-09-06-rate-refit-arrival-clock.md)
+- 2026-09-06-rate-refit-arrival-clock.md
   — the rate refit that added the arrival clock; why the retired per-lag reward step
   was not a like-for-like comparison.
-- [2026-09-12-rate-cohort-atwell.md](../../.claude/docs/reviews/2026-09-12-rate-cohort-atwell.md)
+- 2026-09-12-rate-cohort-atwell.md
   — the rate ladders on the three stop cohorts (218 sessions), when the well-anchored
   cohort became the canonical one (`docs/design/cohort_and_timing_rules.md`, removed on 2026-12-05 with that cohort).
-- [2026-09-13-stage5b-stage6-atwell.md](../../.claude/docs/reviews/2026-09-13-stage5b-stage6-atwell.md)
+- 2026-09-13-stage5b-stage6-atwell.md
   — the retrospective alignment and the stay/leave analysis moved onto that cohort.
-- [2026-09-14-pfc-atwell-cohort.md](../../.claude/docs/reviews/2026-09-14-pfc-atwell-cohort.md)
-  and [2026-09-15-pfc-canonical-rerun.md](../../.claude/docs/reviews/2026-09-15-pfc-canonical-rerun.md)
+- 2026-09-14-pfc-atwell-cohort.md
+  and 2026-09-15-pfc-canonical-rerun.md
   — the mPFC unit GLM moved onto that cohort, then rerun on the canonical event table.
-- [2026-09-19-pfc-marked-family-summary.md](../../.claude/docs/reviews/2026-09-19-pfc-marked-family-summary.md)
+- 2026-09-19-pfc-marked-family-summary.md
   — the population summary of the 2026-09-19 marked-family corpus
   (`docs/design/pfc_marked_model_family.md`, "Artifacts"; that doc was removed with the older mPFC
   analysis on 2026-12-05, see the last section).
@@ -1388,3 +1388,26 @@ start with `scripts/` or `tests/`. Branch `mpfc-family`. No body changed but the
 | `scripts/replay_models/mpfc/fit_mpfc_series.py`: `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece` (and `_cells_argument`) | `mpfc/mpfc_series_family.py`, the same names | 21ef21ebe |
 | `scripts/replay_models/mpfc/read_mpfc_series.py`: `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 | `scripts/replay_models/mpfc/assess_mpfc_series.py`: `FOLD_STARTS`, `CHECK_TABLES`, the held-out and checks pieces and tables, `WORK` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
+
+## The assistant's working files, removed 2026-12-05
+
+The assistant's review reports (`.claude/docs/reviews/`), research notes (`.claude/research/`), memory
+copies (`.claude/projects/`), command file (`.claude/commands/`) and finished plans were in the
+repository under `.claude/` up to commit `aabfb0c7eb60`. They can be read there with
+`git show aabfb0c7eb60:<path>` (`git ls-tree -r aabfb0c7eb60 .claude/docs/reviews` lists a folder). The
+repository's tracked `.DS_Store` files went with them, and `.gitignore` now ignores the whole of
+`.claude/research/` and every `.DS_Store`.
+
+The plan folders removed under `.claude/docs/plans/` were `code-organization`, `hmm-to-beta-covariates`,
+`memoryless-simulation-controls`, `nonswr-uncertainty-rate`, `package-readability-refactor`,
+`per-bin-rate-models`, `pfc-atwell-cohort`, `pfc-fig4-recut`, `pfc-marked-family-v2`,
+`rate-content-dissociation`, `readability-decomposition`, `regression-pipeline-fixes`,
+`review-fixes-2026-10-29`, `simplify-cross-cutting`, `full-pipeline-refresh`, `simplify-workarounds`
+and `reported-values` (implemented), and `regression-integrity-fixes`, `covariate-harmonization`,
+`rate-content-followups`, `replay-tables-correctness-audit`, `pfc-response-followups` and
+`review-findings-fixes` (about retired model families, never carried out). The folder `2026-04-legacy`
+(the April 2026 plans) went too, and so did `joint-replay-departure` and `integrative-replay-roadmap.md`,
+whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leaving.md`. The finished phases 1, 2 and 3
+of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
+`phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
+(`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.

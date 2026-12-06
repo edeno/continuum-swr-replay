@@ -203,7 +203,7 @@ Numerical constants, each in one home; change a value only there:
   each, not in `constants.py`: the collinearity threshold R² 0.8 in `collinearity.py`, the support minimum
   of 5 units each side in `support.py`, the number of folds (5) and the longest stay piece (30 s) in
   `folds.py`, and the smallest column scale of the design check in the module that holds that check
-  ([Phase 2](phase-2-convention-tools.md)).
+  (Phase 2).
 
 ## C6. Kinds, contrasts and the two meanings of "direct"
 

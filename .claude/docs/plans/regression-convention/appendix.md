@@ -6,7 +6,7 @@
 
 The prototypes, checks and explorations the design cites are scratch, ignored by git, in the MAIN checkout:
 
-    S = /cumulus/edeno/continuum-swr-replay/.claude/research/2026-11-20-regression-prototypes/
+    S = scratch/2026-11-20-regression-prototypes/
 
 They are not kept. Read them for method; import nothing from them. Each finding a phase depends on becomes a
 test (in the suite) or a stored analysis (a committed script that writes an output under Processed-Data and

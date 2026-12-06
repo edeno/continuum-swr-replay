@@ -214,7 +214,7 @@ strong penalty is the fit in the penalty's null space: at log penalty 20 the lin
 predictor equals that fit's to 1e-6 (`test_inner_fits_converge_at_strong_penalties`).
 The fit at the upper bound, 20, is obtainable, and the score there is within its last
 few `1e-8` of the limit. The measurements behind this, and the rules it replaced, are in
-[the fitter's history](../../.claude/docs/reviews/2026-11-21-regression-fitter-history.md).
+the fitter's history (a review of 2026-11-21, not kept in the repository).
 
 A session may lack support for a term (a 0/1 term none of its rows has):
 `SessionData.active`, a boolean mask over the columns, marks the columns the session
@@ -1104,7 +1104,7 @@ null space, the same null-space state, coefficients within 1e-6 of the largest, 
 statuses). The iteration's two kernels compile once per chunk shape, not per iteration.
 
 **The answer alone against the exact optimum** (synthetic data; differences, not
-results; `.claude/research/2026-12-02-mpfc-series/interleaved/`, scratch scripts not in
+results; the interleaved scratch scripts of 2026-12-02, not in
 the repository). The interleaved answer alone against the nested search from mgcv's
 start: the largest difference in the log penalties of the blocks not in the null space,
 in the coefficients (relative to the largest), in the edf of a block, and in the
@@ -1141,8 +1141,8 @@ changing on that plateau before the log penalty reaches the bound, and twice (B6
 (b)) before the block's edf is within 0.01 of its null space.
 
 **A measured limit: low-count responses** (synthetic; differences, not results; the
-review's experiment 4, rerun on the fixed fitter, `lowcount.py` in
-`.claude/research/2026-12-02-mpfc-series/fix-fitter/`, a scratch script). `_day(5,
+review's experiment 4, rerun on the fixed fitter, `lowcount.py`, a scratch script
+of 2026-12-02 not in the repository). `_day(5,
 n_rows=3000, n_responses=8)` of `test_responses.py`, seven responses replaced by 1 to 40
 events at random rows, the eighth left with its 1,436 events; per-response choice. The
 largest difference over 300 rows in the smooth with a real effect (block 0's part of the
@@ -1321,7 +1321,7 @@ response of `test_per_response._different_day` (a smooth with a straight-line nu
 space) the first such point is at log penalty 11.25, edf 1.0099, where the coefficients
 differ from those at the bound by up to 0.072 of their standard errors and the curve by
 0.009 (edf within 1e-3: 0.006 and 7e-4; within 1e-5: 5e-5 and 7e-6;
-`.claude/research/2026-12-02-mpfc-series/percell/plateau_probe.py`, a scratch script).
+`plateau_probe.py`, a scratch script of 2026-12-02 not in the repository).
 Moving to the bound gives the walk's readings (within 6e-6 of the standard errors on the
 reference cases; the walk itself can stop short of the bound, 18.6 to 20, where the score
 left is below its tolerance) without the walk's evaluations.
@@ -1378,8 +1378,8 @@ Both are removed (a finished response leaves the passes; a flat block moves to i
 once). The same cases before and after, counted on the CPU (the work: response passes, a
 response's Newton iteration, interleaved pass or design check one, an exact evaluation's
 derivatives two, the copies that fill a chunk included; the exact evaluations summed over
-the responses; rounds; `bench_each.py` in `.claude/research/2026-12-02-mpfc-series/percell/`,
-a scratch script). The numbers are the same within 2.5e-8 in the log penalties off the null
+the responses; rounds; `bench_each.py`,
+a scratch script of 2026-12-02 not in the repository). The numbers are the same within 2.5e-8 in the log penalties off the null
 space and 6e-6 of the standard errors in the coefficients, with the same null-space states.
 
 | case | nested: response passes, evaluations | interleaved: response passes, evaluations, rounds |
@@ -1411,7 +1411,7 @@ The per-response choice has not been timed at size (b) on a GPU yet.
 
 **Note, 2026-12-02: own blocks kept by response, and smaller cleanups** (timings, not
 results; synthetic data; CPU, eight threads of a loaded machine, warm, best of three;
-`.claude/research/2026-12-02-mpfc-series/simplify-fitter/`, scratch scripts). Before
+scratch scripts of 2026-12-02 not in the repository). Before
 (commit `cb0eaae84`) and after, on a day of 40,000 rows, 24 responses, three smooths and
 an own block of four columns, chunks of 8 responses and 4,096 rows:
 

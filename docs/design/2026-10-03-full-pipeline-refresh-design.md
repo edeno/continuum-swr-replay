@@ -1,9 +1,8 @@
 # Full pipeline refresh: re-decode, comparison inventories, downstream regeneration
 
 **Status (2026-10-12): the refresh is done and audited.** The final audit passed (17 of 17
-checks), and the report is
-[.claude/docs/reviews/2026-10-12-full-pipeline-refresh.md](../../.claude/docs/reviews/2026-10-12-full-pipeline-refresh.md).
-The implementation plan is `.claude/docs/plans/full-pipeline-refresh/PLAN.md`. What the re-decode
+checks); the report and the implementation plan were assistant documents not kept in
+the repository (see `docs/history/2026-module-moves.md`, last section). What the re-decode
 changed, and where the backups are, is in
 [the known issue](../known_issues/2026-10-12-full-redecode-r11.md).
 
@@ -547,7 +546,7 @@ does not depend on the decoder and is reused (`prepare_data.py:230-233`).
 2. **`qvals_table`.** `build_qvals_table.py --replay-content-dir <staging> --write`, about
    12 min; it reads the live `alison_*` DataJoint schemas. It must follow the stop table:
    built before it once, it left a whole session missing
-   (`.claude/docs/reviews/2026-08-25-covariate-regen-staging-audit.md`).
+   (a staging audit of 2026-08-25, not kept in the repository).
 3. **Replay tables.**
    `prepare_replay_content_data.py --from-cache --output-dir <staging> --behavior-cache-dir replay_content/_session_cache --contingency-dir <staging>`.
    - Runtime: about 1.5 h serially, or about 36 min as five per-animal shards followed by
@@ -693,7 +692,7 @@ against editing the Figure 1–4 scripts stands.
 
 A new `scripts/qa/audit_refresh_consistency.py` (removed in e5ab464, after its one use)
 writes `audit.json` beside the outputs, summarized in
-`.claude/docs/reviews/YYYY-MM-DD-full-pipeline-refresh.md`. It checks:
+a dated audit report. It checks:
 
 1. **Commit and environment.** One commit, a clean tree and one `uv.lock` hash across every
    decode log (Stage 1 records them per epoch), or an explicit list of exceptions with

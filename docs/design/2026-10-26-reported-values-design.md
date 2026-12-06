@@ -128,8 +128,8 @@ record why a method was chosen and what it showed then.
 outputs. They are not rewired to read the summaries, which would make the dependency circular. Paper figure
 captions that state numbers (`paper/figures/*/…caption…`) do move, to read the summary.
 
-Numbers in dated point-in-time records are left alone: the `.claude/docs/reviews/` reports, the
-`.claude/research/` notes, and dated docs such as `docs/reference_comparison_2026-09-17.md`. They record what
+Numbers in dated point-in-time records are left alone: the assistant's review reports and
+research notes (not kept in the repository), and dated docs such as `docs/reference_comparison_2026-09-17.md`. They record what
 was true then.
 
 ## The first build: all of Part 2, starting with claim 23

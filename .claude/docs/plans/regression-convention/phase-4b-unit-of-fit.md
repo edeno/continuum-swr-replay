@@ -85,7 +85,7 @@ Each is OPEN. The phase builds what is needed to answer it; it does not answer i
 - `docs/design/regression_fitter.md`, sections "The support rule", "The per-session loop", "The fit
   record", "From session to day to animal", "Simulation", "Cost".
 - The code in the inventory below, master first, then the two branches.
-- `S` = `/cumulus/edeno/continuum-swr-replay/.claude/research/2026-11-20-regression-prototypes/`:
+- `S` = `scratch/2026-11-20-regression-prototypes/`:
   `rate_validation/REPORT.md` (sections 1, 3, 4, 6, 8), `content_validation/realistic_noise/REPORT.md`,
   `content_validation/unit_of_fit/driver.py` (how a larger unit was emulated: form S concatenates a unit's
   sessions as one "session"; form B relabels the arm term per (session, arm) and builds one design per
@@ -542,7 +542,7 @@ The design note's section 11 has the evidence. What changes in this file:
 ## Notes from the /simplify round of 2026-11-24 (for tasks 8 to 10 and later)
 
 The four reviews and the fix list are in
-`.claude/research/2026-11-20-regression-prototypes/unit_of_fit_simplify/` (main checkout). Skipped there,
+`scratch/2026-11-20-regression-prototypes/unit_of_fit_simplify/` (main checkout). Skipped there,
 recorded here:
 
 - **The general form of a baseline, if per-session smooths or design D's factor smooth are wanted.** The

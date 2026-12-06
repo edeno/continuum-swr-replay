@@ -260,13 +260,10 @@ def draw_kernel_image(
     return image
 
 
-def draw_peak_scatter(
-    ax: Axes, swr: np.ndarray, no_swr: np.ndarray, note: str = ""
-) -> None:
+def draw_peak_scatter(ax: Axes, swr: np.ndarray, no_swr: np.ndarray) -> None:
     """Each cell's peak log rate change for SWR events against No SWR
     events, as rate changes on log axes (a point per cell, small and
-    translucent), with the identity line and the lines at 1; ``note``
-    written inside the axes at the top left."""
+    translucent), with the identity line and the lines at 1."""
     x, y = np.exp(no_swr), np.exp(swr)
     ax.scatter(x, y, s=1.5, lw=0, color="0.2", alpha=0.35, rasterized=True, gid="units")
     ax.set_xscale("log")
@@ -282,18 +279,14 @@ def draw_peak_scatter(
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
     ax.axvline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
     for axis in (ax.xaxis, ax.yaxis):
-        axis.set_major_locator(mticker.FixedLocator([0.3, 1, 3]))
+        # 0.2 and 5, not 0.3 and 3: on this small square the labels of 0.3
+        # and 1 touch
+        axis.set_major_locator(mticker.FixedLocator([0.2, 1, 5]))
         axis.set_major_formatter(times_formatter())
         axis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel("Largest change in firing rate\naround No SWR events")
     ax.set_ylabel("Largest change in firing\nrate around SWR events")
     ax.set_aspect("equal", adjustable="box", anchor="E")
-    if note:
-        ax.text(
-            0.03, 0.97, note, transform=ax.transAxes, ha="left", va="top",
-            fontsize=SMALL_SIZE, gid="note",
-            bbox={"facecolor": "white", "edgecolor": "none", "alpha": 0.8, "pad": 1},
-        )  # fmt: skip
 
 
 def animal_mark(animals: pd.Series, summary: pd.Series) -> pd.Series:

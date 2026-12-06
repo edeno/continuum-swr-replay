@@ -215,7 +215,7 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (Q-event, Q-control and Q-kinds, each against Q-lfp) are positive in 5 of 5 animals; Q-kinds against
   Q-event is not (2 of 5).
 - Why some held-out scores are very poor (branch `mpfc-cv-outliers`,
-  `.claude/research/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
+  `scratch/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
   history is a sum of a curve over the unit's spikes in the window, so a held-out window with more spikes
   than any training window is outside what the fit saw: j16 2021-07-06 unit 23 in the fold that holds the
   1,032-s visit (training at most 5 spikes in a window, held-out 13), and single bursts in four other units.
@@ -298,6 +298,20 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   filled held-out panels (the filled figure is the taller one now). Commits 589625018 (code) and
   2719385fe (render). In `origin/master` since 2026-12-05 11:31 (22c94ef5d, on the lead's yes, after the
   regression session's content-series e3b3cb06c: the shared runner in `src`, the panel module split).
+- The family out of the scripts (2026-12-05, after the lead's word to the regression session about the
+  content family): `mpfc/mpfc_series_family.py` registers `FAMILIES["mpfc"]` and holds what
+  `_mpfc_run.py` held with the plan, cohort and fit stages; `mpfc/mpfc_series_stages.py` holds the read,
+  summarize, held-out and checks stages; the three scripts are thin; `_mpfc_run.py` is removed and
+  `scripts/replay_models/_series_families.py` only imports the three families in order (a top-level
+  module of `replay_models` may not import its subpackages). It needed the events' content rows at the
+  shared level first (`replay_models/content_cohort.py`, the regression session's move), because `mpfc/`
+  may not import `content/`. A pure move: 60 of 62 bodies identical by syntax tree (two with a local
+  renamed), a simulated run's 165 tables exactly equal, Figure 7 and its gallery pixel-identical, the
+  64 values identical; the mPFC summary rebuilt. In `origin/master` since 2026-12-05 17:30 (05cbd2369,
+  on the lead's "yes, and merge to master"). Left for the regression session: `stage_scripts` with one
+  argument. To do after its stricter `check_placement` is merged: three label spots in Figure 7 (the
+  note against "Share, same sign", "0.3x" against "1x", a data line through the note), then remove the
+  `strict=False` it sets in `generate_figure07.py`.
 - Coming from the regression session after the lead's review of the figure split (told 2026-12-05, not yet
   on master): a shared constant in `publication_style` for the journal's full width (17.4 cm; saved width
   17.2 to 17.4 cm) and a `--draft` option with a visible mark. Figure 7 is drawn at `WIDTH = 6.5` in and

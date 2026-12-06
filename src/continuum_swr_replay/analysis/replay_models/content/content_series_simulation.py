@@ -77,8 +77,8 @@ has one truth, of any variant.
 Where each value comes from:
 
 - :data:`ROLE_DAY_SD`: measured on the real event-arm table, model-free
-  (``.claude/research/2026-12-01-content-series-validation/
-  calibrate_content_noise.py``, ``role_day_sd.json``): per animal, the
+  (``calibrate_content_noise.py`` of the content-series validation study of
+  2026-12-01, scratch not in the repository; its ``role_day_sd.json``): per animal, the
   variance over recording days of the log ratio of the day's mean share on
   the current (previous) arm to its mean share on another leaf arm, less the
   mean bootstrap sampling variance of a day's ratio; the mean over the five

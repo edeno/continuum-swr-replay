@@ -171,11 +171,10 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   through zero at 5 s (REML's null-space dimension is 1). Without the constraint the unpenalized line
   could turn a real short-lag effect into a long-lag effect of the other sign (simulation: a planted
   `0.8 exp(-lag / 0.3)` was fitted as a line from +0.94 at lag 0 to -0.24 at 5 s with a band that
-  excluded zero there; mgcv gave the same; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/mgcv_make.py`
-  and `mgcv_fit.R`, output `mg_exc_r.json`; run before the history rule of 2026-11-30, on lags drawn
-  directly, so the rule of the bins does not enter it). The scripts of the simulations that this page cites are in the
-  project's research folder, which git does not track; the validation study will replace them by scripts
-  in the repository. With the constraint the band at 4 to 5 s holds zero. The cost: an effect
+  excluded zero there; mgcv gave the same; run before the history rule of 2026-11-30, on lags drawn
+  directly, so the rule of the bins does not enter it). The scripts and outputs of the simulations that
+  this page cites for such numbers were made in the project's untracked scratch folder and are not in the
+  repository. With the constraint the band at 4 to 5 s holds zero. The cost: an effect
   that truly lasts to 5 s is pulled to zero near 5 s (simulation: a constant 0.5 is recovered to 2 s and
   fitted as 0.37 at 3 s, 0.18 at 4 s and 0 at 5 s,
   `test_event_history.py::test_an_effect_that_lasts_to_5_s_is_pulled_to_zero_there`). The same fit by
@@ -196,8 +195,7 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
 - The arrival curve and the history: events cluster early in a visit, so with events that excite their own
   kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
   self-excitation only, forward draws in 1 ms steps: the mean arrival curve over the seeds ran from -0.52
-  to +0.29 in B4 and from -0.31 to +0.20 in B6; `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/history/scenario_fit.py`,
-  outputs `s2_selfexc_<seed>_<model>.parquet`; run before the history rule of 2026-11-30, with the
+  to +0.29 in B4 and from -0.31 to +0.20 in B6; run before the history rule of 2026-11-30, with the
   history read at the bins' left edges, so it is to be measured again in the validation study).
   The arrival curve is read from B4 and from B6 side by side: `clock_curves` of the two fits of one unit
   concatenate into one table (`pd.concat([clock_curves(b4, seed=0), clock_curves(b6, seed=0)])`; every row
@@ -215,9 +213,8 @@ is not described as one event raising the rate of the next: the fitted curve hol
 cannot tell them apart. The other-kind curves do not have this error.
 
 What the validation on simulated events measured (simulation numbers; the real visits and covariates, the
-events drawn with a visit level of the size the nuisance-structure study fitted; the tables are in
-`.claude/research/2026-11-30-rate-series-validation/core_outputs/`, `core/REPORT.md` and
-`control/report/alone_value/`), each with the visit level drawn and, on paired data sets, not drawn:
+events drawn with a visit level of the size the nuisance-structure study fitted; the stored tables of
+that study are not in the repository), each with the visit level drawn and, on paired data sets, not drawn:
 
 - the same-kind curve over its truth: 1.15 to 1.17 (SWR) and 1.03 to 1.05 (No SWR) with it, 1.00 to 1.03 and
   0.98 to 1.00 without;
@@ -435,7 +432,7 @@ unit's rows).
 
 The rule also moves the reward effect, and the model is not corrected for that either (the lead's decision,
 2026-12-01, D37). On the simulated events of the validation (the real visits; the same draws with the rule
-on and off; `.claude/research/2026-11-30-rate-series-validation/core_outputs/core/report/event_rule.txt`)
+on and off; the report of that study is not in the repository)
 the rule dropped 16 % of the SWR events and 9 % of the No SWR events of unrewarded visits and 4 % and 2 % of
 those of rewarded visits, with events that behave the same in both: unrewarded visits are shorter, so more
 of their time is close to the end. The reward effect came out larger by 0.041 (SWR) and 0.026 (No SWR) in
@@ -467,11 +464,9 @@ the leaving curve's centering (less its mean over the unit's bins, each bin once
 of the cells with a finite drop: a cell that loses every start (a drop of minus infinity) or has no at-risk
 second keeps its value, and its bins are counted in `bins_not_centered`.
 
-The values on the real tables are design counts of the real events, so they are not stated here: the
-script that reproduces the stored values of `rate_at_risk_checks/m2c_lost_share.csv` with this function, and
-the one that gives the drop on the present rows, with their outputs, are in
-`.claude/research/2026-11-20-regression-prototypes/rate_event_rule_drop/` (`reproduce_m2c.py`,
-`reproduce_m2c.csv`, `present_rows.py`, `present_rows_*.csv`).
+The values on the real tables are design counts of the real events, so they are not stated here. The
+scripts that gave the drop on the real rows were made in the project's untracked scratch folder and are not
+in the repository.
 
 ## The visit covariates
 
@@ -647,8 +642,8 @@ bins, visits), where a value can exist.
   parts of `n_visits // 5` or one more visits). The
   rule decides what the gain of a slow term means: with single visits, visit-to-visit noise that is
   correlated over a few visits gives a slow curve a positive gain with nothing planted; with one fifth
-  per fold the curve must reach across a whole held-out part of the session (the study under
-  `.claude/research/2026-11-20-regression-prototypes/rate_heldout_folds/`). The default, 5 visits, is
+  per fold the curve must reach across a whole held-out part of the session (a study whose scripts are
+  not in the repository). The default, 5 visits, is
   the lead's decision (2026-11-30): in that study it is the shortest block that removes the false
   gain of single visits, and longer blocks lower a slow term's gain further under slow noise. The well balance of the project's fold rule is not
   used: whole blocks in turn cannot be balanced by well.
@@ -689,8 +684,7 @@ one penalized fit per fold, but the full-data fit has seen the held-out rows, so
 out, and the leak favors the curve terms (simulation of the review, paired null runs with nothing planted:
 the drift curve's gain -0.16 nats held against -0.72 with REML in each fold, a paired difference of +0.56
 with SE 0.16 over 10 seeds; the value slope's +0.02;
-`.claude/research/2026-11-20-regression-prototypes/rate_review_probes/heldout/p3_null.py`, outputs
-`p3_*.log`; run on the code of the held-out review, before the folds of blocks of 5 visits, so its
+the script is not in the repository; run on the code of the held-out review, before the folds of blocks of 5 visits, so its
 size is to be measured again in the validation study). With `penalties="reml"` (the default) REML chooses them in each fold,
 and the fold's fit takes nothing from the full-data fit: its search starts where any fit starts (each curve
 at `series_form.START_LOG_PENALTY`), so no full-data fit is made or read; at a day the
@@ -738,8 +732,7 @@ gam(is_swr ~ <terms>, family = binomial)
   on `rew` alone is the mean reward effect over the unit's rewarded bins, as in the rate models, not over
   its rewarded events (simulation, the reviewer's probe: a planted effect of 1.5 in the first 1.5 s is
   0.245 as a mean over bins and 0.562 as a mean over events;
-  `.claude/research/2026-11-20-regression-prototypes/rate_review_probes/kind/p_center2.py`, which runs
-  `p_center.py`; run before the history rule of 2026-11-30, which does not enter these means). The rules
+  the probe's script is not in the repository; run before the history rule of 2026-11-30, which does not enter these means). The rules
   before the fit stay on the event
   rows: the support rule (`regression.support`, visits with an event on each side), the reward history's
   identification and the check of a unit with events of one kind only ask whether the EVENT data can
@@ -885,8 +878,6 @@ pins the limit; the grid-hazard columns say, for each real fit, how many starts 
 
 ## Point-process checks
 
-(Moved here from `docs/rate_models.md` on 2026-12-05.)
-
 `rate/model_checks.py` checks a fitted rate model as a point process, on a
 generic bin frame (one row per bin of one fit: the event count, the fitted
 expected count, the piece of time a bin belongs to, and the columns that put
@@ -974,13 +965,9 @@ start: the design count is in the thirty-fifth round of
 
 ### Calibration of the history models
 
-Simulation only. The scripts of the simulations that this page cites are in
-the project's research folder, which git does not track; the validation
-study will replace them by scripts in the repository. Scripts and outputs:
-`.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/`
-(`calibrate_history.py`, outputs `history_<source>_<case>_a<a>_r<r>.txt`; the
-left-edge rows from a copy of the code with that rule, `end_bin_ct.py` and the
-outputs named in the slow test). Both kinds have the base rate `r` and
+Simulation only. The scripts of these simulations (a calibration script and, for the left-edge rows,
+a copy of the code with that rule) were made in the project's untracked scratch folder and are not in the
+repository; the two slow tests named below are the tracked part. Both kinds have the base rate `r` and
 self-excitation `a exp(-lag / 0.3)` on the log rate from the ends of the past
 events of their own kind in the visit: bounded settings, about 1 event per s
 (stronger kernels run away: rates of 1e4 per s and starts back to back that
@@ -1053,9 +1040,7 @@ also takes a cross-kind kernel: the log rate of each kind adds
 event's end. One session of 1,000 visits, the SWR rows, the true model in the
 model's discrete form on the project's columns (both kernels at the lags of
 `history_lags_same_kind_s` and `history_lags_other_kind_s`, read at each bin's
-first at-risk instant), 200 sessions (seeds 9100 to 9299) per row. Script:
-`.claude/research/2026-11-20-regression-prototypes/rate_cross_kind_calibration/cross_kind_ct.py`,
-outputs `cross_kind_ct_r<r>_a<a>_b<b>.txt` there. The mutant reads the
+first at-risk instant), 200 sessions (seeds 9100 to 9299) per row (its script is not in the repository). The mutant reads the
 other-kind lags at the bin's left edge (an end inside the bin is not yet
 history). Columns: events per s of visit; the share beyond the 95 % KS band
 with its binomial SE; the end-in-bin cell of the bins that hold the end of a
@@ -1104,6 +1089,45 @@ runs it with the default rule on the columns about each candidate arm that it re
 table (`content_cohort.CANDIDATE_ARM_COLUMNS`: the arm's recency, whether it was ever visited, its value and
 its uncertainty), in `content_cohort.content_rows`; its other columns it makes itself from the event's roles
 and the session's port experiences.
+
+## The run the figures read
+
+`paths.RATE_SERIES_RUN` names it: `real-draft6__response-real`, the folder
+`<data root>/replay_content/models_rate_series/real-draft6__response-real/` (`paths.rate_series_run_dir()`), and its
+held-out stage is `heldout/folds5_block5_reml_models103c7e0c/` in that folder (`paths.RATE_SERIES_HELDOUT`,
+`paths.series_heldout_dir("rate")`). These read it: Figures 3 and 6 (`generate_figure03.py`,
+`generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
+and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the
+real event starts, made before the planned rebuild of the tables, so every value read from it is marked pending and
+`make release-check` fails if the manuscript cites one. (The examples under "How to run" below are simulated runs, which
+show the stages on a small cohort; the commands here are those of the real run.)
+
+The run's plan (`run.json`) records these settings, and every one is the `plan` command's default: all animals, kinds
+`swr`, `no_swr` and `kind`, all 20 models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0,
+`--axis-constant-s` 0.1, `--history-axis-constant-s` 0.015, `--seed` 0 and `--n-draws` 2000. The plan command itself is
+not stored, so it is written here from those settings and `fit_rate_series.py plan --help`. A plan of the real response
+needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand (`fit_rate_series.py --help` lists only
+`cohort` and `fit`).
+
+```bash
+S=scripts/replay_models/rate
+python $S/fit_rate_series.py plan --run-id real-draft6 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real
+python $S/launch_rate_series.py --run-dir $R --allow-real-response \
+    --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
+    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
+```
+
+The launcher flags are those the stored launch scripts (`<run>/launch/*.sh`) recorded: the stages in this order (the
+record shows one launch up to `heldout_summary`, and later launches of single stages), `--allow-real-response`, four workers
+on each card with two cores each and half of each card's memory, and `--collinearity measure` for the fit (the default).
+The cards and the first core are the host's: the recorded launch used one card, and a later one added two more for
+`heldout`. The stages' scripts are `fit_rate_series.py` (`cohort`, `fit`), `read_rate_series.py` (`read`, `rates`,
+`summarize`) and `assess_rate_series.py` (`heldout`, `heldout_summary`, `checks`, `checks_summary`); the launcher runs
+them. The held-out settings are the scripts' defaults (5 folds, blocks of 5 visits, REML in each fold, every model a gain
+reads); that is what the settings folder's name `folds5_block5_reml_models103c7e0c` records. The stored summaries were
+later rewritten by running `read_rate_series.py summarize` (at the recorded run, with `--overwrite`) and
+`assess_rate_series.py heldout_summary --penalties reml --device cpu` alone.
 
 ## How to run
 
@@ -1297,8 +1321,7 @@ one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on
 costs several times the fit stage (not measured).
 
 THE MEASURES of a validation are read from the stored readings, summaries and truth of many simulated
-runs, with no new fit (`validation_measures`, tested; the command
-`.claude/research/2026-11-30-rate-series-validation/measures.py --runs <run folders> --out <folder>`):
+runs, with no new fit (`validation_measures`, tested; a measuring script that takes the run folders and an output folder):
 per scenario, model, kind (the two rates, their difference over the animals, and the kind model), unit
 and term, never pooled over models, with `n` the data sets x units or the data sets: the share of
 readings whose band or interval excludes zero where the truth is zero (`exclusion`, the simultaneous

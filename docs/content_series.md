@@ -2,10 +2,8 @@
 
 The models of what an event represents: which arms of the track an event's content is on, and how that
 follows behavior. They are built in the rate series' form ([rate_series.md](rate_series.md)): a base built in
-steps, one model for each question, and one model with every term. The model table, the notation and the
-lead's decisions are in the plan,
-`.claude/docs/plans/regression-convention/phase-6c-content-series.md`; `content_series.MODELS` is the table
-the code runs. The validation on simulated outcomes came first (decision C5 of the plan); the real fits read
+steps, one model for each question, and one model with every term. `content_series.MODELS` is the table
+the code runs. The validation on simulated outcomes came first (decision C5 of the series' plan); the real fits read
 so far are drafts, and no value from them is a reported number.
 
 ## The form
@@ -64,7 +62,7 @@ so far are drafts, and no value from them is a reported number.
   and the visits' count do not give, so no residual covariate is built. In the behavioral model an arm's
   uncertainty is nearly a function of the trials since its last visit (the belief forgets by a fixed factor per
   trial), so the two may not be separable in this task: the power check
-  (`.claude/research/2026-12-02-uncertainty-against-recency/power_check.py`, 10 simulated data sets per scenario,
+  (10 simulated data sets per scenario,
   made with the model table of 2026-12-02) found the planted slope in every data set and no gain with nothing or
   only recency planted.
 - The content models analyze the events the rate models count (decision C9): an event that starts with no
@@ -178,6 +176,55 @@ A run is a folder `models_content_series/<run id>__response-<real | simulated-<s
 the real response is refused without `--allow-real-response`; every stage of either family refuses a run
 folder of the other family.
 
+## The run the figures read
+
+`paths.CONTENT_SERIES_RUN` names it: `real-draft5__response-real`, the folder
+`<data root>/replay_content/models_content_series/real-draft5__response-real/` (`paths.content_series_run_dir()`), and its
+one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folder (`paths.CONTENT_SERIES_HELDOUT`,
+`paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
+Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
+(`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
+planned rebuild of the tables; every value read from it is marked pending. Figure 4 reads no series run.
+
+The plan (`run.json`) records these settings, each the `plan` command's default: all animals, kinds `swr` and `no_swr`, all 34
+models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
+`--n-draws` 2000. The plan command is not stored, so it is written from these settings and
+`fit_content_series.py plan --help` (`plan` is its own subcommand; `--help` without it lists only `cohort` and `fit`). The
+launcher is the rate series' (`launch_rate_series.py` launches the family its plan names). The stages, devices, resume rules and the
+examples with a simulated response are in [rate_series.md](rate_series.md), "How to run"; the examples there are simulated
+runs, the commands below are those of the real run.
+
+```bash
+S=scripts/replay_models
+python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response
+R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real
+python $S/rate/launch_rate_series.py --run-dir $R --allow-real-response \
+    --stages cohort fit read rates summarize checks checks_summary \
+    --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
+```
+
+The launcher flags are those of the stored launch script (`<run>/launch/*.sh`): the stages in this order, `--allow-real-response`,
+four workers on each card with two cores each, half of each card's memory; the recorded launch used six cards. The run's
+`rates` stage stores the tables Figures 5 and 6 and S5 draw beside the fits. The held-out stage of the stored run scored the
+animal fits only (50 of the 100 planned pieces; the day fits were not scored), with REML in each fold and 18 models (the
+list is in the stage's `models.json`); the stored command was run from the stage script, not the launcher:
+
+```bash
+PIECES=$(for a in chimi j16 peanut senor wilbur; do for k in swr no_swr; do for f in 0 1 2 3 4; do
+    echo ${a}__${k}__animal__fold${f}; done; done; done)
+python $S/content/assess_content_series.py heldout --run-dir $R --allow-real-response --penalties reml \
+    --models C0 C1 C2 C4 C5 joint 'joint without arms not visited recently' 'joint without Q-value' \
+    'joint without Q-history' 'joint without the slow curves' joint:prev joint:len \
+    'joint:prev without prev_other_arm' 'joint:prev without prev_self_arm' joint:unc joint:unc-visited \
+    joint:value-smooth joint:evidence --piece $PIECES --device gpu --gpu <card> --mem-fraction 0.5
+python $S/content/assess_content_series.py heldout_summary --run-dir $R --allow-real-response --allow-partial \
+    --penalties reml --models <the same 18 models> --device cpu
+```
+
+The `PIECES` loop only spells the fold pieces' names (`<animal>__<kind>__animal__fold<k>`, as under `heldout/<settings>/`); the
+stored record shows them on the command line of the worker script. `--allow-partial` is what the stored summary's provenance
+records, because the day fits were not scored.
+
 ## The validation
 
 Simulated outcomes on the real rows (`content_series_simulation`): the events, their durations and every
@@ -193,7 +240,7 @@ Some scenarios have a variant without the planted length term (`nothing_no_lengt
 `recency_only_no_length`, `uncertainty_only_no_length`, `value_only_no_length`). One rule for the truths: a reading of a model without
 the length terms, on a row where a length term is planted, has a known truth only when no length term is
 planted (the role levels included); so the main, unadjusted models are validated on the `_no_length`
-scenarios and the length-adjusted models on the others. The measuring command is `.claude/research/2026-12-01-content-series-validation/measures.py`:
+scenarios and the length-adjusted models on the others. The validation's measures are
 estimate less truth, coverage of intervals and of whole curves, how often a term with nothing planted is
 called an effect, and how often one member of the group is taken for another.
 

@@ -1,13 +1,15 @@
 # Test Suite
 
-The last full run took about 31 min for 5,128 tests on the dev server. A plain
+On the lab's Linux host, run as parallel shards on about 50 cores (see
+"Running in parallel shards"), the full suite took about 22 minutes on 2026-12-05;
+as one process it takes hours. A plain
 `uv run pytest` needs no lab VPN, DataJoint connection or `Processed-Data`: the
 tests that do are marked `real_data` and are skipped unless you ask for them.
 
 ## Quick start
 
 ```bash
-uv sync --extra dev
+make sync-dev                               # the locked environment with the development tools
 uv run pytest -q -p no:cacheprovider       # full suite; real-data tests skipped
 uv run pytest -m real_data                 # only the real-data tests
 uv run pytest -m "not slow"                # skip the slow tests
@@ -42,8 +44,9 @@ uv run python scripts/checks/run_test_shards.py --shards 8 --log-dir /tmp/shards
     tests/analysis/replay_models tests/scripts/replay_models -- -m "not real_data"
 ```
 
-- The arguments are folders or files (default `tests`); what follows `--` goes
-  to every pytest process.
+- The arguments are folders or files (default `tests`); `--shards` is the number of
+  shards (default 8) and `--log-dir` is required; what follows `--` goes to every
+  pytest process.
 - A test file is never split, so its module fixtures are built once. The files
   go to the shards by their time in the last run's JUnit files in the log
   folder (`shard_<i>.xml`), a file not timed there by its size; reuse the
@@ -148,16 +151,15 @@ helpers are in `tests/support/`, imported as `tests.support._name`.
 
 Shared fixtures in [`conftest.py`](conftest.py):
 
-- **Track graphs**: `simple_linear_track` (3-node), `simplified_star_track`
-  (7-node star — *not* the real spider topology; see
-  [CLAUDE.md](../CLAUDE.md) for the production graph), `track_with_shortcut`.
-- **Position**: `mock_position_data` (10 s @ 500 Hz), `stationary_position_data`.
-- **Spikes**: `mock_spike_times`, `mock_spike_waveform_features`,
-  `coincident_spike_times`.
-- **LFP / events**: `mock_ripple_times`, `mock_ripple_lfp`, `mock_trials`.
-- **Composite**: `mock_session_data` — synthetic session matching the shape
-  of `load_data()`. Note: it's a *mock*, not a snapshot of real loader
-  output — schema regressions in the live loader are invisible to it.
+- **Data roots**: `processed_data_root`, `replay_content_root` and
+  `live_processed_data_dir` (see "Markers", `real_data`).
+- **Track graphs**: `simple_linear_track` (3-node) and `simplified_star_track`
+  (7-node star, *not* the real spider topology; see
+  [CLAUDE.md](../CLAUDE.md) for the production graph).
+- **Spikes**: `mock_spike_times`.
+
+Other fixtures, such as mock sessions, positions and ripple data, live in the test
+files and the `support/` helpers that use them.
 
 ## Property tests
 

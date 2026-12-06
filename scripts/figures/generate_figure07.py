@@ -50,9 +50,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         SWR image in the same order is the comparison.
     c — how alike the kinds are per unit: each unit's peak log rate change
         for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
-        point per unit; the peaks' rank correlation written on it: its mean
-        over the animals and its range over the animals' values), and per
-        animal the share of the units responding to
+        point per unit), and per animal the share of the units responding to
         both whose peaks have one sign and the rank correlation of the two
         peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
         animal: the mean of its days; the mean over the animals with its
@@ -892,7 +890,7 @@ def draw_example(
     }
     labels = {
         "raster": "Events",
-        "rate": "Firing\nrate (Hz)",
+        "rate": "Firing\nrate\n(Hz)",
         "kernel": RELATIVE_LABEL,
     }
     for row, ax in axes.items():
@@ -984,17 +982,9 @@ def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
     ).dropna()
     over = mss.values_over_animals(inputs.similarity_days, n_draws=N_DRAWS, seed=SEED)
     spread = mss.spread_of_days(inputs.similarity_days)
-    rho = over[over["estimand_id"] == "peak_rank_correlation"].iloc[0]
-    rho_animals = _per_animal(spread[spread["estimand_id"] == "peak_rank_correlation"])
-    note = (
-        f"rank correlation {rho['estimate']:.2f}\n"
-        f"({rho_animals.min():.2f}\u2013{rho_animals.max():.2f} over "
-        f"{len(rho_animals)} animals)"
-    )
     draw_peak_scatter(
-        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy(),
-        note,
-    )  # fmt: skip
+        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy()
+    )
     set_title(axes[0], f"Each unit ({len(wide):,})")
     for ax, estimand, label, title in (
         (axes[1], "same_sign_share", "Share, same sign", "Units responding\nto both"),
@@ -1227,7 +1217,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     fit_full_width(fig)
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
     draw_legend(fig, inputs.events_by_kind)
-    check_placement(fig, panels, strict=False)
+    check_placement(fig, panels)
     return fig, panels
 
 

@@ -1,7 +1,6 @@
 # Spec: State-space point-process model for non-local / SWR event trains
 
-Status: design (not yet implemented; extends Family B — see
-`.claude/docs/plans/per-bin-rate-models/`)
+Status: design (not yet implemented; extends Family B; its plan is not kept in the repository)
 Date: 2026-06-27
 Reference: Czanner, Eden, Wirth, Yanike, Suzuki & Brown (2008), "Analysis of
 between-trial and within-trial neural spiking dynamics," J Neurophysiol
@@ -71,7 +70,7 @@ Extensions beyond vanilla Czanner, optional:
 
 - **Reused:** the onset extraction + `is_swr` split + 15 ms within-stop bins +
   self-history lags are exactly the `M7` design
-  (`aggregate_to_timebins`, [Family B plan](../../../.claude/docs/plans/per-bin-rate-models/shared-contracts.md)).
+  (`aggregate_to_timebins`, Family B plan, not kept in the repository).
   The SS-GLM consumes the same per-(stop, bin) design.
 - **`M7` = the SS-GLM with `Σ = 0`** (θ fixed across stops). So Family B is a
   nested special case — fit `M7` first; the SS-GLM asks whether relaxing the

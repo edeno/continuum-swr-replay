@@ -12,6 +12,13 @@ This needs LaTeX with `latexmk` and BibTeX (TeX Live or MacTeX). It needs neithe
 Python nor the lab's data: it uses the committed figures and
 `reported_values.tex`.
 
+All twelve figures the manuscript includes have committed renders. Several are
+drafts: Figures 3, 5, 6, 7, S4 and S5 are drawn from pinned draft runs of the model
+series, and Figures 2, 3, 4 and S3 render only with `--draft`. Every behavior and
+mPFC reported value is marked pending, and the events summary
+(`reported/events.json`) cannot be rebuilt until the planned table rebuild
+([../docs/reproduce.md](../docs/reproduce.md#current-state)).
+
 The proposed
 [paper-development plan](../docs/design/2026-11-11-paper-development-plan.md)
 orders the validation, analysis, and writing work, with completion criteria for

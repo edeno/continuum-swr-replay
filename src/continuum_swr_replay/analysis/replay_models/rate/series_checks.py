@@ -54,8 +54,9 @@ misfit of the history in the bins where events end is seen on this axis.
 Nothing is judged (no threshold): each table holds the statistic, the usual
 reference band and the counts it rests on. The bands are those of a correct
 model with independent bins. For a fitted correct model (simulation:
-``.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/``,
-``calibrate_fitted.py``, output ``fitted_b4_200.txt``; 200 data sets of three
+``calibrate_fitted.py``, output ``fitted_b4_200.txt``, of the 2026-11-20
+regression-prototypes study of the series checks' calibration, scratch not in the
+repository; 200 data sets of three
 sessions of 150 visits with nothing planted, fitted with B4, binomial SEs):
 the KS statistic was beyond its band in 0.005 +/- 0.005 of the data sets (the
 fitted parameters make it conservative); the lag-1 autocorrelation in 0.075
