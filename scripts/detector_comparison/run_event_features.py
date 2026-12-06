@@ -504,7 +504,6 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         log_tag="event_features",
         key_prefix="event-features",
         describe=summary,
-        failed=lambda record: record["status"] != "ok",
     )
 
 

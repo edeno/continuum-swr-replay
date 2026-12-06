@@ -183,6 +183,7 @@ from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import swr_inventory_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    failed_detection,
     raise_open_file_limit,
     run_epoch_task,
     run_epochs_on_cluster,
@@ -633,8 +634,7 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         log_tag="swr",
         key_prefix="swr",
         describe=summary,
-        # a partial epoch, one detector of which failed, does not fail the run
-        failed=lambda record: record["status"] == "failed",
+        failed=failed_detection,
     )
 
 

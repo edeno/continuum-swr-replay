@@ -416,7 +416,6 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         ),
         len(to_run),
         describe=summary,
-        failed=lambda record: record["status"] != "ok",
     )
 
 

@@ -109,6 +109,7 @@ from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import artifact_intervals_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    failed_detection,
     raise_open_file_limit,
     run_epoch_task,
     run_epochs_on_cluster,
@@ -445,7 +446,7 @@ def run(args: argparse.Namespace, output_dir: Path) -> None:
         log_tag="artifacts",
         key_prefix="artifacts",
         describe=summary,
-        failed=lambda record: record["status"] == "failed",
+        failed=failed_detection,
     )
 
 

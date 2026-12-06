@@ -11,8 +11,9 @@ Two drivers share the pieces here:
   records of epochs to redo dropped first, and rewritten after each epoch
   (:func:`record_epochs`). :func:`run_epochs_on_cluster` is that whole loop,
   from the epochs to redo to the exit, for the runners whose epochs each run
-  as a logged task (:func:`run_epoch_task`); a runner keeps its own rule of
-  what fails the run.
+  as a logged task (:func:`run_epoch_task`). A record that is not ``ok`` fails
+  the run (:func:`not_ok`), except in the SWR, Carey and artifact detectors,
+  where a ``partial`` one passes (:func:`failed_detection`).
 
 A task logs to its own file (:func:`setup_logger`, :func:`run_epoch_logged`)
 and closes the NWB files Spyglass opened for it (:func:`release_nwb_files`).
@@ -48,7 +49,9 @@ from continuum_swr_replay.runs.io import write_json
 __all__ = [
     "RunManifest",
     "cuda_cluster_class",
+    "failed_detection",
     "lost_epoch_record",
+    "not_ok",
     "raise_open_file_limit",
     "record_epochs",
     "release_nwb_files",
@@ -632,13 +635,31 @@ class RunManifest:
         write_json(self.path, {**self.header, "epochs": self.records}, indent=2)
 
 
+def not_ok(record: Mapping[str, Any]) -> bool:
+    """Whether a record fails its run: the rule of every per-epoch runner, an
+    epoch whose record is not ``ok`` fails the run."""
+    return record["status"] != "ok"
+
+
+def failed_detection(record: Mapping[str, Any]) -> bool:
+    """Whether a record fails a run of the SWR, Carey or artifact detectors:
+    only a ``failed`` one does.
+
+    The one exception to :func:`not_ok`, kept until the lead decides: a
+    ``partial`` record (the SWR runner's epoch, one detector of which failed)
+    passes. The three runners pass it as ``failed`` to
+    :func:`run_epochs_on_cluster`.
+    """
+    return record["status"] == "failed"
+
+
 def record_epochs(
     manifest: RunManifest,
     records: Iterable[tuple[str, dict]],
     n_to_run: int,
     *,
     describe: Callable[[dict], str],
-    failed: Callable[[dict], bool],
+    failed: Callable[[dict], bool] = not_ok,
 ) -> None:
     """Keep each epoch's record in the run's manifest as it arrives, then exit
     with an error if an epoch failed.
@@ -657,10 +678,9 @@ def record_epochs(
         The number of epochs run, for the printed count.
     describe : Callable
         The record's one-line summary.
-    failed : Callable
-        Whether a record fails the run: the runner's rule, such as a ``status``
-        of ``"failed"`` (a ``"partial"`` one passes) or any ``status`` but
-        ``"ok"``.
+    failed : Callable, optional
+        Whether a record fails the run: :func:`not_ok` by default, or the
+        detectors' exception, :func:`failed_detection`.
     """
     failed_epochs = []
     for number, (identifier, record) in enumerate(records, start=1):
@@ -689,7 +709,7 @@ def run_epochs_on_cluster(
     log_tag: str,
     key_prefix: str,
     describe: Callable[[dict], str],
-    failed: Callable[[dict], bool],
+    failed: Callable[[dict], bool] = not_ok,
 ) -> None:
     """Run the epochs of ``epochs`` not yet written on a dask cluster, one task
     each, keeping their records in the run's manifest (:func:`record_epochs`).

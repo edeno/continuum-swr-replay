@@ -93,6 +93,7 @@ from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import carey_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    failed_detection,
     raise_open_file_limit,
     run_epoch_task,
     run_epochs_on_cluster,
@@ -407,7 +408,7 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         log_tag="carey",
         key_prefix="carey",
         describe=summary,
-        failed=lambda record: record["status"] == "failed",
+        failed=failed_detection,
     )
 
 
