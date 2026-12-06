@@ -76,3 +76,50 @@ def test_the_figures_that_refuse_without_draft_are_run_with_it():
         if '"--draft"' in (repo / config["script"]).read_text()
     }
     assert with_draft == takes_draft == {"figure02", "figure03", "figure04"}
+
+
+def _names_run(monkeypatch, argv) -> list[str]:
+    """The figures ``main`` runs for ``argv``, in order, with no script run."""
+    ran = []
+
+    def record(name, config, data_dir):
+        ran.append(name)
+        return True, 0.0
+
+    monkeypatch.setattr(generate_all_figures, "run_figure_script", record)
+    generate_all_figures.main(argv)
+    return ran
+
+
+def test_the_supplements_run_after_the_main_figures_only_when_asked(monkeypatch):
+    main_figures = list(generate_all_figures.FIGURE_SCRIPTS)
+    supplements = [f"supp_figure0{i}" for i in range(1, 6)]
+
+    assert _names_run(monkeypatch, []) == main_figures
+    assert _names_run(monkeypatch, ["--include-supp"]) == main_figures + supplements
+    assert _names_run(monkeypatch, ["--include-supp", "--only", "supp_figure04"]) == [
+        "supp_figure04"
+    ]
+
+
+def test_each_supplement_is_given_only_the_options_its_script_takes():
+    """Every supplement takes ``--output-dir``; only Supplementary Figure S3
+    refuses its event inputs without ``--draft``, as Figure 3 does."""
+    repo = Path(generate_all_figures.__file__).resolve().parents[2]
+    scripts = generate_all_figures.SUPPLEMENTARY_FIGURE_SCRIPTS
+    for name, config in scripts.items():
+        text = (repo / config["script"]).read_text()
+        assert config["script"] == f"scripts/figures/generate_{name}.py"
+        assert config["output_dir"] == f"paper/figures/{name}"
+        assert '"--output-dir"' in text
+        for option in config.get("args", ()):
+            assert f'"{option}"' in text
+    with_draft = {
+        name for name, config in scripts.items() if "--draft" in config.get("args", ())
+    }
+    takes_draft = {
+        name
+        for name, config in scripts.items()
+        if '"--draft"' in (repo / config["script"]).read_text()
+    }
+    assert with_draft == takes_draft == {"supp_figure03"}

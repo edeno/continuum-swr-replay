@@ -30,7 +30,8 @@ summaries is planned (see `TODO.md`).
   per-epoch event inputs (steps 8 and 9 below) were made before a planned rebuild
   of the tables over the analyzed epochs and hold epochs outside the cohort;
   without `--draft` the scripts refuse them. Their committed renders are marked
-  drafts, and `make figures` passes `--draft` to Figures 2, 3 and 4.
+  drafts, and `make figures` passes `--draft` to Figures 2, 3 and 4 (`make figures-all`
+  to Supplementary Figure S3 too).
 - Figures 3, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   draft runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
@@ -288,7 +289,8 @@ database: the beam breaks and pump onsets of its example session).
 | 7 | `generate_figure07.py` | the mPFC run and its held-out stage |
 
 `figures/generate_all_figures.py` (`make figures`) draws Figures 1 to 7 in one go
-(with `--draft` for 2, 3 and 4); it does not draw the supplementary figures.
+(with `--draft` for 2, 3 and 4); with `--include-supp` (`make figures-all`) it then draws
+Supplementary Figures S1 to S5 (with `--draft` for S3).
 
 **13. Summaries, macros, PDF.** Rebuild the five summary files, write their
 values into the LaTeX macros and the docs, and build the PDF. The summaries and

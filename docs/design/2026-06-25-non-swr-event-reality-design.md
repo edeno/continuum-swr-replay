@@ -1,5 +1,7 @@
 # Design: Are non-SWR non-local events real? — spike-evidence reality analysis
 
+Status: implemented
+
 Status: design (engine prototyped on one session; ready to scale)
 Date: 2026-06-25
 Owner: replay-trajectory-metrics branch

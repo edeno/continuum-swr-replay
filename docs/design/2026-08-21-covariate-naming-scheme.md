@@ -1,5 +1,7 @@
 # Covariate naming specification
 
+Status: implemented
+
 **Status:** implemented analysis-facing naming contract; artifact regeneration pending.
 **Version:** 1.3. **Date:** 2026-08-24.
 

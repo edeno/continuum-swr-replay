@@ -1,5 +1,7 @@
 # Joint models of replay, leaving and choice (proposed, not implemented)
 
+Status: proposal (not implemented)
+
 Three model ideas that the paper does not use. They are written here so that the
 ideas, their questions and their preconditions are in one place. Nothing in
 `src/` or `scripts/` implements them, and no reported number depends on them.

@@ -1,5 +1,7 @@
 # Reported values: every number read from a computed file
 
+Status: implemented
+
 Date: 2026-10-26. Status: all four parts built (`paper/reported/part{1,2,3,4}.json`, `scripts/reported/`).
 
 ## Why
@@ -129,7 +131,7 @@ outputs. They are not rewired to read the summaries, which would make the depend
 captions that state numbers (`paper/figures/*/…caption…`) do move, to read the summary.
 
 Numbers in dated point-in-time records are left alone: the assistant's review reports and
-research notes (not kept in the repository), and dated docs such as `docs/reference_comparison_2026-09-17.md`. They record what
+research notes (not kept in the repository), and dated docs such as `docs/history/reference_comparison_2026-09-17.md`. They record what
 was true then.
 
 ## The first build: all of Part 2, starting with claim 23
