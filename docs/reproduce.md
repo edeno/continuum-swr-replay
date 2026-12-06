@@ -256,7 +256,7 @@ stage). A run is planned with `<family> plan --run-id <id> --response real --all
 (the settings and commands of the run the figures read are in
 [rate_series.md](rate_series.md#the-run-the-figures-read),
 [content_series.md](content_series.md#the-run-the-figures-read) and
-[mpfc_series.md](mpfc_series.md#how-to-run)), then its stages
+[mpfc_series.md](mpfc_series.md#the-run-the-figures-read)), then its stages
 run with `scripts/replay_models/rate/launch_rate_series.py --run-dir <run folder> --stages <stages> [--gpus <cards>] --go`.
 The stages, in order: `cohort fit read rates summarize` and, for the held-out gains,
 `heldout heldout_summary`, and for the content series' Supplementary Figure S5 f,
