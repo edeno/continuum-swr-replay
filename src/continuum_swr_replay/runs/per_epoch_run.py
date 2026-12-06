@@ -23,9 +23,9 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.paths import event_features_root
-from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.batch import lost_epoch_record
 from continuum_swr_replay.runs.io import analyzed_decodes
 
@@ -55,7 +55,9 @@ def epochs_to_measure(
         (``runs.io.analyzed_decodes``).
     """
     require_analyzed_epochs(held, source)
-    return analyzed_decodes(event_features_root() / STATE_SPACE_FEATURES_RUN, requested)
+    return analyzed_decodes(
+        event_features_root() / pinned_runs.STATE_SPACE_FEATURES_RUN, requested
+    )
 
 
 def attempt(measure: Callable[[Any], Any], job: Any) -> tuple[Any, dict | None]:

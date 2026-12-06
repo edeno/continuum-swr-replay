@@ -16,6 +16,7 @@ import json
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported import detection
 
@@ -185,3 +186,17 @@ def test_state_evidence_values_refuse_counts_that_disagree(change):
     # the first row counts 5 animals and 9 epochs
     with pytest.raises(ValueError, match="inconsistent counts for Local"):
         _state_evidence([BOUTS[0] | change, *BOUTS[1:]])
+
+
+def test_the_default_inputs_read_the_pins_when_called(processed_data_root, monkeypatch):
+    """``default_inputs`` reads ``pinned_runs.<PIN>`` at the call, so a pin
+    replaced after the import is the run it names."""
+    monkeypatch.setattr(pinned_runs, "MEMORYLESS_PILOT_RUN", "patched_pilot_run")
+    monkeypatch.setattr(pinned_runs, "STATE_EVIDENCE_RUN", "patched_evidence_run")
+
+    inputs = detection.default_inputs()
+
+    assert inputs.pilot_manifest.parent.name == "patched_pilot_run"
+    assert inputs.state_evidence_dir.relative_to(processed_data_root).parts[0] == (
+        "patched_evidence_run"
+    )
