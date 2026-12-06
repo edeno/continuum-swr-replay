@@ -73,11 +73,16 @@ import numpy as np
 import pandas as pd
 import scipy
 from dask.distributed import LocalCluster
-from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.detection.artifacts import detect
 from continuum_swr_replay.analysis.detection.artifacts.detect import (
     detect_artifacts,
+)
+from continuum_swr_replay.analysis.detection.artifacts.lfp_inputs import (
+    reference_lfp,
+)
+from continuum_swr_replay.analysis.detection.detection_inputs import (
+    position_span_samples,
 )
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     cores_path,
@@ -161,52 +166,6 @@ def run_settings() -> dict[str, Any]:
     return settings
 
 
-def reference_lfp(
-    inputs: dict[str, Any], first: int, stop: int
-) -> tuple[NDArray[np.int64], NDArray]:
-    """The reference electrodes' raw LFP at the band's samples ``first:stop``.
-
-    The LFP's columns that are not band electrodes are the reference
-    electrodes, raw (no reference subtracted), when the LFP holds exactly the
-    band's electrodes and their references in electrode-id order; that is
-    checked.
-
-    Parameters
-    ----------
-    inputs : dict
-        ``get_ripple_band_inputs``'s.
-    first, stop : int
-        The band samples kept (the span).
-
-    Returns
-    -------
-    reference_ids : ndarray of int, shape (n_references,)
-    reference : ndarray, shape (stop - first, n_references)
-        In the LFP's stored dtype.
-
-    Raises
-    ------
-    ValueError
-        If the LFP's columns are not the band's electrodes and references in
-        id order, so the reference columns cannot be told apart.
-    """
-    electrode_ids = np.asarray(inputs["electrode_ids"], dtype=np.int64)
-    reference_ids = np.asarray(inputs["reference_ids"], dtype=np.int64)
-    native = inputs["raw_referenced_native"]
-    all_ids = np.unique(np.r_[electrode_ids, reference_ids[reference_ids >= 0]])
-    if native.shape[1] != all_ids.size or not np.array_equal(
-        np.searchsorted(all_ids, electrode_ids), inputs["lfp_band_elect_index"]
-    ):
-        raise ValueError(
-            "The LFP's columns are not the band's electrodes and their reference "
-            "electrodes in id order, so the reference columns cannot be told apart."
-        )
-    only_references = np.setdiff1d(all_ids, electrode_ids)
-    rows = np.flatnonzero(np.isin(inputs["raw_timestamps"], inputs["time"]))[first:stop]
-    columns = np.searchsorted(all_ids, only_references)
-    return only_references, native[np.ix_(rows, columns)]
-
-
 def _detect(
     nwb_file_name: str,
     epoch_name: str,
@@ -217,14 +176,11 @@ def _detect(
 ) -> tuple[dict[str, Any], pd.DataFrame]:
     """One epoch's record and cores."""
     inputs = fetch_inputs(nwb_file_name, epoch_name)
-    position_time = fetch_position(nwb_file_name, epoch_name)[
-        "position_info"
-    ].index.to_numpy(dtype=np.float64)
-    position_span = (float(position_time[0]), float(position_time[-1]))
+    position_info = fetch_position(nwb_file_name, epoch_name)["position_info"]
     # The band's timestamps ascend (get_ripple_band_inputs checks them), so the
     # span is one slice, as the SWR runner takes it.
-    first = int(np.searchsorted(inputs["time"], position_span[0], side="left"))
-    stop = int(np.searchsorted(inputs["time"], position_span[1], side="right"))
+    position_span, samples, _ = position_span_samples(inputs["time"], position_info)
+    first, stop = samples.start, samples.stop
     if stop - first < 2:
         raise ValueError(f"only {stop - first} LFP samples inside the position span")
     time = inputs["time"][first:stop]

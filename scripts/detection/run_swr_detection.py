@@ -133,36 +133,22 @@ Usage:
 
 import argparse
 import functools
-import math
 import resource
 import sys
 import time as clock
 import traceback
-from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
-import numpy as np
 import pandas as pd
-import scipy
 from dask.distributed import LocalCluster
-from numpy.typing import NDArray
-from ripple_detection import Kay_ripple_detector
 
-from continuum_swr_replay.analysis.detection.detection_inputs import (
-    position_span_samples,
-)
 from continuum_swr_replay.analysis.detection.ripple_tetrodes import (
     COUPLING_CUT,
     LOO_SMOOTHING_SIGMA_S,
     LOO_THRESHOLD_Z,
     MAXIMUM_DROPPED_FRACTION,
     REFERENCE_SPEED_CM_PER_S,
-    TetrodeSelection,
-    TetrodeSelectionError,
-    check_one_channel_per_tetrode,
-    select_ripple_tetrodes,
 )
 from continuum_swr_replay.analysis.detection.swr_detectors import (
     CHANNEL_SELECTION_BAND_HZ,
@@ -174,23 +160,15 @@ from continuum_swr_replay.analysis.detection.swr_detectors import (
     ZUGARO_BAND_HZ,
     ZUGARO_FILTER_ORDER,
     ZUGARO_MAXIMUM_DURATION_S,
-    NoUsableChannelError,
-    band_reproduction_error,
-    best_ripple_channel,
-    drop_overlapping_events,
-    gap_free_stretches,
-    run_swr_detectors,
-    yu_diagnostics,
-    zero_phase_bandpass,
+)
+from continuum_swr_replay.analysis.detection.swr_epoch import (
+    detect_swr_epoch,
+    observation_table,
 )
 from continuum_swr_replay.analysis.detector_comparison.kay_version import (
-    kay_version_check,
+    epoch_kay_check,
 )
-from continuum_swr_replay.analysis.detector_comparison.schema import SessionIdentity
 from continuum_swr_replay.analysis.event_definition import swr_source
-from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
-    epoch_artifact_intervals,
-)
 from continuum_swr_replay.analysis.event_definition.artifact_masks import (
     PADDING_S,
 )
@@ -201,11 +179,6 @@ from continuum_swr_replay.data_loaders.lfp import (
     get_spyglass_kay_inputs,
 )
 from continuum_swr_replay.data_loaders.position import get_epoch_position_info
-from continuum_swr_replay.decoding.identifiers import parse_nwb_filename
-from continuum_swr_replay.intervals import (
-    interval_mask,
-    masked_seconds,
-)
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import swr_inventory_root
 from continuum_swr_replay.runs.batch import (
@@ -221,7 +194,6 @@ from continuum_swr_replay.runs.cli import (
     filter_epoch_info,
 )
 from continuum_swr_replay.runs.io import (
-    array_sha256,
     json_ready,
     replace_outputs,
 )
@@ -230,9 +202,6 @@ from continuum_swr_replay.runs.provenance import run_id as run_id_of
 
 PRODUCED_BY = produced_by(__file__)
 DESIGN_SPEC = "docs/design/2026-10-03-full-pipeline-refresh-design.md"
-
-SPYGLASS_INPUTS_KAY = "kay_spyglass_inputs"
-"""The Kay check's name for Kay run on Spyglass's own inputs (version only)."""
 
 
 def output_paths(identifier: str, output_dir: Path) -> dict[str, Path]:
@@ -282,281 +251,6 @@ def spyglass_kay_inputs(
     return get_spyglass_kay_inputs(nwb_file_name, epoch_name)
 
 
-def kay_on_spyglass_inputs(
-    speed: pd.Series,
-    ripple_lfps: pd.DataFrame,
-    sampling_frequency: float,
-    ripple_param_dict: Mapping[str, Any],
-) -> pd.DataFrame:
-    """Kay at the pinned commit on Spyglass's own inputs, as ``make`` calls it.
-
-    With Spyglass's stored ``ripple_detection_params``, so only the package
-    version differs from the canonical run.
-
-    Raises
-    ------
-    ValueError
-        If the stored algorithm is not ``Kay_ripple_detector``: the canonical
-        events then cannot check Kay's version.
-    """
-    algorithm = ripple_param_dict["ripple_detection_algorithm"]
-    if algorithm != "Kay_ripple_detector":
-        msg = (
-            f"Spyglass's canonical events come from {algorithm!r}, not "
-            "Kay_ripple_detector, so they cannot check Kay's version."
-        )
-        raise ValueError(msg)
-    return Kay_ripple_detector(
-        time=np.asarray(ripple_lfps.index),
-        filtered_lfps=np.asarray(ripple_lfps),
-        speed=np.asarray(speed),
-        sampling_frequency=sampling_frequency,
-        **ripple_param_dict["ripple_detection_params"],
-    )
-
-
-def within_span(events: pd.DataFrame, span_s: tuple[float, float]) -> pd.DataFrame:
-    """The events wholly inside ``span_s``, by ``filter_ripple_lfp_time``'s rule."""
-    keep = (events["start_time"] >= span_s[0]) & (events["end_time"] <= span_s[1])
-    return events.loc[keep]
-
-
-def observation_table(
-    time: NDArray,
-    ripple_band: NDArray,
-    zugaro_lfp: NDArray,
-    unobserved: NDArray[np.bool_],
-) -> pd.DataFrame:
-    """Where each input was observed: one row per gap-free stretch.
-
-    Parameters
-    ----------
-    time : NDArray, shape (n_time,)
-        Timestamps in seconds.
-    ripple_band : NDArray, shape (n_time, n_channels)
-        The stored band, scope ``"stored_band"``.
-    zugaro_lfp : NDArray, shape (n_time, 1)
-        Zugaro's filtered channel, NaN where unobserved, scope ``"zugaro"``.
-    unobserved : NDArray of bool, shape (n_time,)
-        Rows neither scope observed, such as the artifact mask: they
-        end a stretch as a non-finite row does.
-
-    Returns
-    -------
-    pd.DataFrame
-        ``scope``, and ``start_s`` and ``end_s``, the times of a stretch's first
-        and last sample.
-    """
-    rows = [
-        (scope, time[start], time[stop - 1])
-        for scope, values in (("stored_band", ripple_band), ("zugaro", zugaro_lfp))
-        # one value per row, NaN where the row is unobserved, so the input is
-        # not copied
-        for start, stop in gap_free_stretches(
-            time,
-            np.where(np.isfinite(values).all(axis=1) & ~unobserved, 0.0, np.nan),
-        )
-    ]
-    return pd.DataFrame(rows, columns=["scope", "start_s", "end_s"]).astype(
-        {"scope": object, "start_s": np.float64, "end_s": np.float64}
-    )
-
-
-def measured_rate(time: NDArray, values: NDArray) -> float:
-    """Samples per second within the gap-free stretches: steps over elapsed time.
-
-    Not ``1 / median step``, which the float64 rounding of Unix timestamps
-    biases: near 1.58e9 s a timestamp resolves 2**-22 s, so exact 1 ms steps
-    are stored as 4194 or 4195 of those, and ``1 / median step`` reads
-    1000.07 Hz for an exact 1000 Hz.
-
-    Parameters
-    ----------
-    time : NDArray, shape (n_time,)
-        Timestamps in seconds.
-    values : NDArray, shape (n_time, n_channels)
-        The samples, whose non-finite rows and timestamp gaps end a stretch.
-
-    Returns
-    -------
-    float
-        The rate in Hz; NaN when no stretch has two samples.
-    """
-    stretches = gap_free_stretches(time, values)
-    n_steps = int(np.sum(stretches[:, 1] - stretches[:, 0] - 1))
-    elapsed = float(np.sum(time[stretches[:, 1] - 1] - time[stretches[:, 0]]))
-    return n_steps / elapsed if elapsed > 0 else math.nan
-
-
-def choose_zugaro_channel(
-    raw_referenced: NDArray,
-    time: NDArray,
-    sampling_frequency: float,
-    electrode_ids: NDArray,
-) -> tuple[dict, NDArray, Exception | None]:
-    """Choose and filter Zugaro's channel among the band's CA1 electrodes.
-
-    A candidate with no finite sample is excluded with that reason before
-    ``best_ripple_channel`` runs on the rest, which treats a row with any NaN
-    as unobserved on every channel. Any error in choosing or filtering the
-    channel is Zugaro's alone: it is returned, not raised, so the other
-    detectors still run.
-
-    Parameters
-    ----------
-    raw_referenced : NDArray, shape (n_time, n_channels)
-        The candidates' referenced raw LFP at the band's timestamps.
-    time : NDArray, shape (n_time,)
-        Timestamps in seconds.
-    sampling_frequency : float
-        Nominal rate in Hz.
-    electrode_ids : NDArray, shape (n_channels,)
-        Each column's electrode.
-
-    Returns
-    -------
-    channel : dict
-        ``electrode_id`` (None when no channel was chosen), ``scores`` (every
-        candidate's, NaN where it has none) and ``excluded`` (with reasons),
-        plus ``error`` when the channel could not be chosen or filtered.
-    zugaro_lfp : NDArray, shape (n_time, 1)
-        The chosen channel band-passed by ``zero_phase_bandpass`` at
-        ``ZUGARO_BAND_HZ``; all NaN after an error.
-    error : Exception or None
-        The error, such as ``NoUsableChannelError``, or None.
-    """
-    has_finite = np.isfinite(raw_referenced).any(axis=0)
-    excluded = {int(e): "no finite sample" for e in electrode_ids[~has_finite]}
-    scores: dict[int, float] = dict.fromkeys(excluded, math.nan)
-    channel: dict[str, Any] = {
-        "electrode_id": None,
-        "scores": scores,
-        "excluded": excluded,
-    }
-    try:
-        if not has_finite.any():
-            raise NoUsableChannelError("No candidate channel has a finite sample.")
-        candidates = (
-            raw_referenced if has_finite.all() else raw_referenced[:, has_finite]
-        )
-        choice = best_ripple_channel(
-            candidates, time, sampling_frequency, electrode_ids[has_finite]
-        )
-        channel = {
-            "electrode_id": choice.electrode_id,
-            "scores": dict(sorted((choice.scores | scores).items())),
-            "excluded": dict(sorted((choice.excluded | excluded).items())),
-        }
-        column = int(np.flatnonzero(electrode_ids == choice.electrode_id)[0])
-        zugaro_lfp = zero_phase_bandpass(
-            raw_referenced[:, [column]],
-            time,
-            sampling_frequency,
-            ZUGARO_BAND_HZ,
-            ZUGARO_FILTER_ORDER,
-        )
-    except Exception as error:  # Zugaro's failure, not the epoch's
-        unobserved = np.full((time.size, 1), np.nan)
-        return channel | {"error": repr(error)}, unobserved, error
-    return channel, zugaro_lfp, None
-
-
-def detection_channels(
-    ripple_band: NDArray,
-    speed: NDArray,
-    unobserved: NDArray[np.bool_],
-    sampling_frequency: float,
-    electrode_group_names: NDArray,
-) -> TetrodeSelection:
-    """The band's tetrodes the four detectors read, and Zugaro chooses among.
-
-    The one place an epoch's detecting tetrodes are chosen: rule R-T
-    (``ripple_tetrodes.select_ripple_tetrodes``), on a band with one channel
-    per tetrode (``check_one_channel_per_tetrode``).
-
-    Parameters
-    ----------
-    ripple_band : NDArray, shape (n_time, n_channels)
-        The stored band within the position span, one channel per tetrode.
-    speed : NDArray, shape (n_time,)
-        Head speed in cm/s on the band's times.
-    unobserved : NDArray of bool, shape (n_time,)
-        The artifact mask on the band's times.
-    sampling_frequency : float
-        The band's nominal rate in Hz.
-    electrode_group_names : NDArray, shape (n_channels,)
-        Each column's electrode group (its tetrode).
-
-    Returns
-    -------
-    TetrodeSelection
-        ``keep`` is True for each kept column of ``ripple_band`` and
-        ``raw_referenced``.
-
-    Raises
-    ------
-    TetrodeSelectionError
-        When the rule fails the epoch closed.
-    """
-    check_one_channel_per_tetrode(electrode_group_names)
-    return select_ripple_tetrodes(ripple_band, speed, unobserved, sampling_frequency)
-
-
-def filter_detected_events(
-    results: Mapping[str, pd.DataFrame | Exception], artifact_mask: pd.DataFrame
-) -> tuple[dict[str, pd.DataFrame | Exception], dict[str, int | None]]:
-    """Every detector's events after the post-detection filter.
-
-    The one place detected events are vetoed. Today the filter drops each
-    event that overlaps the artifact intervals
-    (``drop_overlapping_events``: closed, touching included) and renumbers
-    the rest 1..n. A detector's error passes through.
-
-    Parameters
-    ----------
-    results : Mapping
-        ``run_swr_detectors``' results, by detector.
-    artifact_mask : pd.DataFrame
-        ``start_time`` and ``end_time`` in seconds.
-
-    Returns
-    -------
-    filtered : dict
-        By detector, the kept events or the error.
-    n_dropped : dict
-        By detector, the events dropped; None for a detector that failed.
-    """
-    filtered: dict[str, pd.DataFrame | Exception] = {}
-    n_dropped: dict[str, int | None] = {}
-    for name, events in results.items():
-        if isinstance(events, pd.DataFrame):
-            filtered[name], n_dropped[name] = drop_overlapping_events(
-                events, artifact_mask
-            )
-        else:
-            filtered[name], n_dropped[name] = events, None
-    return filtered, n_dropped
-
-
-def kay_check_counts(kay_check: pd.DataFrame) -> dict:
-    """The Kay check's events by comparison, detector and status.
-
-    Each count is taken over every event (``"all"``) and over the whole-event
-    speed-eligible ones (``"speed_eligible"``). An eligible event keeps the
-    status it got against every event of the other set, eligible or not.
-    """
-    counts: dict[str, dict[str, dict[str, dict[str, int]]]] = {}
-    for (comparison, detector), rows in kay_check.groupby(
-        ["comparison", "detector"], sort=False
-    ):
-        eligible = rows["whole_event_speed_eligible"].to_numpy(dtype=bool)
-        counts.setdefault(comparison, {})[detector] = {
-            "all": rows["status"].value_counts().to_dict(),
-            "speed_eligible": rows.loc[eligible, "status"].value_counts().to_dict(),
-        }
-    return counts
-
-
 def _detect(
     nwb_file_name: str,
     epoch_name: str,
@@ -570,250 +264,38 @@ def _detect(
     fir_filter: Callable | None,
 ) -> tuple[dict, dict[str, pd.DataFrame | dict]]:
     """One epoch's record, and the outputs to write (none for a failed epoch):
-    tables by name, and the Yu sidecar's content."""
-    # before any input is read: a configured artifact run that cannot serve
-    # the epoch fails it
-    artifact_mask = epoch_artifact_intervals(
-        artifact_dir, swr_source.swr_epoch_id(nwb_file_name, epoch_name)
-    )
-    inputs = fetch_inputs(nwb_file_name, epoch_name)
-    band_check: dict[str, Any] = {
-        "max_abs_difference": None,
-        "tolerance": None,
-        "band_dtype": inputs["ripple_band_dtype"],
-        "reference_overflow_count": inputs["reference_overflow_count"],
-    }
-    try:
-        difference, tolerance = band_reproduction_error(inputs, fir_filter)
-    except ValueError as error:  # such as a re-filter missing stored timestamps
-        reason = f"The band check could not be completed: {error}"
-        return {"status": "failed", "reason": reason, "band_check": band_check}, {}
-    band_check["max_abs_difference"], band_check["tolerance"] = difference, tolerance
-    if not difference <= tolerance:  # NaN fails too
-        reason = (
-            f"The re-filtered raw LFP differs from the stored band by up to "
-            f"{difference:g}, more than the tolerance {tolerance:g}, so the "
-            "referenced channels are not the ones the band was made from."
-        )
-        return {"status": "failed", "reason": reason, "band_check": band_check}, {}
+    tables by name, and the Yu sidecar's content.
 
-    position_info = fetch_position(nwb_file_name, epoch_name)["position_info"]
-    position_time = position_info.index.to_numpy(dtype=np.float64)
-    head_speed = position_info["head_speed"].to_numpy(dtype=np.float64)
-    # The band's timestamps ascend (get_ripple_band_inputs checks them against
-    # the raw ones), so the span is one slice, and the arrays stay views.
-    span_s, samples, speed = position_span_samples(inputs["time"], position_info)
-    time = inputs["time"][samples]
-    ripple_band = inputs["ripple_band"][samples]
-    raw_referenced = inputs["raw_referenced"][samples]
-    electrode_ids = inputs["electrode_ids"]
-    reference_ids = inputs["reference_ids"]
-    electrode_group_names = inputs["electrode_group_names"]
-    sampling_frequency = inputs["sampling_frequency"]
-    unobserved = interval_mask(time, artifact_mask)
-
-    try:
-        selection = detection_channels(
-            ripple_band, speed, unobserved, sampling_frequency, electrode_group_names
-        )
-    except TetrodeSelectionError as error:
-        failed: dict[str, Any] = {
-            "status": "failed",
-            "reason": f"Rule R-T failed the epoch closed: {error}",
-            "band_check": band_check,
-        }
-        if error.selection is not None:  # None: the rule could not start
-            failed["tetrode_selection"] = error.selection.record(
-                electrode_ids, electrode_group_names, reference_ids
-            )
-        return failed, {}
-    tetrode_selection = selection.record(
-        electrode_ids, electrode_group_names, reference_ids
+    The detection (``swr_epoch.detect_swr_epoch``), then the Kay version check
+    (``kay_version.epoch_kay_check``), then the tables, stamped with the run.
+    """
+    record, detected = detect_swr_epoch(
+        nwb_file_name,
+        epoch_name,
+        artifact_dir=artifact_dir,
+        fetch_inputs=fetch_inputs,
+        fetch_position=fetch_position,
+        fir_filter=fir_filter,
     )
-    channels = selection.keep
-    if not channels.all():  # a copy, made only when a channel is left out
-        ripple_band = ripple_band[:, channels]
-        raw_referenced = raw_referenced[:, channels]
-        electrode_ids = electrode_ids[channels]
-        # each kept electrode with its own reference; no reference is dropped
-        reference_ids = reference_ids[channels]
-        electrode_group_names = electrode_group_names[channels]
-
-    zugaro_channel, zugaro_lfp, channel_error = choose_zugaro_channel(
-        raw_referenced, time, sampling_frequency, electrode_ids
-    )
-    results = run_swr_detectors(
-        time, ripple_band, zugaro_lfp, speed, sampling_frequency, unobserved=unobserved
-    )
-    if channel_error is not None:
-        # Zugaro was given an unobserved channel, which it refuses; its entry
-        # is the error that left it without a filtered channel instead
-        results["zugaro"] = channel_error
-    zugaro_events = results["zugaro"]
-    # read at once: pandas attrs do not reliably survive a copy or a concat
-    zugaro_dropped = (
-        int(zugaro_events.attrs["n_dropped_over_maximum_duration"])
-        if isinstance(zugaro_events, pd.DataFrame)
-        else None
-    )
-    results, n_dropped = filter_detected_events(results, artifact_mask)
-    succeeded = [
-        name for name, events in results.items() if isinstance(events, pd.DataFrame)
-    ]
-    try:
-        yu = yu_diagnostics(
-            time, ripple_band, speed, sampling_frequency, unobserved=unobserved
-        )
-    except ValueError as error:  # where Yu itself cannot estimate its threshold
-        yu = {"error": repr(error)}
-
-    record = {
-        "status": (
-            "ok"
-            if len(succeeded) == len(results)
-            else "partial"
-            if succeeded
-            else "failed"
-        ),
-        "detectors": {
-            name: "ok" if name in succeeded else repr(events)
-            for name, events in results.items()
-        },
-        "nwb_file_name": nwb_file_name,
-        "epoch_name": epoch_name,
-        "produced_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "provenance": provenance_record(ROOT_DIR)
-        | {"numpy_version": np.__version__, "scipy_version": scipy.__version__},
-        "electrode_ids": electrode_ids,
-        "reference_ids": reference_ids,
-        "tetrode_selection": tetrode_selection,
-        "zugaro_channel": zugaro_channel,
-        "band_check": band_check,
-        # the scalars; the histogram arrays go to the epoch's Yu sidecar
-        "yu_diagnostics": {
-            name: value for name, value in yu.items() if not isinstance(value, list)
-        },
-        "sampling": {
-            "nominal": sampling_frequency,
-            "measured": measured_rate(time, ripple_band),
-        },
-        "lfp_filter_name": inputs["lfp_filter_name"],
-        "lfp_units": inputs["lfp_units"],
-        "lfp_conversion": inputs["lfp_conversion"],
-        "position_span_s": span_s,
-        "n_events": {
-            name: len(events) if isinstance(events, pd.DataFrame) else None
-            for name, events in results.items()
-        },
-        "zugaro_dropped_over_150ms": zugaro_dropped,
-        "artifacts": {
-            "run_id": None if artifact_dir is None else artifact_dir.name,
-            "n_intervals": len(artifact_mask),
-            # the masked time within the LFP rows read
-            "masked_s": masked_seconds(artifact_mask.clip(time[0], time[-1])),
-            "n_dropped": n_dropped,
-        },
-        # the distinct electrode groups (tetrodes) of the detecting electrodes;
-        # their anatomy is not checked here, hence "unknown" below
-        "n_detecting_tetrodes": int(np.unique(electrode_group_names).size),
-        "meets_published_tetrode_criterion": "unknown",
-        "input_sha256": {
-            "time": array_sha256(time),
-            "ripple_band": array_sha256(ripple_band),
-            "raw_referenced": array_sha256(raw_referenced),
-        },
-    }
-    if not succeeded:
-        record["reason"] = "Every detector failed; see detectors."
+    if not detected:  # the epoch stopped, with nothing to write
         return record, {}
-
-    animal, day = parse_nwb_filename(nwb_file_name)
-    session = SessionIdentity(
-        animal=animal, day=day, epoch=epoch_name, brain_area="HPC"
+    results = detected["results"]
+    kay_check = epoch_kay_check(
+        record,
+        nwb_file_name,
+        epoch_name,
+        run_id=run_id,
+        artifact_dir=artifact_dir,
+        span_s=detected["span_s"],
+        position_time=detected["position_time"],
+        head_speed=detected["head_speed"],
+        results=results,
+        succeeded=detected["succeeded"],
+        channels=detected["channels"],
+        fetch_canonical_kay=fetch_canonical_kay,
+        fetch_spyglass_kay_inputs=fetch_spyglass_kay_inputs,
     )
-    canonical = within_span(fetch_canonical_kay(nwb_file_name, epoch_name), span_s)
-    compared: dict[str, tuple[str, pd.DataFrame]] = {}
-    spyglass_parameters: dict | None = None
-    try:
-        spyglass_speed, spyglass_lfps, spyglass_rate, spyglass_parameters = (
-            fetch_spyglass_kay_inputs(nwb_file_name, epoch_name)
-        )
-    except Exception as error:  # recorded; the detectors stand
-        # Only the version-only comparison reads Spyglass's own inputs, so a
-        # failure to read them (a PositionOutput row with two parents, say)
-        # loses that comparison, not the epoch's inventories.
-        spyglass_error: str | None = repr(error)
-    else:
-        spyglass_error = None
-        # Kay on Spyglass's inputs is named apart from the direct Kay, so that
-        # an event key names one event across both comparisons
-        compared["version_only"] = (
-            SPYGLASS_INPUTS_KAY,
-            within_span(
-                kay_on_spyglass_inputs(
-                    spyglass_speed, spyglass_lfps, spyglass_rate, spyglass_parameters
-                ),
-                span_s,
-            ),
-        )
-    if "kay" in succeeded:
-        compared["version_and_inputs"] = ("kay", results["kay"])
-    kay_check = (
-        pd.concat(
-            [
-                kay_version_check(
-                    direct,
-                    canonical,
-                    session=session,
-                    run_id=run_id,
-                    speed_time_s=position_time,
-                    speed_cm_per_s=head_speed,
-                    direct_detector=name,
-                ).assign(comparison=comparison)
-                for comparison, (name, direct) in compared.items()
-            ],
-            ignore_index=True,
-        )
-        if compared
-        else None
-    )
-    # "unknown" when Spyglass's stored parameters could not be read
-    settings_mismatch: bool | str = (
-        "unknown"
-        if spyglass_parameters is None
-        else dict(spyglass_parameters["ripple_detection_params"])
-        != dict(DETECTOR_SETTINGS["kay"])
-    )
-    differences = {
-        "version_only": ["package version"],
-        "version_and_inputs": ["package version", "inputs"]
-        + (
-            ["settings unknown"]
-            if settings_mismatch == "unknown"
-            else ["settings"]
-            if settings_mismatch
-            else []
-        )
-        # the direct Kay is normalized and filtered with the artifact mask;
-        # the canonical events are not
-        + ([] if artifact_dir is None else ["artifact mask"])
-        # and it reads only the tetrodes R-T kept; the canonical Kay read all
-        + ([] if channels.all() else ["tetrode selection (R-T)"]),
-    }
-    record["kay_version_check"] = {
-        "spyglass_parameters": spyglass_parameters,
-        "settings_mismatch": settings_mismatch,
-        # what each comparison's events differ from the canonical ones in
-        "differences": {name: differences[name] for name in compared},
-        "counts": {} if kay_check is None else kay_check_counts(kay_check),
-    }
-    if spyglass_error is not None:
-        record["kay_version_check"]["version_only"] = {"error": spyglass_error}
-        record["status"] = "partial"
-        record["reason"] = (
-            "The version-only Kay check did not run: Spyglass's own Kay inputs "
-            f"could not be read ({spyglass_error})."
-        )
+    yu = detected["yu"]
 
     frames = {
         name: events
@@ -821,7 +303,10 @@ def _detect(
         if isinstance(events, pd.DataFrame)
     }
     frames["swr_observed"] = observation_table(
-        time, ripple_band, zugaro_lfp, unobserved
+        detected["time"],
+        detected["ripple_band"],
+        detected["zugaro_lfp"],
+        detected["unobserved"],
     )
     if kay_check is not None:
         frames["kay_version_check"] = kay_check

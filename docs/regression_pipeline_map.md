@@ -58,6 +58,18 @@ The artifact detector's features: S window spectra, J5 and L20 steps, spike line
 
 `robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`
 
+### `src/continuum_swr_replay/analysis/detection/artifacts/lfp_inputs.py`
+
+The reference electrodes' LFP the artifact detector reads.
+
+`reference_lfp`
+
+### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
+
+One epoch's Carey detection, on the SWR source run's inputs.
+
+`detect_carey_epoch`
+
 ### `src/continuum_swr_replay/analysis/detection/detection_inputs.py`
 
 What the replay detection runners read from a saved HPC decode and from each other.
@@ -70,6 +82,12 @@ The paper's non-local event detector applied to a decode, on one time-indexed fr
 
 `theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`
 
+### `src/continuum_swr_replay/analysis/detection/observed_stretches.py`
+
+Where a detector could detect, as the detection runners write it.
+
+`stretch_table`
+
 ### `src/continuum_swr_replay/analysis/detection/ripple_tetrodes.py`
 
 Rule R-T: per epoch, keep the CA1 band tetrodes that ripple with the rest.
@@ -81,6 +99,12 @@ Rule R-T: per epoch, keep the CA1 band tetrodes that ripple with the rest.
 The simulated run of Figure 1, decoded by the switching state-space model.
 
 `splice_remote_stationary`, `make_example_detector`, `estimate_state_space_model`, `SimulatedRun`, `DecodedSimulation`, `spike_span`, `spike_free_span`, `simulate_run`, `StateSpaceDecode`, `read_state_space_decode`, `simulate_and_decode`
+
+### `src/continuum_swr_replay/analysis/detection/swr_epoch.py`
+
+One epoch's SWR detection: the four detectors on shared inputs.
+
+`observation_table`, `measured_rate`, `choose_zugaro_channel`, `detection_channels`, `filter_detected_events`, `detect_swr_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -696,13 +720,13 @@ Store the recording of one epoch that a figure draws beside its decode.
 
 Detect LFP and spike artifacts in every epoch's CA1 data, on CPU.
 
-`detector_constants`, `run_settings`, `reference_lfp`, `run_epoch`, `summary`, `register_epochs`, `build_parser`, `main`, `run`
+`detector_constants`, `run_settings`, `run_epoch`, `summary`, `register_epochs`, `build_parser`, `main`, `run`
 
 ### `scripts/detection/run_carey_detection.py`
 
 Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
-`swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
+`swr_run_inputs`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
 ### `scripts/replay_models/launch_series.py`
 
