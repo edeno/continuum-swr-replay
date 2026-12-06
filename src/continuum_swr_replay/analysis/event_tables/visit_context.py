@@ -565,8 +565,7 @@ def assign_visit_current_arm(
     (``occupancy_well_arm``) and patch (``current_patch``) are those of the
     visit's well, and ``is_stay`` compares the next arm with that arm. Every
     other row keeps its own. ``occupancy_well_id`` stays the whole-window
-    location (missing for these rows). The event and stop tables, non-local
-    and ContFrag, all apply it.
+    location (missing for these rows). The event and stop tables all apply it.
 
     Parameters
     ----------

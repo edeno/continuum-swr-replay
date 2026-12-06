@@ -2,8 +2,8 @@
 
 One rule decides which time is analyzed and which events are kept, and these
 modules hold it, below the detection, decode-quality, event-evidence,
-event-property, detector-comparison, behavior, event-table, replay-model,
-ContFrag and PFC analyses that use it:
+event-property, detector-comparison, behavior, event-table, replay-model
+and PFC analyses that use it:
 
 - ``swr_source``: the paper's one SWR source, the Kay inventory read with
   its run ids, the artifact mask and the source's name.

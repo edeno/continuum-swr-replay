@@ -152,11 +152,9 @@ def plan_path(run_dir: Path) -> Path:
 _WRITE_TIMES = ("created_at", "commit", "code", "hashed_at", "mtime")
 
 
-def _without_times(record: object) -> object:
+def without_times(record: object) -> object:
     if isinstance(record, dict):
-        return {
-            k: _without_times(v) for k, v in record.items() if k not in _WRITE_TIMES
-        }
+        return {k: without_times(v) for k, v in record.items() if k not in _WRITE_TIMES}
     return record
 
 

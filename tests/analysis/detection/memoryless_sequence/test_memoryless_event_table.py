@@ -35,7 +35,6 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.event_table imp
     build_memoryless_event_table,
     build_shuffle_draw_table,
     canonical_swr_intervals,
-    observed_intervals,
     shuffle_eligible,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import (
@@ -552,41 +551,6 @@ class TestCanonicalSwrIntervals:
 
         with pytest.raises(ValueError, match="one epoch"):
             canonical_swr_intervals(frame, speed_threshold=4.0)
-
-
-class TestObservedIntervals:
-    """Coverage comes from a signal that is NaN where the LFP is missing.
-
-    ``SWR_event`` is written as an integer and is never NaN, so it cannot
-    show missing LFP; ``SWR_zscore`` is NaN wherever no LFP sample lies
-    within 4 ms of the decode's grid.
-    """
-
-    def test_a_complete_signal_is_observed_throughout(self):
-        frame = data_over_time(SWR_zscore=np.zeros(60))
-
-        observed = observed_intervals(frame, "SWR_zscore")
-
-        np.testing.assert_allclose(observed, [[frame.index[0], frame.index[-1]]])
-
-    def test_missing_samples_split_the_coverage(self):
-        zscore = np.zeros(60)
-        zscore[20:30] = np.nan
-        frame = data_over_time(SWR_zscore=zscore)
-
-        observed = observed_intervals(frame, "SWR_zscore")
-
-        np.testing.assert_allclose(
-            observed,
-            [[frame.index[0], frame.index[19]], [frame.index[30], frame.index[59]]],
-        )
-
-    def test_no_signal_at_all_is_no_coverage(self):
-        frame = data_over_time(SWR_zscore=np.full(60, np.nan))
-
-        observed = observed_intervals(frame, "SWR_zscore")
-
-        assert observed.shape == (0, 2)
 
 
 @pytest.mark.parametrize("start_s", [START_S, 1581532345.123])

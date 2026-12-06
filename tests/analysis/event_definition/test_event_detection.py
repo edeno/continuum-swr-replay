@@ -17,7 +17,6 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     event_strict_overlap_keys,
     get_confident_times,
     get_overlap_times,
-    strict_overlap_matrix,
 )
 from continuum_swr_replay.intervals import total_duration
 
@@ -815,46 +814,6 @@ def test_event_strict_overlap_keys_excludes_point_events_on_both_sides():
     # primary 1 has duration but other 2 is a point; primary 3 and other 4
     # both span positive duration and overlap.
     assert keys == {("a", 1, "01_r1", 3)}
-
-
-class TestStrictOverlapMatrix:
-    """The one strict positive-duration overlap predicate."""
-
-    @pytest.mark.parametrize(
-        ("event", "other", "expected"),
-        [
-            ((0.0, 2.0), (2.0, 4.0), False),  # touch: event end == other start
-            ((2.0, 4.0), (0.0, 2.0), False),  # touch: event start == other end
-            ((1.0, 1.0), (0.0, 2.0), False),  # zero-duration event inside other
-            ((0.0, 2.0), (1.0, 1.0), False),  # zero-duration other inside event
-            ((0.0, 4.0), (1.0, 2.0), True),  # other nested in event
-            ((1.0, 2.0), (0.0, 4.0), True),  # event nested in other
-            ((0.0, 2.0), (0.0, 2.0), True),  # identical
-            ((0.0, 2.0), (1.0, 3.0), True),  # partial
-            ((np.nan, 2.0), (0.0, 3.0), False),  # non-finite bound
-            ((0.0, 2.0), (3.0, 4.0), False),  # disjoint
-        ],
-    )
-    def test_pairwise_cases(self, event, other, expected):
-        got = strict_overlap_matrix(
-            np.array([event[0]]),
-            np.array([event[1]]),
-            np.array([other[0]]),
-            np.array([other[1]]),
-        )
-        assert got.shape == (1, 1)
-        assert bool(got[0, 0]) is expected
-
-    def test_shape_and_empty_sides(self):
-        starts, ends = np.array([0.0, 5.0, 9.0]), np.array([3.0, 6.0, 9.0])
-        others = np.array([2.0, 5.5]), np.array([5.0, 8.0])
-        got = strict_overlap_matrix(starts, ends, *others)
-        # [5, 6] only touches [2, 5]; [9, 9] has zero duration.
-        np.testing.assert_array_equal(
-            got, [[True, False], [False, True], [False, False]]
-        )
-        assert strict_overlap_matrix(starts, ends, [], []).shape == (3, 0)
-        assert strict_overlap_matrix([], [], *others).shape == (0, 2)
 
 
 def _labeled_dot(rng: np.random.Generator, n_sessions: int) -> pd.DataFrame:

@@ -219,7 +219,7 @@ def run_batch(
     ----------
     run_decode_fn : Callable
         The per-session decoding function (e.g., ``run_decode`` from
-        the NonLocal or ContFrag script).
+        the NonLocal script).
     args : Namespace
         Parsed CLI arguments (must have common args from
         ``runs.cli.add_common_args``). ``args.save_dir`` reaches

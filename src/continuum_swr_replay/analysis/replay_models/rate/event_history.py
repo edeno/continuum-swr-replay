@@ -120,7 +120,6 @@ LOG_COLUMNS: dict[str, str] = {
 #: the last holds three or more.
 PAST_EVENT_CLASSES: tuple[str, ...] = ("0", "1", "2", "3_or_more")
 
-_LIST_TYPE = pa.list_(pa.float64())
 
 #: Seconds within which two estimates of one event's end are one event (an
 #: event's end is read back as a bin's first at-risk instant, ``risk_start_s``,

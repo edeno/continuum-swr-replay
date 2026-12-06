@@ -11,7 +11,7 @@ evidence is unscorable as ``no_row``.
 Row ``k`` holds the spikes with ``t_k <= s < t_{k + 1}``, the rule of
 ``tetrode_spike_counts`` and of the decode. The grid's last sample has no such
 span, so it is never a row: an interval ending on it has one row fewer than
-the samples it holds (:func:`_grid_rows`). This is the one row rule of every
+the samples it holds (:func:`grid_rows`). This is the one row rule of every
 interval, event or baseline window, and of every reader of rows: the features
 here, ``evidence.interval_evidence``, ``selection.baseline_draws`` and the
 runner's choice of the rows whose evidence it computes.
@@ -107,7 +107,7 @@ def interval_rows(
 
     Every sample with ``start <= t <= end`` is counted, the last one too. On
     the memoryless windows' midpoints these are an interval's windows; on the
-    decode grid the rows are :func:`_grid_rows`', which leave out the grid's
+    decode grid the rows are :func:`grid_rows`', which leave out the grid's
     last sample.
 
     Parameters
@@ -287,7 +287,7 @@ def middle_row(first: NDArray, n_rows: NDArray | int) -> NDArray[np.int64]:
     return middle
 
 
-def _grid_rows(
+def grid_rows(
     time: NDArray, intervals: pd.DataFrame
 ) -> tuple[NDArray[np.int64], NDArray[np.int64]]:
     """The decode-grid rows of each interval: :func:`interval_rows` with the
@@ -324,7 +324,7 @@ def grid_row_mask(n_time: int, first: NDArray, n_rows: NDArray) -> NDArray[np.bo
     n_time : int
         The grid's samples.
     first, n_rows : NDArray of int, shape (n_intervals,)
-        Each interval's first row and its number of rows (:func:`_grid_rows`).
+        Each interval's first row and its number of rows (:func:`grid_rows`).
 
     Returns
     -------
@@ -354,11 +354,11 @@ def evidence_rows(time: NDArray, events: pd.DataFrame) -> NDArray[np.bool_]:
         Never the grid's last sample, which is no row (``features``' row
         rule).
     """
-    first, n_rows = _grid_rows(time, events)
+    first, n_rows = grid_rows(time, events)
     return grid_row_mask(time.size, first, n_rows)
 
 
-def _over_rows(
+def over_rows(
     ufunc: np.ufunc, values: NDArray, first: NDArray, n_rows: NDArray
 ) -> NDArray:
     """``ufunc`` reduced over the rows of each interval that has any.
@@ -423,9 +423,9 @@ def interval_features(
         ``n_rows`` and ``n_tetrodes`` is missing for an interval with no row.
         The rows are the module's: the grid's last sample is never one.
     """
-    first, n_rows = _grid_rows(traces.time, intervals)
+    first, n_rows = grid_rows(traces.time, intervals)
     has_rows = n_rows > 0
-    per_tetrode = _over_rows(np.add, traces.spike_counts, first, n_rows)
+    per_tetrode = over_rows(np.add, traces.spike_counts, first, n_rows)
     n_spikes = per_tetrode.sum(axis=1)
     middle = middle_row(first, n_rows)[has_rows]
     n_tetrodes = traces.spike_counts.shape[1]
@@ -442,10 +442,10 @@ def interval_features(
     for name, trace in (("ripple_z", traces.ripple_z), ("mua_z", traces.mua_z)):
         # np.maximum and np.add carry a NaN row through to the interval's value
         columns[f"{name}_max"] = _float_or_nan(
-            _over_rows(np.maximum, trace, first, n_rows), has_rows
+            over_rows(np.maximum, trace, first, n_rows), has_rows
         )
         columns[f"{name}_mean"] = _float_or_nan(
-            _over_rows(np.add, trace, first, n_rows) / n_rows[has_rows], has_rows
+            over_rows(np.add, trace, first, n_rows) / n_rows[has_rows], has_rows
         )
     columns["linear_position_cm"] = _float_or_nan(
         traces.linear_position[middle], has_rows
@@ -654,11 +654,11 @@ def ss_features(
             "The nearest state-space event is a compared one; pass only the rows "
             "with whole_event_speed_eligible true."
         )
-    first, n_rows = _grid_rows(time, intervals)
+    first, n_rows = grid_rows(time, intervals)
     has_rows = n_rows > 0
 
     def mean(values: NDArray) -> NDArray[np.float64]:
-        total = _over_rows(np.add, values, first, n_rows)
+        total = over_rows(np.add, values, first, n_rows)
         return _float_or_nan(total / n_rows[has_rows], has_rows)
 
     columns: dict[str, object] = {
@@ -672,19 +672,19 @@ def ss_features(
     }
     non_local = posterior.nonlocal_prob.astype(np.float64)
     columns["ss_nonlocal_prob_max"] = _float_or_nan(
-        _over_rows(np.maximum, non_local, first, n_rows), has_rows
+        over_rows(np.maximum, non_local, first, n_rows), has_rows
     )
     known = has_rows.copy()
-    known[has_rows] = ~_over_rows(np.logical_or, np.isnan(non_local), first, n_rows)
+    known[has_rows] = ~over_rows(np.logical_or, np.isnan(non_local), first, n_rows)
     above = posterior.nonlocal_prob > DEFAULT_NON_LOCAL_THRESHOLD
     n_above = np.zeros(first.shape, dtype=np.int64)
-    n_above[has_rows] = _over_rows(np.add, above.astype(np.int64), first, n_rows)
+    n_above[has_rows] = over_rows(np.add, above.astype(np.int64), first, n_rows)
     columns["ss_frac_rows_nonlocal"] = np.where(
         known, n_above / np.maximum(n_rows, 1), np.nan
     )
 
     unknown_map = np.zeros(first.shape, dtype=bool)
-    unknown_map[has_rows] = _over_rows(np.logical_or, map_bin < 0, first, n_rows)
+    unknown_map[has_rows] = over_rows(np.logical_or, map_bin < 0, first, n_rows)
     extent = _extents_cm(map_bin, first, n_rows, bin_distance_cm)
     columns["ss_extent_cm"] = np.where(unknown_map, np.nan, extent)
     columns["ss_distance_cm_mean"] = mean(
@@ -758,11 +758,11 @@ def state_row_shares(
         | np.isnan(posterior.nonlocal_prob)
     )
     known = has_rows.copy()
-    known[has_rows] = ~_over_rows(np.logical_or, unknown, first, n_rows)
+    known[has_rows] = ~over_rows(np.logical_or, unknown, first, n_rows)
 
     def share(rows: NDArray[np.bool_]) -> NDArray[np.float64]:
         count = np.zeros(first.shape, dtype=np.int64)
-        count[has_rows] = _over_rows(np.add, rows.astype(np.int64), first, n_rows)
+        count[has_rows] = over_rows(np.add, rows.astype(np.int64), first, n_rows)
         return np.where(known, count / np.maximum(n_rows, 1), np.nan)
 
     return pd.DataFrame(
@@ -853,7 +853,7 @@ def ms_features(
 
     def total(values: NDArray) -> NDArray:
         summed = np.zeros(first.shape, dtype=values.dtype)
-        summed[has_windows] = _over_rows(np.add, values, first, n_in)
+        summed[has_windows] = over_rows(np.add, values, first, n_in)
         return summed
 
     def ratio(numerator: NDArray, denominator: NDArray) -> NDArray[np.float64]:

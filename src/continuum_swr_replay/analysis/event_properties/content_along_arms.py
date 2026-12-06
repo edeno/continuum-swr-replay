@@ -24,8 +24,7 @@ animals (event -> epoch -> animal, as the summaries' other animal values).
 :func:`arm_positions` places bins on arms and :func:`distance_to_nearest_well`
 measures how far along the track each one is from the nearest well;
 :func:`content_density_along_arms` gives each kind's content time per cm along
-every arm, the animals' mean, :func:`log2_density_ratio` the no-SWR to SWR ratio
-of it, :func:`distance_from_animal_shares` each kind's content time by
+every arm, the animals' mean, :func:`distance_from_animal_shares` each kind's content time by
 distance from the animal, at a well and elsewhere, and
 :func:`content_place_shares` and :func:`place_share_statistics` where content
 sits against the animal and the wells.
@@ -494,26 +493,6 @@ def log2_density_against_even(
             density["density_per_cm"] / even_density_per_cm
         )
     return against_even
-
-
-def log2_density_ratio(density: pd.DataFrame) -> pd.Series:
-    """log2 of the no-SWR to SWR content density in each segment.
-
-    Parameters
-    ----------
-    density : pd.DataFrame
-        :func:`content_density_along_arms`'s output.
-
-    Returns
-    -------
-    ratio : pd.Series
-        Indexed by ``arm`` and ``segment``. NaN where either kind has no
-        content (the ratio is undefined there).
-    """
-    non_swr = density.loc[False, "density_per_cm"]
-    swr = density.loc[True, "density_per_cm"]
-    both = (non_swr > 0) & (swr > 0)
-    return np.log2(non_swr.where(both) / swr.where(both))
 
 
 def distance_from_animal_shares(

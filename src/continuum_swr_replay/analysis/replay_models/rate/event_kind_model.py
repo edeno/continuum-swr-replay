@@ -139,12 +139,12 @@ from collections.abc import Mapping, Sequence
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli
 from continuum_swr_replay.analysis.regression.sessions import (
     SessionKey,
     UnitNotFitted,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 
 from .. import visit_cohort as vc
 from ..declared_tests import KINDS

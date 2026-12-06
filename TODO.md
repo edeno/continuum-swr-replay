@@ -127,6 +127,25 @@ Work that is deferred on purpose. Each item says when it should be done.
   two have them, and the readers the figures use to a module outside `reported/`.
   *When:* at the next reorganization of `reported/`.
 
+## Artifacts and SWR detection
+
+- [ ] **Revisit the artifact rule before the next artifact run or rebuild of the tables** (the lead,
+  2026-12-06). The rule ([docs/design/2026-10-09-artifact-detection.md](docs/design/2026-10-09-artifact-detection.md))
+  masks on four signatures (sustained noise, a step on the reference, a step on several CA1 channels, a
+  spike line) with thresholds 1.5 times the largest value a calibration set of SWRs reaches. What to look
+  at again: the labels the signatures were tested on come from one AI reviewer, with no human and no
+  second rater; the spike-line rule rests on 3 labeled lines and is not on the 1.5 rule; 17 of the 111
+  reviewed steps are missed; the cause of the sustained noise on senor is unknown; the studies behind
+  the choices are not in the repository. Seen on 2026-12-06 in the stored SWR run (dated counts, in no
+  summary): the Kay check named "version only" compares Spyglass's stored events, written in 2023 for
+  218 of 255 epochs, with a ripple band rewritten in 2026 (the 37 epochs with newer stored events match
+  exactly), so record per epoch whether the stored events are older than the band; and the stored
+  events our Kay inventory does not match are inside the mask for senor and peanut but not for j16 (the
+  tetrode rule drops 3 of 22 tetrodes in every epoch) or for three chimi epochs (chimi20200213 06_r3,
+  chimi20200214 04_r2 and 06_r3), which are not explained.
+  *When:* before the next run of `scripts/detection/run_artifact_detection.py` or the rebuild of the
+  canonical tables, whichever is first.
+
 ## Event evidence
 
 The review of the restriction and held-out tetrode runs before the

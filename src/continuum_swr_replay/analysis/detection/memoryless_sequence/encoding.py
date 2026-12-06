@@ -44,7 +44,6 @@ __all__ = [
     "RUNNING_SPEED_CM_PER_S",
     "encoding_settings",
     "epoch_encoding_model",
-    "run_encoding",
     "running_encoding_model",
     "running_training_mask",
 ]
@@ -91,23 +90,6 @@ def encoding_settings(encoding: str) -> dict[str, Any]:
             "training": "the non-local decoder's saved encoding model, unchanged",
         }
     raise ValueError(f"encoding must be one of {ENCODINGS}, got {encoding!r}.")
-
-
-def run_encoding(settings: dict) -> str:
-    """The encoding rule a memoryless run used, from its manifest's settings.
-
-    A run made before the rule was recorded (before 2026-11-13) has no
-    ``encoding`` entry; every such run read the decoder's model.
-
-    Raises
-    ------
-    ValueError
-        The recorded rule is not one of :data:`ENCODINGS`.
-    """
-    rule = settings.get("encoding", {"rule": DECODER})["rule"]
-    if rule not in ENCODINGS:
-        raise ValueError(f"The run's encoding rule {rule!r} is not one of {ENCODINGS}.")
-    return str(rule)
 
 
 def running_training_mask(

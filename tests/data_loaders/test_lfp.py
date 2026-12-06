@@ -431,8 +431,8 @@ class TestRippleLFPFiltering:
 
 def test_ripple_keys_are_what_get_ripple_used():
     """Both restrictions, pinned to the literals ``get_ripple`` built before the
-    refactor moved them into ``_ripple_keys``."""
-    ripple_key, lfp_band_restriction = lfp._ripple_keys("chimi20200225_.nwb", "02_r1")
+    refactor moved them into ``ripple_keys``."""
+    ripple_key, lfp_band_restriction = lfp.ripple_keys("chimi20200225_.nwb", "02_r1")
 
     assert ripple_key == {
         "nwb_file_name": "chimi20200225_.nwb",
@@ -634,7 +634,7 @@ def fake_spyglass(monkeypatch):
 def test_ripple_band_inputs_reproduce_make_and_count_overflow(fake_spyglass):
     """The fetch reuses ``LFPBandV1.make``'s own steps, read-only.
 
-    It takes the band key from ``_ripple_keys``, sorts the band's electrodes as
+    It takes the band key from ``ripple_keys``, sorts the band's electrodes as
     make does and checks them against the CA1 selection for that same band key.
     The referencing comes from make's own step, in the stored dtype. Wrapped
     subtractions are counted against a float64 subtraction, over every raw
@@ -644,7 +644,7 @@ def test_ripple_band_inputs_reproduce_make_and_count_overflow(fake_spyglass):
     fakes = fake_spyglass
     inputs = lfp.get_ripple_band_inputs(_NWB_FILE_NAME, "02_r1")
 
-    _, lfp_band_restriction = lfp._ripple_keys(_NWB_FILE_NAME, "02_r1")
+    _, lfp_band_restriction = lfp.ripple_keys(_NWB_FILE_NAME, "02_r1")
     assert fakes.band_v1.restrictions[0] == lfp_band_restriction
     assert fakes.band_electrode.restrictions == [_BAND_KEY]
     assert fakes.ripple_electrode.restrictions == [{**_BAND_KEY, "group_name": "CA1"}]

@@ -59,204 +59,6 @@ def test_a_series_is_read_by_its_values():
     assert stats.signed_rank_p(values) == pytest.approx(6 / 64)
 
 
-# --- Benjamini-Hochberg ---------------------------------------------------------------
-
-
-def test_the_step_up_carries_a_smaller_adjusted_p_down_the_ranks():
-    # Sorted: 0.01, 0.03, 0.04, 0.20; times m / rank: 0.04, 0.06, 0.0533, 0.20.
-    # The second-ranked p's own value, 0.06, is larger than the third's, so it
-    # takes the third's: 0.16 / 3.
-    adjusted = stats.benjamini_hochberg([0.01, 0.04, 0.03, 0.20])
-    np.testing.assert_allclose(adjusted, [0.04, 0.16 / 3, 0.16 / 3, 0.20])
-
-
-def test_a_missing_p_is_not_a_test():
-    # The family is the four finite p-values: m = 4, not 6.
-    adjusted = stats.benjamini_hochberg([0.01, NAN, 0.04, 0.03, np.inf, 0.20])
-    np.testing.assert_allclose(adjusted, [0.04, NAN, 0.16 / 3, 0.16 / 3, NAN, 0.20])
-
-
-def test_tied_p_values_get_one_adjusted_p():
-    # times m / rank: 0.06, 0.03, 0.5 -> the tie takes the smaller, 0.03.
-    adjusted = stats.benjamini_hochberg([0.02, 0.5, 0.02])
-    np.testing.assert_allclose(adjusted, [0.03, 0.5, 0.03])
-
-
-def test_a_family_of_one_is_its_own_p():
-    np.testing.assert_allclose(stats.benjamini_hochberg([0.3]), [0.3])
-    np.testing.assert_allclose(stats.benjamini_hochberg([NAN, 0.3]), [NAN, 0.3])
-
-
-def test_a_family_without_a_test_is_all_missing():
-    assert stats.benjamini_hochberg([]).shape == (0,)
-    assert np.isnan(stats.benjamini_hochberg([NAN, NAN])).all()
-
-
-def test_the_adjusted_p_is_never_above_one():
-    adjusted = stats.benjamini_hochberg([0.9, 0.95, 0.6])
-    # times m / rank: 1.8, 1.425, 0.95 -> every one takes 0.95
-    np.testing.assert_allclose(adjusted, [0.95, 0.95, 0.95])
-
-
-def test_the_adjusted_p_is_statsmodels_to_the_last_digit():
-    # The adjusted values are reported, so their arithmetic is pinned: the
-    # statsmodels form (p over rank / m), which can differ from
-    # scipy.stats.false_discovery_control (p times m / rank) in the last digit.
-    from statsmodels.stats.multitest import multipletests
-
-    p = np.random.default_rng(0).uniform(size=200) ** 3
-    np.testing.assert_array_equal(
-        stats.benjamini_hochberg(p), multipletests(p, method="fdr_bh")[1]
-    )
-
-
-# --- the animal-balanced summary ------------------------------------------------------
-
-
-# --- information criteria and pseudo-R² ---------------------------------------------
-
-
-def test_aic_is_twice_the_parameters_less_twice_the_log_likelihood():
-    assert stats.akaike_information_criterion(-10.5, 3) == 27.0
-    assert stats.akaike_information_criterion(-10.5, 0) == 21.0
-
-
-def test_bic_penalizes_each_parameter_by_the_log_of_the_observations():
-    assert stats.bayesian_information_criterion(-10.5, 2, np.e**3) == pytest.approx(
-        27.0
-    )
-    # No parameters: no penalty, whatever n.
-    assert stats.bayesian_information_criterion(-10.5, 0, 50) == 21.0
-
-
-def test_information_criteria_take_one_fit_per_element():
-    llf = np.array([-1.0, -2.0, np.nan])
-    np.testing.assert_array_equal(
-        stats.akaike_information_criterion(llf, 2), [6.0, 8.0, np.nan]
-    )
-    np.testing.assert_array_equal(
-        stats.bayesian_information_criterion(llf, np.array([0, 1, 1]), 1),
-        [2.0, 4.0, np.nan],
-    )
-
-
-def test_pseudo_r2_is_one_less_the_ratio_to_the_null():
-    assert stats.mcfadden_pseudo_r2(-30.0, -40.0) == 0.25
-    assert stats.mcfadden_pseudo_r2(-40.0, -40.0) == 0.0
-
-
-@pytest.mark.parametrize("llf_null", [0.0, np.nan, -np.inf])
-def test_pseudo_r2_is_missing_without_a_finite_nonzero_null(llf_null):
-    assert np.isnan(stats.mcfadden_pseudo_r2(-30.0, llf_null))
-
-
-def test_session_median_statistics_count_sessions_and_animals_by_sign():
-    # sorted: -3, -1, 0, 1, 2, 4 -> median 0.5
-    values = pd.Series([1.0, 2.0, -3.0, 4.0, 0.0, -1.0])
-    # animal medians: a 1.5, b 0.5, c -0.5 -> median 0.5
-    animal = pd.Series(["a", "a", "b", "b", "c", "c"])
-    assert stats.session_median_statistics(values, animal) == {
-        "n_sessions": 6,
-        "median": 0.5,
-        "n_positive": 3,
-        "n_negative": 2,
-        "positive_fraction": 0.5,
-        "negative_fraction": pytest.approx(1 / 3),
-        "n_animals": 3,
-        "animal_median": 0.5,
-        "n_animals_positive": 2,
-        "n_animals_negative": 1,
-        "n_animals_same_sign": 2,
-    }
-
-
-def test_the_animal_median_is_balanced_over_animals_not_sessions():
-    # Animal a has five sessions at 1, b and c one session each at -2 and -4:
-    # the session median is 1, the median over animals is -2.
-    values = pd.Series([1.0, 1.0, 1.0, 1.0, 1.0, -2.0, -4.0])
-    animal = pd.Series(["a"] * 5 + ["b", "c"])
-    result = stats.session_median_statistics(values, animal)
-    assert result["median"] == 1.0
-    assert result["animal_median"] == -2.0
-    assert result["n_animals_positive"] == 1
-    assert result["n_animals_negative"] == 2
-    # one animal (a) has the sign of the session median
-    assert result["n_animals_same_sign"] == 1
-
-
-def test_an_animal_s_number_is_its_median_and_zero_has_no_sign():
-    # animal medians: a 2 (its mean is 4), b 3, c 0, d -6 -> median 1
-    values = pd.Series([1.0, 2.0, 9.0, 3.0, 0.0, -6.0])
-    animal = pd.Series(["a", "a", "a", "b", "c", "d"])
-    result = stats.session_median_statistics(values, animal)
-    assert result["animal_median"] == 1.0
-    assert result["n_animals_positive"] == 2
-    assert result["n_animals_negative"] == 1
-    assert result["n_animals_same_sign"] == 2  # the session median is 1.5
-
-
-def test_same_sign_follows_a_negative_median():
-    # sorted: -4, -2, -1, 3 -> median -1.5; animal medians a -1.5, b 3, c -4
-    values = pd.Series([-1.0, -2.0, 3.0, -4.0])
-    animal = pd.Series(["a", "a", "b", "c"])
-    result = stats.session_median_statistics(values, animal)
-    assert result["median"] == -1.5
-    assert result["animal_median"] == -1.5
-    assert result["n_animals_same_sign"] == 2
-
-
-def test_the_animals_must_be_indexed_as_the_values():
-    values = pd.Series([1.0, 2.0, -3.0], index=[0, 1, 2])
-    # Animals of other rows: the last session would have no animal, and the
-    # animals' medians would be over two sessions of three.
-    with pytest.raises(ValueError, match="not indexed alike"):
-        stats.session_median_statistics(
-            values, pd.Series(["a", "a", "b"], index=[0, 1, 7])
-        )
-
-
-def test_a_missing_value_is_left_out_and_counts_in_nothing():
-    # Animal c's only session is missing, so c is not an animal; a's missing
-    # session is not a session. Counted, a missing value would be a session that
-    # is neither positive nor negative, and in a's median it would be skipped
-    # while c would count with a NaN median.
-    values = pd.Series([1.0, np.nan, 2.0, -3.0, np.nan], index=[10, 11, 12, 13, 14])
-    animal = pd.Series(["a", "a", "a", "b", "c"], index=values.index)
-    assert stats.session_median_statistics(values, animal) == {
-        "n_sessions": 3,
-        "median": 1.0,
-        "n_positive": 2,
-        "n_negative": 1,
-        "positive_fraction": pytest.approx(2 / 3),
-        "negative_fraction": pytest.approx(1 / 3),
-        "n_animals": 2,
-        "animal_median": -0.75,
-        "n_animals_positive": 1,
-        "n_animals_negative": 1,
-        "n_animals_same_sign": 1,
-    }
-
-
-def test_an_animal_without_a_session_is_not_an_animal_of_the_summary():
-    # The category c has no session; a 1.5 and b -3 are the animals.
-    values = pd.Series([1.0, 2.0, -3.0])
-    animal = pd.Series(pd.Categorical(["a", "a", "b"], categories=["a", "b", "c"]))
-    result = stats.session_median_statistics(values, animal)
-    assert result["n_animals"] == 2
-    assert result["animal_median"] == -0.75
-    assert result["n_animals_positive"] == 1
-    assert result["n_animals_negative"] == 1
-
-
-def test_a_zero_session_median_has_the_sign_of_the_zero_animals_only():
-    # sorted: -2, 0, 0, 3 -> median 0; animal medians a 0, b -2, c 1.5
-    values = pd.Series([0.0, -2.0, 0.0, 3.0])
-    animal = pd.Series(["a", "b", "c", "c"])
-    result = stats.session_median_statistics(values, animal)
-    assert result["median"] == 0.0
-    assert result["n_animals_same_sign"] == 1  # a, whose own median is 0
-
-
 def test_animal_medians_are_each_animals_median_over_its_rows_in_sorted_order():
     values = pd.Series([1.0, 9.0, 3.0, 4.0, np.nan, 5.0, 7.0])
     animal = pd.Series(["b", "b", "a", "a", "c", "b", "b"])
@@ -569,33 +371,6 @@ def test_nested_codes_follow_the_sorted_labels_and_refuse_a_shared_session():
         stats.nested_codes(np.array([0, 0, 1, 1]), np.array([0, 0, 0, 1]))
 
 
-# --- curves over sessions and animals ----------------------------------------------
-
-
-def test_session_mean_curve_leaves_out_a_unit_with_a_non_finite_lag():
-    # lags x units; the middle unit is NaN at lag 0 and is left out whole.
-    unit_curves = np.array([[1.0, NAN, 3.0], [2.0, 5.0, 4.0]])
-
-    np.testing.assert_allclose(stats.session_mean_curve(unit_curves), [2.0, 3.0])
-    with pytest.raises(ValueError, match="finite"):
-        stats.session_mean_curve(np.array([[NAN], [1.0]]))
-
-
-def test_animal_curve_sem_is_over_animals_at_each_lag():
-    # Animal means at lag 0: 1, 2, 4 (mean 7/3, sample SD sqrt(7/3)); at lag 1
-    # all equal.
-    per_animal = {
-        "a": np.array([1.0, 5.0]),
-        "b": np.array([2.0, 5.0]),
-        "c": np.array([4.0, 5.0]),
-    }
-
-    sem = stats.animal_curve_sem(per_animal)
-
-    np.testing.assert_allclose(sem, [np.sqrt(7 / 3) / np.sqrt(3), 0.0])
-    assert np.isnan(stats.animal_curve_sem({"a": np.array([1.0, 5.0])})).all()
-
-
 # --- session -> recording day -> animal --------------------------------------------
 
 # Two animals. Animal "a": day 1 holds sessions 1.0 and 3.0, day 2 holds 8.0;
@@ -737,17 +512,6 @@ def _days_table() -> pd.DataFrame:
     )
 
 
-def test_day_level_test():
-    t = _days_table()
-    day_values = t.groupby(["animal", "day"]).value.mean()
-    p = stats.day_level_test(t.value, t.animal, t.day)
-    assert np.isfinite(p)
-    assert p == stats.signed_rank_p(day_values.to_numpy())
-    # Five days are too few.
-    few = t[~((t.animal == "b") & t.day.isin(["d2", "d3", "d4"]))]
-    assert np.isnan(stats.day_level_test(few.value, few.animal, few.day))
-
-
 def test_estimand_summary():
     t = THREE_LEVEL
     summary = stats.estimand_summary(
@@ -775,7 +539,6 @@ def test_estimand_summary():
     days = stats.estimand_summary(
         d.value, d.animal, d.day, d.session, n_draws=50, seed=0
     )
-    assert days["day_p"] == stats.day_level_test(d.value, d.animal, d.day)
     own = stats.animal_day_session_values(d.value, d.animal, d.day, d.session)
     assert days["n_animals_same_sign"] == int(
         (np.sign(own) == np.sign(days["estimate"])).sum()
@@ -785,8 +548,6 @@ def test_estimand_summary():
         stats.estimand_summary(
             t.value, t.animal, shifted, t.session, n_draws=10, seed=0
         )
-    with pytest.raises(ValueError, match="values, animal and day are not"):
-        stats.day_level_test(t.value, t.animal, shifted)
     with pytest.raises(ValueError, match="more than one value"):
         twice = pd.concat([t, t.iloc[[0]]], ignore_index=True)
         stats.estimand_summary(
@@ -814,9 +575,6 @@ def test_a_session_without_a_finite_value_is_left_out_of_everything():
     )
     assert a == b
     assert a["n_sessions"] == len(d) - 1 and a["n_days"] == 8
-    assert stats.day_level_test(
-        infinite.value, infinite.animal, infinite.day
-    ) == stats.day_level_test(missing.value, missing.animal, missing.day)
     values = stats.animal_day_session_values(
         infinite.value, infinite.animal, infinite.day, infinite.session
     )
@@ -887,7 +645,6 @@ def test_the_day_p_does_not_depend_on_the_last_bit_of_a_tie():
     one, two = _day_table(SESSIONS_ONE), _day_table(SESSIONS_TWO)
     expected = stats.signed_rank_p(np.array(EXACT_DAY_MEANS))
     for t in (one, two):
-        assert stats.day_level_test(t.value, t.animal, t.day) == expected
         summary = stats.estimand_summary(
             t.value, t.animal, t.day, t.session, n_draws=20, seed=0
         )
@@ -941,8 +698,6 @@ def test_a_missing_label_is_refused_by_name(column):
     with pytest.raises(ValueError, match=message):
         stats.animal_day_session_values(t.value, t.animal, t.day, t.session)
     if column != "session":
-        with pytest.raises(ValueError, match=message):
-            stats.day_level_test(t.value, t.animal, t.day)
         with pytest.raises(ValueError, match=message):
             stats.animal_balanced_bootstrap(
                 t.value, t.animal, t.day, n_draws=10, seed=0

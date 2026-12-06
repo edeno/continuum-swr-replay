@@ -61,7 +61,6 @@ __all__ = [
     "SessionKey",
     "session_key_set",
     "n_sessions",
-    "session_key_frame",
     "subset_max_per_animal",
     "one_session",
     "present_session_columns",
@@ -136,14 +135,6 @@ def n_sessions(
 ) -> int:
     """Number of distinct sessions in ``frame``."""
     return len(session_key_set(frame, columns=columns))
-
-
-def session_key_frame(
-    frame: pd.DataFrame, *, columns: tuple[str, ...] = SESSION_COLUMNS
-) -> pd.DataFrame:
-    """The distinct session-key rows of ``frame``, columns in canonical order."""
-    require_columns(frame, columns, "the frame")
-    return frame.loc[:, list(columns)].drop_duplicates().reset_index(drop=True)
 
 
 def subset_max_per_animal(

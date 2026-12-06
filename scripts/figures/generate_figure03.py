@@ -105,6 +105,10 @@ distributions are the mean over animals of each animal's), the events summary's
 each animal's median (ticks; ``event_statistics.animal_class_medians``), the
 medians the summary's ``<property>_animals_in_direction`` counts compare; the
 two marks keyed once, in the legend strip at the right (:data:`MEDIAN_KEY`).
+The triangle marks the median the text reports: the mean over animals of each
+animal's median. The cumulative curve beside panel c has no 50 % line, because
+its crossing of 50 % is the median of the animals' mean distribution, a
+different number.
 
 The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
 ``rates`` stage's tables from ``--rates-dir``, by default the run's; h's
@@ -171,6 +175,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     rates_record,
     read_summaries,
 )
+from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
@@ -379,11 +384,14 @@ def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
     each animal's (``event_statistics.property_distribution``): one column per
     kind's name, one row per bin in the order of ``edges``."""
     distribution = property_distribution(events, column, np.asarray(edges))
-    mean = distribution.groupby(["group", "bin_low"])["percent"].mean()
     return pd.DataFrame(
-        {name: mean[group].sort_index().to_numpy()
-         for group, name in GROUP_NAMES.items()}
-    )  # fmt: skip
+        {
+            name: animal_mean(
+                distribution[distribution["group"] == group], "bin_low", "percent"
+            ).to_numpy()
+            for group, name in GROUP_NAMES.items()
+        }
+    )
 
 
 def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
@@ -396,7 +404,6 @@ def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
     if events[column].isna().any():
         raise ValueError(f"{label}: an event has no value")
     grid = np.linspace(edges[0], edges[-1], 301)
-    ax.axhline(50, color="0.8", lw=0.5)
     # an event below the axis counts from its start; one above it in no bin
     percent = _mean_percent(
         events.assign(**{column: (scale * events[column]).clip(lower=edges[0])}),

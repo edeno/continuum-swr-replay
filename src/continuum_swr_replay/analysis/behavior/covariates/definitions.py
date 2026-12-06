@@ -1149,21 +1149,6 @@ POST_CHOICE_COVARIATES: frozenset[str] = frozenset(
     if definition.availability is Availability.POST_CHOICE
 )
 
-#: Canonical covariates joined from ``qvals_table``: NaN on every stop with no
-#: qvals row, and (unless row-gated) on some stops that have one.
-QVALS_SOURCED_COVARIATES: frozenset[str] = frozenset(
-    name
-    for name, definition in COVARIATE_DEFINITIONS.items()
-    if definition.qvals_sourced
-)
-
-#: Canonical covariates that are NaN exactly when the stop has no qvals row.
-QVALS_ROW_GATED_COVARIATES: frozenset[str] = frozenset(
-    name
-    for name, definition in COVARIATE_DEFINITIONS.items()
-    if definition.qvals_row_gated
-)
-
 
 def definition_for(name: str) -> CovariateDefinition:
     """Return one definition or fail loudly for an undocumented covariate."""

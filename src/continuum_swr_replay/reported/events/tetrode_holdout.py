@@ -42,13 +42,13 @@ from continuum_swr_replay.paths import (
     TETRODE_HOLDOUT_NAME,
 )
 from continuum_swr_replay.reported.events.common import (
-    _RUN_GROUPS,
     CONTROL_SUBSET,
     EVENTS_SUBSET,
+    RUN_GROUPS,
     TAGS,
     SummaryReads,
-    _interval_and_animals_positive,
-    _per_spike_interval,
+    interval_and_animals_positive,
+    per_spike_interval,
 )
 from continuum_swr_replay.reported.inputs import (
     input_staleness,
@@ -94,7 +94,7 @@ def participation_values(table: pd.DataFrame, source: str) -> list[Value]:
     statistics = participation.participation_statistics(table)
     differences = participation.participation_differences(statistics)
     values = []
-    for word, group in _RUN_GROUPS.items():
+    for word, group in RUN_GROUPS.items():
         for measure, style, what, unit in (
             ("participation", "pct", "share of tetrodes with a spike", ""),
             ("spike_rate_hz", "int", "spike rate summed over tetrodes", "spikes per s"),
@@ -157,9 +157,9 @@ def likelihood_advantage_values(table: pd.DataFrame, source: str) -> list[Value]
     )
     statistics = likelihood_advantage.likelihood_advantage_statistics(table)
     values = []
-    for word, group in _RUN_GROUPS.items():
+    for word, group in RUN_GROUPS.items():
         row = statistics.loc[group]
-        values += _per_spike_interval(
+        values += per_spike_interval(
             make,
             f"{word}_likelihood_advantage_per_spike",
             row,
@@ -244,9 +244,9 @@ def tetrode_holdout_values(windows: pd.DataFrame, source: str) -> list[Value]:
         else:
             make = make_split
         statistics = tetrode_holdout.holdout_statistics(windows, kind, column)
-        for word, group in _RUN_GROUPS.items():
+        for word, group in RUN_GROUPS.items():
             row = statistics.loc[group]
-            values += _per_spike_interval(
+            values += per_spike_interval(
                 make,
                 f"{word}_heldout_{name}_per_spike",
                 row,
@@ -426,13 +426,13 @@ def shared_content_values(windows: pd.DataFrame, source: str) -> list[Value]:
     )
     values = []
     for label, (bin_word, width) in _WIDTH_BINS.items():
-        for word, group in _RUN_GROUPS.items():
+        for word, group in RUN_GROUPS.items():
             row = statistics.agreement.loc[(label, group)]
             reference = statistics.reference.loc[(label, group)]
             difference = statistics.difference.loc[(label, group)]
             key = f"{word}_shared_content_{bin_word}"
             where = f"{group} events whose width is {width} ({_WIDTH_WORDS})"
-            values += _per_spike_interval(
+            values += per_spike_interval(
                 make_raw,
                 f"{key}_agreement_per_spike",
                 row,
@@ -441,7 +441,7 @@ def shared_content_values(windows: pd.DataFrame, source: str) -> list[Value]:
                 "only when the left-out tetrode's activity is where the other "
                 f"tetrodes point; {_TETRODE_HELD_OUT}; {reduction}",
             )
-            values += _per_spike_interval(
+            values += per_spike_interval(
                 make_raw,
                 f"{key}_reference_per_spike",
                 reference,
@@ -449,7 +449,7 @@ def shared_content_values(windows: pd.DataFrame, source: str) -> list[Value]:
                 f"in the same width bin ({_MATCHED_DONOR}); {_TETRODE_HELD_OUT}; "
                 f"{reduction}",
             )
-            values += _interval_and_animals_positive(
+            values += interval_and_animals_positive(
                 make,
                 f"{key}_agreement_minus_reference_per_spike",
                 difference,
@@ -581,7 +581,7 @@ def tetrode_holdout_extra_values(windows: pd.DataFrame, source: str) -> list[Val
             kinds.append(("control", "Local-rest controls", "control_"))
         for kind, label, prefix in kinds:
             statistics = tetrode_holdout.holdout_statistics(windows, kind, column)
-            for word, group in _RUN_GROUPS.items():
+            for word, group in RUN_GROUPS.items():
                 description = (
                     f"held-out tetrode score of {group} {label}: {words}; "
                     f"{_TETRODE_HELD_OUT}; {reduction}"
@@ -589,18 +589,18 @@ def tetrode_holdout_extra_values(windows: pd.DataFrame, source: str) -> list[Val
                 key = f"{word}_heldout_{prefix}{name}_per_spike"
                 row = statistics.loc[group]
                 if name == "agreement_minus_reference":
-                    values += _interval_and_animals_positive(
+                    values += interval_and_animals_positive(
                         make_figure, key, row, description
                     )
                 else:
-                    values += _per_spike_interval(make, key, row, description)
+                    values += per_spike_interval(make, key, row, description)
         if name.endswith("information"):
             paired = low_rate_places.event_minus_control(windows, column)
             statistics = tetrode_holdout.holdout_statistics(
                 paired, "event", f"{column}_minus_control"
             )
-            for word, group in _RUN_GROUPS.items():
-                values += _interval_and_animals_positive(
+            for word, group in RUN_GROUPS.items():
+                values += interval_and_animals_positive(
                     make,
                     f"{word}_heldout_{name}_minus_control_per_spike",
                     statistics.loc[group],
@@ -654,7 +654,7 @@ def low_rate_values(
     make_text = value_factory(low_rate_values, source, TAGS["tetrode_holdout_text"])
     statistics = low_rate_places.low_rate_statistics(windows, place_rate)
     values = []
-    for word, group in _RUN_GROUPS.items():
+    for word, group in RUN_GROUPS.items():
         row = statistics.shares.loc[group]
         share = f"share of the {group} events that are low-rate events ({_PLACE_RATE_WORDS})"
         values += [
@@ -742,10 +742,10 @@ def low_rate_values(
         make = make_text
         split = statistics.measures[column]
         for place, (place_word, place_words) in _PLACES.items():
-            for word, group in _RUN_GROUPS.items():
+            for word, group in RUN_GROUPS.items():
                 row = split.loc[(place, group)]
                 key = f"{word}_{place_word}_heldout_{name}_per_spike"
-                values += _interval_and_animals_positive(
+                values += interval_and_animals_positive(
                     make,
                     key,
                     row,

@@ -15,11 +15,11 @@ it calls.
 
 | Summary | Built at | Code record | Values | Values with tag problems |
 |---|---|---|---|---|
-| `survey.json` | `7c3696cabc24` | yes | 32 | 0 |
-| `detection.json` | `7c3696cabc24` | yes | 172 | 0 |
+| `survey.json` | `029aae623be8` | yes | 32 | 0 |
+| `detection.json` | `029aae623be8` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 52 |
-| `behavior.json` | `7c3696cabc24` | yes | 1267 | 0 |
-| `mpfc.json` | `7c3696cabc24` | yes | 64 | 0 |
+| `behavior.json` | `029aae623be8` | yes | 1267 | 0 |
+| `mpfc.json` | `029aae623be8` | yes | 64 | 0 |
 
 ## Part 0: introduction
 
@@ -4600,7 +4600,7 @@ without being called, is not listed.
 | `events.tetrode_holdout_extra_values` | `reported/events/tetrode_holdout.py` | `analysis.event_evidence.tetrode_holdout.holdout_statistics`, `analysis.event_properties.low_rate_places.event_minus_control` |  |
 | `events.tetrode_holdout_values` | `reported/events/tetrode_holdout.py` | `analysis.event_evidence.tetrode_holdout.holdout_statistics` |  |
 | `events.visit_context_values` | `reported/events/cohort.py` | `analysis.event_definition.cohort_selection.count_visit_context` |  |
-| `behavior.clock_contrast_values` | `reported/behavior/rate.py` | `analysis.replay_models.rate.event_rule_drop.drop_contrast`, `analysis.replay_models.series_readings.as_ratio`, `analysis.replay_models.series_readings.curve_contrast_units`, `analysis.replay_models.series_readings.nearest_points`, `analysis.replay_models.series_readings.summarize_curve_contrasts` |  |
+| `behavior.clock_contrast_values` | `reported/behavior/rate.py` | `analysis.replay_models.rate.event_rule_drop.drop_contrast`, `analysis.replay_models.series_readings.as_ratio`, `analysis.replay_models.series_readings.curve_contrast_units`, `analysis.replay_models.series_readings.nearest_points`, `analysis.replay_models.series_readings.ratio_from_log`, `analysis.replay_models.series_readings.summarize_curve_contrasts` |  |
 | `behavior.coefficient_values` | `reported/behavior/rate.py` | `analysis.replay_models.series_readings.as_ratio` |  |
 | `behavior.cohort_values` | `reported/behavior/rate.py` | `analysis.replay_models.series_readings.as_ratio` |  |
 | `behavior.content_heldout_values` | `reported/behavior/content_series.py` | `analysis.replay_models.series_readings.as_ratio` |  |
@@ -4610,6 +4610,6 @@ without being called, is not listed.
 | `behavior.observed_share_values` | `reported/behavior/content_series.py` | `analysis.replay_models.content.plain_shares.class_share_in_cell`, `analysis.replay_models.content.plain_shares.even_class_share`, `analysis.replay_models.content.plain_shares.merge_drawn_first_cells`, `analysis.replay_models.content.plain_shares.stacked_class_shares` |  |
 | `behavior.observed_values` | `reported/behavior/rate.py` | `analysis.replay_models.rate.plain_rates.cell_rate_ratios`, `analysis.replay_models.rate.plain_rates.visits_at_risk_shares`, `analysis.replay_models.rate.plain_rates.window_rates`, `analysis.replay_models.series_readings.curve_peak` |  |
 | `behavior.ratio_values` | `reported/behavior/rate.py` | `analysis.replay_models.series_readings.as_ratio`, `analysis.replay_models.series_readings.curve_peak` |  |
-| `mpfc.heldout_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_io.heldout_comparison` |  |
+| `mpfc.heldout_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_io.heldout_comparison`, `analysis.replay_models.series_readings.as_ratio` |  |
 | `mpfc.share_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_statistics.weighted_term` |  |
 | `mpfc.similarity_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_statistics.kind_similarity_by_day`, `analysis.replay_models.mpfc.mpfc_series_statistics.peak_time_histogram`, `analysis.replay_models.mpfc.mpfc_series_statistics.responding_cells`, `analysis.replay_models.mpfc.mpfc_series_statistics.values_over_animals` |  |

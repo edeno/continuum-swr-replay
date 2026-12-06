@@ -116,8 +116,8 @@ def publish_canonical(
     downstream at fit time; routing through here makes the stamp a property of
     the write, not a convention each caller must remember.
 
-    ``basename`` writes to ``path / basename`` (for the source-tagged ContFrag
-    reducers that build the filename from an event source and brain area).
+    ``basename`` writes to ``path / basename`` (a table's canonical file name,
+    such as ``stop_table``).
 
     A frame already carrying the current stamp for this table (a caller that
     stamped it and did not mutate it since) skips the re-validation -- the two

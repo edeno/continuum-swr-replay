@@ -34,7 +34,7 @@ _BETADIST_VAR_COLS = port_columns("reward_belief_variance")
 def load_contingency(path: Path) -> pd.DataFrame | None:
     """Load the per-stop value artifact (``qvals_table``) for the value block.
 
-    Shared by the NonLocal (``prepare_data``) and ContFrag prep entry points.
+    Read by the NonLocal prep entry point (``prepare_data``).
     ``qvals_table`` is the sole source for the candidate-arm scheduled reward
     probability and reward-belief mean, so its
     absence must degrade visibly, not silently: present -> returns the frame and
@@ -125,8 +125,7 @@ def attach_contingency_value_block(
     Single source for the per-arm value block of the event-arm builder
     (``analysis/event_tables/arm_patch_tables.py``), through
     ``covariates.candidate_arm.attach_candidate_arm_covariates``
-    (``docs/covariate_dictionary.md`` D2/D3). It was shared with the ContFrag
-    event-arm builder until that was retired on 2026-12-05.
+    (``docs/covariate_dictionary.md`` D2/D3).
 
     Parameters
     ----------
@@ -134,11 +133,7 @@ def attach_contingency_value_block(
         Arm id (0-8) for each (event, arm) row.
     stop_id : np.ndarray, shape (n_rows,)
         Join key matching ``contingency["stop_id"]``. The caller supplies the
-        key that matches the artifact: the NonLocal pipeline passes the event-arm
-        table's own ``stop_id``; ContFrag passes the *plain*
-        ``hash_stop_id(animal, day, epoch, stop_idx)`` because its own
-        ``stop_id`` mixes in ``brain_area`` / ``event_source`` and so matches
-        nothing in the (NonLocal-keyed) contingency.
+        key that matches the artifact: the event-arm table's own ``stop_id``.
     contingency : pd.DataFrame | None
         Per-stop artifact with ``stop_id`` plus the canonical nominal reward
         probabilities and reward-belief means for ports 0..5. ``None`` (no

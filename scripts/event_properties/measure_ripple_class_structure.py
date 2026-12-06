@@ -56,7 +56,7 @@ from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
 )
 from continuum_swr_replay.analysis.detector_comparison.features import (
-    _grid_rows,
+    grid_rows,
 )
 from continuum_swr_replay.analysis.detector_comparison.schema import (
     native_event_keys,
@@ -118,7 +118,7 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:
     dot = analyzed_time.read_verified_dot_with_swr_source(
         inventory_run.decode_path(identifier), expected_sha256
     )
-    first, n_rows = _grid_rows(dot.index.to_numpy(dtype=np.float64), events)
+    first, n_rows = grid_rows(dot.index.to_numpy(dtype=np.float64), events)
     try:
         power = cc.event_ripple_power(
             dot["SWR_zscore"].to_numpy(dtype=np.float64),

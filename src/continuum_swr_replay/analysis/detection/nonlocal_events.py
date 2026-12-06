@@ -183,12 +183,9 @@ def theta_power_zscore(theta_power: np.ndarray) -> np.ndarray:
     where no LFP sample fell within tolerance. The default
     ``scipy.stats.zscore(...)`` would propagate that NaN and zero out
     the entire session's z-score, silently suppressing theta event
-    classification downstream in
-    :func:`quality_metrics.compute_non_local_event_context`. Pass
+    classification downstream. Pass
     ``nan_policy="omit"`` so finite values keep finite z-scores.
-    Shared between :func:`get_data_over_time` (this module) and the
-    ContFrag aggregator so a regression in either path fails the
-    same regression test.
+    Used by :func:`get_data_over_time` (this module).
     """
     return np.asarray(zscore(np.asarray(theta_power), nan_policy="omit"))
 
@@ -200,8 +197,7 @@ def validate_required_session_data_keys(
     """Refuse to aggregate when ``data`` is missing required keys.
 
     ``get_data_over_time`` (this module) requires a set of session-data keys
-    (position, theta, ripple, MUA, …). (The retired ContFrag aggregation
-    required the same set.) Routing the call through this helper keeps the
+    (position, theta, ripple, MUA, …). Routing the call through this helper keeps the
     contract — and the error message — in one place so a
     test can pin the validator behavior directly without
     instantiating the full aggregation pipeline.

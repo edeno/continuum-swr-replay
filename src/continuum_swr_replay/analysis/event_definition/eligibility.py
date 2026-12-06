@@ -2,7 +2,7 @@
 
 **Excluded time** is the one artifact mask (``artifact_masks``) widened by
 :data:`ARTIFACT_REACH_S` on each side (:func:`excluded_time`). An event of any
-kind (non-local, SWR, MUA, ContFrag label, Widloski) enters a cohort only when
+kind (non-local, SWR, MUA, Widloski) enters a cohort only when
 
 - the whole event is immobile: every speed sample in its closed interval is
   finite and strictly below the threshold (``immobility``); and
@@ -57,11 +57,10 @@ ARTIFACT_REACH_S = 0.3
 """Seconds by which the artifact mask is widened into excluded time.
 
 Why 0.3 s: study C3 masked gaps in the decodes, and a gap changed analyzed
-NonLocal events within at most 0.21 s and flipped ContFrag SWR labels within at
-most 0.19 s; the reach did not grow with the gap's length. The lead chose
-(2026-10-10) to apply it to every cohort, exposure, bin and window, not only to
-decoded events, so all rates share one exposure and the NonLocal and ContFrag
-cohorts agree."""
+NonLocal events within at most 0.21 s (and the retired ContFrag classifier's SWR
+labels within at most 0.19 s); the reach did not grow with the gap's length.
+The lead chose (2026-10-10) to apply it to every cohort, exposure, bin and window, not only to
+decoded events, so all rates share one exposure."""
 
 
 class DropReason(StrEnum):

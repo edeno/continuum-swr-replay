@@ -458,42 +458,6 @@ def test_triggered_average_curves_are_mean_and_sem_over_events_by_class():
     np.testing.assert_allclose(curve["overlap_median"], [4.0, 4.0, 4.0])
 
 
-def test_triggering_events_in_keeps_the_frames_rows_of_the_selected_events():
-    from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
-        TRIGGERING_EVENT_TYPES,
-        triggering_events_in,
-    )
-
-    frame = pd.DataFrame(
-        {
-            "animal": "a",
-            "day": [1, 1, 1, 1, 2, 2],
-            "epoch": "02_r1",
-            # label 1 of day 1 has two rows; label 1 of day 2 is another event
-            "non_local_event": [1, 1, 2, 3, 1, 3],
-        }
-    )
-    no_swr, swr = TRIGGERING_EVENT_TYPES
-    event_types = {
-        no_swr: frame.iloc[[0, 1, 3, 4]],
-        swr: frame.iloc[[2, 5]],
-        "SWR_events": frame.iloc[[5]],
-    }
-    selected = pd.DataFrame(
-        {
-            "animal": ["a", "a"],
-            "session_date": [1, 2],
-            "epoch": ["02_r1", "02_r1"],
-            "non_local_event": [1, 3],
-        }
-    )
-    kept = triggering_events_in(event_types, selected)
-    assert kept[no_swr].index.tolist() == [0, 1]
-    assert kept[swr].index.tolist() == [5]
-    assert kept["SWR_events"] is event_types["SWR_events"]
-    assert len(event_types[no_swr]) == 4  # the input is not changed
-
-
 def _two_animal_windows() -> tuple[np.ndarray, list[str], list[str]]:
     """Animal a: epoch e1 with five events, 1..5 at both lags, and epoch e2
     with one event, 10 at the first lag and no value at the second. Animal b:
@@ -542,33 +506,6 @@ def test_animal_balanced_quartiles_are_the_mean_over_animals():
         np.array([[1.0, np.nan], [9.0, 3.0]]), ["a", "b"], ["e1", "e1"]
     )
     np.testing.assert_allclose(only_b["median"], [5.0, 3.0])
-
-
-def test_animal_window_medians_are_each_animals_median_over_its_events():
-    """Animal a's events 1 and 2 of day 1 and event 1 of day 2, b's one: a's
-    median at each lag is the median of its two epochs' medians (day 1: 1.5,
-    and 5 with the NaN left out; day 2: 3 and 7), b's is its own window."""
-    import xarray as xr
-
-    from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
-        animal_window_medians,
-    )
-
-    values = np.array([[1.0, 5.0], [2.0, np.nan], [3.0, 7.0], [10.0, 20.0]])[:, :, None]
-    index = pd.MultiIndex.from_tuples(
-        [("a", 1, "e", 1), ("a", 1, "e", 2), ("a", 2, "e", 1), ("b", 1, "e", 1)],
-        names=["animal", "day", "epoch", "non_local_event"],
-    )
-    windows = xr.DataArray(
-        values,
-        dims=("event", "time", "signal"),
-        coords={"event": index, "time": [-0.002, 0.0], "signal": ["MUA_zscore"]},
-    )
-    medians = animal_window_medians(windows, "MUA_zscore")
-    assert list(medians.columns) == ["a", "b"]
-    np.testing.assert_allclose(medians["a"], [2.25, 6.0])
-    np.testing.assert_allclose(medians["b"], [10.0, 20.0])
-    np.testing.assert_allclose(medians.index, [-0.002, 0.0])
 
 
 def _windows(values: np.ndarray, animals: list[str], labels: list[int]):

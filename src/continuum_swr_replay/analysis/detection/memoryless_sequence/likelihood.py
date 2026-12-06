@@ -430,7 +430,7 @@ def clusterless_epoch_log_likelihood(
         )
     )
 
-    return _drop_the_unreachable_row(log_likelihood, time, encoding_model)
+    return drop_the_unreachable_row(log_likelihood, time, encoding_model)
 
 
 def window_midpoints_s(time: NDArray, config: MemorylessSequenceConfig) -> NDArray:
@@ -468,7 +468,7 @@ def window_midpoints_s(time: NDArray, config: MemorylessSequenceConfig) -> NDArr
     return midpoint_s
 
 
-def _drop_the_unreachable_row(
+def drop_the_unreachable_row(
     log_likelihood: NDArray, time: NDArray, encoding_model: dict
 ) -> EpochLikelihood:
     """Discard the final row and label the columns with their bin centers.
@@ -597,4 +597,4 @@ def sorted_spikes_epoch_log_likelihood(
             disable_progress_bar=True,
         )
     )
-    return _drop_the_unreachable_row(log_likelihood, time, encoding_model)
+    return drop_the_unreachable_row(log_likelihood, time, encoding_model)

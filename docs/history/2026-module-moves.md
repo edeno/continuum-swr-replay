@@ -1582,3 +1582,60 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 `bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
 `EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
 only from the repository root; the tests and the script now import it from the package.
+
+## Private names other modules import became public, 2026-12-06
+
+- `reported/behavior/common.py` helpers `_rows_where`, `_one_row`, `_finite`, `_without_value_note`,
+  `_not_stored_value`, `_summary_values`, `_bounded` are `rows_where`, `one_row`, `finite`, `without_value_note`,
+  `not_stored_value`, `summary_values`, `bounded` in the new `reported/series_values.py`; the rate, content and
+  mPFC builders import them from there.
+- `reported/events/common.py`: `_animal_range_values`, `_RUN_GROUPS`, `_per_spike_interval`, `_share_interval`,
+  `_interval_and_animals_positive` lost their underscore.
+- `detector_comparison/features`: `_grid_rows`, `_over_rows`; `memoryless_sequence/detect._is_above`;
+  `memoryless_sequence/likelihood._drop_the_unreachable_row`; `data_loaders/lfp._ripple_keys`;
+  `event_evidence/restriction_windows`: `_window_bounds`, `_check_facts_time`;
+  `event_evidence/state_evidence/windows`: `_valid_starts`, `_with_keys`;
+  `event_tables/_common._EVENT_SEQUENCE_TABLE_COLUMNS`; `runs/series_pieces._without_times`: all lost their underscore.
+  `series_pieces._status`, `_CURRENT` and `_DEVICE` stay private (see the commit message).
+
+## The cumulative drawer out of the held-out gain panels, 2026-12-06
+
+`visualization/heldout_gain_panels.draw_cumulative_by_animal` is `visualization/distribution_panels.draw_cumulative_by_animal`
+(the same body, its mean now taken with `shared_statistics.animal_mean`): the drawer of a cumulative distribution, a thin
+line per animal and their mean, which Figure 4c and Supplementary Figure S3b call. `heldout_gain_panels` keeps only the
+held-out gain drawing.
+
+## Definitions removed because nothing called them, 2026-12-06
+
+A syntax-tree pass found these without a caller in `src/` or `scripts/`; each was re-checked by grep and
+its tests went with it. Paths are under `src/continuum_swr_replay/`.
+
+| Place | Removed |
+|---|---|
+| `analysis/shared_statistics.py` | `benjamini_hochberg`, `akaike_information_criterion`, `bayesian_information_criterion`, `mcfadden_pseudo_r2`, `session_median_statistics`, `day_level_test`, `session_mean_curve`, `animal_balanced_curve`, `animal_curve_sem` (`signed_rank_p` stays: `estimand_summary` calls it) |
+| `analysis/behavior/` | `covariates/context.trial_context_at_times`, `covariates/definitions.QVALS_SOURCED_COVARIATES`, `QVALS_ROW_GATED_COVARIATES`, `design_constants.ARM_FE_PREDICTORS`, `spatial_mapping.map_estimate_to_patch`, the four ContFrag products of `covariates/interactions.INTERACTION_FACTORS` and `LEGACY_PRODUCT_NAMES` |
+| `analysis/constants.py` | `OUTCOME_TIME_SEMANTICS`, `BINS_PROBABILITY`, `BINS_DISTANCE_CM`, `BINS_HPD_CM`, `BINS_SPEED_CM_PER_SEC`, `DEFAULT_WINDOW_EVENT_TRIGGERED_SEC` |
+| `analysis/` (others) | `decode_quality/quality_metrics.compute_non_local_event_context`, `detection/memoryless_sequence/encoding.run_encoding`, `event_table.observed_intervals`, `detector_comparison/nonlocal_comparison.left_out_seconds`, `event_definition/swr_source.artifact_run_of`, `classified_table.assert_drawn_class_matches_ripples`, `event_evidence/nonlocal_restriction.STORED_FIT_KEYS`, `event_properties/content_along_arms.log2_density_ratio`, `event_statistics.animal_signal_levels`, `triggered_analysis.animal_window_medians`, `triggering_events_in`, `TRIGGERING_EVENT_TYPES`, `event_tables/_common.strict_mean`, `trajectory.uncertainty_extra`, `replay_models/rate/event_history._LIST_TYPE` |
+| `visualization/` | `figure_utilities`: `SLIDE_WIDTH`, `SLIDE_HEIGHT`, `PANEL_SINGLE_SQUARE`, `PANEL_SINGLE_TALL`, `PANEL_WIDE`, `PANEL_HALF`, the five `FIGURE_*_PANEL_*` sizes, `PAPER_PANEL_LABEL`, `figure_size_from_panels`, `validate_figure_quality`; `palettes`: `CONTFRAG_COLORS`, `build_arm_color_map`, `patch_grouped_arm_palette`, `_LEAF_ARMS` |
+| elsewhere | `runs/cli.fit_figure_parser`, `tables/standardization.z_reference_path`, `tables/versions.VERSION_TRIPLE`, `tables/session_keys.session_key_frame`; the `hash_stop_id` keywords `brain_area` and `event_source`; the `cache_key` parameter of `prepare_data.behavioral_context_cache_path` and `load_behavioral_context` |
+
+## One home for each scientific constant and rule, 2026-12-06
+
+Each constant and rule below had more than one copy; one stayed, the others import it. Values and
+results are unchanged. Paths are under `src/continuum_swr_replay/` unless they start with `scripts/`
+or `tests/`. Branch `one-definition`.
+
+| Old place | New place |
+|---|---|
+| `analysis/event_definition/nonlocal_event_rule.py`: `strict_overlap_matrix`, `positive_duration_interval_mask` | `intervals.py` |
+| `tests/analysis/event_definition/test_event_detection.py::TestStrictOverlapMatrix` | `tests/test_intervals.py` |
+| the containment test written in `classified_table.match_swr` and in `nonlocal_event_rule.classify_swr_overlap_geometry` | `intervals.strict_containment_matrix` |
+| the strict overlap test written in `analysis/detector_comparison/overlap.overlap_pairs` and the open one in `scripts/figures/generate_figure02.py:example_windows` | `intervals.strict_overlap_matrix` |
+| `analysis/event_properties/state_by_signal.STATE_THRESHOLD`, `analysis/event_definition/no_spike_periods.NO_SPIKE_THRESHOLD`, `analysis/event_evidence/participation.LOCAL_THRESHOLD` (a literal 0.8), the literal 0.8 of `scripts/figures/generate_figure02.py:example_windows` | `parameters.DEFAULT_NON_LOCAL_THRESHOLD`, the one probability above which the decoder is in a state |
+| the literal 4.0 of `speed_threshold` in `analysis/detection/swr_detectors.DETECTOR_SETTINGS` (four detectors) and `CAREY_SETTINGS` | `parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`, whose docstring now defines running (speed at or above it; a missing speed neither) |
+| `1 / SAMPLING_FREQUENCY` written by hand in `analysis/event_definition/classified_table.py`, `analysis/event_properties/triggered_analysis.py` and `scripts/event_properties/measure_event_speed.py` | `parameters.DECODE_SAMPLE_S` (the same float) |
+| `reported/behavior/rate.FIRST_SECOND`, `visualization/content_series_panels.FEW_EVENTS_S` | `analysis/replay_models/series_form.FIRST_SECOND` |
+| `analysis/detection/artifacts/features.MADN_FACTOR`, `analysis/detection/ripple_tetrodes.MADN_SCALE`, the literal 1.4826 of `analysis/event_properties/class_or_continuum.robust_sd` | `analysis/shared_statistics.MAD_TO_SD` |
+| `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
+| `visualization/series_figure_standards.rate_ratio`, and the inline `np.exp` of `reported/behavior/rate.py`'s rule-drop ends | `analysis/replay_models/series_readings.ratio_from_log`, which `as_ratio` calls for each of its three values |
+| `analysis/behavior/design_constants.RATE_BIN_S` | `analysis/replay_models/series_form.RATE_BIN_S`, beside `HISTORY_AXIS_CONSTANT_S`, which is one bin |
