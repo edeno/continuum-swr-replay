@@ -6,7 +6,7 @@ an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
 each animal's cohort rows once (every kind), and fits each animal, kind and
 model at each unit of the fit; the readings are made from the stored fits by
 ``read_rate_series.py``, the held-out comparison and the checks by
-``assess_rate_series.py``. ``launch_rate_series.py`` runs the stages in tmux
+``assess_rate_series.py``. ``launch_series.py`` runs the stages in tmux
 with many workers.
 
 Commands:

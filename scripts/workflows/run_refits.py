@@ -4,7 +4,7 @@
 The CPU fits of the older behavior model families that this workflow ran were
 retired on 2026-12-05 (``docs/history/2026-12-retired-model-families.md``); only
 the table runs are left. The rate, content and mPFC series are run by their own
-launcher, ``scripts/replay_models/rate/launch_rate_series.py``
+launcher, ``scripts/replay_models/launch_series.py``
 (``docs/rate_series.md``, ``docs/content_series.md``, ``docs/mpfc_series.md``).
 
 Each run is one command, the number of CPUs it gets and the runs it needs first.

@@ -749,7 +749,7 @@ A full run on several cards, with the shared launcher (it prints each stage's pi
 it in tmux; one command can hold several stages, run in order):
 
 ```bash
-L=scripts/replay_models/rate/launch_rate_series.py
+L=scripts/replay_models/launch_series.py
 python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --go
 python $L --run-dir $R --stages fit --gpus 2 3 --workers-per-gpu 2 --go
 python $L --run-dir $R --stages read summarize checks checks_summary \
@@ -825,7 +825,7 @@ nothing in the result):
 
 ```bash
 M=scripts/replay_models/mpfc
-L=scripts/replay_models/rate/launch_rate_series.py
+L=scripts/replay_models/launch_series.py
 D=Processed-Data/replay_content/models_mpfc_series
 
 # the fits, the readings and the checks (draft1)

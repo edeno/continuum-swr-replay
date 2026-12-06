@@ -710,6 +710,12 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 `swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
+### `scripts/replay_models/launch_series.py`
+
+Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
+
+`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
+
 ### `scripts/tables/assemble_replay_content_shards.py`
 
 Assemble disjoint Replay table shards into one canonical candidate bundle.
@@ -1219,12 +1225,6 @@ The collinearity gate of the rate series' covariates, on the analyzed visits.
 Fit the models of the visit rate series, and store the fits.
 
 `make_plan`, `main`
-
-### `scripts/replay_models/rate/launch_rate_series.py`
-
-Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
-
-`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
 
 ### `scripts/replay_models/rate/read_rate_series.py`
 

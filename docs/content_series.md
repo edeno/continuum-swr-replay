@@ -111,7 +111,7 @@ so far are drafts, and no value from them is a reported number.
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
 | The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/content_series_family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
-| The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/rate/launch_rate_series.py` ([rate_series.md](rate_series.md), "How to run") |
+| The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
 (`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content_series_readings.fitted_share_tables`): the tables of the
@@ -190,7 +190,7 @@ The plan (`run.json`) records these settings, each the `plan` command's default:
 models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and
 `--n-draws` 2000. The plan command is not stored, so it is written from these settings and
 `fit_content_series.py plan --help` (`plan` is its own subcommand; `--help` without it lists only `cohort` and `fit`). The
-launcher is the rate series' (`launch_rate_series.py` launches the family its plan names). The stages, devices, resume rules and the
+launcher is the one of every series (`launch_series.py` launches the family its plan names). The stages, devices, resume rules and the
 examples with a simulated response are in [rate_series.md](rate_series.md), "How to run"; the examples there are simulated
 runs, the commands below are those of the real run.
 
@@ -198,7 +198,7 @@ runs, the commands below are those of the real run.
 S=scripts/replay_models
 python $S/content/fit_content_series.py plan --run-id real-draft5 --response real --allow-real-response
 R=$CSR_PROCESSED_DATA_DIR/replay_content/models_content_series/real-draft5__response-real
-python $S/rate/launch_rate_series.py --run-dir $R --allow-real-response \
+python $S/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary \
     --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
 ```

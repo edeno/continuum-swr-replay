@@ -98,6 +98,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 `analysis/replay_models/content/content_series_family.py`,
 `analysis/replay_models/mpfc/mpfc_series_family.py`); `analysis/replay_models/families/`
 imports the three, so that every series script, which imports it, knows every family.
+- `launch_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 Step 6: the rate series, fitted on the canonical tables; Figures 3 and 6 and Supplementary Figures S4 and S5 read its stored fits (`paths.RATE_SERIES_RUN`).
@@ -105,15 +106,14 @@ Step 6: the rate series, fitted on the canonical tables; Figures 3 and 6 and Sup
 - `fit_rate_series.py` — the rate series' runner: `plan` a run (its response, animals, kinds, models, units of the fit and settings), make each animal's cohort rows once (`cohort`), and fit each animal, kind and model at the animal and at the day (`fit`; a day holds the penalties of the animal fit of the same run); stores the fits whole under `models_rate_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. The response `simulated:<scenario>:<seed>` draws events on the real visits from a planted truth (`simulated_response`); `real` is refused without `--allow-real-response`.
 - `read_rate_series.py` — from the stored fits, without a new fit: the unit tables (`read`), the plain rates and the event rule's drop (`rates`), and the readings over animals and over days (`summarize`).
 - `assess_rate_series.py` — the held-out comparison (`heldout`, `heldout_summary`; folds, blocks of visits and penalties are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
-- `launch_rate_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
 Step 6: the content series, fitted on the canonical tables; Figures 5 and 6 and Supplementary Figure S5 read its stored fits (`paths.CONTENT_SERIES_RUN`).
-- `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.
+- `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/launch_series.py`.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
 Step 6: the mPFC series, fitted on mPFC spikes and the canonical event tables; Figure 7 reads its stored fits (`paths.MPFC_SERIES_RUN`).
-- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`, whose stages are in `analysis/replay_models/mpfc/mpfc_series_family.py` and `mpfc_series_stages.py`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
+- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`, whose stages are in `analysis/replay_models/mpfc/mpfc_series_family.py` and `mpfc_series_stages.py`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/launch_series.py`.
 - `read_mpfc_series.py` — from the stored fits, without a new fit: each day's and model's per-cell readings (`read`) and the readings over cells, days and animals with each model beside its variants, and for a simulated run the readings joined to their truth (`summarize`).
 - `assess_mpfc_series.py` — the held-out comparison per cell on blocks of visits (`heldout`, `heldout_summary`; folds, blocks, penalties and models are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
 
@@ -137,7 +137,7 @@ The last step: each script draws one figure from stored outputs and the committe
 
 ## `workflows/` — runners that run other scripts
 A convenience over steps 1 to 5: it runs the table builders in dependency order.
-- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
+- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/launch_series.py`.
 
 ## `checks/` — parity, audits, checks and doc writers
 Not on the path to a figure: it checks and audits the other steps and writes the generated documents.
