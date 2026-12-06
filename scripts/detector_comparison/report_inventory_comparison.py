@@ -4,7 +4,8 @@
 Reads the per-epoch tables ``scripts/detector_comparison/run_inventory_comparison.py`` wrote
 for the run's ``ok`` epochs, concatenated, and its ``manifest.json``. Writes
 plain tables, one CSV each, to ``<inventory run>/report/`` with a
-``report.md`` that captions them. Design:
+``report.md`` that captions them, opening with an index of the tables by the
+question each answers (``inventory_report.REPORT_GROUPS``). Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``
 (Reporting).
 
@@ -27,6 +28,7 @@ from pathlib import Path
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.detector_comparison.inventory_report import (
     TABLE_CAPTIONS,
+    index_lines,
     report_tables,
 )
 from continuum_swr_replay.analysis.detector_comparison.report_inputs import read_run
@@ -73,6 +75,9 @@ def write_report(run_dir: Path) -> list[Path]:
         f"({status.get('ok', 0)} ok epochs, {status.get('failed', 0)} failed, "
         f"and {outside} analyzed epochs of the epoch register outside the run).",
         "",
+        "## The tables by question",
+        "",
+        *index_lines(),
         "## Tables",
         "",
     ]

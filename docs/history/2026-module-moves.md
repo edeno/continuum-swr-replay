@@ -2246,3 +2246,11 @@ read the column (`nonlocal_comparison.read_comparison` and `agreement_matrix.rea
 | `report_inputs.PENDING`, `PENDING_DETECTORS`, `PENDING_SENTENCE`, `with_pending` (removed) | |
 | `report_inputs.caption_with_pending` (removed) | the captions in `inventory_report.TABLE_CAPTIONS`, joined as written |
 | the `pending` column of every report table (removed) | |
+
+## The inventory comparison report's tables by question, 2026-12-06
+
+The lead asked to keep all 18 tables and organize them better. No file is renamed or moved and no
+table's content changes. `report.md` opens with an index of the tables in seven groups, by the question
+each answers, with who reads each, and lists the tables' sections in that order (they were in build
+order). The groups are one structure, `inventory_report.REPORT_GROUPS`, from which the index and
+`TABLE_CAPTIONS`' order are made. `epoch_status` moved below the other table functions, body unchanged.

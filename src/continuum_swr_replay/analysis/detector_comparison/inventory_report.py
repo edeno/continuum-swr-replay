@@ -1,7 +1,8 @@
 """The inventory comparison report's tables: a run's counts per session and per animal.
 
 ``scripts/detector_comparison/report_inventory_comparison.py`` reads the run and writes
-what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`.
+what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`, in
+the order of :data:`REPORT_GROUPS`, the tables grouped by the question each answers.
 Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``
 (Reporting).
@@ -228,7 +229,112 @@ _TOPICS: Mapping[str, tuple[str, str, str]] = MappingProxyType(
     }
 )
 
-TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
+_REPORT_ONLY = "the report only"
+_DIRECTIONAL_READERS = (
+    "the events summary and Figure 2 (`nonlocal_comparison.read_comparison`) "
+    "and Figure S2's detector matrix (`agreement_matrix.read_directional`)"
+)
+
+REPORT_GROUPS: Mapping[str, Mapping[str, tuple[str, str]]] = MappingProxyType(
+    {
+        "Agreement between detectors": {
+            "directional": (
+                "Of one detector's events, how many overlap an event of another?",
+                _DIRECTIONAL_READERS,
+            ),
+            "match_strength": (
+                "How many of those matches hold under stricter rules than any overlap?",
+                _REPORT_ONLY,
+            ),
+            "recount": (
+                "Does merging the state-space fragments across short gaps change "
+                "the agreement?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Timing of overlapping events": {
+            "overlap": (
+                "How long do overlapping events overlap, and what is their IoU?",
+                _REPORT_ONLY,
+            ),
+            "boundary_offsets": (
+                "How far apart are the onsets and offsets of overlapping events?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Time covered": {
+            "time_coverage": (
+                "How much of a pair's shared exposure do their events cover?",
+                _REPORT_ONLY,
+            ),
+            "no_detector_time": (
+                "How much of the shared exposure does no detector cover?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Counts and what was left out": {
+            "counts": (
+                "How many events does each detector find, and how many are eligible?",
+                _REPORT_ONLY,
+            ),
+            "native_durations": (
+                "How long are each detector's events?",
+                _REPORT_ONLY,
+            ),
+            "set_aside": (
+                "Which events were set aside, and why?",
+                _REPORT_ONLY,
+            ),
+            "exclusion": (
+                "How much time does each comparison share, and why is the rest "
+                "excluded?",
+                _REPORT_ONLY,
+            ),
+        },
+        "SWR labels under each SWR definition": {
+            "swr_matrix": (
+                "What share of each sequence cohort does each SWR definition "
+                "call non-SWR?",
+                _REPORT_ONLY,
+            ),
+            "paired_labels": (
+                "Do two overlapping sequence events get the same SWR label?",
+                _REPORT_ONLY,
+            ),
+            "definition_disagreement": (
+                "How many sequence events do the SWR definitions label differently?",
+                _REPORT_ONLY,
+            ),
+        },
+        "What pairwise counts miss": {
+            "cells": (
+                "Which events does one detector alone find, which SWRs no "
+                "decoder, which sequences no trigger?",
+                _REPORT_ONLY,
+            ),
+            "components": (
+                "How large are the chains of overlapping events?",
+                _REPORT_ONLY,
+            ),
+        },
+        "The run": {
+            "epochs": (
+                "Which epochs are ok or failed, and which detectors were unavailable?",
+                _REPORT_ONLY,
+            ),
+            "unavailable_detectors": (
+                "Which detector observed nothing in which session, and why?",
+                _REPORT_ONLY,
+            ),
+        },
+    }
+)
+"""The report's tables grouped by the question each answers, in the order
+``report.md`` lists them: group title -> table -> (its question, who reads it).
+A table is a base name: ``epochs`` and ``unavailable_detectors`` are one file
+each, every other is ``<table>_by_session`` and ``<table>_by_animal``."""
+
+_RUN_CAPTIONS: Mapping[str, str] = MappingProxyType(
     {
         "epochs": (
             "Every epoch of the run: ok or failed (with the manifest's reason "
@@ -239,37 +345,49 @@ TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
             "Each session and detector with no observed time, and the reason "
             "its observation table gives."
         ),
-        **{
-            f"{topic}_{level}": f"{what} {detail}"
-            for topic, (what, by_session, by_animal) in _TOPICS.items()
-            for level, detail in (("by_session", by_session), ("by_animal", by_animal))
-        },
     }
 )
-"""Every report table, in the order ``report.md`` lists it, with its caption."""
 
 
-def epoch_status(manifest: Mapping) -> pd.DataFrame:
-    """Every epoch of the run: its status, reason and unavailable detectors.
+def _captions(table: str) -> dict[str, str]:
+    """The files of one table of :data:`REPORT_GROUPS`, with their captions."""
+    if table in _RUN_CAPTIONS:
+        return {table: _RUN_CAPTIONS[table]}
+    what, by_session, by_animal = _TOPICS[table]
+    return {
+        f"{table}_by_session": f"{what} {by_session}",
+        f"{table}_by_animal": f"{what} {by_animal}",
+    }
 
-    A failed epoch's reason is its record's ``reason``, or else its
-    ``error``.
-    """
-    rows = []
-    for identifier, record in sorted(manifest["epochs"].items()):
-        unavailable = sorted(record.get("unavailable", {}))
-        rows.append(
-            {
-                "epoch_id": identifier,
-                "status": record["status"],
-                "reason": record.get("reason") or record.get("error", ""),
-                "unavailable_detectors": "; ".join(unavailable),
-            }
-        )
-    return pd.DataFrame(
-        rows, columns=["epoch_id", "status", "reason", "unavailable_detectors"]
-    )
 
+TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
+    {
+        name: caption
+        for tables in REPORT_GROUPS.values()
+        for table in tables
+        for name, caption in _captions(table).items()
+    }
+)
+"""Every report table, in the order ``report.md`` lists it (:data:`REPORT_GROUPS`'),
+with its caption."""
+
+
+def index_lines() -> list[str]:
+    """``report.md``'s index: each group of :data:`REPORT_GROUPS`, and under it
+    each table with its question and who reads it."""
+    lines = []
+    for group, tables in REPORT_GROUPS.items():
+        lines += [f"### {group}", ""]
+        lines += [
+            f"- `{table}`: {question} Read by {read_by}."
+            for table, (question, read_by) in tables.items()
+        ]
+        lines += [""]
+    return lines
+
+
+# Agreement between detectors (``oriented_pairs`` also gives the timing of
+# overlapping events, ``boundary_offsets``)
 
 COVERED_FRACTIONS = (0.5, 0.9)
 """The fractions of a source event one target event must cover (match_strength)."""
@@ -382,6 +500,9 @@ def match_strength_by_animal(by_session: pd.DataFrame) -> pd.DataFrame:
         available=by_session.available,
     )
     return _with_proportions(pooled)
+
+
+# SWR labels under each SWR definition
 
 
 def swr_matrix_by_animal(matrix: pd.DataFrame) -> pd.DataFrame:
@@ -551,6 +672,31 @@ def _count_by(
         .groupby(list(keys))
         .agg(n=(column, "size"), **{f"n_{v}": (f"n_{v}", "sum") for v in values})
         .reset_index()
+    )
+
+
+# The run
+
+
+def epoch_status(manifest: Mapping) -> pd.DataFrame:
+    """Every epoch of the run: its status, reason and unavailable detectors.
+
+    A failed epoch's reason is its record's ``reason``, or else its
+    ``error``.
+    """
+    rows = []
+    for identifier, record in sorted(manifest["epochs"].items()):
+        unavailable = sorted(record.get("unavailable", {}))
+        rows.append(
+            {
+                "epoch_id": identifier,
+                "status": record["status"],
+                "reason": record.get("reason") or record.get("error", ""),
+                "unavailable_detectors": "; ".join(unavailable),
+            }
+        )
+    return pd.DataFrame(
+        rows, columns=["epoch_id", "status", "reason", "unavailable_detectors"]
     )
 
 

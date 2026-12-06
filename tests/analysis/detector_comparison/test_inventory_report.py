@@ -243,3 +243,39 @@ def test_match_strength_refuses_a_directional_count_it_cannot_reproduce():
     )
     with pytest.raises(ValueError, match="n_matched 2 in the directional table"):
         report.match_strength_by_session(pairs, directional)
+
+
+def test_every_table_is_in_exactly_one_question_group():
+    """The groups are the one declaration of the tables' order: each table the
+    report writes is in one group, and the captions follow the groups."""
+    members = [table for tables in report.REPORT_GROUPS.values() for table in tables]
+
+    assert len(members) == len(set(members))
+    assert set(members) == {"epochs", "unavailable_detectors", *report._TOPICS}
+    expected = [
+        name
+        for table in members
+        for name in (
+            [table]
+            if table in {"epochs", "unavailable_detectors"}
+            else [f"{table}_by_session", f"{table}_by_animal"]
+        )
+    ]
+    assert list(report.TABLE_CAPTIONS) == expected
+
+
+def test_the_index_names_every_table_under_its_group_with_its_readers():
+    lines = report.index_lines()
+    text = "\n".join(lines)
+
+    position = -1
+    for group, tables in report.REPORT_GROUPS.items():
+        assert text.index(group) > position
+        for table, (question, read_by) in tables.items():
+            line = next(line for line in lines if line.startswith(f"- `{table}`"))
+            assert question in line and read_by in line
+            assert text.index(line) > text.index(group)
+            position = text.index(line)
+    directional = report.REPORT_GROUPS["Agreement between detectors"]["directional"]
+    assert "read_comparison" in directional[1]
+    assert "read_directional" in directional[1]
