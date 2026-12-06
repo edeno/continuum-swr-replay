@@ -2,9 +2,9 @@
 
 The single in-code home for "when is this covariate known relative to the response?".
 The three availability frozensets are DERIVED from ``COVARIATE_DEFINITIONS``
-(each covariate's ``Availability`` field) — the covariate-provenance CSV that
-``tests/analysis/replay_models/test_provenance_csv.py`` reads is a cross-check
-reference, not the source; editing that CSV does not change enforcement. Two distinct leaks
+(each covariate's ``Availability`` field); a covariate-provenance audit CSV of
+2026-09 (not kept in the repository) was only a cross-check reference, never the
+source. Two distinct leaks
 get two distinct remedies (see :func:`assert_predictor_timing`):
 
 - **POST_OUTCOME** — carries a current-trip value update

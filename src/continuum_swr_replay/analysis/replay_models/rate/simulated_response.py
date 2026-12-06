@@ -64,8 +64,8 @@ Where each nuisance value comes from (none is computed from the real
 response here):
 
 - :data:`HISTORY_BANDS` and :data:`VISIT_SD`: the nuisance-structure study
-  (``.claude/research/2026-11-20-regression-prototypes/rate_nuisance_structure/``,
-  ``nuisance_kernel.csv`` column ``est_re``, ``nuisance_visit_sd.csv`` column
+  (the 2026-11-20 regression-prototypes study of the nuisance structure,
+  scratch not in the repository: ``nuisance_kernel.csv`` column ``est_re``, ``nuisance_visit_sd.csv`` column
   ``visit_sd``): fitted to the real events with the lead's permission (D17).
   That study states that its visit SD is too small by about 35 to 40 % and
   that its draws are less clustered than the real events.

@@ -585,8 +585,8 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     (``continuous_cohort``).
 
     Simulation, 200 such sessions (seeds 9100 to 9299; script
-    ``.claude/research/2026-11-20-regression-prototypes/
-    rate_cross_kind_calibration/cross_kind_ct.py``, output
+    ``cross_kind_ct.py`` of the 2026-11-20 regression-prototypes study of the
+    cross-kind calibration, scratch not in the repository, output
     ``cross_kind_ct_r0.3_a0.0_b2.0.txt``; the numbers are in
     ``docs/rate_series.md``, "Calibration of the history models"). The KS
     statistic of the true model is beyond its band in 0.105 +/- 0.022 of the
