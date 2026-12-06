@@ -17,9 +17,9 @@ def test_a_row_of_a_scored_interval_not_requested_is_refused():
     intervals = pd.DataFrame({"first_row": [2, 4], "n_rows": [3, 3]})
 
     with pytest.raises(RuntimeError, match="1 rows of scored intervals"):
-        feature_epoch._require_requested(rows, intervals)
-    feature_epoch._require_requested(rows, intervals.iloc[:1])
+        feature_epoch.require_requested(rows, intervals)
+    feature_epoch.require_requested(rows, intervals.iloc[:1])
     # an interval with no row asks for none
-    feature_epoch._require_requested(
+    feature_epoch.require_requested(
         rows, pd.DataFrame({"first_row": [9], "n_rows": [0]})
     )

@@ -77,41 +77,37 @@ Usage
 from __future__ import annotations
 
 import argparse
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
 import pandas as pd
 
-for _cat in (UserWarning, FutureWarning, DeprecationWarning):
-    warnings.filterwarnings("ignore", category=_cat)
-
-from continuum_swr_replay.analysis.event_definition.immobility import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
 )
-from continuum_swr_replay.analysis.event_evidence.spike_evidence import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     SPIKE_EVIDENCE_METRICS,
 )
-from continuum_swr_replay.analysis.event_evidence.spike_evidence_epoch import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.spike_evidence_epoch import (
     analyze_session,
 )
-from continuum_swr_replay.analysis.event_properties import (  # noqa: E402
+from continuum_swr_replay.analysis.event_properties import (
     event_statistics,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
+from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_decode_files,
 )
-from continuum_swr_replay.decoding.files import (  # noqa: E402
+from continuum_swr_replay.decoding.files import (
     DETECTOR_SUFFIX,
     decode_paths,
     epoch_identifier_of,
 )
-from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
+from continuum_swr_replay.decoding.identifiers import (
     parse_epoch_identifier,
 )
-from continuum_swr_replay.paths import processed_data_dir  # noqa: E402
-from continuum_swr_replay.tables.io import write_atomically  # noqa: E402
-from continuum_swr_replay.visualization.spike_evidence_figures import (  # noqa: E402
+from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.tables.io import write_atomically
+from continuum_swr_replay.visualization.spike_evidence_figures import (
     render_session_figures,
 )
 

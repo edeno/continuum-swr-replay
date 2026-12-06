@@ -8,7 +8,7 @@ the memoryless run's record (:func:`memoryless_input_mismatch`), computes the
 spike evidence on the rows of the compared events, and returns the
 ``features``, ``pair_membership`` and ``rejection`` tables with the epoch's
 record. An input that is not the comparison's or the memoryless run's raises
-:class:`_EpochRefused`.
+:class:`EpochRefused`.
 
 Run by ``scripts/detector_comparison/run_event_features.py``, which writes the
 tables (``feature_run.output_paths``) and the run's manifest.
@@ -108,11 +108,11 @@ INVENTORY_TABLES = (
 """The comparison's stored tables an epoch reads."""
 
 
-class _EpochRefused(Exception):
+class EpochRefused(Exception):
     """The epoch's inputs are not the comparison's; the message says why."""
 
 
-def _require_requested(rows: NDArray[np.bool_], intervals: pd.DataFrame) -> None:
+def require_requested(rows: NDArray[np.bool_], intervals: pd.DataFrame) -> None:
     """Raise unless every row of every interval had its evidence computed.
 
     A row not computed reads NaN as an invalid row does, so an interval left
@@ -237,7 +237,7 @@ def epoch_tables(
 
     Raises
     ------
-    _EpochRefused
+    EpochRefused
         The decode's detector, the decode or the marks are not the ones the
         memoryless run read (its manifest record of the epoch).
     ValueError
@@ -297,7 +297,7 @@ def epoch_tables(
             },
         )
         if reason is not None:
-            raise _EpochRefused(reason)
+            raise EpochRefused(reason)
     encoding = encoding_inputs(marks["encoding_model"])
     environment = encoding["env"]
     traces = RowTraces.from_frame(dot, spike_times)
@@ -324,7 +324,7 @@ def epoch_tables(
 
     intervals = compared[list(INVENTORY_DTYPES)]
     engagement = interval_features(traces, intervals, sample_interval_s=DECODE_SAMPLE_S)
-    _require_requested(rows, engagement)
+    require_requested(rows, engagement)
 
     stops = analyzed_time.read_swr_table(
         stop_table,

@@ -1566,3 +1566,11 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 | `scripts/event_evidence/run_state_evidence.py`: `OKABE_ITO`, `BOUT_FIGURE`, `CALIBRATION_FIGURE`, `BIN_CENTERS`, `figure_bouts`, `figure_calibration`, `figure_silence`, `_error_bars`, `_plot_estimates` | `visualization/state_evidence_panels.py` |
 | `scripts/event_evidence/run_state_evidence.py`: `LabelSet`, `label_probabilities`, `checked_halves` | removed |
 | `tests/scripts/event_evidence/test_run_state_evidence.py::test_points_without_an_interval_get_no_bar` | `tests/visualization/test_state_evidence_panels.py` |
+
+## Names after the runner moves, 2026-12-05
+
+- `state_evidence/epoch.label_set_table` is `epoch_rows`: with the label sets gone it makes the epoch's rows.
+- `detector_comparison/feature_epoch._EpochRefused` and `_require_requested` are `EpochRefused` and
+  `require_requested`: the event-features runner and a test import them.
+- `scripts/event_evidence/analyze_event_spike_evidence.py` no longer ignores every `UserWarning`,
+  `FutureWarning` and `DeprecationWarning` from its import on (the last of the blanket warning filters).

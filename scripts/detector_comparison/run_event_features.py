@@ -106,7 +106,7 @@ from continuum_swr_replay.analysis.detector_comparison.evidence import (  # noqa
     BLOCK_ROWS,
 )
 from continuum_swr_replay.analysis.detector_comparison.feature_epoch import (  # noqa: E402
-    _EpochRefused,
+    EpochRefused,
     epoch_tables,
 )
 from continuum_swr_replay.analysis.detector_comparison.feature_run import (  # noqa: E402
@@ -238,13 +238,13 @@ def run_epoch(
     record: dict[str, Any] = {}
     try:
         if identifier not in decode_sha256:
-            raise _EpochRefused(
+            raise EpochRefused(
                 f"Comparison run {inventory_dir.name} has no ok record of the epoch."
             )
         path = inventory_run.decode_path(identifier)
         record["decode"] = {"path": str(path), "sha256": sha256_file(path)}
         if record["decode"]["sha256"] != decode_sha256[identifier]:
-            raise _EpochRefused(
+            raise EpochRefused(
                 f"The decode's sha256 {record['decode']['sha256'][:12]} is not the "
                 f"{decode_sha256[identifier][:12]} comparison run "
                 f"{inventory_dir.name} recorded: its tables are not of this decode."
@@ -261,7 +261,7 @@ def run_epoch(
             output_paths(identifier, output_dir),
             inventory_run.stamped_tables(tables, stamp),
         )
-    except _EpochRefused as refused:
+    except EpochRefused as refused:
         replace_outputs(output_paths(identifier, output_dir), {})
         record = _failed(record, reason=str(refused))
     except Exception as error:  # recorded; the run goes on

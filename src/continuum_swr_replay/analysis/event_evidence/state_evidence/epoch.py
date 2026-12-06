@@ -353,7 +353,7 @@ def epoch_table(
         log(f"{name} evidence: {clock.perf_counter() - started:.0f} s")
         del terms, encoding
 
-    table, checks["windows"] = label_set_table(
+    table, checks["windows"] = epoch_rows(
         epoch_id,
         windows,
         cv,
@@ -367,7 +367,7 @@ def epoch_table(
     return table, checks
 
 
-def label_set_table(
+def epoch_rows(
     epoch_id: str,
     windows: pd.DataFrame,
     cv: pd.DataFrame,
