@@ -56,7 +56,14 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Likelihood,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: F401
+from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
+    SessionData,
+    in_null_space,
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (  # noqa: F401
     BIN_S,
     DATA_SETS,
     GRID,
@@ -70,13 +77,6 @@ from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: F
     find_rscript,
     make_data,
     stop_bins,
-)
-from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
-from continuum_swr_replay.analysis.regression.reml import (
-    PenaltyBlock,
-    SessionData,
-    in_null_space,
-    select_penalties,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json

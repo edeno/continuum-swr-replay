@@ -1657,3 +1657,17 @@ commit 6d2b7fa7a.
 - `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
   the imported package lives in, not from a fixed folder.
 - `scripts/checks/table_parity.py` no longer edits `sys.path`.
+
+## Modules that only check results got a `validation` subpackage, 2026-12-06
+
+Branch `validation-package`. Nothing in the package outside a `validation` subpackage imports them
+(`tests/repository/test_import_layering.py`, rule `validation_imported_only_by_validation`); the scripts under
+`scripts/checks/` and the tests do.
+
+| Old place | New place |
+|---|---|
+| `analysis/regression/reference_cases.py` | `analysis/regression/validation/reference_cases.py` |
+| `analysis/regression/mgcv_data_sets.py` | `analysis/regression/validation/mgcv_data_sets.py` |
+| `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
+| `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
+| `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |

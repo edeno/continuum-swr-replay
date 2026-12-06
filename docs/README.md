@@ -124,7 +124,11 @@ layer above:
    (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
    `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
-   which any `analysis/` package may import; `literature_survey.py` computes the
+   which any `analysis/` package may import; `regression/validation/` and
+   `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
+   reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published
+   one): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
+   and the tests do; `literature_survey.py` computes the
    replay-study survey's numbers and needs no lab data.
 2. **`analysis/`**: one package per question, in the order below. In Part 1 and Part 2 each imports only the
    packages before it, and `detector_comparison` and `event_properties` (same rank) do not import

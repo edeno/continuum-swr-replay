@@ -72,12 +72,14 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import find_rscript
 from continuum_swr_replay.analysis.regression.pspline import (
     PSplineBasis,
     sum_to_zero_constraint,
 )
 from continuum_swr_replay.analysis.regression.responses import fit_responses
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    find_rscript,
+)
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms

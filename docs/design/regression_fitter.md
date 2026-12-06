@@ -709,7 +709,7 @@ it would fit one intercept, or one set of arm effects, for all the unit's sessio
 intercept copy that fails the support rule, or that the refit leaves
 out (a session with no event), drops that session's rows, counted under `rows_dropped`.
 A unit of one session is the per-session fit, bit for bit: the stored per-session
-references pass unedited (`analysis/regression/reference_cases.py::_records` checks that
+references pass unedited (`analysis/regression/validation/reference_cases.py::_records` checks that
 `fit_by` is `"session"` and that `sessions` repeats the record's own session before it
 leaves the two fields out of the comparison).
 

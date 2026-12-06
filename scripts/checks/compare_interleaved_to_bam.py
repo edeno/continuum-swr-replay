@@ -57,7 +57,12 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import (
+from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
+from continuum_swr_replay.analysis.regression.response_search import (
+    select_response_penalties,
+)
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
     GRID,
     HI,
     LO,
@@ -66,11 +71,6 @@ from continuum_swr_replay.analysis.regression.mgcv_data_sets import (
     SMOOTHS,
     find_rscript,
     make_data,
-)
-from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
-from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
-from continuum_swr_replay.analysis.regression.response_search import (
-    select_response_penalties,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
