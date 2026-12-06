@@ -131,9 +131,9 @@ tests/                     # pytest suite — see tests/README.md
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
 > **Each series' models are one table in its module**: the rate series'
-> `visit_rate.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`,
-> mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content_series.MODELS`
-> (`src/continuum_swr_replay/analysis/replay_models/content/content_series.py`,
+> `models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/models.py`,
+> mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content.models.MODELS`
+> (`src/continuum_swr_replay/analysis/replay_models/content/models.py`,
 > [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/mpfc_series.py`,
 > [docs/mpfc_series.md](mpfc_series.md)). The older behavior model families (the content ladders and
 > contrasts, choice, stay/leave, the ripple-power model, the stop statistics) were retired on 2026-12-05
@@ -373,10 +373,10 @@ Task-relevant derived variables:
 
 The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
-(`analysis/replay_models/rate/visit_rate.py`): Poisson with a `log(exposure)`
+(`analysis/replay_models/rate/models.py`, fitted by `rate/fit.py`): Poisson with a `log(exposure)`
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
-(`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
+(`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
@@ -385,7 +385,7 @@ each curve's stiffness by REML, and a day's fit holds its animal's. The old rate
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks
-(`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`), and
+(`rate/model_checks.py`, bound to a fit of the series by `rate/checks.py`), and
 [docs/content_series.md](content_series.md) for the content series. Both series are launched by
 `scripts/replay_models/launch_series.py`.
 
@@ -548,9 +548,9 @@ Each builder's statistics:
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
 - behavior: the rate and the content series. The rate series' values
   (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
-  (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
+  (`rate/summaries.py`: `summarize_estimands`, the curves over animals), the plain rates
   (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
-  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/rate_series_comparison.py`:
+  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/comparison.py`:
   `gain_summary`), and a stored summary on the log scale read as a ratio and a curve's highest point
   (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
   (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed

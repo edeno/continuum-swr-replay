@@ -1732,7 +1732,7 @@ address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole mo
 commit that moves a class whose instances the pinned runs store adds its row there, and
 `tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
 in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
-are deleted at the next refit of the series. No class has moved yet.
+are deleted at the next refit of the series. No class had moved then.
 
 ## The behavioral session cache leaves the table builder, 2026-12-06
 
@@ -1750,3 +1750,114 @@ and those two scripts pass their `--behavior-cache-dir` down.
 | `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
 | `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
 | `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |
+
+## The rate series' modules named by their role, 2026-12-06
+
+In each series' folder (`analysis/replay_models/rate/`, `content/`, `mpfc/`) a file name says one
+role: `models.py` (the columns, the term keys, the table of models), `fit.py`, `readings.py` (what
+is read from one fit), `family.py` (the family's entry for the runner), `comparison.py` (the
+held-out comparison), `checks.py`, `simulation.py`, `io.py`. The rate series' modules moved whole
+(`git mv`); names and bodies are unchanged. `rate/visit_rate_statistics.py` keeps its name:
+`statistics` is a standard-library module that a module of the package may not shadow
+(`tests/repository/test_package_dir_shadows_no_stdlib.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/rate_series_family.py` | `analysis/replay_models/rate/family.py` |
+| `analysis/replay_models/rate/rate_series_comparison.py` | `analysis/replay_models/rate/comparison.py` |
+| `analysis/replay_models/rate/series_checks.py` | `analysis/replay_models/rate/checks.py` |
+| `analysis/replay_models/rate/simulated_response.py` | `analysis/replay_models/rate/simulation.py` |
+| `analysis/replay_models/rate/series_io.py` | `analysis/replay_models/rate/io.py` |
+| `tests/analysis/replay_models/rate/test_rate_series_comparison.py`, `test_rate_series_comparison_unchanged.py` | `test_comparison.py`, `test_comparison_unchanged.py` |
+| `tests/analysis/replay_models/rate/test_series_checks.py`, `test_simulated_response.py`, `test_series_io.py` | `test_checks.py`, `test_simulation.py`, `test_io.py` |
+
+`rate/visit_rate.py` was split along its section headers. Names and bodies are unchanged;
+importers read the models as `rate_models` and the readings as `rate_readings`. The names
+`visit_rate` re-exported from `series_form`, `visit_cohort` and `regression.terms` are re-exported
+by `models.py`. `model_reads` stayed with the fit: it reads `RATE_FAMILY`. The fit, the family of a
+fit and the counts along each curve's axis stay in `visit_rate.py`: the rate family's digest,
+which each stored fit's header records, names `visit_rate.axis_counts`. `runs/stored_objects.MOVED`
+maps the stored `visit_rate.SeriesModel` and `visit_rate.CohortRows`.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: the columns (`REW_X_VALUE`, `EVIDENCE`, `NEUTRAL_FILLED`, `WELLS`, `WELL_COLUMNS`, `BASELINE`), the term keys (`*_KEY`, `APPLIES`, `COUNT_AFTER`, `COUNT_TERMS`, `curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `TERMS`), the table of models (`SeriesModel`, `BASE`, `SUPPLEMENTAL`, `MODELS`, `VARIANTS`, `ALL_MODELS`, `on_b4`), the curves' names (`*_TERM`, `COUNT_CURVE_TERMS`), `DERIVED_TIMING`, `timing_atoms`, `terms_of`, `model_terms`, `READ_SLOPES`, `build_visit_rate_design` | `rate/models.py` (new) |
+| `rate/visit_rate.py`: `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows` | `rate/readings.py` (new) |
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | stay |
+
+A digest stored with a run names objects by the addresses of the run's commit. From 2026-12-06 the
+rate family's digest (`rate/io.family_digest`) reads each address through
+`runs/stored_objects.stored_address`, the inverse of `MOVED`, so a move entered there does not
+change the digest and `load_fit` still reads the pinned run's fits
+(`tests/analysis/replay_models/rate/test_io.py` holds the pinned run's digests).
+
+The fit side followed: `rate/visit_rate.py` moved whole to `rate/fit.py` (`git mv`; its test
+`test_visit_rate.py` to `test_fit.py`), importers read it as `rate_fit` (`rate_fitting` in
+`rate/family.py`, whose function `rate_fit` takes that name). The counts along each curve's axis
+stay beside the fit, because `RATE_FAMILY` holds `axis_counts`. `runs/stored_objects.MOVED` maps
+the stored `visit_rate.SeriesFamily`, `visit_rate.VisitRateFit` and `visit_rate.axis_counts` to
+`rate.fit`, so the stored fits load and the family digest is unchanged.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | `rate/fit.py` |
+
+`rate/visit_rate_statistics.py` (the readings over units and over animals) moved whole to
+`rate/summaries.py`, the scheme's name for it (`statistics` would shadow the standard library's
+module), with its test (`test_visit_rate_statistics.py` to `test_summaries.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/visit_rate_statistics.py` | `analysis/replay_models/rate/summaries.py` |
+
+The two private names of `rate/models.py` that `rate/fit.py` imports became public (same module,
+same body): `_model` is `model_spec` (the bare `model` is a parameter of the functions that call it),
+`_require_weak_penalty` is `require_weak_penalty`.
+
+| Old | New |
+|---|---|
+| `rate/models._model` | `rate/models.model_spec` |
+| `rate/models._require_weak_penalty` | `rate/models.require_weak_penalty` |
+
+## The content series' modules split and named by role, 2026-12-06
+
+`content/content_series.py` (1,912 lines) held the columns, the term keys, the table of models, the
+rows, the unit step, the counts along the curves' axes and the fit. It is cut along its section
+headers into three modules that import in one order, `models` then `design` then `fit`; the
+family's other modules lost the `content_series_` prefix. Functions and classes moved whole, names
+and bodies unchanged. Two classes the pinned content run stores moved, with their rows in
+`runs/stored_objects.MOVED`: `ContentModel` (to `models`) and `ContentSeriesFit` (to `fit`).
+`content_series_statistics.py` became `summaries.py` (below): `statistics.py` is refused by
+`tests/repository/test_package_dir_shadows_no_stdlib.py`.
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/content/content_series.py`: the columns, the term keys and the table of models: `ALL_MODELS`, `ARM_SESSION_KEY`, `ARRIVAL_KEY`, `BASE`, `BASELINE`, `BELIEF_SLOPES`, `CLOCK_CURVES`, `ContentModel`, `COUNT_CURVES`, `DRIFT_KEY`, `EVIDENCE_VISITED`, `EVIDENCE_VISITED_KEY`, `FAMILIARITY_KEY`, `HISTORY_KEY`, `LEAVING_KEY`, `LEN_KEY`, `LENGTH_ADJUSTED`, `length_adjusted`, `LOG_ARRIVAL`, `LOG_LEAVING`, `model_term_pairs`, `model_terms`, `MODELS`, `PATCH_SWITCH_KEY`, `PER_DAY`, `PREV_HAS`, `PREV_KEY`, `PREV_OTHER`, `PREV_OTHER_LAG`, `PREV_SELF`, `PREV_SELF_LAG`, `PREV_TERM_KEYS`, `PREVIOUS_EVENT_ADJUSTED`, `READ_SLOPES`, `RECENCY_KEY`, `REW_X_CUR_KEY`, `REWARD_EFFECT_KEY`, `ROLE_KEY`, `RULE_CHANGE_KEY`, `SUPPLEMENTAL`, `TERMS`, `UNCERT_VISITED`, `UNCERT_VISITED_SUFFIX`, `UNCERTAINTY_KEY`, `UNCERTAINTY_VISITED`, `UNCERTAINTY_VISITED_KEY`, `VALUE_KEY`, `VALUE_SMOOTH_KEY`, `VALUE_WITHIN_EVENT`, `VARIANTS`, `WITHIN_EVENT_SLOPES` | `analysis/replay_models/content/models.py` (with the module docstring) |
+| `analysis/replay_models/content/content_series.py`: the rows, the unit step, the design and the counts along the curves' axes: `AXIS_COUNTS`, `axis_counts`, `build_content_design`, `event_columns`, `fitted_cohort`, `FittedCohort`, `previous_event_shares`, `RECENCY_GRID`, `recency_grid_cells`, `reference_arms`, `refuse_event_level_columns`, `REWARD_AXIS`, `unit_rows`, `VALUE_AXIS`, `value_within_event`, `with_previous_events`, `within_event_deviation` | `analysis/replay_models/content/design.py` |
+| `analysis/replay_models/content/content_series.py`: the fit: `ContentSeriesFit`, `fit_content_series` | `analysis/replay_models/content/fit.py` |
+| `content_series.ROLES`, `REFERENCE_ROLE`, `ARM_REWARD_LAGS`, `ARM_VISIT_LAGS`, `EVENT_END`, `EVENT_START`, `EVIDENCE_ARM`, `OTH_VISITED` and the other cohort columns read through it | `replay_models/content_cohort.py`, where they are defined (no longer re-exported) |
+| `analysis/replay_models/content/content_series_family.py` | `analysis/replay_models/content/family.py` |
+| `analysis/replay_models/content/content_series_comparison.py` | `analysis/replay_models/content/comparison.py` |
+| `analysis/replay_models/content/content_series_checks.py` | `analysis/replay_models/content/checks.py` |
+| `analysis/replay_models/content/content_series_simulation.py` | `analysis/replay_models/content/simulation.py` |
+| `analysis/replay_models/content/content_series_noise.py` | `analysis/replay_models/content/noise.py` |
+| `analysis/replay_models/content/content_series_readings.py` | `analysis/replay_models/content/readings.py` |
+| `tests/analysis/replay_models/content/test_content_series.py` | `tests/analysis/replay_models/content/test_fit.py` |
+| `tests/analysis/replay_models/content/test_content_series_rows.py` | `tests/analysis/replay_models/content/test_models.py` |
+| `tests/analysis/replay_models/content/test_content_series_checks.py` | `tests/analysis/replay_models/content/test_checks.py` |
+| `tests/analysis/replay_models/content/test_content_series_comparison.py` | `tests/analysis/replay_models/content/test_comparison.py` |
+| `tests/analysis/replay_models/content/test_content_series_noise.py` | `tests/analysis/replay_models/content/test_noise.py` |
+| `tests/analysis/replay_models/content/test_content_series_simulation.py` | `tests/analysis/replay_models/content/test_simulation.py` |
+| `tests/analysis/replay_models/content/test_content_series_variants.py` | `tests/analysis/replay_models/content/test_variants.py` |
+| `tests/analysis/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_readings.py` |
+
+Follow-up the same day: the readings over units take the scheme's name, and the private names the
+new modules read from each other became public (same module, same body).
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/content/content_series_statistics.py` | `analysis/replay_models/content/summaries.py` |
+| `tests/analysis/replay_models/content/test_current_arm_clock_curves.py` | `tests/analysis/replay_models/content/test_summaries.py` |
+| `content/models._model` (read by `design` and `fit`) | `content/models.model_spec` (`model` is taken: every caller's parameter) |
+| `content/models._previous_event_columns` (read by `design`) | `content/models.previous_event_columns` |
+| `content/models._length_product` (read by `design`) | `content/models.length_product` |

@@ -34,7 +34,7 @@ from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..series_form import ARRIVAL, LEAVING, REWARD, UNIT, VISIT_REWARDED
-from .visit_rate import RESPONSE, CohortRows
+from .models import RESPONSE, CohortRows
 
 __all__ = [
     "CLOCKS",

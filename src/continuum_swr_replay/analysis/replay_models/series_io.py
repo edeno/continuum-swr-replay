@@ -13,9 +13,9 @@ message (it does not half-load it). The records are also written as JSON lines
 (:func:`save_fit`), which any later code can read.
 
 Each family gives its :class:`FitFamily`: what the header names and
-:func:`load_fit` checks. The rate series' (``rate.series_io``) is the family
+:func:`load_fit` checks. The rate series' (``rate.io``) is the family
 named in the fit, with the digest of its definition; the content series'
-(``content.content_series_family``) names the family and the digest of its
+(``content.family``) names the family and the digest of its
 table of models (:func:`models_digest`).
 """
 

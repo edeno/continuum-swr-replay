@@ -2,7 +2,7 @@
 
 The models of what an event represents: which arms of the track an event's content is on, and how that
 follows behavior. They are built in the rate series' form ([rate_series.md](rate_series.md)): a base built in
-steps, one model for each question, and one model with every term. `content_series.MODELS` is the table
+steps, one model for each question, and one model with every term. `content.models.MODELS` is the table
 the code runs. The validation on simulated outcomes came first (decision C5 of the series' plan); the real fits read
 so far are drafts, and no value from them is a reported number.
 
@@ -48,8 +48,8 @@ so far are drafts, and no value from them is a reported number.
   arm's uncertainty is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value is in the
   model and n is mostly recency (on the visited other arms the recency cells explain about 0.8 of the uncertainty
   within a session and recency with value about 0.87; diagnostic counts on the fourth draft's rows).
-  `Q-uncertainty` stays as a question model read alone (`content_series.SUPPLEMENTAL`). Four variants of `joint`
-  (`content_series.VARIANTS`, built by `series_form.variant`), each compared with `joint` on held-out data
+  `Q-uncertainty` stays as a question model read alone (`content.models.SUPPLEMENTAL`). Four variants of `joint`
+  (`content.models.VARIANTS`, built by `series_form.variant`), each compared with `joint` on held-out data
   (`series_comparison.variant_comparisons`): `joint:unc` adds the uncertainty slope on every leaf row (the joint
   model as it was until 2026-12-03); `joint:value-smooth` has `s(value_arm)` in place of the value slope (on
   `value_arm_within_event`, so that the straight line is the curve's limit and the gain is read as nested);
@@ -102,21 +102,24 @@ so far are drafts, and no value from them is a reported number.
 
 | Part | Where |
 | --- | --- |
-| Rows, the model table, the design and the fit | `analysis/replay_models/content/content_series.py` |
-| Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/content_series_statistics.py` |
+| The columns, the term keys and the table of models | `analysis/replay_models/content/models.py` |
+| The rows, the unit step, the design and the counts along the curves' axes | `analysis/replay_models/content/design.py` |
+| The fit | `analysis/replay_models/content/fit.py` |
+| The read stage's tables of one fit | `analysis/replay_models/content/readings.py` |
+| Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/summaries.py` |
 | What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `visit_covariates.py` |
-| The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/content_series_noise.py` |
-| The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/content_series_simulation.py` |
-| Goodness of fit | `analysis/replay_models/content/content_series_checks.py` |
+| The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
+| The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
+| Goodness of fit | `analysis/replay_models/content/checks.py` |
 | Observed shares by class of arm over a visit's two clocks, with nothing fitted | `analysis/replay_models/content/plain_shares.py` |
-| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/content_series_family.py`) |
+| The run stages (plan, cohort, fit, read, summarize; checks, checks_summary) | `scripts/replay_models/content/fit_content_series.py`, `read_content_series.py`, `assess_content_series.py`, with the series' runner's run folder, plan, pieces, claims and launcher (`analysis/replay_models/series_runner.py` and `runs/series_pieces.py`: a plan names its family; the content family and its own stages are in `analysis/replay_models/content/family.py`) |
 | The timing check of the columns read about each candidate arm | `content_cohort.CANDIDATE_ARM_COLUMNS`, checked in `content_cohort.content_rows` ([rate_series.md](rate_series.md), "Covariate timing") |
 | The launcher of a run's stages (tmux, many workers) | `scripts/replay_models/launch_series.py` ([rate_series.md](rate_series.md), "How to run") |
 
 The `read` stage also stores, for the model with every term at the animal unit, the model's fitted shares
-(`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content_series_readings.fitted_share_tables`): the tables of the
+(`fitted_shares`, `fitted_shares_by_second`, `fitted_recency_shares`: `content.readings.fitted_share_tables`): the tables of the
 observed shares below, made by the same function (`plain_shares.observed_shares` with `share` the row's
-predicted share, `content_series_checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
+predicted share, `content.checks.fitted_rows`) on the events of the fit's rows, for every class of arm,
 so that Figure 5 and S5 draw the data and the model in the same cells (the lead, 2026-12-03).
 
 The `rates` stage (`read_content_series.py rates`) stores, per animal and kind, what Figures 5 and 6 and S5 draw with nothing
@@ -125,7 +128,7 @@ fitted: the observed shares by class of arm over the two clocks and over the eve
 for the comparison of rewarded and unrewarded visits), the share on a visited other well arm by the trials
 since its last visit (`plain_shares.observed_recency_shares`), the share on the previous arm against the share
 per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of an event's content with the
-previous event of its kind in the visit, less chance (`content_series_checks.successive_overlap`), and the
+previous event of its kind in the visit, less chance (`content.checks.successive_overlap`), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
 summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
@@ -134,7 +137,7 @@ names another folder whose `summaries/` hold these tables, and by default it is 
 
 The stages are the shared ones of the series' runner (`series_runner.fit_piece`, `read_piece`,
 `summarize_piece`, `checks_piece`, `checks_summary_piece`); the content family's own `cohort` and `rates`
-pieces are in `content_series_family.py`, and the content scripts parse the command and call them. The fitted rows are assembled in one function, `content_series.fitted_cohort` (the cohort
+pieces are in `content/family.py`, and the content scripts parse the command and call them. The fitted rows are assembled in one function, `content.design.fitted_cohort` (the cohort
 rows, each kind's rows, the previous event's columns, less the events the rate design does not count). A
 stored fit carries the header of `analysis/replay_models/series_io.py` (the family and the digest of its models); a content fit stored
 before the header (the drafts up to `real-draft4`) is refused by the reader and is read with the code that
@@ -227,7 +230,7 @@ records, because the day fits were not scored.
 
 ## The validation
 
-Simulated outcomes on the real rows (`content_series_simulation`): the events, their durations and every
+Simulated outcomes on the real rows (`content.simulation`): the events, their durations and every
 covariate are the real ones; only the shares are drawn. The noise reproduces, per kind and event-length
 class, the share of events with all content on one arm, the share with three or more arms, and the sum of
 squared shares (long SWR events are not fully reproduced: real ones split content more evenly over a few
@@ -249,7 +252,7 @@ called an effect, and how often one member of the group is taken for another.
 The comparison of models on events they did not see (`assess_content_series.py heldout`, then
 `heldout_summary`) uses the harness of the rate series: the folds, the loop over folds, the rule for a gain
 and its reasons, and the summaries are `analysis/replay_models/series_comparison.py`, shared by both
-families; `content/content_series_comparison.py` is the content series' part. Its module docstring is the
+families; `content/comparison.py` is the content series' part. Its module docstring is the
 reference; in short:
 
 - Folds: 5 folds of blocks of 5 visits within a session, over the visits that have an event of the kind; every
@@ -288,8 +291,8 @@ reference; in short:
   resembles a term that is really there; claims rest on the readings with every other term in the model and
   on the rival reading.
 
-The entries drawn and reported are declared once (`content_series_comparison.HELDOUT_ENTRIES`): S5p draws
-every entry, Figure 5f and Figure 6e those their text tests (`content_series_comparison.FIGURE5_HELDOUT_ENTRIES`,
+The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
+every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
 `FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_comparison.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every

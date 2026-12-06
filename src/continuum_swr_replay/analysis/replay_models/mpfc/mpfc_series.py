@@ -141,6 +141,7 @@ from continuum_swr_replay.analysis.regression.bands import (
     BAND_LEVEL,
     simultaneous_band,
 )
+from continuum_swr_replay.analysis.regression.collinearity import concurvity, vif
 from continuum_swr_replay.analysis.regression.constants import REML_GRID_CENTER
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
@@ -194,6 +195,7 @@ from . import mpfc_rows as mr
 __all__ = [
     "ALL_MODELS",
     "BASE",
+    "COLLINEARITY_RULE",
     "DayDesign",
     "DayFit",
     "GRID_SUBSET",
@@ -225,6 +227,7 @@ __all__ = [
     "build_day_design",
     "centered_weights",
     "design_at",
+    "design_collinearity",
     "clock_curves",
     "default_settings",
     "fit_day",
@@ -460,7 +463,7 @@ def kernel_key(event_set: str, weight: str | None = None) -> str:
 # A copy of the rate series' well coding: it is to come from the shared
 # definitions, ``series_form.well_columns`` and ``series_form.well_terms``.
 #: Each well's 0/1 column (1 on the rows of a visit at that well); each is a
-#: level of the well term: the rate series' coding (``rate.visit_rate``'s
+#: level of the well term: the rate series' coding (``rate.models``'s
 #: ``WELL_COLUMNS``) of the shared covariate ``series_form.WELL``.
 WELLS: tuple[int, ...] = tuple(WELL_ARMS)
 WELL_COLUMNS: dict[int, str] = {w: f"at_well_{w}" for w in WELLS}
@@ -1796,6 +1799,111 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
     )
 
 
+#: How :func:`design_collinearity` measures, as each record of a measured fit
+#: says (``model_settings["collinearity_rule"]``).
+COLLINEARITY_RULE = (
+    "the day's shared design at unit weights (mgcv's concurvity), once per day "
+    "and model: each epoch's baseline projected out first; the own history, "
+    "each cell's own columns, not measured; 'observed', which reads a cell's "
+    "coefficients, not computed"
+)
+
+
+#: The rows of a day's design taken at once by :func:`design_collinearity`.
+_COLLINEARITY_CHUNK = 65536
+
+
+def design_collinearity(design: DayDesign) -> dict[str, dict]:
+    """How well the other terms of a day's design explain each term, once for
+    the day and model (the cells share the design).
+
+    The measures are ``regression.collinearity.concurvity``'s on the shared
+    columns at unit weights (mgcv's ``concurvity(fit, full = TRUE)``, which
+    reads the unweighted model matrix), each epoch's baseline projected out
+    first. They depend on the design only through ``X' X``, so they are
+    computed from the ``R`` of a QR of the day's rows taken a chunk of rows at
+    a time (``p`` rows, ``R' R = X' X``) rather than from a copy of the rows.
+    The record of the rate and content series weights the
+    design by each unit's fitted information; here one measure serves every
+    cell of the day.
+
+    Parameters
+    ----------
+    design : DayDesign
+        With its shared design matrix (a stored fit's has none).
+
+    Returns
+    -------
+    dict
+        ``"terms"``: term key -> ``{"r2", "vif"}`` for a term of one column,
+        else ``{"observed", "worst", "estimate"}`` with ``observed`` NaN (it
+        reads a cell's coefficients); a term that does not vary beyond the
+        baselines has NaN and ``"not_measured"``
+        (``regression.collinearity.term_collinearity``'s form). Every shared
+        term but the baselines; not the own history.
+        ``"pairs"``: each weighted kernel's key -> the unweighted kernel of
+        its set and each other weighted kernel of its set in the design ->
+        ``{"worst", "estimate"}``, how much that one term alone explains it
+        after the baselines.
+
+    Raises
+    ------
+    ValueError
+        If the design has no row.
+    """
+    X = design.X
+    if X.shape[0] == 0:
+        raise ValueError("the design has no row (a stored fit): build it again")
+    root = np.zeros((0, X.shape[1]))
+    size = np.zeros(X.shape[1])
+    for start in range(0, X.shape[0], _COLLINEARITY_CHUNK):
+        part = np.asarray(X[start : start + _COLLINEARITY_CHUNK], dtype=np.float64)
+        size += np.einsum("ij,ij->j", part, part)
+        root = np.linalg.qr(np.vstack([root, part]), mode="r")  # root' root = X' X
+    baselines = [int(c) for c in design.term_columns[SESSION_KEY]]
+    terms = {
+        key: np.asarray(cols, dtype=int)
+        for key, cols in design.term_columns.items()
+        if key not in (SESSION_KEY, OWN_KEY)
+    }
+
+    def measure(names: Sequence[str]) -> dict[str, dict[str, float]]:
+        columns = [*baselines, *(int(c) for n in names for c in terms[n])]
+        place = {c: k for k, c in enumerate(columns)}
+        return concurvity(
+            root[:, columns],
+            {n: np.array([place[int(c)] for c in terms[n]]) for n in names},
+            np.zeros(len(columns)),
+            intercept=list(range(len(baselines))),
+            size=size[columns],
+        )
+
+    out: dict[str, dict] = {}
+    for name, m in measure(list(terms)).items():
+        if terms[name].size == 1:
+            entry = {"r2": m["estimate"], "vif": vif(m["estimate"])}
+        else:
+            entry = {"observed": np.nan, "worst": m["worst"], "estimate": m["estimate"]}
+        if "not_measured" in m:
+            entry["not_measured"] = m["not_measured"]
+        out[name] = entry
+    pairs: dict[str, dict] = {}
+    for weight in WEIGHTS:
+        for event_set in mr.EVENT_SETS:
+            key = kernel_key(event_set, weight)
+            if key not in terms:
+                continue
+            others = [kernel_key(event_set)] + [
+                kernel_key(event_set, w) for w in WEIGHTS if w != weight
+            ]
+            pairs[key] = {}
+            for other in others:
+                if other in terms:
+                    m = measure([key, other])[key]
+                    pairs[key][other] = {k: m[k] for k in ("worst", "estimate")}
+    return {"terms": out, "pairs": pairs}
+
+
 class RowsAt:
     """What the designs of every model at the same rows of a day share
     (:func:`design_at`): the rows with the log clocks and the wells' columns,
@@ -2190,6 +2298,11 @@ class DayFit:
     n_rows, n_visits : int
     n_spikes : np.ndarray of int, shape (B,)
         Each cell's spikes on the rows.
+    collinearity : dict or None
+        The day's design's collinearity (:func:`design_collinearity`), which
+        every cell's record holds; None when it was not measured (the fit
+        stage's ``--collinearity skip``, a fit made without it, a fit stored
+        before it was recorded): the records' ``collinearity`` is then empty.
     """
 
     model: MpfcModel
@@ -2219,6 +2332,7 @@ class DayFit:
     n_rows: int
     n_visits: int
     n_spikes: np.ndarray
+    collinearity: dict | None = None
 
     @property
     def kept(self) -> np.ndarray:
@@ -2284,9 +2398,21 @@ class DayFit:
         ``model_settings``): ``model_settings["terms_left_out"]`` holds the
         terms (term keys) left out of the day's design or out of the cell's
         fit, a term with a piece left out among them; ``left_out`` the pieces
-        left out of the day's design (design names)."""
+        left out of the day's design (design names); ``collinearity`` the
+        day's (:attr:`collinearity`'s ``terms``, the same in every cell's
+        record; empty when not measured), with its ``pairs`` and
+        :data:`COLLINEARITY_RULE` in ``model_settings``."""
         d = self.design
         left = {name: Removed.SUPPORT for name, reason in d.left_out.items() if reason}
+        measured = self.collinearity or {}
+        noted = (
+            {
+                "collinearity_rule": COLLINEARITY_RULE,
+                "collinearity_pairs": dict(measured["pairs"]),
+            }
+            if measured
+            else {}
+        )
         out = []
         for b, cell in enumerate(self.cell_ids.tolist()):
             out.append(
@@ -2312,7 +2438,7 @@ class DayFit:
                     left_out=dict(left),
                     left_out_round={},
                     support=dict(d.support),
-                    collinearity={},
+                    collinearity=dict(measured.get("terms", {})),
                     basis={},
                     standardization=d.pooled.standardization_record(),
                     table_sha256={},
@@ -2334,6 +2460,7 @@ class DayFit:
                         "why_not_fitted": self.why_not_fitted.get(cell, ""),
                         "silent_epochs": dict(self.silent_epochs.get(cell, {})),
                         "search": self.search.record(b),
+                        **noted,
                     },
                 )
             )

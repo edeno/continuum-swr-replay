@@ -40,14 +40,44 @@ __all__ = [
     "load",
     "package_addresses",
     "resolve",
+    "stored_address",
 ]
 
 #: The package whose stored addresses the tables move.
 PACKAGE = "continuum_swr_replay"
 
 #: A class (or function) moved since it was stored: ``(old module, old name)``
-#: -> ``(new module, new name)``. Empty: no stored class has moved.
-MOVED: dict[tuple[str, str], tuple[str, str]] = {}
+#: -> ``(new module, new name)``.
+MOVED: dict[tuple[str, str], tuple[str, str]] = {
+    # the rate series' visit_rate split into models, fit and readings
+    # (2026-12-06); axis_counts is named by the rate family's digest
+    **{
+        ("continuum_swr_replay.analysis.replay_models.rate.visit_rate", name): (
+            f"continuum_swr_replay.analysis.replay_models.rate.{module}",
+            name,
+        )
+        for name, module in (
+            ("SeriesModel", "models"),
+            ("SeriesFamily", "fit"),
+            ("VisitRateFit", "fit"),
+            ("axis_counts", "fit"),
+        )
+    },
+    # stored when it was defined in visit_rate; its home is the shared cohort step
+    (
+        "continuum_swr_replay.analysis.replay_models.rate.visit_rate",
+        "CohortRows",
+    ): ("continuum_swr_replay.analysis.replay_models.visit_cohort", "CohortRows"),
+    # content_series split into models, design and fit (2026-12-06)
+    (
+        "continuum_swr_replay.analysis.replay_models.content.content_series",
+        "ContentModel",
+    ): ("continuum_swr_replay.analysis.replay_models.content.models", "ContentModel"),
+    (
+        "continuum_swr_replay.analysis.replay_models.content.content_series",
+        "ContentSeriesFit",
+    ): ("continuum_swr_replay.analysis.replay_models.content.fit", "ContentSeriesFit"),
+}
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
 #: every name kept. Empty: no stored module has moved.
@@ -66,6 +96,40 @@ def resolve(module: str, name: str) -> tuple[str, str]:
     if module in MOVED_MODULES:
         return MOVED_MODULES[module], name
     return module, name
+
+
+def stored_address(module: str, name: str) -> tuple[str, str]:
+    """The address the stored files know an object by: the inverse of
+    :data:`MOVED`. An object entered there as moved is known by its old
+    address (a chain of moves followed to the oldest); any other by its own.
+
+    A digest stored with a run (``rate.io.family_digest``) names objects by
+    the addresses of the run's commit; it is computed from these addresses so
+    that a move entered in :data:`MOVED` does not change it.
+
+    Raises
+    ------
+    ValueError
+        If two old addresses of :data:`MOVED` map to one new address (the
+        inverse would be ambiguous).
+    """
+    inverse: dict[tuple[str, str], tuple[str, str]] = {}
+    for old, new in MOVED.items():
+        if new in inverse:
+            raise ValueError(
+                f"MOVED maps {inverse[new][0]}.{inverse[new][1]} and "
+                f"{old[0]}.{old[1]} to one address, {new[0]}.{new[1]}: the "
+                "address a stored file knows it by is ambiguous"
+            )
+        inverse[new] = old
+    address = (module, name)
+    seen = {address}
+    while address in inverse:
+        address = inverse[address]
+        if address in seen:
+            raise ValueError(f"MOVED holds a cycle through {address[0]}.{address[1]}")
+        seen.add(address)
+    return address
 
 
 class _Unpickler(pickle.Unpickler):

@@ -5,12 +5,12 @@ series, is it an SWR event or a No SWR event? The model is on the events, one
 row per event start that the two rate models count
 (:func:`kind_cohort_rows`), with the response ``is_swr`` (1 an SWR event, 0
 a No SWR event) and a logit link. Its models (:data:`KIND_MODELS`) have the
-series' terms (``visit_rate.TERMS``) and its rules: one fit per unit
+series' terms (``models.TERMS``) and its rules: one fit per unit
 (``fit_by``: an animal or a day, each session with its own baseline), the
 curves' penalties chosen by REML at the animal and held at a day, the weak
 penalty (Normal prior, SD 2) on every simple coefficient that is read, the
 neutral filling of a missing visit covariate (:func:`fit_event_kind`, which
-runs ``visit_rate.fit_visit_rate`` with :data:`KIND_FAMILY`). In mgcv
+runs ``fit.fit_visit_rate`` with :data:`KIND_FAMILY`). In mgcv
 notation::
 
     gam(is_swr ~ <terms>, family = binomial)
@@ -110,10 +110,10 @@ weak prior, SD 2 on the log-odds scale (the author's choice). It is not the
 prior that two independent SD 2 priors on the two log rates imply for their
 difference (SD 2.83).
 
-**Readings.** The series' curve tables (``visit_rate_statistics``:
+**Readings.** The series' curve tables (``summaries``:
 ``reward_effect_curves``, ``history_curves``, ``clock_curves``,
 ``count_effect_curves``, ``lag_curves``, ``unit_estimands``,
-``visit_rate.slope_readings``) read a fit of the kind model as they read a
+``readings.slope_readings``) read a fit of the kind model as they read a
 rate fit, on the log-odds scale: a value is the log odds ratio of SWR against
 No SWR (a log rate ratio of SWR less that of No SWR). The kind model's reward
 effect is read from the curve (``rew`` plus the reward-effect curve) with its
@@ -149,7 +149,8 @@ from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from .. import visit_cohort as vc
 from ..declared_tests import KINDS
 from ..visit_design import KIND_GIVEN_AN_EVENT
-from . import visit_rate as vr
+from . import fit as rate_fit
+from . import models as rate_models
 
 __all__ = [
     "KIND",
@@ -171,14 +172,14 @@ KIND = KIND_GIVEN_AN_EVENT
 KIND_RESPONSE = "is_swr"
 #: The history curve of a past SWR event (the series' "same kind" term on
 #: rows that carry the history as the SWR rate's rows do).
-PAST_SWR_TERM = vr.HISTORY_SELF_TERM
+PAST_SWR_TERM = rate_models.HISTORY_SELF_TERM
 #: The history curve of a past No SWR event.
-PAST_NO_SWR_TERM = vr.HISTORY_OTHER_TERM
+PAST_NO_SWR_TERM = rate_models.HISTORY_OTHER_TERM
 
 #: The rows' history is that of the SWR rate's rows.
 _ORIENTED_AS = "SWR"
 #: The columns that tell two cohort-row tables are of the same bins.
-_SAME_BINS = ("bin_start_s", vr.UNIT, vr.EXPOSURE)
+_SAME_BINS = ("bin_start_s", rate_models.UNIT, rate_models.EXPOSURE)
 
 
 def kind_cohort_rows(
@@ -189,7 +190,7 @@ def kind_cohort_rows(
     excluded_intervals: pd.DataFrame | None = None,
     bin_s: float = RATE_BIN_S,
     qvals: pd.DataFrame | None = None,
-) -> vr.CohortRows:
+) -> rate_models.CohortRows:
     """One session's rows of the kind model: one row per counted start.
 
     The two kinds' cohort rows (``visit_cohort.cohort_rows``) are the same
@@ -241,7 +242,9 @@ def kind_cohort_rows(
     return kind_cohort_from(swr, no_swr)
 
 
-def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows:
+def kind_cohort_from(
+    swr: rate_models.CohortRows, no_swr: rate_models.CohortRows
+) -> rate_models.CohortRows:
     """One session's rows of the kind model, from its two kinds' cohort rows.
 
     The rule of :func:`kind_cohort_rows`, on the two kinds' cohort rows
@@ -281,8 +284,8 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
         np.array_equal(a[c].to_numpy(), b[c].to_numpy()) for c in _SAME_BINS
     ):
         raise ValueError("the SWR and No SWR cohort rows are not the same bins")
-    n_swr = a[vr.RESPONSE].to_numpy(dtype=float)
-    n_no_swr = b[vr.RESPONSE].to_numpy(dtype=float)
+    n_swr = a[rate_models.RESPONSE].to_numpy(dtype=float)
+    n_no_swr = b[rate_models.RESPONSE].to_numpy(dtype=float)
     if not all(
         np.array_equal(n, np.round(n)) and (n >= 0).all() for n in (n_swr, n_no_swr)
     ):
@@ -294,7 +297,7 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
     order = np.lexsort((-is_swr, bin_of))
     rows = a.iloc[bin_of[order]].reset_index(drop=True)
     # each row is one event: the bin's count of SWR starts is not its column
-    rows = rows.drop(columns=[vr.RESPONSE])
+    rows = rows.drop(columns=[rate_models.RESPONSE])
     rows[KIND_RESPONSE] = is_swr[order]
     counts = {
         "SWR": swr.counts,
@@ -309,7 +312,7 @@ def kind_cohort_from(swr: vr.CohortRows, no_swr: vr.CohortRows) -> vr.CohortRows
         raise ValueError("the rows are not the two kinds' counted starts")
     if "visit_covariates" in swr.counts:
         counts["visit_covariates"] = swr.counts["visit_covariates"]
-    return vr.CohortRows(KIND, rows, counts, design_rows=a)
+    return rate_models.CohortRows(KIND, rows, counts, design_rows=a)
 
 
 def _both_kinds(sessions: Mapping[SessionKey, pd.DataFrame]) -> None:
@@ -336,13 +339,13 @@ def _of_kind(sessions: Sequence[pd.DataFrame], value: float) -> list[pd.DataFram
 
 def kind_axis_counts(
     sessions: Sequence[pd.DataFrame],
-    model: str | vr.SeriesModel,
-    settings: vr.VisitRateSettings,
+    model: str | rate_models.SeriesModel,
+    settings: rate_models.VisitRateSettings,
 ) -> dict[str, dict]:
     """The data counts along each curve's axis in one unit of the kind
     model: the events of each kind and the visits. No response is fitted.
 
-    The axes and cells are those of ``visit_rate.axis_counts``. At each grid
+    The axes and cells are those of ``fit.axis_counts``. At each grid
     point and state: ``visits`` (the visits with an event in the cell),
     ``swr_events`` and ``no_swr_events`` (the events of each kind whose start
     bin is in the cell). For a count curve, ``events_not_applied`` (by kind).
@@ -365,10 +368,10 @@ def kind_axis_counts(
     dict
         Axis -> its counts, JSON-ready.
     """
-    every = vr.axis_counts(sessions, model, settings)
-    swr = vr.axis_counts(_of_kind(sessions, 1.0), model, settings)
-    no_swr = vr.axis_counts(_of_kind(sessions, 0.0), model, settings)
-    history = {vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM}
+    every = rate_fit.axis_counts(sessions, model, settings)
+    swr = rate_fit.axis_counts(_of_kind(sessions, 1.0), model, settings)
+    no_swr = rate_fit.axis_counts(_of_kind(sessions, 0.0), model, settings)
+    history = {rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM}
     out = {}
     for axis, counted in every.items():
         entry = {k: counted[k] for k in ("grid", "edges") if k in counted}
@@ -420,13 +423,13 @@ _KIND_QUESTIONS = {
 }
 
 
-def _kind_models() -> dict[str, vr.SeriesModel]:
+def _kind_models() -> dict[str, rate_models.SeriesModel]:
     out = {}
-    for name, spec in vr.MODELS.items():
+    for name, spec in rate_models.MODELS.items():
         if name == "B5":
             continue
         parent = "B4" if name == "B6" else spec.parent
-        out[name] = vr.SeriesModel(
+        out[name] = rate_models.SeriesModel(
             name, spec.layer, _KIND_QUESTIONS[name], spec.terms, parent
         )
     return out
@@ -436,11 +439,11 @@ def _kind_models() -> dict[str, vr.SeriesModel]:
 #: with the terms of the rate model of the same name and its own question;
 #: B6, the history step, has parent B4 and adds both history curves; B7 adds
 #: the well.
-KIND_MODELS: dict[str, vr.SeriesModel] = _kind_models()
+KIND_MODELS: dict[str, rate_models.SeriesModel] = _kind_models()
 
 
 #: The kind given an event: Bernoulli on the events, no offset.
-KIND_FAMILY = vr.SeriesFamily(
+KIND_FAMILY = rate_fit.SeriesFamily(
     name="event kind",
     likelihood=Bernoulli(),
     response=KIND_RESPONSE,
@@ -456,7 +459,7 @@ KIND_FAMILY = vr.SeriesFamily(
 )
 
 
-def support_actions(fits: Mapping[str, vr.VisitRateFit]) -> pd.DataFrame:
+def support_actions(fits: Mapping[str, rate_fit.VisitRateFit]) -> pd.DataFrame:
     """What the fitter's rules before the fit did in each unit of several
     fits, side by side (for example a kind fit and the two rate fits of the
     same units): where the support rule left a term out or dropped rows in
@@ -522,17 +525,17 @@ def support_actions(fits: Mapping[str, vr.VisitRateFit]) -> pd.DataFrame:
 
 
 def fit_event_kind(
-    cohort: Mapping[SessionKey, vr.CohortRows],
+    cohort: Mapping[SessionKey, rate_models.CohortRows],
     *,
-    model: str | vr.SeriesModel,
-    settings: vr.VisitRateSettings,
+    model: str | rate_models.SeriesModel,
+    settings: rate_models.VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
-    animal_fit: vr.VisitRateFit | None = None,
+    animal_fit: rate_fit.VisitRateFit | None = None,
     collinearity: bool = True,
-) -> vr.VisitRateFit:
+) -> rate_fit.VisitRateFit:
     """Fit one model of the series to the kind given an event, in every unit.
 
-    ``visit_rate.fit_visit_rate`` with :data:`KIND_FAMILY`: the same units,
+    ``fit.fit_visit_rate`` with :data:`KIND_FAMILY`: the same units,
     penalty rules (REML at the animal; a day holds its animal's penalties,
     ``animal_fit`` or fitted first), neutral filling and records. Each
     record's ``cohort_counts`` holds the unit's ``rows``, ``starts_swr`` and
@@ -554,14 +557,14 @@ def fit_event_kind(
         the penalties from.
     collinearity : bool
         Measure the terms' collinearity in each record
-        (``visit_rate.fit_visit_rate``).
+        (``fit.fit_visit_rate``).
 
     Returns
     -------
     VisitRateFit
         ``kind`` :data:`KIND`, ``family`` :data:`KIND_FAMILY`.
     """
-    return vr.fit_visit_rate(
+    return rate_fit.fit_visit_rate(
         cohort,
         model=model,
         kind=KIND,

@@ -3,7 +3,7 @@ uncertainty, ``rew:value``, the drift, and the curves over the trials since
 the rule change and the visits since the patch switch.
 
 Each question's own terms are fitted and tested here on B4
-(``visit_rate.on_b4``, a lighter test path: the synthetic bins have no
+(``rate.models.on_b4``, a lighter test path: the synthetic bins have no
 event times, so they cannot carry the history terms of the base B6); every
 model of the table, the joint model among them, is built on B6 on bins whose
 events are drawn forward (``tests/support/_event_history_simulation.py``).
@@ -22,8 +22,10 @@ from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import Slope, build_design
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     SCALES,
     axis_count_table,
     count_effect_curves,
@@ -87,7 +89,7 @@ def _coef(fit, name: str) -> tuple[float, float]:
     """A slope per raw unit of its column and its SE (``rew``: its 0/1 step)."""
     (record,) = fit.records
     assert record.status == CONVERGED
-    (reading,) = vr.slope_readings(fit, name).itertuples()
+    (reading,) = rate_readings.slope_readings(fit, name).itertuples()
     return reading.per_raw_unit, reading.se_per_raw_unit
 
 
@@ -95,37 +97,45 @@ def _coef(fit, name: str) -> tuple[float, float]:
 
 
 def test_each_question_term_builds_on_b4_and_adds_its_columns():
-    rows = vr.unit_rows(
-        {KEYS[0]: vr.model_rows(_cohort(n_visits=60)[KEYS[0]].rows, "B4", NEUTRAL)[0]},
-        vr.on_b4("Q-rule-change"),
+    rows = rate_fit.unit_rows(
+        {
+            KEYS[0]: rate_fit.model_rows(
+                _cohort(n_visits=60)[KEYS[0]].rows, "B4", NEUTRAL
+            )[0]
+        },
+        rate_models.on_b4("Q-rule-change"),
         NEUTRAL,
     )[0][KEYS[0]]
-    rows = vr.unit_rows({KEYS[0]: rows}, vr.on_b4("Q-patch-switch"), NEUTRAL)[0][
-        KEYS[0]
-    ]
-    rows = vr.unit_rows({KEYS[0]: rows}, vr.on_b4("Q-surprise"), NEUTRAL)[0][KEYS[0]]
-    b4 = list(vr.build_visit_rate_design("B4", rows, NEUTRAL).coef_names)
+    rows = rate_fit.unit_rows(
+        {KEYS[0]: rows}, rate_models.on_b4("Q-patch-switch"), NEUTRAL
+    )[0][KEYS[0]]
+    rows = rate_fit.unit_rows(
+        {KEYS[0]: rows}, rate_models.on_b4("Q-surprise"), NEUTRAL
+    )[0][KEYS[0]]
+    b4 = list(rate_models.build_visit_rate_design("B4", rows, NEUTRAL).coef_names)
     names = {
         "value": [VALUE],
-        "rew:value": [vr.REW_X_VALUE],
+        "rew:value": [rate_models.REW_X_VALUE],
         "uncert": [UNCERTAINTY],
-        "s(trial)": [vr.DRIFT_TERM],
+        "s(trial)": [rate_models.DRIFT_TERM],
         "s(since_rule_change)": [
-            vr.APPLIES[SINCE_RULE_CHANGE],
-            f"s({vr.LOG_COUNT[SINCE_RULE_CHANGE]}):{vr.APPLIES[SINCE_RULE_CHANGE]}=1",
+            rate_models.APPLIES[SINCE_RULE_CHANGE],
+            f"s({rate_models.LOG_COUNT[SINCE_RULE_CHANGE]}):{rate_models.APPLIES[SINCE_RULE_CHANGE]}=1",
         ],
         "s(since_patch_switch)": [
-            vr.APPLIES[SINCE_PATCH_SWITCH],
-            f"s({vr.LOG_COUNT[SINCE_PATCH_SWITCH]}):{vr.APPLIES[SINCE_PATCH_SWITCH]}=1",
+            rate_models.APPLIES[SINCE_PATCH_SWITCH],
+            f"s({rate_models.LOG_COUNT[SINCE_PATCH_SWITCH]}):{rate_models.APPLIES[SINCE_PATCH_SWITCH]}=1",
         ],
     }
     for question in QUESTIONS:
-        spec = vr.on_b4(question)
+        spec = rate_models.on_b4(question)
         assert spec.parent == "B4" and spec.name == f"{question} on B4"
-        names_of = list(vr.build_visit_rate_design(spec, rows, NEUTRAL).coef_names)
+        names_of = list(
+            rate_models.build_visit_rate_design(spec, rows, NEUTRAL).coef_names
+        )
         assert names_of[: len(b4)] == b4
         added = names_of[len(b4) :]
-        expected = [n for term in spec.added(vr.MODELS) for n in names[term]]
+        expected = [n for term in spec.added(rate_models.MODELS) for n in names[term]]
         assert all(
             any(a == e or a.startswith(f"{e}.") for e in expected) for a in added
         )
@@ -143,42 +153,46 @@ def _history_cohort(n_visits: int = 60, seed: int = 5) -> dict:
 
 
 def _unit_design(cohort: dict, model: str):
-    own = {k: vr.model_rows(c.rows, model, NEUTRAL)[0] for k, c in cohort.items()}
-    rows = pd.concat(list(vr.unit_rows(own, model, NEUTRAL)[0].values()))
-    return vr.build_visit_rate_design(model, rows.reset_index(drop=True), NEUTRAL)
+    own = {k: rate_fit.model_rows(c.rows, model, NEUTRAL)[0] for k, c in cohort.items()}
+    rows = pd.concat(list(rate_fit.unit_rows(own, model, NEUTRAL)[0].values()))
+    return rate_models.build_visit_rate_design(
+        model, rows.reset_index(drop=True), NEUTRAL
+    )
 
 
 def test_every_model_of_the_table_builds_on_a_synthetic_unit():
     """Every model of the table builds its design on one unit's rows. Each
     question's model is the base's columns and its own; the joint model is
     the base's columns and every question term's but the uncertainty's
-    (``visit_rate.SUPPLEMENTAL``), each once; each variant of the joint model
+    (``rate.models.SUPPLEMENTAL``), each once; each variant of the joint model
     builds too."""
     cohort = _history_cohort()
     names = {
-        model: list(_unit_design(cohort, model).coef_names) for model in vr.ALL_MODELS
+        model: list(_unit_design(cohort, model).coef_names)
+        for model in rate_models.ALL_MODELS
     }
-    base = names[vr.BASE]
-    for model, spec in vr.MODELS.items():
+    base = names[rate_models.BASE]
+    for model, spec in rate_models.MODELS.items():
         if spec.layer == "base":
             continue
         assert names[model][: len(base)] == base, model
     joint = names["joint"][len(base) :]
     assert len(joint) == len(set(joint))
     added = []
-    for model, spec in vr.MODELS.items():
+    for model, spec in rate_models.MODELS.items():
         if (
             spec.layer == "question"
-            and spec.parent == vr.BASE
-            and model not in vr.SUPPLEMENTAL
+            and spec.parent == rate_models.BASE
+            and model not in rate_models.SUPPLEMENTAL
         ):
             added += [n for n in names[model][len(base) :] if n not in added]
     assert sorted(joint) == sorted(added)
     assert sorted(names["joint:unc"]) == sorted([*names["joint"], UNCERTAINTY])
-    assert vr.EVIDENCE in names["joint:evidence"]
+    assert rate_models.EVIDENCE in names["joint:evidence"]
     assert VALUE not in names["joint:value-smooth"]
     assert any(
-        n.startswith(f"{vr.VALUE_SMOOTH_TERM}.") for n in names["joint:value-smooth"]
+        n.startswith(f"{rate_models.VALUE_SMOOTH_TERM}.")
+        for n in names["joint:value-smooth"]
     )
 
 
@@ -189,16 +203,21 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     are drawn with a constant rate and no history): every read coefficient
     (``rew``, ``value``, ``rew:value`` and the two levels after a change) is
     within 3 SE of 0."""
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _history_cohort(n_visits=80), model="joint", kind="SWR", settings=NEUTRAL
     )
     (record,) = fit.records
     assert record.status == CONVERGED and not record.no_fit
-    assert record.model_settings["terms"] == list(vr.MODELS["joint"].terms)
+    assert record.model_settings["terms"] == list(rate_models.MODELS["joint"].terms)
     assert not record.model_settings["terms_left_out"]
-    curves = vr.curve_terms(vr.model_terms("joint", NEUTRAL))
+    curves = rate_models.curve_terms(rate_models.model_terms("joint", NEUTRAL))
     assert set(curves) <= set(record.log_penalty)
-    read = (vr.REWARD, VALUE, vr.REW_X_VALUE, *vr.APPLIES.values())
+    read = (
+        rate_models.REWARD,
+        VALUE,
+        rate_models.REW_X_VALUE,
+        *rate_models.APPLIES.values(),
+    )
     for column in read:
         j = record.coef_names.index(column)
         b, se = record.coef[j], np.sqrt(record.vcov[j][j])
@@ -209,35 +228,37 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
 def test_a_count_curve_builds_with_the_default_settings(question):
     """The lead's decision (2026-11-29): the curve applies only after a real
     change; there is no setting to give."""
-    vr.model_terms(vr.on_b4(question), vr.VisitRateSettings())
-    assert not hasattr(vr, "UNDECIDED")
-    assert "first_segment" not in vr.VisitRateSettings.__dataclass_fields__
+    rate_models.model_terms(
+        rate_models.on_b4(question), rate_models.VisitRateSettings()
+    )
+    assert not hasattr(rate_fit, "UNDECIDED")
+    assert "first_segment" not in rate_models.VisitRateSettings.__dataclass_fields__
 
 
 def test_the_design_builder_checks_what_a_term_builds(monkeypatch):
     """A term whose built column is post-outcome is refused when it is built,
     whatever its definition says it reads."""
-    bad = vr.TermDefinition(
+    bad = rate_models.TermDefinition(
         "value",
         "a value read after the outcome",
         reads=(VALUE,),
         build=lambda settings: [Slope("rpe_postoutcome", settings.weak_log_penalty)],
     )
-    monkeypatch.setitem(vr.TERMS, "value", bad)
+    monkeypatch.setitem(rate_models.TERMS, "value", bad)
     with pytest.raises(ValueError, match="post-outcome"):
-        vr.model_terms(vr.on_b4("Q-value"), NEUTRAL)
+        rate_models.model_terms(rate_models.on_b4("Q-value"), NEUTRAL)
 
 
 def test_a_built_column_the_catalog_does_not_know_is_refused(monkeypatch):
-    bad = vr.TermDefinition(
+    bad = rate_models.TermDefinition(
         "uncert",
         "a column with no timing class",
         reads=(UNCERTAINTY,),
         build=lambda settings: [Slope("unclassified_column", "none")],
     )
-    monkeypatch.setitem(vr.TERMS, "uncert", bad)
+    monkeypatch.setitem(rate_models.TERMS, "uncert", bad)
     with pytest.raises(ValueError, match="unclassified"):
-        vr.model_terms(vr.on_b4("Q-uncertainty"), NEUTRAL)
+        rate_models.model_terms(rate_models.on_b4("Q-uncertainty"), NEUTRAL)
 
 
 def test_every_built_terms_columns_map_to_a_timing_class():
@@ -247,12 +268,12 @@ def test_every_built_terms_columns_map_to_a_timing_class():
         KNOWN_ATOMS,
     )
 
-    for key, definition in vr.TERMS.items():
+    for key, definition in rate_models.TERMS.items():
         if definition.build is None:
             continue
-        atoms = vr.timing_atoms(definition.build(NEUTRAL))
+        atoms = rate_models.timing_atoms(definition.build(NEUTRAL))
         assert set(atoms) <= KNOWN_ATOMS, key
-    for column, atoms in vr.DERIVED_TIMING.items():
+    for column, atoms in rate_models.DERIVED_TIMING.items():
         assert set(atoms) <= KNOWN_ATOMS, column
 
 
@@ -261,10 +282,10 @@ def test_every_built_terms_columns_map_to_a_timing_class():
 
 def _unit(cohort, question, settings=NEUTRAL):
     own = {
-        k: vr.model_rows(c.rows, vr.on_b4(question), settings)[0]
+        k: rate_fit.model_rows(c.rows, rate_models.on_b4(question), settings)[0]
         for k, c in cohort.items()
     }
-    return own, vr.unit_rows(own, vr.on_b4(question), settings)
+    return own, rate_fit.unit_rows(own, rate_models.on_b4(question), settings)
 
 
 def test_a_missing_value_is_the_units_mean_and_is_counted():
@@ -282,14 +303,18 @@ def test_a_missing_value_is_the_units_mean_and_is_counted():
     last = filled["well_visit_id"] == 39
     by_reason = record["neutral_filled"][VALUE]["by_reason"]["session_final_visit"]
     assert by_reason["bins"] == int(last.sum())
-    assert by_reason["at_risk_s"] == pytest.approx(filled.loc[last, vr.EXPOSURE].sum())
+    assert by_reason["at_risk_s"] == pytest.approx(
+        filled.loc[last, rate_models.EXPOSURE].sum()
+    )
     np.testing.assert_allclose(filled.loc[last, VALUE], mean)
-    np.testing.assert_allclose(filled.loc[last, vr.REW_X_VALUE], 0.0)
+    np.testing.assert_allclose(filled.loc[last, rate_models.REW_X_VALUE], 0.0)
     counts = record["neutral_filled"][VALUE]
     assert counts["visits"] == 3 and counts["bins"] == int(last.sum())
     assert set(counts["by_reason"]) == {"session_final_visit"}
     np.testing.assert_allclose(
-        filled[vr.REW_X_VALUE], filled[vr.REWARD] * (filled[VALUE] - mean), atol=1e-12
+        filled[rate_models.REW_X_VALUE],
+        filled[rate_models.REWARD] * (filled[VALUE] - mean),
+        atol=1e-12,
     )
 
 
@@ -297,13 +322,13 @@ def test_a_count_curve_applies_after_the_first_change_only():
     cohort = _cohort(n_visits=60, missing=(59,))
     _, (neutral, record) = _unit(cohort, "Q-rule-change", NEUTRAL)
     a = pd.concat(neutral.values(), ignore_index=True)
-    applies = vr.APPLIES[SINCE_RULE_CHANGE]
+    applies = rate_models.APPLIES[SINCE_RULE_CHANGE]
     before = a["well_visit_id"] < 40
     missing = a["well_visit_id"] == 59
     assert (a.loc[before | missing, applies] == 0).all()
     assert (a.loc[~before & ~missing, applies] == 1).all()
     np.testing.assert_allclose(
-        a[vr.LOG_COUNT[SINCE_RULE_CHANGE]],
+        a[rate_models.LOG_COUNT[SINCE_RULE_CHANGE]],
         np.log1p(a[SINCE_RULE_CHANGE].fillna(0.0)),
     )
     filled = record["neutral_filled"][SINCE_RULE_CHANGE]
@@ -322,27 +347,31 @@ def test_a_count_term_is_a_level_and_a_curve():
         ("Q-rule-change", SINCE_RULE_CHANGE),
         ("Q-patch-switch", SINCE_PATCH_SWITCH),
     ):
-        neutral = vr.model_terms(vr.on_b4(question), NEUTRAL)
+        neutral = rate_models.model_terms(rate_models.on_b4(question), NEUTRAL)
         level = [
-            t for t in neutral if isinstance(t, Slope) and t.column == vr.APPLIES[count]
+            t
+            for t in neutral
+            if isinstance(t, Slope) and t.column == rate_models.APPLIES[count]
         ]
         assert len(level) == 1 and level[0].penalty == NEUTRAL.weak_log_penalty
         smooths = [t for t in neutral if getattr(t, "by", None) is not None]
-        assert any(t.by.column == vr.APPLIES[count] for t in smooths)
+        assert any(t.by.column == rate_models.APPLIES[count] for t in smooths)
 
 
 def test_the_centered_product_is_the_raw_product_reparameterized():
     """With the weak penalty off, ``rew:value`` on the centered value and on
     the raw value give the same fitted rates; ``rew``'s coefficient differs
     by the centering constant times the product's coefficient."""
-    settings = vr.VisitRateSettings(fit_by="animal")
-    cohort = _cohort(lambda r: 0.8 * r[vr.REWARD] * r[VALUE], n_visits=60, seed=3)
+    settings = rate_models.VisitRateSettings(fit_by="animal")
+    cohort = _cohort(
+        lambda r: 0.8 * r[rate_models.REWARD] * r[VALUE], n_visits=60, seed=3
+    )
     cohort = {KEYS[0]: cohort[KEYS[0]]}
-    spec = vr.on_b4("Q-surprise")
+    spec = rate_models.on_b4("Q-surprise")
     own, (rows, record) = _unit(cohort, "Q-surprise", settings)
     center = record["covariate_scale"][VALUE]["rew_x_value_center"]
     raw = {
-        k: r.assign(**{vr.REW_X_VALUE: r[vr.REWARD] * r[VALUE]})
+        k: r.assign(**{rate_models.REW_X_VALUE: r[rate_models.REWARD] * r[VALUE]})
         for k, r in rows.items()
     }
     out, sds = [], []
@@ -350,32 +379,36 @@ def test_the_centered_product_is_the_raw_product_reparameterized():
         pooled = pd.concat(parts.values(), ignore_index=True)
         terms = [
             Slope(t.column, "none") if isinstance(t, Slope) else t
-            for t in vr.terms_of(spec.terms, settings)
+            for t in rate_models.terms_of(spec.terms, settings)
         ]
-        design = build_design(terms, pooled, intercept=True, baseline=vr.BASELINE)
+        design = build_design(
+            terms, pooled, intercept=True, baseline=rate_models.BASELINE
+        )
         (fit,) = fit_sessions(
             design,
             parts,
             Poisson(),
             model="reparameterized",
             kind="SWR",
-            response=vr.RESPONSE,
-            unit=vr.UNIT,
+            response=rate_models.RESPONSE,
+            unit=rate_models.UNIT,
             table_sha256={},
             fit_by="animal",
-            reml_terms=vr.curve_terms(terms),
+            reml_terms=rate_models.curve_terms(terms),
         )
         beta = np.asarray(fit.coef)
-        sds.append(design.standardization_record()[vr.REW_X_VALUE]["sd"])
+        sds.append(design.standardization_record()[rate_models.REW_X_VALUE]["sd"])
         X, offset = design.session(pooled)
         out.append((X @ beta + offset, dict(zip(fit.coef_names, beta, strict=True))))
     np.testing.assert_allclose(out[0][0], out[1][0], rtol=0, atol=1e-5)
     # The coefficients are per SD of each design's product column.
-    raw = {n: out[i][1][vr.REW_X_VALUE] / sds[i] for i, n in enumerate(("c", "r"))}
+    raw = {
+        n: out[i][1][rate_models.REW_X_VALUE] / sds[i] for i, n in enumerate(("c", "r"))
+    }
     assert raw["c"] == pytest.approx(raw["r"], rel=1e-4)
-    assert out[0][1][vr.REWARD] - out[1][1][vr.REWARD] == pytest.approx(
-        center * raw["c"], abs=1e-4
-    )
+    assert out[0][1][rate_models.REWARD] - out[1][1][
+        rate_models.REWARD
+    ] == pytest.approx(center * raw["c"], abs=1e-4)
 
 
 # --- Recovery ------------------------------------------------------------------------
@@ -390,20 +423,22 @@ SLOPES = {
 @pytest.mark.parametrize("question", sorted(SLOPES))
 def test_a_planted_slope_is_recovered_and_nothing_planted_is_flat(question):
     column, effect, truth = SLOPES[question]
-    spec = vr.on_b4(question)
-    planted = vr.fit_visit_rate(
+    spec = rate_models.on_b4(question)
+    planted = rate_fit.fit_visit_rate(
         _cohort(effect, seed=21), model=spec, kind="SWR", settings=NEUTRAL
     )
     estimate, se = _coef(planted, column)
     assert abs(estimate - truth) < 3 * se
     null_cohort = _cohort(seed=22)
-    null = vr.fit_visit_rate(null_cohort, model=spec, kind="SWR", settings=NEUTRAL)
+    null = rate_fit.fit_visit_rate(
+        null_cohort, model=spec, kind="SWR", settings=NEUTRAL
+    )
     estimate, se = _coef(null, column)
     assert abs(estimate) < 3 * se
     # The covariate is independent of the outcome: rew does not move.
-    b4 = vr.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
-    rew, rew_se = _coef(null, vr.REWARD)
-    rew_b4, _ = _coef(b4, vr.REWARD)
+    b4 = rate_fit.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    rew, rew_se = _coef(null, rate_models.REWARD)
+    rew_b4, _ = _coef(b4, rate_models.REWARD)
     assert abs(rew - rew_b4) < rew_se
 
 
@@ -411,17 +446,19 @@ def test_a_planted_slope_is_recovered_and_nothing_planted_is_flat(question):
 def test_a_planted_surprise_is_recovered():
     """``log mu += 0.8 rew (value - 0.5)``: the product's coefficient is 0.8
     within three standard errors; with nothing planted it is 0."""
-    spec = vr.on_b4("Q-surprise")
-    planted = vr.fit_visit_rate(
-        _cohort(lambda r: 0.8 * r[vr.REWARD] * (r[VALUE] - 0.5), seed=31),
+    spec = rate_models.on_b4("Q-surprise")
+    planted = rate_fit.fit_visit_rate(
+        _cohort(lambda r: 0.8 * r[rate_models.REWARD] * (r[VALUE] - 0.5), seed=31),
         model=spec,
         kind="SWR",
         settings=NEUTRAL,
     )
-    estimate, se = _coef(planted, vr.REW_X_VALUE)
+    estimate, se = _coef(planted, rate_models.REW_X_VALUE)
     assert abs(estimate - 0.8) < 3 * se
-    null = vr.fit_visit_rate(_cohort(seed=32), model=spec, kind="SWR", settings=NEUTRAL)
-    estimate, se = _coef(null, vr.REW_X_VALUE)
+    null = rate_fit.fit_visit_rate(
+        _cohort(seed=32), model=spec, kind="SWR", settings=NEUTRAL
+    )
+    estimate, se = _coef(null, rate_models.REW_X_VALUE)
     assert abs(estimate) < 3 * se
 
 
@@ -455,8 +492,8 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
     def effect(rows):
         return _planted(rows[count].fillna(0.0)) * (rows[after] == 1)
 
-    spec = vr.on_b4(question)
-    fit = vr.fit_visit_rate(
+    spec = rate_models.on_b4(question)
+    fit = rate_fit.fit_visit_rate(
         _cohort(effect, n_visits=120, seed=41, **kwargs),
         model=spec,
         kind="SWR",
@@ -466,14 +503,16 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
     near = curve[curve[count] <= 20]
     assert np.max(np.abs(near["estimate"] - _planted(near[count]))) < 0.15
     null_cohort = _cohort(n_visits=120, seed=42, **kwargs)
-    null = vr.fit_visit_rate(null_cohort, model=spec, kind="SWR", settings=NEUTRAL)
+    null = rate_fit.fit_visit_rate(
+        null_cohort, model=spec, kind="SWR", settings=NEUTRAL
+    )
     flat = _count_effect(null, count)
     assert np.max(np.abs(flat.loc[flat[count] <= 20, "estimate"])) < 0.15
-    b4 = vr.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
-    rew, rew_se = _coef(null, vr.REWARD)
-    assert abs(rew - _coef(b4, vr.REWARD)[0]) < rew_se
+    b4 = rate_fit.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    rew, rew_se = _coef(null, rate_models.REWARD)
+    assert abs(rew - _coef(b4, rate_models.REWARD)[0]) < rew_se
     (record,) = null.records
-    assert count in record.cohort_counts[vr.AXIS_COUNTS]
+    assert count in record.cohort_counts[rate_models.AXIS_COUNTS]
 
 
 @pytest.mark.slow
@@ -481,9 +520,9 @@ def test_a_lasting_step_after_the_change_is_the_level():
     """A constant +0.5 on every visit after the first rule change: the level
     is 0.5 within three standard errors and the total effect is flat at it."""
     count = SINCE_RULE_CHANGE
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(lambda r: 0.5 * (r[AFTER_RULE_CHANGE] == 1), n_visits=120, seed=41),
-        model=vr.on_b4("Q-rule-change"),
+        model=rate_models.on_b4("Q-rule-change"),
         kind="SWR",
         settings=NEUTRAL,
     )
@@ -501,8 +540,8 @@ def test_a_value_slope_is_recovered_with_missing_visits():
     mean the slope is recovered; filled at 0 it would not be."""
     missing = tuple(range(0, 100, 6))
     cohort = _cohort(lambda r: 1.0 * r["true_value"], seed=51, missing=missing)
-    fit = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
     )
     estimate, se = _coef(fit, VALUE)
     assert abs(estimate - 1.0) < 3 * se
@@ -526,18 +565,18 @@ def test_rew_is_the_reward_effect_at_the_units_mean_visit_value():
     bins_mean = pd.concat([c.rows for c in cohort.values()])[VALUE].mean()
     assert bins_mean - center > 0.05
     planted = _cohort(
-        lambda r: 1.5 * r[vr.REWARD] * (r[VALUE] - center),
+        lambda r: 1.5 * r[rate_models.REWARD] * (r[VALUE] - center),
         n_visits=100,
         seed=61,
         value_from_length=True,
         keys=keys,
     )
-    fit = vr.fit_visit_rate(
-        planted, model=vr.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        planted, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
-    rew, rew_se = _coef(fit, vr.REWARD)
+    rew, rew_se = _coef(fit, rate_models.REWARD)
     assert abs(rew - LOG_RATIO) < 3 * rew_se
-    product, se = _coef(fit, vr.REW_X_VALUE)
+    product, se = _coef(fit, rate_models.REW_X_VALUE)
     assert abs(product - 1.5) < 3 * se
 
 
@@ -545,12 +584,12 @@ def test_rew_is_the_reward_effect_at_the_units_mean_visit_value():
 def test_an_independent_covariate_does_not_move_rew_in_q_surprise():
     """With nothing planted on value, Q-surprise's rew is B4's within one SE."""
     cohort = _cohort(seed=71)
-    surprise = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
+    surprise = rate_fit.fit_visit_rate(
+        cohort, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
-    b4 = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=NEUTRAL)
-    rew, rew_se = _coef(surprise, vr.REWARD)
-    assert abs(rew - _coef(b4, vr.REWARD)[0]) < rew_se
+    b4 = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    rew, rew_se = _coef(surprise, rate_models.REWARD)
+    assert abs(rew - _coef(b4, rate_models.REWARD)[0]) < rew_se
 
 
 def _drift(trial):
@@ -567,7 +606,9 @@ def _drifting_cohort(uncertainty_slope: float, seed: int) -> dict:
 
     def uncertain(rows, seed):
         rng = np.random.default_rng(seed + 100)
-        trial = rows.drop_duplicates("well_visit_id")[vr.TRIAL].to_numpy(dtype=float)
+        trial = rows.drop_duplicates("well_visit_id")[rate_models.TRIAL].to_numpy(
+            dtype=float
+        )
         visit_uncert = 0.01 + 0.05 * trial / 100.0 + rng.uniform(0.0, 0.03, trial.size)
         visit = rows["well_visit_id"].to_numpy(dtype=int)
         return rows.assign(**{UNCERTAINTY: visit_uncert[visit]})
@@ -578,7 +619,7 @@ def _drifting_cohort(uncertainty_slope: float, seed: int) -> dict:
         total=3000.0,
         seed=seed,
         effect=lambda rows: (
-            _drift(rows[vr.TRIAL]) + uncertainty_slope * rows[UNCERTAINTY]
+            _drift(rows[rate_models.TRIAL]) + uncertainty_slope * rows[UNCERTAINTY]
         ),
         covariates={},
         prepare=lambda rows, i, rng: uncertain(rows, seed + i),
@@ -600,11 +641,14 @@ def test_a_drift_correlated_with_uncertainty_biases_it_without_the_drift(truth):
     truth 0 and 21.0 to 21.5 with truth 10; Q-uncertainty-drift within 1.8 SE
     of the truth in all six)."""
     cohort = _drifting_cohort(truth, seed=101)
-    without = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-uncertainty"), kind="SWR", settings=NEUTRAL
+    without = rate_fit.fit_visit_rate(
+        cohort, model=rate_models.on_b4("Q-uncertainty"), kind="SWR", settings=NEUTRAL
     )
-    with_drift = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-uncertainty-drift"), kind="SWR", settings=NEUTRAL
+    with_drift = rate_fit.fit_visit_rate(
+        cohort,
+        model=rate_models.on_b4("Q-uncertainty-drift"),
+        kind="SWR",
+        settings=NEUTRAL,
     )
     biased, biased_se = _coef(without, UNCERTAINTY)
     estimate, se = _coef(with_drift, UNCERTAINTY)
@@ -624,14 +668,14 @@ def test_a_unit_that_cannot_be_fitted_for_a_term_gets_a_reason():
     cohort[keys[1]] = cohorts.synthetic_cohort_rows(
         other.rows.assign(**{VALUE: 0.5}), "SWR"
     )
-    fit = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
     )
     by_animal = {r.animal: r for r in fit.records}
     assert by_animal["rat"].status == CONVERGED and not by_animal["rat"].no_fit
     assert by_animal["mouse"].no_fit.startswith("constant_covariate")
     assert fit.design_of(by_animal["mouse"]) is None
-    readings = vr.slope_readings(fit, VALUE).set_index("animal")
+    readings = rate_readings.slope_readings(fit, VALUE).set_index("animal")
     assert np.isnan(readings.loc["mouse", "per_raw_unit"])
     assert np.isfinite(readings.loc["rat", "per_raw_unit"])
 
@@ -641,30 +685,33 @@ def test_the_readings_of_a_slope_by_hand():
     per visit SD = per raw unit x the SD over the unit's visits; the product
     has no visit SD."""
     cohort = _cohort(n_visits=40, seed=91, keys=KEYS[:1])
-    fit = vr.fit_visit_rate(
-        cohort, model=vr.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        cohort, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
     (record,) = fit.records
     rows = cohort[KEYS[0]].rows
     bins_sd = rows[VALUE].std(ddof=0)
     visit_sd = rows.drop_duplicates("well_visit_id")[VALUE].std(ddof=0)
-    (value,) = vr.slope_readings(fit, VALUE).itertuples()
+    (value,) = rate_readings.slope_readings(fit, VALUE).itertuples()
     j = record.coef_names.index(VALUE)
     assert value.bin_sd == pytest.approx(bins_sd)
     assert value.visit_sd == pytest.approx(visit_sd)
     assert value.per_raw_unit == pytest.approx(record.coef[j] / bins_sd)
     assert value.per_visit_sd == pytest.approx(record.coef[j] / bins_sd * visit_sd)
-    (product,) = vr.slope_readings(fit, vr.REW_X_VALUE).itertuples()
+    (product,) = rate_readings.slope_readings(fit, rate_models.REW_X_VALUE).itertuples()
     assert np.isnan(product.visit_sd) and np.isnan(product.per_visit_sd)
 
 
 def test_a_slope_is_read_on_each_scale():
     """The value of Q-value in each unit on each scale is the slope of
     ``slope_readings`` on that scale, with its standard error (simulation)."""
-    fit = vr.fit_visit_rate(
-        _cohort(seed=61), model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        _cohort(seed=61),
+        model=rate_models.on_b4("Q-value"),
+        kind="SWR",
+        settings=NEUTRAL,
     )
-    readings = vr.slope_readings(fit, VALUE).iloc[0]
+    readings = rate_readings.slope_readings(fit, VALUE).iloc[0]
     for scale in SCALES:
         (row,) = unit_estimands(fit, VALUE, scale=scale).itertuples()
         assert row.estimand_id == VALUE and row.scale == scale
@@ -681,8 +728,8 @@ def test_a_slope_is_read_on_each_scale():
 @pytest.mark.parametrize(
     ("question", "read", "axis", "point"),
     [
-        ("Q-history", lambda fit: lag_curves(fit, seed=0), vr.LAG_TERM, "lag"),
-        ("Q-drift", lambda fit: drift_curves(fit, seed=0), vr.TRIAL, "point"),
+        ("Q-history", lambda fit: lag_curves(fit, seed=0), rate_models.LAG_TERM, "lag"),
+        ("Q-drift", lambda fit: drift_curves(fit, seed=0), rate_models.TRIAL, "point"),
         (
             "Q-rule-change",
             lambda fit: count_effect_curves(fit, SINCE_RULE_CHANGE, seed=0),
@@ -696,8 +743,11 @@ def test_the_lag_drift_and_count_curves_carry_their_counts(question, read, axis,
     of its cell in each state, as the count table has them, and the curve
     has a value in the unit (simulation). Nothing is planted on the curve's
     covariate: its simultaneous band holds zero at every point."""
-    fit = vr.fit_visit_rate(
-        _cohort(seed=62), model=vr.on_b4(question), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        _cohort(seed=62),
+        model=rate_models.on_b4(question),
+        kind="SWR",
+        settings=NEUTRAL,
     )
     curves = read(fit)
     assert curves["estimate"].notna().all() and curves["term"].notna().all()
@@ -718,15 +768,20 @@ def test_a_continuous_slope_without_its_sd_is_refused(monkeypatch):
     """Only a 0/1 column has SD 1 by rule: a continuous slope whose SD is not
     in the design's standardization record is an error, on every scale but
     the fitted one, and in ``slope_readings``."""
-    fit = vr.fit_visit_rate(
-        _cohort(seed=61), model=vr.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
+    fit = rate_fit.fit_visit_rate(
+        _cohort(seed=61),
+        model=rate_models.on_b4("Q-value"),
+        kind="SWR",
+        settings=NEUTRAL,
     )
     design = next(iter(fit.designs.values()))
     monkeypatch.setattr(type(design), "standardization_record", lambda self: {})
     with pytest.raises(ValueError, match="no SD"):
         unit_estimands(fit, VALUE, scale="per_raw_unit")
     with pytest.raises(ValueError, match="no SD"):
-        vr.slope_readings(fit, VALUE)
+        rate_readings.slope_readings(fit, VALUE)
     (rew,) = unit_estimands(fit, scale="per_raw_unit").itertuples()
     assert np.isfinite(rew.estimate)
-    assert np.isfinite(vr.slope_readings(fit, vr.REWARD)["per_raw_unit"].iloc[0])
+    assert np.isfinite(
+        rate_readings.slope_readings(fit, rate_models.REWARD)["per_raw_unit"].iloc[0]
+    )

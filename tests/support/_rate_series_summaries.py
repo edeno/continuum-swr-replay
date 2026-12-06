@@ -296,7 +296,7 @@ def _raster_tables() -> dict[str, pd.DataFrame]:
     clocks): rewarded visits of 2 to 9 s with starts from 1.5 s, unrewarded
     visits of 0.5 to 3 s with a start at 0.3 s."""
     from continuum_swr_replay.analysis.replay_models.rate import event_rasters as er
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 
     rng = np.random.default_rng(0)
     visits, events = [], []
@@ -318,10 +318,10 @@ def _raster_tables() -> dict[str, pd.DataFrame]:
                         )
                         rows.append((v, t, length - t, rew, int(rewarded), starts))
                 columns = [
-                    vr.UNIT, vr.ARRIVAL, vr.LEAVING, vr.REWARD, vr.VISIT_REWARDED,
-                    vr.RESPONSE,
+                    rate_models.UNIT, rate_models.ARRIVAL, rate_models.LEAVING, rate_models.REWARD, rate_models.VISIT_REWARDED,
+                    rate_models.RESPONSE,
                 ]  # fmt: skip
-                cohort[(animal, day, "02_r1")] = vr.CohortRows(
+                cohort[(animal, day, "02_r1")] = rate_models.CohortRows(
                     kind, pd.DataFrame(rows, columns=columns), {}
                 )
         v, e = er.visit_events(cohort)
@@ -343,7 +343,7 @@ def _raster_tables() -> dict[str, pd.DataFrame]:
 def summary_tables() -> dict[str, pd.DataFrame]:
     """Every summary table that Figure 4 and its supplement read."""
     from continuum_swr_replay.analysis.replay_models import series_form as sf
-    from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+    from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
     from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
         summarize_observed_rates,
     )
@@ -362,7 +362,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
             "clock_curves",
             "point",
             arrival,
-            kinds(term=vr.ARRIVAL_TERM),
+            kinds(term=rate_models.ARRIVAL_TERM),
         ),
         **_curve_tables("lag_curves", "lag", np.arange(1, 11), kinds()),
         **_curve_tables("drift_curves", "point", np.linspace(0, 200, 6), kinds()),
@@ -380,7 +380,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         **_curve_tables(
             "reward_effect_curves",
             "time_since_arrival_s",
-            sf.clock_cells(vr.ARRIVAL, vr.VisitRateSettings())[0],
+            sf.clock_cells(rate_models.ARRIVAL, rate_models.VisitRateSettings())[0],
             kinds() + [{"kind": "SWR given an event", "model": "joint"}],
         ),
         **_curve_tables(
@@ -397,12 +397,12 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         ),
         **_values(
             [
-                (vr.VALUE, "per_visit_sd", "Q-value"),
-                (vr.UNCERTAINTY, "per_visit_sd", "joint"),
+                (rate_models.VALUE, "per_visit_sd", "Q-value"),
+                (rate_models.UNCERTAINTY, "per_visit_sd", "joint"),
                 ("rew_at_event_times", "per_raw_unit", "joint"),
                 *[(f"well_level_{w}", "per_raw_unit", "joint") for w in range(6)],
-                # the joint model with the uncertainty slope (visit_rate.VARIANTS)
-                (vr.UNCERTAINTY, "per_visit_sd", "joint:unc"),
+                # the joint model with the uncertainty slope (rate.models.VARIANTS)
+                (rate_models.UNCERTAINTY, "per_visit_sd", "joint:unc"),
             ]
         ),
         "event_rule_drop": _drops(leaving),
@@ -416,7 +416,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     _reward_event_counts(tables["reward_effect_curves"], "time_since_arrival_s")
     # The leaving clock's curves, in the same table as the arrival clock's.
     leaving_tables = _curve_tables(
-        "clock_curves", "point", leaving, kinds(term=vr.LEAVING_TERM)
+        "clock_curves", "point", leaving, kinds(term=rate_models.LEAVING_TERM)
     )
     for name, table in leaving_tables.items():
         tables[name] = pd.concat([tables[name], table], ignore_index=True)
@@ -612,7 +612,7 @@ HELDOUT_SETTINGS = "folds5_block5_held_modelsx"
 
 
 def heldout_scores() -> pd.DataFrame:
-    """Held-out scores of every compared model (``rate_series_comparison``)
+    """Held-out scores of every compared model (``rate.comparison``)
     at the animal unit, in the columns ``heldout_scores`` writes: one session,
     5 folds of 10 held-out events each. A model with ``n`` terms has the
     log likelihood ``-100 + 0.01 n (i + 1) (k + 1)`` in each fold, for animal
@@ -620,7 +620,7 @@ def heldout_scores() -> pd.DataFrame:
     positive and differs by animal and kind. Every unit also has a day
     fit, which the figure must not draw."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        rate_series_comparison as rsc,
+        comparison as rsc,
     )
 
     rows = []

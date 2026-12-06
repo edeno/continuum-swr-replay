@@ -89,7 +89,7 @@ the track segments; the wells are their end points.
             gain of the terms a to e test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
             the time until leaving, the arms not visited recently, the reward
-            on this visit (``content_series_comparison.FIGURE5_HELDOUT_ENTRIES``),
+            on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
             drawn as the supplement's full panel S5p draws every entry
             (``content_series_panels.draw_heldout_entries``, on its axis),
             from the run's held-out stage.
@@ -129,7 +129,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (

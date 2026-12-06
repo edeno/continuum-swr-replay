@@ -542,7 +542,7 @@ QUESTIONS: tuple[Question, ...] = (
         "3.26",
         "Which terms of the content series improve the prediction of held-out events?",
         figures=("5f", "6e", "S5p", "S5q"),
-        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content_series_comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
+        note=f"{_CONTENT_SERIES_NOTE}, and its held-out stage holds the animal fits' folds only (the day fits were not scored). The content series' counterpart of question 3.21: the held-out gain of each entry of content.comparison.HELDOUT_ENTRIES, all drawn in S5p, five of them in Figure 4i and the previous event in Figure 5e.",
     ),
     Question(
         "4.1",

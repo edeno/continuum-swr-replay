@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 from scipy.stats import t as student_t
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     plain_rates,
     summarize_plain_rates,
@@ -21,9 +22,9 @@ from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_
 def _rows(counts: list[float], exposure: list[float], visits: list[int]):
     return pd.DataFrame(
         {
-            vr.RESPONSE: np.asarray(counts, dtype=float),
-            vr.EXPOSURE: np.asarray(exposure, dtype=float),
-            vr.UNIT: visits,
+            rate_models.RESPONSE: np.asarray(counts, dtype=float),
+            rate_models.EXPOSURE: np.asarray(exposure, dtype=float),
+            rate_models.UNIT: visits,
         }
     )
 
@@ -38,7 +39,7 @@ def _hand_cohort(kind: str = "SWR") -> dict:
         ("rat1", "20200101", "02_r1"): _rows([4], [2.0], [0]),
         ("rat1", "20200103", "02_r1"): _rows([], [], []),
     }
-    return {key: vr.CohortRows(kind, r, {}) for key, r in rows.items()}
+    return {key: rate_models.CohortRows(kind, r, {}) for key, r in rows.items()}
 
 
 def test_plain_rates_by_hand() -> None:
@@ -80,7 +81,7 @@ def test_the_mean_over_animals_and_its_interval_by_hand() -> None:
     animal_rates = [1.0, 2.0, 4.0]
     for a, rate in enumerate(animal_rates):
         key = (f"rat{a}", "20200101", "02_r1")
-        cohort[key] = vr.CohortRows("SWR", _rows([rate * 2.0], [2.0], [0]), {})
+        cohort[key] = rate_models.CohortRows("SWR", _rows([rate * 2.0], [2.0], [0]), {})
     summary = summarize_plain_rates(plain_rates(cohort), n_draws=10, seed=0)
     row = summary.set_index("kind").loc["SWR"]
     mean = np.mean(animal_rates)
@@ -118,18 +119,20 @@ def test_the_rate_of_a_session_is_the_baseline_of_b0(make_visit_rows, cohort_of)
     for i in range(2):
         key = (f"rat{i}", "20200101", "02_r1")
         rows = make_visit_rows(key, n_visits=30, seed=10 + i, bin_s=0.1)
-        rows[vr.RESPONSE] = rng.poisson(0.4 * rows[vr.EXPOSURE]).astype(float)
+        rows[rate_models.RESPONSE] = rng.poisson(
+            0.4 * rows[rate_models.EXPOSURE]
+        ).astype(float)
         cohort[key] = cohort_of(rows, "No SWR")
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B0",
         kind="No SWR",
-        settings=vr.VisitRateSettings(fit_by="session"),
+        settings=rate_models.VisitRateSettings(fit_by="session"),
     )
     rates = plain_rates(cohort)
     rates = rates[rates["fit_by"] == "session"].set_index("animal")
     for record in fit.records:
-        j = record.coef_names.index(vr.BASELINE[0])
+        j = record.coef_names.index(rate_models.BASELINE[0])
         assert np.exp(record.coef[j]) == pytest.approx(
             rates.loc[record.animal, "rate"], rel=1e-6
         )
@@ -157,16 +160,18 @@ def test_rows_that_are_not_bins_of_an_event_kind_are_refused() -> None:
     one bin's at-risk seconds would be counted once per event)."""
     rows = _rows([1, 0], [0.5, 0.5], [0, 0])
     with pytest.raises(ValueError, match="kind must be one of"):
-        vr.CohortRows("bogus", rows, {})
+        rate_models.CohortRows("bogus", rows, {})
     with pytest.raises(ValueError, match="design_rows"):
-        vr.CohortRows("SWR", rows, {}, design_rows=rows)
+        rate_models.CohortRows("SWR", rows, {}, design_rows=rows)
     with pytest.raises(ValueError, match="design_rows"):
-        vr.CohortRows(KIND_GIVEN_AN_EVENT, rows, {})
+        rate_models.CohortRows(KIND_GIVEN_AN_EVENT, rows, {})
     with pytest.raises(ValueError, match="must be a count"):
-        vr.CohortRows("SWR", rows, {"bins_selected": 2.5})
+        rate_models.CohortRows("SWR", rows, {"bins_selected": 2.5})
     with pytest.raises(ValueError, match="must be a count"):
-        vr.CohortRows("SWR", rows, {"nested": {"events": np.nan}})
-    events = vr.CohortRows(KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows)
+        rate_models.CohortRows("SWR", rows, {"nested": {"events": np.nan}})
+    events = rate_models.CohortRows(
+        KIND_GIVEN_AN_EVENT, rows, {"rows": 2}, design_rows=rows
+    )
     with pytest.raises(ValueError, match="event kind"):
         plain_rates({("rat0", "20200101", "02_r1"): events})
 
@@ -240,13 +245,13 @@ def _bins(rows: list[tuple]) -> pd.DataFrame:
     """Cohort rows (bins) from tuples (time since arrival, time until
     leaving, ``rew``, visit rewarded, at-risk seconds, starts, visit)."""
     columns = [
-        vr.ARRIVAL,
-        vr.LEAVING,
-        vr.REWARD,
-        vr.VISIT_REWARDED,
-        vr.EXPOSURE,
-        vr.RESPONSE,
-        vr.UNIT,
+        rate_models.ARRIVAL,
+        rate_models.LEAVING,
+        rate_models.REWARD,
+        rate_models.VISIT_REWARDED,
+        rate_models.EXPOSURE,
+        rate_models.RESPONSE,
+        rate_models.UNIT,
     ]
     return pd.DataFrame(rows, columns=columns)
 
@@ -274,7 +279,7 @@ def _observed_cohort(kind: str = "SWR") -> dict:
         ("a2", "20200101", "02_r1"): a2,
         ("a2", "20200102", "02_r1"): a2b,
     }
-    return {key: vr.CohortRows(kind, r, {}) for key, r in rows.items()}
+    return {key: rate_models.CohortRows(kind, r, {}) for key, r in rows.items()}
 
 
 def _observed(**kwargs):
@@ -359,7 +364,7 @@ def test_the_mean_over_animals_is_over_the_animals_with_a_rate() -> None:
 
     cohort = _observed_cohort()
     # a second animal's omission bin beside a1's in the first cell
-    cohort[("a2", "20200103", "02_r1")] = vr.CohortRows(
+    cohort[("a2", "20200103", "02_r1")] = rate_models.CohortRows(
         "SWR", _bins([(0.25, 2.0, 0, 0, 10.0, 3, 0)]), {}
     )
     summary = summarize_observed_rates(observed_rates(cohort)).set_index(
@@ -388,7 +393,7 @@ def test_observed_rates_refuse_rows_that_are_not_one_event_kind() -> None:
     )
 
     cohort = _observed_cohort()
-    cohort[("a3", "20200101", "02_r1")] = vr.CohortRows(
+    cohort[("a3", "20200101", "02_r1")] = rate_models.CohortRows(
         "No SWR", _bins([(0.2, 1.0, 0, 0, 1.0, 0, 0)]), {}
     )
     with pytest.raises(ValueError, match="one event kind"):
@@ -403,7 +408,10 @@ def test_the_observed_cells_are_equal_on_a_linear_axis() -> None:
     cell with no point."""
     from continuum_swr_replay.analysis.replay_models import series_form as sf
 
-    for clock, end, width in ((vr.ARRIVAL, 10.0, 0.5), (vr.LEAVING, 5.0, 0.25)):
+    for clock, end, width in (
+        (rate_models.ARRIVAL, 10.0, 0.5),
+        (rate_models.LEAVING, 5.0, 0.25),
+    ):
         points, edges = sf.observed_cells(clock)
         n = round(end / width)
         np.testing.assert_allclose(edges[:-1], np.arange(n + 1) * width)

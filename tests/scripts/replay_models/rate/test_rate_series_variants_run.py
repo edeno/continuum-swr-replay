@@ -1,5 +1,5 @@
 """A small simulated rate run with the joint model and every variant of it
-(``visit_rate.VARIANTS``) planned: every stage of the runner, from the plan
+(``rate.models.VARIANTS``) planned: every stage of the runner, from the plan
 to the held-out and the checks' summaries, ends ``ok`` at the animal and the
 day. The variants' fits on the joint model's terms reach every reading
 (unlike the light-path fits of ``test_rate_series_variants.py``). Every
@@ -13,9 +13,9 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vst,
+    summaries as vst,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     QVALS_TRIAL,
@@ -30,7 +30,7 @@ from scripts.replay_models.rate import read_rate_series as read_script
 from tests.scripts.replay_models.rate.conftest import KEYS, _plan
 from tests.support._event_history_simulation import simulate_session
 
-MODELS = ("joint", *vr.VARIANTS)
+MODELS = ("joint", *rate_models.VARIANTS)
 
 
 def _qvals(stops: pd.DataFrame, experiences: pd.DataFrame) -> pd.DataFrame:
@@ -133,12 +133,12 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
     names = set(values["estimand_id"])
     assert vst.VALUE_REWARDED_LESS_UNREWARDED in names
     assert not {vst.VALUE_IN_REWARDED_TIME, vst.VALUE_IN_UNREWARDED_TIME} & names
-    assert vr.VALUE not in names
+    assert rate_models.VALUE not in names
     evidence = pd.read_parquet(
         readings / "chimi__swr__joint_evidence__animal" / "values.parquet"
     )
-    assert vr.EVIDENCE in set(evidence["estimand_id"])
+    assert rate_models.EVIDENCE in set(evidence["estimand_id"])
     (folder,) = (run_dir / "heldout").iterdir()
     gains = pd.read_parquet(folder / "summary" / "gains.parquet")
-    expected = {f"{name} against joint" for name in vr.VARIANTS}
+    expected = {f"{name} against joint" for name in rate_models.VARIANTS}
     assert expected <= set(gains["comparison"])

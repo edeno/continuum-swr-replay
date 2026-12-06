@@ -46,7 +46,7 @@ or two trials are, the qvals covariates of the visit are missing, with the
 reason (``qvals_missing_reason``, :data:`MISSING_REASONS`). Nothing is
 dropped: the visit keeps its row, the missing values are counted by
 covariate and reason (``attrs["counts"]``), and the model decides
-(``visit_rate``: the neutral value).
+(``rate.fit``: the neutral value).
 
 **This missingness depends on the outcome.** A visit with no qvals stop is
 mostly the session's last analyzed visit (``session_final_visit``: its stops

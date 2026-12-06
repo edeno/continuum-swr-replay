@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models import content_cohort
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     ABSOLUTE_SESSION_CLOCKS,
     KNOWN_ATOMS,
     assert_predictor_timing,
     timing_of,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 
 
 def test_rejects_derived_post_outcome():
@@ -130,32 +131,34 @@ def test_descriptive_whitelists_both_leak_types():
 #: of the catalog.
 _CONTENT_SERIES_OWN_COLUMNS = frozenset(
     (
-        cs.ARM,
-        cs.ROLE,
-        cs.CUR,
-        cs.LEAF,
-        cs.REW_X_CUR,
-        cs.SINCE_VISIT,
-        cs.OTH_VISITED,
-        cs.RULE_CHANGE_APPLIES,
-        cs.PATCH_SWITCH_APPLIES,
-        *cs.ARM_REWARD_LAGS,
-        *cs.ARM_VISIT_LAGS,
+        content_cohort.ARM,
+        content_cohort.ROLE,
+        content_cohort.CUR,
+        content_cohort.LEAF,
+        content_cohort.REW_X_CUR,
+        content_cohort.SINCE_VISIT,
+        content_cohort.OTH_VISITED,
+        content_cohort.RULE_CHANGE_APPLIES,
+        content_cohort.PATCH_SWITCH_APPLIES,
+        *content_cohort.ARM_REWARD_LAGS,
+        *content_cohort.ARM_VISIT_LAGS,
     )
 )
 
 
 def _all_ladder_predictors():
-    """Every column a model of the rate series (``visit_rate.MODELS``) or of the
-    content series (``content_series.MODELS``) reads, less the content series'
+    """Every column a model of the rate series (``rate.models.MODELS``) or of the
+    content series (``content.models.MODELS``) reads, less the content series'
     own columns. (Until 2026-12-05 this enumerated the retired content, patch
     and choice ladders.)"""
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     preds: set[str] = set()
-    for model in vr.MODELS:
-        preds.update(vr.timing_atoms(vr.model_terms(model, settings)))
-    for model in cs.MODELS:
-        preds.update(vr.timing_atoms(cs.model_terms(model, settings)))
+    for model in rate_models.MODELS:
+        preds.update(rate_models.timing_atoms(rate_models.model_terms(model, settings)))
+    for model in content_models.MODELS:
+        preds.update(
+            rate_models.timing_atoms(content_models.model_terms(model, settings))
+        )
     return preds - _CONTENT_SERIES_OWN_COLUMNS
 
 

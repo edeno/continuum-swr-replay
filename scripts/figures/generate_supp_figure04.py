@@ -77,14 +77,14 @@ The summary panels follow:
         well number is the same place in every animal's rig
         (``docs/rate_series.md``, "The well").
     i — prediction of held-out visits by the variants of the joint model
-        (``rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS``): the gain of
+        (``rate.comparison.SUPPLEMENT_HELDOUT_TERMS``): the gain of
         each variant against ``joint`` (the uncertainty slope,
         ``joint:unc``; the value as a smooth in place of its straight line,
         ``joint:value-smooth``; the slope on the log evidence count,
         ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
         panel p's axis and from its held-out stage
-        (``rate_series_comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not
+        (``rate.comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not
         score (a run made before 2026-12-03) keeps its place and label with
         nothing drawn.
 
@@ -125,7 +125,7 @@ Figure 4d's model cell and 4h to j before), drawn by
     n — reward on earlier visits, by visits back.
     o — over the session, by the visit number, to visit 180.
     p — prediction of held-out visits across the page's width: each term's
-        gain (``rate_series_comparison.HELDOUT_TERMS``), in nats per held-out
+        gain (``rate.comparison.HELDOUT_TERMS``), in nats per held-out
         event, No SWR then SWR, a dot per animal and the mean over the
         animals with its interval, read from the run's held-out stage.
 
@@ -151,14 +151,14 @@ from matplotlib.figure import Figure
 from matplotlib.transforms import ScaledTranslation
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
-    choose_example_session,
-)
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
     read_rate_heldout,
+)
+from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
+    choose_example_session,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
     series_run,
@@ -232,7 +232,7 @@ VALUE_ONLY = "Q-value"
 """The value-only model, whose value panel d draws."""
 
 UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``),
+"""The joint model with the uncertainty slope (``rate.models.VARIANTS``),
 whose uncertainty panel e draws."""
 
 RULE_CHANGE = "count_effect_curves_trials_since_block_change"
@@ -388,7 +388,7 @@ def draw_reward(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The arrival curve of each kind, on a decade axis from the mean curves
     (not below :data:`ARRIVAL_FLOOR`)."""
-    draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.ARRIVAL_TERM)
+    draw_both_kinds(ax, tables, "clock_curves", "point", term=rate_models.ARRIVAL_TERM)
     visit_time_axis(ax, "arrival")
     decade_ratio_axis(ax, floor=ARRIVAL_FLOOR)
     set_title(ax, "Time course of a visit\n(model)")
@@ -396,7 +396,7 @@ def draw_arrival(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 def draw_value(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     draw_value_cell(
-        ax, tables, vr.VALUE, VALUE_ONLY, (0.82, 1.12, [0.85, 0.9, 1, 1.1]), "rate",
+        ax, tables, rate_models.VALUE, VALUE_ONLY, (0.82, 1.12, [0.85, 0.9, 1, 1.1]), "rate",
         "Value\n(value-only model)", scale="per_visit_sd",
         ylabel="Rate ratio\nper SD of value",
     )  # fmt: skip
@@ -407,7 +407,9 @@ def draw_uncertainty(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     its values (a run made before 2026-12-03), the axes, the groups and the
     title with a note in place of the dots."""
     if values_over_animals(UNCERTAINTY_MODEL) in tables:
-        draw_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL)
+        draw_values(
+            ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", UNCERTAINTY_MODEL
+        )
     else:
         value_group_ticks(ax)
         not_in_run(ax, f"no {UNCERTAINTY_MODEL} fit")

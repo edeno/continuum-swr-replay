@@ -16,7 +16,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,
+    models as rate_models,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import (
@@ -39,7 +39,7 @@ def hand_visits(n: int = 8, **changes) -> pd.DataFrame:
             "animal": "aa",
             "session_date": "20200101",
             "epoch": "02_r1",
-            vr.UNIT: np.arange(n),
+            rate_models.UNIT: np.arange(n),
             "visit_index": np.arange(n, dtype=float),
             "well": [2, 3, 2, 3, 4, 5, 4, 5][:n],
             "patch": [2, 2, 2, 2, 3, 3, 3, 3][:n],
@@ -66,7 +66,7 @@ def session(visits: pd.DataFrame, **key) -> pd.DataFrame:
 
 def test_a_qualifying_stretch_is_chosen():
     chosen = diagram.choose_stretch(hand_visits(), n_visits=8)
-    assert list(chosen[vr.UNIT]) == list(range(8))
+    assert list(chosen[rate_models.UNIT]) == list(range(8))
     assert not diagram.one_rule_change(chosen)
 
 
@@ -205,7 +205,7 @@ def test_each_covariate_track_draws_the_column_it_names(track):
     column = diagram.TRACK_COLUMNS[track]
     before = _draw(diagram.stretch_of(swr, no_swr, visits), behavior)
     changed = swr.copy()
-    in_visit = changed[vr.UNIT] == 6
+    in_visit = changed[rate_models.UNIT] == 6
     changed.loc[in_visit, column] = changed.loc[in_visit, column] + 1
     after = _draw(diagram.stretch_of(changed, no_swr, visits), behavior)
     for name in ALL_TRACKS:
@@ -218,7 +218,7 @@ def test_the_event_ticks_are_the_bins_with_a_start_of_each_kind():
     stretch = _stretch(*session_rows())
     fig = _draw(stretch, session_behavior())
     data = _track_data(fig, "events")
-    assert len(data["events|SWR"][0]) == int(stretch.rows[vr.RESPONSE].sum())
+    assert len(data["events|SWR"][0]) == int(stretch.rows[rate_models.RESPONSE].sum())
     assert len(data["events|No SWR"][0]) == int(stretch.rows["no_swr_count"].sum())
     names = [t.get_text() for t in _axes(fig, "events").get_yticklabels()]
     assert names == ["No SWR start", "SWR start"]
@@ -232,10 +232,10 @@ def test_a_reward_moves_one_row_back_at_each_new_visit():
     the visits before the session."""
     swr, no_swr = session_rows()
     stretch = _stretch(swr, no_swr)
-    cells = diagram.lag_cells(stretch).set_index([vr.UNIT, "lag"])["rewarded"]
+    cells = diagram.lag_cells(stretch).set_index([rate_models.UNIT, "lag"])["rewarded"]
     assert cells.loc[(1, 1)] and cells.loc[(2, 2)]  # visit 0 rewarded
     assert not cells.loc[(2, 1)] and not cells.loc[(3, 2)]  # visit 1 not
-    assert 0 not in cells.index.get_level_values(vr.UNIT)
+    assert 0 not in cells.index.get_level_values(rate_models.UNIT)
     assert sorted(cells.loc[1].index) == [1]
     drawn = _track_data(_draw(stretch, session_behavior()), "earlier")
     assert "earlier|1|1|rewarded" in drawn and "earlier|2|1|not" in drawn

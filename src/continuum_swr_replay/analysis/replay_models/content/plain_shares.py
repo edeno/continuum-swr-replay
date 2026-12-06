@@ -91,7 +91,6 @@ from continuum_swr_replay.data_loaders.constants import (
 from .. import content_cohort as cc
 from .. import series_form as sf
 from .. import series_readings as sr
-from . import content_series as cs
 
 __all__ = [
     "ARM_CLASSES",
@@ -137,7 +136,7 @@ ARM_CLASSES: tuple[str, ...] = (
 )
 
 #: The axes: name -> the clock column (``series_form.CLOCK_BASES``).
-AXES: dict[str, str] = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
+AXES: dict[str, str] = {"arrival": cc.ARRIVAL, "leaving": cc.LEAVING}
 
 #: The event's length axis (module docstring), its column (s, end less start)
 #: and its cells: the range's end and the cells' width (s), equal cells on a
@@ -228,7 +227,7 @@ def arm_classes(current_well: int, previous_well: int | None) -> dict[int, str]:
     return out
 
 
-def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataFrame:
+def event_class_shares(rows: pd.DataFrame, share: str = cc.RESPONSE) -> pd.DataFrame:
     """Each event's shares on the classes of arm, and what the cells read.
 
     Parameters
@@ -239,9 +238,9 @@ def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataF
         ``kind``, the clocks, ``rew`` and ``visit_rewarded``).
     share : str, optional
         The rows' column of the share read: the observed share
-        (``content_series.RESPONSE``, by default), or another of the same
+        (``content_cohort.RESPONSE``, by default), or another of the same
         form, as the model's predicted share
-        (``content_series_checks.PREDICTED``).
+        (``checks.PREDICTED``).
 
     Returns
     -------
@@ -263,52 +262,52 @@ def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataF
     require_columns(
         rows,
         [
-            cs.UNIT,
-            cs.VISIT,
-            cs.ARM,
-            cs.ROLE,
-            cs.CUR,
-            cs.KIND,
+            cc.UNIT,
+            cc.VISIT,
+            cc.ARM,
+            cc.ROLE,
+            cc.CUR,
+            cc.KIND,
             share,
-            cs.EVENT_START,
-            cs.EVENT_END,
+            cc.EVENT_START,
+            cc.EVENT_END,
             *AXES.values(),
         ],
         "the content rows",
     )
-    current = rows[rows[cs.CUR] == 1]
+    current = rows[rows[cc.CUR] == 1]
     if (
-        current[cs.UNIT].duplicated().any()
-        or current[cs.UNIT].nunique() != rows[cs.UNIT].nunique()
+        current[cc.UNIT].duplicated().any()
+        or current[cc.UNIT].nunique() != rows[cc.UNIT].nunique()
     ):
         raise ValueError("every event needs exactly one current-arm row")
-    current = current.set_index(cs.UNIT)
-    previous = rows[rows[cs.ROLE] == "previous"].set_index(cs.UNIT)[cs.ARM]
+    current = current.set_index(cc.UNIT)
+    previous = rows[rows[cc.ROLE] == "previous"].set_index(cc.UNIT)[cc.ARM]
     events = current.index.to_numpy()
     lookup = {
-        e: arm_classes(int(current.at[e, cs.ARM]), previous.get(e)) for e in events
+        e: arm_classes(int(current.at[e, cc.ARM]), previous.get(e)) for e in events
     }
     klass = np.array(
-        [lookup[e][int(a)] for e, a in zip(rows[cs.UNIT], rows[cs.ARM], strict=True)]
+        [lookup[e][int(a)] for e, a in zip(rows[cc.UNIT], rows[cc.ARM], strict=True)]
     )
-    by_class = pd.DataFrame({cs.UNIT: rows[cs.UNIT].to_numpy(), "class": klass})
+    by_class = pd.DataFrame({cc.UNIT: rows[cc.UNIT].to_numpy(), "class": klass})
     shares = (
         by_class.assign(share=rows[share].to_numpy(dtype=float))
-        .pivot_table(index=cs.UNIT, columns="class", values="share", aggfunc="sum")
+        .pivot_table(index=cc.UNIT, columns="class", values="share", aggfunc="sum")
         .reindex(index=events, columns=list(ARM_CLASSES))
     )
     arms = (
-        pd.crosstab(by_class[cs.UNIT], by_class["class"])
+        pd.crosstab(by_class[cc.UNIT], by_class["class"])
         .reindex(index=events, columns=list(ARM_CLASSES), fill_value=0)
         .add_prefix("arms_")
     )
     out = pd.DataFrame(
         {
-            cs.UNIT: events,
-            cs.VISIT: current[cs.VISIT].to_numpy(),
-            "kind": current[cs.KIND].astype(str).to_numpy(),
+            cc.UNIT: events,
+            cc.VISIT: current[cc.VISIT].to_numpy(),
+            "kind": current[cc.KIND].astype(str).to_numpy(),
             **{c: current[c].to_numpy(dtype=float) for c in AXES.values()},
-            EVENT_DURATION: (current[cs.EVENT_END] - current[cs.EVENT_START]).to_numpy(
+            EVENT_DURATION: (current[cc.EVENT_END] - current[cc.EVENT_START]).to_numpy(
                 dtype=float
             ),
             "state": sf.state_index(current),
@@ -351,7 +350,7 @@ def observed_shares(
     *,
     min_events: int = MIN_EVENTS,
     width: float | None = None,
-    share: str = cs.RESPONSE,
+    share: str = cc.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share on each class of arm, by kind,
     reward state and cell of the axis. Nothing is modeled.
@@ -408,7 +407,7 @@ def observed_shares(
     for key, rows in cohort.items():
         events = event_class_shares(rows, share)
         events["animal"] = key[0]
-        events["visit_key"] = [(*key, v) for v in events[cs.VISIT]]
+        events["visit_key"] = [(*key, v) for v in events[cc.VISIT]]
         parts.append(events)
     events = pd.concat(parts, ignore_index=True)
     value = events[clock].to_numpy(dtype=float)
@@ -914,7 +913,7 @@ def observed_recency_shares(
     cohort: Mapping[SessionKey, pd.DataFrame],
     *,
     min_events: int = MIN_EVENTS,
-    share: str = cs.RESPONSE,
+    share: str = cc.RESPONSE,
 ) -> pd.DataFrame:
     """Each animal's observed mean share of an event's content on another
     well arm, per arm, by the trials since that arm's last visit
@@ -933,9 +932,9 @@ def observed_recency_shares(
     min_events : int
         The fewest rows in a cell for an animal's mean.
     share : str, optional
-        The rows' column read: the observed share (``content_series
+        The rows' column read: the observed share (``content_cohort
         .RESPONSE``, by default) or another of the same form, as the model's
-        predicted share (``content_series_checks.PREDICTED``), in the same
+        predicted share (``checks.PREDICTED``), in the same
         cells.
 
     Returns
@@ -954,12 +953,12 @@ def observed_recency_shares(
     require_columns(
         pd.concat([r.iloc[:0] for r in cohort.values()]),
         [
-            cs.UNIT,
-            cs.VISIT,
-            cs.KIND,
+            cc.UNIT,
+            cc.VISIT,
+            cc.KIND,
             cc.OTH,
             cc.NEVER_X_OTH,
-            cs.SINCE_VISIT,
+            cc.SINCE_VISIT,
             share,
         ],
         "the content rows",
@@ -972,11 +971,11 @@ def observed_recency_shares(
             pd.DataFrame(
                 {
                     "animal": key[0],
-                    "kind": other[cs.KIND].astype(str).to_numpy(),
-                    "event": [(*key, e) for e in other[cs.UNIT]],
-                    "visit": [(*key, v) for v in other[cs.VISIT]],
+                    "kind": other[cc.KIND].astype(str).to_numpy(),
+                    "event": [(*key, e) for e in other[cc.UNIT]],
+                    "visit": [(*key, v) for v in other[cc.VISIT]],
                     "never": other[cc.NEVER_X_OTH].to_numpy(dtype=float) == 1,
-                    "trials": np.exp(other[cs.SINCE_VISIT].to_numpy(dtype=float)),
+                    "trials": np.exp(other[cc.SINCE_VISIT].to_numpy(dtype=float)),
                     "share": other[share].to_numpy(dtype=float),
                 }
             )
@@ -1093,19 +1092,19 @@ def previous_arm_ratio(
     for key, rows in cohort.items():
         require_columns(
             rows,
-            [cs.UNIT, cs.KIND, cs.ROLE, cc.OTH, cs.RESPONSE, cs.ARRIVAL],
+            [cc.UNIT, cc.KIND, cc.ROLE, cc.OTH, cc.RESPONSE, cc.ARRIVAL],
             "the content rows",
         )
-        previous = rows[rows[cs.ROLE] == "previous"].set_index(cs.UNIT)[cs.RESPONSE]
-        other = rows[rows[cc.OTH] == 1].groupby(cs.UNIT)[cs.RESPONSE].mean()
-        first = rows.drop_duplicates(cs.UNIT).set_index(cs.UNIT)
+        previous = rows[rows[cc.ROLE] == "previous"].set_index(cc.UNIT)[cc.RESPONSE]
+        other = rows[rows[cc.OTH] == 1].groupby(cc.UNIT)[cc.RESPONSE].mean()
+        first = rows.drop_duplicates(cc.UNIT).set_index(cc.UNIT)
         has = first.index[first.index.isin(previous.index)]
         parts.append(
             pd.DataFrame(
                 {
                     "animal": key[0],
-                    "kind": first.loc[has, cs.KIND].astype(str).to_numpy(),
-                    "clock": first.loc[has, cs.ARRIVAL].to_numpy(dtype=float),
+                    "kind": first.loc[has, cc.KIND].astype(str).to_numpy(),
+                    "clock": first.loc[has, cc.ARRIVAL].to_numpy(dtype=float),
                     "previous": previous.loc[has].to_numpy(dtype=float),
                     "other": other.reindex(has).to_numpy(dtype=float),
                 }

@@ -17,7 +17,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
+    comparison as rsc,
 )
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models import launch_series as launch
@@ -210,7 +210,8 @@ def test_a_real_run_s_stored_fits_may_be_read_at_a_later_clean_commit(
         rs.require_code(plan, later, stage)
         assert "not the plan's" in capsys.readouterr().err
     assert set(sp.STAGES_OF_STORED_OUTPUTS) == {
-        "read", "rates", "summarize", "checks", "checks_summary", "heldout_summary"
+        "read", "plain", "rates", "summarize", "checks", "checks_summary",
+        "heldout_summary"
     }  # fmt: skip
     for stage in ("cohort", "fit", "heldout", None):
         with pytest.raises(SystemExit, match="commit"):

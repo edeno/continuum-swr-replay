@@ -1,4 +1,4 @@
-"""The variants of the rate series' joint model (``visit_rate.VARIANTS``):
+"""The variants of the rate series' joint model (``rate.models.VARIANTS``):
 their columns, readings, held-out comparisons and simulated truths.
 
 The lead's decision (2026-12-03): the uncertainty leaves the joint model
@@ -11,7 +11,7 @@ inverted-U value effect (``value (1 - value)``) and an uncertainty that is
 ``value (1 - value) / (n + 1)``, as in the behavior model, the uncertainty
 slope gains beside a straight-line value and no longer does once the value
 is a smooth. The fits of (c) are on B4 and the variants' own terms (the
-light path of ``visit_rate.on_b4``: the synthetic bins have no event
+light path of ``rate.models.on_b4``: the synthetic bins have no event
 times). Every fitted number here is a simulation number.
 """
 
@@ -26,14 +26,15 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
+)
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import (
+    simulation as sr,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    simulated_response as sr,
-)
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vst,
+    summaries as vst,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,
@@ -44,19 +45,21 @@ from continuum_swr_replay.analysis.replay_models.visit_design import KIND_GIVEN_
 from tests.support._event_history_simulation import drawn_cohort
 from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
-B4 = vr.MODELS["B4"].terms
+B4 = rate_models.MODELS["B4"].terms
 
 
-def _model(name: str, *added: str) -> vr.SeriesModel:
+def _model(name: str, *added: str) -> rate_models.SeriesModel:
     """B4 and ``added``: a model of the light path, given whole."""
-    return vr.SeriesModel(name, "question", name, (*B4, *added), "B4")
+    return rate_models.SeriesModel(name, "question", name, (*B4, *added), "B4")
 
 
-LINE = _model("line", vr.VALUE_KEY)
-SMOOTH = _model("smooth", vr.VALUE_SMOOTH_KEY)
-LINE_UNC = _model("line+unc", vr.VALUE_KEY, vr.UNCERTAINTY_KEY)
-SMOOTH_UNC = _model("smooth+unc", vr.VALUE_SMOOTH_KEY, vr.UNCERTAINTY_KEY)
-EVIDENCE = _model("evidence", vr.VALUE_KEY, vr.EVIDENCE_KEY)
+LINE = _model("line", rate_models.VALUE_KEY)
+SMOOTH = _model("smooth", rate_models.VALUE_SMOOTH_KEY)
+LINE_UNC = _model("line+unc", rate_models.VALUE_KEY, rate_models.UNCERTAINTY_KEY)
+SMOOTH_UNC = _model(
+    "smooth+unc", rate_models.VALUE_SMOOTH_KEY, rate_models.UNCERTAINTY_KEY
+)
+EVIDENCE = _model("evidence", rate_models.VALUE_KEY, rate_models.EVIDENCE_KEY)
 
 #: The gains of (c), each a model against the one without its own terms;
 #: the smooth against the line it replaces, read as nested.
@@ -125,7 +128,7 @@ def _gains(cohort: dict) -> dict[str, float]:
 def test_the_smooth_of_a_planted_straight_line_is_that_line_and_gains_nothing():
     slope = 2.0  # per unit of value
     cohort = _cohort(lambda rows: slope * (rows[VALUE] - 0.5))
-    fit = vr.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
     curve = vst.value_curves(fit, seed=0)
     truth = slope * (curve["point"] - sf.VALUE_REFERENCE)
     assert ((curve["low"] <= truth) & (truth <= curve["high"])).all()
@@ -149,7 +152,7 @@ def test_with_an_inverted_u_the_uncertainty_gains_beside_a_line_and_not_a_smooth
     gains, and once the value is a smooth it no longer does."""
     size = 8.0
     cohort = _cohort(lambda rows: size * rows[VALUE] * (1.0 - rows[VALUE]))
-    fit = vr.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
     curve = vst.value_curves(fit, seed=0)
     v = curve["point"].to_numpy()
     truth = size * (v * (1 - v) - 0.25)
@@ -173,30 +176,33 @@ def test_the_evidence_column_is_made_from_the_belief_and_filled_at_the_unit():
         bin_s=0.1,
     )
     (key,) = cohort
-    rows, _ = vr.model_rows(cohort[key].rows, EVIDENCE, ANIMAL)
+    rows, _ = rate_fit.model_rows(cohort[key].rows, EVIDENCE, ANIMAL)
     expected = np.log1p(evidence_count(rows[VALUE], rows[UNCERTAINTY]))
-    np.testing.assert_allclose(rows[vr.EVIDENCE], expected)
+    np.testing.assert_allclose(rows[rate_models.EVIDENCE], expected)
     missing = rows["well_visit_id"].isin([5, 6]).to_numpy()
-    assert np.isnan(rows.loc[missing, vr.EVIDENCE]).all()
+    assert np.isnan(rows.loc[missing, rate_models.EVIDENCE]).all()
     # a model without the slope has no such column
-    assert vr.EVIDENCE not in vr.model_rows(cohort[key].rows, LINE, ANIMAL)[0]
-    out, record = vr.unit_rows({key: rows}, EVIDENCE, ANIMAL)
-    scale = record["covariate_scale"][vr.EVIDENCE]
-    visits = rows.drop_duplicates("well_visit_id")[vr.EVIDENCE].dropna()
+    assert (
+        rate_models.EVIDENCE
+        not in rate_fit.model_rows(cohort[key].rows, LINE, ANIMAL)[0]
+    )
+    out, record = rate_fit.unit_rows({key: rows}, EVIDENCE, ANIMAL)
+    scale = record["covariate_scale"][rate_models.EVIDENCE]
+    visits = rows.drop_duplicates("well_visit_id")[rate_models.EVIDENCE].dropna()
     assert scale["visit_mean"] == pytest.approx(visits.mean())
     assert scale["visit_sd"] == pytest.approx(visits.std(ddof=0))
-    filled = out[key].loc[missing, vr.EVIDENCE]
+    filled = out[key].loc[missing, rate_models.EVIDENCE]
     np.testing.assert_allclose(filled, scale["visit_mean"])
-    assert record["neutral_filled"][vr.EVIDENCE]["visits"] == 2
+    assert record["neutral_filled"][rate_models.EVIDENCE]["visits"] == 2
     # held-out rows take the training rows' mean
     given = {**scale, "visit_mean": 1.5}
-    held, _ = vr.unit_rows(
+    held, _ = rate_fit.unit_rows(
         {key: rows},
         EVIDENCE,
         ANIMAL,
-        covariate_scale={**record["covariate_scale"], vr.EVIDENCE: given},
+        covariate_scale={**record["covariate_scale"], rate_models.EVIDENCE: given},
     )
-    np.testing.assert_allclose(held[key].loc[missing, vr.EVIDENCE], 1.5)
+    np.testing.assert_allclose(held[key].loc[missing, rate_models.EVIDENCE], 1.5)
 
 
 def test_a_planted_evidence_slope_is_recovered_and_read_on_every_scale():
@@ -216,9 +222,9 @@ def test_a_planted_evidence_slope_is_recovered_and_read_on_every_scale():
         prepare=_with_belief,
         bin_s=0.1,
     )
-    fit = vr.fit_visit_rate(cohort, model=EVIDENCE, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=EVIDENCE, kind="SWR", settings=ANIMAL)
     values = pd.concat(
-        [vst.unit_estimands(fit, vr.EVIDENCE, scale=s) for s in vst.SCALES]
+        [vst.unit_estimands(fit, rate_models.EVIDENCE, scale=s) for s in vst.SCALES]
     ).set_index("scale")
     assert (values["why_no_value"] == "").all()
     raw = values.loc["per_raw_unit"]
@@ -232,24 +238,26 @@ def test_a_planted_evidence_slope_is_recovered_and_read_on_every_scale():
 
 def test_the_comparisons_name_each_variant_against_the_joint_model():
     names = {c.name: c for c in rc.COMPARISONS}
-    for variant in vr.VARIANTS.values():
+    for variant in rate_models.VARIANTS.values():
         comparison = names[f"{variant.name} against joint"]
         assert comparison.reading == "adjusted"
         assert (comparison.model, comparison.against) == (variant.name, "joint")
         assert comparison.question == variant.question
-    assert names["joint:value-smooth against joint"].replaced == (vr.VALUE_KEY,)
+    assert names["joint:value-smooth against joint"].replaced == (
+        rate_models.VALUE_KEY,
+    )
     assert names["joint:unc against joint"].replaced == ()
     # the old adjusted reading of the uncertainty is gone, and so is its model
     assert "joint against joint without Q-uncertainty" not in names
     assert "Q-uncertainty" not in rc.DROP_ONE
     assert "Q-uncertainty-drift" not in rc.DROP_ONE
     compared = {m.name for m in rc.compared_models()}
-    assert set(vr.VARIANTS) <= compared
+    assert set(rate_models.VARIANTS) <= compared
     assert "joint without Q-uncertainty" not in compared
     # the figure's list and the supplement's
     assert all(label != "Uncertainty" for label, _ in rc.HELDOUT_TERMS)
     assert [c for _, c in rc.SUPPLEMENT_HELDOUT_TERMS] == [
-        f"{name} against joint" for name in vr.VARIANTS
+        f"{name} against joint" for name in rate_models.VARIANTS
     ]
     for _, comparison in (*rc.HELDOUT_TERMS, *rc.SUPPLEMENT_HELDOUT_TERMS):
         assert comparison in names
@@ -282,17 +290,19 @@ def test_each_variant_comparison_gives_a_gain_on_a_small_cohort():
     scores = sc.heldout_scores(
         cohort,
         family=rc.RATE,
-        models=["joint", *vr.VARIANTS],
+        models=["joint", *rate_models.VARIANTS],
         kind="SWR",
         settings=ANIMAL,
         heldout=sc.HeldoutSettings(n_folds=2, penalties="reml"),
     )
     comparisons = [
-        c for c in rc.COMPARISONS if c.against == "joint" and c.model in vr.VARIANTS
+        c
+        for c in rc.COMPARISONS
+        if c.against == "joint" and c.model in rate_models.VARIANTS
     ]
-    assert len(comparisons) == len(vr.VARIANTS)
+    assert len(comparisons) == len(rate_models.VARIANTS)
     gains = rc.heldout_gains(scores, comparisons)
-    assert len(gains) == len(vr.VARIANTS)
+    assert len(gains) == len(rate_models.VARIANTS)
     assert (gains["why_no_gain"] == "").all()
     assert np.isfinite(gains["gain_nats"]).all()
     assert (gains["n_session_folds_with_gain"] == gains["n_session_folds"]).all()
@@ -302,9 +312,9 @@ def test_each_variant_comparison_gives_a_gain_on_a_small_cohort():
 
 
 def test_every_effect_scenarios_plant_the_joint_models_terms_and_not_the_uncertainty():
-    joint = set(vr.MODELS["joint"].terms)
+    joint = set(rate_models.MODELS["joint"].terms)
     assert set(sr.JOINT_EFFECTS) == {k for k in sr.EFFECTS if k in joint}
-    assert vr.UNCERTAINTY_KEY not in sr.JOINT_EFFECTS
+    assert rate_models.UNCERTAINTY_KEY not in sr.JOINT_EFFECTS
     for name in (
         "all_planted",
         "all_planted_no_event_rule",
@@ -313,7 +323,7 @@ def test_every_effect_scenarios_plant_the_joint_models_terms_and_not_the_uncerta
         "all_planted_no_visit_term",
     ):
         assert sr.SCENARIOS[name].planted == sr.JOINT_EFFECTS, name
-    assert sr.SCENARIOS["alone_uncertainty"].planted == (vr.UNCERTAINTY_KEY,)
+    assert sr.SCENARIOS["alone_uncertainty"].planted == (rate_models.UNCERTAINTY_KEY,)
 
 
 @pytest.mark.parametrize("scenario", ["alone_value", "nothing_planted"])
@@ -331,11 +341,14 @@ def test_the_truth_of_the_variants_readings(scenario):
         of_kind = truth[truth["kind"] == kind]
         curve = of_kind[of_kind["reading"] == "value_curves"]
         assert curve["point"].tolist() == list(sf.VALUE_GRID)
-        assert (curve["name"] == vr.VALUE_SMOOTH_TERM).all()
-        slope = scales.slope(vr.VALUE_KEY) if scenario == "alone_value" else 0.0
+        assert (curve["name"] == rate_models.VALUE_SMOOTH_TERM).all()
+        slope = (
+            scales.slope(rate_models.VALUE_KEY) if scenario == "alone_value" else 0.0
+        )
         np.testing.assert_allclose(curve["truth"], slope * (curve["point"] - 0.5))
         (evidence,) = of_kind.loc[
-            (of_kind["reading"] == "values") & (of_kind["name"] == vr.EVIDENCE),
+            (of_kind["reading"] == "values")
+            & (of_kind["name"] == rate_models.EVIDENCE),
             "truth",
         ]
         assert evidence == 0.0
@@ -354,13 +367,17 @@ def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
     slope per unit of value), on the raw and the visit scale; per SD of the
     value over the bins it has no value (no SD of the value in the design).
     The two that need the straight-line slope are not its readings."""
-    spec = _model("smooth+surprise", vr.VALUE_SMOOTH_KEY, vr.REW_X_VALUE_KEY)
+    spec = _model(
+        "smooth+surprise", rate_models.VALUE_SMOOTH_KEY, rate_models.REW_X_VALUE_KEY
+    )
     cohort = planted_cohort(
         KEYS, n_visits=80, total=2500.0, seed=6, covariates={}, bin_s=0.1
     )
-    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     names = vst.model_estimands(fit)
-    assert vst.VALUE_REWARDED_LESS_UNREWARDED in names and vr.REW_X_VALUE in names
+    assert (
+        vst.VALUE_REWARDED_LESS_UNREWARDED in names and rate_models.REW_X_VALUE in names
+    )
     for absent in (vst.VALUE_IN_REWARDED_TIME, vst.VALUE_IN_UNREWARDED_TIME, VALUE):
         assert absent not in names
     with pytest.raises(ValueError, match="its value is a smooth") as error:
@@ -372,7 +389,9 @@ def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
         ).iloc[0]
         for scale in vst.SCALES
     }
-    product = vst.unit_estimands(fit, vr.REW_X_VALUE, scale="per_raw_unit").iloc[0]
+    product = vst.unit_estimands(
+        fit, rate_models.REW_X_VALUE, scale="per_raw_unit"
+    ).iloc[0]
     (record,) = fit.records
     design = fit.design_of(record)
     # rew:value per raw unit of the product: rew times (value - center), so
@@ -391,6 +410,6 @@ def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
     assert per_bin["why_no_value"].startswith("not in the model: ")
     assert VALUE not in design.coef_names
     # a model with the straight-line slope and no rew:value keeps its message
-    line = vr.fit_visit_rate(cohort, model=LINE, kind="SWR", settings=ANIMAL)
+    line = rate_fit.fit_visit_rate(cohort, model=LINE, kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="without rew:value"):
         vst.unit_estimands(line, vst.VALUE_IN_REWARDED_TIME)

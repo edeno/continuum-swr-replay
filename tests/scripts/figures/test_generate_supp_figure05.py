@@ -208,9 +208,7 @@ def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
 ):
     """g: each kind's leaving curve over every point the stored curve has,
     as Figure 4 draws its curves (no clipping to the observed cells)."""
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
+    from continuum_swr_replay.analysis.replay_models import content_cohort
     from tests.support._rate_series_summaries import assert_curve
 
     for kind in ("No SWR", "SWR"):
@@ -220,7 +218,7 @@ def test_the_moved_clock_curves_are_drawn_over_the_stored_range(
             "clock_curves",
             "point",
             kind,
-            axis=cs.LEAVING,
+            axis=content_cohort.LEAVING,
         )
 
 
@@ -251,11 +249,15 @@ def test_panel_h_draws_each_variant_of_the_joint_model_filled(second_page):
     """A run with the variants: each variant against ``joint`` filled, a dot
     per animal and kind, in its entry; the group of the two terms after
     "Rule change"; every variant of the series has its entry."""
-    from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+    from continuum_swr_replay.analysis.replay_models.content import (
+        models as content_models,
+    )
 
     ax = _cell(second_page, "heldout_split")
     gids = [c.get_gid() for c in ax.collections]
-    assert set(VARIANT_ENTRIES) == {f"{name} against joint" for name in cs.VARIANTS}
+    assert set(VARIANT_ENTRIES) == {
+        f"{name} against joint" for name in content_models.VARIANTS
+    }
     for comparison, label in VARIANT_ENTRIES.items():
         assert (comparison, False) in dict(figure.SPLIT_TERMS)[label]
         for kind in ("No SWR", "SWR"):

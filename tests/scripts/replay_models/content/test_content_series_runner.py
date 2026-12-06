@@ -16,15 +16,16 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as cs_comparison,
+    comparison as cs_comparison,
 )
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_family as content_family,
+    family as content_family,
 )
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.content import assess_content_series as assess_script
@@ -73,7 +74,7 @@ def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
     return listed
 
 
-def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
+def _bins(event_arms, experiences, key, kind) -> rate_models.CohortRows:
     """A stand-in for the rate design's bins of a session and kind (these
     sessions have no stops): one bin for each start the design counts (the
     events that start inside a visit, less :func:`_not_at_risk`'s), ending
@@ -94,18 +95,18 @@ def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
         {
             "bin_start_s": start - width,
             "bin_end_s": start,
-            vr.RESPONSE: 1.0,
-            vr.EXPOSURE: 0.25,
-            cs.VISIT: visit,
-            cs.ARRIVAL: events[cs.ARRIVAL].to_numpy(dtype=float),
-            cs.LEAVING: events[cs.LEAVING].to_numpy(dtype=float),
+            rate_models.RESPONSE: 1.0,
+            rate_models.EXPOSURE: 0.25,
+            cc.VISIT: visit,
+            cc.ARRIVAL: events[cc.ARRIVAL].to_numpy(dtype=float),
+            cc.LEAVING: events[cc.LEAVING].to_numpy(dtype=float),
             cc.VISIT_REWARDED: experiences[key]["is_reward"].to_numpy(dtype=float)[
                 visit
             ],
             cc.REWARD: (start >= pump).astype(float),
         }
     )
-    return vr.CohortRows(kind, rows, {})
+    return rate_models.CohortRows(kind, rows, {})
 
 
 def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
@@ -118,7 +119,7 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     first = table.loc[~table["is_swr"].astype(bool), "event_start_s"].min()
     stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))
     rows = stored["cohort"][key]
-    assert first not in set(rows[cs.EVENT_START])
+    assert first not in set(rows[cc.EVENT_START])
     left = stored[cc.NOT_AT_RISK_LEFT_OUT]
     assert left["/".join(key)] == {"events": 1, "by_reason": {"stop_start": 1}}
     assert all(v["events"] == 0 for k, v in left.items() if k != "/".join(key))
@@ -126,7 +127,7 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     assert all(v["events"] == 0 for v in swr[cc.NOT_AT_RISK_LEFT_OUT].values())
     in_table = table.loc[~table["is_swr"].astype(bool)]
     in_table = in_table[in_table["visit_context"].isin(["in_visit", "spans_visit_end"])]
-    assert rows[cs.UNIT].nunique() == in_table["event_id"].nunique() - 1
+    assert rows[cc.UNIT].nunique() == in_table["event_id"].nunique() - 1
 
 
 def test_the_rate_designs_list_is_read_from_the_rate_tables():
@@ -233,7 +234,7 @@ def _run(run_dir, script, *stages):
 
 def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     # no length term planted, so that the unadjusted C1's role level has a
-    # known truth (content_series_simulation's truth rule)
+    # known truth (content.simulation's truth rule)
     run_dir = _plan(
         tmp_path, "--kinds", "no_swr", response="simulated:nothing_no_length:3"
     )
@@ -246,7 +247,7 @@ def test_a_tiny_run_goes_from_the_plan_to_the_summaries(simulated, tmp_path):
     stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))
     rows = pd.concat(stored["cohort"].values())
     assert set(rows["animal"]) == {"chimi"}
-    sums = rows.groupby(["session_date", cs.UNIT])[cs.RESPONSE].sum()
+    sums = rows.groupby(["session_date", cc.UNIT])[cc.RESPONSE].sum()
     assert (sums.round(9) == 1).all()
     # the reference duration is the whole cohort's, the same for each animal
     other = pd.read_pickle(sp.cohort_path(run_dir, "j16", "no_swr"))
@@ -420,7 +421,7 @@ def test_a_content_plan_offers_only_its_own_settings(simulated, tmp_path):
     plan = rs.read_plan(_plan(tmp_path, "--axis-constant-s", "0.05"))
     assert plan.settings == {"weak_prior_sd": 2.0, "axis_constant_s": 0.05}
     help_text = rs.plan_parser("content").format_help()
-    assert "content_series_simulation" in help_text
+    assert "content.simulation" in help_text
     assert "forward on the real visits" not in help_text
 
 
@@ -474,7 +475,7 @@ def test_a_tiny_run_goes_from_the_fits_to_the_checks_summary(simulated, tmp_path
     assert not summary["partial"].any()
     assert (summary["why_no_check"] == "").all()
     cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
-    assert {"role", "arm", cs.ARRIVAL, "earlier_visits"} <= set(cells["axis"])
+    assert {"role", "arm", cc.ARRIVAL, "earlier_visits"} <= set(cells["axis"])
     dispersion = pd.read_parquet(run_dir / "checks" / "summary" / "dispersion.parquet")
     all_events = dispersion[dispersion["by"] == "all"]
     assert len(all_events) == 2 + 4  # two animal fits, four day fits
@@ -567,7 +568,7 @@ def test_a_tiny_every_effect_run_reads_the_reward_effect_end_to_end(
     assert {"reward_effect_curves"} <= set(truth["reading"])
     assert "rew_at_event_times" in set(truth["name"])
     cells = pd.read_parquet(run_dir / "checks" / "summary" / "cells.parquet")
-    axis = cells[cells["axis"] == cs.REWARD_AXIS]
+    axis = cells[cells["axis"] == content_design.REWARD_AXIS]
     assert len(axis) and axis["in_model"].all()  # C6 is checked, and has it
 
 
@@ -575,7 +576,7 @@ def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path)
     run_dir = _plan(tmp_path, models=("C1", "C4"))
     path = sp.plan_path(run_dir)
     record = json.loads(path.read_text())
-    assert record["model_terms"]["C4"] == list(cs.MODELS["C4"].terms)
+    assert record["model_terms"]["C4"] == list(content_models.MODELS["C4"].terms)
     # a plan written before the steps were renamed records no terms
     del record["model_terms"]
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
@@ -583,8 +584,8 @@ def test_a_content_plan_without_its_models_terms_is_refused(simulated, tmp_path)
         fit_script.main(["cohort", "--run-dir", str(run_dir)])
     # a planned model whose terms changed
     record["model_terms"] = {
-        "C1": list(cs.MODELS["C1"].terms),
-        "C4": list(cs.MODELS["C5"].terms[:-2]) + ["s(t_leave, by = cur)"],
+        "C1": list(content_models.MODELS["C1"].terms),
+        "C4": list(content_models.MODELS["C5"].terms[:-2]) + ["s(t_leave, by = cur)"],
     }
     path.write_text(json.dumps(record, indent=2, sort_keys=True) + "\n")
     with pytest.raises(SystemExit, match=r"terms of the planned models \['C4'\]"):
@@ -618,12 +619,22 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
     _run(run_dir, assess_script, "checks", "checks_summary")
     stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
     rows = pd.concat(stored.values(), ignore_index=True)
-    assert {cs.PREV_SELF, cs.PREV_OTHER, cs.PREV_SELF_LAG} <= set(rows.columns)
-    assert (rows[cs.PREV_SELF] > 0).any() and (rows[cs.PREV_OTHER] > 0).any()
+    assert {
+        content_models.PREV_SELF,
+        content_models.PREV_OTHER,
+        content_models.PREV_SELF_LAG,
+    } <= set(rows.columns)
+    assert (rows[content_models.PREV_SELF] > 0).any() and (
+        rows[content_models.PREV_OTHER] > 0
+    ).any()
     values = pd.read_parquet(
         run_dir / "readings" / "chimi__no_swr__joint_prev__animal" / "values.parquet"
     )
-    prev = values[values["estimand_id"].isin([cs.PREV_SELF, cs.PREV_OTHER])]
+    prev = values[
+        values["estimand_id"].isin(
+            [content_models.PREV_SELF, content_models.PREV_OTHER]
+        )
+    ]
     assert len(prev) == 4 and (prev["why_no_value"] == "").all()
     summaries = run_dir / "summaries"
     compared = pd.read_parquet(summaries / "values__joint_vs_joint_prev.parquet")
@@ -631,7 +642,7 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
         compared.columns
     )
     assert "rew:cur" in set(compared["estimand_id"])
-    assert cs.PREV_SELF not in set(compared["estimand_id"])
+    assert content_models.PREV_SELF not in set(compared["estimand_id"])
     assert (
         summaries / "values__over_animals__animal__joint_vs_joint_prev.parquet"
     ).exists()
@@ -639,7 +650,9 @@ def test_a_tiny_run_with_joint_prev_goes_through_every_stage(simulated, tmp_path
         summaries / "clock_curves__over_animals__animal__joint_vs_joint_prev.parquet"
     ).exists()
     truth = pd.read_parquet(sp.truth_path(run_dir, "chimi"))
-    of = truth[(truth["name"] == cs.PREV_SELF) & (truth["fit_by"] == "animal")]
+    of = truth[
+        (truth["name"] == content_models.PREV_SELF) & (truth["fit_by"] == "animal")
+    ]
     assert set(of.loc[of["kind"] == "SWR", "truth"]) == {0.0}
     assert of.loc[of["kind"] == "No SWR", "truth"].isna().all()
 
@@ -660,7 +673,7 @@ def test_the_rates_stage_stores_the_shares_and_the_content_weighted_rates(
                 continue
             folder = run_dir / "readings" / f"{animal}__{kind}"
             cohort = pd.read_pickle(sp.cohort_path(run_dir, animal, kind))["cohort"]
-            n_events = sum(rows[cs.UNIT].nunique() for rows in cohort.values())
+            n_events = sum(rows[cc.UNIT].nunique() for rows in cohort.values())
             shares = pd.read_parquet(folder / "observed_shares.parquet")
             assert set(shares["axis"]) == {*ps.AXES, ps.LENGTH}
             assert set(shares["kind"]) == {name} and set(shares["fit_by"]) == {"animal"}
@@ -719,8 +732,8 @@ def test_the_summarize_stage_needs_the_rates_stage(simulated, tmp_path):
     assert "rates" in status["error"]
 
 
-#: The joint model and every variant of it (content_series.VARIANTS).
-VARIANT_RUN_MODELS = ("joint", *cs.VARIANTS)
+#: The joint model and every variant of it (content.models.VARIANTS).
+VARIANT_RUN_MODELS = ("joint", *content_models.VARIANTS)
 
 
 @pytest.mark.slow
@@ -788,4 +801,6 @@ def test_a_run_of_joint_and_its_variants_goes_through_every_stage(simulated, tmp
     assert "evidence_visited_arm" in set(evidence["estimand_id"])
     (folder,) = (run_dir / "heldout").iterdir()
     gains = pd.read_parquet(folder / "summary" / "gains.parquet")
-    assert {f"{name} against joint" for name in cs.VARIANTS} <= set(gains["comparison"])
+    assert {f"{name} against joint" for name in content_models.VARIANTS} <= set(
+        gains["comparison"]
+    )

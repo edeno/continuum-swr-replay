@@ -212,3 +212,111 @@ def test_a_heldout_summary_is_read_and_one_without_animals_refused(tmp_path):
     (folder / "animal_gains.parquet").unlink()
     with pytest.raises(ValueError, match="no animal_gains"):
         mio.heldout_summary(tmp_path)
+
+
+# --- A firing-rate setting of the summaries ------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def three_rates():
+    """A day of cells at about 1, 5 and 15 Hz, Q-event on B0's readings."""
+    day = _day([0.002, 0.01, 0.03])
+    fit = ms.fit_day("Q-event on B0", ms.prepare_day(day))
+    return day, mio.reading_tables(fit, seed=0, peak_draws=20)
+
+
+def test_a_days_cell_rates_are_its_cells_spikes_per_second_of_rows():
+    day = _day([0.002, 0.01])
+    rates = mio.day_cell_rates(day)
+    assert rates.columns.tolist() == ["animal", "session_date", mr.CELL, "rate_hz"]
+    assert rates[mr.CELL].tolist() == [0, 1]
+    np.testing.assert_array_equal(rates["rate_hz"], mio.cell_rates_hz(day))
+
+
+def test_without_a_rate_setting_the_summaries_are_as_before(three_rates):
+    day, tables = three_rates
+    plain, _ = mio.summary_tables(tables, n_draws=20, seed=0)
+    given, _ = mio.summary_tables(
+        tables,
+        n_draws=20,
+        seed=0,
+        min_rate_hz=None,
+        cell_rates=mio.day_cell_rates(day),
+    )
+    assert list(given) == list(plain)
+    for name in plain:
+        pd.testing.assert_frame_equal(given[name], plain[name])
+
+
+def test_a_rate_setting_leaves_out_the_units_below_it_and_counts_them(three_rates):
+    day, tables = three_rates
+    rates = mio.day_cell_rates(day)
+    threshold = float(rates["rate_hz"].iloc[1]) - 1e-9  # keeps cells 1 and 2
+    made, errors = mio.summary_tables(
+        tables, n_draws=20, seed=0, min_rate_hz=threshold, cell_rates=rates
+    )
+    assert not errors
+    kept = {
+        name: table[table[mr.CELL].isin([1, 2])].reset_index(drop=True)
+        if mr.CELL in table
+        else table
+        for name, table in tables.items()
+    }
+    want, _ = mio.summary_tables(kept, n_draws=20, seed=0)
+    assert set(made) == {*want, mio.UNITS_BELOW_RATE}
+    for name in want:
+        pd.testing.assert_frame_equal(made[name], want[name])
+    assert set(made["kernel_curves__by_day"]["n_cells"]) == {2}
+    below = made[mio.UNITS_BELOW_RATE]
+    assert len(below) == 1
+    row = below.iloc[0]
+    assert (row["animal"], row["session_date"]) == mr.day_of(day.rows)
+    assert row["min_rate_hz"] == threshold
+    assert (row["n_units"], row["n_units_kept"], row["n_units_left_out"]) == (3, 2, 1)
+    assert json.loads(row["left_out_cell_ids"]) == [0]
+    # a rate setting needs the cells' rates, and a rate for every cell read
+    with pytest.raises(ValueError, match="cell_rates"):
+        mio.summary_tables(tables, n_draws=20, seed=0, min_rate_hz=1.0)
+    with pytest.raises(ValueError, match="no rate"):
+        mio.summary_tables(
+            tables, n_draws=20, seed=0, min_rate_hz=1.0, cell_rates=rates.iloc[:2]
+        )
+
+
+# --- The observed responses over units, days and animals -------------------------------
+
+
+def test_the_plain_summary_is_the_statistics_of_the_plain_curves():
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_statistics as mss,
+    )
+    from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+
+    day = mpfc_days.with_counts(
+        mpfc_days.day_rows(0, n_visits=10, visit_s=3.0, events_per_visit=1),
+        lambda b: np.log(0.02),
+        3,
+        seed=2,
+    )
+    windows = pr.matched_windows(day, seed=4)
+    differences = pr.plain_differences(pr.peri_event_rates(day, windows))
+    made = mio.plain_summary_tables(
+        differences, windows.counts.assign(animal="a1"), n_draws=20, seed=0
+    )
+    curves = pd.concat(
+        [pr.plain_curves(differences, v) for v in ("difference_hz", "log_ratio")],
+        ignore_index=True,
+    )
+    by_day = pd.concat(
+        [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)],
+        ignore_index=True,
+    )
+    pd.testing.assert_frame_equal(made["plain_curves__by_day"], by_day)
+    pd.testing.assert_frame_equal(
+        made["plain_curves__over_animals"],
+        mss.curves_over_animals(by_day, n_draws=20, seed=0),
+    )
+    pd.testing.assert_frame_equal(
+        made["plain_curves__spread_over_days"], mss.spread_of_days(by_day)
+    )
+    assert len(made["plain_window_counts"]) == len(windows.counts)

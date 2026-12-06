@@ -8,7 +8,7 @@ with a bin), and gives each visit its covariates
 (``replay_models.visit_covariates.visit_covariates``, from
 ``qvals_table`` and the session's port experiences, read from the
 behavioral-context cache only) and its outcome, ten earlier outcomes and
-visit index (``visit_rate.outcome_columns`` at the visit's first bin, the
+visit index (``series_form.outcome_columns`` at the visit's first bin, the
 model's own columns). Then ``visit_covariate_gate.collinearity_gate``
 reports, per animal and for all animals, on the set: value, uncertainty,
 this visit's outcome, outcome x value, the ten earlier outcomes, the
@@ -17,7 +17,7 @@ change and the visits since the patch entry (curves, on the model's bases).
 
 Two parameterizations, each its own rows (``parameterization``): ``model``,
 the product of the outcome and the value centered on the animal's mean over
-its visits (the form the model fits, ``visit_rate.REW_X_VALUE``, at the unit
+its visits (the form the model fits, ``models.REW_X_VALUE``, at the unit
 animal), and ``raw_product``, the outcome times the raw value.
 
 The gate weights each visit once and reads the whole-visit outcome; the
@@ -68,7 +68,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
     check_in_visit_timing,
@@ -108,11 +108,11 @@ from continuum_swr_replay.tables.session_keys import (
 logger = logging.getLogger(__name__)
 
 #: This visit's outcome (1 rewarded, 0 not), the model's column.
-OUTCOME = vr.VISIT_REWARDED
+OUTCOME = rate_models.VISIT_REWARDED
 #: The outcome times the raw value.
 OUTCOME_X_VALUE = f"{OUTCOME}:{VALUE}"
 #: The outcome times the value centered on the animal's mean over its visits.
-OUTCOME_X_VALUE_CENTERED = vr.REW_X_VALUE
+OUTCOME_X_VALUE_CENTERED = rate_models.REW_X_VALUE
 #: The two parameterizations of the product, by name.
 PRODUCTS: dict[str, str] = {
     "model": OUTCOME_X_VALUE_CENTERED,
@@ -123,11 +123,11 @@ LINEAR: tuple[str, ...] = (
     VALUE,
     UNCERTAINTY,
     OUTCOME,
-    *vr.PAST_OUTCOME_COLUMNS,
+    *rate_models.PAST_OUTCOME_COLUMNS,
     DAY,
 )
 #: The covariates of the curve terms.
-CURVES: tuple[str, ...] = (vr.TRIAL, SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH)
+CURVES: tuple[str, ...] = (rate_models.TRIAL, SINCE_RULE_CHANGE, SINCE_PATCH_SWITCH)
 
 _EVENT_COLUMNS = (
     "event_start_s",
@@ -190,7 +190,7 @@ def session_visits(
     -------
     visits : pd.DataFrame
         One row per analyzed visit: ``visit_covariates``' columns and
-        ``visit_rate.outcome_columns``' at the visit's first bin.
+        ``series_form.outcome_columns``' at the visit's first bin.
     counts : list of dict
         Per session: ``visit_covariates``' ``attrs["counts"]`` and
         ``n_excluded_intervals``, the session's rows of `excluded` (0 for a
@@ -234,12 +234,12 @@ def session_visits(
             .sort_values("well_visit_id")
             .reset_index(drop=True)
         )
-        outcomes = vr.outcome_columns(first_bins, experiences)
+        outcomes = rate_models.outcome_columns(first_bins, experiences)
         if not (
             first_bins["well_visit_id"].to_numpy() == visits["well_visit_id"].to_numpy()
         ).all():
             raise ValueError("the visits and their first bins are not one to one")
-        columns = [OUTCOME, *vr.PAST_OUTCOME_COLUMNS, vr.TRIAL]
+        columns = [OUTCOME, *rate_models.PAST_OUTCOME_COLUMNS, rate_models.TRIAL]
         counts.append(
             {
                 **dict(zip(keys, key, strict=True)),
@@ -335,7 +335,12 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     # Every covariate is known on every bin inside the visit.
     check_in_visit_timing(
-        [*VISIT_COVARIATES, vr.TRIAL, *vr.PAST_OUTCOME_COLUMNS, f"{vr.REWARD}:{VALUE}"]
+        [
+            *VISIT_COVARIATES,
+            rate_models.TRIAL,
+            *rate_models.PAST_OUTCOME_COLUMNS,
+            f"{rate_models.REWARD}:{VALUE}",
+        ]
     )
 
     inputs = input_paths()
@@ -378,7 +383,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             ),
             "parameterizations": {
                 "model": "the outcome times the value less the animal's mean value "
-                "over its visits (visit_rate.REW_X_VALUE at the unit animal)",
+                "over its visits (models.REW_X_VALUE at the unit animal)",
                 "raw_product": "the outcome times the raw value",
             },
             "curve_bases": "the model's (visit_covariate_gate.model_curve_bases); "

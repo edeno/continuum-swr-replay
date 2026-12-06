@@ -29,8 +29,8 @@ piece.
 
 THE RESPONSE. With ``simulated:<scenario>:<seed>`` the events of both kinds
 are drawn forward in time on the real visits from a planted truth
-(``simulated_response``), and the cohort step makes the rows from the drawn
-events (``simulated_response.simulated_cohort``): every count, lag, exposure
+(``rate.simulation``), and the cohort step makes the rows from the drawn
+events (``rate.simulation.simulated_cohort``): every count, lag, exposure
 and duration of a simulated run is of the drawn events; only the design (the
 visits, their bins before any event, the covariates) is real. The truth is
 stored beside the data set (``truth/<animal>.parquet``). The response
@@ -118,7 +118,7 @@ class Response:
     seed : int or None
         The seed of the drawn response (None for the real response).
     scenario : str or None
-        The scenario of a simulated response (``simulated_response.SCENARIOS``);
+        The scenario of a simulated response (``rate.simulation.SCENARIOS``);
         None for the others.
     """
 
@@ -135,7 +135,7 @@ class Response:
         text : str
         scenarios : mapping, optional
             The family's scenarios (:attr:`Family.scenarios`); default the
-            rate series' (``simulated_response.SCENARIOS``).
+            rate series' (``rate.simulation.SCENARIOS``).
 
         Raises
         ------
@@ -423,7 +423,7 @@ def stage_scripts(series: str) -> dict[str, str]:
     ``scripts/replay_models/<series>/{fit,read,assess}_<series>_series.py``."""
     by_script = {
         "fit": ("cohort", "fit"),
-        "read": ("read", "rates", "summarize"),
+        "read": ("read", "plain", "rates", "summarize"),
         "assess": ("heldout", "heldout_summary", "checks", "checks_summary"),
     }
     return {
@@ -455,8 +455,8 @@ SERIES_STAGES = (
 
 #: The families a run can be of, by the plan's ``family``. Each family
 #: registers itself from its own module: the rate series from
-#: ``rate/rate_series_family.py``, the content series from
-#: ``content/content_series_family.py``, the mPFC series from
+#: ``rate/family.py``, the content series from
+#: ``content/family.py``, the mPFC series from
 #: ``mpfc/mpfc_series_family.py``; the ``families`` subpackage imports the
 #: three.
 FAMILIES: dict[str, Family] = {}
@@ -479,11 +479,11 @@ class Plan:
         tables' sessions that the epoch register analyzes.
     kinds, models, fit_bys : list of str
         The kinds (:data:`KINDS`), the models (of the family's
-        :attr:`Family.plan_models`, for the rate ``visit_rate.ALL_MODELS``; a
+        :attr:`Family.plan_models`, for the rate ``rate.models.ALL_MODELS``; a
         kind's pieces are those of its table, :func:`models_of`) and the units
         (:data:`FIT_BYS`).
     settings : dict
-        The fields of ``visit_rate.VisitRateSettings`` but ``fit_by`` and
+        The fields of ``series_form.VisitRateSettings`` but ``fit_by`` and
         the penalties.
     seed : int
         The seed of the bands' draws and of the summaries' bootstrap.

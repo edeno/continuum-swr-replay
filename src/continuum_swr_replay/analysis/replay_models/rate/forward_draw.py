@@ -42,7 +42,7 @@ starts per s).
 Only the events are drawn here; the tables, bins and designs are made by the
 pipeline's own functions from the drawn events. The tests of the history
 terms and the simulated response of the rate series runner
-(``simulated_response``) use this one draw.
+(``simulation``) use this one draw.
 """
 
 from __future__ import annotations
