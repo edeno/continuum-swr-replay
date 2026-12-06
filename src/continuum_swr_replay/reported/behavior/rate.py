@@ -84,6 +84,7 @@ from continuum_swr_replay.analysis.replay_models.series_readings import (
     curve_contrast_units,
     curve_peak,
     nearest_points,
+    ratio_from_log,
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
@@ -1196,7 +1197,7 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
             values += [
                 make(
                     f"{key}_{end}",
-                    float(np.exp(rule[end])),
+                    float(ratio_from_log(rule[end])),
                     "quantity",
                     "sig2",
                     f"{what}: the {end} animal's",
