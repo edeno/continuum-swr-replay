@@ -27,16 +27,25 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   response class and peak with whether it truly responds and its true peak;
   ``mpfc_series_io.cell_truth``, ``population_truth``, ``response_truth``);
   ``errors.json``. It reads every planned ``read`` piece and refuses when one
-  is not ok, unless ``--allow-partial``.
+  is not ok, unless ``--allow-partial``. With this script's own option
+  ``--min-rate-hz <Hz>`` (default: none, every unit), every summary table is
+  over the units whose firing rate over their day's rows (the cohort file's
+  counts per second of rows, ``mpfc_series_io.day_cell_rates``) is at or
+  above it, and ``units_below_rate`` counts per day the units left out; the
+  setting and those counts are in each table's provenance.
 
 Usage::
 
     python scripts/replay_models/mpfc/read_mpfc_series.py read --run-dir <run>
     python scripts/replay_models/mpfc/read_mpfc_series.py summarize --run-dir <run>
+    python scripts/replay_models/mpfc/read_mpfc_series.py --min-rate-hz 0.5 \\
+        summarize --run-dir <run> --overwrite
 """
 
 from __future__ import annotations
 
+import argparse
+import sys
 from collections.abc import Sequence
 
 from continuum_swr_replay.analysis.replay_models import (
@@ -56,8 +65,28 @@ STAGES = ("read", "summarize")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    """The stage command (``series_runner.stage_main``), with this script's
+    own option ``--min-rate-hz`` (the ``summarize`` stage's firing-rate
+    setting, default none) taken off the command line first; a call for help
+    prints it before the stage command's help, which does not know it."""
+    own = argparse.ArgumentParser(
+        add_help=False,
+        usage="%(prog)s [--min-rate-hz HZ] <the stage command, below>",
+    )
+    own.add_argument(
+        "--min-rate-hz",
+        type=float,
+        default=None,
+        help="summarize: only the units whose firing rate over their day's rows "
+        "is at or above this (Hz); default: every unit",
+    )
+    known, rest = own.parse_known_args(sys.argv[1:] if argv is None else list(argv))
+    if {"-h", "--help"} & set(rest):
+        own.print_help()
+        print()
+    stages.SUMMARY_SETTINGS["min_rate_hz"] = known.min_rate_hz
     rs.stage_main(
-        argv,
+        rest,
         stages.FAMILY,
         STAGES,
         {"read": stages.read_piece, "summarize": stages.summarize_piece},

@@ -48,6 +48,9 @@ from .mpfc_series_family import (
 )
 
 FAMILY = NAME
+#: The ``summarize`` stage's firing-rate setting (``read_mpfc_series.py``'s
+#: ``--min-rate-hz``, set by its ``main``): None summarizes every unit.
+SUMMARY_SETTINGS: dict[str, float | None] = {"min_rate_hz": None}
 #: Where each fold's REML search starts (``--fold-starts``, set by
 #: ``assess_mpfc_series.py``'s ``main``; ``mpfc_series_comparison.FOLD_STARTS``).
 FOLD_STARTS = {"value": "cold"}
@@ -120,11 +123,32 @@ def cell_counts(cells: pd.DataFrame) -> pd.DataFrame:
     return cells.groupby(keys, sort=True).size().rename("n_cells").reset_index()
 
 
+def cell_rates_of(run_dir: Path, read: Sequence[sp.Piece]) -> pd.DataFrame:
+    """Each unit's firing rate over its day's rows
+    (``mpfc_series_io.day_cell_rates``) for the days of the pieces read, from
+    each day's cohort file (its cohort piece must be ok and unchanged)."""
+    return pd.concat(
+        [
+            mio.day_cell_rates(cohort_file(_cohort(run_dir, p))["day"])
+            for p in {sp.Piece("cohort", p.animal, fit_by=p.fit_by): p for p in read}
+        ],
+        ignore_index=True,
+    )
+
+
 def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    """The run's summaries (module docstring)."""
+    """The run's summaries (module docstring); with a firing-rate setting
+    (:data:`SUMMARY_SETTINGS`), over the units at or above it, the units left
+    out counted per day (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting
+    and those counts in each table's provenance."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
+    min_rate_hz = SUMMARY_SETTINGS["min_rate_hz"]
     made, errors = mio.summary_tables(
-        rs.gathered(run_dir, read), n_draws=plan.n_draws, seed=plan.seed
+        rs.gathered(run_dir, read),
+        n_draws=plan.n_draws,
+        seed=plan.seed,
+        min_rate_hz=min_rate_hz,
+        cell_rates=None if min_rate_hz is None else cell_rates_of(run_dir, read),
     )
     if "cells" in made:
         made["cell_counts"] = cell_counts(made["cells"])
@@ -138,8 +162,20 @@ def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list
     if response.simulated:
         columns |= {"scenario": response.scenario, "seed": response.seed}
     folder = Path(run_dir) / "summaries"
+    extra = None
+    if min_rate_hz is not None and mio.UNITS_BELOW_RATE in made:
+        below = made[mio.UNITS_BELOW_RATE]
+        extra = {
+            "min_rate_hz": min_rate_hz,
+            "units_below_rate": {
+                f"{a}__{d}": int(n)
+                for a, d, n in below[
+                    ["animal", "session_date", "n_units_left_out"]
+                ].itertuples(index=False)
+            },
+        }
     return rs.write_summaries(
-        plan, piece, folder, made, errors, {**complete, "columns": columns}
+        plan, piece, folder, made, errors, {**complete, "columns": columns}, extra
     )
 
 

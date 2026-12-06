@@ -515,6 +515,68 @@ def test_the_cohort_counts_the_dropped_events_that_reach_its_rows(setup):
     assert msf.dropped_reach_of(old) == msf.NOT_RECORDED
 
 
+def test_a_summary_with_a_rate_setting_is_over_the_units_at_or_above_it(setup):
+    run_dir = _plan(models=("Q-kinds on B0",))
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "summarize")
+    every = {
+        p.stem: _summary(run_dir, p.stem)
+        for p in (run_dir / "summaries").glob("*.parquet")
+    }
+    rates = pd.concat(
+        [
+            mio.day_cell_rates(msf.cohort_file(msf.cohort_path(run_dir, a, d))["day"])
+            for a, d in DAYS
+        ],
+        ignore_index=True,
+    )
+    threshold = float(rates["rate_hz"].median())
+    read_script.main(
+        [
+            "--min-rate-hz",
+            str(threshold),
+            "summarize",
+            "--run-dir",
+            str(run_dir),
+            "--overwrite",
+        ]
+    )
+    below = _summary(run_dir, mio.UNITS_BELOW_RATE)
+    for (a, d), _ in DAYS.items():
+        mine = rates[(rates["animal"] == a) & (rates["session_date"] == d)]
+        row = below[(below["animal"] == a) & (below["session_date"] == d)].iloc[0]
+        left = mine.loc[mine["rate_hz"] < threshold, mr.CELL].tolist()
+        assert json.loads(row["left_out_cell_ids"]) == left
+        assert row["n_units"] == N_CELLS and row["n_units_left_out"] == len(left)
+    assert below["n_units_left_out"].sum() > 0
+    gathered = rs.gathered(
+        run_dir, rs.completeness(run_dir, rs.read_plan(run_dir), ("read",), False)[0]
+    )
+    want, _ = mio.summary_tables(
+        gathered,
+        n_draws=50,
+        seed=rs.read_plan(run_dir).seed,
+        min_rate_hz=threshold,
+        cell_rates=rates,
+    )
+    by_day = _summary(run_dir, "kernel_curves__by_day")
+    pd.testing.assert_frame_equal(
+        by_day[want["kernel_curves__by_day"].columns], want["kernel_curves__by_day"]
+    )
+    record = json.loads(
+        fit_provenance_path(
+            run_dir / "summaries" / "kernel_curves__by_day.parquet"
+        ).read_text()
+    )
+    assert record["min_rate_hz"] == threshold
+    assert sum(record["units_below_rate"].values()) == below["n_units_left_out"].sum()
+    # run again without the setting: the summaries are those made before it
+    read_script.main(["summarize", "--run-dir", str(run_dir), "--overwrite"])
+    assert not (run_dir / "summaries" / f"{mio.UNITS_BELOW_RATE}.parquet").exists()
+    for name, table in every.items():
+        pd.testing.assert_frame_equal(_summary(run_dir, name), table)
+
+
 def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):
     run_dir = _plan(models=MODELS)
     _run(run_dir, fit_script, "cohort")
