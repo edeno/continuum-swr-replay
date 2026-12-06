@@ -8,7 +8,7 @@ SUMMARIES = survey detection events behavior mpfc
 ARGS ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help sync sync-dev format check check-fast figures refits summaries reported-values release-check manuscript
+.PHONY: help sync sync-dev format check check-fast figures figures-all refits summaries reported-values release-check manuscript
 
 help:
 	@echo "make sync             Install the locked analysis environment"
@@ -17,6 +17,7 @@ help:
 	@echo "make check            Run the CI checks: format check, lint, full test suite (in parallel)"
 	@echo "make check-fast       The same without the slow tests (-m \"not slow\", CI's fast job)"
 	@echo "make figures          Regenerate the main figures (needs the lab's processed data)"
+	@echo "make figures-all      Regenerate the main figures, then Supplementary Figures S1 to S5"
 	@echo "make refits           Rebuild the canonical tables (needs the lab's processed data and Spyglass;"
 	@echo "                       ARGS=--dry-run lists the table runs). The rate, content and mPFC"
 	@echo "                       series are launched by scripts/replay_models/launch_series.py"
@@ -52,6 +53,9 @@ check-fast:
 
 figures:
 	$(RUN) python scripts/figures/generate_all_figures.py
+
+figures-all:
+	$(RUN) python scripts/figures/generate_all_figures.py --include-supp
 
 refits:
 	$(RUN) python scripts/workflows/run_refits.py $(ARGS)
