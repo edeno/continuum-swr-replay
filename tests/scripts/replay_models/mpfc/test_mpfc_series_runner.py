@@ -422,6 +422,55 @@ def test_a_finished_piece_is_skipped(run):
     assert after == before
 
 
+def _records(run_dir, animal, date, model):
+    path = msf.fit_path(run_dir, animal, date, model)
+    lines = path.with_name(f"{path.stem}.records.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_the_fit_stage_records_the_days_collinearity_once_for_its_cells(run):
+    for animal, date in DAYS:
+        fit = mio.load_day_fit(msf.fit_path(run, animal, date, "Q-kinds"))
+        prepared = ms.prepare_day(
+            pd.read_pickle(msf.cohort_path(run, animal, date))["day"]
+        )
+        want = ms.design_collinearity(ms.build_day_design("Q-kinds", prepared))
+        assert set(fit.collinearity["terms"]) == set(want["terms"])
+        for key, entry in want["terms"].items():
+            for measure, value in entry.items():
+                np.testing.assert_allclose(
+                    fit.collinearity["terms"][key][measure], value
+                )
+        records = _records(run, animal, date, "Q-kinds")
+        assert all(r["collinearity"] == records[0]["collinearity"] for r in records)
+        assert set(records[0]["collinearity"]) == set(want["terms"])
+        provenance = json.loads(
+            fit_provenance_path(msf.fit_path(run, animal, date, "Q-kinds")).read_text()
+        )
+        assert provenance["collinearity"] == "measure"
+        assert provenance["collinearity_seconds"] >= 0
+
+
+def test_a_fit_stage_run_with_collinearity_skip_leaves_the_records_empty(setup):
+    run_dir = _plan(models=("Q-kinds on B0",))
+    _run(run_dir, fit_script, "cohort")
+    _run(run_dir, fit_script, "fit", extra=["--collinearity", "skip"])
+    for animal, date in DAYS:
+        fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "Q-kinds on B0"))
+        assert fit.collinearity is None
+        assert all(
+            r["collinearity"] == {}
+            for r in _records(run_dir, animal, date, "Q-kinds on B0")
+        )
+        provenance = json.loads(
+            fit_provenance_path(
+                msf.fit_path(run_dir, animal, date, "Q-kinds on B0")
+            ).read_text()
+        )
+        assert provenance["collinearity"] == "skip"
+        assert provenance["collinearity_seconds"] is None
+
+
 def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):
     run_dir = _plan(models=MODELS)
     _run(run_dir, fit_script, "cohort")

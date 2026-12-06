@@ -45,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import collections
+import dataclasses
 import functools
 import sys
 import time
@@ -897,7 +898,9 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
 
 
 def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    """One day's and model's fit over the day's cells (module docstring)."""
+    """One day's and model's fit over the day's cells (module docstring), with
+    the day's design's collinearity (``mpfc_series.design_collinearity``)
+    unless ``args.collinearity`` is ``"skip"``."""
     cohort = cohort_path(run_dir, piece.animal, piece.fit_by)
     sp.require_source(
         run_dir, sp.Piece("cohort", piece.animal, fit_by=piece.fit_by), cohort
@@ -915,6 +918,11 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
     clock = time.perf_counter()
     fit = ms.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
     seconds = time.perf_counter() - clock
+    measured = None
+    if args.collinearity == "measure":
+        clock = time.perf_counter()
+        fit = dataclasses.replace(fit, collinearity=ms.design_collinearity(fit.design))
+        measured = time.perf_counter() - clock
     path = fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
     mio.save_day_fit(fit, path)
     rs.provenance(
@@ -937,6 +945,10 @@ def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]
                 ),
             },
             "fit_seconds": seconds,
+            # the day's design's collinearity, once for its cells
+            # (mpfc_series.design_collinearity): "skip" leaves it out
+            "collinearity": args.collinearity,
+            "collinearity_seconds": measured,
             # the bytes the fitter's chunks are sized to (None on a CPU); the
             # chunk sizes it chose are not on the fit
             "device_bytes_limit": device_limit(),
