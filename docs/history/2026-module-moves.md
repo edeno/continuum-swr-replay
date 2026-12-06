@@ -2197,3 +2197,21 @@ per-epoch records:
 |---|---|
 | `scripts/event_evidence/run_event_spike_evidence.sh NJOBS` (removed) | `scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs NJOBS` |
 | `tests/scripts/event_evidence/test_run_event_spike_evidence_launcher.py` (removed) | the batch's tests in `tests/scripts/event_evidence/test_analyze_event_spike_evidence.py` |
+
+## The event features report removed, 2026-12-06
+
+The event features report wrote tables and a `report.md` into `<event features run>/report/` and
+diagnostic figures into `paper/figures/event_features/<run id>/`. Nothing in the paper reads any of
+it: no module imported the report's code, and no summary, figure or script read a file it wrote. The
+lead removed it on 2026-12-06 ("nothing in the paper reads it"). The run stays:
+`run_event_features.py` and its per-epoch tables, which the events summary and the figures read, are
+unchanged. The removed code is in the git history before `c8c33c56a`.
+
+| Old | New |
+|---|---|
+| `scripts/detector_comparison/report_event_features.py` (removed) | |
+| `analysis/detector_comparison/feature_report.py` (removed) | |
+| `visualization/feature_report_figures.py` (removed) | |
+| `tests/analysis/detector_comparison/test_feature_report.py`, `tests/scripts/detector_comparison/test_report_event_features.py` (removed) | |
+| `feature_run.read_inputs`, `feature_run.CANDIDATE_COLUMNS` (removed: only the report read them) | |
+| `populations.event_populations`, `populations.without_baseline_rows`, `populations.BASELINE` (removed: only the report used them) | |

@@ -1,7 +1,6 @@
-"""What the two detection-comparison reports share.
+"""What the inventory comparison's report reads beside its tables.
 
-``scripts/detector_comparison/report_inventory_comparison.py`` and
-``report_event_features.py``: the pending marking of the memoryless
+``scripts/detector_comparison/report_inventory_comparison.py``: the pending marking of the memoryless
 inventories (and the † of a pending detector's label), the caption and quantile wording,
 and reading a run's tables. Sessions are pooled within an animal by
 ``analysis.detector_comparison.pooling``.

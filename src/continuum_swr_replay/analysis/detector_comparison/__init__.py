@@ -31,12 +31,11 @@ with per-detector denominators.
   grid and table layout, which the runner and every reader of its runs share.
 - ``epoch_comparison``: one epoch's inventories compared, every table the
   inventory comparison run writes for it.
-- ``feature_run``: the event features run's tables, and the comparison's and
-  memoryless run's tables its readers read beside it.
+- ``feature_run``: the event features run's tables.
 - ``pooling``: sessions pooled within an animal, the rule of every per-animal
-  table of the comparison's reports, and the counts, cells and directional
+  table of the inventory comparison's report, and the counts, cells and directional
   agreement tables built by it.
-- ``report_inputs``: what the two comparison reports share: the pending
+- ``report_inputs``: what the inventory comparison's report reads: the pending
   marking of the memoryless inventories, the caption and quantile wording,
   and reading a run's tables.
 - ``heldout``: held-out evidence for an event, scored on evaluation cells, and
