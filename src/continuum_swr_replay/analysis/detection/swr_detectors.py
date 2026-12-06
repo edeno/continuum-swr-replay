@@ -119,6 +119,7 @@ from continuum_swr_replay.intervals import (
     max_step_s,
     overlaps_intervals,
 )
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 
 ZUGARO_BAND_HZ: tuple[float, float] = (120.0, 180.0)
 """Hz: the Databank files' ``FindRipples`` band (single-pass -3 dB edges)."""
@@ -533,7 +534,7 @@ DETECTOR_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType(
     {
         "kay": MappingProxyType(
             {
-                "speed_threshold": 4.0,
+                "speed_threshold": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
                 "minimum_duration": 0.015,
                 "zscore_threshold": 2.0,
                 "smoothing_sigma": 0.004,
@@ -542,7 +543,7 @@ DETECTOR_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType(
         ),
         "karlsson": MappingProxyType(
             {
-                "speed_threshold": 4.0,
+                "speed_threshold": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
                 "minimum_duration": 0.015,
                 "zscore_threshold": 3.0,
                 "smoothing_sigma": 0.004,
@@ -551,7 +552,7 @@ DETECTOR_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType(
         ),
         "yu": MappingProxyType(
             {
-                "speed_threshold": 4.0,
+                "speed_threshold": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
                 "minimum_duration": 0.020,
                 "percentile": 99.99,
                 "smoothing_sigma": 0.004,
@@ -561,7 +562,7 @@ DETECTOR_SETTINGS: Mapping[str, Mapping[str, object]] = MappingProxyType(
         ),
         "zugaro": MappingProxyType(
             {
-                "speed_threshold": 4.0,
+                "speed_threshold": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
                 "low_threshold": 2.0,
                 "high_threshold": 5.0,
                 "minimum_inter_ripple_interval": 0.050,
@@ -764,7 +765,7 @@ def run_swr_detectors(
 
 CAREY_SETTINGS: Mapping[str, Any] = MappingProxyType(
     {
-        "speed_threshold": 4.0,
+        "speed_threshold": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
         "low_threshold": 1.0,
         "high_threshold": 3.0,
         "minimum_duration": 0.020,

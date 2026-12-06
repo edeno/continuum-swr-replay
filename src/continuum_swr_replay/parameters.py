@@ -21,6 +21,8 @@ NON_LOCAL_MIN_GAP_SAMPLES, NON_LOCAL_MIN_GAP_S : int, float
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC : float
     Whole-event speed threshold (4.0 cm/s) shared by Non-Local, SWR, and MUA
     analysis cohorts. Every event sample must be finite and strictly below it.
+    Running is speed at or above it, the complement of immobile; a missing
+    speed is neither.
 ROOT_DIR : Path
     Root directory of the project (parent of src/).
 PROCESSED_DATA_DIR : Path
@@ -121,9 +123,13 @@ EXAMPLE_EPOCH: Final[str] = "02_r1"
 """The example session drawn in Figure 2's panels a and b, whose recording
 ``scripts/decoding/store_example_session.py`` stores by default."""
 
-# Canonical whole-event immobility threshold for Non-Local, SWR, and MUA
-# analysis events (cm/s). Every event-bin speed must be strictly below it.
 DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC = 4.0
+"""The speed (cm/s) that divides immobile from running.
+
+Immobile is a finite speed strictly below it: the whole-event threshold of the
+Non-Local, SWR, and MUA analysis events, every event-bin speed below it.
+Running is a speed at or above it, the complement of immobile; a missing
+speed is neither (the lead's definition, 2026-12-06)."""
 
 # Data directories and definitions. ROOT_DIR, the project root
 # (continuum-swr-replay/, not src/), is defined in paths beside the data roots.
