@@ -1,5 +1,7 @@
 # The shared regression fitter
 
+Status: implemented
+
 `src/continuum_swr_replay/analysis/regression/` fits penalized generalized linear models,
 one per unit of the fit (a session, a recording day or an animal; `fit_by`), with penalty
 strengths shared by the units. It knows nothing of the

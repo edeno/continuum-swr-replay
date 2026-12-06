@@ -98,7 +98,6 @@ def test_a_notebook_changes_only_its_cell_sources():
 
 
 def test_vendored_and_quoted_text_is_not_read():
-    assert read_as(".claude/skills/figure-critic/SKILL.md") is None
     assert read_as("reference/widloski_foster_2025/LICENSE") is None
     assert read_as("paper/references.bib") is None
     assert read_as("paper/tables/table_s1_literature_parameters.csv") is None
@@ -108,10 +107,7 @@ def test_vendored_and_quoted_text_is_not_read():
 
 
 def test_the_records_are_the_ones_the_doc_path_check_calls_historical():
-    # The agent skills are historical there and not read at all here.
-    assert set(spelling._RECORD_PREFIXES) | {".claude/skills/"} == set(
-        doc_paths.HISTORICAL_PREFIXES
-    )
+    assert set(spelling._RECORD_PREFIXES) == set(doc_paths.HISTORICAL_PREFIXES)
     assert spelling._DATED_DESIGN.pattern == doc_paths._DATED_DESIGN.pattern
 
 

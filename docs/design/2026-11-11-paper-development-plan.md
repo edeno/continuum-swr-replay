@@ -1,5 +1,7 @@
 # Plan for developing the paper's questions, evidence, and figures
 
+Status: unclear
+
 **Date:** 2026-11-11. **Status:** proposed scientific work plan, recorded at the
 project lead's request after a
 paper-questions review of 2026-11-11 (not kept in the repository).

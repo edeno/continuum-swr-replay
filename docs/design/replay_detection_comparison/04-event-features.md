@@ -1,5 +1,7 @@
 # Event differences, selection diagnostics, and threshold robustness
 
+Status: implemented
+
 *Design spec. Status: implemented; the smoke ran (run `68f51dabdb3c`), and the pilot ran on 5 epochs (run `86ed2e7fa90a`: 4 `ok`, and peanut, which failed there on a bug at its last window, re-checked `ok` under `f8a6984ae781`); the full run ran on all 242 epochs (run `30cf1cc432e9`, all `ok`), and `scripts/detector_comparison/add_state_shares.py` added each event's decoder-state shares to it.
 The initial report (features, spike evidence, selection diagnostics, populations, report
 and examples) is built and reviewed. Baseline windows are dropped from this stage and left for a later design

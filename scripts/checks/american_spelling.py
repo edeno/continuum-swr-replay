@@ -13,8 +13,8 @@ part is checked. The case of each part is kept.
 
 What is read, and how much of it:
 
-* vendored and quoted text is not read: the agent skills (``.claude/skills/``),
-  the reference code of other labs (``reference/``), the bibliography and the
+* vendored and quoted text is not read: the reference code of other labs
+  (``reference/``), the bibliography and the
   literature survey of Table S1 (``paper/tables/``; journals and titles are
   spelled as published) and ``LICENSE``;
 * historical records -- the paths ``tests/repository/test_doc_paths_resolve.py``
@@ -433,7 +433,7 @@ def americanize_notebook(raw: str) -> str:
 
 #: Not read: vendored or quoted text, and this script and its test, which
 #: spell the British words on purpose.
-_NOT_READ_PREFIXES = (".claude/skills/", "reference/", "paper/tables/")
+_NOT_READ_PREFIXES = ("reference/", "paper/tables/")
 _NOT_READ = {
     "paper/references.bib",
     "LICENSE",

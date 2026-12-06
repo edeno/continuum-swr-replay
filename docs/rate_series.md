@@ -1321,7 +1321,7 @@ one A100 (13.7 GB of the card), the joint model 35 min on 4 cores and 5.3 min on
 costs several times the fit stage (not measured).
 
 THE MEASURES of a validation are read from the stored readings, summaries and truth of many simulated
-runs, with no new fit (`validation_measures`, tested; a measuring script that takes the run folders and an output folder):
+runs, with no new fit (`rate/validation/measures.py`, tested; a measuring script that takes the run folders and an output folder):
 per scenario, model, kind (the two rates, their difference over the animals, and the kind model), unit
 and term, never pooled over models, with `n` the data sets x units or the data sets: the share of
 readings whose band or interval excludes zero where the truth is zero (`exclusion`, the simultaneous

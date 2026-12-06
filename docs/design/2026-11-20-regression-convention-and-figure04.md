@@ -1,5 +1,7 @@
 # One convention for every regression model, and the behavior figure (Figure 4)
 
+Status: unclear
+
 Design, 2026-11-20. Status: **for the lead's approval; nothing is built.** No production model, table or
 reported value changes before this document is approved.
 

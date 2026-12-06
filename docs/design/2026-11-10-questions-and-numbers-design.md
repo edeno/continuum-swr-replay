@@ -1,13 +1,15 @@
 # Questions and their numbers: one list, one map, interpretation in the Results
 
+Status: implemented
+
 File paths and line numbers in the findings below are at `3bcca2e7`, before the
 summaries and builders were renamed (see "As built: naming").
 
 **Status:** steps 1–4 of the order of work are built (branch `questions-and-numbers`, 2026-11-11); see "As built" for where the build departs from the design below. Every
 count and every finding in this document was read from the files named beside it,
-at commit `3bcca2e7`. The inventory script is
+at commit `3bcca2e7`. The inventory script was
 `.claude/docs/plans/questions-and-numbers/inventory.py` (run from the repository
-root). An independent fact-check of this document against the repository found
+root; in the git history before `c0766a240`). An independent fact-check of this document against the repository found
 errors, which are corrected here.
 
 **Counting rule.** A value tagged with several claims counts once per tag, not
@@ -476,7 +478,7 @@ package modules each part's builder loads:
 
 "Modules loaded" is `sys.modules` after importing `reported.part{n}`.
 "Change code" compares the docstring-stripped AST before and after each commit.
-The script is `.claude/docs/plans/questions-and-numbers/astchurn.py`.
+The script was `.claude/docs/plans/questions-and-numbers/astchurn.py` (in the git history before `c0766a240`).
 
 A rule that blocks whenever code has changed since a build would block on most
 working days, even per part, even ignoring docstrings, and Parts 1–4 rebuild only
@@ -706,7 +708,8 @@ and `tests/reported/test_manuscript_macros.py` are updated.
 
 Plans and reviews under `.claude/docs/` are records and keep their links.
 `paper/reported/changes.md` and `removed_part{1..4}.md` record the earlier
-migration and stay.
+migration and stay (the four `removed_part` files are now
+`docs/history/2026-10-26-removed-reported-values-part{1..4}.md`).
 
 ## Decisions for the lead
 

@@ -1,5 +1,7 @@
 # Deferred validation: what would license a performance claim
 
+Status: proposal (not implemented)
+
 *Design spec. Status: **parked**, not scheduled and not a prerequisite for the initial
 descriptive report.*
 *Governing rule and cross-cutting decisions: [overview.md](overview.md).*

@@ -10,7 +10,8 @@ unlettered. Each analysis's script is described in [../scripts/README.md](../scr
 
 Run each script from the repository root. Each one writes to its output folder,
 most as a PDF and a PNG. `make figures` draws Figures 1 to 7 in one go
-(`scripts/figures/generate_all_figures.py`); run it only after the full rebuild
+(`scripts/figures/generate_all_figures.py`), and `make figures-all` then draws
+Supplementary Figures S1 to S5 (`--include-supp`); run it only after the full rebuild
 ([reproduce.md](reproduce.md#the-full-rebuild)), because Figure 7 reads the
 mPFC model series' runs.
 

@@ -1,5 +1,7 @@
 # Memoryless sliding-window sequence detection (Widloski & Foster 2025)
 
+Status: implemented
+
 *Design spec, now implemented; not yet run on recorded data. `config.py`, `window_statistics.py`,
 `detect.py`, `likelihood.py`, `simulation.py`, `scoring.py`, `shuffle.py`,
 `event_table.py` and `epoch.py` exist and are tested, and

@@ -19,6 +19,9 @@ uv run pytest -vv                          # verbose, with full assertion diffs
 uv run pytest --lf                         # rerun only last-failed tests
 ```
 
+`make check` runs the format check, the lint and the suite with `-n auto --dist loadfile`;
+`make check-fast` does the same with `-m "not slow"`.
+
 A full check is the two runs together: the default run, then `-m real_data` on
 a host with the data.
 
