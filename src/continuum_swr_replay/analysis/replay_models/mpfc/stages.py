@@ -37,9 +37,9 @@ from . import comparison as cmp
 from . import design as mpfc_design
 from . import fit as mpfc_fit
 from . import io as mio
-from . import mpfc_series_statistics as mss
 from . import plain_responses as pr
 from . import rows as mr
+from . import summaries as mss
 from .family import (
     NAME,
     NOT_RECORDED,

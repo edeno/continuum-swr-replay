@@ -48,9 +48,9 @@ from continuum_swr_replay.tables.io import write_atomically
 
 from . import fit as mpfc_fit
 from . import models as mpfc_models
-from . import mpfc_series_statistics as mss
 from . import readings as mpfc_readings
 from . import rows as mr
+from . import summaries as mss
 
 __all__ = [
     "CURVE_TABLES",
@@ -425,7 +425,7 @@ def reading_tables(
     (:func:`design_table`), and those the model has of
     ``readings.kernel_curves``, ``kernel_difference_curves`` (SWR less No
     SWR, for a model with both), ``own_history_curves``, ``clock_curves``,
-    ``simple_values`` and ``mpfc_series_statistics.peak_times``; each with
+    ``simple_values`` and ``summaries.peak_times``; each with
     ``why_no_value``.
 
     Parameters
@@ -937,10 +937,10 @@ def response_truth(
     Parameters
     ----------
     responding : pd.DataFrame
-        ``mpfc_series_statistics.responding_cells`` (kernels and kernel
+        ``summaries.responding_cells`` (kernels and kernel
         differences).
     peaks : pd.DataFrame or None
-        ``mpfc_series_statistics.peak_times`` (kernels only).
+        ``summaries.peak_times`` (kernels only).
     cells : pd.DataFrame
         ``simulation.truth_table(...).cells``.
 

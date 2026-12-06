@@ -6,7 +6,7 @@ kernels (:func:`kernel_difference_curves`), the own history's curve
 each with its pointwise and simultaneous bands; and the simple coefficients
 with their standard errors (:func:`simple_values`). Every table's rows carry
 the fit's key columns (:func:`fit_key`). The readings over cells, days and
-animals are in ``mpfc_series_statistics``.
+animals are in ``summaries``.
 """
 
 from __future__ import annotations

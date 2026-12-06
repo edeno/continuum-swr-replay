@@ -7,7 +7,7 @@ The modules, by role (the same names as the rate and content series'):
 - ``design``: a day made ready and its design for one model.
 - ``fit``: the fit of a day and model, over the day's cells.
 - ``readings``: what is read from one fit (curves, bands, simple values).
-- ``mpfc_series_statistics``: the readings over cells, days and animals.
+- ``summaries``: the readings over cells, days and animals.
 - ``comparison``: the held-out comparison on blocks of visits.
 - ``checks``: the goodness-of-fit checks of one fit.
 - ``simulation``: spikes drawn from a planted truth.

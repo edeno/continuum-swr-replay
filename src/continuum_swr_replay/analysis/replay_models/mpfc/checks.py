@@ -107,7 +107,7 @@ with it.
 A cell whose fit is not kept has one row in every table with
 ``why_no_check`` (``DayFit.why_no_value``) and NaN for every statistic.
 
-The reductions over cells, days and animals are ``mpfc_series_statistics``'
+The reductions over cells, days and animals are ``summaries``'
 (cell -> day -> animal): :func:`check_values` gives each cell's check
 statistics and whether each lies outside its band as a value table of cells
 (``cell_values_by_day``: the share of a day's cells outside a band, the mean
@@ -873,7 +873,7 @@ _STATISTICS: dict[str, tuple[str, str | None, str]] = {
 
 def check_values(checks: DayChecks) -> pd.DataFrame:
     """Each cell's check statistics and whether each lies outside its band,
-    as a value table of cells (``mpfc_series_statistics.cell_values_by_day``:
+    as a value table of cells (``summaries.cell_values_by_day``:
     the share of a day's cells outside each band is the day's mean of the
     ``<statistic>_outside_band`` value).
 
@@ -938,7 +938,7 @@ def check_values(checks: DayChecks) -> pd.DataFrame:
 
 def residual_curves(checks: DayChecks) -> pd.DataFrame:
     """Each grid axis's relative residual ``observed / expected - 1`` per cell,
-    as a curve table of cells (``mpfc_series_statistics.cell_curves_by_day``:
+    as a curve table of cells (``summaries.cell_curves_by_day``:
     the mean residual curve over a day's cells; ``curves_over_animals``).
 
     The axes with a grid point: the lag axes (``point`` the lag, s), the

@@ -298,10 +298,10 @@ def test_a_rate_setting_leaves_out_the_units_below_it_and_counts_them(three_rate
 
 
 def test_the_plain_summary_is_the_statistics_of_the_plain_curves():
-    from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_statistics as mss,
-    )
     from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        summaries as mss,
+    )
 
     day = mpfc_days.with_counts(
         mpfc_days.day_rows(0, n_visits=10, visit_s=3.0, events_per_visit=1),

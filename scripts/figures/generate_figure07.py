@@ -14,7 +14,7 @@ examples; not committed).
 Nothing is fitted here. The script reads the run's summaries, its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
 events), and calls the analysis functions of ``analysis/replay_models/mpfc``
-(``event_rasters``, ``example_cells``, ``mpfc_series_statistics``) on them;
+(``event_rasters``, ``example_cells``, ``summaries``) on them;
 the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
 with each kind's events: over all the run's days, the events of the set that
@@ -53,7 +53,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
         point per unit), and per animal the share of the units responding to
         both whose peaks have one sign and the rank correlation of the two
-        peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
+        peaks (``summaries.kind_similarity_by_day``, a dot per
         animal: the mean of its days; the mean over the animals with its
         interval, ``values_over_animals``). A unit responds when its
         simultaneous band excludes zero at some lag (``responding_cells``
@@ -69,7 +69,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         has no peak time), in 20 ms bins (two points of the 10 ms reading
         grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
         its days' shares, then averaged over the animals
-        (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
+        (``summaries.peak_time_histogram``); above it a dot per
         animal at its median peak time (the mean of its days' medians) and a
         bar at the mean of the animals' medians.
         The units counted per kind are in the cell's title and the
@@ -167,7 +167,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
@@ -220,7 +220,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 
 #: The model of the kinds (panels a to e), of the weighted terms (g) and of
 #: the SWRs without a non-local event (e), declared in
-#: ``mpfc_series_statistics`` with the terms (the mpfc summary reads them too).
+#: ``summaries`` with the terms (the mpfc summary reads them too).
 KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
 #: Each kind's kernel term and event set.
 KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
@@ -267,7 +267,7 @@ SHARE_GROUPS = (
     ),
 )
 #: Panel g's pairs: label and the weight of the weighted kernels
-#: (``mpfc_series_statistics.weighted_term``: ``k(E_swr:<weight>)`` and
+#: (``summaries.weighted_term``: ``k(E_swr:<weight>)`` and
 #: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
 #: the previous well, the arms of the other patches) is one more line.
 DEPENDENCE_PAIRS = (

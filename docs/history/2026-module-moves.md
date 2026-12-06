@@ -1758,9 +1758,9 @@ The rate, content and mPFC series use one naming scheme: the same file name for 
 2026-12-06). In `mpfc/`, `mpfc_series.py` is split along its section headers and the other modules lose
 their prefix. No body changed. The pinned runs' pickles still load: `runs/stored_objects.MOVED` maps
 `mpfc_series.MpfcModel`, `DayDesign`, `DaySearch` and `DayFit` to their new modules, and `MOVED_MODULES`
-maps each module that moved whole. `mpfc_series_statistics.py` keeps its name for now: `statistics.py`
-would shadow the standard library (`tests/repository/test_package_dir_shadows_no_stdlib.py`), and its
-name is decided for the three series together.
+maps each module that moved whole. The readings over cells, days and animals are `summaries.py`, not
+`statistics.py`, which would shadow the standard library
+(`tests/repository/test_package_dir_shadows_no_stdlib.py`).
 
 | Old module (`analysis/replay_models/mpfc/`) | New home |
 |---|---|
@@ -1774,6 +1774,7 @@ name is decided for the three series together.
 | `mpfc_series_checks.py` | `checks.py` |
 | `mpfc_series_simulation.py` | `simulation.py` |
 | `mpfc_series_io.py` | `io.py` |
+| `mpfc_series_statistics.py` | `summaries.py` |
 | `mpfc_rows.py` | `rows.py` |
 | `synthetic_days.py` | `validation/synthetic_days.py` |
 

@@ -1406,12 +1406,6 @@ The mPFC series' table of models: the axes and bases, the terms, the models.
 
 `lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
-
-The readings of the mPFC series over cells, recording days and animals.
-
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
-
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
 Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
@@ -1441,6 +1435,12 @@ A simulated response for the mPFC series: each cell's spikes drawn on the real r
 The mPFC series' stages that read and assess a run's stored fits, which its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py`` (``scripts/replay_models/mpfc/``) run on the shared runner's pieces (``series_runner``, the family ``mpfc`` of ``family``):
 
 `plain_tables`, `plain_piece`, `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `cell_rates_of`, `rate_tag`, `rate_of_tag`, `summary_folder`, `plain_summary`, `summarize_piece`, `heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/summaries.py`
+
+The readings of the mPFC series over cells, recording days and animals.
+
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/synthetic_days.py`
 

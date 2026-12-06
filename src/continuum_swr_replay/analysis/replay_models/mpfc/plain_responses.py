@@ -51,7 +51,7 @@ several events, and a response that differs between events, make the counts
 more variable than that, so the band is narrow where events crowd or the
 response varies. No lag is dropped for few events: each has its counts.
 :func:`plain_curves` makes it a curve table of cells for
-``mpfc_series_statistics`` (cell -> day -> animal).
+``summaries`` (cell -> day -> animal).
 
 **Split by reward state**: each event's state (``series_form.STATES``) is
 that of the row of its visit nearest its start (by the row's center); the
@@ -578,7 +578,7 @@ def plain_curves(
     differences: pd.DataFrame, value: str = "difference_hz"
 ) -> pd.DataFrame:
     """A per-cell curve table of :func:`plain_differences` for
-    ``mpfc_series_statistics`` (``cell_curves_by_day``, ``cell_sd_by_day``,
+    ``summaries`` (``cell_curves_by_day``, ``cell_sd_by_day``,
     ``curves_over_animals``): ``kind`` (``models.KIND``), ``model``
     (:data:`OBSERVED`), ``settings`` (empty: nothing fitted), ``term``
     (``"<value>(<set>; <state>; <events> events)"``, so the readings of a

@@ -218,7 +218,7 @@ and the variants, is in `models.ALL_MODELS`.
 | A day made ready, the design of a day and model | `analysis/replay_models/mpfc/design.py` |
 | The fit over the day's cells | `analysis/replay_models/mpfc/fit.py` |
 | The readings of one fit | `analysis/replay_models/mpfc/readings.py` |
-| The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
+| The readings over cells, days and animals | `analysis/replay_models/mpfc/summaries.py` |
 | The goodness of fit of a day fit | `analysis/replay_models/mpfc/checks.py` |
 | The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
 | Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/validation/synthetic_days.py` |
@@ -244,7 +244,7 @@ records).
 
 ## The readings
 
-Every population number is reduced cell -> day -> animal (`mpfc_series_statistics`): a day's value is
+Every population number is reduced cell -> day -> animal (`summaries`): a day's value is
 computed from its cells, and from there on a day plays the part of a day fit of the rate and content
 series, so the shared readings take it to the animals (`series_readings.curve_over_animals` and
 `spread_over_days` for a curve, `regression.units.summarize_units` for a value). Each day weighs once in its
@@ -278,7 +278,7 @@ A model fitted on two bases is read with `beside_variants`: each reading of a mo
 of its variants (`Q-kinds` beside `Q-kinds on B0` and `Q-kinds on B5`), with the difference of each
 variant from the model; a reading only one of them has is kept, NaN for the other.
 
-The choices that set what a number means are listed in the module docstring of `mpfc_series_statistics`
+The choices that set what a number means are listed in the module docstring of `summaries`
 (the plain mean over cells; a day with one cell enters its animal's mean; the reason of a day with no cell
 with a value; the three disjoint response classes; the SD's ddof 1; the peak's rule on a tie and its
 interval).
@@ -389,7 +389,7 @@ kept has one row in every table, with `why_no_check` and NaN statistics.
 | `cells`, `autocorrelation`: dependence | the time-rescaling test over the cell's rows joined end to end (KS statistic and its band `1.36 / sqrt(n)`, the rescaled intervals' autocorrelation at lags 1 to 50); the autocorrelation of the Pearson residuals over the pairs of rows of one piece at lags 1 to 75 rows (2 to 150 ms), band `1.96 / sqrt(n_pairs)` per lag and a Sidak band for the largest | the model is a Poisson count per row with a mean that depends on earlier rows, a point process whose intensity is constant over a row; each spike is placed at a seeded uniform draw within its row, so for a correct model the rescaled spikes are a unit-rate Poisson process at any rate and count per row (the rate series' bins are cut at each start and need no draw; the Haslinger correction is for at most one spike per bin) | a misfit within a row; the draw adds noise to the statistic |
 | `by_epoch` | each kernel's lag axis in each epoch of the day apart | as `residuals` | the fit has one kernel for the day: a response that changes over the day shows as residuals of opposite sign in the epochs |
 
-The reductions are those of `mpfc_series_statistics` (cell -> day -> animal): `check_values` gives each cell's
+The reductions are those of `summaries` (cell -> day -> animal): `check_values` gives each cell's
 statistics and whether each is outside its band as a value table of cells (`cell_values_by_day`: the share of
 a day's cells outside a band), and `residual_curves` each grid axis's relative residual `O / E - 1` (SE
 `1 / sqrt(E)`) as a curve table of cells (`cell_curves_by_day`: the mean residual curve over cells).
@@ -432,7 +432,7 @@ models use:
   Poisson count given its seconds and the two sides independent. A row counted at several events and a
   response that varies between events make the counts more variable than that: the band is narrow where events
   crowd or responses vary. No lag is dropped for few events. Reduced cell -> day -> animal by
-  `mpfc_series_statistics`.
+  `summaries`.
 - **Theta-phase modulation** (`theta_phase_modulation`): per cell of a day and epoch, a Poisson GLM on the
   cosine and sine of the theta phase over the running bins, theta phase set to NaN in excluded time (the
   design and its test are in `plain_responses.py`), keyed by the cell's day identity. No run stage computes
@@ -884,7 +884,7 @@ gallery of candidate example units and the examples table are written only when 
 folder for them (an aid for choosing the examples, not committed). It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
-cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
+cohort files, and calls `event_rasters`, `example_cells` and `summaries`; the drawing is
 `visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
 
 | Panel | What it reads |
@@ -892,7 +892,7 @@ cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statis
 | a, example units (no titles; the identities in the examples table) | per unit: the raster from the cohort file's 2 ms counts on the rows of the unit's fit (`event_rasters.event_raster`: the rows an event reaches are `kernel_pairs`', a lag with no row is drawn as no data); the observed rate as a histogram of 20 ms bins (two of the `Q-kinds` checks' 10 ms lag cells joined, `joined_lag_rates`; a row is in the lag cell of its nearest event of the set) under the model's smooth rate (`fitted_lag_rate`: a baseline times the kernel's rate change, the baseline reproducing the checks' expected spikes over the lag cells, the own history and the other terms averaged into it); the `Q-kinds` kernels and simultaneous bands from `kernel_curves`, as the firing rate relative to baseline (ticks 0.5×, 1×, 2×) |
 | b | `kernel_curves` (`Q-kinds`), every unit, both kinds in the order of the SWR peak (`example_cells.image_order`) |
 | c | `peak_times` (`Q-kinds`) and the calls of `responding_cells` on `kernel_curves`; per day `kind_similarity_by_day`, to the animals by `values_over_animals` and `spread_of_days` |
-| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `mpfc_series_statistics.peak_time_histogram`) |
+| d (its own row) | `kernel_curves__over_animals` (`cell_sd`, `cell_sd_noise_floor`, `cell_mean`) and `__spread_over_days`; the responding units' peak times (`peak_times`, units whose band excludes zero) in 20 ms bins, per day, an animal's the mean of its days' shares, averaged over the animals, with each animal's median (the mean of its days' medians; `summaries.peak_time_histogram`) |
 | e (with f, the fourth row) | `responding_share__over_animals` and `__spread_over_days` (`Q-kinds`, `Q-lfp-only`): each kind, their difference, the SWRs without a non-local event |
 | f | the held-out summary of the cross-validation run (`--heldout-dir`, by default the settings folder `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1`, a draft): `gain_summary` and its animals for the comparisons of `HELDOUT_KIND_ENTRIES`, a row each, in nats per held-out spike: non-local events against no events (Q-event, B6), against all SWRs (Q-event, Q-lfp), all SWRs with the No SWR events against all SWRs (Q-control, Q-lfp), two kernels against one (Q-kinds, Q-event), then the SWRs without a non-local event (Q-lfp-only, Q-kinds); a dot per animal (its pooled gain, `animal_gains`) and the mean over the animals with the plain t interval over them (`heldout_gain_panels.draw_animal_gain`, on its side), on a symmetric log axis; a labeled placeholder when the run has no summary |
 | g (with h, the fifth row: the content and reward effects on their own; the lead, 2026-12-04) | `responding_share__over_animals` and `__spread_over_days` of `joint`'s weighted kernels on the current arm's content and on reward, per kind (`DEPENDENCE_PAIRS`; event length is fitted, not drawn) |

@@ -541,7 +541,7 @@ Each builder's statistics:
   detected from the held-out decode and how they agree with the canonical ones), `tetrode_holdout.py`
   (the held-out tetrode score), `participation.py` and `likelihood_advantage.py`;
 - mpfc: the mPFC series' values (`reported/mpfc/series.py`) are read from the stored tables of the
-  series' run: `analysis/replay_models/mpfc/mpfc_series_statistics.py` (the readings over units, days
+  series' run: `analysis/replay_models/mpfc/summaries.py` (the readings over units, days
   and animals) and `comparison.py` (the held-out comparison);
 - detection: `analysis/detection/memoryless_sequence/sweep_statistics.py` (the replay sweep),
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and

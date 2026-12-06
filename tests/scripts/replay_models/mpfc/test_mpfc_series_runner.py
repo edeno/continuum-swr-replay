@@ -27,9 +27,6 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
 from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
-)
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
 from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
@@ -38,6 +35,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     stages as stages,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mss,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as mpfc_days,

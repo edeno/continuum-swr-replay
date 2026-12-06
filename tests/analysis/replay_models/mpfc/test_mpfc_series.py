@@ -28,13 +28,13 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as mio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
-)
 from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mss,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,

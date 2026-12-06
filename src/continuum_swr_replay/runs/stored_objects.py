@@ -79,6 +79,9 @@ MOVED_MODULES: dict[str, str] = {
     "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks": "continuum_swr_replay.analysis.replay_models.mpfc.checks",
     "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_simulation": "continuum_swr_replay.analysis.replay_models.mpfc.simulation",
     "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_io": "continuum_swr_replay.analysis.replay_models.mpfc.io",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics": (
+        "continuum_swr_replay.analysis.replay_models.mpfc.summaries"
+    ),
     "continuum_swr_replay.analysis.replay_models.mpfc.synthetic_days": "continuum_swr_replay.analysis.replay_models.mpfc.validation.synthetic_days",
 }
 
