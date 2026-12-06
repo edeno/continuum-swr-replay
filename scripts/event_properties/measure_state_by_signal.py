@@ -43,12 +43,12 @@ from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
 )
 from continuum_swr_replay.analysis.event_properties.state_by_signal import (
     STATE_CLASSES,
-    STATE_THRESHOLD,
     state_signal_counts,
 )
 from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
     run,
 )
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import STATE_BY_SIGNAL_DIR
 from continuum_swr_replay.runs.provenance import produced_by
 
@@ -74,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "states": {
                 "classes": list(STATE_CLASSES),
                 "rule": "Local, non-local (Continuous plus Fragmented) or No-Spike "
-                f"probability above {STATE_THRESHOLD:g}, else other",
+                f"probability above {DEFAULT_NON_LOCAL_THRESHOLD:g}, else other",
             },
             "signals": {name: column for name, (column, _) in SIGNALS.items()},
             "signal_bins": "0.25 z wide from -2 to 10 with an open bin at each "

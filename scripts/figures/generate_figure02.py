@@ -147,7 +147,7 @@ from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
-from continuum_swr_replay.intervals import contiguous_true_runs
+from continuum_swr_replay.intervals import contiguous_true_runs, strict_overlap_matrix
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
@@ -742,14 +742,21 @@ def example_windows(
     if abs(starts[k] - LOCAL_SWR_START_S) > 1e-3:
         raise AssertionError("the Local SWR is not one of the source's SWRs")
     start, end = float(starts[k]), float(ripple_times["end_time"].iloc[k])
-    if ((events["event_start_s"] < end) & (events["event_end_s"] > start)).any():
+    if strict_overlap_matrix(
+        events["event_start_s"].to_numpy(),
+        events["event_end_s"].to_numpy(),
+        np.array([start]),
+        np.array([end]),
+    ).any():
         raise AssertionError("a non-local event overlaps the Local SWR")
     local = float(
         results.acausal_state_probabilities.sel(
             time=slice(start, end), states="Local"
         ).mean()
     )
-    if not local > 0.8:  # NaN (no decode bin in the SWR) fails too
+    if (
+        not local > DEFAULT_NON_LOCAL_THRESHOLD
+    ):  # NaN (no decode bin in the SWR) fails too
         raise AssertionError(
             f"the decode is not mostly Local in the Local SWR ({local})"
         )

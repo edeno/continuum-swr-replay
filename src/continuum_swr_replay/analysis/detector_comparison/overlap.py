@@ -40,6 +40,7 @@ from continuum_swr_replay.intervals import (
     contains,
     intersect,
     normalize,
+    strict_overlap_matrix,
     subtract,
     total_duration,
     union,
@@ -423,7 +424,8 @@ def overlap_pairs(inventory: pd.DataFrame) -> pd.DataFrame:
             inter = np.minimum(a_end[:, None], b_end[None, :]) - np.maximum(
                 a_start[:, None], b_start[None, :]
             )
-            for i, j in zip(*np.nonzero(inter > 0), strict=True):
+            hit = strict_overlap_matrix(a_start, a_end, b_start, b_end)
+            for i, j in zip(*np.nonzero(hit), strict=True):
                 shared = inter[i, j]
                 span_a, span_b = a_end[i] - a_start[i], b_end[j] - b_start[j]
                 rows.append(

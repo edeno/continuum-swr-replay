@@ -649,7 +649,9 @@ def running_only_masks(
     ValueError
         An event bin is in a mask's library span, or a mask is empty.
     """
-    # running-only encodings: bins at or above the immobility threshold
+    # running-only encodings: running bins, speed at or above the immobility
+    # threshold (parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC's definition
+    # of running; a missing speed compares False, so it is not running)
     at_speed = speed >= DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
     near_event = in_event.copy()
     for shift in range(1, EVENT_MARGIN_BINS + 1):

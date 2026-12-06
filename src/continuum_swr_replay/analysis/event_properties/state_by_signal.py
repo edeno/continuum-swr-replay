@@ -30,24 +30,23 @@ from continuum_swr_replay.analysis.shared_statistics import animal_range
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
-STATE_THRESHOLD = float(DEFAULT_NON_LOCAL_THRESHOLD)
-"""A time bin is in a state class when that class's probability is above this."""
 STATE_CLASSES = ("local", "non_local", "no_spike", "other")
 """The state classes, in order: Local, non-local (Continuous plus Fragmented)
-or No-Spike probability above :data:`STATE_THRESHOLD`, or none of them."""
+or No-Spike probability above ``parameters.DEFAULT_NON_LOCAL_THRESHOLD``, or
+none of them."""
 EPOCH_COLUMNS = SESSION_COLUMNS
 """The columns that name an epoch in the stored counts."""
 
 
 def state_classes(dot: pd.DataFrame) -> NDArray[np.str_]:
     """Each time bin's state class (:data:`STATE_CLASSES`); the probabilities
-    add to 1, so at most one is above :data:`STATE_THRESHOLD`."""
+    add to 1, so at most one is above ``DEFAULT_NON_LOCAL_THRESHOLD``."""
     nonlocal_ = nonlocal_probability(dot).to_numpy()
     return np.select(
         [
-            dot["Local_prob"].to_numpy() > STATE_THRESHOLD,
-            nonlocal_ > STATE_THRESHOLD,
-            dot["No-Spike_prob"].to_numpy() > STATE_THRESHOLD,
+            dot["Local_prob"].to_numpy() > DEFAULT_NON_LOCAL_THRESHOLD,
+            nonlocal_ > DEFAULT_NON_LOCAL_THRESHOLD,
+            dot["No-Spike_prob"].to_numpy() > DEFAULT_NON_LOCAL_THRESHOLD,
         ],
         list(STATE_CLASSES[:3]),
         STATE_CLASSES[3],

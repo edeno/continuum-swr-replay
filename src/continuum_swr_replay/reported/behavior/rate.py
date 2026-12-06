@@ -77,12 +77,14 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
+    FIRST_SECOND,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
     curve_contrast_units,
     curve_peak,
     nearest_points,
+    ratio_from_log,
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
@@ -579,8 +581,6 @@ ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
 """The end (s) of the time since arrival Figure 3e draws
 (``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
 over the cells drawn."""
-FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
-"""The first second after arrival (s): the cells it is made of."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
 """The last cell Figure 3e draws after arrival (s)."""
 LEAVING_CELL: tuple[float, float] = (0.0, 0.25)
@@ -1199,7 +1199,7 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
             values += [
                 make(
                     f"{key}_{end}",
-                    float(np.exp(rule[end])),
+                    float(ratio_from_log(rule[end])),
                     "quantity",
                     "sig2",
                     f"{what}: the {end} animal's",

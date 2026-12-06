@@ -41,5 +41,11 @@ needs, as one set:
   `event_sequence_table`, `stop_table`, and the qvals/stop joins);
 - the refits that read them;
 - the state-space parts of the detector comparison (inventory and event features).
+- the event-rule sweep (`analysis/event_properties/rule_sweep.py`): its `RULE_MINIMUM_SAMPLES = 7`
+  and the first of its `MINIMUM_SAMPLES` are written as 7, not derived from
+  `NON_LOCAL_MINIMUM_DURATION_S`, so they become 8 by hand and `event_rule_sweep/` is
+  made again (Supplementary Figure S2e). On the nominal 2 ms step
+  (`DECODE_SAMPLE_S`) the rule's rounding already gives 8, so the constant cannot be
+  derived from the parameters until the rule itself counts 8.
 
 Until then, describe the rule as "at least 7 samples (12 ms span)", not 15 ms.

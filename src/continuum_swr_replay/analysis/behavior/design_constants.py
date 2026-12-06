@@ -13,7 +13,6 @@ this module can sit at the bottom of the import graph.
 from __future__ import annotations
 
 __all__ = [
-    "RATE_BIN_S",
     "N_REWARD_LAGS",
     "RECENCY_SPLINE_BOUNDS",
     "RECENCY_SPLINE_COLUMNS",
@@ -73,10 +72,3 @@ REWARD_HISTORY_INCOMPLETE = "reward_history_incomplete"
 # Span of the reward-history basis: the number of persisted known-outcome lag
 # columns the bumps are built over (``reward_basis_from_lags``).
 N_REWARD_LAGS = REWARD_HISTORY_N_LAGS
-
-
-# ── Rate designs ──
-#
-# The width of a rate design's time bin (the visit rate series' bins). Fine
-# bins are needed for the event-history terms and the time-rescaling check.
-RATE_BIN_S = 0.015  # 15 ms (refractory <60 ms, bursty ~100 ms)

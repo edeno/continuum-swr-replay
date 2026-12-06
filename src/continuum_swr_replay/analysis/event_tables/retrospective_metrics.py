@@ -43,6 +43,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.data_loaders.constants import (
+    PATCH_TO_TRUNK_ARM,
     TRACK_SEGMENT_TO_PATCH,
     WELL_PATCH_MAPPING,
 )
@@ -63,12 +64,6 @@ __all__ = [
     "ends_at_prev",
 ]
 
-
-# Patch (1/2/3) → trunk arm id. Each patch junction connects to the
-# center node via exactly one trunk arm, and the trunk-arm IDs are 5
-# offsets above the patch IDs by construction. This is the only place a
-# magic offset appears; everything else routes through this mapping.
-_PATCH_TO_TRUNK_ARM: dict[int, int] = {1: 6, 2: 7, 3: 8}
 
 # Wells are arms 0–5 (degree-1 leaves of the track graph).
 _VALID_WELL_ARMS = frozenset(WELL_PATCH_MAPPING.keys())
@@ -116,7 +111,7 @@ def arm_path_well_to_well(current_arm: int, next_arm: int) -> set[int]:
     p_j = WELL_PATCH_MAPPING[j]
     if p_i == p_j:
         return {i, j}
-    return {i, j, _PATCH_TO_TRUNK_ARM[p_i], _PATCH_TO_TRUNK_ARM[p_j]}
+    return {i, j, PATCH_TO_TRUNK_ARM[p_i], PATCH_TO_TRUNK_ARM[p_j]}
 
 
 # ─────────────────────────────────────────────────────────────────────
