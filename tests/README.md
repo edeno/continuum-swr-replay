@@ -106,7 +106,7 @@ Markers combine as usual: `-m "real_data and not slow"`.
 
 The package roots (`continuum_swr_replay/__init__.py`,
 `continuum_swr_replay/data_loaders/__init__.py`) re-export through PEP 562 `__getattr__`
-(the `analysis` package `__init__`s import nothing), and modules with Spyglass
+(`analysis/__init__.py` and its packages' `__init__`s import nothing, except four packages that re-export their own modules' names: `behavior/covariates`, `behavior/covariates/history`, `detection/memoryless_sequence` and `event_evidence/state_evidence`), and modules with Spyglass
 dependencies defer those imports into the functions that need them. The lazy
 contract is pinned by [`tests/repository/test_lazy_imports.py`](repository/test_lazy_imports.py).
 A regression there brings back the import-time DataJoint hang on machines

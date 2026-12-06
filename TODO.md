@@ -306,8 +306,11 @@ The review of the restriction and held-out tetrode runs before the
 
 ## Checks
 
-- [ ] **Type checking.** `mypy src/` reports about 400 errors in 90 files.
-  Fix them, then add mypy to CI and pre-commit.
+- [ ] **Type checking.** `mypy src/` reported 1,305 errors in 158 of 321 files
+  on 2026-12-05, most of them in `analysis/replay_models` (627) and `analysis/regression` (405);
+  `data_loaders`, `tables`, `decoding`, `analysis/decode_quality` and `analysis/event_definition` have 10 or fewer
+  each. The configuration in `pyproject.toml` (`disallow_untyped_defs`) asks for more than the code meets. Fix the
+  nearly clean packages and check those in CI with per-package overrides, then the rest.
   *When:* as a separate cleanup, before mypy is relied on.
 - [ ] **Pin GitHub Actions to commit SHAs.** The workflows use version tags
   (`@v4`), which the action's owner can move.
