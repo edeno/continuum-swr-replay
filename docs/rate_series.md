@@ -1113,7 +1113,7 @@ needs a clean git tree and `--allow-real-response`; `plan` is its own subcommand
 S=scripts/replay_models/rate
 python $S/fit_rate_series.py plan --run-id real-draft6 --response real --allow-real-response
 R=$CSR_PROCESSED_DATA_DIR/replay_content/models_rate_series/real-draft6__response-real
-python $S/launch_rate_series.py --run-dir $R --allow-real-response \
+python scripts/replay_models/launch_series.py --run-dir $R --allow-real-response \
     --stages cohort fit read rates summarize checks checks_summary heldout heldout_summary \
     --gpus <free cards> --workers-per-gpu 4 --cores-per-worker 2 --mem-fraction 0.5 --go
 ```
@@ -1257,15 +1257,15 @@ python $S/read_rate_series.py read --run-dir $R
 python $S/read_rate_series.py summarize --run-dir $R
 ```
 
-Everything, in tmux (`launch_rate_series.py` prints what it will run; `--go` starts it):
+Everything, in tmux (`launch_series.py` prints what it will run; `--go` starts it):
 
 ```bash
 python $S/fit_rate_series.py plan --run-id all1 --response simulated:all_planted:1
 R=Processed-Data/replay_content/models_rate_series/all1__response-simulated-all_planted-1
-python $S/launch_rate_series.py --run-dir $R --stages cohort fit read rates summarize \
+python scripts/replay_models/launch_series.py --run-dir $R --stages cohort fit read rates summarize \
     --workers 16 --cores-per-worker 4 --go
-python $S/launch_rate_series.py --run-dir $R --stages fit --gpus 2 3 8 9 --go
-python $S/launch_rate_series.py --run-dir $R --stages heldout heldout_summary checks checks_summary \
+python scripts/replay_models/launch_series.py --run-dir $R --stages fit --gpus 2 3 8 9 --go
+python scripts/replay_models/launch_series.py --run-dir $R --stages heldout heldout_summary checks checks_summary \
     --workers 16 --cores-per-worker 4 --go
 ```
 

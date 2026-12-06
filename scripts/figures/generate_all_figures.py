@@ -44,13 +44,6 @@ from pathlib import Path
 
 from continuum_swr_replay.paths import PROCESSED_DATA_DIR_ENV
 
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s [%(levelname)s] %(message)s",
-    datefmt="%H:%M:%S",
-)
-
-
 # Map of figure scripts and their output directories
 FIGURE_SCRIPTS = {
     "figure01": {
@@ -148,6 +141,11 @@ def run_figure_script(
 
 def main(argv: Sequence[str] | None = None) -> None:
     """Main script execution."""
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

@@ -14,12 +14,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.visualization.palettes import EVENT_KINDS  # noqa: E402
-from tests.support._figure02_tables import figure02_events  # noqa: E402
+from continuum_swr_replay.visualization.palettes import EVENT_KINDS
+from tests.support._figure02_tables import figure02_events
 
 REPO = Path(__file__).resolve().parents[3]
 
@@ -466,12 +466,12 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
         event_epoch_ids,
     )
     from continuum_swr_replay.data_loaders import epoch_register
-    from scripts.figures import _draft_inputs
+    from continuum_swr_replay.visualization import draft_inputs
 
     epochs = sorted(set(event_epoch_ids(table)))
     monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: epochs)
     monkeypatch.setattr(
-        _draft_inputs,
+        draft_inputs,
         "analyzed_epoch_files",
         lambda folder, pattern="*.parquet", draft=False: [folder] * len(epochs),
     )

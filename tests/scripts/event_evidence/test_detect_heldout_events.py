@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import per_event_run
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
@@ -25,7 +26,6 @@ from continuum_swr_replay.paths import (
     NONLOCAL_RESTRICTION_BINS_NAME,
 )
 from continuum_swr_replay.runs.io import output_path
-from scripts.event_evidence import _per_event_run
 from scripts.event_evidence import detect_heldout_events as runner
 from tests.support._analyzed_epochs import analyze
 from tests.support._restriction_tables import bin_facts_table, restriction_bins
@@ -217,10 +217,10 @@ def test_canonical_labels_that_are_not_the_event_tables_raise(data_dir, monkeypa
 def _failed_record(data_dir, monkeypatch) -> dict:
     """Run the one epoch through the batch loop, which must fail it, and return
     its record."""
-    monkeypatch.setattr(_per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
     output = data_dir / "out"
     with pytest.raises(SystemExit, match="1 epochs failed"):
-        _per_event_run.run(
+        per_event_run.run(
             epochs=[EPOCH],
             task=runner.run_epoch,
             task_args=(data_dir / "e.parquet", data_dir, output),

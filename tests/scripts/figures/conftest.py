@@ -6,7 +6,27 @@ import importlib
 import sys
 import types
 
+import matplotlib
 import pytest
+
+from continuum_swr_replay.visualization.figure_utilities import set_figure_defaults
+from continuum_swr_replay.visualization.publication_style import set_publication_style
+
+
+@pytest.fixture(scope="module", autouse=True)
+def paper_style():
+    """The style a figure script's ``main`` sets, for every test of a module.
+
+    ``main`` calls ``set_figure_defaults(context="paper")`` then
+    ``set_publication_style()``; a test that draws through another function of
+    the script draws in the same style. Module scope, so that a module's
+    drawn-once fixtures draw in it too; the previous settings come back at
+    the module's end.
+    """
+    with matplotlib.rc_context():
+        set_figure_defaults(context="paper")
+        set_publication_style()
+        yield
 
 
 @pytest.fixture

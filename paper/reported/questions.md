@@ -15,11 +15,11 @@ it calls.
 
 | Summary | Built at | Code record | Values | Values with tag problems |
 |---|---|---|---|---|
-| `survey.json` | `856b9c59a162` | yes | 32 | 0 |
-| `detection.json` | `856b9c59a162` | yes | 172 | 0 |
+| `survey.json` | `7c3696cabc24` | yes | 32 | 0 |
+| `detection.json` | `7c3696cabc24` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 52 |
-| `behavior.json` | `46d7af9caf1e` | yes | 1267 | 0 |
-| `mpfc.json` | `b64b4a1ce137` | yes | 64 | 0 |
+| `behavior.json` | `7c3696cabc24` | yes | 1267 | 0 |
+| `mpfc.json` | `7c3696cabc24` | yes | 64 | 0 |
 
 ## Part 0: introduction
 

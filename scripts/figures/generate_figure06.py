@@ -142,9 +142,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     values_over_animals,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 PREVIOUS_EVENT = "joint:prev"
 """The alternative full model with the previous event's columns (d)."""
 
@@ -348,6 +345,8 @@ def generate_figure(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

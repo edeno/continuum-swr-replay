@@ -797,7 +797,7 @@ shared events are in the summary under their own `detector`.
 ### Against the reference's own arithmetic
 
 Passing tests show the port is consistent with itself; they do not show it decides
-as the reference would. `scripts/checks/_memoryless_reference.py` re-implements the
+as the reference would. `analysis/detection/memoryless_sequence/matlab_reference.py` re-implements the
 reference's sorted-cell path as its MATLAB computes it: a Poisson decode with `+1e-3`
 Hz on every rate map, a continuous center of mass, the 1D spread about it, forward
 jumps, zero jumps set aside by value in the significance test, the merge of
@@ -828,7 +828,7 @@ copied from that file, apart from the value markers and the dated history.
   exactly 50 ms: a gap must be strictly less than 50 ms, with a float tolerance
   (`detect.merge_runs`, `_is_below`), so a tie never decides by rounding. The published
   code (`compute_allSequences_NaNseparated_merge.m`, `delt < deltThr` on float window
-  times) leaves an exact tie to float rounding, and `_memoryless_reference.py` copies
+  times) leaves an exact tie to float rounding, and `matlab_reference.py` copies
   that operator faithfully. At 4 ms a 50 ms gap is not a whole number of steps and the
   two never tie; at 5 ms it is ten steps, which is why the check differs in more cells
   than at 4 ms (77 cells in the published count, against 34 in the 4 ms check of
@@ -1233,7 +1233,7 @@ not additional acceptance criteria.
 | Rejection diagnostics and gate-specific reruns agree on synthetic examples | Explanations of selection follow the actual pipeline |
 | Encoding-pair shuffle preserves observed spike/mark arrays, encoding marginals, and ground intensity; identity permutation reproduces the original likelihood | The intended null operation and absence of accidental refitting or input mutation |
 | One permutation spans all windows in a draw; observed/null scores use identical bounds; any single draw regenerates from its key; ties and NaN are handled as the reference handles them; on sorted cells the set-aside pairs are the reference's, windows whose continuous center did not move, in every draw, and on clusterless marks those no spike entered or left; each shuffle's behavior on a real trajectory and on scrambled marks is pinned | Reproducibility, fidelity to the reference's test, and the controls |
-| The reference's sorted-cell arithmetic on hand-worked cases, and the port pinned to it on a sorted fixture: same posteriors on the port's fields, same kept windows, same candidates and verdicts (`test_memoryless_reference.py`) | That the port decides as the reference would, apart from the documented adaptations |
+| The reference's sorted-cell arithmetic on hand-worked cases, and the port pinned to it on a sorted fixture: same posteriors on the port's fields, same kept windows, same candidates and verdicts (`test_matlab_reference.py`) | That the port decides as the reference would, apart from the documented adaptations |
 | Simulated-data smoke test, then one real epoch | End-to-end |
 
 ## Failure behavior

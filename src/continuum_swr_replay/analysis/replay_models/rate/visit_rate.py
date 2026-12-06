@@ -174,8 +174,8 @@ from continuum_swr_replay.analysis.regression.terms import (
     build_design,
     term_reads,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import WELL_ARMS
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     unit_key,
 )

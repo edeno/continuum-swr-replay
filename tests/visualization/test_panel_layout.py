@@ -6,11 +6,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
-from continuum_swr_replay.visualization import panel_layout  # noqa: E402
-from continuum_swr_replay.visualization.panel_layout import (  # noqa: E402
+from continuum_swr_replay.visualization import panel_layout
+from continuum_swr_replay.visualization.panel_layout import (
     fit_panel,
     letter_layout,
     panel_spans,

@@ -32,19 +32,6 @@ from typing import TYPE_CHECKING, Any
 
 import pandas as pd
 
-if TYPE_CHECKING:
-    import numpy as np
-    from numpy.typing import NDArray
-
-    from ..data_types import (
-        DIOEventData,
-        PositionInfoDict,
-        RippleData,
-        SessionData,
-        SpikeDataDict,
-        ThetaData,
-    )
-
 from .events import load_dios
 from .lfp import (
     filter_ripple_lfp_time,
@@ -62,6 +49,19 @@ from .trials import (
     make_trials_df_from_well_visits,
     make_well_visits_df,
 )
+
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
+
+    from ..data_types import (
+        DIOEventData,
+        PositionInfoDict,
+        RippleData,
+        SessionData,
+        SpikeDataDict,
+        ThetaData,
+    )
 
 
 def _process_spike_data(

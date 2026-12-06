@@ -34,6 +34,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
@@ -41,7 +42,6 @@ from continuum_swr_replay.data_loaders.constants import (
     WELL_ARMS,
     WELL_PATCH_MAPPING,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..behavior.covariates.history import prepare_port_experiences

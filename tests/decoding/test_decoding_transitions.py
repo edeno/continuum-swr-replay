@@ -60,8 +60,8 @@ _DECODER_MODULES = {
 _FITTED_CLASSES = {
     "bandit": NonLocalClusterlessDetector,
 }
-_SHARED_MODULE = "scripts.decoding._decode_runner"
-"""The flow both decoder scripts run, each with its ``RUNNER`` record."""
+_SHARED_MODULE = "scripts.decoding.run_decoding_bandit"
+"""The module that holds the decode flow (``decode_epoch``) and its ``RUNNER``."""
 #: Modules that bind the Spyglass stub when imported under it.
 _STUB_BOUND_MODULES = (
     "continuum_swr_replay.data_loaders.bandit_task",

@@ -27,11 +27,11 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
 )
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schema
 
 from ..behavior.design_constants import (

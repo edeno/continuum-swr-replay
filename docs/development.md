@@ -53,20 +53,20 @@ uses the locked versions and does not re-solve them.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite is long: on the lab's Linux host, as parallel shards on about 50 cores, it
+  suite is long: on the lab's Linux host, in 20 parallel processes on about 50 cores, it
   took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
-- **Run more than a file or two in parallel shards**:
-  `scripts/checks/run_test_shards.py --shards N --log-dir <folder> <paths>` runs
-  the test files in N pytest processes, one log each, and prints the failures at
-  the end ([tests/README.md](../tests/README.md), "Running in parallel shards").
-  Give the run several cores: the model tests' time is the fitter's REML search,
-  which JAX runs on every core the process may use (`OMP_NUM_THREADS` does not
-  limit it), so a run pinned to one core takes several times longer. On a shared
-  host, pin the whole run to a set of idle cores with `taskset`, and set
-  `JAX_PLATFORMS=cpu` where the GPU build is installed.
+- **Run more than a file or two in parallel** with `pytest-xdist`:
+  `uv run --frozen pytest -n N --dist loadfile <paths>` runs the test files in N
+  pytest processes, a file in one process ([tests/README.md](../tests/README.md),
+  "Running in parallel"). Give the run more cores than processes: the model tests'
+  time is the fitter's REML search, which JAX runs on every core the process may
+  use (`OMP_NUM_THREADS` does not limit it), so a run pinned to one core takes
+  several times longer. On a shared host, pin the whole run to a set of idle
+  cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
+  installed.
 - **mypy** is configured but does not pass yet, so neither CI nor pre-commit
   runs it (see `TODO.md`).
 
@@ -86,7 +86,7 @@ src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/READ
 ├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
 ├── columns.py             # require_columns (its home), the one check that a table carries the columns a step reads
 ├── tables/                # canonical tables: schema, row ids, parquet I/O, atomic writes, parity
-├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device)
+├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device), a GPU cluster whose workers share the CPUs (gpu_cluster)
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
 ├── decoding/              # decode configs and detector classes, transitions, the fit (fit.py), identifiers and file names, the results.nc reader and load_results, a saved decode's encoding model (encoding_model.py)
 ├── analysis/              # Analysis modules
@@ -385,7 +385,7 @@ history models, the SWR-contrast and uncertainty rate models) were retired on
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks
 (`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`), and
 [docs/content_series.md](content_series.md) for the content series. Both series are launched by
-`scripts/replay_models/rate/launch_rate_series.py`.
+`scripts/replay_models/launch_series.py`.
 
 ### Loading data for a session
 
@@ -557,8 +557,7 @@ Each builder's statistics:
   `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
-already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions; the scripts and figures that
-still compute a reported statistic themselves are listed in `TODO.md`.
+already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions.
 
 - When stating a result number — in a doc, a caption or a chat reply — read it from a summary file and
   name the file and the key. If the number is in no summary, say it is not computed; do not compute it

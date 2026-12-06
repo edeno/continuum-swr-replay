@@ -43,7 +43,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import sys
 import time as clock
 from pathlib import Path
 
@@ -52,6 +51,17 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
 from continuum_swr_replay.analysis.event_evidence.bin_facts import bin_facts
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    add_cpu_arguments,
+    add_run_arguments,
+    configure_logging,
+    cpu_pool,
+    epoch_inputs,
+    file_input,
+    gather,
+    run,
+    select_epochs,
+)
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     session_cache_record,
     well_visit_times,
@@ -72,20 +82,6 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
-    add_cpu_arguments,
-    add_run_arguments,
-    cpu_pool,
-    epoch_inputs,
-    file_input,
-    gather,
-    run,
-    select_epochs,
-)
 
 PRODUCED_BY = produced_by(__file__)
 
@@ -134,6 +130,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

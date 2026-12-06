@@ -193,17 +193,6 @@ def test_the_nonlocal_loader_returns_the_sources_labels(tmp_path, source, regist
     assert_source_labels(load_data_over_time(folder))
 
 
-def test_the_quality_metrics_loader_returns_the_sources_labels(
-    tmp_path, source, register, monkeypatch
-):
-    import scripts.checks.run_quality_metrics as quality_metrics
-
-    # the decode folder is the data root, ``source``'s ``tmp_path``
-    decode_frame().to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
-
-    assert_source_labels(quality_metrics.load_all_sessions(threshold=80))
-
-
 # --------------------------------------------------------------------------
 # The canonical event table's is_swr
 # --------------------------------------------------------------------------
@@ -286,14 +275,16 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
 def test_the_spike_evidence_scan_reads_the_sources_labels(
     source, monkeypatch, tmp_path
 ):
-    import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
+    from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
 
     decode_frame().to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
     seen: list = []
-    monkeypatch.setattr(spike_evidence, "validate_dot_event_contract", recorder(seen))
+    monkeypatch.setattr(
+        spike_evidence_epoch, "validate_dot_event_contract", recorder(seen)
+    )
 
     with pytest.raises(_Stop):
-        spike_evidence.analyze_session(EPOCH_ID, tmp_path, n_sample=1)
+        spike_evidence_epoch.analyze_session(EPOCH_ID, tmp_path, n_sample=1)
 
     assert_source_labels(seen[0])
 
@@ -323,7 +314,7 @@ def _stop_frame(stamp: str | None = None) -> pd.DataFrame:
 def test_the_replay_tables_are_published_with_the_sources_stamp(
     source, monkeypatch, tmp_path, offline
 ):
-    script = offline("scripts.tables._table_runner")
+    script = offline("continuum_swr_replay.analysis.event_tables.table_runner")
     published: dict = {}
     monkeypatch.setattr(
         script,
@@ -492,7 +483,7 @@ STORED_RIPPLE_READERS = {
 #: Files that unpickle a decode frame without the source, and why none of them reads its SWRs.
 DECODE_FRAME_READERS = {
     "src/continuum_swr_replay/analysis/event_definition/analyzed_time.py": "the reader",
-    "scripts/event_evidence/run_state_evidence.py": (
+    "src/continuum_swr_replay/analysis/event_evidence/state_evidence/epoch.py": (
         "reads it through with_swr_source, and keeps the decoder's own non-local "
         "labels so every decoded event stays out of the running-only encodings"
     ),
@@ -511,7 +502,7 @@ DECODE_FRAME_READERS = {
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
     ),
-    "scripts/detector_comparison/run_event_features.py": (
+    "src/continuum_swr_replay/analysis/detector_comparison/feature_epoch.py": (
         "reads it through with_swr_source; its events are the comparison's tables"
     ),
     "scripts/event_properties/measure_event_start_and_rest_theta.py": (
@@ -526,7 +517,7 @@ DECODE_FRAME_READERS = {
     "scripts/event_properties/measure_event_speed.py": (
         "reads it through with_swr_source; read_pickle reads the environment"
     ),
-    "scripts/figures/_covariate_stretch.py": (
+    "src/continuum_swr_replay/visualization/covariate_stretch.py": (
         "read_decode_frame, for Figures S4a and S5a: reads it through "
         "read_dot_with_swr_source (position, speed, non-local probability, ripple "
         "power and the source's SWRs); read_pickle reads the environment and the "

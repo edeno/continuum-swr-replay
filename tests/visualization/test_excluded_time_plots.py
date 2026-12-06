@@ -11,14 +11,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.visualization import figure_panels  # noqa: E402
-from scripts.figures import generate_supp_decoder_validation as supp  # noqa: E402
-from tests.support._excluded_time_frames import (  # noqa: E402
+from continuum_swr_replay.visualization import figure_panels
+from scripts.figures import generate_supp_decoder_validation as supp
+from tests.support._excluded_time_frames import (
     rows_removed,
     two_sessions,
     unfiltered,

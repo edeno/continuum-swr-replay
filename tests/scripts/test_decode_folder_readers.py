@@ -21,13 +21,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import scripts.checks.run_quality_metrics as quality_metrics
 import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     load_data_over_time,
 )
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.decoding.files import non_local_threshold_percent
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from tests.support._swr_inventory_fixtures import use_swr_source, write_swr_inventory
 
 ANALYZED = ("a20200101_02_r1_HPC", "b20200102_04_r2_HPC")
@@ -107,18 +107,6 @@ def test_the_nonlocal_loader_refuses_a_missing_analyzed_epoch(tmp_path):
         load_data_over_time(folder)
 
 
-def test_quality_metrics_load_only_the_analyzed_epochs(tmp_path):
-    _folder(tmp_path, "_80_data_over_time.pkl")  # the data root
-
-    data = quality_metrics.load_all_sessions(threshold=80)
-    one_animal = quality_metrics.load_all_sessions(animal="b", threshold=80)
-
-    assert sorted(set(data["epoch_id"])) == list(ANALYZED)
-    assert sorted(set(one_animal["epoch_id"])) == [ANALYZED[1]]
-    with pytest.raises(ValueError, match="'c'"):
-        quality_metrics.load_all_sessions(animal="c", threshold=80)
-
-
 def test_the_spike_evidence_scan_finds_only_analyzed_epochs(tmp_path, monkeypatch):
     folder = tmp_path / "decodes"
     for epoch_id in (*ANALYZED, PENDING):
@@ -144,6 +132,6 @@ def test_a_scan_names_the_file_its_threshold_validates(script, tmp_path):
         (folder / f"{ANALYZED[0]}{suffix}").touch()
 
     assert script.find_sessions(None) == []
-    percent = non_local_threshold_percent(script.DEFAULT_NON_LOCAL_THRESHOLD)
+    percent = non_local_threshold_percent(DEFAULT_NON_LOCAL_THRESHOLD)
     (folder / f"{ANALYZED[0]}_{percent}_data_over_time.pkl").touch()
     assert script.find_sessions(None) == [ANALYZED[0]]

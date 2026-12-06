@@ -12,23 +12,21 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
-    set_publication_style,
 )
-from scripts.figures import generate_figure06 as figure  # noqa: E402
-from tests.support import _content_series_summaries as content_support  # noqa: E402
-from tests.support._rate_series_summaries import (  # noqa: E402
+from scripts.figures import generate_figure06 as figure
+from tests.support import _content_series_summaries as content_support
+from tests.support._rate_series_summaries import (
     HELDOUT_SETTINGS,
     artist,
     assert_curve,
@@ -70,8 +68,6 @@ def drawn(tables):
     """The figure drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(*tables)
         yield fig

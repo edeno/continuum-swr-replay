@@ -17,8 +17,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_comparison as mc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-
-from . import mpfc_days
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
 
 
 def _day(log_rates):

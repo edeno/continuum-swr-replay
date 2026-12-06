@@ -13,6 +13,10 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    EpochInputs,
+    trials_input,
+)
 from continuum_swr_replay.analysis.regression import folds as fo
 from continuum_swr_replay.decoding.files import DecodePaths
 from continuum_swr_replay.paths import (
@@ -21,7 +25,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import output_path
 from scripts.event_evidence import score_nonlocal_restriction as runner
-from scripts.event_evidence._per_event_run import EpochInputs, trials_input
 
 EPOCH = "wilbur20210329_02_r1_HPC"
 N = 12

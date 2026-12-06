@@ -456,8 +456,8 @@ _SERIES_STAGES = (
 #: registers itself from its own module: the rate series from
 #: ``rate/rate_series_family.py``, the content series from
 #: ``content/content_series_family.py``, the mPFC series from
-#: ``mpfc/mpfc_series_family.py``; ``scripts/replay_models/_series_families.py``
-#: imports the three.
+#: ``mpfc/mpfc_series_family.py``; the ``families`` subpackage imports the
+#: three.
 FAMILIES: dict[str, Family] = {}
 
 

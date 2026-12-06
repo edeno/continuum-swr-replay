@@ -8,7 +8,7 @@ epoch's spikes and position. What an epoch's decode does around the fit
 (loading the session, the HPC decode's masks from the SWR source, a resume,
 ``data_over_time``, writing the files) reads ``analysis.event_definition`` and
 ``tables``, which this foundation package may not import, so it stays in
-``scripts/decoding/_decode_runner.py:run_decode``.
+``scripts/decoding/run_decoding_bandit.py:decode_epoch``.
 
 ``non_local_detector`` and ``decoding.transitions`` are imported inside
 :func:`perform_decoding` and :func:`linear_environment`, so importing this

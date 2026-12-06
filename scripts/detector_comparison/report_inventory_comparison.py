@@ -36,23 +36,17 @@ from itertools import combinations
 from pathlib import Path
 from types import MappingProxyType
 
+import matplotlib
+import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-import matplotlib  # noqa: E402
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-
-from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
+    report_inputs,
 )
-from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.pooling import (
     cells_by_animal,
     counts_by_animal,
     directional_by_animal,
@@ -62,19 +56,10 @@ from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa:
     session_tables,
     summed,
 )
-from continuum_swr_replay.analysis.detector_comparison.populations import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.populations import (
     compared_events,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
-    analyzed_epoch_ids,
-)
-from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
-from continuum_swr_replay.paths import inventory_comparison_root  # noqa: E402
-from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
-from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
-from scripts.detector_comparison._report import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
     PENDING,
     PENDING_DETECTORS,
     PENDING_SENTENCE,
@@ -85,6 +70,15 @@ from scripts.detector_comparison._report import (  # noqa: E402
     read_run,
     with_pending,
 )
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+)
+from continuum_swr_replay.parameters import FIGURE_DIR
+from continuum_swr_replay.paths import inventory_comparison_root
+from continuum_swr_replay.runs.cli import add_run_id_argument
+from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 PRODUCED_BY = produced_by(__file__)
 FIGURE_ROOT = FIGURE_DIR / "inventory_comparison"
@@ -845,10 +839,6 @@ def report_tables(
     }
 
 
-def _label(detector: str) -> str:
-    return f"{detector}†" if detector in PENDING_DETECTORS else detector
-
-
 def _footnote(fig: plt.Figure, run_id: str) -> None:
     """The pending note and the run, below the panels."""
     fig.get_layout_engine().set(rect=(0, 0.07, 1, 0.93))
@@ -927,7 +917,7 @@ def draw_figures(
                 label=column,
             )
         ax.set_xscale("log")
-        ax.set_title(f"{_label(detector)} (n = {len(events)})", fontsize=7)
+        ax.set_title(f"{report_inputs.label(detector)} (n = {len(events)})", fontsize=7)
         ax.tick_params(labelsize=6)
     for ax in list(axes.flat)[len(roster) :]:
         ax.axis("off")
@@ -960,9 +950,14 @@ def draw_figures(
         )
         image = ax.imshow(grid.to_numpy(np.float64), vmin=0, vmax=1, cmap=cmap)
         ax.set_xticks(
-            range(len(roster)), [_label(d) for d in roster], rotation=90, fontsize=6
+            range(len(roster)),
+            [report_inputs.label(d) for d in roster],
+            rotation=90,
+            fontsize=6,
         )
-        ax.set_yticks(range(len(roster)), [_label(d) for d in roster], fontsize=6)
+        ax.set_yticks(
+            range(len(roster)), [report_inputs.label(d) for d in roster], fontsize=6
+        )
         ax.set_xlabel("target", fontsize=7)
         ax.set_ylabel("source", fontsize=7)
         ax.set_title(animal, fontsize=8)
@@ -1005,7 +1000,10 @@ def draw_figures(
         ax.tick_params(which="both", labelsize=6)
     axes[0].set_yticks(
         range(len(groups)),
-        [f"{_label(a)} + {_label(b)} (n = {len(rows)})" for (a, b), rows in groups],
+        [
+            f"{report_inputs.label(a)} + {report_inputs.label(b)} (n = {len(rows)})"
+            for (a, b), rows in groups
+        ],
     )
     axes[0].invert_yaxis()
     if not groups:
@@ -1041,7 +1039,9 @@ def draw_figures(
                 )
         image = ax.imshow(grid, vmin=0, vmax=1, cmap=cmap)
         ax.set_xticks(range(len(definitions)), definitions, rotation=90, fontsize=6)
-        ax.set_yticks(range(len(cohorts)), [_label(c) for c in cohorts], fontsize=6)
+        ax.set_yticks(
+            range(len(cohorts)), [report_inputs.label(c) for c in cohorts], fontsize=6
+        )
         ax.set_title(animal, fontsize=8)
     if image is None:
         axes[0, 0].text(0.5, 0.5, "no matrix rows", ha="center", fontsize=7)
@@ -1130,6 +1130,7 @@ def write_report(run_dir: Path, figure_root: Path) -> dict[str, list[Path]]:
 
 def main(argv: list[str] | None = None) -> None:
     # CPU only: the package imports JAX, which the report never needs
+    matplotlib.use("Agg")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

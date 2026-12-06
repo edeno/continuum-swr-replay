@@ -46,71 +46,34 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any
 
+import matplotlib
+import matplotlib.pyplot as plt
+import matplotlib.ticker
 import numpy as np
 import pandas as pd
 
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-
-import matplotlib  # noqa: E402
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import matplotlib.ticker  # noqa: E402
-
-from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison import (
     feature_run,
     inventory_run,
+    report_inputs,
 )
-from continuum_swr_replay.analysis.detector_comparison.feature_run import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.feature_run import (
     read_inputs,
 )
-from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.pooling import (
     MEMBERSHIPS,
     pool_sessions,
     ratio,
     summed,
 )
-from continuum_swr_replay.analysis.detector_comparison.populations import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.populations import (
     ALL,
     NO_SHARED_EXPOSURE,
     OUTSIDE_SHARED_EXPOSURE,
     event_populations,
     without_baseline_rows,
 )
-from continuum_swr_replay.analysis.detector_comparison.schema import (  # noqa: E402
-    MEMORYLESS,
-    MEMORYLESS_CRITERIA,
-    STATE_SPACE,
-    event_keys,
-)
-from continuum_swr_replay.analysis.detector_comparison.selection import (  # noqa: E402
-    REJECTION_COHORTS,
-    REJECTION_DTYPES,
-    REJECTION_STAGES,
-)
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
-    analyzed_epoch_ids,
-)
-from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
-    parse_epoch_identifier,
-)
-from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
-from continuum_swr_replay.paths import (  # noqa: E402
-    event_features_root,
-    inventory_comparison_root,
-)
-from continuum_swr_replay.paths import (  # noqa: E402
-    memoryless_root as memoryless_runs_root,
-)
-from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
-from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
-from continuum_swr_replay.runs.io import ok_epochs  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
-from continuum_swr_replay.visualization.palettes import detector_color  # noqa: E402
-from scripts.detector_comparison._report import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
     PENDING,
     PENDING_DETECTORS,
     PENDING_SENTENCE,
@@ -121,6 +84,37 @@ from scripts.detector_comparison._report import (  # noqa: E402
     read_run,
     with_pending,
 )
+from continuum_swr_replay.analysis.detector_comparison.schema import (
+    MEMORYLESS,
+    MEMORYLESS_CRITERIA,
+    STATE_SPACE,
+    event_keys,
+)
+from continuum_swr_replay.analysis.detector_comparison.selection import (
+    REJECTION_COHORTS,
+    REJECTION_DTYPES,
+    REJECTION_STAGES,
+)
+from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+)
+from continuum_swr_replay.decoding.identifiers import (
+    parse_epoch_identifier,
+)
+from continuum_swr_replay.parameters import FIGURE_DIR
+from continuum_swr_replay.paths import (
+    event_features_root,
+    inventory_comparison_root,
+)
+from continuum_swr_replay.paths import (
+    memoryless_root as memoryless_runs_root,
+)
+from continuum_swr_replay.runs.cli import add_run_id_argument
+from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.io import ok_epochs
+from continuum_swr_replay.runs.provenance import produced_by
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
+from continuum_swr_replay.visualization.palettes import detector_color
 
 PRODUCED_BY = produced_by(__file__)
 FIGURE_ROOT = FIGURE_DIR / "event_features"
@@ -1089,10 +1083,6 @@ def report_tables(
     }
 
 
-def _label(detector: str) -> str:
-    return f"{detector}†" if detector in PENDING_DETECTORS else detector
-
-
 def _subplots(*args: Any, **kwargs: Any) -> tuple[plt.Figure, Any]:
     """``plt.subplots`` under constrained layout, its panels and legends kept
     above the footnote's 0.32 inch strip."""
@@ -1257,8 +1247,8 @@ def draw_figures(
                 ax.set_yticks(
                     range(len(populations)),
                     [
-                        f"{_label(d)}\n{p.partition('_by:')[0]} by "
-                        f"{_label(p.partition('_by:')[2])} (n = {n})"
+                        f"{report_inputs.label(d)}\n{p.partition('_by:')[0]} by "
+                        f"{report_inputs.label(p.partition('_by:')[2])} (n = {n})"
                         for (d, p), n in zip(populations, counts, strict=True)
                     ],
                     fontsize=5,
@@ -1342,7 +1332,9 @@ def draw_figures(
             ],
             fontsize=6,
         )
-        ax.set_title(f"state_space unmatched by {_label(cohort)}", fontsize=7)
+        ax.set_title(
+            f"state_space unmatched by {report_inputs.label(cohort)}", fontsize=7
+        )
         if not animals:
             _no_data(ax)
     if image is not None:
@@ -1375,7 +1367,7 @@ def draw_figures(
             ax,
             counts.div(totals.where(totals > 0), axis=0).fillna(0),
             [
-                f"{_label(d)} (n = {int(t)})"
+                f"{report_inputs.label(d)} (n = {int(t)})"
                 for d, t in zip(detectors, totals, strict=True)
             ],
             class_colors,
@@ -1464,7 +1456,7 @@ def _evidence_by(
                 linestyle="none",
                 label=animal,
             )
-        ax.set_title(_label(detector), fontsize=7)
+        ax.set_title(report_inputs.label(detector), fontsize=7)
         ax.axhline(0, color="0.8", lw=0.5, zorder=0)
         ax.tick_params(labelsize=6)
     for ax in list(axes.flat)[len(detectors) :]:
@@ -1624,6 +1616,7 @@ def write_report(
 
 def main(argv: list[str] | None = None) -> None:
     # CPU only: the package imports JAX, which the report never needs
+    matplotlib.use("Agg")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

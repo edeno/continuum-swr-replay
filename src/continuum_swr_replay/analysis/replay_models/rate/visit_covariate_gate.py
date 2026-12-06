@@ -51,7 +51,7 @@ from continuum_swr_replay.analysis.regression.collinearity import (
     vif,
 )
 from continuum_swr_replay.analysis.regression.terms import Smooth, smooth_basis
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 

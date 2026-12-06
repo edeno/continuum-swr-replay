@@ -12,14 +12,9 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
-    compute_behavior_state_breakdown,
     compute_calibration_curve,
-    compute_error_by_track_segment,
     compute_local_decoding_error,
-    compute_no_spike_firing_correspondence,
-    compute_non_local_during_movement,
     compute_non_local_event_context,
-    compute_session_quality_summary,
     compute_state_fraction_during_movement,
 )
 
@@ -224,81 +219,6 @@ class TestComputeStateFractionDuringMovement:
             speed_threshold=4.0,
         )
         assert len(result) == 0
-
-
-class TestComputeNonLocalDuringMovement:
-    def test_no_nonlocal_during_movement(self, perfect_session):
-        result = compute_non_local_during_movement(
-            perfect_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert result["n_nonlocal_movement_events"].iloc[0] == 0
-        assert result["nonlocal_movement_fraction"].iloc[0] == pytest.approx(0.0)
-
-    def test_detects_nonlocal_during_movement(self, collapsed_session):
-        """Collapsed session has high non-local prob during movement."""
-        result = compute_non_local_during_movement(
-            collapsed_session,
-            non_local_threshold=0.5,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert result["n_nonlocal_movement_events"].iloc[0] >= 1
-        assert result["nonlocal_movement_fraction"].iloc[0] > 0
-
-
-class TestComputeErrorByTrackSegment:
-    def test_perfect_session_all_segments_zero_error(self, perfect_session):
-        result = compute_error_by_track_segment(perfect_session)
-        assert (result["median_error_cm"] == 0.0).all()
-        assert len(result) == 5  # 5 segments
-
-    def test_segment_fractions_sum_to_one(self, perfect_session):
-        result = compute_error_by_track_segment(perfect_session)
-        assert result["segment_fraction"].sum() == pytest.approx(1.0)
-
-
-class TestComputeNoSpikeFiringCorrespondence:
-    def test_anticorrelated_nospike_and_mua(self):
-        """When no-spike is high and MUA is low, correlation should be negative."""
-        n = 1000
-        rng = np.random.default_rng(42)
-        mua = rng.normal(0, 1, n)
-        nospike = -mua + rng.normal(0, 0.1, n)
-        nospike = np.clip(nospike, 0, 1)
-
-        data = pd.DataFrame(
-            {
-                "No-Spike_prob": nospike,
-                "MUA_zscore": mua,
-                "animal": "mouse1",
-                "day": 20200101,
-                "epoch": "02_r1",
-                "in_excluded_time": False,
-            }
-        )
-        result = compute_no_spike_firing_correspondence(data)
-        assert result["nospike_mua_rho"].iloc[0] < 0
-
-    def test_positive_correlation_detected(self):
-        """Positive correlation should be flagged."""
-        n = 1000
-        rng = np.random.default_rng(42)
-        mua = rng.normal(0, 1, n)
-        nospike = mua + rng.normal(0, 0.1, n)
-        nospike = np.clip(nospike, 0, 1)
-
-        data = pd.DataFrame(
-            {
-                "No-Spike_prob": nospike,
-                "MUA_zscore": mua,
-                "animal": "mouse1",
-                "day": 20200101,
-                "epoch": "02_r1",
-                "in_excluded_time": False,
-            }
-        )
-        result = compute_no_spike_firing_correspondence(data)
-        assert result["nospike_mua_rho"].iloc[0] > 0
 
 
 class TestComputeNonLocalEventContext:
@@ -570,33 +490,6 @@ class TestComputeNonLocalEventContext:
         assert np.isnan(result["theta_mean_angle"].iloc[0])
 
 
-def test_behavior_state_breakdown_uses_the_strict_immobility_rule():
-    """Speeds 1, 3, 4, NaN, 5: two bins are immobile (below 4), one runs (above
-    4); the bin at 4 and the bin without a speed are neither."""
-    data = pd.DataFrame(
-        {
-            "head_speed": [1.0, 3.0, 4.0, np.nan, 5.0],
-            "Local_prob": [0.2, 0.4, 0.9, 0.9, 0.9],
-            "No-Spike_prob": [0.0, 0.2, 0.1, 0.1, 0.1],
-            "Non-Local_Continuous_prob": [0.5, 0.3, 0.0, 0.0, 0.0],
-            "Non-Local_Fragmented_prob": [0.3, 0.1, 0.0, 0.0, 0.0],
-            "animal": "a",
-            "day": 1,
-            "epoch": "02_r1",
-            "in_excluded_time": False,
-        }
-    )
-
-    row = compute_behavior_state_breakdown(data).iloc[0]
-
-    assert row["n_total_bins"] == 5
-    assert row["n_immobile_bins"] == 2
-    assert row["n_running_bins"] == 1
-    assert row["immobile_fraction"] == pytest.approx(2 / 5)
-    assert row["immobile_local_fraction"] == pytest.approx(0.3)
-    assert row["immobile_nonlocal_fraction"] == pytest.approx(0.6)
-
-
 class TestComputeCalibrationCurve:
     def test_perfect_session_monotonic(self, perfect_session):
         result = compute_calibration_curve(perfect_session)
@@ -634,8 +527,7 @@ class TestComputeCalibrationCurve:
         ``calibration_slope`` NaN and ``is_monotonic_decreasing``
         False — so a session with otherwise usable calibration bins
         lost the slope diagnostic, and
-        ``compute_session_quality_summary``'s
-        ``flag_poor_calibration`` silently never tripped. The fix
+        the calibration diagnostic silently never tripped. The fix
         drops NaN-error rows before bin aggregation so each emitted
         bin reflects actual decoded errors.
         """
@@ -675,62 +567,3 @@ class TestComputeCalibrationCurve:
         # (41 cm at low p → 11 cm at mid p), so the diagnostic must
         # report True.
         assert bool(out["is_monotonic_decreasing"].iloc[0]) is True
-
-
-class TestComputeSessionQualitySummary:
-    def test_propagates_custom_nonlocal_threshold(self, session_with_events):
-        """Every metric in the summary must validate the selected cohort."""
-        data = session_with_events.copy()
-        active = data["non_local_event"].to_numpy() > 0
-        data.loc[active, "Non-Local_Continuous_prob"] = 0.6
-        data.loc[active, "Non-Local_Fragmented_prob"] = 0.0
-
-        result = compute_session_quality_summary(
-            data,
-            non_local_threshold=0.5,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-
-        assert result["n_events"].iloc[0] == 3
-
-    def test_perfect_session_no_flags(self, perfect_session):
-        result = compute_session_quality_summary(
-            perfect_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert len(result) == 1
-        assert result["n_flags"].iloc[0] == 0
-
-    def test_collapsed_session_has_collapse_detected(self, collapsed_session):
-        """Collapsed session should show collapse in state fractions even if
-        flags don't trigger (local fraction may still be > 0.5 overall)."""
-        result = compute_session_quality_summary(
-            collapsed_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        # local_fraction < 1 because 400/1000 bins are collapsed
-        assert result["local_fraction"].iloc[0] < 1.0
-        assert result["max_collapse_duration_sec"].iloc[0] > 0
-
-    def test_multi_session(self, perfect_session, collapsed_session):
-        combined = pd.concat([perfect_session, collapsed_session])
-        result = compute_session_quality_summary(
-            combined,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        assert len(result) == 2
-
-    def test_output_has_continuous_metrics(self, perfect_session):
-        result = compute_session_quality_summary(
-            perfect_session,
-            sampling_frequency=SAMPLING_FREQUENCY,
-        )
-        expected_cols = [
-            "median_error_cm",
-            "local_fraction",
-            "nospike_mua_rho",
-            "calibration_slope",
-            "n_flags",
-        ]
-        for col in expected_cols:
-            assert col in result.columns, f"Missing column: {col}"

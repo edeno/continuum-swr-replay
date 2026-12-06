@@ -34,13 +34,13 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from scripts.replay_models.mpfc import assess_mpfc_series as assess_script
 from scripts.replay_models.mpfc import fit_mpfc_series as fit_script
 from scripts.replay_models.mpfc import read_mpfc_series as read_script
-from tests.analysis.replay_models.mpfc import mpfc_days
 
 COMMIT = "c0ffee" + "0" * 34
 #: Two recording days of two analyzed epochs; the first day has a third
@@ -84,7 +84,7 @@ def write_register(path):
 
 
 def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
-    """A day of ``mpfc_days`` under the keys' animal and date, with real
+    """A day of ``synthetic_days`` under the keys' animal and date, with real
     counts of four cells at different rates."""
     animal, date = keys[0][0], keys[0][1]
     seed = DAYS[(animal, date)]
@@ -829,7 +829,7 @@ def test_the_assess_scripts_help_names_its_own_option(argv, capsys):
 def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     import shlex
 
-    from scripts.replay_models.rate import launch_rate_series as launch
+    from scripts.replay_models import launch_series as launch
 
     argv = ["--run-dir", str(run), "--stages", "heldout", "--gpus", "2", "3"]
     args = launch.parser().parse_args([*argv, "--penalties", "reml", *HELDOUT])

@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 from continuum_swr_replay import parameters, paths
-from continuum_swr_replay.parameters import FIGURE_DIR, ROOT_DIR
+from continuum_swr_replay.parameters import ROOT_DIR
 
 #: The data root these tests point ``$CSR_PROCESSED_DATA_DIR`` at.
 DATA_ROOT = Path("/a/data/root")
@@ -239,13 +239,17 @@ def test_the_qvals_builder_writes_beside_the_other_canonical_tables(monkeypatch)
     }
 
 
-@pytest.mark.parametrize("topic", ["rate", "replay_content", "qc_diagnosis"])
-def test_figure_dir_on_the_default_root_is_the_paper_figure_dir(topic, monkeypatch):
-    monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
-
-    assert paths.figure_dir(topic) == FIGURE_DIR / topic
-
-
-def test_figure_dir_on_a_staging_root_sits_beside_it():
-    root = Path("/staging/Processed-Data")
-    assert paths.figure_dir("rate", root) == Path("/staging/paper/figures/rate")
+def test_all_lists_every_public_name_the_module_defines():
+    """``paths.__all__`` is the module's public names: none missing, none stale."""
+    tree = ast.parse(Path(paths.__file__).read_text())
+    defined = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            defined += [t.id for t in node.targets if isinstance(t, ast.Name)]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            defined.append(node.target.id)
+        elif isinstance(node, ast.FunctionDef | ast.ClassDef):
+            defined.append(node.name)
+    public = {name for name in defined if not name.startswith("_")}
+    assert set(paths.__all__) == public
+    assert len(paths.__all__) == len(public)

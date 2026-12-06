@@ -179,9 +179,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     values_over_animals,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 TABLES = (
     "units",
     "values",
@@ -332,6 +329,8 @@ def panel_axes(fig: Figure, panel: str) -> Axes:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

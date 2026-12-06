@@ -1389,6 +1389,35 @@ start with `scripts/` or `tests/`. Branch `mpfc-family`. No body changed but the
 | `scripts/replay_models/mpfc/read_mpfc_series.py`: `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 | `scripts/replay_models/mpfc/assess_mpfc_series.py`: `FOLD_STARTS`, `CHECK_TABLES`, the held-out and checks pieces and tables, `WORK` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 
+## The scripts' shared modules join the package, 2026-12-05
+
+The modules the scripts shared were `_`-prefixed files under `scripts/`, which a script
+imported only after putting the repository root on `sys.path`. Each moved whole into the
+package it serves, so that a script imports only `continuum_swr_replay`. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch
+`script-imports`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `scripts/checks/_report.py` (moved to `runs/report_text.py` in d7f75192d, then removed: nothing imported it) | removed | 8b6b4297e |
+| `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | 821e91a5a |
+| `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | 821e91a5a |
+| `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | 95824f50e |
+| `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | 95824f50e |
+| `scripts/event_evidence/_per_event_run.py` (its log format goes to each runner's `main`) | `analysis/event_evidence/per_event_run.py` | c83b98311 |
+| `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | c83b98311 |
+| `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | b92b641e8 |
+| `scripts/event_properties/_epoch_counts.py` | `analysis/event_tables/epoch_counts_run.py` (`analysis/event_properties/` may import neither `detector_comparison` nor `event_tables`) | d6ce84b24 |
+| `scripts/tables/_table_runner.py` (its log format goes to each driver's `main`) | `analysis/event_tables/table_runner.py` | d6f4133e5 |
+| `scripts/detector_comparison/_report.py` | `analysis/detector_comparison/report_inputs.py` | 3d3debfff |
+| `scripts/figures/_draft_inputs.py` | `visualization/draft_inputs.py` | 095e45b05 |
+| `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | 095e45b05 |
+| `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | 095e45b05 |
+| `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | 095e45b05 |
+| `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | 3ae03c3fe |
+| `scripts/replay_models/rate/launch_rate_series.py` (it launches every family) | `scripts/replay_models/launch_series.py` | 45db43c64 |
+| `scripts/decoding/_decode_runner.py` (its one importer since the ContFrag runner retired; `run_decode(runner, ...)` renamed `decode_epoch`) | `scripts/decoding/run_decoding_bandit.py` | ecd45ced3 |
+
 ## The assistant's working files, removed 2026-12-05
 
 The assistant's review reports (`.claude/docs/reviews/`), research notes (`.claude/research/`), memory
@@ -1411,3 +1440,145 @@ whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leav
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
 `phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
+
+## The per-session decode screen retired, 2026-12-05
+
+The lead (2026-12-05): "Remove". The per-session decode screen and its raw-statistics companion were
+last run in April 2026, before the re-decode; nothing read their output (`quality_summary.csv`), and
+the paper's decoder numbers come from `scripts/decoding/measure_decoder_quality.py`. Read them at the
+commit before this branch (`retire-quality-screen`), 2551581dd. Branch `retire-quality-screen`.
+
+| Removed | What it was |
+|---|---|
+| `scripts/checks/run_quality_metrics.py` and its two tests | the screen: decoding quality metrics and flags of every epoch, written to `quality_summary.csv` with plots |
+| `scripts/checks/compute_hpc_raw_stats.py`, `analysis/decode_quality/hpc_raw_stats.py` and their tests | raw HPC spike statistics and transition-matrix flags the screen merged in |
+| `analysis/decode_quality/quality_metrics.py`: `compute_session_quality_summary`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence` | the summary and the metrics only it called; their tests went with them |
+
+## The many-responses entry above its searches, 2026-12-05
+
+`responses.py` imported `per_response.py` and `interleaved.py` inside `select_response_penalties`,
+and both import `responses.py`: a module cycle inside `analysis/regression/`, which the package rule
+of `tests/repository/test_import_layering.py` could not see (its rule `no_module_cycles` now does).
+The entry moved whole into a new module above the three, so `responses.py` imports neither; its two
+function-local imports became the new module's imports. Paths are under
+`src/continuum_swr_replay/analysis/regression/`. Branch `regression-cycle`.
+
+| Old place | New place |
+|---|---|
+| `responses.select_response_penalties` (moved) | `response_search.select_response_penalties` |
+
+## The fitter's names that cross modules made public, 2026-12-05
+
+In `responses.py`, `per_response.py`, `interleaved.py` and `reml.py` of
+`src/continuum_swr_replay/analysis/regression/`, every private name another module of the package
+imported lost its leading underscore, in its module, its importers, the tests and the docs; nothing
+else changed. Four stay private, because the public name is a keyword or would be shadowed by a
+parameter or a local where it is used: `interleaved._pass`, `reml._search`, `reml._log_pdet` and
+`reml._rotate`. Branch `regression-cycle`.
+
+| Old name (renamed) | New name |
+|---|---|
+| `responses._ResponseEvaluator`, `responses._Responses`, `responses._check_rho`, `responses._continued`, `responses._converged_parts`, `responses._derivatives`, `responses._information_and_score`, `responses._initial_from_diagonal`, `responses._initial_penalties`, `responses._linear_predictor`, `responses._pooled_result`, `responses._response_fits`, `responses._scored`, `responses._screen`, `responses._sorted_by_fit`, `responses._summaries`, `responses._summarized`, `responses._weighted_diagonals` | the same names without the underscore |
+| `interleaved._relative_change`, `interleaved._saturated`, `interleaved._steps_each`, `interleaved._stopped`, `interleaved._to_halve`, `interleaved._working_each` | the same names without the underscore |
+| `reml._HeldEvaluator`, `reml._at_boundary`, `reml._block_masks`, `reml._by_status`, `reml._check_blocks`, `reml._coefficient_derivatives`, `reml._grid_start`, `reml._held_blocks`, `reml._laplace_summary`, `reml._named_coordinates`, `reml._null_dimension`, `reml._penalty_stack`, `reml._positions`, `reml._ranks`, `reml._rotate_both`, `reml._summed` | the same names without the underscore |
+
+## The test shard runner replaced by pytest-xdist, 2026-12-05
+
+`scripts/checks/run_test_shards.py` and its test are removed. `pytest -n N --dist loadfile` does the
+same (a test file in one process), and the full suite took the same 22 minutes with either on about
+50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
+`tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.
+
+## The SWR, artifact and Carey runners' logic joins the package, 2026-12-05
+
+The three runners in `scripts/detection/` keep their command lines, outputs and the steps their
+docstrings list; what computes moved, whole, into new modules (paths under
+`src/continuum_swr_replay/analysis/`). The SWR runner's `_detect` was cut in two at the line where
+the Kay version check begins (`animal, day = parse_nwb_filename(...)`): its lines before it are
+`swr_epoch.detect_swr_epoch`, which returns the arrays the check and the outputs read, and its lines
+from there to the record's `kay_version_check` entry are `kay_version.epoch_kay_check`; the tables
+and their stamp stay in the runner. The Carey runner's `_detect` was cut where the tables are
+stamped. Two duplicates became one, each shown equal on the runners' tests' inputs and on edge cases
+before the copy was removed: the artifact runner's inline cut to the position span is
+`detection_inputs.position_span_samples`, which the SWR and Carey runners call, and the SWR and
+Carey runners' two `observation_table`s write through `observed_stretches.stretch_table`. Branch
+`runner-detection`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_swr_detection.py`: `_detect`, its lines up to the Kay check (split) | `detection/swr_epoch.py`: `detect_swr_epoch` |
+| `scripts/detection/run_swr_detection.py`: `observation_table`, `measured_rate`, `choose_zugaro_channel`, `detection_channels`, `filter_detected_events` (moved) | `detection/swr_epoch.py` (`observation_table` now writes through `stretch_table`) |
+| `scripts/detection/run_swr_detection.py`: `_detect`, its Kay-check lines (split) | `detector_comparison/kay_version.py`: `epoch_kay_check` |
+| `scripts/detection/run_swr_detection.py`: `SPYGLASS_INPUTS_KAY`, `kay_on_spyglass_inputs`, `within_span`, `kay_check_counts` (moved) | `detector_comparison/kay_version.py` |
+| `scripts/detection/run_carey_detection.py`: `_detect`, its lines before the stamp (split) | `detection/carey_epoch.py`: `detect_carey_epoch` |
+| `scripts/detection/run_carey_detection.py`: `observation_table` (removed: duplicate) | `detection/observed_stretches.py`: `stretch_table` |
+| `scripts/detection/run_artifact_detection.py`: `reference_lfp` (moved) | `detection/artifacts/lfp_inputs.py` |
+| `scripts/detection/run_artifact_detection.py`: `_detect`'s inline cut to the position span (removed: duplicate) | `detection/detection_inputs.position_span_samples` |
+
+## Spike evidence and event features: logic out of their runners, 2026-12-05
+
+Two runners kept the code that computes in the script. It moved whole (name, signature and body
+unchanged) into new modules of the package, so no summary's code record changes; the scripts keep
+their names, command lines and outputs, and drive the loop over epochs. Paths are under
+`src/continuum_swr_replay/`. Branch `runner-features`.
+
+| Function | From | To |
+|---|---|---|
+| `load_marks`, `events_with_map_in_left_out_bins`, `analyze_session` | `scripts/event_evidence/analyze_event_spike_evidence.py` | `analysis/event_evidence/spike_evidence_epoch.py` |
+| `GROUP_ORDER`, `GROUP_COLORS`, `render_session_figures` | `scripts/event_evidence/analyze_event_spike_evidence.py` | `visualization/spike_evidence_figures.py` |
+| `INVENTORY_TABLES`, `_EpochRefused`, `_require_requested`, `_memoryless_run`, `memoryless_input_mismatch`, `_missing_ms`, `_counts`, `epoch_tables` | `scripts/detector_comparison/run_event_features.py` | `analysis/detector_comparison/feature_epoch.py` |
+
+Removed, on the lead's decision (2026-12-05): `summarize` and `per_animal_medians` of
+`scripts/event_evidence/analyze_event_spike_evidence.py`, with the files they wrote,
+`event_spike_evidence_summary.csv` and `event_spike_evidence_per_animal.csv`. Nothing read them,
+and their medians pooled the rows of an animal, while the reported statistic
+(`analysis/event_properties/event_statistics.py:spike_evidence_statistics`, which the script
+still prints) takes rows, then epochs, then animals.
+
+## The runners' shared pieces leave the scripts, 2026-12-05
+
+The memoryless runner's GPU cluster (a `LocalCUDACluster` whose workers each get their share of
+the CPUs for BLAS and OpenMP) moved whole into `runs/`, beside the decoders' batch loop; `dask` is
+imported inside `cuda_cluster`, so importing `runs` loads no dask. The two detection-comparison
+reports' identical detector label became one function in the module they share. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch `runner-reports`.
+
+| Function | From | To |
+|---|---|---|
+| `THREAD_VARIABLES`, `available_cpus`, `worker_thread_environ`, `environment_holding`, `cuda_cluster` | `scripts/detection/run_memoryless_detection.py` | `runs/gpu_cluster.py` |
+| `TestWorkerThreads`, `TestWorkerXlaFlags` | `tests/scripts/detection/test_run_memoryless_detection.py` | `tests/runs/test_gpu_cluster.py` |
+| `_label` (identical in both reports; now `label`) | `scripts/detector_comparison/report_event_features.py`, `report_inventory_comparison.py` | `analysis/detector_comparison/report_inputs.py` |
+
+## The state-evidence runner leaves the scripts, 2026-12-05
+
+`scripts/event_evidence/run_state_evidence.py` kept the driver (arguments, the loop over the
+epochs, their reuse, the records, the pooled summary, the README); what computes one epoch went to
+`analysis/event_evidence/state_evidence/epoch.py` and the run's diagnostic figures to
+`visualization/state_evidence_panels.py`, the same names. `LabelSet`, `label_probabilities` and
+`checked_halves`, which only served the removed runner of Task 13's half decodes, were removed (the
+lead's decision); `epoch_table`, `label_set_table` and `run_epoch` lost their label-set argument,
+and their default output is unchanged. Paths are under `src/continuum_swr_replay/` unless they
+start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
+
+| Old place | New place |
+|---|---|
+| `scripts/event_evidence/run_state_evidence.py`: `SEED`, `N_STORED_CHECK_BINS`, `LIBRARY_CHECK_BINS`, `STORED_MAX_REL`, `LIBRARY_MAX_REL`, `PROBABILITY_SUM_TOLERANCE`, `PROBABILITY_COLUMNS`, `SHARED_COLUMNS`, `ENCODINGS`, `decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `label_set_table` | `analysis/event_evidence/state_evidence/epoch.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `OKABE_ITO`, `BOUT_FIGURE`, `CALIBRATION_FIGURE`, `BIN_CENTERS`, `figure_bouts`, `figure_calibration`, `figure_silence`, `_error_bars`, `_plot_estimates` | `visualization/state_evidence_panels.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `LabelSet`, `label_probabilities`, `checked_halves` | removed |
+| `tests/scripts/event_evidence/test_run_state_evidence.py::test_points_without_an_interval_get_no_bar` | `tests/visualization/test_state_evidence_panels.py` |
+
+## Names after the runner moves, 2026-12-05
+
+- `state_evidence/epoch.label_set_table` is `epoch_rows`: with the label sets gone it makes the epoch's rows.
+- `detector_comparison/feature_epoch._EpochRefused` and `_require_requested` are `EpochRefused` and
+  `require_requested`: the event-features runner and a test import them.
+- `scripts/event_evidence/analyze_event_spike_evidence.py` no longer ignores every `UserWarning`,
+  `FutureWarning` and `DeprecationWarning` from its import on (the last of the blanket warning filters).
+
+## The mPFC series' synthetic days out of the tests, 2026-12-05
+
+`tests/analysis/replay_models/mpfc/mpfc_days.py` is
+`src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py` (the same names: `day_rows`,
+`bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
+`EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
+only from the repository root; the tests and the script now import it from the package.

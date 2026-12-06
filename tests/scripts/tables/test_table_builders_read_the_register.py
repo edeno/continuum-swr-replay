@@ -1,6 +1,6 @@
 """The table builders take their sessions from the epoch register, not the disk.
 
-``_table_runner.find_sessions`` serves ``prepare_replay_content_data.py`` and
+``analysis.event_tables.table_runner.find_sessions`` serves ``prepare_replay_content_data.py`` and
 ``build_timebin_tables.py``. It lists the register's analyzed
 epochs, and refuses to start when one of them has no decode, rather than
 building tables that silently cover fewer epochs than the register.
@@ -16,8 +16,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_tables import table_runner as runner
 from continuum_swr_replay.paths import PROCESSED_DATA_DIR_ENV
-from scripts.tables import _table_runner as runner
 
 
 def _analyzed(*keys: tuple[str, str]):
@@ -43,7 +43,7 @@ def _decode(root: Path, identifier: str, dot_suffix: str, *, results: bool) -> N
 
 
 # --------------------------------------------------------------------------
-# _table_runner.find_sessions
+# table_runner.find_sessions
 # --------------------------------------------------------------------------
 
 
@@ -111,30 +111,3 @@ def test_an_analyzed_epoch_without_its_decode_stops_the_replay_build(
 
     with pytest.raises(FileNotFoundError, match="a20200101_04_r2_HPC"):
         runner.find_sessions()
-
-
-# --------------------------------------------------------------------------
-# compute_hpc_raw_stats.py, whose stats feed quality_summary.csv
-# --------------------------------------------------------------------------
-
-
-def test_hpc_raw_stats_run_over_the_registers_analyzed_epochs(monkeypatch):
-    import scripts.checks.compute_hpc_raw_stats as raw_stats
-
-    monkeypatch.setattr(
-        raw_stats,
-        "analyzed_epochs",
-        lambda: _analyzed(
-            ("b20200102_.nwb", "04_r2"), ("a20200101_.nwb", "02_r1")
-        )().assign(animal=["b", "a"], date=[20200102, 20200101]),
-    )
-
-    sessions = raw_stats._build_session_list(animal=None, limit=None)
-
-    assert sessions.to_dict("records") == [
-        {"nwb_file_name": "a20200101_.nwb", "animal": "a", "day": "20200101",
-         "epoch": "02_r1"},
-        {"nwb_file_name": "b20200102_.nwb", "animal": "b", "day": "20200102",
-         "epoch": "04_r2"},
-    ]  # fmt: skip
-    assert not hasattr(raw_stats, "get_epoch_info")

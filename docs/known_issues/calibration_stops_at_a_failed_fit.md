@@ -6,7 +6,7 @@ series has its penalty chosen by REML in each unit's fit, and the rate model's c
 code is removed. It stays open for the other users of the calibration.
 **Affects:** the declared-penalty calibration (`analysis/regression/calibration.py`,
 `log_penalty_for_edf`), which `scripts/checks/time_regression_fitter.py` and
-`scripts/checks/_regression_reference.py` call.
+`analysis/regression/reference_cases.py` call.
 
 ## What
 

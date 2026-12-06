@@ -11,7 +11,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.immobility import (
     intervals_from_labels,
 )
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 
 
 def get_event_start_end_times(

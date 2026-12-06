@@ -116,7 +116,7 @@ same order. Code may import from its own layer and the layers below it, never fr
 layer above:
 
 1. **Foundation** (imported by every stage): `paths.py`, `parameters.py`, `data_types.py`,
-   `intervals.py`, `columns.py` (`require_columns`; `tables.columns` re-exports it),
+   `intervals.py`, `columns.py` (`require_columns`),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
    loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
@@ -136,7 +136,9 @@ layer above:
    names and describes the statistics that `analysis/` computes). Nothing in `src/`
    imports `scripts/`.
 
-There are no package cycles. `tests/repository/test_import_layering.py` enforces every
+There are no package cycles, and no module cycles either, inside a package
+included (an import under `if TYPE_CHECKING:` does not run and does not
+count). `tests/repository/test_import_layering.py` enforces every
 rule above, and keeps `data_loaders/` from importing `analysis/`. It has no
 allowlist: any violation fails.
 
@@ -146,7 +148,7 @@ allowlist: any violation fails.
 | Decode | `decoding/` | the loaded epoch | decode configs, the saved decode (`results.nc`) and its reader | `scripts/decoding/` |
 | Rule | `analysis/event_definition/` | a decode, the SWR inventory, the artifact mask | analyzed and excluded time, immobility, the non-local event rule, the canonical SWR source, the decode masks, the classified event table and the well-visit selection (`cohort_selection.py`) | none of its own |
 | Check | `analysis/decode_quality/` | a saved decode | whether the decode is trustworthy: decoding error, state fractions, calibration, raw-data flags, posterior summaries | `scripts/decoding/measure_decoder_quality.py` |
-| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors, rule R-T, the artifact detector, the memoryless sequence detector, the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
+| Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
 | Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state | `scripts/event_evidence/` |
 | Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
@@ -178,7 +180,9 @@ store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step 
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/rate_series_family.py`, the content
-series from `content/content_series_family.py`). The layering
+series from `content/content_series_family.py`, the mPFC series from
+`mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
+that a script that imports it knows every family; nothing in `src/` imports it. The layering
 test checks these too.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in

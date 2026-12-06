@@ -24,7 +24,7 @@ import joblib
 import numpy as np
 import pandas as pd
 import pytest
-from dask.distributed import Client, LocalCluster
+from dask.distributed import LocalCluster
 
 import scripts.detection.run_memoryless_detection as runner
 from continuum_swr_replay.analysis.detection import detection_inputs
@@ -54,7 +54,7 @@ from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.decoding.results import ENCODING_KEY
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import PROCESSED_DATA_DIR_ENV, swr_inventory_root
-from continuum_swr_replay.runs import batch
+from continuum_swr_replay.runs import batch, gpu_cluster
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import read_table
 from scripts.detection.run_memoryless_detection import find_epochs, main, run_one
@@ -144,9 +144,6 @@ that runs JAX gets them. XLA uses the last value of a repeated flag, so each
 required flag (deterministic ops on, Triton GEMM off) is appended unless the last
 occurrence of its name already has the required value; the user's flags are
 kept."""
-
-GIVEN_XLA_FLAGS = f"{DUMP} {DETERMINISTIC} {TRITON_OFF}"
-"""XLA_FLAGS handed to ``cuda_cluster``, as ``main`` hands it the settings'."""
 
 
 def set_xla_flags(monkeypatch, value: str | None) -> None:
@@ -903,6 +900,7 @@ class TestMain:
             raise AssertionError(f"a CUDA cluster was started with {kwargs}")
 
         monkeypatch.setattr(runner, "cuda_cluster_class", lambda: refuse)
+        monkeypatch.setattr(gpu_cluster, "cuda_cluster_class", lambda: refuse)
 
     @pytest.fixture(autouse=True)
     def no_register(self, monkeypatch):
@@ -959,6 +957,9 @@ class TestMain:
             )
 
         monkeypatch.setattr(runner, "cuda_cluster_class", lambda: in_process_cluster)
+        monkeypatch.setattr(
+            gpu_cluster, "cuda_cluster_class", lambda: in_process_cluster
+        )
         # the scheduler keeps its scratch in dask's temporary directory,
         # whatever the workers are given
         with dask.config.set({"temporary-directory": str(tmp_path / "dask-temporary")}):
@@ -1843,180 +1844,3 @@ class TestRunEpochs:
         assert failed["error"] == repr(RuntimeError("simulated: the worker died"))
         assert failed["git_commit"] == "test"
         assert all(record == {"status": "ok"} for record in records.values())
-
-
-def _thread_environ() -> dict[str, str | None]:
-    """In a worker: its BLAS and OpenMP thread variables, and the trim setting
-    dask's nanny also sets before spawning it."""
-    import os
-
-    names = (
-        "OMP_NUM_THREADS",
-        "MKL_NUM_THREADS",
-        "OPENBLAS_NUM_THREADS",
-        "MALLOC_TRIM_THRESHOLD_",
-    )
-    return {name: os.environ.get(name) for name in names}
-
-
-class TestWorkerThreads:
-    """dask's nanny sets OMP/MKL/OPENBLAS_NUM_THREADS to 1 in every worker it
-    spawns, so the shuffles' matrix products ran on one core each (R4: 18 h
-    against 5-6 h). The runner's GPU cluster gives each worker its share of
-    the CPUs instead."""
-
-    @pytest.mark.parametrize("inherited", [None, "1"])
-    def test_each_worker_gets_its_share_of_the_cpus(
-        self, tmp_path, monkeypatch, inherited
-    ):
-        """Whatever this process's environment says: dask's nanny lets an
-        inherited variable override its configuration, and a nanny that has
-        spawned a worker leaves its own (1) in its parent's environment."""
-        for name in runner.THREAD_VARIABLES:
-            if inherited is None:
-                monkeypatch.delenv(name, raising=False)
-            else:
-                monkeypatch.setenv(name, inherited)
-        made = []
-
-        def worker_processes(**kwargs):
-            # LocalCUDACluster's stand-in: real worker processes, spawned by
-            # nannies, so the variables are set as the GPU workers' are
-            made.append(kwargs)
-            return LocalCluster(
-                n_workers=1,
-                threads_per_worker=1,
-                processes=True,
-                dashboard_address=":0",
-                local_directory=kwargs["local_directory"],
-            )
-
-        monkeypatch.setattr(runner, "cuda_cluster_class", lambda: worker_processes)
-        monkeypatch.setattr(runner, "available_cpus", lambda: 13)
-        with dask.config.set({"temporary-directory": str(tmp_path / "dask-temporary")}):
-            with (
-                runner.cuda_cluster(
-                    "3,4,6", str(tmp_path / "scratch"), GIVEN_XLA_FLAGS
-                ) as cluster,
-                Client(cluster) as client,
-            ):
-                seen = client.run(_thread_environ)
-
-        assert made == [
-            {
-                "CUDA_VISIBLE_DEVICES": "3,4,6",
-                "local_directory": str(tmp_path / "scratch"),
-            }
-        ]
-        assert list(seen.values()) == [
-            {
-                "OMP_NUM_THREADS": "4",  # 13 CPUs shared by 3 workers
-                "MKL_NUM_THREADS": "4",
-                "OPENBLAS_NUM_THREADS": "4",
-                "MALLOC_TRIM_THRESHOLD_": "65536",
-            }
-        ]
-        # this process's own environment is left as it was
-        assert {name: os.environ.get(name) for name in runner.THREAD_VARIABLES} == (
-            dict.fromkeys(runner.THREAD_VARIABLES, inherited)
-        )
-
-    def test_a_worker_never_gets_fewer_than_one_thread(self):
-        assert runner.worker_thread_environ(n_workers=8, n_cpus=4) == {
-            "OMP_NUM_THREADS": 1,
-            "MKL_NUM_THREADS": 1,
-            "OPENBLAS_NUM_THREADS": 1,
-        }
-
-    @needs_cpu_affinity
-    def test_the_cpus_are_the_ones_this_process_may_run_on(self):
-        assert runner.available_cpus() == len(os.sched_getaffinity(0))
-
-
-def _xla_flags() -> str | None:
-    """In a worker: the XLA_FLAGS it was spawned with."""
-    import os
-
-    return os.environ.get("XLA_FLAGS")
-
-
-@needs_cpu_affinity
-class TestWorkerXlaFlags:
-    """Two runs on the GPU differ unless XLA runs deterministically (R12 smoke
-    test, 2026-10-10). XLA reads XLA_FLAGS when JAX starts its backend, so the
-    flag must be in a worker's environment when its nanny spawns it."""
-
-    @pytest.mark.parametrize("inherited", [None, "--xla_gpu_deterministic_ops=false"])
-    def test_each_worker_gets_the_xla_flags_it_is_given(
-        self, tmp_path, monkeypatch, inherited
-    ):
-        """Whatever this process's environment says: each worker gets the
-        XLA_FLAGS ``cuda_cluster`` is given (``main`` gives it the ones the
-        settings record), and this process's own are left as they were."""
-        set_xla_flags(monkeypatch, inherited)
-
-        def worker_processes(**kwargs):
-            # LocalCUDACluster's stand-in: a real worker process, spawned by a
-            # nanny, so its environment is set as the GPU workers' is
-            return LocalCluster(
-                n_workers=1,
-                threads_per_worker=1,
-                processes=True,
-                dashboard_address=":0",
-                local_directory=kwargs["local_directory"],
-            )
-
-        monkeypatch.setattr(runner, "cuda_cluster_class", lambda: worker_processes)
-        with dask.config.set({"temporary-directory": str(tmp_path / "dask-temporary")}):
-            with (
-                runner.cuda_cluster(
-                    "3,4,6", str(tmp_path / "scratch"), GIVEN_XLA_FLAGS
-                ) as cluster,
-                Client(cluster) as client,
-            ):
-                seen = client.run(_xla_flags)
-
-        assert list(seen.values()) == [GIVEN_XLA_FLAGS]
-        assert os.environ.get("XLA_FLAGS") == inherited
-
-    @pytest.mark.parametrize(
-        "inherited",
-        [
-            None,
-            "--xla_gpu_deterministic_ops=false",
-            "--xla_gpu_enable_triton_gemm=true",
-            f"{DETERMINISTIC} --xla_gpu_enable_triton_gemm=true",
-        ],
-    )
-    def test_each_worker_carries_both_flags(self, tmp_path, monkeypatch, inherited):
-        """The workers get what ``xla_flags`` works out from this process's
-        environment: deterministic ops on and Triton GEMM off, last."""
-        set_xla_flags(monkeypatch, inherited)
-
-        def worker_processes(**kwargs):
-            return LocalCluster(
-                n_workers=1,
-                threads_per_worker=1,
-                processes=True,
-                dashboard_address=":0",
-                local_directory=kwargs["local_directory"],
-            )
-
-        monkeypatch.setattr(runner, "cuda_cluster_class", lambda: worker_processes)
-        with dask.config.set({"temporary-directory": str(tmp_path / "dask-temporary")}):
-            with (
-                runner.cuda_cluster(
-                    "3,4,6", str(tmp_path / "scratch"), runner.xla_flags()
-                ) as cluster,
-                Client(cluster) as client,
-            ):
-                (seen,) = client.run(_xla_flags).values()
-
-        flags = seen.split()
-        assert [f for f in flags if f.startswith("--xla_gpu_deterministic_ops=")][
-            -1
-        ] == DETERMINISTIC
-        assert [f for f in flags if f.startswith("--xla_gpu_enable_triton_gemm=")][
-            -1
-        ] == TRITON_OFF
-        assert os.environ.get("XLA_FLAGS") == inherited

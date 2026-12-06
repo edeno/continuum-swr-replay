@@ -1,15 +1,14 @@
 # Scripts index
 
-Analysis scripts grouped by domain. Run them from the repository root, so `scripts` is
-importable: `uv run python scripts/replay_models/rate/fit_rate_series.py --help`. Scripts
-import the package (`continuum_swr_replay`) and read and write under the data root
+Analysis scripts grouped by domain, for example
+`uv run python scripts/replay_models/rate/fit_rate_series.py --help`. A script runs from
+any working directory: it imports the package (`continuum_swr_replay`) and reads and writes under the data root
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
 
-**Only `_`-prefixed modules are importable by other scripts.** Shared code belongs in
-the package, or in a `_`-prefixed module beside the scripts that share it
-(`decoding/_decode_runner.py`, `detector_comparison/_report.py`, `checks/_report.py`, `checks/_memoryless_reference.py`). A script that is not `_`-prefixed is
-never imported by another script or by `src/`; tests may import any script.
+**No script imports `scripts`.** Shared code belongs in the package, which a script
+imports without putting the repository root on `sys.path`. Nothing under `scripts/` or
+`src/` imports a module of `scripts/`; tests may import any script.
 [`tests/repository/test_no_new_script_imports.py`](../tests/repository/test_no_new_script_imports.py)
 enforces this for scripts, and
 [`tests/repository/test_import_layering.py`](../tests/repository/test_import_layering.py) for `src/`.
@@ -22,37 +21,35 @@ A runner that computes on the CPU says so first thing in its `main`
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.
 - `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).
-- `_decode_runner.py` — not a script: the flow of a decode runner (today `run_decoding_bandit.py` only), imported as `scripts.decoding._decode_runner`.
 - `measure_decoder_quality.py` — each analyzed epoch's Local-state decoding error, state fractions (the immobile ones inside the well visits) and calibration curve, which the events summary reads.
 - `store_example_session.py` — one epoch's ripple trace (the SWR source's) and HPC spikes, read once from the lab database with `load_data` and stored whole (`Processed-Data/example_session/<epoch_id>`, default the example session of `parameters`), which Figure 2's panels a and b draw beside the epoch's decode.
 - `measure_nonlocal_probability.py` — each analyzed epoch's immobile time bins inside the well visits counted in 50 equal bins of non-local probability (`Processed-Data/nonlocal_probability`), for Figure 2's supplement, panel c, and the events summary's `nonlocal_probability_*` shares.
 
 ## `detection/` — the event detectors (Part 1)
 Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated recordings; the SWR source of the analyses and the detection summary come from here.
-- `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`).
-- `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs.
-- `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch.
-- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode.
+- `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`): reads each epoch's inputs, cuts them to the position span (`detection_inputs.position_span_samples`), calls `artifacts.detect.detect_artifacts` and writes the cores; the reference electrodes' LFP is read by `artifacts/lfp_inputs.py`.
+- `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs: the driver and the Spyglass reads; the detection is `analysis/detection/swr_epoch.py` (`detect_swr_epoch`) and the Kay version check `analysis/detector_comparison/kay_version.py` (`epoch_kay_check`).
+- `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch: the driver; the detection is `analysis/detection/carey_epoch.py` (`detect_carey_epoch`).
+- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode (the detector is `analysis/detection/memoryless_sequence/`; its GPU cluster, whose workers share the CPUs, `runs/gpu_cluster.py`).
 - `sweep_memoryless_detection.py` — injected replays scored by both detectors; writes `paper/reported/inputs/detection/detection_sweep_summary.csv`.
 - `sweep_memoryless_controls.py` — the detectors on activity that is not one clean replay; writes `detection_controls_summary.csv` beside it.
 
 ## `detector_comparison/` — the inventories compared (Part 1)
 Step 3: it compares the event inventories of the detectors on the same recordings, reading the detection and decode outputs.
-- `_report.py` — not a script: what the two detection-comparison reports share, imported as `scripts.detector_comparison._report`.
 - `run_inventory_comparison.py` — compares the nine event inventories of each analyzed epoch on one substrate.
-- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures.
-- `run_event_features.py` — the features of every compared event of the nine inventories.
+- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures (what it shares with `report_event_features.py` is `analysis/detector_comparison/report_inputs.py`).
+- `run_event_features.py` — the features of every compared event of the nine inventories: the driver (epochs, workers, outputs, manifest); one epoch's tables are made by `analysis/detector_comparison/feature_epoch.py`.
 - `add_state_shares.py` — adds each compared event's decoder-state shares to an event features run.
 - `measure_exposure_in_well_visits.py` — each epoch's non-local detector exposure, rebuilt from an inventory comparison run's tables, and its part inside the well visits (the events summary's left-out rates).
-- `report_event_features.py` — the features of one event features run, per session and per animal, with figures.
+- `report_event_features.py` — the features of one event features run, per session and per animal, with figures (what it shares with `report_inventory_comparison.py` is `analysis/detector_comparison/report_inputs.py`).
 - `sweep_memoryless_heldout.py` — held-out content of both detectors on simulated data; writes `detection_heldout_summary.csv` beside the sweep summaries.
 
 ## `event_evidence/` — are the events real (Part 2)
 Step 4: it tests, with held-out spikes, whether the decoded events are real; its stored runs are read by the events summary and Figure 2.
-- `run_state_evidence.py` — held-out spike evidence for each decoder state on every canonical HPC decode.
+- `run_state_evidence.py` — held-out spike evidence for each decoder state on every canonical HPC decode: the loop over the epochs, their reuse, the pooled summary and the README; one epoch's table is `analysis/event_evidence/state_evidence/epoch.py`'s, the diagnostic figures `visualization/state_evidence_panels.py`'s.
 - `summarize_state_calibration_in_visits.py` — the held-out state calibration re-summarized over the immobile windows that start inside a well visit, from the stored windows of `run_state_evidence.py` (Figure 2's supplement; nothing decoded again).
 - `split_state_evidence_by_swr.py` — held-out spike evidence of Non-Local bouts, split by SWR coupling, over the bouts that start inside a well visit (it records `cohort_selection.ANALYZED_SUBSET` and the bouts kept and left out in its provenance).
-- `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location.
+- `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location: the driver (epochs, outputs); one epoch's events are scored by `analysis/event_evidence/spike_evidence_epoch.py` and its diagnostic figures drawn by `visualization/spike_evidence_figures.py`.
 - `run_event_spike_evidence.sh [NJOBS]` — the run of it the events summary reads, one process per epoch (run it in tmux). It scores every event; the summary reads the events that start inside a well visit and the quiet windows whose first sample is inside one.
 - `score_nonlocal_restriction.py` — per-bin held-out scores of four decoders that allow the non-local states never, only inside SWRs, always, or inside SWRs with the local states (outside SWRs only the local states), on every analyzed epoch: for each fold the place-field encodings are fit on the decode's training bins of the other folds (more than 1 s from the fold), the transitions and initial conditions by EM with the fold's bins missing, and the fold's bins are scored under that fit (GPU; needs `--gpus`).
 - `measure_event_participation.py` — tetrode participation and spike rate of every canonical non-local event against one Local-rest control window of its length inside one well visit of the same epoch (CPU; the held-out tetrode and window runs read its controls).
@@ -86,7 +83,6 @@ Step 5: it builds the canonical event, arm, patch, sequence and stop tables from
 - `prepare_replay_content_data.py` — build the canonical replay-content tables (event / event-arm / event-patch / event-sequence / stop).
 - `assemble_replay_content_shards.py` — assemble per-animal table shards into one bundle.
 - `write_regeneration_manifest.py` — validate candidate covariate bundles and write the release manifest.
-- `_table_runner.py` — not a script: the session selection, shard reading and publishing the drivers above share.
 
 ## `behavior/` — what the animal did and what the behavioral model says
 Step 5's input: it fetches the behavior files and builds the behavioral covariate table the table builder joins to the stops.
@@ -98,8 +94,9 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 (`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`). Each family registers itself from its analysis package
 (`analysis/replay_models/rate/rate_series_family.py`,
 `analysis/replay_models/content/content_series_family.py`,
-`analysis/replay_models/mpfc/mpfc_series_family.py`); `_series_families.py` (not a script)
+`analysis/replay_models/mpfc/mpfc_series_family.py`); `analysis/replay_models/families/`
 imports the three, so that every series script, which imports it, knows every family.
+- `launch_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 Step 6: the rate series, fitted on the canonical tables; Figures 3 and 6 and Supplementary Figures S4 and S5 read its stored fits (`paths.RATE_SERIES_RUN`).
@@ -107,15 +104,14 @@ Step 6: the rate series, fitted on the canonical tables; Figures 3 and 6 and Sup
 - `fit_rate_series.py` — the rate series' runner: `plan` a run (its response, animals, kinds, models, units of the fit and settings), make each animal's cohort rows once (`cohort`), and fit each animal, kind and model at the animal and at the day (`fit`; a day holds the penalties of the animal fit of the same run); stores the fits whole under `models_rate_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. The response `simulated:<scenario>:<seed>` draws events on the real visits from a planted truth (`simulated_response`); `real` is refused without `--allow-real-response`.
 - `read_rate_series.py` — from the stored fits, without a new fit: the unit tables (`read`), the plain rates and the event rule's drop (`rates`), and the readings over animals and over days (`summarize`).
 - `assess_rate_series.py` — the held-out comparison (`heldout`, `heldout_summary`; folds, blocks of visits and penalties are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
-- `launch_rate_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.
 
 ## `replay_models/content/` — the content series ([../docs/content_series.md](../docs/content_series.md))
 Step 6: the content series, fitted on the canonical tables; Figures 5 and 6 and Supplementary Figure S5 read its stored fits (`paths.CONTENT_SERIES_RUN`).
-- `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.
+- `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/launch_series.py`.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
 Step 6: the mPFC series, fitted on mPFC spikes and the canonical event tables; Figure 7 reads its stored fits (`paths.MPFC_SERIES_RUN`).
-- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`, whose stages are in `analysis/replay_models/mpfc/mpfc_series_family.py` and `mpfc_series_stages.py`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
+- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`, whose stages are in `analysis/replay_models/mpfc/mpfc_series_family.py` and `mpfc_series_stages.py`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/launch_series.py`.
 - `read_mpfc_series.py` — from the stored fits, without a new fit: each day's and model's per-cell readings (`read`) and the readings over cells, days and animals with each model beside its variants, and for a simulated run the readings joined to their truth (`summarize`).
 - `assess_mpfc_series.py` — the held-out comparison per cell on blocks of visits (`heldout`, `heldout_summary`; folds, blocks, penalties and models are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
 
@@ -139,16 +135,12 @@ The last step: each script draws one figure from stored outputs and the committe
 
 ## `workflows/` — runners that run other scripts
 A convenience over steps 1 to 5: it runs the table builders in dependency order.
-- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/rate/launch_rate_series.py`.
+- `run_refits.py` — rebuilds the canonical tables in dependency order (`make refits`; `--dry-run` lists the runs). The series are launched by `replay_models/launch_series.py`.
 
 ## `checks/` — parity, audits, checks and doc writers
 Not on the path to a figure: it checks and audits the other steps and writes the generated documents.
-- `_report.py` — not a script: the command line and markdown table several reports share, imported as `scripts.checks._report`.
 - `check_data_availability.py` — tries to load each data component (position, spikes, LFP, events) of every session and epoch from the lab's database (read only) and writes which succeed to a CSV (`--output`, default `data_availability.csv` beside the script; `--animal`).
-- `compute_hpc_raw_stats.py` — per epoch, raw HPC spike counts and rates, waveform amplitudes and the decoder's transition matrix, from `load_data` and the saved detector; writes `hpc_raw_stats.csv` under the data root, which `run_quality_metrics.py` merges in (`--animal`, `--overwrite`, `--limit`).
-- `run_quality_metrics.py` — decoding quality metrics of every epoch from the stored `data_over_time` pickles; writes `quality_summary.csv` and diagnostic plots (`--output`, `--animal`, `--no_plots`).
-- `_memoryless_reference.py` — not a script: an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic.
-- `compare_memoryless_to_reference.py` — the memoryless port beside that reference; writes `paper/reported/inputs/detection/reference_check_summary.csv`.
+- `compare_memoryless_to_reference.py` — the memoryless port beside an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic (`analysis/detection/memoryless_sequence/matlab_reference.py`); writes `paper/reported/inputs/detection/reference_check_summary.csv`.
 - `check_fit_provenance.py` — which fitted artifacts under `models*/` are stale for the tables they read.
 - `american_spelling.py` — finds British spellings in the repository's tracked text (code names included) and reports them with the American spelling; `--fix` rewrites them in place; `tests/repository/test_american_spelling.py` runs the report.
 - `mutation_check.py` — AST mutation check on the covariate builders (`docs/design/builder_test_floor.md`).
@@ -158,12 +150,10 @@ Not on the path to a figure: it checks and audits the other steps and writes the
 - `compare_regression_to_neurospatial.py` — run with neurospatial's own interpreter: its REML penalty selection on one synthetic term, written to `tests/analysis/regression/data/neurospatial/`.
 - `simulate_interval_coverage.py` — the coverage of the animal-balanced interval when the draws resample animals then sessions (the convention's rule), animals then days then sessions, or animals only, in simulation; writes the table to `--out` (`--quick` for a smoke run).
 - `check_stored_folds_reproduce.py` — reads only: the held-out runs' stored folds are the fold rule's (`analysis/regression/folds.py`) from the session cache's trials, with the counts their manifests record, and the held-out tetrode run records the same fold counts as the restriction run; exits non-zero on any difference (`--workers`, `--epochs`).
-- `_regression_reference.py` — not a script: the shared regression fitter's reference cases (seeded inputs, one public entry each) and the rule that compares outputs with their references, imported as `scripts.checks._regression_reference`.
 - `time_regression_fitter.py` — wall time and peak memory of the shared regression fitter on fixed synthetic workloads (one session per family, 30 sessions, the calibration, a penalty selection, its tests), the first call apart from the rest, each case in its own pinned process, with the load average.
-- `write_regression_reference.py` — writes those cases' outputs to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
+- `write_regression_reference.py` — writes the outputs of the shared regression fitter's reference cases (`analysis/regression/reference_cases.py`: seeded inputs, one public entry each, and the rule that compares outputs with their references) to `tests/analysis/regression/data/numpy_reference/`, the fixtures `tests/analysis/regression/test_reference_fixtures.py` compares the fitter with.
 - `write_pipeline_map.py` — regenerates `docs/regression_pipeline_map.md`; `--check` fails on drift.
 - `write_epoch_register_doc.py` — rewrites the generated parts of `docs/epoch_register.md`; `--check` fails on drift.
-- `run_test_shards.py` — runs test files in parallel shards, one pytest process and one log each, balanced by the last run's times, and prints the failures at the end ([../tests/README.md](../tests/README.md), "Running in parallel shards").
 
 ### Developer checks (not on the path to a figure)
 - `audit_stop_table_reward_history.py` — a keyed-parity audit of a candidate stop table against its reference.

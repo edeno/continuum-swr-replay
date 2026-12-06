@@ -1,10 +1,9 @@
-"""Scripts are not libraries: only ``_``-prefixed script modules are importable.
+"""Scripts are not libraries: no script imports ``scripts``.
 
-Shared code belongs in the package (``src/continuum_swr_replay``) or in a
-``_``-prefixed module beside the scripts that share it, such as
-``scripts/checks/_report.py``. This test fails on any ``from scripts.<path> import``
-or ``import scripts.<path>`` in ``scripts/`` whose target module has no
-``_``-prefixed component, unless the (importing file, target module) pair is in
+Shared code belongs in the package (``src/continuum_swr_replay``), which a
+script imports without putting the repository root on ``sys.path``. This test
+fails on any ``from scripts.<path> import`` or ``import scripts.<path>`` in a
+file under ``scripts/``, unless the (importing file, target module) pair is in
 :data:`ALLOWED`. Tests may import scripts. The package may not import
 ``scripts`` at all (``test_import_layering``'s ``src_imports_no_scripts``).
 
@@ -31,18 +30,12 @@ def _script_imports(path: Path, root: Path = SCRIPTS) -> set[str]:
     return {m for m in imported_modules(path, root) if m.split(".")[0] == "scripts"}
 
 
-def _is_importable(target: str) -> bool:
-    """A script module may be imported only through a ``_``-prefixed component."""
-    return any(part.startswith("_") for part in target.split(".")[1:])
-
-
 @functools.cache
 def _forbidden_imports(root: Path = SCRIPTS) -> frozenset[tuple[str, str]]:
     return frozenset(
         (str(path.relative_to(root.parent)), target)
         for path in module_index(root).values()
         for target in _script_imports(path, root)
-        if not _is_importable(target)
     )
 
 
@@ -50,9 +43,8 @@ def test_no_script_imports_another_script_outside_the_allowlist():
     new = sorted(_forbidden_imports() - set(ALLOWED))
 
     assert new == [], (
-        "These import a script that is not a `_`-prefixed module. Move the shared "
-        "code into src/continuum_swr_replay or into a `_`-prefixed module beside "
-        f"the scripts that share it (see scripts/README.md): {new}"
+        "These import from scripts/. Move the shared code into "
+        f"src/continuum_swr_replay (see scripts/README.md): {new}"
     )
 
 
@@ -64,15 +56,11 @@ def test_the_allowlist_only_names_imports_that_exist():
 
 
 def test_the_rule_reads_the_module_not_the_imported_name(tmp_path):
-    """``_report`` is importable; a private name of a public script is not."""
-    assert _is_importable("scripts.checks._report")
-    assert _is_importable("scripts.decoding._decode_runner")
-    assert _is_importable("scripts.exploratory._statescript_contingency")
-    assert not _is_importable("scripts.detector_comparison.report_inventory_comparison")
-
+    """Any module of ``scripts``, ``_``-prefixed or not, inside a function or not,
+    is reported; an import of the package is not."""
     root = tmp_path / "scripts"
     for module in (
-        "checks/_report.py",
+        "checks/_helper.py",
         "detector_comparison/report_inventory_comparison.py",
         "detector_comparison/run_event_features.py",
         "replay_models/content/fit_replay_content_models.py",
@@ -81,19 +69,21 @@ def test_the_rule_reads_the_module_not_the_imported_name(tmp_path):
         (root / module).write_text("")
     probe = root / "checks" / "probe.py"
     probe.write_text(
-        "from scripts.checks import _report\n"
+        "from scripts.checks import _helper\n"
         "from scripts.detector_comparison import run_event_features\n"
         "from scripts.detector_comparison.report_inventory_comparison import _private\n"
+        "from continuum_swr_replay.runs import io\n"
         "def run():\n"
         "    import scripts.replay_models.content.fit_replay_content_models as fitter\n"
     )
     assert _script_imports(probe, root) == {
-        "scripts.checks._report",
+        "scripts.checks._helper",
         "scripts.detector_comparison.run_event_features",
         "scripts.detector_comparison.report_inventory_comparison",
         "scripts.replay_models.content.fit_replay_content_models",
     }
     assert _forbidden_imports(root) == {
+        ("scripts/checks/probe.py", "scripts.checks._helper"),
         ("scripts/checks/probe.py", "scripts.detector_comparison.run_event_features"),
         (
             "scripts/checks/probe.py",

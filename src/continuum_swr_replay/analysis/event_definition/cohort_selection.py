@@ -34,7 +34,7 @@ from continuum_swr_replay.analysis.constants import (
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 
 #: Column names a stop table carries for the absolute-time bounds of one
 #: immobility bout. Both are inclusive edges in seconds on the same clock as

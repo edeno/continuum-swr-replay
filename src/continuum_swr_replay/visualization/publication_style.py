@@ -269,8 +269,9 @@ def _line_outlines(text: Text) -> list[np.ndarray]:
     room below the baseline, turned by the text's angle. The lines of a text
     together fill its window extent; a slanted text's lines are slanted, not
     the upright box around them, and the empty corners beside a short line of
-    a text of several lines are no part of it. Corners in the order
-    bottom-left, bottom-right, top-right, top-left of the line.
+    a text of several lines are no part of it. An empty line (zero width)
+    draws nothing and gives no rectangle. Corners in the order bottom-left,
+    bottom-right, top-right, top-left of the line.
     """
     renderer = text.figure.canvas.get_renderer()  # type: ignore[union-attr]
     _, lines, descent = text._get_layout(renderer)  # type: ignore[attr-defined]
@@ -280,6 +281,8 @@ def _line_outlines(text: Text) -> list[np.ndarray]:
     up = np.array([-np.sin(angle), np.cos(angle)])
     outlines = []
     for _, (width, height), dx, dy in lines:
+        if width == 0:
+            continue
         corner = np.array([x + dx, y + dy]) - descent * up  # bottom left
         outlines.append(
             np.array(

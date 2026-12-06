@@ -17,17 +17,17 @@ from continuum_swr_replay.analysis.regression.interleaved import (
     _working_reml,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.mgcv_data_sets import make_data
 from continuum_swr_replay.analysis.regression.newton import NO_FINITE_MAXIMUM
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     PenaltySearchNotConverged,
 )
-from continuum_swr_replay.analysis.regression.responses import (
+from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG, in_float64
-from scripts.checks._mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
     agreement,

@@ -5,26 +5,25 @@ summary and filled with one."""
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
-    set_publication_style,
-)
-from scripts.figures import generate_figure07 as fig6  # noqa: E402
+from scripts.figures import generate_figure07 as fig6
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
 ANIMALS = ("a1", "a2", "a3")
@@ -179,18 +178,6 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
     return fig6.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
     )
-
-
-@pytest.fixture(autouse=True)
-def paper_style():
-    """Every test draws in the paper style. The script sets it once, when it
-    is imported, so a test that ran after the tests of another figure (or of
-    anything that changes ``rcParams``) drew in that style and its layout
-    checks depended on the order of the tests."""
-    with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
-        yield
 
 
 @pytest.fixture(scope="module")
@@ -469,6 +456,40 @@ def test_a_heldout_gain_outside_its_panels_axis_is_refused(inputs, entry):
     filled = fig6.Inputs(**{**inputs.__dict__, "heldout": heldout})
     with pytest.raises(ValueError, match="outside the axis"):
         fig6.generate_figure(filled)
+
+
+def test_the_gallery_is_written_only_into_a_folder_that_is_named(inputs, tmp_path):
+    """Without ``--gallery-dir`` the script writes the figure and its
+    provenance and nothing else; with it, the gallery and the examples table
+    go into that folder. The provenance names the figure's units itself, not
+    a path to the table."""
+    alone = tmp_path / "alone"
+    fig6.save(inputs, alone, Path("a_run"), None)
+    assert sorted(path.name for path in alone.iterdir()) == [
+        "figure07.pdf",
+        "figure07.png",
+        "figure07.provenance.json",
+    ]
+    assert list(tmp_path.iterdir()) == [alone]
+    record = json.loads((alone / "figure07.provenance.json").read_text())
+    assert "examples_table" not in record
+    assert record["mpfc_series_run"] == "a_run"
+
+    units = pd.DataFrame(
+        {"animal": ["a1", "a1"], "session_date": ["20200101"] * 2, "cell_id": [3, 5]}
+    )
+    chosen = fig6.Inputs(
+        **{**inputs.__dict__, "candidates": units, "figure_units": units.iloc[:1]}
+    )
+    gallery = tmp_path / "gallery"
+    fig6.save(chosen, tmp_path / "with", Path("a_run"), gallery)
+    names = {path.name for path in gallery.iterdir()}
+    assert {
+        "figure07_draft_example_gallery.pdf",
+        "figure07_draft_examples.csv",
+    } <= names
+    table = pd.read_csv(gallery / "figure07_draft_examples.csv")
+    assert list(table["in_figure"]) == [True, False]
 
 
 def test_the_gallery_has_a_page_per_pattern(inputs):

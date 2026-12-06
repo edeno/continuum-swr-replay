@@ -27,7 +27,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
   the own history) by its own REML, and keeps its own coefficients (`fit_day(choice="per_response")`, the
-  default; `regression.responses.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
+  default; `regression.response_search.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
   row of log penalties per cell. The project lead's decision (2026-12-02, replacing the choice pooled over
   the day's cells): a kernel is held at zero at both ends, so its penalty pulls the whole kernel to zero,
   and under the pooled choice the cells with no response set the day's value; on a simulated day of 10
@@ -218,6 +218,7 @@ and the variants, is in `mpfc_series.ALL_MODELS`.
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
 | The goodness of fit of a day fit | `analysis/replay_models/mpfc/mpfc_series_checks.py` |
 | The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
+| Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/synthetic_days.py` |
 | The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/mpfc_series_comparison.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
@@ -507,7 +508,7 @@ reference; in short:
   example `a1/20200101 fold 0: model 9/10 joint: fit 315.5 s, score 0.5 s, 30 of 30 cells fitted, 0 not
   converged`) and stores the records in the fold piece's provenance (`model_seconds`), from which the cost per
   model is read afterward.
-- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `mpfc_days.day_rows(7, n_visits=30,
+- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `synthetic_days.day_rows(7, n_visits=30,
   visit_s=1.5, epochs=3, events_per_visit=4, n_cells=30)` with `every_effect` drawn, 67,500 rows, 30 cells;
   ten compared models; one CPU process on 8 shared cores, the machine under other load, so a model's seconds
   vary by about 30 % between runs; a scratch script that is not kept in the repository). Seconds of
@@ -549,8 +550,8 @@ reference; in short:
   0.00114) parent.
 - **What a fold computes and the score does not read.** A fold fit's final step fits each cell at the chosen
   log penalties (needed: the score reads its coefficients) and, from that fit's `A`, the covariance, the edf
-  per block and the REML score (`responses._summarized`, no pass over the rows), then rotates the covariance
-  back (`_response_fits`) and keeps `in_null_space` and `at_boundary`. The score reads none of these. On the
+  per block and the REML score (`responses.summarized`, no pass over the rows), then rotates the covariance
+  back (`response_fits`) and keeps `in_null_space` and `at_boundary`. The score reads none of these. On the
   day above they took 10.7 s (summaries, 10 calls, the first with the compilation) and 0.8 s (the rotation)
   of the 1521 s fold, under 1 %. Neither `fit_day` nor the fitter has a way to skip them; an option
   (`summaries=False` through `fit_day`, `select_response_penalties` and `per_response.select_per_response`'s
@@ -641,7 +642,7 @@ seeds 31 to 35; mean gain per held-out spike over the cells of the five days, it
 The timing source (Q-kinds against Q-lfp-start) reads something only when the lead of a ripple over its
 event varies from event to event: with the synthetic days' constant 20 ms the gain was within +/-0.0005 under
 both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
-(`mpfc_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
+(`synthetic_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
 numbers from a scratch script that is not kept in the repository), the day mean gain of
 Q-kinds over Q-lfp-start per held-out spike was -0.017 and -0.0015 under `lfp_truth` (seeds 31 and 32; 2 and
 1 of 6 cells above 0) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
@@ -749,7 +750,7 @@ A full run on several cards, with the shared launcher (it prints each stage's pi
 it in tmux; one command can hold several stages, run in order):
 
 ```bash
-L=scripts/replay_models/rate/launch_rate_series.py
+L=scripts/replay_models/launch_series.py
 python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --go
 python $L --run-dir $R --stages fit --gpus 2 3 --workers-per-gpu 2 --go
 python $L --run-dir $R --stages read summarize checks checks_summary \
@@ -825,7 +826,7 @@ nothing in the result):
 
 ```bash
 M=scripts/replay_models/mpfc
-L=scripts/replay_models/rate/launch_rate_series.py
+L=scripts/replay_models/launch_series.py
 D=Processed-Data/replay_content/models_mpfc_series
 
 # the fits, the readings and the checks (draft1)
@@ -857,8 +858,8 @@ run, pin its two folders in `paths.py`.
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
 `draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
-gallery and the examples table go to `--gallery-dir` (by default
-`.claude/research/2026-12-03-mpfc-series/figure07_draft/`, a folder git ignores: an output, not a source). It replaced
+gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
+folder for them (an aid for choosing the examples, not committed). It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
@@ -881,8 +882,8 @@ events of each kind reaching them; a kernel's strength is its largest |log rate 
 band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
 animals with the fewest columns first, chosen among the group's ten strongest units (the gallery's; the cut is
-widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance and
-`figure07_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
+widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance
+(`figure_units`) and, with `--gallery-dir`, in `figure07_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 
 The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, which has the three kernels and

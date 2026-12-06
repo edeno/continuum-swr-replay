@@ -31,7 +31,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
 
 
@@ -64,6 +63,7 @@ def freeze(label: str) -> Path:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--label", default="v5", help="baseline label (dir suffix)")
     args = parser.parse_args(argv)

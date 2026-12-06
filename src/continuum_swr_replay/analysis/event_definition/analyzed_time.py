@@ -97,13 +97,13 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     SwrSourceError,
     swr_epoch_id_of_session,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.decoding.identifiers import parse_nwb_filename
 from continuum_swr_replay.intervals import as_frame, interval_mask
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.io import (
     SWR_SOURCE_ATTR,
     publish_canonical,

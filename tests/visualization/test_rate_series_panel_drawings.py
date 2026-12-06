@@ -11,34 +11,34 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (
     series_comparison as sc,
 )
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (
     series_run_reader as reader,
 )
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rsc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,
 )
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import figure_utilities
+from continuum_swr_replay.visualization import (
     rate_series_panels as figure,
 )
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import (
     series_figure_standards as sfs,
 )
-from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.palettes import COLORS
+from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
-from tests.support._rate_series_summaries import (  # noqa: E402
+from tests.support._rate_series_summaries import (
     ANIMALS,
     RUN_PLAN,
     artist,

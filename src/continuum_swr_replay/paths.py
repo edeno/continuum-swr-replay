@@ -32,44 +32,82 @@ from pathlib import Path
 
 __all__ = [
     "ROOT_DIR",
-    "ARTIFACT_INTERVALS_RUN",
-    "BASENAME_TO_TABLE",
-    "CANONICAL_TABLES",
-    "CANONICAL_TABLE_BASENAMES",
-    "CONTENT_SERIES_HELDOUT",
-    "CONTENT_SERIES_RUN",
-    "EVENT_FEATURES_RUN",
-    "MANUSCRIPT",
-    "MEMORYLESS_PILOT_RUN",
-    "MPFC_SERIES_HELDOUT",
-    "MPFC_SERIES_RUN",
-    "PROCESSED_DATA_DIR_ENV",
-    "QVALS_STANDARDIZATION_REFERENCE",
-    "RATE_SERIES_HELDOUT",
-    "RATE_SERIES_RUN",
-    "STANDARDIZATION_REFERENCE",
-    "STATE_EVIDENCE_RUN",
-    "STATE_SPACE_FEATURES_RUN",
     "SUMMARY_DIR",
-    "SWR_INVENTORY_RUN",
     "TEX_PATH",
-    "artifact_intervals_root",
-    "carey_root",
-    "detection_comparison_dir",
-    "event_features_root",
-    "event_spike_evidence_dir",
-    "figure_dir",
-    "inventory_comparison_root",
-    "memoryless_root",
+    "MANUSCRIPT",
+    "PROCESSED_DATA_DIR_ENV",
+    "SWR_INVENTORY_RUN",
+    "ARTIFACT_INTERVALS_RUN",
+    "EVENT_FEATURES_RUN",
+    "STATE_SPACE_FEATURES_RUN",
+    "STATE_EVIDENCE_RUN",
+    "MEMORYLESS_PILOT_RUN",
+    "RATE_SERIES_RUN",
+    "CONTENT_SERIES_RUN",
+    "RATE_SERIES_HELDOUT",
+    "CONTENT_SERIES_HELDOUT",
+    "MPFC_SERIES_RUN",
+    "MPFC_SERIES_HELDOUT",
+    "BRAIN_STATE_REFERENCE_DIR",
+    "EVENT_GAMMA_DIR",
+    "RIPPLE_CLASS_STRUCTURE_DIR",
+    "NONLOCAL_BY_SIGNAL_DIR",
+    "STATE_BY_SIGNAL_DIR",
+    "EXAMPLE_SESSION_DIR",
+    "EVENT_GAMMA_TRIGGER_WINDOWS_DIR",
+    "EVENT_TRIGGER_WINDOWS_DIR",
+    "NONLOCAL_PROBABILITY_DIR",
+    "EVENT_RULE_SWEEP_DIR",
+    "EVENT_START_REST_THETA_DIR",
+    "EVENT_SPEED_DIR",
+    "CONTENT_ALONG_ARMS_DIR",
+    "CONTENT_MASS_ALONG_ARMS_DIR",
+    "EVENT_PROPERTY_BOOTSTRAP_DIR",
+    "DECODER_QUALITY_DIR",
+    "STATE_EVIDENCE_DIR",
+    "STATE_CALIBRATION_IN_VISITS_DIR",
+    "NL_BOUTS_BY_SWR_STEM",
+    "EVENT_LIKELIHOOD_ADVANTAGE_DIR",
+    "EVENT_TETRODE_HOLDOUT_DIR",
+    "EVENT_NONLOCAL_RESTRICTION_DIR",
+    "EVENT_NONLOCAL_RESTRICTION_WINDOWS_DIR",
+    "EVENT_NONLOCAL_RESTRICTION_HELDOUT_EVENTS_DIR",
+    "EVENT_BIN_FACTS_DIR",
+    "EVENT_PARTICIPATION_DIR",
+    "PARTICIPATION_NAME",
+    "TETRODE_HOLDOUT_NAME",
+    "NONLOCAL_RESTRICTION_NAME",
+    "NONLOCAL_RESTRICTION_BINS_NAME",
+    "NONLOCAL_RESTRICTION_WINDOWS_NAME",
+    "HELDOUT_EVENTS_NAME",
+    "CANONICAL_EVENTS_FOUND_NAME",
+    "HELDOUT_TIME_SUMS_NAME",
+    "BIN_FACTS_NAME",
+    "EVENT_CONTENT_PLACE_RATE_DIR",
+    "CONTENT_PLACE_RATE_NAME",
+    "EXPOSURE_IN_VISITS_DIR",
+    "CANONICAL_TABLES",
+    "BASENAME_TO_TABLE",
+    "CANONICAL_TABLE_BASENAMES",
+    "STANDARDIZATION_REFERENCE",
+    "QVALS_STANDARDIZATION_REFERENCE",
     "processed_data_dir",
+    "replay_content_dir",
     "rate_series_root",
-    "rate_series_run_dir",
     "content_series_root",
+    "mpfc_series_root",
+    "rate_series_run_dir",
     "content_series_run_dir",
     "mpfc_series_run_dir",
     "series_heldout_dir",
-    "replay_content_dir",
+    "detection_comparison_dir",
     "swr_inventory_root",
+    "memoryless_root",
+    "carey_root",
+    "inventory_comparison_root",
+    "event_features_root",
+    "artifact_intervals_root",
+    "event_spike_evidence_dir",
     "table_path",
 ]
 
@@ -534,32 +572,6 @@ def __getattr__(name: str) -> Path:
     if name in _LEGACY_ROOTS:
         return _LEGACY_ROOTS[name]()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def figure_dir(topic: str, root: Path | None = None) -> Path:
-    """Return the figure directory for `topic` beside data root `root`.
-
-    Figures land at ``<root>.parent / "paper" / "figures" / <topic>``, beside
-    the data they were drawn from, not at ``parameters.FIGURE_DIR``. On the
-    default root the two are the same folder; a run on another root
-    (``CSR_PROCESSED_DATA_DIR``, e.g. a ``run_refits`` staging run) writes its
-    figures beside that root instead. That keeps the paper's figures only when
-    the staging root's parent is not the repository, and two roots that share
-    a parent share a figure folder.
-
-    Parameters
-    ----------
-    topic : str
-        The figure topic subdirectory, e.g. ``"rate"``.
-    root : Path, optional
-        The processed-data root; :func:`processed_data_dir` when None,
-        resolved at the call.
-
-    Returns
-    -------
-    Path
-    """
-    return (root or processed_data_dir()).parent / "paper" / "figures" / topic
 
 
 CANONICAL_TABLES: tuple[str, ...] = (

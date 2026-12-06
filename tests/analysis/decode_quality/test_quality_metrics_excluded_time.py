@@ -28,23 +28,16 @@ from tests.support._excluded_time_frames import (
 POINT_WISE = {
     "compute_local_decoding_error": {},  # B1
     "compute_calibration_curve": {},  # B6
-    "compute_behavior_state_breakdown": {},  # C2
-    "compute_running_error_tail": {},  # C4
-    "compute_error_by_track_segment": {},  # C5
-    "compute_no_spike_firing_correspondence": {},  # C6
 }
 
 RUN_LABELING = {
     "compute_state_fraction_during_movement": {},  # B4
-    "compute_non_local_during_movement": {},  # C1
-    "compute_bout_nonlocal_dominance": {"min_bout_duration_sec": 0.1},  # C3
 }
 
 EVERY_COMPUTE = [
     *POINT_WISE,
     *RUN_LABELING,
     "compute_non_local_event_context",  # C7
-    "compute_session_quality_summary",
 ]
 
 
@@ -92,27 +85,6 @@ def test_a_collapse_run_across_excluded_time_is_two_episodes():
     assert result.loc["a", "n_moving_bins"] == 700 - 150
     assert result.loc["b", "n_collapse_episodes"] == 1
     assert result.loc["b", "max_collapse_duration_sec"] == pytest.approx(140 / FS)
-
-
-def test_the_non_local_runs_during_movement_split_at_excluded_time():
-    """C1: two 20-bin runs over 550 analyzed moving bins."""
-    result = qm.compute_non_local_during_movement(two_sessions()).set_index("animal")
-
-    assert result.loc["a", "n_nonlocal_movement_events"] == 2
-    assert result.loc["a", "nonlocal_movement_fraction"] == pytest.approx(40 / 550)
-    assert result.loc["a", "nonlocal_movement_rate_per_min"] == pytest.approx(
-        2 / (550 / FS / 60.0)
-    )
-
-
-def test_the_running_bouts_split_at_excluded_time():
-    """C3: bins 0-199, 250-399 and 500-699."""
-    result = qm.compute_bout_nonlocal_dominance(
-        two_sessions(), min_bout_duration_sec=0.1
-    ).set_index("animal")
-
-    assert result.loc["a", "n_running_bouts"] == 3
-    assert result.loc["b", "n_running_bouts"] == 1
 
 
 def test_the_event_context_inherits_the_rule_from_the_labels():

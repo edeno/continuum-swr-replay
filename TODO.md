@@ -66,17 +66,6 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 ## Reported values
 
-- [ ] **Scripts and figures that compute a reported statistic themselves.** Each
-  summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d call them.
-  These still hold their own copy; make each call the function, comparing its
-  output before and after on the cluster:
-  - events: `scripts/event_evidence/analyze_event_spike_evidence.py` (per-epoch and
-    per-animal medians written to CSVs nothing reads).
-
-  *When:* at each figure's or report's next regeneration.
-
-
 - [ ] **Refit after the one-owner merge, with the changes that wait for it.** The
   user decided (2026-11-12) to refit once `one-owner` is on master. Land the code changes that can only be proven by a refit
   (its scope note is not in the repository): one seed
@@ -255,7 +244,7 @@ The review of the restriction and held-out tetrode runs before the
 - [ ] **A branch only a test uses.** `regression/folds.py:capped_groups`' `max_segment_s=None`
   (every segment whole) is used only by a test.
   *When:* at the next change to `capped_groups`.
-- [ ] **`--shards` values not below `--n-shards`.** `_per_event_run.select_epochs` selects
+- [ ] **`--shards` values not below `--n-shards`.** `analysis/event_evidence/per_event_run.select_epochs` selects
   nothing, without a message, for a shard that is not below `--n-shards`.
   *When:* at the next change to the shared runner arguments.
 - [ ] **The "block" names.** `tetrode_holdout.fold_blocks`, `FoldTerms.block` and the
@@ -298,7 +287,7 @@ The review of the restriction and held-out tetrode runs before the
   in `settings`.
   *When:* before the next re-decode, or when one of these runners is resumed across one or
   across a change to its scoring code.
-- [ ] **One GPU-per-worker setup.** `scripts/event_evidence/_per_event_run.use_gpu` repeats the
+- [ ] **One GPU-per-worker setup.** `analysis/event_evidence/per_event_run.use_gpu` repeats the
   environment setup and device check of `runs/device.configure_jax_gpu`, which it cannot call
   because that allows one process per card. Move the shared part into `runs/device` and have
   both use it.
@@ -306,8 +295,11 @@ The review of the restriction and held-out tetrode runs before the
 
 ## Checks
 
-- [ ] **Type checking.** `mypy src/` reports about 400 errors in 90 files.
-  Fix them, then add mypy to CI and pre-commit.
+- [ ] **Type checking.** `mypy src/` reported 1,305 errors in 158 of 321 files
+  on 2026-12-05, most of them in `analysis/replay_models` (627) and `analysis/regression` (405);
+  `data_loaders`, `tables`, `decoding`, `analysis/decode_quality` and `analysis/event_definition` have 10 or fewer
+  each. The configuration in `pyproject.toml` (`disallow_untyped_defs`) asks for more than the code meets. Fix the
+  nearly clean packages and check those in CI with per-package overrides, then the rest.
   *When:* as a separate cleanup, before mypy is relied on.
 - [ ] **Pin GitHub Actions to commit SHAs.** The workflows use version tags
   (`@v4`), which the action's owner can move.

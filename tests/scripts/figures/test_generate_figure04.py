@@ -14,23 +14,23 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.content_along_arms_panels import (  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization import (
+    draft_inputs,
+)
+from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     draft_note,
-    set_publication_style,
 )
-from scripts.figures import _draft_inputs  # noqa: E402
-from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
+from tests.scripts.figures.test_figure_script_fixes import (
     _distance,
     _spider_track,
 )
@@ -96,8 +96,6 @@ def drawn(figure):
     """The figure drawn once, in the paper style with DejaVu Sans;
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(_events())
         yield fig
@@ -205,7 +203,7 @@ def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
 
 def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
     monkeypatch.setattr(figure, "read_event_inputs", _read)
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
     record = json.loads((tmp_path / "out" / "figure04.provenance.json").read_text())
@@ -214,12 +212,10 @@ def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
 
 
 def test_the_draft_mark_is_drawn_under_the_panels(figure, monkeypatch):
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         fig = figure.generate_figure(_read())
-        _draft_inputs.DraftReading(True).finish(fig, {})
+        draft_inputs.DraftReading(True).finish(fig, {})
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     assert mark.get_text() == draft_note(1)
     fig.draw_without_rendering()
@@ -262,7 +258,7 @@ def test_without_draft_other_epochs_content_files_are_refused(
     from continuum_swr_replay.data_loaders import epoch_register
 
     monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
-    for module in (epoch_register, _draft_inputs):
+    for module in (epoch_register, draft_inputs):
         monkeypatch.setattr(
             module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
         )
@@ -284,7 +280,7 @@ def test_without_draft_other_epochs_content_files_are_refused(
 
     monkeypatch.setattr(figure, "content_mass_along_arms", reader)
     with pytest.raises(Read) as read:
-        figure.read_event_inputs(_draft_inputs.DraftReading(True))
+        figure.read_event_inputs(draft_inputs.DraftReading(True))
     assert read.value.args == (
         ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
         ["a", "a"],

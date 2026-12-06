@@ -58,7 +58,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 from .visit_rate import EXPOSURE, LEAVING, VisitRateSettings, cell_index, clock_cells

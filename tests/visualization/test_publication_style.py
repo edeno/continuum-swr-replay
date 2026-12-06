@@ -7,11 +7,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
 from continuum_swr_replay.visualization.publication_style import (
-    check_journal_limits,  # noqa: E402
+    check_journal_limits,
 )
 
 
@@ -66,6 +66,26 @@ def test_crowded_texts_names_the_texts_that_run_into_each_other():
     ax.text(0.53, 0.5, "second", ha="left")
     ax.text(0.05, 0.9, "apart")
     assert _texts(crowded_texts(fig)) == {frozenset({"first", "second"})}
+    plt.close(fig)
+
+
+def test_an_empty_line_of_a_text_is_no_rectangle():
+    """A label with an empty line ("one\\n\\ntwo") has a line of zero width,
+    which draws nothing: it is measured against no text (it gave a rectangle
+    with no sides, and a division by zero), and the label's other lines are."""
+    import warnings
+
+    from continuum_swr_replay.visualization.publication_style import crowded_texts
+
+    fig, ax = plt.subplots(figsize=(3, 2), layout="none")
+    ax.axis("off")
+    ax.text(0.50, 0.5, "one\n\ntwo", ha="left")
+    ax.text(0.53, 0.5, "second", ha="left")
+    ax.text(0.05, 0.9, "apart")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        gaps = crowded_texts(fig)
+    assert _texts(gaps) == {frozenset({"one\n\ntwo", "second"})}
     plt.close(fig)
 
 

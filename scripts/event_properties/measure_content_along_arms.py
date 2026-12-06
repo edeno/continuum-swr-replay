@@ -21,10 +21,8 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import sys
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -50,11 +48,9 @@ from continuum_swr_replay.runs.io import (
     sha256_file,
     write_json,
 )
+from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.tables.io import write_table
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
 
 
 def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:

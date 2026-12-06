@@ -13,6 +13,9 @@ package may import it.
   term and shared by the sessions (pooled), from a grid start.
 - ``responses``: many responses on one shared design, each with its own
   coefficients and its own columns, and REML pooled over the responses.
+- ``response_search``: the entry of the many-responses choice of penalties
+  (``select_response_penalties``), above ``responses``, ``interleaved`` and
+  ``per_response``, whose searches it runs.
 - ``pspline``: the cubic B-spline basis on fixed, equally spaced knots, its
   second-order difference penalty and the sum-to-zero constraint.
 - ``terms``: the model terms, the design they build on the pooled rows, the
@@ -42,6 +45,9 @@ package may import it.
   other modules do not.
 - ``padding``: rows and groups padded to bucket sizes, with the weight that
   marks the real rows.
+- ``reference_cases`` and ``mgcv_data_sets``: reference code for the checks,
+  the fitter's seeded reference cases and the rule that compares them, and the
+  synthetic data sets of the mgcv comparisons.
 
 Submodules are imported by name; nothing is re-exported here.
 """

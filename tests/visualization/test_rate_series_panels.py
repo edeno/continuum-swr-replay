@@ -8,15 +8,15 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay.visualization import rate_series_panels as rsp  # noqa: E402
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import rate_series_panels as rsp
+from continuum_swr_replay.visualization import (
     series_figure_standards as sfs,
 )
-from tests.support._rate_series_summaries import (  # noqa: E402
+from tests.support._rate_series_summaries import (
     assert_support,
     assert_wells,
     summary_tables,

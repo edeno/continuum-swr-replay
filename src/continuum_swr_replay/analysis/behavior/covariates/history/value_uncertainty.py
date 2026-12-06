@@ -10,10 +10,10 @@ import pandas as pd
 from continuum_swr_replay.analysis.behavior.design_constants import (
     N_REWARD_LAGS,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     WELL_ARMS,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ._common import prepare_port_experiences

@@ -6,25 +6,24 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from pathlib import Path  # noqa: E402
+from pathlib import Path
 
-import matplotlib.collections  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.collections
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.analysis.event_evidence import heldout_runs  # noqa: E402
-from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence import heldout_runs
+from continuum_swr_replay.reported import inputs as stored_inputs
+from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     check_journal_limits,
     drawn_extent,
-    set_publication_style,
 )
-from scripts.figures import generate_supp_figure02 as figure  # noqa: E402
-from tests.support._figure02_tables import (  # noqa: E402
+from scripts.figures import generate_supp_figure02 as figure
+from tests.support._figure02_tables import (
     GAIN_SPLIT,
     OUTSIDE,
     assert_spread_about,
@@ -34,7 +33,7 @@ from tests.support._figure02_tables import (  # noqa: E402
     measure_rows,
     outside_rows,
 )
-from tests.support._tetrode_holdout_tables import run_table  # noqa: E402
+from tests.support._tetrode_holdout_tables import run_table
 
 TRIAL_FOLD_SETTINGS = {"n_folds": 5, "fold_design": "trials"}
 MARGINS = {0.1: [0.022, 0.019, 0.026, 0.030, 0.021]}
@@ -188,7 +187,7 @@ def _sweep() -> pd.DataFrame:
 
 def _calibration() -> pd.DataFrame:
     """The in-visit calibration's bins (the builder test's)."""
-    from tests.reported.test_reported_events_values import _state_calibration
+    from tests.reported.events.test_reported_events_values import _state_calibration
 
     return _state_calibration()[0]
 
@@ -221,7 +220,7 @@ def _four_decoders():
     from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
         swr_allowed_statistics,
     )
-    from tests.reported.test_reported_events_values import _swr_allowed_inputs
+    from tests.reported.events.test_reported_events_values import _swr_allowed_inputs
 
     sums, bin_s, events = _swr_allowed_inputs()
     return swr_allowed_statistics(events, sums, bin_s)
@@ -270,16 +269,6 @@ def test_the_layout_settles_in_the_font_of_a_machine_without_arial():
     with matplotlib.rc_context({"font.family": "DejaVu Sans"}):
         fig = figure.generate_figure(_statistics())
     plt.close(fig)
-
-
-@pytest.fixture(scope="module", autouse=True)
-def paper_style():
-    """The paper figures' style, which the script sets in ``main`` and not at
-    import: set here for every test of the module, and undone after it."""
-    with plt.rc_context():
-        figure.figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
-        yield
 
 
 @pytest.fixture(scope="module")

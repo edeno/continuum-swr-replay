@@ -5,10 +5,10 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.trial_clocks import (
     outcome_known_times_from_task_visits,
 )
-from continuum_swr_replay.tables.columns import require_columns
 
 
 def trial_arrival_times(trials: pd.DataFrame) -> np.ndarray:

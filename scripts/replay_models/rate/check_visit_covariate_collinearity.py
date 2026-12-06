@@ -104,7 +104,6 @@ from continuum_swr_replay.tables.session_keys import (
     subset_max_per_animal,
 )
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
 
 #: This visit's outcome (1 rewarded, 0 not), the model's column.
@@ -308,6 +307,7 @@ def gate_tables(visits: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, dict]
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(

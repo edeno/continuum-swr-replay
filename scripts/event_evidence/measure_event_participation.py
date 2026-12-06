@@ -41,7 +41,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import sys
 import time as clock
 from pathlib import Path
 
@@ -64,6 +63,15 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
 from continuum_swr_replay.analysis.event_evidence import participation as pt
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    add_run_arguments,
+    configure_logging,
+    event_table_path,
+    file_input,
+    gather,
+    run,
+    select_epochs,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
     event_bins,
@@ -84,18 +92,6 @@ from continuum_swr_replay.paths import (
 from continuum_swr_replay.runs.io import output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
-    add_run_arguments,
-    event_table_path,
-    file_input,
-    gather,
-    run,
-    select_epochs,
-)
 
 PRODUCED_BY = produced_by(__file__)
 SEED = 20261118
@@ -210,6 +206,7 @@ def run_epoch(epoch_id: str, event_table: Path, data_dir: Path, output: Path) ->
 
 
 def main(argv: list[str] | None = None) -> None:
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

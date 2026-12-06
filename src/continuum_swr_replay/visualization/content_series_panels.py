@@ -165,22 +165,16 @@ CLASS_TINTS = {
 EVEN_SHARE = 1 / len(ALL_ARMS)
 
 
-def draw_even_share(
-    ax: Axes, label: bool = False, level: float = EVEN_SHARE, outside: bool = False
-) -> None:
+def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) -> None:
     """The dashed line at ``level`` (by default :data:`EVEN_SHARE`, the share
     per arm; a class's share is its arms over nine: ``plain_shares
     .mean_class_arms``) (``gid`` ``"even share"``), and with ``label`` its
-    name, "even": at the axes' right end above it, or with ``outside`` 3 pt
-    right of the axes' right edge, centered on the line."""
+    name, "even", 3 pt right of the axes' right edge, centered on the line."""
     ax.axhline(level, color=REFERENCE_COLOR, ls="--", lw=0.6, gid="even share")
     if label:
-        offset, ha, va = (
-            ((3, 0), "left", "center") if outside else ((-1, 1), "right", "bottom")
-        )
         ax.annotate(
             "even", (1.0, level), xycoords=ax.get_yaxis_transform(),
-            xytext=offset, textcoords="offset points", ha=ha, va=va,
+            xytext=(3, 0), textcoords="offset points", ha="left", va="center",
             fontsize=SMALL_SIZE, color=REFERENCE_COLOR, gid="even share|label",
         )  # fmt: skip
 
@@ -1192,32 +1186,22 @@ def draw_classes(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) -
     class; the arms of wells in the other patches together), a thin line per
     animal and the mean over the animals thick, both kinds overlaid in their
     colors (the data alone, no model: the lead, 2026-12-04); merged first
-    cells drawn flat; the even share of the class dashed (:func:`even_class_share`),
-    named "even" where its level is new (the first group, and the other
-    patches' arms): right of the first group's cell until leaving, on the
-    line, and in the last group's cell since arrival, at its right end above
-    the line (right of the last group it would lie past the page's width
-    and narrow every panel); the first second after arrival shaded, "few events" named
+    cells drawn flat; the even share of the class dashed in every cell
+    (:func:`even_class_share`), named "even" once, right of the first group's
+    cell until leaving, on the line; the first second after arrival shaded, "few events" named
     once; the group's title in the class's color of Figure 4d; one y axis from 0
     to at least :data:`B_TOP`, labeled once."""
     every = []
-    named = set()
     for g, (klass, stem, title) in enumerate(B_GROUPS):
         cells = [axes[f"class_{stem}_{clock}"] for clock in CLOCKS]
         even = even_class_share(tables, klass)
-        new_level = round(even, 6) not in named
-        named.add(round(even, 6))
-        last = g == len(B_GROUPS) - 1
         for ax, clock in zip(cells, CLOCKS, strict=True):
             for kind in KINDS:
                 draw_observed_shares(
                     ax, tables, kind, clock, [(klass, "all")], tinted=False,
                     value=SHARE, flat=True,
                 )  # fmt: skip
-            named_here = clock == ("arrival" if last else "leaving")
-            draw_even_share(
-                ax, label=new_level and named_here, level=even, outside=not last
-            )
+            draw_even_share(ax, label=g == 0 and clock == "leaving", level=even)
             clock_cell(ax, clock, joined_left=clock == "leaving")
         shade_few_events(cells[0], note=g == 0)
         pair_title(

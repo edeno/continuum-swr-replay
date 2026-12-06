@@ -63,8 +63,6 @@ from __future__ import annotations
 import argparse
 import logging
 import string
-import sys
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -184,6 +182,11 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+    stored_input,
+)
 from continuum_swr_replay.visualization.evidence_drawings import (
     draw_left_out_test,
     draw_restriction_test,
@@ -242,20 +245,6 @@ from continuum_swr_replay.visualization.signal_share_panels import (
     draw_share_by_signal,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    DraftReading,
-    stored_input,
-)
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 FIGURE = "Figure 2"
 """The figure's name in its refusals (``reported.inputs.panel_refusal``)."""
@@ -474,7 +463,7 @@ def read_inputs(
     nwb_file_name, epoch_name : str
         The example session (panels a and b).
     reading : DraftReading, optional
-        How the inputs are read (``_draft_inputs.DraftReading``; in full by
+        How the inputs are read (``draft_inputs.DraftReading``; in full by
         default). A draft (``--draft``) reads the event table's events of the
         epoch register's analyzed epochs and those epochs' part of each
         per-epoch input (the ``draft`` readers of ``reported.inputs`` and
@@ -644,7 +633,7 @@ the example session."""
 def input_record(nwb_file_name: str, epoch_name: str) -> dict:
     """What the figure read, to save beside it (``figure02.provenance.json``):
     the example session, and each of :data:`FIGURE_INPUTS` with the sha256 of
-    its file or of its folder's manifest (``_draft_inputs.stored_input``)."""
+    its file or of its folder's manifest (``draft_inputs.stored_input``)."""
     inputs = default_inputs()
     return {
         "example_session": {"nwb_file_name": nwb_file_name, "epoch_name": epoch_name},
@@ -1660,6 +1649,13 @@ def generate_figure(inputs: dict) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

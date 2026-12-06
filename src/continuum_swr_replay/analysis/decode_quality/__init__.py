@@ -1,9 +1,7 @@
 """Is the decode trustworthy: the decoder's accuracy, states and posteriors.
 
 - ``quality_metrics``: local decoding error, state fractions, calibration and
-  the per-session quality summary (``compute_session_quality_summary``).
-- ``hpc_raw_stats``: raw-data statistics and flags of the clusterless decode,
-  and the discrete-state transition matrix.
+  the non-local event context.
 - ``posterior_analysis``: posterior summaries (MAP speed, HPD, the
   conditional non-local posterior).
 

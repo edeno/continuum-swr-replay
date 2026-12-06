@@ -15,25 +15,23 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay import paths
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
-    set_publication_style,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     LEFT,
     RIGHT,
 )
-from tests.support._content_series_summaries import (  # noqa: E402
+from tests.support._content_series_summaries import (
     heldout_tables,
     summary_tables,
 )
-from tests.support._rate_series_summaries import write_run  # noqa: E402
+from tests.support._rate_series_summaries import write_run
 
 
 @pytest.fixture(scope="module")
@@ -83,8 +81,6 @@ def drawn(figure):
     """The figure drawn once, in the paper style with DejaVu Sans;
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(_content(figure))
         yield fig

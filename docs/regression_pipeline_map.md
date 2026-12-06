@@ -28,12 +28,6 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 `peri_switch_index`, `add_experienced_value_columns`, `add_beta_belief_entropy`, `canonicalize_behavior_model_columns`, `assign_stops_to_trials`, `prepare_model_values`, `build_animal`, `stop_mapping_agreement`, `require_complete_mapping`, `standardize_qvals_table`, `write_qvals_outputs`
 
-### `src/continuum_swr_replay/analysis/decode_quality/hpc_raw_stats.py`
-
-Raw-data quality statistics for hippocampal clusterless decoding.
-
-`extract_discrete_transition_matrix`, `compute_hpc_raw_stats_single`, `check_transition_matrix_flags`, `apply_raw_stats_flags`
-
 ### `src/continuum_swr_replay/analysis/decode_quality/nonlocal_probability.py`
 
 How the immobile time inside the well visits is spread over non-local probability.
@@ -50,7 +44,7 @@ Analysis of decoded posterior distributions.
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence`, `compute_non_local_event_context`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`, `compute_session_quality_summary`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_event_context`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -64,6 +58,18 @@ The artifact detector's features: S window spectra, J5 and L20 steps, spike line
 
 `robust_scale`, `window_valid`, `window_centers`, `window_band_power`, `channel_specificity`, `level_jump`, `level_shift`, `robust_jump`, `reference_jump`, `persistent_step_count`, `nearest_mark_distance`, `spike_lines`
 
+### `src/continuum_swr_replay/analysis/detection/artifacts/lfp_inputs.py`
+
+The reference electrodes' LFP the artifact detector reads.
+
+`reference_lfp`
+
+### `src/continuum_swr_replay/analysis/detection/carey_epoch.py`
+
+One epoch's Carey detection, on the SWR source run's inputs.
+
+`detect_carey_epoch`
+
 ### `src/continuum_swr_replay/analysis/detection/detection_inputs.py`
 
 What the replay detection runners read from a saved HPC decode and from each other.
@@ -76,6 +82,12 @@ The paper's non-local event detector applied to a decode, on one time-indexed fr
 
 `theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`
 
+### `src/continuum_swr_replay/analysis/detection/observed_stretches.py`
+
+Where a detector could detect, as the detection runners write it.
+
+`stretch_table`
+
 ### `src/continuum_swr_replay/analysis/detection/ripple_tetrodes.py`
 
 Rule R-T: per epoch, keep the CA1 band tetrodes that ripple with the rest.
@@ -87,6 +99,12 @@ Rule R-T: per epoch, keep the CA1 band tetrodes that ripple with the rest.
 The simulated run of Figure 1, decoded by the switching state-space model.
 
 `splice_remote_stationary`, `make_example_detector`, `estimate_state_space_model`, `SimulatedRun`, `DecodedSimulation`, `spike_span`, `spike_free_span`, `simulate_run`, `StateSpaceDecode`, `read_state_space_decode`, `simulate_and_decode`
+
+### `src/continuum_swr_replay/analysis/detection/swr_epoch.py`
+
+One epoch's SWR detection: the four detectors on shared inputs.
+
+`observation_table`, `measured_rate`, `choose_zugaro_channel`, `detection_channels`, `filter_detected_events`, `detect_swr_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`
 
@@ -202,6 +220,12 @@ Tetrode participation and spike rate of non-local events, against Local rest.
 
 `local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`
 
+### `src/continuum_swr_replay/analysis/event_evidence/per_event_run.py`
+
+What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
+
+`configure_logging`, `event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/restriction_totals.py`
 
 The non-local restriction contrasts over all immobile time, and outside SWRs.
@@ -225,6 +249,12 @@ Shared content: during an event, do the tetrodes point to the same remote place?
 Spike evidence of non-local events: does the prior-excluded spike likelihood favor the decoded location over the animal's?
 
 `build_session_events`, `stored_likelihood_columns`, `stored_event_likelihood`, `window_spike_counts`, `event_metrics`, `with_event_ids`, `in_analyzed_subset`
+
+### `src/continuum_swr_replay/analysis/event_evidence/spike_evidence_epoch.py`
+
+One epoch's spike-evidence metrics: its sampled events, each scored.
+
+`load_marks`, `events_with_map_in_left_out_bins`, `analyze_session`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/tetrode_holdout.py`
 
@@ -560,13 +590,19 @@ How much each group of a fit's rows moves the fit: leave-one-group-out influence
 
 The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
 
-`InterleavedControl`, `InterleavedSearch`, `interleaved_search`
+`InterleavedControl`, `InterleavedSearch`, `saturated`, `working_each`, `steps_each`, `relative_change`, `stopped`, `to_halve`, `interleaved_search`
 
 ### `src/continuum_swr_replay/analysis/regression/likelihoods.py`
 
 Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
 `Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
+
+### `src/continuum_swr_replay/analysis/regression/mgcv_data_sets.py`
+
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+
+`stop_bins`, `bins_of`, `make_data`
 
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 
@@ -582,7 +618,7 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 ### `src/continuum_swr_replay/analysis/regression/per_response.py`
 
-Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.responses.select_response_penalties` with ``choice="per_response"``).
+Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.response_search.select_response_penalties` with ``choice="per_response"``).
 
 `PerResponseInterleaved`, `PerResponseFit`, `select_per_response`, `fit_each_response`
 
@@ -598,17 +634,29 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 `NoFit`, `PenaltySet`, `PenaltyEntry`, `reml_outcomes`, `FitRecord`
 
+### `src/continuum_swr_replay/analysis/regression/reference_cases.py`
+
+Reference cases of the shared regression fitter, and the rule that compares them.
+
+`plain`, `differences`, `run`
+
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
 Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
 
-`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+
+### `src/continuum_swr_replay/analysis/regression/response_search.py`
+
+The entry of the many-responses fitter: one log penalty per block, by REML pooled over the responses, or each response its own, by the nested or the interleaved search.
+
+`select_response_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/responses.py`
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`, `weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -650,12 +698,6 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 `run_build_qvals_table`, `main`
 
-### `scripts/decoding/_decode_runner.py`
-
-The flow of a decode runner, and the record of what a runner sets.
-
-`save_results_and_model`, `organize_results`, `run_decode`, `parse_decode_args`
-
 ### `scripts/decoding/measure_decoder_quality.py`
 
 Measure each analyzed epoch's decoder quality: Local-state error, state fractions, calibration.
@@ -672,7 +714,7 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 
 Main script for running continuum neural decoding on spatial bandit task data.
 
-`run_decode`, `main`
+`save_results_and_model`, `organize_results`, `decode_epoch`, `parse_decode_args`, `run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 
@@ -684,25 +726,19 @@ Store the recording of one epoch that a figure draws beside its decode.
 
 Detect LFP and spike artifacts in every epoch's CA1 data, on CPU.
 
-`detector_constants`, `run_settings`, `reference_lfp`, `run_epoch`, `summary`, `register_epochs`, `build_parser`, `main`, `run`
+`detector_constants`, `run_settings`, `run_epoch`, `summary`, `register_epochs`, `build_parser`, `main`, `run`
 
 ### `scripts/detection/run_carey_detection.py`
 
 Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
-`swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
+`swr_run_inputs`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
-### `scripts/replay_models/_series_families.py`
+### `scripts/replay_models/launch_series.py`
 
-Not a script, and it holds no family: it imports the three series' family modules (``analysis/replay_models/rate/rate_series_family.py``, ``content/content_series_family.py``, ``mpfc/mpfc_series_family.py``), each of which registers its family in the series' runner's :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES` on import, so that a script that imports this module knows every family.
+Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
 
-_No module-level public symbols._
-
-### `scripts/tables/_table_runner.py`
-
-The runner parts the table drivers share.
-
-`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
+`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
 
 ### `scripts/tables/assemble_replay_content_shards.py`
 
@@ -741,30 +777,6 @@ Per-event replay-trajectory rollups, shared by both event-table builders.
 ## Readers and QA
 
 Artifact I/O, provenance gating, and the diagnostics that check the tables and the fits.
-
-### `scripts/checks/_memoryless_reference.py`
-
-The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track.
-
-`ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
-
-### `scripts/checks/_mgcv_data_sets.py`
-
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
-
-`stop_bins`, `bins_of`, `make_data`
-
-### `scripts/checks/_regression_reference.py`
-
-Reference cases of the shared regression fitter, and the rule that compares them.
-
-`plain`, `differences`, `run`
-
-### `scripts/checks/_report.py`
-
-Report helpers shared by the QA and PFC audit scripts: the run's command line, markdown tables.
-
-_No module-level public symbols._
 
 ### `scripts/checks/american_spelling.py`
 
@@ -838,12 +850,6 @@ Diff a candidate replay_content root against a frozen golden baseline.
 
 `main`
 
-### `scripts/checks/compute_hpc_raw_stats.py`
-
-Compute raw-data QC stats for hippocampal clusterless decoding.
-
-`main`
-
 ### `scripts/checks/diagnose_trial_detection.py`
 
 Diagnostic figures for trial-detection and predictor semantics.
@@ -861,18 +867,6 @@ Freeze the current canonical tables as a read-only baseline.
 Objective AST mutation check for value-critical builder logic.
 
 `check`, `main`
-
-### `scripts/checks/run_quality_metrics.py`
-
-Compute decoding quality metrics across all sessions.
-
-`maybe_merge_raw_stats`, `load_all_sessions`, `print_summary`, `plot_diagnostics`, `main`
-
-### `scripts/checks/run_test_shards.py`
-
-Run the test files in parallel shards, one pytest process and one log each.
-
-`split_files`, `last_times`, `main`
 
 ### `scripts/checks/simulate_interval_coverage.py`
 
@@ -916,12 +910,6 @@ What each detector does with activity that is not one clean replay.
 
 `main`
 
-### `scripts/detector_comparison/_report.py`
-
-What the two detection-comparison reports share.
-
-`caption_with_pending`, `read_run`, `with_pending`, `per_session`
-
 ### `scripts/detector_comparison/add_state_shares.py`
 
 Add each compared event's Local, No-Spike, non-local and uncertain shares to an event features run.
@@ -950,7 +938,7 @@ Report one inventory comparison run: its counts per session and per animal.
 
 Event features of every compared event, one epoch per task.
 
-`memoryless_input_mismatch`, `epoch_tables`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
+`run_epoch`, `summary`, `run_settings`, `main`, `run`
 
 ### `scripts/detector_comparison/run_inventory_comparison.py`
 
@@ -964,17 +952,11 @@ Does each detector's content reproduce in cells it never saw?
 
 `main`
 
-### `scripts/event_evidence/_per_event_run.py`
-
-What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
-
-`event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
-
 ### `scripts/event_evidence/analyze_event_spike_evidence.py`
 
 Spike-evidence reality analysis for non-SWR non-local events.
 
-`find_sessions`, `load_marks`, `events_with_map_in_left_out_bins`, `analyze_session`, `render_session_figures`, `summarize`, `per_animal_medians`, `main`
+`find_sessions`, `main`
 
 ### `scripts/event_evidence/detect_heldout_events.py`
 
@@ -998,7 +980,7 @@ Tetrode participation and spike rate of each non-local event, against Local rest
 
 Held-out spike evidence for each decoder state, on every canonical HPC decode.
 
-`caveats`, `require_cpu`, `decode_files`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `stored_log_likelihood`, `relative_error`, `output_paths`, `LabelSet`, `label_probabilities`, `checked_halves`, `time_held_out_record`, `epoch_table`, `label_set_table`, `run_settings`, `run_epoch`, `run_epochs`, `figure_bouts`, `figure_calibration`, `figure_silence`, `write_csv`, `readme`, `summarize`, `build_parser`, `resummarize`, `main`
+`caveats`, `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch`, `run_epochs`, `write_csv`, `readme`, `summarize`, `build_parser`, `resummarize`, `main`
 
 ### `scripts/event_evidence/score_event_likelihood_advantage.py`
 
@@ -1035,18 +1017,6 @@ The non-local restriction scores summed over the canonical events and their cont
 Summarize the held-out state calibration over the immobile windows inside the well visits.
 
 `epoch_windows`, `main`
-
-### `scripts/event_properties/_epoch_counts.py`
-
-The skeleton the per-epoch counts runners share.
-
-`run`
-
-### `scripts/event_properties/_per_epoch_run.py`
-
-The epochs a per-epoch measurement makes, and the end of a complete run.
-
-`epochs_to_measure`
 
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
@@ -1136,7 +1106,13 @@ Count the non-local events, and those with no SWR, at other settings of the even
 
 Rebuild the canonical tables, in dependency order.
 
-`Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `sidecar_times`, `written_artifacts`, `fit_roots`, `check_provenance`, `print_plan`, `main`
+`Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `print_plan`, `main`
+
+### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/epoch.py`
+
+One epoch's held-out spike evidence: its per-window table and validation record.
+
+`decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `epoch_rows`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/evidence.py`
 
@@ -1262,17 +1238,23 @@ Fit the models of the visit rate series, and store the fits.
 
 `make_plan`, `main`
 
-### `scripts/replay_models/rate/launch_rate_series.py`
-
-Run the stages of a model series run (rate, content or mPFC) in tmux, with many workers.
-
-`parser`, `heldout_options`, `stage_tag`, `allocator`, `room_needed`, `n_workers`, `worker_commands`, `driver`, `main`
-
 ### `scripts/replay_models/rate/read_rate_series.py`
 
 Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
 
 `main`
+
+### `src/continuum_swr_replay/analysis/event_tables/epoch_counts_run.py`
+
+The skeleton the per-epoch counts runners share.
+
+`run`
+
+### `src/continuum_swr_replay/analysis/event_tables/table_runner.py`
+
+The runner parts the table drivers share.
+
+`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
@@ -1429,6 +1411,12 @@ The readings of the mPFC series over cells, recording days and animals.
 Observed firing around the events, with nothing fitted: the model-free companion of the mPFC series' kernels.
 
 `MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `reindex_by`, `build_theta_design`, `fit_theta_modulation`, `theta_phase_modulation`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py`
+
+Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``mpfc_rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
+
+`day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
@@ -1603,9 +1591,3 @@ A saved decode's fitted clusterless encoding model, read back for reuse.
 The decode fit: a runner's record, its detector, the fit and the files it writes.
 
 `DecodeRunner`, `algorithm_params`, `create_detector`, `linear_environment`, `perform_decoding`
-
-### `src/continuum_swr_replay/tables/columns.py`
-
-The required-column check, for the code that reads the canonical tables.
-
-_No module-level public symbols._

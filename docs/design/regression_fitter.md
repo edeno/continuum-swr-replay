@@ -15,6 +15,7 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `newton.py` | the penalized Newton fit at fixed penalty strengths: a host loop around a JAX iteration kernel |
 | `reml.py` | the REML score with exact derivatives, pooled over sessions, and the penalty search (the score at a fit, `A^-1` and the edf in JAX) |
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
+| `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
 | `terms.py` | the model terms, the design they build on the pooled rows (a smooth's constraint on those rows), the names of terms and coefficients, the standardization and the design check |
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
@@ -708,7 +709,7 @@ it would fit one intercept, or one set of arm effects, for all the unit's sessio
 intercept copy that fails the support rule, or that the refit leaves
 out (a session with no event), drops that session's rows, counted under `rows_dropped`.
 A unit of one session is the per-session fit, bit for bit: the stored per-session
-references pass unedited (`scripts/checks/_regression_reference.py::_records` checks that
+references pass unedited (`analysis/regression/reference_cases.py::_records` checks that
 `fit_by` is `"session"` and that `sessions` repeats the record's own session before it
 leaves the two fields out of the comparison).
 
@@ -843,12 +844,12 @@ softmax are refused.
   response's `NewtonFit`, its covariance `A^-1`, its edf per block and in all, and its
   REML score at those penalties (`ResponseFits`).
 - `select_response_penalties(lik, X, Y, aux, blocks, *, own_block, n_own, held, start,
-  response_chunk, row_chunk)` chooses one log penalty per block by REML pooled over the
+  response_chunk, row_chunk)` (in `response_search.py`) chooses one log penalty per block by REML pooled over the
   responses, the sum of their Laplace scores, each response with its own coefficients. It
   is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
   (from `start`, without the grid) with each response a session of design `[X | Z_b]`:
   the screen at the reference point, the grid and the Newton search are the same
-  functions (`reml._grid_start`, `reml._search`, `reml._HeldEvaluator`), and the fits
+  functions (`reml.grid_start`, `reml._search`, `reml.HeldEvaluator`), and the fits
   are in the penalties' eigenbasis, rotated back. `held` holds blocks at given values.
   It returns the log penalties, `at_boundary` (as `PenaltySearch.at_boundary`), the
   pooled score and its gradient, the responses in the choice and those set aside, the
@@ -1009,7 +1010,7 @@ coefficients.
 **The chunk of responses on a device** (measured 2026-12-03 on an A100 with a limit of 76.6 GB; simulated
 responses on the rows of one real day: 1.08 million rows, 166 responses, an own block of 9 columns, 157 to 325
 columns). A call that names no `response_chunk` takes the largest power of two whose working bound
-(`_Responses.working_bytes`) is at most `AUTO_WORKING_SHARE` (0.3) of the device's limit. The bound is not the
+(`Responses.working_bytes`) is at most `AUTO_WORKING_SHARE` (0.3) of the device's limit. The bound is not the
 peak: the device runs each compiled step in one contiguous block of its temporaries, and beside the kept
 parts of many responses a free block of that size may not exist though the free bytes do. With the bound at
 33.6 GB (128 responses at a time, the earlier rule: all that left a quarter and a tenth of the limit free) the
@@ -1045,7 +1046,7 @@ search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
    halved, the dispersion 1; the weights held fixed) give the next step: eigenvalues made
    positive and floored at `sqrt(eps)` of the largest, the largest element capped at 4,
    the directions already converged left out (`|g_j|` and `|H_jj|` at most
-   `sqrt(eps) |crit|`; one compiled step, `interleaved._steps_each`, shared with the
+   `sqrt(eps) |crit|`; one compiled step, `interleaved.steps_each`, shared with the
    per-response iteration, the directions left out entering its eigendecomposition as
    the identity), and also the held blocks, a block held at a bound by a gradient
    pointing out of it, and a block whose edf is that of its penalty's null space in every
@@ -1071,7 +1072,7 @@ in `bgam.fitd`'s first iteration and in `initial.spg`): `w_i = y_i + 0.1` for th
 (log link, the offset not used) and `w_i = 0.1875` on every row for the Bernoulli
 (`mu_i = (y_i + 0.5) / 2`). Here each response's intercept-only fit gives them:
 `exp(offset_i)` times its mean rate (Poisson), `p (1 - p)` with `p` its mean (Bernoulli)
-(`responses._initial_penalties`). Only the start differs; a flat block's stopping value
+(`responses.initial_penalties`). Only the start differs; a flat block's stopping value
 and, on a score with two optima, the optimum reached can depend on it. Matching mgcv is a
 change of the weights alone, not made because it would move every start of the default
 path.
@@ -1223,7 +1224,7 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    mgcv's starting values computed for each response alone; held blocks are held for
    every response. Each response is fitted there; one without a
    finite maximum is set aside and fitted there (it enters no other response's choice).
-   mgcv's starting values (`initial.sp`, `responses._initial_penalties`) scale every
+   mgcv's starting values (`initial.sp`, `responses.initial_penalties`) scale every
    free block's penalty by 10 until the mean share `xx_j / (xx_j + s_j)` over the
    penalized columns crosses 0.4. A held block is left out of that share (mgcv's rule has
    no held block): its penalty does not scale, so its columns bounded the share away from
@@ -1287,7 +1288,7 @@ per response. Each response fitted at its own given log penalties:
 
 **Note, 2026-12-03: the screen's continuation and its set-aside rule.** The screen (each
 response's fit from zero at its reference log penalties, step 1 above; the pooled choice's
-`responses._screen` likewise) used to raise for the whole fit on any status other than
+`responses.screen` likewise) used to raise for the whole fit on any status other than
 converged, no finite maximum or a design not identified. An mPFC fold fit failed this
 way (j16 20210709, fold 3, cell 20, `Q-content` and `joint without Q-length`): a cell of
 5 training spikes whose weakly penalized `k(E_swr:cur)` kernel put a finite maximum about
@@ -1297,7 +1298,7 @@ other model), or in 23 uncapped. Two rules now:
 
 - A screen fit that ends at the step limit is continued from its coefficients, the same
   problem, for at most `responses.SCREEN_CONTINUATION_ROUNDS = 5` more rounds of
-  `NEWTON_MAX_STEPS` (`responses._continued`), until it ends otherwise; its `n_iter` counts
+  `NEWTON_MAX_STEPS` (`responses.continued`), until it ends otherwise; its `n_iter` counts
   every step. A fit that ends otherwise is not touched, so every result whose screen
   converged is bit for bit what it was
   (`test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation`).

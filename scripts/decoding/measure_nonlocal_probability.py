@@ -26,9 +26,7 @@ Usage::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -37,13 +35,11 @@ from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
     PROBABILITY_BIN_EDGES,
     probability_counts,
 )
+from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
+    run,
+)
 from continuum_swr_replay.paths import NONLOCAL_PROBABILITY_DIR
 from continuum_swr_replay.runs.provenance import produced_by
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_properties._epoch_counts import run  # noqa: E402
 
 
 def measure(dot: pd.DataFrame, in_visit: np.ndarray) -> tuple[pd.DataFrame, dict]:

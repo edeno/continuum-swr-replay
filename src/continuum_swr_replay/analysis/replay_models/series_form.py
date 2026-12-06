@@ -45,7 +45,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     term_name,
     with_penalty,
 )
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     FitBy,

@@ -6,7 +6,7 @@ an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
 each animal's cohort rows once (every kind), and fits each animal, kind and
 model at each unit of the fit; the readings are made from the stored fits by
 ``read_rate_series.py``, the held-out comparison and the checks by
-``assess_rate_series.py``. ``launch_rate_series.py`` runs the stages in tmux
+``assess_rate_series.py``. ``launch_series.py`` runs the stages in tmux
 with many workers.
 
 Commands:
@@ -72,21 +72,19 @@ Usage (from the repository root, with the data root set)::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
+from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (
     visit_tables as vt,
 )
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_family as rate,
 )
-from scripts.replay_models import _series_families  # noqa: E402, F401
 
 #: The stages this script runs.
 STAGES = ("cohort", "fit")

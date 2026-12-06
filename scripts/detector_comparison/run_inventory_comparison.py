@@ -253,7 +253,7 @@ def run_epoch(
             "decode": {"path": str(path), "sha256": decode_sha256},
             "epoch_bounds_s": list(bounds),
         }
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         replace_outputs(output_paths(identifier, output_dir), {})
         record = {
             "status": "failed",

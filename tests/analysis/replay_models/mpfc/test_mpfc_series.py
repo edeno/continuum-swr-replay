@@ -33,7 +33,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from tests.analysis.replay_models.mpfc import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 BASELINE = float(np.log(20.0 * md.STEP))
 

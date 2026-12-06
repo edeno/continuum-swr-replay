@@ -4,7 +4,7 @@
 The CPU fits of the older behavior model families that this workflow ran were
 retired on 2026-12-05 (``docs/history/2026-12-retired-model-families.md``); only
 the table runs are left. The rate, content and mPFC series are run by their own
-launcher, ``scripts/replay_models/rate/launch_rate_series.py``
+launcher, ``scripts/replay_models/launch_series.py``
 (``docs/rate_series.md``, ``docs/content_series.md``, ``docs/mpfc_series.md``).
 
 Each run is one command, the number of CPUs it gets and the runs it needs first.
@@ -42,7 +42,7 @@ cannot spill onto another run's. OMP, MKL, OpenBLAS and numba threads are also
 capped at the run's ``threads``. Each run writes a log and a JSON record (the
 command, its CPUs and environment, the commit, the data root, times and exit
 code) under ``--log-dir``; a run whose dependency failed gets a "blocked"
-record. Then ``check_fit_provenance.py`` checks every artifact the runs wrote.
+record.
 
 Not here: the prerequisites above, the Part 1 and Part 2 checks, and the model
 series (their launcher, above).
@@ -107,8 +107,6 @@ THREAD_VARS = (
     "OPENBLAS_NUM_THREADS",
     "NUMBA_NUM_THREADS",
 )
-_SIDECAR = ".provenance.json"
-_SKIPPED_DIRS = ("_backup", "_archive", "_pre_", "_staging", "_golden")
 
 
 def select(
@@ -345,83 +343,6 @@ def schedule(
     return codes
 
 
-def sidecar_times(root: Path) -> dict[Path, float]:
-    """Every fit-provenance sidecar under ``root`` with its modification time.
-
-    Backup, archive, staging and golden-baseline folders are left out.
-    """
-    times = {}
-    for sidecar in root.rglob(f"*{_SIDECAR}"):
-        if not any(
-            p.startswith(_SKIPPED_DIRS) for p in sidecar.relative_to(root).parts
-        ):
-            times[sidecar] = sidecar.stat().st_mtime
-    return times
-
-
-def written_artifacts(root: Path, before: dict[Path, float]) -> list[Path]:
-    """The fit artifacts under ``root`` whose sidecar is new or changed since ``before``.
-
-    Comparing against a snapshot, not the driver's clock, keeps this right when
-    the file server's clock differs. One artifact per sidecar: the ``.pkl`` or
-    ``.parquet`` file it describes (other files beside it, such as a
-    ``.z_reference.json``, have no sidecar of their own).
-    """
-    artifacts = []
-    for sidecar, mtime in sorted(sidecar_times(root).items()):
-        if before.get(sidecar) == mtime:
-            continue
-        stem = sidecar.name[: -len(_SIDECAR)]
-        found = [sidecar.with_name(stem + ext) for ext in (".pkl", ".parquet")]
-        found = [f for f in found if f.exists()] or found[:1]
-        artifacts += found
-    return artifacts
-
-
-def fit_roots() -> dict[str, Path]:
-    """The fit roots whose provenance sidecars are checked, by name.
-
-    Imported here, not at the top, so the scheduler loads no package code.
-    """
-    from continuum_swr_replay.paths import replay_content_dir
-
-    return {"replay_content": replay_content_dir()}
-
-
-def check_provenance(log_dir: Path, before: dict[str, dict[Path, float]]) -> int:
-    """``check_fit_provenance.py`` on what the runs wrote; the worst exit code.
-
-    Only the artifacts whose sidecar changed from ``before`` (per fit root) are checked, so a bundle no run
-    makes any more (left on disk) cannot fail a run that did not touch it.
-    """
-    worst = 0
-    for name, root in fit_roots().items():
-        artifacts = (
-            written_artifacts(root, before.get(name, {})) if root.is_dir() else []
-        )
-        if not artifacts:
-            continue
-        with open(log_dir / f"check_fit_provenance_{name}.log", "w") as log:
-            code = subprocess.run(
-                [
-                    sys.executable,
-                    "scripts/checks/check_fit_provenance.py",
-                    "--root",
-                    str(root),
-                    *map(str, artifacts),
-                ],
-                cwd=REPO,
-                stdout=log,
-                stderr=subprocess.STDOUT,
-            ).returncode
-        print(
-            f"{_now()} check_fit_provenance {name}: {len(artifacts)} artifacts, exit {code}",
-            flush=True,
-        )
-        worst = max(worst, code)
-    return worst
-
-
 def print_plan(runs: list[Run]) -> None:
     """The prerequisites, then the selected runs.
 
@@ -471,11 +392,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--log-dir", type=Path, help="default logs/refits_<UTC time>/")
     parser.add_argument(
-        "--no-check",
-        action="store_true",
-        help="skip check_fit_provenance.py after the fits",
-    )
-    parser.add_argument(
         "--dry-run", action="store_true", help="print the selected runs and stop"
     )
     args = parser.parse_args(argv)
@@ -502,8 +418,6 @@ def main(argv: list[str] | None = None) -> int:
     log_dir = (
         args.log_dir or REPO / "logs" / f"refits_{datetime.now(UTC):%Y%m%dT%H%M%S}"
     )
-    roots = fit_roots()
-    before = {n: sidecar_times(r) for n, r in roots.items() if r.is_dir()}
     # A SIGTERM or SIGHUP leaves through schedule's cleanup, which stops the runs.
     for sig in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(sig, lambda signum, _frame: sys.exit(128 + signum))
@@ -512,8 +426,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         f"{len(codes) - len(failed)}/{len(codes)} runs exited 0; not ok: {failed or 'none'}"
     )
-    worst = 0 if args.no_check else check_provenance(log_dir, before)
-    return 1 if failed or worst else 0
+    return 1 if failed else 0
 
 
 if __name__ == "__main__":

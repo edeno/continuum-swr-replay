@@ -5,12 +5,12 @@ from __future__ import annotations
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from matplotlib.path import Path  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+from matplotlib.path import Path
 
-from continuum_swr_replay.visualization.mpfc_series_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.mpfc_series_panels import (
     draw_lag_rates,
 )
 

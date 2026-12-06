@@ -4,7 +4,7 @@ clusterless detector it saved beside it (:func:`load_saved_detector`);
 fitted detector and environment.
 
 The decode runners write the fitted decode's ``results.nc``
-(``save_results_and_model`` in ``scripts/decoding/_decode_runner.py``) after
+(``save_results_and_model`` in ``scripts/decoding/run_decoding_bandit.py``) after
 ``reset_index("state_bins")``: netCDF cannot store a multi-index, so its
 ``state`` and ``position`` come back as **non-index** coordinates on
 ``state_bins``. :func:`open_results` reads the file and rebuilds that

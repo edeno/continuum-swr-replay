@@ -15,31 +15,31 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.visualization import (
-    content_series_panels,  # noqa: E402
-    figure_utilities,  # noqa: E402
-    series_figure_standards,  # noqa: E402
+    content_series_panels,
+    figure_utilities,
+    series_figure_standards,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     cell_axes,
     grid_figure,
 )
-from tests.support._content_series_summaries import (  # noqa: E402
+from tests.support._content_series_summaries import (
     ANIMALS,
     heldout_tables,
     summary_tables,
 )
-from tests.support._rate_series_summaries import (  # noqa: E402
+from tests.support._rate_series_summaries import (
     artist,
     assert_values,
 )
@@ -330,9 +330,8 @@ def test_panel_b_draws_each_class_share_in_merged_cells(drawn, tables, klass, st
 def test_b_and_c_draw_each_classs_even_share(drawn):
     """b's and c's cells: the dashed even share of the class, its mean
     number of arms over nine (four arms for the other patches' wells in the
-    made-up tables: 4/9); "even" named where its level is new: right of the
-    first group's leaving cell, in the other patches' arms' arrival cell;
-    one y axis for b from 0 to at least 0.75, labeled once."""
+    made-up tables: 4/9) in every cell; "even" named once, right of the
+    first group's leaving cell; one y axis for b from 0 to at least 0.75, labeled once."""
     level = {"current": 1 / 9, "previous": 1 / 9, "other": 4 / 9}
     named = []
     for _, stem, _ in figure.B_GROUPS:
@@ -344,10 +343,7 @@ def test_b_and_c_draw_each_classs_even_share(drawn):
             assert line.get_linestyle() == "--"
             np.testing.assert_allclose(line.get_ydata(), [level[stem]] * 2)
             named += [ax for t in ax.texts if t.get_gid() == "even share|label"]
-    assert named == [
-        figure.panel_axes(drawn, name)
-        for name in ("class_current_leaving", "class_other_arrival")
-    ]
+    assert named == [figure.panel_axes(drawn, "class_current_leaving")]
     b = [figure.panel_axes(drawn, n) for n in figure.LAYOUT[1]]
     assert {ax.get_ylim() for ax in b} == {b[0].get_ylim()}
     assert b[0].get_ylim()[0] == 0 and b[0].get_ylim()[1] >= figure.B_TOP
