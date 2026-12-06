@@ -42,15 +42,13 @@ from pathlib import Path
 import numpy as np
 import scipy
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO))
-
-from continuum_swr_replay.analysis.regression import (  # noqa: E402
+from continuum_swr_replay.analysis.regression import (
     reference_cases as reference,
 )
-from continuum_swr_replay.runs.provenance import git_commit, git_dirty  # noqa: E402
-from continuum_swr_replay.tables.io import write_atomically  # noqa: E402
+from continuum_swr_replay.runs.provenance import git_commit, git_dirty
+from continuum_swr_replay.tables.io import write_atomically
 
+REPO = Path(__file__).resolve().parents[2]
 FIXTURE_DIR = REPO / "tests" / "analysis" / "regression" / "data" / "numpy_reference"
 COMMAND = "python scripts/checks/write_regression_reference.py"
 

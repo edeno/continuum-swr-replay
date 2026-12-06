@@ -58,13 +58,10 @@ Usage::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from continuum_swr_replay.analysis.replay_models import families  # noqa: E402, F401
-from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
+from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
 

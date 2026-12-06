@@ -134,7 +134,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -179,6 +178,10 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
     name_time_once,
 )
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+)
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import GROUP_NAMES
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS, REFERENCE_COLOR
@@ -210,12 +213,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     events_in_table,
     grid_figure,
     values_over_animals,
-)
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    DraftReading,
 )
 
 logging.basicConfig(

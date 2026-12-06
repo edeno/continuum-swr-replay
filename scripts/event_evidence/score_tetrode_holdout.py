@@ -78,7 +78,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time as clock
 from pathlib import Path
 
@@ -88,6 +87,20 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    WINDOW_EVENT_COLUMNS,
+    add_gpu_arguments,
+    add_run_arguments,
+    epoch_inputs,
+    event_table_path,
+    file_input,
+    gather,
+    gpu_pool,
+    participation_input,
+    run,
+    select_epochs,
+    trials_input,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     epoch_windows,
 )
@@ -106,24 +119,6 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
-    WINDOW_EVENT_COLUMNS,
-    add_gpu_arguments,
-    add_run_arguments,
-    epoch_inputs,
-    event_table_path,
-    file_input,
-    gather,
-    gpu_pool,
-    participation_input,
-    run,
-    select_epochs,
-    trials_input,
-)
 
 PRODUCED_BY = produced_by(__file__)
 

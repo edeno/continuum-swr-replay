@@ -41,7 +41,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import sys
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
@@ -50,62 +49,59 @@ from typing import Any
 import matplotlib
 
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
 
-from continuum_swr_replay.analysis.constants import REMOTE_CM  # noqa: E402
-from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.constants import REMOTE_CM
+from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
 )
-from continuum_swr_replay.analysis.detector_comparison.features import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.features import (
     _grid_rows,
 )
-from continuum_swr_replay.analysis.detector_comparison.schema import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.schema import (
     native_event_keys,
 )
-from continuum_swr_replay.analysis.event_definition import analyzed_time  # noqa: E402
+from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     count_visit_context,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
 )
-from continuum_swr_replay.analysis.event_evidence.spike_evidence import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     SPIKE_EVIDENCE_METRICS,
 )
 from continuum_swr_replay.analysis.event_properties import (
-    class_or_continuum as cc,  # noqa: E402
+    class_or_continuum as cc,
 )
 from continuum_swr_replay.paths import (
     RIPPLE_CLASS_STRUCTURE_DIR,
     STATE_SPACE_FEATURES_RUN,
-    # noqa: E402
     event_features_root,
     event_spike_evidence_dir,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.runs.io import (  # noqa: E402
+from continuum_swr_replay.runs.io import (
     files_sha256,
     ok_table_paths,
     remove_unanalyzed_epoch_files,
     sha256_file,
     write_json,
 )
-from continuum_swr_replay.runs.provenance import (  # noqa: E402
+from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
+from continuum_swr_replay.runs.provenance import (
     described_commit,
     produced_by,
 )
 from continuum_swr_replay.tables.io import write_parquet_atomically
-from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure  # noqa: E402
+from continuum_swr_replay.visualization.palettes import COLORS
 
 SEED = 20261027
 

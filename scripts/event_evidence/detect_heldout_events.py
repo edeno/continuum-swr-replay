@@ -77,7 +77,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time as clock
 from pathlib import Path
 
@@ -100,6 +99,22 @@ from continuum_swr_replay.analysis.event_evidence import restriction_totals as r
 from continuum_swr_replay.analysis.event_evidence import restriction_windows as rw
 from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
     STATE_PROBABILITY_COLUMNS,
+)
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    add_bin_facts_dir_argument,
+    add_cpu_arguments,
+    add_restriction_dir_argument,
+    add_run_arguments,
+    bin_facts_run_dir,
+    cpu_pool,
+    event_table_path,
+    file_input,
+    gather,
+    restriction_bin_columns,
+    restriction_run_dir,
+    run,
+    run_input,
+    select_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
@@ -125,26 +140,6 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
-    add_bin_facts_dir_argument,
-    add_cpu_arguments,
-    add_restriction_dir_argument,
-    add_run_arguments,
-    bin_facts_run_dir,
-    cpu_pool,
-    event_table_path,
-    file_input,
-    gather,
-    restriction_bin_columns,
-    restriction_run_dir,
-    run,
-    run_input,
-    select_epochs,
-)
 
 PRODUCED_BY = produced_by(__file__)
 HELDOUT_PROBABILITIES = tuple(STATE_PROBABILITY_COLUMNS[s] for s in NON_LOCAL_STATES)

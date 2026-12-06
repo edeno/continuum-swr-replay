@@ -135,7 +135,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time as clock
 from pathlib import Path
 
@@ -145,6 +144,18 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    add_gpu_arguments,
+    add_run_arguments,
+    epoch_inputs,
+    file_input,
+    gather,
+    gpu_pool,
+    run,
+    run_input,
+    select_epochs,
+    trials_input,
+)
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import interval_mask
@@ -162,22 +173,6 @@ from continuum_swr_replay.runs.epoch_records import read_record
 from continuum_swr_replay.runs.io import json_ready, output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
-    add_gpu_arguments,
-    add_run_arguments,
-    epoch_inputs,
-    file_input,
-    gather,
-    gpu_pool,
-    run,
-    run_input,
-    select_epochs,
-    trials_input,
-)
 
 PRODUCED_BY = produced_by(__file__)
 

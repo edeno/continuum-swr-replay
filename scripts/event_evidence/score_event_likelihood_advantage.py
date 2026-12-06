@@ -31,7 +31,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 import time as clock
 from pathlib import Path
 
@@ -43,6 +42,15 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_evidence import likelihood_advantage as la
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (
+    add_run_arguments,
+    event_table_path,
+    file_input,
+    gather,
+    participation_input,
+    run,
+    select_epochs,
+)
 from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     stored_likelihood_columns,
 )
@@ -66,19 +74,6 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
-    add_run_arguments,
-    event_table_path,
-    file_input,
-    gather,
-    participation_input,
-    run,
-    select_epochs,
-)
 
 PRODUCED_BY = produced_by(__file__)
 OUTPUT_NAME = "likelihood_advantage"

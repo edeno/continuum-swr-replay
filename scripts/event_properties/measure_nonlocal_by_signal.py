@@ -27,9 +27,7 @@ Usage::
 
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -46,16 +44,12 @@ from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     SIGNALS,
     rest_signal_counts,
 )
+from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
+    run,
+)
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import NONLOCAL_BY_SIGNAL_DIR
 from continuum_swr_replay.runs.provenance import produced_by
-
-# Sibling-script import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.event_tables.epoch_counts_run import (
-    run,  # noqa: E402
-)
 
 
 def measure(dot: pd.DataFrame, in_visit: np.ndarray) -> tuple[pd.DataFrame, dict]:

@@ -56,18 +56,7 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Likelihood,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
-from continuum_swr_replay.analysis.regression.reml import (
-    PenaltyBlock,
-    SessionData,
-    in_null_space,
-    select_penalties,
-)
-from continuum_swr_replay.runs.device import default_jax_platforms
-from continuum_swr_replay.runs.io import write_json
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: E402, F401
+from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: F401
     BIN_S,
     DATA_SETS,
     FIXTURE_DIR,
@@ -83,6 +72,15 @@ from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: E
     make_data,
     stop_bins,
 )
+from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
+from continuum_swr_replay.analysis.regression.reml import (
+    PenaltyBlock,
+    SessionData,
+    in_null_space,
+    select_penalties,
+)
+from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.io import write_json
 
 R_SCRIPT = Path(__file__).with_suffix(".R")
 

@@ -29,7 +29,6 @@ Usage:
 """
 
 import argparse
-import sys
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -40,6 +39,9 @@ from non_local_detector.simulate.sorted_spikes_simulation import (
     TRACK_HEIGHT,
 )
 
+from continuum_swr_replay.analysis.detection.memoryless_sequence import (
+    matlab_reference as reference,
+)
 from continuum_swr_replay.analysis.detection.memoryless_sequence import sweep
 from continuum_swr_replay.analysis.detection.memoryless_sequence.comparison_simulation import (
     CONFIG,
@@ -85,13 +87,6 @@ from continuum_swr_replay.paths import detection_comparison_dir
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.tables.io import write_table
-
-# Sibling-module import: run as a script, only this file's directory is on
-# sys.path.
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.analysis.detection.memoryless_sequence import (  # noqa: E402
-    matlab_reference as reference,
-)
 
 SUMMARY_PATH = Path("paper/reported/inputs/detection/reference_check_summary.csv")
 FIGURE_SEED = ShuffleSeed(run=SHUFFLE_RUN_SEED, session="figure-one-simulation")

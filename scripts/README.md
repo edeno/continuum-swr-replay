@@ -1,8 +1,8 @@
 # Scripts index
 
-Analysis scripts grouped by domain. Run them from the repository root, so `scripts` is
-importable: `uv run python scripts/replay_models/rate/fit_rate_series.py --help`. Scripts
-import the package (`continuum_swr_replay`) and read and write under the data root
+Analysis scripts grouped by domain, for example
+`uv run python scripts/replay_models/rate/fit_rate_series.py --help`. A script runs from
+any working directory: it imports the package (`continuum_swr_replay`) and reads and writes under the data root
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
 

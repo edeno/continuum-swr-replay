@@ -112,7 +112,6 @@ the strip above the panels, with their numbers of events in the event table
 
 import argparse
 import logging
-import sys
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -172,6 +171,11 @@ from continuum_swr_replay.reported.inputs import (
 )
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+    stored_input,
+)
 from continuum_swr_replay.visualization.example_event_panels import draw_examples
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -195,13 +199,6 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
     events_in_table,
-)
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    DraftReading,
-    stored_input,
 )
 
 logging.basicConfig(

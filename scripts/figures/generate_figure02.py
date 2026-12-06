@@ -63,7 +63,6 @@ from __future__ import annotations
 import argparse
 import logging
 import string
-import sys
 import warnings
 from collections.abc import Sequence
 from pathlib import Path
@@ -184,6 +183,11 @@ from continuum_swr_replay.runs.io import (
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+    stored_input,
+)
 from continuum_swr_replay.visualization.evidence_drawings import (
     draw_left_out_test,
     draw_restriction_test,
@@ -242,13 +246,6 @@ from continuum_swr_replay.visualization.signal_share_panels import (
     draw_share_by_signal,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    DraftReading,
-    stored_input,
-)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"

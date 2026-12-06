@@ -74,7 +74,6 @@ and epochs).
 from __future__ import annotations
 
 import argparse
-import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -116,6 +115,10 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (
     draw_profiles,
     label_track,
 )
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+)
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
@@ -133,12 +136,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
     events_in_table,
     set_title,
-)
-
-sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
-    DRAFT_HELP,
-    DraftReading,
 )
 
 figure_utilities.set_figure_defaults(context="paper")

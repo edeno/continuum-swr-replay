@@ -51,26 +51,23 @@ from pathlib import Path
 
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(REPO))
-
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
-from continuum_swr_replay.analysis.event_definition.cohort_selection import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables import prepare_data  # noqa: E402
-from continuum_swr_replay.analysis.regression import (  # noqa: E402
+from continuum_swr_replay.analysis.event_tables import prepare_data
+from continuum_swr_replay.analysis.regression import (
     reference_cases as reference,
 )
-from continuum_swr_replay.analysis.regression.likelihoods import (  # noqa: E402
+from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.sessions import fit_sessions  # noqa: E402
-from continuum_swr_replay.analysis.regression.terms import (  # noqa: E402
+from continuum_swr_replay.analysis.regression.sessions import fit_sessions
+from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Offset,
     Slope,
@@ -78,18 +75,19 @@ from continuum_swr_replay.analysis.regression.terms import (  # noqa: E402
     build_design,
     log_penalty_from_prior_sd,
 )
-from continuum_swr_replay.analysis.replay_models.visit_design import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.visit_design import (
     visit_timebins,
 )
-from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
+from continuum_swr_replay.decoding.identifiers import (
     format_epoch_identifier,
     nwb_file_name,
 )
-from continuum_swr_replay.paths import processed_data_dir, table_path  # noqa: E402
-from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
-from continuum_swr_replay.runs.provenance import git_commit, git_dirty  # noqa: E402
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
+from continuum_swr_replay.paths import processed_data_dir, table_path
+from continuum_swr_replay.runs.device import default_jax_platforms
+from continuum_swr_replay.runs.provenance import git_commit, git_dirty
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+REPO = Path(__file__).resolve().parents[2]
 SESSIONS = (
     ("chimi", 20200212, "02_r1"),
     ("j16", 20210706, "02_r1"),
