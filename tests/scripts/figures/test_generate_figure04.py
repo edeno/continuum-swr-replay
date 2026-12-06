@@ -22,7 +22,6 @@ import pytest  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.visualization import (
     draft_inputs,  # noqa: E402
-    figure_utilities,  # noqa: E402
 )
 from continuum_swr_replay.visualization.content_along_arms_panels import (  # noqa: E402
     N_SEGMENTS,
@@ -30,7 +29,6 @@ from continuum_swr_replay.visualization.content_along_arms_panels import (  # no
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
     draft_note,
-    set_publication_style,
 )
 from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
     _distance,
@@ -98,8 +96,6 @@ def drawn(figure):
     """The figure drawn once, in the paper style with DejaVu Sans;
     ``generate_figure`` refuses texts or panels that run into each other."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(_events())
         yield fig
@@ -218,8 +214,6 @@ def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
 def test_the_draft_mark_is_drawn_under_the_panels(figure, monkeypatch):
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         fig = figure.generate_figure(_read())
         draft_inputs.DraftReading(True).finish(fig, {})
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]

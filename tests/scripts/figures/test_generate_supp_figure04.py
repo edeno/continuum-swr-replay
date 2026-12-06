@@ -21,11 +21,9 @@ from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (  # noqa: E402
     heldout_tables,
 )
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
     HELDOUT_AXIS,
@@ -92,8 +90,6 @@ def drawn(tables, stretch, behavior):
     """The figure drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(tables, stretch, behavior)
         yield fig
@@ -402,8 +398,6 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
 @pytest.fixture(scope="module")
 def second_page(tables):
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_raster_figure(tables)
         yield fig
@@ -452,8 +446,6 @@ def third_page():
         heldout_scores(), 0, 0, figure.HELDOUT_TERMS
     )
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_page3_figure(tables)
         yield fig, tables

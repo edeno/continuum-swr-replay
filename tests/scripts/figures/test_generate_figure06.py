@@ -21,10 +21,8 @@ from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
 from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
-    set_publication_style,
 )
 from scripts.figures import generate_figure06 as figure  # noqa: E402
 from tests.support import _content_series_summaries as content_support  # noqa: E402
@@ -70,8 +68,6 @@ def drawn(tables):
     """The figure drawn once in the paper style with DejaVu Sans;
     ``generate_figure`` runs ``check_placement``."""
     with matplotlib.rc_context():
-        figure_utilities.set_figure_defaults(context="paper")
-        set_publication_style()
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
         fig = figure.generate_figure(*tables)
         yield fig
