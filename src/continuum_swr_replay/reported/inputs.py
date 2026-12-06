@@ -82,15 +82,13 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN, STATE_EVIDENCE_RUN
-from continuum_swr_replay.reported.values import (
-    file_record,
-    rel,
-)
 from continuum_swr_replay.runs.epoch_records import MANIFEST
 from continuum_swr_replay.runs.io import (
+    file_record,
     ok_epochs,
     read_complete_run,
     read_manifest,
+    rel,
     sha256_file,
 )
 from continuum_swr_replay.runs.staleness import read_output_manifest, recorded_sha256

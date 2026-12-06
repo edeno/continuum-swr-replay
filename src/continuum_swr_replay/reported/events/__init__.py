@@ -158,8 +158,8 @@ from continuum_swr_replay.reported.events.spike_evidence import add_spike_eviden
 from continuum_swr_replay.reported.events.tetrode_holdout import add_tetrode_holdout
 from continuum_swr_replay.reported.events.validation import add_validation
 from continuum_swr_replay.reported.inputs import EventsInputs, default_inputs
-from continuum_swr_replay.reported.values import Summary, file_record, rel
-from continuum_swr_replay.runs.io import ok_epochs, read_manifest
+from continuum_swr_replay.reported.values import Summary
+from continuum_swr_replay.runs.io import file_record, ok_epochs, read_manifest, rel
 
 __all__ = ["TAGS", "default_inputs", "summarize"]
 

@@ -1,11 +1,16 @@
-"""The digest of a set of files (``runs.io.files_sha256``)."""
+"""The digest of a file and of a set of files, and the record of each (``runs.io``)."""
 
 from __future__ import annotations
 
 import hashlib
 from pathlib import Path
 
-from continuum_swr_replay.runs.io import files_sha256, sha256_file
+from continuum_swr_replay.runs.io import (
+    file_record,
+    files_record,
+    files_sha256,
+    sha256_file,
+)
 
 
 def _write(folder: Path, name: str, data: bytes) -> Path:
@@ -47,3 +52,29 @@ def test_one_file_s_digest_is_not_its_own_sha256(tmp_path):
     path = _write(tmp_path, "x.csv", b"1")
     assert files_sha256([path]) != sha256_file(path)
     assert files_sha256([]) == hashlib.sha256().hexdigest()
+
+
+def test_a_file_record_is_the_path_under_the_root_and_the_content_s_digest(tmp_path):
+    table = tmp_path / "data" / "table.csv"
+    table.parent.mkdir()
+    table.write_bytes(b"a\n1\n")
+
+    assert file_record(table, tmp_path) == {
+        "path": "data/table.csv",
+        "sha256": hashlib.sha256(b"a\n1\n").hexdigest(),
+    }
+
+
+def test_a_file_set_s_digest_changes_with_any_file_s_content(tmp_path):
+    for epoch, content in (("a", b"1"), ("b", b"2")):
+        (tmp_path / epoch).mkdir()
+        (tmp_path / epoch / "metrics.parquet").write_bytes(content)
+    paths = sorted(tmp_path.glob("*/metrics.parquet"))
+
+    record = files_record("metrics.parquet", paths, tmp_path)
+    assert record["n_files"] == 2
+
+    (tmp_path / "b" / "metrics.parquet").write_bytes(b"3")
+    changed = files_record("metrics.parquet", paths, tmp_path)
+    assert changed["sha256"] != record["sha256"]
+    assert changed["path"] == record["path"]

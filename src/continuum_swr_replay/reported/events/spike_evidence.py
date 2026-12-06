@@ -29,15 +29,8 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     SummaryReads,
 )
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, rel
 
 _SPIKE_EVIDENCE_GROUPS = {
     "swr_remote": "SWR-remote",

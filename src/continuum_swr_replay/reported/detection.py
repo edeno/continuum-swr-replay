@@ -68,15 +68,8 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.pinned_runs import MEMORYLESS_PILOT_RUN, STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.formatting import format_number, milliseconds
-from continuum_swr_replay.reported.values import (
-    Summary,
-    Tags,
-    Value,
-    file_record,
-    rel,
-    value_factory,
-)
-from continuum_swr_replay.runs.io import read_manifest
+from continuum_swr_replay.reported.values import Summary, Tags, Value, value_factory
+from continuum_swr_replay.runs.io import file_record, read_manifest, rel
 
 MEMORYLESS_PILOT_EPOCH = "chimi20200225_02_r1_HPC"
 

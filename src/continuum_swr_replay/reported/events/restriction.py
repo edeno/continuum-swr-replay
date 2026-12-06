@@ -65,17 +65,15 @@ from continuum_swr_replay.reported.inputs import (
     restriction_inputs_note,
     run_staleness,
 )
-from continuum_swr_replay.reported.values import (
-    Value,
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.epoch_records import MANIFEST
+from continuum_swr_replay.runs.io import (
     file_record,
     files_record,
-    over,
-    pend,
+    ok_table_paths,
+    read_complete_run,
     rel,
-    value_factory,
 )
-from continuum_swr_replay.runs.epoch_records import MANIFEST
-from continuum_swr_replay.runs.io import ok_table_paths, read_complete_run
 from continuum_swr_replay.runs.staleness import read_output_manifest
 
 

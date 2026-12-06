@@ -15,7 +15,8 @@ from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.mpfc.common import TAGS
 from continuum_swr_replay.reported.mpfc.inputs import MpfcInputs, default_inputs
 from continuum_swr_replay.reported.mpfc.series import read_series_run, series_values
-from continuum_swr_replay.reported.values import Summary, file_record
+from continuum_swr_replay.reported.values import Summary
+from continuum_swr_replay.runs.io import file_record
 
 __all__ = ["TAGS", "default_inputs", "summarize"]
 

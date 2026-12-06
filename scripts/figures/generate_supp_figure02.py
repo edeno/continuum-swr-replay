@@ -135,8 +135,7 @@ from continuum_swr_replay.reported.inputs import (
     read_figure_restriction,
     read_trigger_windows,
 )
-from continuum_swr_replay.reported.values import rel
-from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.io import rel, sha256_file
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure

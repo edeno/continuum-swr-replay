@@ -1861,3 +1861,17 @@ new modules read from each other became public (same module, same body).
 | `content/models._model` (read by `design` and `fit`) | `content/models.model_spec` (`model` is taken: every caller's parameter) |
 | `content/models._previous_event_columns` (read by `design`) | `content/models.previous_event_columns` |
 | `content/models._length_product` (read by `design`) | `content/models.length_product` |
+
+## The readers of stored outputs leave the summary builders, 2026-12-06
+
+`reported/` is the package of summary builders: a builder names and describes values. The
+readers of stored outputs and the checks of them (where an output is, why it is stale, what a
+figure refuses) moved out of it, to the foundation when they need no `analysis/` import and
+beside the analysis that owns the stored output when they do, so that the figures read
+stored outputs without importing the builders. Bodies unchanged. Paths are under
+`src/continuum_swr_replay/`.
+
+| Old | New |
+|---|---|
+| `reported/values.rel`, `_shown`, `file_record`, `files_record` | `runs/io.py` (beside `sha256_file` and `files_sha256`) |
+| `tests/reported/test_reported_values.py`: the two tests of `file_record` and `files_record` | `tests/runs/test_io.py` |

@@ -170,11 +170,11 @@ from continuum_swr_replay.reported.inputs import (
     read_figure_restriction,
     read_trigger_windows,
 )
-from continuum_swr_replay.reported.values import rel
 from continuum_swr_replay.runs.io import (
     ok_epochs,
     read_complete_run,
     read_manifest,
+    rel,
     sha256_file,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by

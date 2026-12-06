@@ -24,15 +24,8 @@ from continuum_swr_replay.reported.events.common import (
     SummaryReads,
 )
 from continuum_swr_replay.reported.inputs import EventsInputs
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, rel
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 _SIGNAL_EVENT_COLUMNS = {

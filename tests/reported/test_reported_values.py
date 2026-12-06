@@ -1,19 +1,12 @@
-"""What a reported value and a summary refuse, and how input files are recorded."""
+"""What a reported value and a summary refuse."""
 
 from __future__ import annotations
 
-import hashlib
 from typing import Any
 
 import pytest
 
-from continuum_swr_replay.reported.values import (
-    Summary,
-    Value,
-    file_record,
-    files_record,
-    over,
-)
+from continuum_swr_replay.reported.values import Summary, Value, over
 
 GOOD: dict[str, Any] = {
     "key": "non_swr_share",
@@ -76,29 +69,3 @@ def test_a_summary_refuses_a_second_value_with_the_same_key():
     with pytest.raises(ValueError, match="duplicate key non_swr_share"):
         summary.add(Value(**{**GOOD, "value": 0.6}))
     assert summary.values["non_swr_share"].value == 0.5
-
-
-def test_a_file_record_is_the_path_under_the_root_and_the_content_s_digest(tmp_path):
-    table = tmp_path / "data" / "table.csv"
-    table.parent.mkdir()
-    table.write_bytes(b"a\n1\n")
-
-    assert file_record(table, tmp_path) == {
-        "path": "data/table.csv",
-        "sha256": hashlib.sha256(b"a\n1\n").hexdigest(),
-    }
-
-
-def test_a_file_set_s_digest_changes_with_any_file_s_content(tmp_path):
-    for epoch, content in (("a", b"1"), ("b", b"2")):
-        (tmp_path / epoch).mkdir()
-        (tmp_path / epoch / "metrics.parquet").write_bytes(content)
-    paths = sorted(tmp_path.glob("*/metrics.parquet"))
-
-    record = files_record("metrics.parquet", paths, tmp_path)
-    assert record["n_files"] == 2
-
-    (tmp_path / "b" / "metrics.parquet").write_bytes(b"3")
-    changed = files_record("metrics.parquet", paths, tmp_path)
-    assert changed["sha256"] != record["sha256"]
-    assert changed["path"] == record["path"]

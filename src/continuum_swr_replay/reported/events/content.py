@@ -25,15 +25,8 @@ from continuum_swr_replay.reported.events.common import (
     SummaryReads,
     per_spike_interval,
 )
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, rel
 
 
 def content_occupancy_values(bins: pd.DataFrame, source: str) -> list[Value]:
