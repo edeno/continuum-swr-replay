@@ -24,6 +24,15 @@ style and warning filters are set in `main()`, never at module level, and no scr
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
 
+**The per-epoch runners' loops are in the package.** A runner that keeps one `manifest.json`
+of per-epoch records (`run_swr_detection.py`, `run_carey_detection.py`,
+`run_artifact_detection.py`, `run_event_features.py`) runs its epochs with
+`runs.batch.run_epochs_on_cluster`, and `run_inventory_comparison.py`, serial, keeps its
+records with `runs.batch.record_epochs`; each passes its own rule of what fails the run. The
+per-event runners of `event_evidence/` and `measure_content_place_rate.py` write one record per
+epoch and gather the manifest from them (`analysis/event_evidence/per_event_run.run`); the
+counts runners write one table over every epoch (`analysis/event_tables/epoch_counts_run.run`).
+
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.
 - `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).

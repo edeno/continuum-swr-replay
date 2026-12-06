@@ -208,6 +208,100 @@ def test_a_run_made_with_other_settings_is_refused(tmp_path):
         batch.RunManifest.resume(path, _HEADER)
 
 
+def test_records_are_kept_as_they_arrive_and_the_runners_rule_fails_the_run(
+    tmp_path, capsys
+):
+    """Each record is printed and written as it arrives; the run then exits
+    naming the epochs the runner's own rule fails, and only those."""
+    path = tmp_path / "manifest.json"
+    records = [
+        ("e1", {"status": "ok"}),
+        ("e2", {"status": "partial"}),
+        ("e3", {"status": "failed"}),
+    ]
+
+    def written_so_far():
+        # the manifest on disk holds every record before the one arriving
+        for number, (identifier, record) in enumerate(records):
+            assert list(json.loads(path.read_text())["epochs"]) == [
+                i for i, _ in records[:number]
+            ]
+            yield identifier, record
+
+    manifest = batch.RunManifest.resume(path, _HEADER)
+    manifest.write()
+    with pytest.raises(SystemExit) as stopped:
+        batch.record_epochs(
+            manifest,
+            written_so_far(),
+            3,
+            describe=lambda record: record["status"],
+            failed=lambda record: record["status"] == "failed",
+        )
+
+    assert stopped.value.code == f"1 epochs failed: e3; see {path}"
+    assert capsys.readouterr().out.splitlines() == [
+        "[1/3] e1: ok",
+        "[2/3] e2: partial",
+        "[3/3] e3: failed",
+        f"manifest -> {path}",
+    ]
+    assert json.loads(path.read_text())["epochs"] == dict(records)
+    with pytest.raises(SystemExit, match="2 epochs failed: e2, e3;"):
+        batch.record_epochs(
+            batch.RunManifest.resume(tmp_path / "other.json", _HEADER),
+            iter(records),
+            3,
+            describe=str,
+            failed=lambda record: record["status"] != "ok",
+        )
+
+
+def test_a_run_on_a_cluster_runs_the_epochs_not_yet_written(
+    tmp_path, monkeypatch, capsys
+):
+    """An ``ok`` epoch is not run again; each other one is one task, given its
+    NWB file and epoch names, the run's keyword arguments and the log folder."""
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "manifest.json"
+    first = batch.RunManifest.resume(path, _HEADER)
+    first.records["e1"] = {"status": "ok"}
+    first.write()
+
+    def task(nwb_file_name, epoch_name, kwargs, log_directory):
+        return {
+            "status": "ok",
+            "ran": [nwb_file_name, epoch_name, kwargs["x"], str(log_directory)],
+        }
+
+    with dask.config.set({"temporary-directory": str(tmp_path / "dask-temporary")}):
+        batch.run_epochs_on_cluster(
+            batch.RunManifest.resume(path, _HEADER),
+            {"e1": ("a.nwb", "02_r1"), "e2": ("a.nwb", "04_r2")},
+            overwrite=False,
+            n_workers=2,
+            cluster_factory=_cluster(tmp_path),
+            task=task,
+            run_epoch_kwargs={"x": 1},
+            log_tag="tag",
+            key_prefix="tag",
+            describe=str,
+            failed=lambda record: record["status"] != "ok",
+        )
+
+    epochs = json.loads(path.read_text())["epochs"]
+    assert epochs == {
+        "e1": {"status": "ok"},
+        "e2": {"status": "ok", "ran": ["a.nwb", "04_r2", 1, str(tmp_path / "logs")]},
+    }
+    out = capsys.readouterr().out
+    assert "e1: already written" in out
+    assert (
+        f"1 epochs to run on 2 worker processes, each logging to "
+        f"{tmp_path / 'logs' / '<epoch_id>_tag.log'}"
+    ) in out
+
+
 class _Unclosable:
     """A cluster whose shutdown times out, as a worker holding a GPU's can."""
 
