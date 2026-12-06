@@ -206,7 +206,6 @@ HIPPOCAMPUS_LIGHT: list[str] = [
     "continuum_swr_replay.analysis.event_definition.decode_masks",
     "continuum_swr_replay.analysis.detection.detection_inputs",
     "continuum_swr_replay.analysis.event_properties.event_analysis",
-    "continuum_swr_replay.analysis.decode_quality.hpc_raw_stats",
     "continuum_swr_replay.analysis.decode_quality.quality_metrics",
     "continuum_swr_replay.analysis.detection.ripple_tetrodes",
     "continuum_swr_replay.analysis.detection.swr_detectors",

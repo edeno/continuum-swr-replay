@@ -28,12 +28,6 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 `peri_switch_index`, `add_experienced_value_columns`, `add_beta_belief_entropy`, `canonicalize_behavior_model_columns`, `assign_stops_to_trials`, `prepare_model_values`, `build_animal`, `stop_mapping_agreement`, `require_complete_mapping`, `standardize_qvals_table`, `write_qvals_outputs`
 
-### `src/continuum_swr_replay/analysis/decode_quality/hpc_raw_stats.py`
-
-Raw-data quality statistics for hippocampal clusterless decoding.
-
-`extract_discrete_transition_matrix`, `compute_hpc_raw_stats_single`, `check_transition_matrix_flags`, `apply_raw_stats_flags`
-
 ### `src/continuum_swr_replay/analysis/decode_quality/nonlocal_probability.py`
 
 How the immobile time inside the well visits is spread over non-local probability.
@@ -50,7 +44,7 @@ Analysis of decoded posterior distributions.
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence`, `compute_non_local_event_context`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`, `compute_session_quality_summary`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_non_local_event_context`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -838,12 +832,6 @@ Diff a candidate replay_content root against a frozen golden baseline.
 
 `main`
 
-### `scripts/checks/compute_hpc_raw_stats.py`
-
-Compute raw-data QC stats for hippocampal clusterless decoding.
-
-`main`
-
 ### `scripts/checks/diagnose_trial_detection.py`
 
 Diagnostic figures for trial-detection and predictor semantics.
@@ -861,12 +849,6 @@ Freeze the current canonical tables as a read-only baseline.
 Objective AST mutation check for value-critical builder logic.
 
 `check`, `main`
-
-### `scripts/checks/run_quality_metrics.py`
-
-Compute decoding quality metrics across all sessions.
-
-`maybe_merge_raw_stats`, `load_all_sessions`, `print_summary`, `plot_diagnostics`, `main`
 
 ### `scripts/checks/run_test_shards.py`
 

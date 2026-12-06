@@ -256,12 +256,9 @@ by `monkeypatch`
 ([`test_prep_event_sequence_always_written.py`](../tests/scripts/tables/test_prep_event_sequence_always_written.py)
 runs the replay table driver's `run_prepare_data` that way).
 
-A few older tests still parse a file with `ast` and `exec` one function into an
-isolated namespace, or inspect a function's syntax tree, instead of importing it.
-They break on any restructuring of the file:
+One older test still parses a file's syntax tree instead of importing it. It
+breaks on any restructuring of the file:
 
-- [`test_run_quality_metrics_empty_calib.py`](../tests/scripts/checks/test_run_quality_metrics_empty_calib.py)
-  (`scripts/checks/run_quality_metrics.py`);
 - [`test_prep_zero_event_session_keeps_stop_rows.py`](../tests/scripts/tables/test_prep_zero_event_session_keeps_stop_rows.py)
   (the syntax of `build_session_tables` in `analysis/event_tables/prepare_data.py`).
 

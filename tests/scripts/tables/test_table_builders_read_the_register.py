@@ -111,30 +111,3 @@ def test_an_analyzed_epoch_without_its_decode_stops_the_replay_build(
 
     with pytest.raises(FileNotFoundError, match="a20200101_04_r2_HPC"):
         runner.find_sessions()
-
-
-# --------------------------------------------------------------------------
-# compute_hpc_raw_stats.py, whose stats feed quality_summary.csv
-# --------------------------------------------------------------------------
-
-
-def test_hpc_raw_stats_run_over_the_registers_analyzed_epochs(monkeypatch):
-    import scripts.checks.compute_hpc_raw_stats as raw_stats
-
-    monkeypatch.setattr(
-        raw_stats,
-        "analyzed_epochs",
-        lambda: _analyzed(
-            ("b20200102_.nwb", "04_r2"), ("a20200101_.nwb", "02_r1")
-        )().assign(animal=["b", "a"], date=[20200102, 20200101]),
-    )
-
-    sessions = raw_stats._build_session_list(animal=None, limit=None)
-
-    assert sessions.to_dict("records") == [
-        {"nwb_file_name": "a20200101_.nwb", "animal": "a", "day": "20200101",
-         "epoch": "02_r1"},
-        {"nwb_file_name": "b20200102_.nwb", "animal": "b", "day": "20200102",
-         "epoch": "04_r2"},
-    ]  # fmt: skip
-    assert not hasattr(raw_stats, "get_epoch_info")

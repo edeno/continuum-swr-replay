@@ -1,7 +1,7 @@
 """Regression test for episode labeling preserving immobile gaps.
 
 The pre-fix code filtered ``data`` to ``head_speed > threshold`` and
-labeled ``Local_prob < threshold`` (or ``nonlocal_prob > threshold``)
+labeled ``Local_prob < threshold``
 on the FILTERED frame. ``scipy.ndimage.label`` then saw the moving
 rows as contiguous, merging events separated by immobile gaps into
 one big episode. With times [0, 1, 2] and speeds [5, 0, 5], two
@@ -14,7 +14,6 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
-    compute_non_local_during_movement,
     compute_state_fraction_during_movement,
 )
 
@@ -56,16 +55,4 @@ class TestImmobileGapBreaksEpisodes:
         # Each episode is one bin at sampling_frequency=1Hz → 1.0s.
         assert row["max_collapse_duration_sec"] == 1.0, (
             f"expected 1.0s, got {row['max_collapse_duration_sec']}"
-        )
-
-    def test_non_local_during_movement_split_by_immobile_gap(self):
-        out = compute_non_local_during_movement(
-            _three_row_frame(),
-            speed_threshold=4.0,
-            non_local_threshold=0.5,
-            sampling_frequency=1.0,
-        )
-        row = out.iloc[0]
-        assert int(row["n_nonlocal_movement_events"]) == 2, (
-            f"expected 2 events, got {int(row['n_nonlocal_movement_events'])}"
         )

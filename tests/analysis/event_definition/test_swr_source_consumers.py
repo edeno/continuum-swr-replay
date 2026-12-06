@@ -193,17 +193,6 @@ def test_the_nonlocal_loader_returns_the_sources_labels(tmp_path, source, regist
     assert_source_labels(load_data_over_time(folder))
 
 
-def test_the_quality_metrics_loader_returns_the_sources_labels(
-    tmp_path, source, register, monkeypatch
-):
-    import scripts.checks.run_quality_metrics as quality_metrics
-
-    # the decode folder is the data root, ``source``'s ``tmp_path``
-    decode_frame().to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
-
-    assert_source_labels(quality_metrics.load_all_sessions(threshold=80))
-
-
 # --------------------------------------------------------------------------
 # The canonical event table's is_swr
 # --------------------------------------------------------------------------

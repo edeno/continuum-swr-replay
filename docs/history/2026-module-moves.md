@@ -1411,3 +1411,16 @@ whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leav
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
 `phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
+
+## The per-session decode screen retired, 2026-12-05
+
+The lead (2026-12-05): "Remove". The per-session decode screen and its raw-statistics companion were
+last run in April 2026, before the re-decode; nothing read their output (`quality_summary.csv`), and
+the paper's decoder numbers come from `scripts/decoding/measure_decoder_quality.py`. Read them at the
+commit before this branch (`retire-quality-screen`), 2551581dd. Branch `retire-quality-screen`.
+
+| Removed | What it was |
+|---|---|
+| `scripts/checks/run_quality_metrics.py` and its two tests | the screen: decoding quality metrics and flags of every epoch, written to `quality_summary.csv` with plots |
+| `scripts/checks/compute_hpc_raw_stats.py`, `analysis/decode_quality/hpc_raw_stats.py` and their tests | raw HPC spike statistics and transition-matrix flags the screen merged in |
+| `analysis/decode_quality/quality_metrics.py`: `compute_session_quality_summary`, `compute_non_local_during_movement`, `compute_behavior_state_breakdown`, `compute_bout_nonlocal_dominance`, `compute_running_error_tail`, `compute_error_by_track_segment`, `compute_no_spike_firing_correspondence` | the summary and the metrics only it called; their tests went with them |
