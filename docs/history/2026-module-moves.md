@@ -455,7 +455,7 @@ Two definitions moved down so that no package imports one after it:
 
 The Part 3 runners moved from `scripts/behavior/` to `scripts/replay_models/`, beside
 `analysis/replay_models/`; `scripts/behavior/` keeps `build_qvals_table.py` and
-`fetch_spatial_bandit_behavior.sh`. The run names of `scripts/workflows/run_refits.py`
+`fetch_spatial_bandit_behavior.sh` (removed 2026-12-06; in the git history before `6340da928`). The run names of `scripts/workflows/run_refits.py`
 (`rate.per_bin.at_well`, `behavior.retrospective.all`, ...) did not change. Fit sidecars
 written before the move record the old script path in `cli`.
 
