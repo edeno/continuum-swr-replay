@@ -1488,3 +1488,23 @@ parameter or a local where it is used: `interleaved._pass`, `reml._search`, `rem
 same (a test file in one process), and the full suite took the same 22 minutes with either on about
 50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
 `tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.
+
+## Spike evidence and event features: logic out of their runners, 2026-12-05
+
+Two runners kept the code that computes in the script. It moved whole (name, signature and body
+unchanged) into new modules of the package, so no summary's code record changes; the scripts keep
+their names, command lines and outputs, and drive the loop over epochs. Paths are under
+`src/continuum_swr_replay/`. Branch `runner-features`.
+
+| Function | From | To |
+|---|---|---|
+| `load_marks`, `events_with_map_in_left_out_bins`, `analyze_session` | `scripts/event_evidence/analyze_event_spike_evidence.py` | `analysis/event_evidence/spike_evidence_epoch.py` |
+| `GROUP_ORDER`, `GROUP_COLORS`, `render_session_figures` | `scripts/event_evidence/analyze_event_spike_evidence.py` | `visualization/spike_evidence_figures.py` |
+| `INVENTORY_TABLES`, `_EpochRefused`, `_require_requested`, `_memoryless_run`, `memoryless_input_mismatch`, `_missing_ms`, `_counts`, `epoch_tables` | `scripts/detector_comparison/run_event_features.py` | `analysis/detector_comparison/feature_epoch.py` |
+
+Removed, on the lead's decision (2026-12-05): `summarize` and `per_animal_medians` of
+`scripts/event_evidence/analyze_event_spike_evidence.py`, with the files they wrote,
+`event_spike_evidence_summary.csv` and `event_spike_evidence_per_animal.csv`. Nothing read them,
+and their medians pooled the rows of an animal, while the reported statistic
+(`analysis/event_properties/event_statistics.py:spike_evidence_statistics`, which the script
+still prints) takes rows, then epochs, then animals.

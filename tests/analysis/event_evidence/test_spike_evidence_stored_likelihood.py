@@ -17,7 +17,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
+from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
 from continuum_swr_replay.decoding.files import decode_paths
 
 EPOCH_ID = "aa20200101_02_r1_HPC"
@@ -120,8 +120,8 @@ def stored_session(monkeypatch, tmp_path):
         "event_likelihood": lambda *_a: pytest.fail("the rebuild must not run"),
     }
     for name, value in patched.items():
-        monkeypatch.setattr(spike_evidence, name, value)
-    return spike_evidence.analyze_session(EPOCH_ID, tmp_path, n_sample=10)
+        monkeypatch.setattr(spike_evidence_epoch, name, value)
+    return spike_evidence_epoch.analyze_session(EPOCH_ID, tmp_path, n_sample=10)
 
 
 def test_the_stored_path_scores_every_event_with_the_decode_s_likelihood(

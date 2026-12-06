@@ -557,8 +557,7 @@ Each builder's statistics:
   `class_share_in_cell`).
 
 A builder may count the size of an input it reads (its epochs, its animals) and copy a statistic a file
-already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions; the scripts and figures that
-still compute a reported statistic themselves are listed in `TODO.md`.
+already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc functions.
 
 - When stating a result number — in a doc, a caption or a chat reply — read it from a summary file and
   name the file and the key. If the number is in no summary, say it is not computed; do not compute it

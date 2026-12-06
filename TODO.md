@@ -66,17 +66,6 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 ## Reported values
 
-- [ ] **Scripts and figures that compute a reported statistic themselves.** Each
-  summary's statistics are functions in `analysis/` (`docs/development.md`,
-  "Reported numbers"). Figure 2's panels b and d call them.
-  These still hold their own copy; make each call the function, comparing its
-  output before and after on the cluster:
-  - events: `scripts/event_evidence/analyze_event_spike_evidence.py` (per-epoch and
-    per-animal medians written to CSVs nothing reads).
-
-  *When:* at each figure's or report's next regeneration.
-
-
 - [ ] **Refit after the one-owner merge, with the changes that wait for it.** The
   user decided (2026-11-12) to refit once `one-owner` is on master. Land the code changes that can only be proven by a refit
   (its scope note is not in the repository): one seed

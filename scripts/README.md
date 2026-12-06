@@ -38,7 +38,7 @@ Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated re
 Step 3: it compares the event inventories of the detectors on the same recordings, reading the detection and decode outputs.
 - `run_inventory_comparison.py` — compares the nine event inventories of each analyzed epoch on one substrate.
 - `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures.
-- `run_event_features.py` — the features of every compared event of the nine inventories.
+- `run_event_features.py` — the features of every compared event of the nine inventories: the driver (epochs, workers, outputs, manifest); one epoch's tables are made by `analysis/detector_comparison/feature_epoch.py`.
 - `add_state_shares.py` — adds each compared event's decoder-state shares to an event features run.
 - `measure_exposure_in_well_visits.py` — each epoch's non-local detector exposure, rebuilt from an inventory comparison run's tables, and its part inside the well visits (the events summary's left-out rates).
 - `report_event_features.py` — the features of one event features run, per session and per animal, with figures.
@@ -49,7 +49,7 @@ Step 4: it tests, with held-out spikes, whether the decoded events are real; its
 - `run_state_evidence.py` — held-out spike evidence for each decoder state on every canonical HPC decode.
 - `summarize_state_calibration_in_visits.py` — the held-out state calibration re-summarized over the immobile windows that start inside a well visit, from the stored windows of `run_state_evidence.py` (Figure 2's supplement; nothing decoded again).
 - `split_state_evidence_by_swr.py` — held-out spike evidence of Non-Local bouts, split by SWR coupling, over the bouts that start inside a well visit (it records `cohort_selection.ANALYZED_SUBSET` and the bouts kept and left out in its provenance).
-- `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location.
+- `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location: the driver (epochs, outputs); one epoch's events are scored by `analysis/event_evidence/spike_evidence_epoch.py` and its diagnostic figures drawn by `visualization/spike_evidence_figures.py`.
 - `run_event_spike_evidence.sh [NJOBS]` — the run of it the events summary reads, one process per epoch (run it in tmux). It scores every event; the summary reads the events that start inside a well visit and the quiet windows whose first sample is inside one.
 - `score_nonlocal_restriction.py` — per-bin held-out scores of four decoders that allow the non-local states never, only inside SWRs, always, or inside SWRs with the local states (outside SWRs only the local states), on every analyzed epoch: for each fold the place-field encodings are fit on the decode's training bins of the other folds (more than 1 s from the fold), the transitions and initial conditions by EM with the fold's bins missing, and the fold's bins are scored under that fit (GPU; needs `--gpus`).
 - `measure_event_participation.py` — tetrode participation and spike rate of every canonical non-local event against one Local-rest control window of its length inside one well visit of the same epoch (CPU; the held-out tetrode and window runs read its controls).

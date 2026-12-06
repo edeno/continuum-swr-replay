@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
+from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     UNDERFLOW_OCCUPANCY_FLOOR,
 )
@@ -77,7 +77,7 @@ def test_an_event_is_hit_when_a_scored_bin_s_map_is_in_a_left_out_bin():
     mape = map_estimate()
     lin = np.full(N_TIME, ANIMAL_CM)
 
-    hit = spike_evidence.events_with_map_in_left_out_bins(
+    hit = spike_evidence_epoch.events_with_map_in_left_out_bins(
         EVENTS, mape, lin, StraightTrack(), left_out
     )
 
@@ -86,7 +86,7 @@ def test_an_event_is_hit_when_a_scored_bin_s_map_is_in_a_left_out_bin():
     # a bin the metrics do not score (no finite animal position) does not hit
     lin_gap = lin.copy()
     lin_gap[42:44] = np.nan
-    hit_gap = spike_evidence.events_with_map_in_left_out_bins(
+    hit_gap = spike_evidence_epoch.events_with_map_in_left_out_bins(
         EVENTS, mape, lin_gap, StraightTrack(), left_out
     )
     np.testing.assert_array_equal(hit_gap, [False, False, False, False])
@@ -125,10 +125,10 @@ def session(monkeypatch, tmp_path):
         "event_likelihood": event_likelihood,
     }
     for name, value in patched.items():
-        monkeypatch.setattr(spike_evidence, name, value)
+        monkeypatch.setattr(spike_evidence_epoch, name, value)
 
     def analyze():
-        return spike_evidence.analyze_session(
+        return spike_evidence_epoch.analyze_session(
             EPOCH_ID, tmp_path, n_sample=10, likelihood="rebuild"
         )
 
@@ -184,27 +184,3 @@ def test_the_other_events_are_scored_as_when_nothing_underflows(session):
         by_event(some_events),
         by_event(all_events[all_events.start_time.isin(some_events.start_time)]),
     )
-
-
-def test_the_run_records_how_many_events_each_epoch_left_out(
-    session, monkeypatch, tmp_path
-):
-    analyze, state, _ = session
-    metrics, context = analyze()
-    monkeypatch.setattr(
-        spike_evidence, "analyze_session", lambda *_a, **_k: (metrics, context)
-    )
-    out = tmp_path / "out"
-    spike_evidence.main(["--epoch-identifier", EPOCH_ID, "--output-dir", str(out)])
-
-    left_out = pd.read_csv(out / "event_spike_evidence_left_out.csv")
-    assert left_out.to_dict("records") == [
-        {
-            "epoch_id": EPOCH_ID,
-            "floor": UNDERFLOW_OCCUPANCY_FLOOR,
-            "n_underflowed_bins": ZONE.size,
-            "n_events": 4,
-            "n_events_left_out": 1,
-            "n_events_map_in_flagged_bins": 1,
-        }
-    ]

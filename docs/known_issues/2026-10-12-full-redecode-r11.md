@@ -103,8 +103,9 @@ These are the outputs that were not rerun on the R11 decodes:
   masked, the masked-time table, and the reruns without the mask, with every artifact threshold
   25 % lower and higher, and with 1 s masked after each step.
 - **Spike-evidence ("reality") outputs.** They predate the R11 decodes.
-  `paper/figures/reality/event_spike_evidence_per_animal.csv` still labels j16 as "j"
- .
+  The untracked `paper/figures/reality/event_spike_evidence_per_animal.csv` still labels
+  j16 as "j"; the script stopped writing that file and `event_spike_evidence_summary.csv`
+  on 2026-12-05, and nothing reads them.
 - **PFC sigma-sensitivity bundles** and **`pfc_marked_model_family/`**.
 
 ## One epoch has no April decode
