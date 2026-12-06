@@ -53,8 +53,9 @@ def draw_density(
     between), each row a row-bin of visits sorted by length, each pixel its
     stored rate (events per second per visit at risk), gray where no visit
     is at risk; the row-bins' mean visit length (the leaving edge, or on the
-    leaving clock the arrival edge) a thin line; the blocks named at the
-    right with their numbers of visits when ``label_blocks``.
+    leaving clock the arrival edge) a thin line; the blocks named in the
+    gray at each block's top right, with their numbers of visits (three
+    lines), when ``label_blocks``.
 
     Returns
     -------
@@ -75,7 +76,7 @@ def draw_density(
         inside = lengths.to_numpy() < end
         edge_x += list(np.where(inside, lengths.to_numpy(), np.nan)) + [np.nan]
         edge_y += list(y + np.arange(len(lengths)) + 0.5) + [np.nan]
-        names.append((y, y + len(lengths), f"{name}\n({n_visits:,} visits)"))
+        names.append((y, y + len(lengths), f"{name}\n({n_visits:,}\nvisits)"))
         y += len(lengths)
         gap = max(2, len(lengths) // 30)
         images.append(np.full((gap, image.shape[1]), np.nan))
