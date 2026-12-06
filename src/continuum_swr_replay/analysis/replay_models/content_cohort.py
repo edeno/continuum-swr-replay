@@ -353,7 +353,7 @@ def reference_log_duration(
     return _median_log_duration(select_visit_context(event_arm_table, contexts))
 
 
-def _missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
+def missing_counts(rows: pd.DataFrame, where: np.ndarray, column: str) -> dict:
     """The rows of ``where`` with ``column`` missing and their events."""
     missing = where & rows[column].isna().to_numpy()
     return {
@@ -742,8 +742,8 @@ def content_rows(
         counts[kind] = {
             "events": int(events.nunique()),
             "rows": int(of_kind.sum()),
-            "value_missing": _missing_counts(rows, of_kind & leaf, VALUE_ARM),
-            "uncertainty_missing": _missing_counts(rows, of_kind & leaf, UNCERT_ARM),
+            "value_missing": missing_counts(rows, of_kind & leaf, VALUE_ARM),
+            "uncertainty_missing": missing_counts(rows, of_kind & leaf, UNCERT_ARM),
             "rule_change_missing_events": int(
                 rows.loc[of_kind & ~known, UNIT].nunique()
             ),

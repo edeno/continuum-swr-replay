@@ -59,9 +59,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_tables import prepare_data
-from continuum_swr_replay.analysis.regression import (
-    reference_cases as reference,
-)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
@@ -74,6 +71,9 @@ from continuum_swr_replay.analysis.regression.terms import (
     Smooth,
     build_design,
     log_penalty_from_prior_sd,
+)
+from continuum_swr_replay.analysis.regression.validation import (
+    reference_cases as reference,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     visit_timebins,

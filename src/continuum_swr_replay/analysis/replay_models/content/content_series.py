@@ -241,9 +241,9 @@ from ..content_cohort import (
     VALUE_ARM,
     VISIT,
     ContentCohort,
-    _missing_counts,
     content_rows,
     leave_out_not_at_risk,
+    missing_counts,
 )
 from ..visit_covariates import (
     SINCE_PATCH_SWITCH,
@@ -1495,7 +1495,7 @@ def unit_rows(
             "within_event_sd": float(deviation.std()),
             "n_rows_known": int(values.size),
         }
-        filled[column] = _missing_counts(pooled, on, source)
+        filled[column] = missing_counts(pooled, on, source)
     if VALUE_SMOOTH_KEY in reads:
         leaf = pooled[LEAF].to_numpy() == 1
         if pooled.loc[leaf, VALUE_ARM].dropna().nunique() < 2:
@@ -1503,7 +1503,7 @@ def unit_rows(
                 f"constant_covariate: {VALUE_ARM} has fewer than two values on the "
                 f"rows of {LEAF} in the unit"
             )
-        filled[VALUE_WITHIN_EVENT] = _missing_counts(pooled, leaf, VALUE_ARM)
+        filled[VALUE_WITHIN_EVENT] = missing_counts(pooled, leaf, VALUE_ARM)
     return out, {"covariate_scale": scale, "neutral_filled": filled}
 
 

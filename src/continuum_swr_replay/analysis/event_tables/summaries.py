@@ -258,7 +258,7 @@ def arm_map_from_posterior(arm_posterior: np.ndarray) -> np.ndarray:
 # ── Event-level aggregation helper ──
 
 
-def _group_by_event(
+def group_by_event(
     event_id: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, int]:
     """Return (unique_sorted_ids, inverse_indices_into_unique, n_events).
@@ -296,7 +296,7 @@ def n_nonlocal_bins(
     n_bins : np.ndarray, shape (n_events,), int
     """
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     above = (nonlocal_prob > threshold).astype(np.int64)
     counts = np.bincount(inv, weights=above, minlength=n_events).astype(np.int64)
     return unique, counts
@@ -311,7 +311,7 @@ def nonlocal_weight_sum(
     Returns ``(event_ids, sums_float)``.
     """
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     sums = np.bincount(inv, weights=nonlocal_prob, minlength=n_events).astype(float)
     return unique, sums
 
@@ -356,7 +356,7 @@ def arm_count_hard(
     """
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
     arm_map = np.asarray(arm_map, dtype=np.int64)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
 
     mask = nonlocal_prob > threshold
     counts = np.zeros((n_events, n_arms), dtype=np.int64)
@@ -383,7 +383,7 @@ def arm_count_soft(
     """
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
     arm_map = np.asarray(arm_map, dtype=np.int64)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
 
     counts = np.zeros((n_events, n_arms), dtype=float)
     np.add.at(counts, (inv, arm_map), nonlocal_prob)
@@ -415,7 +415,7 @@ def arm_posterior_mass(
     """
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
     arm_posterior = np.asarray(arm_posterior, dtype=float)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
 
     n_arms = arm_posterior.shape[1]
     mass = np.zeros((n_events, n_arms), dtype=float)

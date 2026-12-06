@@ -1,7 +1,7 @@
 # NumPy reference outputs of the shared fitter
 
 The outputs of the shared regression fitter (`src/continuum_swr_replay/analysis/regression/`)
-on the cases of `src/continuum_swr_replay/analysis/regression/reference_cases.py`, one JSON file per group
+on the cases of `src/continuum_swr_replay/analysis/regression/validation/reference_cases.py`, one JSON file per group
 (`newton`, `reml`, `refit`, `select`, `sessions`, `calibration`; the module docstring lists
 what each covers). Each case builds its inputs from a fixed seed, so only the outputs are
 stored. Each file names the commit that made it, the command, the versions of Python, NumPy

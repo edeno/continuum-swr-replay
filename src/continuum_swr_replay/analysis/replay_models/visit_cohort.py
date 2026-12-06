@@ -235,7 +235,7 @@ def _label_counts(table: pd.DataFrame) -> dict[str, dict]:
     }
 
 
-def _counted(
+def bins_and_events(
     rows: pd.DataFrame, name: str, events: str | None = RESPONSE
 ) -> dict[str, int]:
     """``bins_<name>`` and ``events_<name>``: the rows (bins) of ``rows`` and
@@ -335,7 +335,7 @@ def cohort_rows(
             .sum()
         ),
     }
-    counts |= _counted(selected, "selected")
+    counts |= bins_and_events(selected, "selected")
     # bins whose at-risk time is in two pieces: history read at the first
     counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
     if qvals is not None:

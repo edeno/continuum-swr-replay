@@ -36,10 +36,10 @@ from .. import visit_cohort as vc
 from .. import visit_tables as vt
 from ..series_form import VisitRateSettings
 from ..series_runner import (
-    _SERIES_STAGES,
     FAMILIES,
     KINDS,
     RATE_KINDS,
+    SERIES_STAGES,
     Family,
     fit_statuses,
     heldout_parents,
@@ -56,8 +56,8 @@ from . import plain_shares as ps
 from .content_series_readings import (
     CURVE_TABLES,
     RATES_FIT_BY,
-    _share_tables,
     model_comparisons,
+    share_tables,
 )
 
 FAMILY = "content"
@@ -270,7 +270,7 @@ def rate_tables(
         with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
-    observed = _share_tables(cohort, cs.RESPONSE)
+    observed = share_tables(cohort, cs.RESPONSE)
     return {
         "observed_shares": observed["shares"],
         "content_weighted_rates": pd.concat(
@@ -363,7 +363,7 @@ def summaries(tables: dict[str, pd.DataFrame], plan: rs.Plan) -> tuple[dict, dic
 #: The content series (the plan's ``family`` ``content``).
 FAMILIES["content"] = Family(
     "content",
-    _SERIES_STAGES,
+    SERIES_STAGES,
     RATE_KINDS,
     _content_models,
     _content_scenarios,

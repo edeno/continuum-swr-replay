@@ -93,11 +93,11 @@ src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/READ
 ├── analysis/              # Analysis modules
 │   ├── constants.py       #   analysis constants and defaults
 │   ├── shared_statistics.py #  statistics that know nothing of the task
-│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
+│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands; `validation/`: reference cases and mgcv data sets that only check the fitter
 │   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
 │   ├── decode_quality/    #   is the decode trustworthy: decoding error, state fractions, calibration, posterior summaries
-│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
+│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run; `memoryless_sequence/validation/`: the published detector re-implemented, a check only
 │   ├── event_evidence/    #   are the events real: held-out spike evidence
 │   ├── detector_comparison/ # the inventories compared on the same recordings
 │   ├── event_properties/  #   what the events are like; SWR vs non-SWR

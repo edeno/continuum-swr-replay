@@ -70,7 +70,7 @@ from continuum_swr_replay.runs.fit_provenance import record_inputs
 
 from .. import series_readings as srd
 from .. import series_runner as rs
-from ..series_runner import _SERIES_STAGES, FAMILIES, Family, lazy, stage_scripts
+from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
 from . import mpfc_rows as mr
 from . import mpfc_series as ms
 from . import mpfc_series_comparison as cmp
@@ -971,7 +971,7 @@ def _mpfc_load_fit(path: Path) -> object:
 #: The mPFC series (the plan's ``family`` ``mpfc``).
 FAMILIES["mpfc"] = Family(
     "mpfc",
-    tuple(stage for stage in _SERIES_STAGES if stage != "rates"),
+    tuple(stage for stage in SERIES_STAGES if stage != "rates"),
     (),
     _mpfc_models,
     _mpfc_scenarios,
