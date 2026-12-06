@@ -1688,6 +1688,8 @@ Branch `validation-package`. Nothing in the package outside a `validation` subpa
 | `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
 | `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
 | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |
+| `analysis/replay_models/rate/validation_measures.py` (2026-12-06, branch `review-cleanup`) | `analysis/replay_models/rate/validation/measures.py` |
+| `tests/analysis/replay_models/rate/test_validation_measures.py` | `tests/analysis/replay_models/rate/validation/test_measures.py` |
 
 ## The last private names other modules import became public, 2026-12-06
 
@@ -2043,3 +2045,17 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 |---|---|
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
+
+## The mgcv comparison's computation in the package, 2026-12-06
+
+An outside review named `scripts/checks/compare_mpfc_series_to_mgcv.py` (1,000 lines) as a check script that held
+library code. What it computes is now `analysis/replay_models/mpfc/validation/mgcv_comparison.py` (the synthetic day, our
+fits, the export of the design for R, the agreement of the two sides, and their constants), next to the shared fitter's
+`regression/validation/mgcv_data_sets.py`. The script (211 lines) keeps `main`, the printing, `run_mgcv` (the call of
+`Rscript`, with `compare_mpfc_series_to_mgcv.R` beside it) and the writing of the fixture. Function bodies are
+unchanged; the comparison's printed tables and the fixture it writes are the same before and after. Branch
+`mpfc-mgcv-module`.
+
+| Old place | New place |
+|---|---|
+| `make_day`, `pieces`, `fit_ours`, `one_cell`, `fixed_log_penalties`, `readings`, `linear_predictor`, `deviance`, `scores_at`, `block_names`, `export`, `setup`, `null_checks`, `jobs_of`, `job_id`, `line_points`, `fixed_agreement`, `reml_agreement`, `pooled_lines`, `stacked_agreement`, `curvature`, `mgcv_log_penalties`, `fixture`, `worse` and the constants (`SEED`, `MODELS`, ...) in `scripts/checks/compare_mpfc_series_to_mgcv.py` | `analysis/replay_models/mpfc/validation/mgcv_comparison.py` |

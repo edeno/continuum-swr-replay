@@ -1,5 +1,7 @@
 # Builder test floor
 
+Status: historical record
+
 The covariate builders in `analysis/behavior/covariates/` compute the values that
 feed every replay regression. The schema/timing gates check a covariate's *name*
 and *availability window*, not its *value* — so a units error, a wrong window

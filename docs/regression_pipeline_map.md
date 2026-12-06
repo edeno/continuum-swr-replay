@@ -842,7 +842,7 @@ Run the port and the reference's own arithmetic on one input, and compare.
 
 Compare the mPFC series' fits with mgcv on one synthetic recording day.
 
-`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
+`run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_reference.py`
 
@@ -1484,6 +1484,12 @@ The readings of the mPFC series over cells, recording days and animals.
 
 `cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/mgcv_comparison.py`
+
+Our side of the comparison of the mPFC series' fits with mgcv, and the comparison.
+
+`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/synthetic_days.py`
 
 Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
@@ -1586,7 +1592,7 @@ The visit rate series' curves and values, per unit of the fit and over units.
 
 `axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/validation_measures.py`
+### `src/continuum_swr_replay/analysis/replay_models/rate/validation/measures.py`
 
 The measures of the rate series' validation, read from stored data sets.
 

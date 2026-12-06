@@ -1,5 +1,7 @@
 # Replay detection method comparison — overview
 
+Status: implemented
+
 *Design spec, cross-cutting. Status (2026-11-14): approved; the Yu detector exists in the
 `ripple_detection` package, and the memoryless sequence detector, its shuffle, its event
 table and a per-epoch runner are implemented and tested in this project, and the detector

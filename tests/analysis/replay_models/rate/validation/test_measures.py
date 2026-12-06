@@ -1,5 +1,5 @@
 """The validation's measures on hand-made stored readings, with the counts
-worked by hand (``validation_measures``)."""
+worked by hand (``measures``)."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate import validation_measures as vm
+from continuum_swr_replay.analysis.replay_models.rate.validation import measures as vm
 
 Z = vm.Z
 

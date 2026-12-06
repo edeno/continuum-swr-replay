@@ -4,6 +4,7 @@ theta-phase modulation, on synthetic days."""
 from __future__ import annotations
 
 import dataclasses
+import io
 import warnings
 
 import numpy as np
@@ -133,6 +134,35 @@ def test_a_matched_window_never_overlaps_a_dropped_event():
             plain, seed=3, dropped_windows=day.dropped_windows.iloc[:0]
         ).windows,
     )
+
+
+def test_the_windows_of_a_real_days_id_types_are_one_column_that_can_be_stored():
+    """On a real day the non-local sets carry unsigned 64-bit hashes as event
+    ids and the LFP sets small signed ones. The windows of every set are one
+    table: its ``event_id`` is one unsigned column (not Python objects of two
+    types, which parquet refuses), and the windows are the same ones."""
+    day = _sparse_day(0)
+    expected = pr.matched_windows(day, seed=3).windows
+    big = np.uint64(2**63) + np.uint64(5)
+    events = {
+        name: table.assign(
+            event_id=table["event_id"].to_numpy().astype(np.uint64) + big
+            if not name.startswith("E_lfp")
+            else table["event_id"].to_numpy().astype(np.int64)
+        )
+        for name, table in day.events.items()
+    }
+    windows = pr.matched_windows(
+        dataclasses.replace(day, events=events), seed=3
+    ).windows
+    assert windows["event_id"].dtype == np.uint64
+    windows.to_parquet(io.BytesIO(), index=False)
+    lfp = windows["event_set"].str.startswith("E_lfp").to_numpy()
+    assert (windows.loc[~lfp, "event_id"] >= big).all()
+    np.testing.assert_array_equal(
+        windows.loc[lfp, "event_id"], expected.loc[lfp, "event_id"]
+    )
+    assert expected["event_id"].dtype == np.uint64
 
 
 def test_matched_windows_are_seeded_and_reproducible():
