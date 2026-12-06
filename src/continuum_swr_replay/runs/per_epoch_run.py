@@ -1,7 +1,7 @@
 """The epochs a per-epoch measurement makes, and the end of a complete run.
 
 The runners that write one file per epoch from the canonical event table
-(``measure_event_speed.py``, ``measure_content_along_arms.py``,
+(in ``scripts/event_properties/``: ``measure_event_speed.py``, ``measure_content_along_arms.py``,
 ``measure_content_mass_along_arms.py``, ``measure_event_start_and_rest_theta.py``,
 ``measure_ripple_class_structure.py``'s criterion) take their epochs from the
 epoch register (:func:`epochs_to_measure`), each with the decode the event

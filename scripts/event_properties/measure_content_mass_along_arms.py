@@ -71,7 +71,7 @@ from continuum_swr_replay.runs.threads import pool_context
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_properties._per_epoch_run import epochs_to_measure  # noqa: E402
+from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure  # noqa: E402
 
 
 def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:

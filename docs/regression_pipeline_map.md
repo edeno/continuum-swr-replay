@@ -1030,12 +1030,6 @@ The skeleton the per-epoch counts runners share.
 
 `run`
 
-### `scripts/event_properties/_per_epoch_run.py`
-
-The epochs a per-epoch measurement makes, and the end of a complete run.
-
-`epochs_to_measure`
-
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
 Bootstrap the SWR against non-SWR property contrasts: class medians, their difference, and the duration-matched difference.

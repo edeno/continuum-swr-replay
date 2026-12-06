@@ -1406,6 +1406,7 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 | `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | @memoryless@ |
 | `scripts/event_evidence/_per_event_run.py` (its log format goes to each runner's `main`) | `analysis/event_evidence/per_event_run.py` | @per_event@ |
 | `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | @per_event@ |
+| `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | @per_epoch@ |
 
 ## The assistant's working files, removed 2026-12-05
 
