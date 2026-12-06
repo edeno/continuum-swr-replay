@@ -8,7 +8,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     CONTRASTS,
     FAMILY_SUFFIX,
     SCORE_COLUMNS,
@@ -24,7 +24,7 @@ def restriction_contrasts(
     Parameters
     ----------
     sums : pd.DataFrame
-        ``nonlocal_restriction.restriction_sums``' output.
+        ``restriction_contrasts.restriction_sums``' output.
     categories : sequence of str
         The categories to combine (a category with no bins adds nothing).
     bin_s : float

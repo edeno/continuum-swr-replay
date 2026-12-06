@@ -38,8 +38,7 @@ from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
-from ..series_form import STATES
-from ..series_readings import (
+from ..observed_cells import (
     AXES,
     MIN_AT_RISK_S,
     animals_without,
@@ -50,6 +49,7 @@ from ..series_readings import (
     interval_columns,
     with_rates,
 )
+from ..series_form import STATES
 from ..visit_cohort import RESPONSE, CohortRows
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 
@@ -152,7 +152,7 @@ def _session_events(
     edges: np.ndarray,
     clock: str,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """One session's bins (``series_readings.bin_cells``) and events, each with
+    """One session's bins (``observed_cells.bin_cells``) and events, each with
     its cell and state."""
     bins = bin_cells(rows.rows, edges, clock)
     position = match_events_to_bins(rows.rows, shares, where="session " + "/".join(key))
@@ -180,7 +180,7 @@ def content_weighted_rates(
     per at-risk second.
 
     The cells, at-risk seconds, events and visits of a cell are those of
-    ``rate.plain_rates.observed_rates`` (``series_readings.bin_cells`` and
+    ``rate.plain_rates.observed_rates`` (``observed_cells.bin_cells`` and
     ``cell_totals`` of the same rows: equal cells on a linear axis). An animal's rate is given wherever it has at-risk time in
     the cell (no threshold by default: the lines run to the arrival and the
     leaving point, the lead, 2026-12-02; ``min_at_risk_s`` sets one), and not
@@ -204,12 +204,12 @@ def content_weighted_rates(
     axis : {"arrival", "leaving"}
         The visit clock (:data:`AXES`).
     min_at_risk_s : float
-        ``series_readings.MIN_AT_RISK_S`` by default.
+        ``observed_cells.MIN_AT_RISK_S`` by default.
 
     Returns
     -------
     pd.DataFrame
-        One row per animal, state (``series_readings.OBSERVED_STATES``), cell,
+        One row per animal, state (``observed_cells.OBSERVED_STATES``), cell,
         grouping (:data:`GROUPINGS`) and content (``current`` and
         :data:`REMOTE` in ``"two_way"``; each class in ``"classes"``):
         ``animal``, ``kind``, ``axis``, ``state``, ``cell``, ``point``,

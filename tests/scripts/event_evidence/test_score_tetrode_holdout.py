@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     EpochInputs,
@@ -203,7 +204,7 @@ def header(processed_data_root, monkeypatch):
 def test_the_header_names_the_fold_design_its_margin_and_the_extra_scores(header):
     assert header()["settings"] == {
         "n_folds": fo.N_FOLDS,
-        **th.fold_settings(),
+        **epoch_folds.fold_settings(),
         "extra_scores": th.reference_settings(0),
     }
     assert th.reference_settings(0)["hpd_coverage"] == 0.95

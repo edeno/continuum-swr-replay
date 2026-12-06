@@ -193,7 +193,7 @@ two.
 
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
-other, and the top-level modules (`series_form.py`, `series_readings.py`,
+other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
 store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)

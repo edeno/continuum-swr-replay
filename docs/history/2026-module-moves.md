@@ -2114,3 +2114,56 @@ unchanged; the comparison's printed tables and the fixture it writes are the sam
 | Old place | New place |
 |---|---|
 | `make_day`, `pieces`, `fit_ours`, `one_cell`, `fixed_log_penalties`, `readings`, `linear_predictor`, `deviance`, `scores_at`, `block_names`, `export`, `setup`, `null_checks`, `jobs_of`, `job_id`, `line_points`, `fixed_agreement`, `reml_agreement`, `pooled_lines`, `stacked_agreement`, `curvature`, `mgcv_log_penalties`, `fixture`, `worse` and the constants (`SEED`, `MODELS`, ...) in `scripts/checks/compare_mpfc_series_to_mgcv.py` | `analysis/replay_models/mpfc/validation/mgcv_comparison.py` |
+
+## Second jobs leave the modules named for the first, 2026-12-06
+
+A review found modules holding a second job that a different set of importers uses, in a
+file named for the first. Each moved whole to a module named for it, bodies unchanged, every
+importer updated, the tests moved with the code by whole test functions. Branch
+`named-seams`. Paths are under `src/continuum_swr_replay/`.
+
+The cross-validation folds of an epoch's decode, which the held-out tetrode score and the
+restriction decoders both refit their encodings on:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/tetrode_holdout.TRIAL_MARGIN_S`, `fold_blocks`, `TRIAL_DESIGN`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling` | `analysis/event_evidence/epoch_folds.py` (new; it does not import `tetrode_holdout`) |
+| `tests/analysis/event_evidence/test_tetrode_holdout.py`: the eleven tests of the folds and their two helpers | `tests/analysis/event_evidence/test_epoch_folds.py` (new) |
+
+The restriction decoders' model and contrast names and the sums of a run's table, which the
+readers of a restriction run and the events summary use without the scores' JAX code:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/nonlocal_restriction.MODELS`, `SWR_ALLOWED`, `ALL_MODELS`, `FAMILY_SUFFIX`, `score_columns`, `SCORE_COLUMNS`, `table_models`, `table_score_columns`, `CONTRASTS`, `SWR_ALLOWED_CONTRASTS`, `ALL_CONTRASTS`, `table_contrasts`, `IMMOBILE_IN_SWR`, `IMMOBILE_OUTSIDE_SWR`, `CATEGORIES`, `FIT`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan` | `analysis/event_evidence/restriction_contrasts.py` (new; it imports neither JAX nor `non_local_detector`) |
+| `tests/analysis/event_evidence/test_nonlocal_restriction.py`: the eight tests of the sums and the score columns, with their table | `tests/analysis/event_evidence/test_restriction_contrasts.py` (new) |
+
+The observed cells of the visit clocks, which the plain tables of both series read and no
+fitted reading uses:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_readings.cells_over_animals`, `interval_columns`, `animals_without`, and the section "The observed cells of the visit clocks (nothing fitted)": `MIN_AT_RISK_S`, `OBSERVED_STATES`, `OPEN_ENDED_CELL`, `AXES`, `NO_AT_RISK_TIME_IN_CELL`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals` | `analysis/replay_models/observed_cells.py` (new; no fitted reading uses them, so neither module imports the other) |
+
+The options and the start of the many-responses penalty search, which `fit_responses` never
+calls. They could not join `response_search.py`: it imports `per_response.py` and
+`interleaved.py`, which use them, so they are a module of their own between `responses.py`
+and the searches:
+
+| Old | New |
+|---|---|
+| `analysis/regression/responses.SCREEN_CONTINUATION_ROUNDS`, `INITIAL_START`, `NESTED_SEARCH`, `INTERLEAVED_SEARCH`, `POOLED_CHOICE`, `PER_RESPONSE_CHOICE`, `INITIAL_SHARE`, `INITIAL_MAX_SCALINGS`, `weighted_diagonals`, `_intercept_weights`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `_in_null_space`, `screen`, `continued`, `sorted_by_fit`, `pooled_result` | `analysis/regression/response_start.py` (new; it imports `responses.py`, which does not import it) |
+
+The look-up of a series run's folders, which five figure scripts import alone:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_comparison.only_heldout_dir`, `series_run` | `analysis/replay_models/series_run_reader.py` (the one reader of a series run, which already named `only_heldout_dir`; it imports `series_comparison`, not the reverse) |
+
+The tests of the events summary's builders, one file per builder module (by whole test
+functions; the same 51 tests):
+
+| Old | New |
+|---|---|
+| `tests/reported/events/test_reported_events_values.py` (removed: emptied) | `tests/reported/events/test_<module>.py` for `class_structure`, `cohort`, `content`, `decoder`, `detectors`, `properties`, `restriction`, `signals`, `spike_evidence`, `tetrode_holdout` and `validation` (the two tests of `common`'s tags with another builder's are in that builder's file; the test of two builders' pending keys is in `test_signals.py`) |
+| its helpers that more than one file reads (`NAN`, `_by_key`, `_numbers`, `_events`, `_signal_tables`, `_property_events`, `_state_calibration`, `step_fits`, `_restriction_windows`, `_immobile_time_sums`, `_swr_allowed_inputs`) | `tests/support/_events_values.py` (new) |

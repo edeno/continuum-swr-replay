@@ -28,7 +28,7 @@ from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
 from continuum_swr_replay.tables.session_keys import unit_fields, unit_key
 
-from .. import series_readings
+from .. import observed_cells, series_readings
 from .. import series_runner as rs
 from .. import visit_cohort as vc
 from .. import visit_tables as vt
@@ -321,7 +321,7 @@ def rates_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pat
         "observed_rates": pd.concat(
             [
                 pr.observed_rates(stored["cohort"], axis=axis)
-                for axis in series_readings.AXES
+                for axis in observed_cells.AXES
             ],
             ignore_index=True,
         ).assign(fit_by="animal"),

@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_events_in,
 )
 from continuum_swr_replay.analysis.event_evidence import (
+    epoch_folds,
     likelihood_advantage,
     participation,
     shared_content,
@@ -191,7 +192,7 @@ _TETRODE_HELD_OUT = (
     f"folds ({N_FOLDS} folds of whole trials balanced by "
     f"destination well, a segment longer than {MAX_SEGMENT_S:g} s "
     "cut into pieces, training bins within "
-    f"{tetrode_holdout.TRIAL_MARGIN_S:g} s of the fold left out); the state "
+    f"{epoch_folds.TRIAL_MARGIN_S:g} s of the fold left out); the state "
     "transitions and initial conditions are the canonical decoder's, fit on the "
     "whole epoch with every tetrode; the posterior is smoothed over the whole "
     "epoch; the windows are the canonical events and their controls, chosen from "

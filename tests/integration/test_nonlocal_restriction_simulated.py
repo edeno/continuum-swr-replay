@@ -40,11 +40,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
-from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    fold_training_masks,
-)
+from continuum_swr_replay.analysis.event_evidence.epoch_folds import fold_training_masks
 from continuum_swr_replay.analysis.regression import folds as fo
 from continuum_swr_replay.decoding.results import ENCODING_KEY
 from tests.support import tetrode_holdout_simulation as sim
@@ -263,10 +263,10 @@ def _contrasts(scenarios, name: str) -> tuple[dict, dict, dict]:
     """Scenario ``name``'s contrasts inside SWRs, outside them (rest bins
     only), and its share of the non-local gain outside SWRs."""
     _, scores = scenarios
-    sums = nr.restriction_sums(scores[name], _labels(scenarios, name))
-    inside = restriction_contrasts(sums, [nr.IMMOBILE_IN_SWR], BIN_S)
-    outside = restriction_contrasts(sums, [nr.IMMOBILE_OUTSIDE_SWR], BIN_S)
-    return inside, outside, nr.share_outside_swr(sums)
+    sums = rc.restriction_sums(scores[name], _labels(scenarios, name))
+    inside = restriction_contrasts(sums, [rc.IMMOBILE_IN_SWR], BIN_S)
+    outside = restriction_contrasts(sums, [rc.IMMOBILE_OUTSIDE_SWR], BIN_S)
+    return inside, outside, rc.share_outside_swr(sums)
 
 
 @pytest.mark.parametrize("suffix", ["", "_two_sided"])
@@ -312,16 +312,16 @@ def _labels(scenarios, name: str) -> np.ndarray:
     return np.where(
         masks["running"],
         "moving",
-        np.where(masks[name], nr.IMMOBILE_IN_SWR, nr.IMMOBILE_OUTSIDE_SWR),
+        np.where(masks[name], rc.IMMOBILE_IN_SWR, rc.IMMOBILE_OUTSIDE_SWR),
     )
 
 
 def test_the_library_record_checks_hold(chance):
     _, scores, record = chance
-    assert np.isfinite(scores[list(nr.SCORE_COLUMNS)].to_numpy()).all()
+    assert np.isfinite(scores[list(rc.SCORE_COLUMNS)].to_numpy()).all()
     # the checks' keys are the real record's
     assert nr.check_failures(record) == []
-    for model in nr.MODELS:
+    for model in rc.MODELS:
         assert record[f"filter_identity_deviation_{model}"] < 1e-4
         assert record[f"causal_mass_deviation_{model}"] < 1e-3
     assert record["continuous_block_deviation"] < 1e-6
@@ -417,7 +417,7 @@ def fold_fit():
     canonical = sim.fit_detector(recording)
     starts, classes = sim.trials(recording)
     folds = fo.trial_folds(recording.time, starts, classes, fo.N_FOLDS)
-    margin = th.margin_in_bins(th.TRIAL_MARGIN_S, recording.time)
+    margin = epoch_folds.margin_in_bins(epoch_folds.TRIAL_MARGIN_S, recording.time)
     remote = recording.events[~recording.events.kind.isin(NOT_REMOTE)]
     in_swr = _event_mask(recording, remote)
     is_missing = np.zeros(recording.time.size, dtype=bool)
@@ -504,7 +504,7 @@ def test_each_fold_is_fit_without_its_bins(fold_fit):
     assert nr.fold_check_failures(record) == []
     assert [f["fold"] for f in record["folds"]] == list(range(fo.N_FOLDS))
     assert all(1 <= f["em_iterations"] <= 20 for f in record["folds"])
-    assert np.isfinite(table[list(nr.SCORE_COLUMNS)].to_numpy()).all()
+    assert np.isfinite(table[list(rc.SCORE_COLUMNS)].to_numpy()).all()
     probability = table[list(nr.STATE_PROBABILITY_COLUMNS.values())].to_numpy()
     np.testing.assert_allclose(probability.sum(axis=1), 1.0, atol=1e-5)
     assert (table[nr.NONLOCAL_PLACE_BIN_COLUMN] >= 0).all()
@@ -533,9 +533,9 @@ def test_the_fold_fit_table_has_its_columns_and_place_sampling(fold_fit):
     environment = canonical.encoding_model_[ENCODING_KEY]["environment"]
     np.testing.assert_array_equal(
         table["place_sampling_s"],
-        th.place_sampling(
-            th.animal_place_bins(environment, recording.position),
-            th.fold_training_masks(is_training, folds, fo.N_FOLDS, margin),
+        epoch_folds.place_sampling(
+            epoch_folds.animal_place_bins(environment, recording.position),
+            epoch_folds.fold_training_masks(is_training, folds, fo.N_FOLDS, margin),
             folds,
             float(np.median(np.diff(recording.time))),
         ),
@@ -551,7 +551,7 @@ def test_each_bin_is_scored_by_its_own_folds_fit(fold_fit):
     the folds are stitched wrong."""
     recording, _, folds, _, in_swr, table, _, fits, _, is_missing, _, passes = fold_fit
     columns = [
-        *nr.SCORE_COLUMNS,
+        *rc.SCORE_COLUMNS,
         *nr.STATE_PROBABILITY_COLUMNS.values(),
         nr.NONLOCAL_PLACE_BIN_COLUMN,
     ]
@@ -576,7 +576,7 @@ def test_each_bin_is_scored_by_its_own_folds_fit(fold_fit):
         args, kwargs = made["scores_args"]
         assert args[0] is detector and args[1] is made["likelihood"]
         np.testing.assert_array_equal(args[2], in_swr)
-        assert kwargs.get("models", nr.MODELS) == nr.MODELS
+        assert kwargs.get("models", rc.MODELS) == rc.MODELS
         mine = folds == k
         np.testing.assert_array_equal(kwargs["summary_bins"], mine)
         for column in columns:
@@ -596,7 +596,7 @@ def test_a_folds_pass_is_reproduced_from_its_fitted_detector(fold_fit):
     that read anything a later fit or pass changes would not."""
     recording, _, folds, _, in_swr, table, _, fits, _, is_missing, *_ = fold_fit
     columns = [
-        *nr.SCORE_COLUMNS,
+        *rc.SCORE_COLUMNS,
         *nr.STATE_PROBABILITY_COLUMNS.values(),
         nr.NONLOCAL_PLACE_BIN_COLUMN,
     ]
@@ -717,11 +717,11 @@ def test_the_decodes_missing_bins_score_zero_in_every_fold(fold_fit):
     for likelihood in likelihoods:
         assert (likelihood[is_missing] == 0).all()
         assert (likelihood[~is_missing] != 0).any(axis=1).all()
-    scores = table[list(nr.SCORE_COLUMNS)].to_numpy(np.float64)
+    scores = table[list(rc.SCORE_COLUMNS)].to_numpy(np.float64)
     # float32 rounding of the posterior's mass: here up to 1e-6 (filter) and
     # 7e-6 (two-sided)
-    filter_columns = [nr.SCORE_COLUMNS.index(m) for m in nr.MODELS]
-    two_sided_columns = [nr.SCORE_COLUMNS.index(f"{m}_two_sided") for m in nr.MODELS]
+    filter_columns = [rc.SCORE_COLUMNS.index(m) for m in rc.MODELS]
+    two_sided_columns = [rc.SCORE_COLUMNS.index(f"{m}_two_sided") for m in rc.MODELS]
     np.testing.assert_allclose(
         scores[is_missing][:, filter_columns], 0.0, rtol=0, atol=1e-5
     )
@@ -758,7 +758,7 @@ def from_stored(fold_fit):
         margin_bins=margin,
         linear_position=recording.position,
         fit=nr.stored_fold_fit(stored),
-        models=nr.ALL_MODELS,
+        models=rc.ALL_MODELS,
         log=sim.quiet,
     )
     return stored, table, again
@@ -782,7 +782,7 @@ def test_the_stored_record_keeps_the_fit_to_the_bit(fold_fit, from_stored):
         )
         assert initial[0] > 0 and (initial[1:] == 0).all()
         assert again["folds"][k]["fit_from_stored"] is True
-    assert nr.fold_check_failures(again, nr.ALL_MODELS) == []
+    assert nr.fold_check_failures(again, rc.ALL_MODELS) == []
 
 
 @bit_for_bit
@@ -798,7 +798,7 @@ def test_a_pass_from_the_stored_record_is_the_em_fit_pass(fold_fit, from_stored)
     table = fold_fit[5]
     _, again, _ = from_stored
     columns = [
-        *nr.SCORE_COLUMNS,
+        *rc.SCORE_COLUMNS,
         *nr.STATE_PROBABILITY_COLUMNS.values(),
         nr.NONLOCAL_PLACE_BIN_COLUMN,
     ]
@@ -814,14 +814,14 @@ def test_a_pass_from_the_stored_record_is_the_em_fit_pass(fold_fit, from_stored)
         float(
             np.abs(again[c].to_numpy(np.float64) - table[c].to_numpy(np.float64)).max()
         )
-        for c in nr.SCORE_COLUMNS
+        for c in rc.SCORE_COLUMNS
     )
-    folds = nr.stored_score_differences(again, table, nr.ALL_MODELS)
+    folds = nr.stored_score_differences(again, table, rc.ALL_MODELS)
     print(
         f"stored-fit pass: {int(differ.sum())} of {len(table)} bins differ, the "
         f"last at bin {reach - 1} ({reach * BIN_S:.2f} s); largest score "
         f"difference {largest:.3g} nats; per fold "
-        f"{[max(f[c] for c in nr.SCORE_COLUMNS) for f in folds]}"
+        f"{[max(f[c] for c in rc.SCORE_COLUMNS) for f in folds]}"
     )
     # only at the start of the epoch: within its first 5 %
     assert reach <= 0.05 * len(table)
@@ -837,7 +837,7 @@ def test_the_fourth_model_sits_between_the_others(fold_fit, from_stored):
     _, again, _ = from_stored
     rest = ~fold_fit[0].is_running
     for suffix in ("", "_two_sided"):
-        score = {m: again[f"{m}{suffix}"].to_numpy(np.float64) for m in nr.ALL_MODELS}
+        score = {m: again[f"{m}{suffix}"].to_numpy(np.float64) for m in rc.ALL_MODELS}
         inside = in_swr & rest
         outside = ~in_swr & rest
         allowed_gain = (score["swr_allowed"] - score["none"])[inside].sum()

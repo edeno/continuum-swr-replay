@@ -19,6 +19,7 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `penalty_search.py` | the search over the penalties shared by the sessions (`select_penalties`, `refine_penalties`): the grid start, Newton on the log penalties, the sessions set aside and their refits (`refit_session`), and the fit at given penalties (`fit_at_penalties`) |
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
 | `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
+| `response_start.py` | the options and the start of the many-responses search (the start, search and choice names, mgcv's start values per response, the grid's responses, the screen of every response at one point, the pooled choice's result), between `responses.py` and the searches that use them |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
 | `terms.py` | the model terms (the specifications a model is written with), the names of terms and coefficients, and the columns a term reads |
 | `design.py` | the design the terms build on the pooled rows (bases, a smooth's constraint on those rows, the penalty blocks, the copies of baselines and per-day levels), the standardization and the design check |
@@ -1076,7 +1077,7 @@ in `bgam.fitd`'s first iteration and in `initial.spg`): `w_i = y_i + 0.1` for th
 (log link, the offset not used) and `w_i = 0.1875` on every row for the Bernoulli
 (`mu_i = (y_i + 0.5) / 2`). Here each response's intercept-only fit gives them:
 `exp(offset_i)` times its mean rate (Poisson), `p (1 - p)` with `p` its mean (Bernoulli)
-(`responses.initial_penalties`). Only the start differs; a flat block's stopping value
+(`response_start.initial_penalties`). Only the start differs; a flat block's stopping value
 and, on a score with two optima, the optimum reached can depend on it. Matching mgcv is a
 change of the weights alone, not made because it would move every start of the default
 path.
@@ -1228,7 +1229,7 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    mgcv's starting values computed for each response alone; held blocks are held for
    every response. Each response is fitted there; one without a
    finite maximum is set aside and fitted there (it enters no other response's choice).
-   mgcv's starting values (`initial.sp`, `responses.initial_penalties`) scale every
+   mgcv's starting values (`initial.sp`, `response_start.initial_penalties`) scale every
    free block's penalty by 10 until the mean share `xx_j / (xx_j + s_j)` over the
    penalized columns crosses 0.4. A held block is left out of that share (mgcv's rule has
    no held block): its penalty does not scale, so its columns bounded the share away from
@@ -1292,7 +1293,7 @@ per response. Each response fitted at its own given log penalties:
 
 **Note, 2026-12-03: the screen's continuation and its set-aside rule.** The screen (each
 response's fit from zero at its reference log penalties, step 1 above; the pooled choice's
-`responses.screen` likewise) used to raise for the whole fit on any status other than
+`response_start.screen` likewise) used to raise for the whole fit on any status other than
 converged, no finite maximum or a design not identified. An mPFC fold fit failed this
 way (j16 20210709, fold 3, cell 20, `Q-content` and `joint without Q-length`): a cell of
 5 training spikes whose weakly penalized `k(E_swr:cur)` kernel put a finite maximum about
@@ -1301,8 +1302,8 @@ way (j16 20210709, fold 3, cell 20, `Q-content` and `joint without Q-length`): a
 other model), or in 23 uncapped. Two rules now:
 
 - A screen fit that ends at the step limit is continued from its coefficients, the same
-  problem, for at most `responses.SCREEN_CONTINUATION_ROUNDS = 5` more rounds of
-  `NEWTON_MAX_STEPS` (`responses.continued`), until it ends otherwise; its `n_iter` counts
+  problem, for at most `response_start.SCREEN_CONTINUATION_ROUNDS = 5` more rounds of
+  `NEWTON_MAX_STEPS` (`response_start.continued`), until it ends otherwise; its `n_iter` counts
   every step. A fit that ends otherwise is not touched, so every result whose screen
   converged is bit for bit what it was
   (`test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation`).
@@ -1508,7 +1509,7 @@ with several rows per event (one per candidate arm) makes the folds on the event
 gives each event's rows its fold.
 
 The held-out scores of the event evidence use the same rule:
-`analysis/event_evidence/tetrode_holdout.py`'s `epoch_folds` gives each epoch's decode
+`analysis/event_evidence/epoch_folds.py`'s `epoch_folds` gives each epoch's decode
 bins their folds (`trial_folds_and_groups`, which also returns the segments and groups the
 counts are recorded from) for the held-out tetrode score and the non-local restriction
 run. `scripts/checks/check_stored_folds_reproduce.py` checks both runs against the rule.

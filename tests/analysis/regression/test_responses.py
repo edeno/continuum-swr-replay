@@ -10,7 +10,12 @@ import jax
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.regression import newton, reml, responses
+from continuum_swr_replay.analysis.regression import (
+    newton,
+    reml,
+    response_start,
+    responses,
+)
 from continuum_swr_replay.analysis.regression.constants import (
     LOG_PENALTY_BOUNDS,
     NULL_SPACE_EDF_TOL,
@@ -668,7 +673,7 @@ def test_the_initial_start_ends_at_the_grids_optimum(own):
     kw = {"own_block": _own(Z), "n_own": N_OWN} if own else {}
     grid = select_response_penalties(Poisson(), X, Y, offset, blocks, **kw)
     initial = select_response_penalties(
-        Poisson(), X, Y, offset, blocks, **kw, start=responses.INITIAL_START
+        Poisson(), X, Y, offset, blocks, **kw, start=response_start.INITIAL_START
     )
     assert initial.n_grid_points == 0
     np.testing.assert_allclose(initial.rho, grid.rho, rtol=0, atol=1e-6)
@@ -685,7 +690,7 @@ def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
         prepared = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, None, True
         )
-        return responses.initial_penalties(prepared, {})
+        return response_start.initial_penalties(prepared, {})
 
     rho = start()
     # the pooled diagonal of D_b' W_b D_b at each response's intercept-only fit
@@ -704,7 +709,7 @@ def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
         return np.mean(xx[use] / (xx[use] + s[use]))
 
     # mgcv's rule: the last scaling by 10 leaves the share just above 0.4
-    assert share(0.0) >= responses.INITIAL_SHARE > share(np.log(10.0))
+    assert share(0.0) >= response_start.INITIAL_SHARE > share(np.log(10.0))
 
 
 #: mgcv's starting log penalties with no held block, recorded at commit
@@ -728,7 +733,7 @@ def test_the_initial_start_without_a_held_block_is_unchanged(row_chunk):
     @in_float64
     def starts():
         X, Y, offset, blocks, Z = _day(24, n_responses=4)
-        pooled = responses.initial_penalties(
+        pooled = response_start.initial_penalties(
             responses.Responses(
                 Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, row_chunk, True
             ),
@@ -772,13 +777,13 @@ def test_the_initial_start_with_held_blocks_returns_within_the_bounds(value):
         o = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, None, None, True
         )
-        xx = responses.weighted_diagonals(o)[0]
-        free_alone = responses.initial_from_diagonal(o, xx, {0: 0.0, 1: 0.0})
+        xx = response_start.weighted_diagonals(o)[0]
+        free_alone = response_start.initial_from_diagonal(o, xx, {0: 0.0, 1: 0.0})
         previous = signal.signal(signal.SIGALRM, too_slow)
         signal.alarm(5)
         try:
             began = time.perf_counter()
-            rho = responses.initial_from_diagonal(o, xx, held)
+            rho = response_start.initial_from_diagonal(o, xx, held)
             seconds = time.perf_counter() - began
         except _TooSlow:
             pytest.fail(f"no start in 5 s with blocks 0 and 1 held at {value}")
@@ -802,7 +807,7 @@ def test_the_initial_start_with_held_blocks_returns_within_the_bounds(value):
     def share(r):
         return np.mean(x / (x + np.exp(r) * d[use]))
 
-    assert share(rho[2]) >= responses.INITIAL_SHARE > share(rho[2] + np.log(10.0))
+    assert share(rho[2]) >= response_start.INITIAL_SHARE > share(rho[2] + np.log(10.0))
 
 
 # --- Inactive rows and columns of one response ---------------------------------
@@ -1139,7 +1144,7 @@ def test_a_pooled_screen_fit_still_at_the_step_limit_is_set_aside_with_its_statu
     """With no continuation, response 2's screen fit stays at the step limit:
     it is set aside with its status and steps (not raised for the whole
     fit), and the choice is the one without it."""
-    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    monkeypatch.setattr(response_start, "SCREEN_CONTINUATION_ROUNDS", 0)
     X, Y, offset, blocks, Z = _far_maximum_day()
     ours = select_response_penalties(
         Poisson(), X, Y, offset, blocks, own_block=_own(Z), n_own=N_OWN
@@ -1169,7 +1174,7 @@ def test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation(
     X, Y, offset, blocks, Z = _day(5)
     kwargs = {"own_block": _own(Z), "n_own": N_OWN, "choice": choice}
     ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
-    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    monkeypatch.setattr(response_start, "SCREEN_CONTINUATION_ROUNDS", 0)
     without = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
     np.testing.assert_array_equal(ours.rho, without.rho)
     np.testing.assert_array_equal(ours.responses.beta, without.responses.beta)
@@ -1190,12 +1195,12 @@ def test_the_weighted_diagonals_square_the_design_on_the_device_bit_for_bit(lik)
         Y, offset = (Y > 0).astype(float), None
     o = responses.Responses(lik, X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False)
     with jax.enable_x64(True):
-        ours = responses.weighted_diagonals(o)
+        ours = response_start.weighted_diagonals(o)
         expected = np.zeros((o.n_responses, o.p))
         groups, size = o.chunks(np.arange(o.n_responses))
         for group in groups:
             chunk = o.chunk_of(group, size)
-            w = responses._intercept_weights(
+            w = response_start._intercept_weights(
                 o.lik, chunk.Y, o.aux_device, chunk.row_weight
             )
             shared = jax.numpy.zeros((size, o.p))

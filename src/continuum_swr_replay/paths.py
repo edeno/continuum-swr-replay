@@ -275,7 +275,7 @@ def series_heldout_dir(family: str) -> Path:
     under the family's root, from its pin (:data:`pinned_runs.RATE_SERIES_HELDOUT`,
     :data:`pinned_runs.CONTENT_SERIES_HELDOUT`, :data:`pinned_runs.MPFC_SERIES_HELDOUT`). A run named
     on the command line has its one stage instead
-    (``series_comparison.only_heldout_dir``)."""
+    (``series_run_reader.only_heldout_dir``)."""
     run, settings = {
         "rate": pinned_runs.RATE_SERIES_HELDOUT,
         "content": pinned_runs.CONTENT_SERIES_HELDOUT,

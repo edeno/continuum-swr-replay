@@ -44,7 +44,7 @@ from continuum_swr_replay.tables.session_keys import (
     fit_by_columns,
 )
 
-from ..series_readings import (
+from ..observed_cells import (
     AXES,
     MIN_AT_RISK_S,
     animals_without,

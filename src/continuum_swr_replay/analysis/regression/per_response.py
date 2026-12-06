@@ -78,18 +78,20 @@ from .penalty_search import (
 from .reml import (
     RemlScore,
 )
+from .response_start import (
+    continued,
+    initial_from_diagonal,
+    sorted_by_fit,
+    weighted_diagonals,
+)
 from .responses import (
     ResponseFits,
     Responses,
-    continued,
     converged_parts,
     derivatives,
-    initial_from_diagonal,
     response_fits,
     scored,
-    sorted_by_fit,
     summarized,
-    weighted_diagonals,
 )
 from .runtime import float64_kernel, in_float64
 
@@ -192,8 +194,8 @@ class PerResponseFit:
         The responses with a converged fit at their reference, and those
         whose fit there did not converge (no finite maximum, or a numerical
         failure such as the step limit after
-        ``responses.SCREEN_CONTINUATION_ROUNDS`` more rounds; fitted at their
-        reference, not chosen).
+        ``response_start.SCREEN_CONTINUATION_ROUNDS`` more rounds; fitted at
+        their reference, not chosen).
     reference_rho : np.ndarray, shape (B, m)
     interleaved : PerResponseInterleaved or None
     set_aside_reasons : tuple of str
@@ -394,7 +396,7 @@ def _final_scores(
 
 def _initial_each(o: Responses, held: dict[int, float]) -> np.ndarray:
     """mgcv's starting log penalties computed for each response alone
-    (:func:`.responses.initial_penalties` with one response), shape
+    (:func:`.response_start.initial_penalties` with one response), shape
     ``(B, m)``."""
     return np.stack(
         [initial_from_diagonal(o, xx, held) for xx in weighted_diagonals(o)]

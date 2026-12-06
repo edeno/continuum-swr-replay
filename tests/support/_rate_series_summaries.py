@@ -236,12 +236,12 @@ def _observed_rates() -> pd.DataFrame:
     time in every cell of every state, but a1 has none of omission in the
     first two arrival cells; a rate rises along the arrival clock, rewarded
     twice unrewarded, SWR above No SWR, animal ``i`` shifted by ``i``."""
+    from continuum_swr_replay.analysis.replay_models import observed_cells
     from continuum_swr_replay.analysis.replay_models import series_form as sf
-    from continuum_swr_replay.analysis.replay_models import series_readings
     from continuum_swr_replay.analysis.replay_models.rate import plain_rates as pr
 
     rows = []
-    for axis, clock in series_readings.AXES.items():
+    for axis, clock in observed_cells.AXES.items():
         points, edges = sf.observed_cells(clock)
         for i, animal in enumerate(ANIMALS):
             for kind, scale in (("No SWR", 1.0), ("SWR", 2.0)):
@@ -257,12 +257,12 @@ def _observed_rates() -> pd.DataFrame:
                             at_risk = 0.0 if cell < 2 else at_risk
                         open_ended = not np.isfinite(edges[cell + 1])
                         why = (
-                            series_readings.OPEN_ENDED_CELL
+                            observed_cells.OPEN_ENDED_CELL
                             if open_ended
                             else (
                                 ""
                                 if at_risk > 0
-                                else series_readings.NO_AT_RISK_TIME_IN_CELL
+                                else observed_cells.NO_AT_RISK_TIME_IN_CELL
                             )
                         )
                         rate = (

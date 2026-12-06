@@ -7,7 +7,7 @@ import pytest
 
 from continuum_swr_replay.analysis.event_evidence import restriction_totals as rt
 from continuum_swr_replay.analysis.event_evidence import restriction_windows as rw
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     SCORE_COLUMNS,
 )
 from tests.support._restriction_tables import (

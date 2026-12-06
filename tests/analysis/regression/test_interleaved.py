@@ -11,7 +11,11 @@ import jax
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.regression import interleaved, responses, runtime
+from continuum_swr_replay.analysis.regression import (
+    interleaved,
+    response_start,
+    runtime,
+)
 from continuum_swr_replay.analysis.regression.interleaved import (
     InterleavedControl,
     _working_reml,
@@ -310,10 +314,10 @@ def test_with_the_finish_it_is_the_nested_search(name: str) -> None:
     """The interleaved search with the nested search after it ends at the
     nested search's optimum from mgcv's start (or the case's start)."""
     args, kwargs = _case(name)
-    kwargs.setdefault("start", responses.INITIAL_START)
+    kwargs.setdefault("start", response_start.INITIAL_START)
     nested = select_response_penalties(Poisson(), *args, **kwargs)
     ours = select_response_penalties(
-        Poisson(), *args, search=responses.INTERLEAVED_SEARCH, **kwargs
+        Poisson(), *args, search=response_start.INTERLEAVED_SEARCH, **kwargs
     )
     record = ours.interleaved
 
@@ -335,7 +339,7 @@ def test_a_curve_in_its_null_space_is_left_there() -> None:
     edf is that of its null space, and the finish ends in the nested search's
     state (the curve a straight line)."""
     X, Y, offset, blocks = _null_space_day(2)
-    kwargs = {"start": responses.INITIAL_START}
+    kwargs = {"start": response_start.INITIAL_START}
     nested = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
     ours = select_response_penalties(
         Poisson(), X, Y, offset, blocks, search="interleaved", **kwargs
@@ -355,7 +359,7 @@ def test_duplicating_every_response_leaves_the_answer_unchanged() -> None:
         "n_own": N_OWN,
         "search": "interleaved",
         "finish": False,
-        "start": responses.INITIAL_START,
+        "start": response_start.INITIAL_START,
     }
     once = select_response_penalties(
         Poisson(), X, Y, offset, blocks, own_block=_own(Z), **kwargs
@@ -388,7 +392,7 @@ def test_an_iteration_that_stops_falls_back_to_the_reference_and_says_so() -> No
     kwargs = {
         "own_block": _own(Z),
         "n_own": N_OWN,
-        "start": responses.INITIAL_START,
+        "start": response_start.INITIAL_START,
     }
     control = InterleavedControl(max_iterations=2)
     nested = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
@@ -430,7 +434,7 @@ def test_the_kernels_compile_once_whatever_the_iterations(monkeypatch) -> None:
         "response_chunk": 3,
         "search": "interleaved",
         "finish": False,
-        "start": responses.INITIAL_START,
+        "start": response_start.INITIAL_START,
     }
     jax.clear_caches()
     COMPILE_LOG.clear()

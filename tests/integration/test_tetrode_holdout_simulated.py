@@ -25,6 +25,7 @@ import pandas as pd
 import pytest
 from non_local_detector.likelihoods.no_spike import predict_no_spike_log_likelihood
 
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
     refit_encoding,
@@ -160,7 +161,7 @@ def inserted_trials(recording):
     windows, is_missing, first = _inserted_windows(recording)
     starts, classes = sim.trials(recording)
     folds = fo.trial_folds(recording.time, starts, classes, fo.N_FOLDS)
-    margin = th.margin_in_bins(th.TRIAL_MARGIN_S, recording.time)
+    margin = epoch_folds.margin_in_bins(epoch_folds.TRIAL_MARGIN_S, recording.time)
     scores = _score(
         detector, recording, windows, is_missing, folds=folds, margin_bins=margin
     )

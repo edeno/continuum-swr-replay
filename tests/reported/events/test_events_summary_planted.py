@@ -80,7 +80,7 @@ from continuum_swr_replay.runs import staleness
 from continuum_swr_replay.session_cache import (
     session_cache_record,
 )
-from tests.reported.events.test_reported_events_values import _events
+from tests.support._events_values import _events
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table
 
