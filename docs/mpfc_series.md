@@ -5,7 +5,8 @@ and recording day of the cell's spikes in each 2 ms row of the day's well visits
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
 `.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`; `mpfc_series.MODELS` is the table the
-code runs. No model has been fitted to real spikes yet: the validation on simulated spikes comes first.
+code runs. The series has been fitted to the real spikes once, as a draft: Figure 7 is drawn from a pinned
+draft run on the real data, and every mPFC reported value is pending ("The run the figures read", below).
 
 ## The form
 
@@ -344,8 +345,8 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
 Every planted size is the author's default (`Nuisance`, the scenarios' scales), to be replaced by values
 measured on the real cells.
 
-**Each cell's own smoothness against the pooled choice** (simulation numbers;
-`.claude/research/2026-12-02-mpfc-series/percell/m17_evidence.py`, a scratch script; Q-event on B0,
+**Each cell's own smoothness against the pooled choice** (simulation numbers from a scratch script that
+is not kept in the repository: measured once, not rebuilt by any command here; Q-event on B0,
 `nonlocal_truth`, 2 epochs of 40 visits of 1.5 s, 4 events per visit, seeds 1 to 5). Per responder: the
 estimate at the grid point nearest its planted peak over the truth there; whether its simultaneous band
 excludes zero somewhere; whether the band holds the whole planted curve, and the share of grid points it
@@ -509,7 +510,7 @@ reference; in short:
 - **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `mpfc_days.day_rows(7, n_visits=30,
   visit_s=1.5, epochs=3, events_per_visit=4, n_cells=30)` with `every_effect` drawn, 67,500 rows, 30 cells;
   ten compared models; one CPU process on 8 shared cores, the machine under other load, so a model's seconds
-  vary by about 30 % between runs; `.claude/research/2026-12-03-mpfc-series/cvspeed/measure.py`). Seconds of
+  vary by about 30 % between runs; a scratch script that is not kept in the repository). Seconds of
   the fold fit, cold and parent start (the score took 0.2 to 1.6 s a model):
 
   | model | cold | parent | curves (cells x free blocks) | flat, cold | flat, parent | flat state differs |
@@ -641,7 +642,7 @@ The timing source (Q-kinds against Q-lfp-start) reads something only when the le
 event varies from event to event: with the synthetic days' constant 20 ms the gain was within +/-0.0005 under
 both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
 (`mpfc_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
-numbers, `.claude/research/2026-12-02-mpfc-series/fix-family/timing_directions.py`), the day mean gain of
+numbers from a scratch script that is not kept in the repository), the day mean gain of
 Q-kinds over Q-lfp-start per held-out spike was -0.017 and -0.0015 under `lfp_truth` (seeds 31 and 32; 2 and
 1 of 6 cells above 0) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
 headline rival on the full base B6 (constant lead), Q-event against Q-lfp, +0.047 and +0.011 under
@@ -799,11 +800,65 @@ models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
+## The run the figures read
+
+Two run folders under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) are
+pinned in `paths.py`. Both are drafts on the real spikes, so every value read from them is pending.
+
+| Pinned as | Folder | Holds | Read by |
+| --- | --- | --- | --- |
+| `paths.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `draft1__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
+| `paths.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
+
+What the stored plans record (`run.json` of each folder; the two plans are the same but for the run id and
+the commit): the response `real`; every recording day with sorted mPFC units, 11 days of the five animals,
+74 analyzed epochs (chimi 4, j16 27, peanut 7, senor 13, wilbur 23; four more epochs of those days are not
+analyzed by the epoch register, one `FIRST_EXPOSURE` and three `SUSTAINED_NOISE`); all 28 models; every unit
+of each day; seed 0 and 2,000 draws; each unit's own smoothness (`--choice per_response`) by the interleaved
+search without the exact finish. Those are the plan command's defaults. `draft1` was made at commit
+`504f666c` and `draft2cv` at `2e0f1fc9`, each from a clean tree; each plan also records the hashes of the
+four input tables (the event, event-arm, stop and q-value tables) and the session-cache entries it read.
+
+The commands, from the repository root with the data root set (the scripts and the launcher are the ones of
+"How to run"; the cards and worker counts are those of the draft, on a machine with A100 cards, and change
+nothing in the result):
+
+```bash
+M=scripts/replay_models/mpfc
+L=scripts/replay_models/rate/launch_rate_series.py
+D=Processed-Data/replay_content/models_mpfc_series
+
+# the fits, the readings and the checks (draft1)
+python $M/fit_mpfc_series.py plan --run-id draft1 --response real --allow-real-response
+R=$D/draft1__response-real
+python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --allow-real-response --go
+python $L --run-dir $R --stages fit --gpus 4 6 7 8 9 --workers-per-gpu 2 --mem-fraction 0.45 \
+    --allow-real-response --go
+python $L --run-dir $R --stages read summarize checks checks_summary --workers 8 --cores-per-worker 4 \
+    --allow-real-response --go
+
+# the held-out comparison (draft2cv): the same plan, its own cohort files, then the folds
+python $M/fit_mpfc_series.py plan --run-id draft2cv --response real --allow-real-response
+R=$D/draft2cv__response-real
+python $L --run-dir $R --stages cohort --workers 4 --cores-per-worker 4 --allow-real-response --go
+python $L --run-dir $R --stages heldout heldout_summary --gpus 0 1 2 3 4 5 6 --workers-per-gpu 2 \
+    --mem-fraction 0.45 --allow-real-response --go
+```
+
+The launcher passes `--allow-real-response` on to each stage's workers, and runs the fit stage with its
+default `--collinearity measure`. The held-out stage ran with the shared default settings and cold starts
+(no `--fold-starts`), which give the settings folder's name. The fit and held-out launches above are the
+ones the run folders recorded (`launch/*.sh`); the cohort, read, summarize and checks launches of the draft
+were not all recorded there, and their worker counts above are those of "How to run". A run made today is
+not the pinned run (its folder records another commit): to draw Figure 7 and build the summary from a new
+run, pin its two folders in `paths.py`.
+
 ## Figure 7
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
 `draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
-gallery and the examples table go to `.claude/research/2026-12-03-mpfc-series/figure07_draft/`. It replaced
+gallery and the examples table go to `--gallery-dir` (by default
+`.claude/research/2026-12-03-mpfc-series/figure07_draft/`, a folder git ignores: an output, not a source). It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is

@@ -813,6 +813,19 @@ def test_a_fold_piece_with_parent_starts_records_them(setup):
     assert set(scores["fold_starts"]) == {"cold"}
 
 
+@pytest.mark.parametrize("argv", [["--help"], ["heldout", "--help"]])
+def test_the_assess_scripts_help_names_its_own_option(argv, capsys):
+    """``--fold-starts`` is taken off the command line before the shared
+    stage command reads it, so the shared help does not know it: the script
+    prints its own option first."""
+    with pytest.raises(SystemExit) as stopped:
+        assess_script.main(argv)
+    assert stopped.value.code == 0
+    printed = capsys.readouterr().out
+    assert "--fold-starts {cold,parent}" in printed
+    assert "heldout" in printed
+
+
 def test_the_launcher_runs_the_heldout_stage_on_the_cards_it_is_given(run):
     import shlex
 
