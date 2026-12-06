@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.replay_models.content import content_series a
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_checks as cc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import softmax_shares, synthetic_sessions
 
 N_ARMS = 9
@@ -203,7 +203,7 @@ def test_one_hot_events_of_every_arm_at_uniform_p_have_no_arm_excess():
 
 #: Arm effects, role levels and the reward slope of the drawn model.
 ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
-SETTINGS = vr.VisitRateSettings(fit_by="animal")
+SETTINGS = rate_models.VisitRateSettings(fit_by="animal")
 #: An arm adjacent to each arm on the track: a leaf's own trunk; a trunk's
 #: first leaf.
 ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])

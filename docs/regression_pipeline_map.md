@@ -1490,11 +1490,23 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 `grid_hazard`, `rescaled_intervals`, `rescaled_autocorrelation`, `time_rescaling_check`, `cumulative_residuals`, `binned_residuals`, `isi_autocorrelation_window`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/models.py`
+
+The visit rate series: event starts during the well visits, one model for each question.
+
+`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `build_visit_rate_design`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 
 Plain rates of each kind: events per at-risk second inside the well visits.
 
 `session_counts`, `plain_rates`, `summarize_plain_rates`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/readings.py`
+
+What is read from one fit of the visit rate series on the model's own terms.
+
+`probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/simulation.py`
 
@@ -1516,9 +1528,9 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
 
-The visit rate series: event starts during the well visits, one model for each question.
+The fit of the visit rate series: one model of one kind in every unit of the fit.
 
-`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `model_reads`, `build_visit_rate_design`, `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows`, `axis_counts`, `SeriesFamily`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
+`axis_counts`, `SeriesFamily`, `model_reads`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_statistics.py`
 

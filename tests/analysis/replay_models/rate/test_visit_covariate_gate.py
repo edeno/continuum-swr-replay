@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
     check_in_visit_timing,
@@ -138,14 +138,18 @@ def test_the_curve_bases_are_the_models():
     on the visit index, each count's on log(1 + n), clamped and summing to
     zero over the rows."""
     bases = model_curve_bases()
-    assert set(bases) == {vr.TRIAL, *vr.COUNT_TERMS.values()}
+    assert set(bases) == {rate_models.TRIAL, *rate_models.COUNT_TERMS.values()}
     x = np.arange(0.0, 150.0)
     for column, basis in bases.items():
         columns = basis(x)
-        lo, hi, n = vr.DRIFT_BASIS if column == vr.TRIAL else vr.COUNT_BASES[column]
+        lo, hi, n = (
+            rate_models.DRIFT_BASIS
+            if column == rate_models.TRIAL
+            else rate_models.COUNT_BASES[column]
+        )
         assert columns.shape == (x.size, n - 1)
         np.testing.assert_allclose(columns.sum(axis=0), 0.0, atol=1e-9)
-    count = vr.SINCE_RULE_CHANGE
+    count = rate_models.SINCE_RULE_CHANGE
     beyond = bases[count](np.array([100.0, 140.0, 0.0, 1.0]))
     np.testing.assert_allclose(beyond[0], beyond[1])  # clamped at 100
 
@@ -159,15 +163,15 @@ def test_the_curve_bases_equal_the_model_terms_bases_by_hand():
 
     x = np.r_[np.arange(0.0, 150.0), 400.0]
     bases = model_curve_bases()
-    lo, hi, n = vr.DRIFT_BASIS
+    lo, hi, n = rate_models.DRIFT_BASIS
     np.testing.assert_allclose(
-        bases[vr.TRIAL](x),
+        bases[rate_models.TRIAL](x),
         PSplineBasis(lo, hi, n).constrained(np.clip(x, lo, hi)).design,
         rtol=0,
         atol=1e-12,
     )
-    for column in vr.COUNT_TERMS.values():
-        lo, hi, n = vr.COUNT_BASES[column]
+    for column in rate_models.COUNT_TERMS.values():
+        lo, hi, n = rate_models.COUNT_BASES[column]
         by_hand = (
             PSplineBasis(np.log1p(lo), np.log1p(hi), n)
             .constrained(np.log1p(np.clip(x, lo, hi)))

@@ -11,26 +11,26 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vs,
 )
 
 
 def test_both_families_read_one_settings_one_grid_and_one_reader():
-    assert vr.VisitRateSettings is sf.VisitRateSettings
-    assert vr.clock_grid is sf.clock_grid and vr.LAGS is sf.LAGS
+    assert rate_models.VisitRateSettings is sf.VisitRateSettings
+    assert rate_models.clock_grid is sf.clock_grid and rate_models.LAGS is sf.LAGS
     assert vs.curve_over_animals is sr.curve_over_animals
     assert vs.unit_curve_rows is sr.unit_curve_rows
-    assert issubclass(vr.SeriesModel, sf.BaseSeriesModel)
+    assert issubclass(rate_models.SeriesModel, sf.BaseSeriesModel)
     assert issubclass(cs.ContentModel, sf.BaseSeriesModel)
 
 
 @pytest.mark.parametrize(
     ("model", "terms", "message"),
     [
-        (vr.SeriesModel, ("session", "nothing"), "terms not in the series"),
-        (vr.SeriesModel, ("s(t_arr)", "session"), "first term"),
+        (rate_models.SeriesModel, ("session", "nothing"), "terms not in the series"),
+        (rate_models.SeriesModel, ("s(t_arr)", "session"), "first term"),
         (cs.ContentModel, (cs.ARM_SESSION_KEY, "s(trial)"), "terms not in"),
         (cs.ContentModel, (cs.ROLE_KEY,), "first term"),
         (cs.ContentModel, (cs.ARM_SESSION_KEY, cs.ROLE_KEY) * 2, "repeated"),

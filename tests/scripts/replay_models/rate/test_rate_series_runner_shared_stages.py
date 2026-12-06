@@ -19,6 +19,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     family as rate_family,
 )
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.checks import (
     series_checks,
@@ -63,7 +64,7 @@ def _old_fit_piece(plan, piece, run_dir):
     if piece.kind != "kind":
         if _OLD_DESIGNS.get("animal") != piece.animal:
             _OLD_DESIGNS.clear()
-            _OLD_DESIGNS.update(animal=piece.animal, cache=vr.DesignCache())
+            _OLD_DESIGNS.update(animal=piece.animal, cache=rate_models.DesignCache())
         cohort = vr.prepare_cohort(cohort, cache=_OLD_DESIGNS["cache"])
     animal_fit, outputs = None, []
     for fit_by in plan.fit_bys:

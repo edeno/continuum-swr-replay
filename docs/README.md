@@ -7,7 +7,7 @@ it stops drifting; add new docs to the matching home.
 
 | type | home | what it is |
 |---|---|---|
-| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
+| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `rate.models.MODELS`) |
 | catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
 | catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
@@ -19,7 +19,7 @@ it stops drifting; add new docs to the matching home.
 | history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited (no longer in the repository); not current instruction |
 | implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files are in `.claude/skills/`) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
-| model tables (code) | `visit_rate.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
+| model tables (code) | `rate.models.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
 Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.**
 
@@ -30,7 +30,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   other methods do not, the events are real, what they are like), Part 3 the events and behavior, Part 4 the events and
   the mPFC. Part 0 is the introduction's survey of published replay studies.
 - **Series**: a set of regression models fitted together to answer a chain of questions: the rate series, the content
-  series and the mPFC series (the tables `visit_rate.MODELS`, `content_series.MODELS`, `mpfc_series.MODELS`).
+  series and the mPFC series (the tables `rate.models.MODELS`, `content_series.MODELS`, `mpfc_series.MODELS`).
 - **Family**: one series' entry in the runner's `FAMILIES` (`rate`, `content`, `mpfc`; `analysis/replay_models/series_runner.py`),
   which sets what differs between series runs; the stages are shared.
 - **Unit of the fit**: what one fit covers: a session, a recording day or an animal
@@ -190,6 +190,13 @@ series from `content/content_series_family.py`, the mPFC series from
 `mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
 that a script that imports it knows every family; nothing in `src/` imports it. The layering
 test checks these too.
+
+Inside a series' folder a file name says its role: `models.py` (the columns, the term keys and
+the table of models), `readings.py` (what is read from one fit), `family.py` (the family's entry
+for the runner), `comparison.py` (the held-out comparison), `checks.py`, `simulation.py` and
+`io.py`; a module imports only the ones before it in the order models, fit, readings. In `rate/`
+the fit, with the family of a fit and the counts each record keeps, is still `visit_rate.py`, and
+the readings over animals `visit_rate_statistics.py`.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in
 [history/2026-module-moves.md](history/2026-module-moves.md). The older behavior model families retired on 2026-12-05, what

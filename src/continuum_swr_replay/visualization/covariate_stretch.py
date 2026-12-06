@@ -201,7 +201,7 @@ def read_content_stretch(
             swr, no_swr = cohort(key[0])
             stretch = diagram.stretch_of(swr[key].rows, no_swr[key].rows, window)
             rows = inputs[key][0]
-            rows = rows[rows[cs.VISIT].isin(window[diagram.vr.UNIT])]
+            rows = rows[rows[cs.VISIT].isin(window[diagram.rate_models.UNIT])]
             record = {
                 "criteria": settings.criteria(),
                 "relaxed": relaxed,

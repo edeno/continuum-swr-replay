@@ -102,7 +102,7 @@ from ..visit_covariates import (
 )
 from ..visit_design import KIND_GIVEN_AN_EVENT, TIME_TOLERANCE_S
 from . import event_history as eh
-from . import visit_rate as vr
+from . import models as rate_models
 from .forward_draw import (
     KINDS,
     Kernel,
@@ -346,13 +346,13 @@ def _patch_switch(n: np.ndarray) -> np.ndarray:
 #: Each question's planted effect, by its term key: a slope per SD of the
 #: animal's visits (the number is the log rate ratio per SD), or a curve.
 EFFECTS: dict[str, float | Callable[[np.ndarray], np.ndarray]] = {
-    vr.REWARD_HISTORY_KEY: _reward_history,
-    vr.VALUE_KEY: MODERATE_LOG_RATIO,
-    vr.REW_X_VALUE_KEY: MODERATE_LOG_RATIO,
-    vr.DRIFT_KEY: _drift,
-    vr.UNCERTAINTY_KEY: MODERATE_LOG_RATIO,
-    vr.RULE_CHANGE_KEY: _rule_change,
-    vr.PATCH_SWITCH_KEY: _patch_switch,
+    rate_models.REWARD_HISTORY_KEY: _reward_history,
+    rate_models.VALUE_KEY: MODERATE_LOG_RATIO,
+    rate_models.REW_X_VALUE_KEY: MODERATE_LOG_RATIO,
+    rate_models.DRIFT_KEY: _drift,
+    rate_models.UNCERTAINTY_KEY: MODERATE_LOG_RATIO,
+    rate_models.RULE_CHANGE_KEY: _rule_change,
+    rate_models.PATCH_SWITCH_KEY: _patch_switch,
 }
 
 #: The noises: with the history and the visit term, with the history only,
@@ -397,21 +397,21 @@ class Scenario:
 
 #: Each planted effect's short name, for the scenarios that plant it alone.
 EFFECT_NAMES: dict[str, str] = {
-    vr.REWARD_HISTORY_KEY: "reward_history",
-    vr.VALUE_KEY: "value",
-    vr.REW_X_VALUE_KEY: "surprise",
-    vr.DRIFT_KEY: "drift",
-    vr.UNCERTAINTY_KEY: "uncertainty",
-    vr.RULE_CHANGE_KEY: "rule_change",
-    vr.PATCH_SWITCH_KEY: "patch_switch",
+    rate_models.REWARD_HISTORY_KEY: "reward_history",
+    rate_models.VALUE_KEY: "value",
+    rate_models.REW_X_VALUE_KEY: "surprise",
+    rate_models.DRIFT_KEY: "drift",
+    rate_models.UNCERTAINTY_KEY: "uncertainty",
+    rate_models.RULE_CHANGE_KEY: "rule_change",
+    rate_models.PATCH_SWITCH_KEY: "patch_switch",
 }
 
 #: The planted effects of the scenarios that plant every effect: the terms of
-#: the joint model (``visit_rate.MODELS["joint"]``), so not the uncertainty
+#: the joint model (``models.MODELS["joint"]``), so not the uncertainty
 #: (the lead's decision of 2026-12-03: it is not in the joint model; its
 #: scenario ``alone_uncertainty`` stays, read by ``joint:unc``).
 JOINT_EFFECTS: tuple[str, ...] = tuple(
-    k for k in EFFECTS if k in vr.MODELS["joint"].terms
+    k for k in EFFECTS if k in rate_models.MODELS["joint"].terms
 )
 
 #: The scenarios by name: nothing planted, every term of the joint model
@@ -464,14 +464,15 @@ class Scales:
 
     def slope(self, key: str) -> float:
         """A planted slope per raw unit of its column."""
-        column = UNCERTAINTY if key == vr.UNCERTAINTY_KEY else VALUE
+        column = UNCERTAINTY if key == rate_models.UNCERTAINTY_KEY else VALUE
         return float(EFFECTS[key]) / self.sd[column]
 
 
 def _visits(rows: Mapping[tuple, pd.DataFrame]) -> pd.DataFrame:
     """Each visit once (its first bin), over sessions."""
     return pd.concat(
-        [r.drop_duplicates(vr.UNIT) for r in rows.values() if len(r)], ignore_index=True
+        [r.drop_duplicates(rate_models.UNIT) for r in rows.values() if len(r)],
+        ignore_index=True,
     )
 
 
@@ -501,7 +502,7 @@ def planted_log_ratio(
 
     A slope is ``size / SD * (x - center)`` (:class:`Scales`), 0 where the
     covariate is missing; ``rew:value`` is ``rew`` times that; a count curve
-    is its curve where it applies (``visit_rate.APPLIES``: after the
+    is its curve where it applies (``models.APPLIES``: after the
     session's first real change or switch, the count known), else 0.
 
     Parameters
@@ -518,22 +519,22 @@ def planted_log_ratio(
     out = np.zeros(len(rows))
     for key in scenario.planted:
         effect = EFFECTS[key]
-        if key == vr.REWARD_HISTORY_KEY:
-            past = rows[list(vr.PAST_OUTCOME_COLUMNS)].to_numpy(dtype=float)
-            out += past @ effect(np.asarray(vr.LAGS, dtype=float))
-        elif key == vr.DRIFT_KEY:
-            out += effect(rows[vr.TRIAL].to_numpy(dtype=float))
-        elif key in vr.COUNT_TERMS:
-            count = vr.COUNT_TERMS[key]
-            applies = vr.curve_applies(rows, count)
+        if key == rate_models.REWARD_HISTORY_KEY:
+            past = rows[list(rate_models.PAST_OUTCOME_COLUMNS)].to_numpy(dtype=float)
+            out += past @ effect(np.asarray(rate_models.LAGS, dtype=float))
+        elif key == rate_models.DRIFT_KEY:
+            out += effect(rows[rate_models.TRIAL].to_numpy(dtype=float))
+        elif key in rate_models.COUNT_TERMS:
+            count = rate_models.COUNT_TERMS[key]
+            applies = rate_models.curve_applies(rows, count)
             n = rows[count].fillna(0.0).to_numpy(dtype=float)
             out += np.where(applies, effect(n), 0.0)
         else:
-            column = UNCERTAINTY if key == vr.UNCERTAINTY_KEY else VALUE
+            column = UNCERTAINTY if key == rate_models.UNCERTAINTY_KEY else VALUE
             x = rows[column].to_numpy(dtype=float) - scales.center[column]
             term = scales.slope(key) * np.nan_to_num(x, nan=0.0)
-            if key == vr.REW_X_VALUE_KEY:
-                term = term * rows[vr.REWARD].to_numpy(dtype=float)
+            if key == rate_models.REW_X_VALUE_KEY:
+                term = term * rows[rate_models.REWARD].to_numpy(dtype=float)
             out += term
     return out
 
@@ -595,8 +596,8 @@ def step_log_ratio(
         In the order of ``forward_draw.KINDS``.
     """
     shared = arrival_curve(
-        rows[vr.ARRIVAL].to_numpy(dtype=float)
-    ) + REWARD_LOG_RATIO * rows[vr.REWARD].to_numpy(dtype=float)
+        rows[rate_models.ARRIVAL].to_numpy(dtype=float)
+    ) + REWARD_LOG_RATIO * rows[rate_models.REWARD].to_numpy(dtype=float)
     planted = planted_log_ratio(rows, scenario, scales)
     out = np.column_stack(
         [
@@ -605,7 +606,7 @@ def step_log_ratio(
         ]
     )
     if scenario.noise == "nuisance":
-        visit = rows[vr.UNIT].to_numpy(dtype=np.int64)
+        visit = rows[rate_models.UNIT].to_numpy(dtype=np.int64)
         ids = np.unique(visit)
         sd = np.array([VISIT_SD[animal][k] for k in KINDS])
         u = rng.normal(0.0, 1.0, (ids.size, 2)) * sd
@@ -676,7 +677,7 @@ def draw_session(
     if animal not in HISTORY_BANDS:
         raise ValueError(f"no nuisance values for the animal {animal!r}")
     ordered = rows.sort_values("bin_start_s", kind="stable").reset_index(drop=True)
-    visit = ordered[vr.UNIT].to_numpy(dtype=np.int64)
+    visit = ordered[rate_models.UNIT].to_numpy(dtype=np.int64)
     log_ratio = step_log_ratio(
         ordered, scenario, scales, animal, visit_term_rng(seed, key)
     )
@@ -715,8 +716,10 @@ def draw_session(
     out["crosses_piece_end"] = crosses
     out["starts_on_piece_end"] = on_end
     out["in_tables"] = (~crosses | (not scenario.event_rule)) & ~on_end
-    out["rew_at_start"] = ordered[vr.REWARD].to_numpy(dtype=float)[in_bin]
-    out["visit_rewarded"] = ordered[vr.VISIT_REWARDED].to_numpy(dtype=float)[in_bin]
+    out["rew_at_start"] = ordered[rate_models.REWARD].to_numpy(dtype=float)[in_bin]
+    out["visit_rewarded"] = ordered[rate_models.VISIT_REWARDED].to_numpy(dtype=float)[
+        in_bin
+    ]
     out["time_to_piece_end_s"] = pieces[piece, 1] - start
     # the two reasons an event is not kept, each counted once: the rule drops
     # every crossing event (a start on the end crosses it); without the rule
@@ -753,7 +756,7 @@ def _event_table(
 ) -> pd.DataFrame:
     """Drawn events as an event table (:func:`draw_session`)."""
     ports = port_experiences.set_index("experience_id")
-    visit = rows[vr.UNIT].to_numpy(dtype=np.int64)[
+    visit = rows[rate_models.UNIT].to_numpy(dtype=np.int64)[
         events["first_bin"].to_numpy(dtype=np.int64)
     ]
     arrival = ports.loc[visit, "arrival_time"].to_numpy(dtype=float)
@@ -781,7 +784,7 @@ def _event_table(
 def _unit_visit_mean(rows: pd.DataFrame, column: str) -> float:
     """The unit's mean of a covariate over its visits (each once, those with
     a value): the center the unit step uses (``visit_rate.unit_rows``)."""
-    keys = [*SESSION_COLUMNS, vr.UNIT]
+    keys = [*SESSION_COLUMNS, rate_models.UNIT]
     return float(rows.drop_duplicates(keys)[column].dropna().mean())
 
 
@@ -798,7 +801,7 @@ def _truth_rows(
     scales: Scales,
     animal: str,
     kind: str,
-    settings: vr.VisitRateSettings,
+    settings: rate_models.VisitRateSettings,
 ) -> list[dict]:
     """The truth of one unit and kind: one dict per reading and point."""
     planted = set(scenario.planted) if kind in scenario.kinds else set()
@@ -821,72 +824,86 @@ def _truth_rows(
 
     # the reward effect at the unit's mean value (the center of rew:value)
     rew = REWARD_LOG_RATIO
-    if vr.REW_X_VALUE_KEY in planted:
-        rew += slope(vr.REW_X_VALUE_KEY) * (
+    if rate_models.REW_X_VALUE_KEY in planted:
+        rew += slope(rate_models.REW_X_VALUE_KEY) * (
             _unit_visit_mean(rows, VALUE) - scales.center[VALUE]
         )
     add("values", "rew", [np.nan], [rew])
     # no scenario plants a reward-by-time curve: the planted effect is the
     # same at every time, so its mean over the events' times is rew itself
     add("values", REWARD_AT_EVENT_TIMES, [np.nan], [rew])
-    add("values", VALUE, [np.nan], [slope(vr.VALUE_KEY)])
-    add("values", UNCERTAINTY, [np.nan], [slope(vr.UNCERTAINTY_KEY)])
+    add("values", VALUE, [np.nan], [slope(rate_models.VALUE_KEY)])
+    add("values", UNCERTAINTY, [np.nan], [slope(rate_models.UNCERTAINTY_KEY)])
     # no scenario plants the evidence count (joint:evidence's slope); as for
     # every term, its truth is the same in every model that has it
-    add("values", vr.EVIDENCE, [np.nan], [0.0])
-    add("values", vr.REW_X_VALUE, [np.nan], [slope(vr.REW_X_VALUE_KEY)])
+    add("values", rate_models.EVIDENCE, [np.nan], [0.0])
+    add(
+        "values",
+        rate_models.REW_X_VALUE,
+        [np.nan],
+        [slope(rate_models.REW_X_VALUE_KEY)],
+    )
     add(
         "values",
         VALUE_IN_REWARDED_TIME,
         [np.nan],
-        [slope(vr.VALUE_KEY) + slope(vr.REW_X_VALUE_KEY)],
+        [slope(rate_models.VALUE_KEY) + slope(rate_models.REW_X_VALUE_KEY)],
     )
-    add("values", VALUE_IN_UNREWARDED_TIME, [np.nan], [slope(vr.VALUE_KEY)])
+    add("values", VALUE_IN_UNREWARDED_TIME, [np.nan], [slope(rate_models.VALUE_KEY)])
     add(
         "values",
         VALUE_REWARDED_LESS_UNREWARDED,
         [np.nan],
-        [slope(vr.REW_X_VALUE_KEY)],
+        [slope(rate_models.REW_X_VALUE_KEY)],
     )
     # no scenario plants a well effect; the noise floor's 0 is not a truth of
     # it (it is never 0), kept so that every reading has a truth row
     for name in (*WELL_LEVEL_ESTIMANDS.values(), WELL_SD, WELL_SD_NOISE_FLOOR):
         add("values", name, [np.nan], [0.0])
-    grid = vr.clock_grid(vr.ARRIVAL, settings)
-    add("reward_effect_curves", vr.REWARD_EFFECT_TERM, grid, np.full(grid.size, rew))
-    lags = np.asarray(vr.LAGS, dtype=float)
-    history = EFFECTS[vr.REWARD_HISTORY_KEY]
+    grid = rate_models.clock_grid(rate_models.ARRIVAL, settings)
+    add(
+        "reward_effect_curves",
+        rate_models.REWARD_EFFECT_TERM,
+        grid,
+        np.full(grid.size, rew),
+    )
+    lags = np.asarray(rate_models.LAGS, dtype=float)
+    history = EFFECTS[rate_models.REWARD_HISTORY_KEY]
     add(
         "lag_curves",
-        vr.LAG_TERM,
+        rate_models.LAG_TERM,
         lags,
-        history(lags) if vr.REWARD_HISTORY_KEY in planted else np.zeros(lags.size),
+        history(lags)
+        if rate_models.REWARD_HISTORY_KEY in planted
+        else np.zeros(lags.size),
     )
     # the value as a smooth (joint:value-smooth) against value 0.5: the planted
     # value slope is a straight line (rew:value stays a line beside it)
     value_grid = np.asarray(sf.VALUE_GRID, dtype=float)
     add(
         "value_curves",
-        vr.VALUE_SMOOTH_TERM,
+        rate_models.VALUE_SMOOTH_TERM,
         value_grid,
-        slope(vr.VALUE_KEY) * (value_grid - sf.VALUE_REFERENCE),
+        slope(rate_models.VALUE_KEY) * (value_grid - sf.VALUE_REFERENCE),
     )
-    trials = vr.drift_grid()
+    trials = rate_models.drift_grid()
     drift = np.zeros(trials.size)
-    if vr.DRIFT_KEY in planted:
-        drift_of = EFFECTS[vr.DRIFT_KEY]
-        on_rows = drift_of(rows[vr.TRIAL].to_numpy(dtype=float)).mean()
+    if rate_models.DRIFT_KEY in planted:
+        drift_of = EFFECTS[rate_models.DRIFT_KEY]
+        on_rows = drift_of(rows[rate_models.TRIAL].to_numpy(dtype=float)).mean()
         drift = drift_of(trials) - on_rows
-    add("drift_curves", vr.DRIFT_TERM, trials, drift)
-    counts = np.asarray(vr.COUNT_GRID[:-1], dtype=float)
-    for key, count in vr.COUNT_TERMS.items():
+    add("drift_curves", rate_models.DRIFT_TERM, trials, drift)
+    counts = np.asarray(rate_models.COUNT_GRID[:-1], dtype=float)
+    for key, count in rate_models.COUNT_TERMS.items():
         effect = EFFECTS[key] if key in planted else (lambda n: np.zeros(np.shape(n)))
         add(f"count_effect_curves_{count}", count, counts, effect(counts))
         level = np.nan
         if count in rows:
-            n = rows.loc[vr.curve_applies(rows, count), count].to_numpy(dtype=float)
+            n = rows.loc[rate_models.curve_applies(rows, count), count].to_numpy(
+                dtype=float
+            )
             level = float(effect(n).mean()) if n.size else np.nan
-        add("values", vr.APPLIES[count], [np.nan], [level])
+        add("values", rate_models.APPLIES[count], [np.nan], [level])
     lag_s, _ = eh.history_cells(settings.history_axis_constant_s)
     for past_kind, which in (("same", "self"), ("other", "other")):
         values = np.zeros(lag_s.size)
@@ -937,7 +954,7 @@ def truth_table(
     *,
     animal: str,
     fit_bys: Sequence[str],
-    settings: vr.VisitRateSettings,
+    settings: rate_models.VisitRateSettings,
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set, on the scale and axis of
     each reading (``visit_rate_statistics``), per unit of the fit and kind
@@ -979,7 +996,7 @@ def truth_table(
       each value of ``series_form.VALUE_GRID`` against value 0.5: the planted
       value slope times the value less 0.5 (a straight line; 0 where it is
       not planted). The log evidence count's slope (``joint:evidence``,
-      ``visit_rate.EVIDENCE``) is 0: no scenario plants it.
+      ``models.EVIDENCE``) is 0: no scenario plants it.
     - ``lag_curves``: the reward-history coefficient at each lag.
     - ``drift_curves``: the planted drift less its mean over the unit's bins
       (the curve sums to zero over its unit's rows).
@@ -1040,7 +1057,7 @@ def simulated_cohort(
     *,
     animal: str,
     fit_bys: Sequence[str],
-    settings: vr.VisitRateSettings,
+    settings: rate_models.VisitRateSettings,
 ) -> tuple[dict, dict, pd.DataFrame]:
     """One animal's cohort rows of both rate kinds from events drawn forward on
     its real visits, and the planted truth.

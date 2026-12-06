@@ -225,8 +225,8 @@ _HISTORY_MEASURES = (
 _CONTENT_MEASURES = ("events", "rows")
 
 #: Every count column a curve table can have, each named in full: a measure
-#: of the axis in each state (``<measure>_<state>``: ``visit_rate.STATES``,
-#: and the past outcomes ``visit_rate.PAST_STATES`` of the lag axis), and the
+#: of the axis in each state (``<measure>_<state>``: ``series_form.STATES``,
+#: and the past outcomes ``series_form.PAST_STATES`` of the lag axis), and the
 #: history's measures. The readings over units sum these, and only these,
 #: over the units.
 COUNT_COLUMNS: tuple[str, ...] = tuple(
@@ -248,7 +248,7 @@ NO_ROW_OF_A_KIND = "no row of a kind"
 
 #: The count of units without a value for each reason, in each summary over
 #: units (:func:`summarize_estimands`, :func:`curve_over_animals`,
-#: :func:`spread_over_days`): reason (``visit_rate.NO_VALUE_REASONS`` and
+#: :func:`spread_over_days`): reason (``series_form.NO_VALUE_REASONS`` and
 #: :data:`NO_ROW_OF_A_KIND`) -> its column, ``n_without_value_<reason>``.
 NO_VALUE_COUNT_COLUMNS: dict[str, str] = {
     reason: without_value_column(reason)
@@ -608,7 +608,7 @@ def _fit_by(values: pd.DataFrame) -> FitBy:
 
 
 def reasons(table: pd.DataFrame) -> np.ndarray:
-    """Each row's reason for no value (``visit_rate.no_value_reason`` of its
+    """Each row's reason for no value (``series_form.no_value_reason`` of its
     ``why_no_value``; ``""`` for a row with a value).
 
     Returns
@@ -619,7 +619,7 @@ def reasons(table: pd.DataFrame) -> np.ndarray:
     ------
     ValueError
         If a row without a finite estimate has no reason, a row with one has
-        a reason, or a reason is not one of ``visit_rate.NO_VALUE_REASONS``.
+        a reason, or a reason is not one of ``series_form.NO_VALUE_REASONS``.
     """
     finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
     why = table["why_no_value"].fillna("").astype(str)
@@ -786,7 +786,7 @@ def unit_curve_rows(
     a kept fit, whose design lacks a term of ``terms`` (the design terms
     ``C`` reads; of the series' term ``key``), or with a coefficient the
     curve uses left out, and ``why_no_value`` says which
-    (``visit_rate.NO_VALUE_REASONS``; empty where the point has a value).
+    (``series_form.NO_VALUE_REASONS``; empty where the point has a value).
     Beside each point, the curve's ``term`` (the last of ``terms``) and how
     its penalty was set (``penalty_set``, ``log_penalty``, ``at_boundary``:
     the record's ``log_penalty`` entry).
@@ -1574,7 +1574,7 @@ def summaries(
 MIN_AT_RISK_S = 0.0
 
 #: The reward states of the observed rates and their columns' state
-#: (``visit_rate.STATES``): rewarded is a rewarded visit from its pump onset
+#: (``series_form.STATES``): rewarded is a rewarded visit from its pump onset
 #: on, unrewarded a visit with no reward (an omission); the time of a rewarded
 #: visit before its pump onset is its own state, reported and not drawn.
 OBSERVED_STATES: dict[str, str] = {

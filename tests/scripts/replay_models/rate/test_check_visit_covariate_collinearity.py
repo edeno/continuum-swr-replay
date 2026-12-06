@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
     check_in_visit_timing,
@@ -30,13 +30,13 @@ def test_the_gate_reads_every_covariate_of_the_series_once():
         names = [*mod.LINEAR, product, *mod.CURVES]
         assert len(names) == len(set(names))
         assert set(VISIT_COVARIATES) <= set(names)
-    assert {mod.OUTCOME, DAY, *vr.PAST_OUTCOME_COLUMNS} <= set(mod.LINEAR)
+    assert {mod.OUTCOME, DAY, *rate_models.PAST_OUTCOME_COLUMNS} <= set(mod.LINEAR)
     assert set(mod.CURVES) == {
         "visit_index",
         "trials_since_block_change",
         "visits_since_patch_entry",
     }
-    assert mod.PRODUCTS["model"] == vr.REW_X_VALUE
+    assert mod.PRODUCTS["model"] == rate_models.REW_X_VALUE
 
 
 def test_the_series_covariates_pass_the_in_visit_timing_check():
@@ -77,8 +77,10 @@ def test_session_visits_on_a_hand_built_session():
     )
     assert visits["well_visit_id"].tolist() == [0, 1]
     np.testing.assert_array_equal(visits[mod.OUTCOME], [0.0, 1.0])
-    np.testing.assert_array_equal(visits[vr.PAST_OUTCOME_COLUMNS[0]], [0.0, -0.5])
-    np.testing.assert_array_equal(visits[vr.TRIAL], [0.0, 1.0])
+    np.testing.assert_array_equal(
+        visits[rate_models.PAST_OUTCOME_COLUMNS[0]], [0.0, -0.5]
+    )
+    np.testing.assert_array_equal(visits[rate_models.TRIAL], [0.0, 1.0])
     np.testing.assert_allclose(visits[VALUE], [0.4, 0.7])
     assert counts[0]["n_visits"] == 2
     out = mod.add_products(visits)

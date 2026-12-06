@@ -22,13 +22,13 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import draw_shares, synthetic_sessions
 
 #: Two recording days of one animal: the role levels have a copy per day.
 KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
-DAY = vr.VisitRateSettings(fit_by="day")
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
+DAY = rate_models.VisitRateSettings(fit_by="day")
 ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
 #: The planted level of the current arm against another leaf arm.
 LEVEL = 1.2

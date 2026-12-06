@@ -68,13 +68,13 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import VARIANTS
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
     visits_at_risk_shares,
     window_rates,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
     FIRST_SECOND,
@@ -127,7 +127,7 @@ fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
+"""The joint model with the uncertainty slope (``rate.models.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
@@ -649,7 +649,7 @@ def table_names() -> list[str]:
 
 def variant_table_names() -> list[str]:
     """The values tables of the variants of the joint model
-    (``visit_rate.VARIANTS``) the builder reads when the run holds them."""
+    (``rate.models.VARIANTS``) the builder reads when the run holds them."""
     return _values_tables(set(VARIANTS))
 
 

@@ -1732,7 +1732,7 @@ address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole mo
 commit that moves a class whose instances the pinned runs store adds its row there, and
 `tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
 in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
-are deleted at the next refit of the series. No class has moved yet.
+are deleted at the next refit of the series. No class had moved then.
 
 ## The behavioral session cache leaves the table builder, 2026-12-06
 
@@ -1770,3 +1770,17 @@ held-out comparison), `checks.py`, `simulation.py`, `io.py`. The rate series' mo
 | `analysis/replay_models/rate/series_io.py` | `analysis/replay_models/rate/io.py` |
 | `tests/analysis/replay_models/rate/test_rate_series_comparison.py`, `test_rate_series_comparison_unchanged.py` | `test_comparison.py`, `test_comparison_unchanged.py` |
 | `tests/analysis/replay_models/rate/test_series_checks.py`, `test_simulated_response.py`, `test_series_io.py` | `test_checks.py`, `test_simulation.py`, `test_io.py` |
+
+`rate/visit_rate.py` was split along its section headers. Names and bodies are unchanged;
+importers read the models as `rate_models` and the readings as `rate_readings`. The names
+`visit_rate` re-exported from `series_form`, `visit_cohort` and `regression.terms` are re-exported
+by `models.py`. `model_reads` stayed with the fit: it reads `RATE_FAMILY`. The fit, the family of a
+fit and the counts along each curve's axis stay in `visit_rate.py`: the rate family's digest,
+which each stored fit's header records, names `visit_rate.axis_counts`. `runs/stored_objects.MOVED`
+maps the stored `visit_rate.SeriesModel` and `visit_rate.CohortRows`.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: the columns (`REW_X_VALUE`, `EVIDENCE`, `NEUTRAL_FILLED`, `WELLS`, `WELL_COLUMNS`, `BASELINE`), the term keys (`*_KEY`, `APPLIES`, `COUNT_AFTER`, `COUNT_TERMS`, `curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `TERMS`), the table of models (`SeriesModel`, `BASE`, `SUPPLEMENTAL`, `MODELS`, `VARIANTS`, `ALL_MODELS`, `on_b4`), the curves' names (`*_TERM`, `COUNT_CURVE_TERMS`), `DERIVED_TIMING`, `timing_atoms`, `terms_of`, `model_terms`, `READ_SLOPES`, `build_visit_rate_design` | `rate/models.py` (new) |
+| `rate/visit_rate.py`: `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows` | `rate/readings.py` (new) |
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | stay |

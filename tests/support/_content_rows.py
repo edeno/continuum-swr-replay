@@ -17,7 +17,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.data_loaders.constants import (
     LEAF_ARMS,
     WELL_PATCH_MAPPING,
@@ -52,7 +52,7 @@ def content_rows(stretch) -> pd.DataFrame:
             continue
         previous = wells[i - 1] if i > 0 else -1
         for place, (offset, kind) in enumerate(starts):
-            event_id = int(visit[vr.UNIT]) * 10 + place
+            event_id = int(visit[rate_models.UNIT]) * 10 + place
             for arm in range(9):
                 if arm == wells[i]:
                     role = "current"
@@ -73,7 +73,7 @@ def content_rows(stretch) -> pd.DataFrame:
                     "epoch": visit["epoch"],
                     cs.KIND: kind,
                     cs.UNIT: event_id,
-                    cs.VISIT: float(visit[vr.UNIT]),
+                    cs.VISIT: float(visit[rate_models.UNIT]),
                     cs.ARM: arm,
                     cs.ROLE: role,
                     cs.RESPONSE: share,

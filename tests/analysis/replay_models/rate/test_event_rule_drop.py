@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     ROOM_END,
     ROOM_START,
@@ -51,8 +51,8 @@ def test_the_expected_drop_by_hand() -> None:
     weighted lost share); a cell with no bin has none."""
     rows = pd.DataFrame(
         {
-            vr.LEAVING: [0.05, 0.05, 2.0],
-            vr.EXPOSURE: [0.01, 0.03, 0.015],
+            rate_models.LEAVING: [0.05, 0.05, 2.0],
+            rate_models.EXPOSURE: [0.01, 0.03, 0.015],
             ROOM_START: [0.2, 0.2, 10.0],
             ROOM_END: [0.1, 0.1, 9.9],
         }
@@ -69,14 +69,14 @@ def test_the_expected_drop_by_hand() -> None:
 
 def test_the_default_cells_are_the_leaving_curves_grid() -> None:
     """With no edges given, the cells are those of the leaving clock
-    (``visit_rate.clock_cells``), so the drop joins the fitted leaving curve
+    (``series_form.clock_cells``), so the drop joins the fitted leaving curve
     on its points; a bin beyond the clock's range is in the last cell."""
-    settings = vr.VisitRateSettings()
-    points, edges = vr.clock_cells(vr.LEAVING, settings)
+    settings = rate_models.VisitRateSettings()
+    points, edges = rate_models.clock_cells(rate_models.LEAVING, settings)
     rows = pd.DataFrame(
         {
-            vr.LEAVING: [points[0], edges[-1] + 5.0],
-            vr.EXPOSURE: [0.015, 0.015],
+            rate_models.LEAVING: [points[0], edges[-1] + 5.0],
+            rate_models.EXPOSURE: [0.015, 0.015],
             ROOM_START: [1.0, 1.0],
             ROOM_END: [0.985, 0.985],
         }
@@ -141,8 +141,8 @@ def test_the_cell_share_weighs_each_bin_by_its_at_risk_seconds() -> None:
     log of the weighted mean share (not a mean of logs, not unweighted)."""
     rows = pd.DataFrame(
         {
-            vr.LEAVING: [0.05, 0.06],
-            vr.EXPOSURE: [0.01, 0.03],
+            rate_models.LEAVING: [0.05, 0.06],
+            rate_models.EXPOSURE: [0.01, 0.03],
             ROOM_START: [0.2, 10.0],
             ROOM_END: [0.1, 9.9],
         }
@@ -156,7 +156,12 @@ def test_a_value_on_a_cell_edge_is_in_the_cell_it_starts() -> None:
     """Cell ``j`` is ``[edges[j], edges[j + 1])``: a leaving clock exactly
     on an inner edge is in the cell to its right."""
     rows = pd.DataFrame(
-        {vr.LEAVING: [0.1], vr.EXPOSURE: [0.015], ROOM_START: [1.0], ROOM_END: [0.985]}
+        {
+            rate_models.LEAVING: [0.1],
+            rate_models.EXPOSURE: [0.015],
+            ROOM_START: [1.0],
+            ROOM_END: [0.985],
+        }
     )
     out = expected_drop(rows, np.array([0.1]), edges=np.array([0.0, 0.1, 1.0]))
     assert list(out["bins"]) == [0, 1]
@@ -204,8 +209,8 @@ def _simulated_visits(rate_kind, rate_other, lost_block, seed, n_visits=40000):
         frames.append(
             pd.DataFrame(
                 {
-                    vr.LEAVING: visit_end - (bins + ends) / 2,
-                    vr.EXPOSURE: exposure,
+                    rate_models.LEAVING: visit_end - (bins + ends) / 2,
+                    rate_models.EXPOSURE: exposure,
                     ROOM_START: stop_end - bins,
                     ROOM_END: stop_end - ends,
                     "count": count,
@@ -213,7 +218,7 @@ def _simulated_visits(rate_kind, rate_other, lost_block, seed, n_visits=40000):
             )
         )
     rows = pd.concat(frames, ignore_index=True)
-    return rows[rows[vr.EXPOSURE] > 1e-5], np.asarray(kept), np.asarray(every)
+    return rows[rows[rate_models.EXPOSURE] > 1e-5], np.asarray(kept), np.asarray(every)
 
 
 DROP_EDGES = np.array([0.0, 0.1, 0.25, np.inf])
@@ -221,10 +226,10 @@ DROP_EDGES = np.array([0.0, 0.1, 0.25, np.inf])
 
 def _observed_drop(rows, rate_kind):
     cell = np.minimum(
-        np.searchsorted(DROP_EDGES, rows[vr.LEAVING], side="right") - 1, 2
+        np.searchsorted(DROP_EDGES, rows[rate_models.LEAVING], side="right") - 1, 2
     )
     grouped = rows.groupby(cell)
-    events, seconds = grouped["count"].sum(), grouped[vr.EXPOSURE].sum()
+    events, seconds = grouped["count"].sum(), grouped[rate_models.EXPOSURE].sum()
     return np.log(events / seconds / rate_kind).to_numpy(), events.to_numpy()
 
 
@@ -261,8 +266,8 @@ def test_the_centered_drop_sums_to_zero_over_the_bins() -> None:
     once at its cell's value: the leaving curve's centering."""
     rows = pd.DataFrame(
         {
-            vr.LEAVING: [0.05, 0.05, 2.0],
-            vr.EXPOSURE: [0.01, 0.03, 0.015],
+            rate_models.LEAVING: [0.05, 0.05, 2.0],
+            rate_models.EXPOSURE: [0.01, 0.03, 0.015],
             ROOM_START: [0.2, 0.2, 10.0],
             ROOM_END: [0.1, 0.1, 9.9],
         }
@@ -286,8 +291,8 @@ def test_a_cell_that_loses_every_start_is_kept_and_not_centered() -> None:
     bins with no at-risk second is left out of the mean too."""
     rows = pd.DataFrame(
         {
-            vr.LEAVING: [0.05, 0.5, 0.5, 2.0, 2.0],
-            vr.EXPOSURE: [0.015, 0.0, 0.0, 0.015, 0.015],
+            rate_models.LEAVING: [0.05, 0.5, 0.5, 2.0, 2.0],
+            rate_models.EXPOSURE: [0.015, 0.0, 0.0, 0.015, 0.015],
             ROOM_START: [0.015, 5.0, 5.0, 10.0, 10.0],
             ROOM_END: [0.0, 4.985, 4.985, 9.985, 9.985],
         }

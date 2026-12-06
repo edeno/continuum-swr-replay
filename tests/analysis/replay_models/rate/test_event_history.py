@@ -19,6 +19,8 @@ from continuum_swr_replay.analysis.regression.reml import SessionData, select_pe
 from continuum_swr_replay.analysis.regression.terms import Offset, build_design
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     curve_over_animals,
@@ -46,7 +48,7 @@ from tests.support._visit_design_session import (
 )
 from tests.support._visit_rate_cohorts import ANIMAL as ANIMAL_FIT
 
-TERMS = (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM)
+TERMS = (rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM)
 
 
 def _lags(rows: pd.DataFrame, start: float, column: str) -> list[float]:
@@ -137,7 +139,10 @@ def test_a_bin_with_two_past_events_gets_the_sum_of_the_two_curve_values() -> No
     zero, the level the curve is read against."""
     rows = _session_rows("B6")
     design = build_design(
-        vr.model_terms("B6", ANIMAL_FIT), rows, intercept=True, baseline=vr.BASELINE
+        rate_models.model_terms("B6", ANIMAL_FIT),
+        rows,
+        intercept=True,
+        baseline=rate_models.BASELINE,
     )
     X = design.build(rows).X
     rng = np.random.default_rng(0)
@@ -147,7 +152,7 @@ def test_a_bin_with_two_past_events_gets_the_sum_of_the_two_curve_values() -> No
         lengths = rows[column].map(len).to_numpy()
         two = np.flatnonzero(lengths == 2)[0]
         lags = np.asarray(rows[column].iloc[two], dtype=float)
-        C = vr.history_curve_rows(design, term, lags, ANIMAL_FIT)
+        C = rate_readings.history_curve_rows(design, term, lags, ANIMAL_FIT)
         np.testing.assert_allclose(X[two, cols], C.sum(axis=0)[cols], atol=1e-12)
         assert X[two, cols] @ beta[cols] == pytest.approx(float((C @ beta).sum()))
         none = np.flatnonzero(lengths == 0)
@@ -159,8 +164,8 @@ def test_the_history_curve_is_on_the_log_lag_axis_to_5_s() -> None:
     lag that can occur) to 5 s, held at zero at 5 s, the REML start penalty;
     the constant is the setting."""
     for c in (eh.HISTORY_AXIS_CONSTANT_S, *eh.HISTORY_AXIS_CONSTANT_SENSITIVITY_S):
-        settings = vr.VisitRateSettings(history_axis_constant_s=c)
-        terms = vr.terms_of(("s(lag, by = H_self)",), settings)
+        settings = rate_models.VisitRateSettings(history_axis_constant_s=c)
+        terms = rate_models.terms_of(("s(lag, by = H_self)",), settings)
         (term,) = terms[1:]
         assert (term.lo, term.hi) == pytest.approx(
             (np.log(NON_LOCAL_DEAD_TIME_S + c), np.log(5.0 + c))
@@ -173,7 +178,7 @@ def test_the_history_curve_is_on_the_log_lag_axis_to_5_s() -> None:
         assert edges[0] == NON_LOCAL_DEAD_TIME_S and edges[-1] == eh.MAX_LAG_S
         assert np.all((points > edges[:-1]) & (points < edges[1:]))
     with pytest.raises(ValueError, match="history_axis_constant_s"):
-        vr.VisitRateSettings(history_axis_constant_s=0.0)
+        rate_models.VisitRateSettings(history_axis_constant_s=0.0)
 
 
 def test_counts_along_the_lag_axis_by_hand() -> None:
@@ -412,7 +417,7 @@ def test_with_nothing_planted_the_curves_are_flat() -> None:
 #: (the basis and its zero at 5 s) the unit tests read, without the clock
 #: curves, whose independence of other units is bound at B3
 #: (``test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals``).
-HISTORY_ONLY = vr.SeriesModel(
+HISTORY_ONLY = rate_models.SeriesModel(
     "history only", "base", "", ("session", "s(lag, by = H_self)"), None
 )
 
@@ -426,11 +431,11 @@ def test_a_units_history_fit_does_not_depend_on_other_units() -> None:
     alone = {k: v for k, v in both.items() if k[0] == "rat"}
     together = {r.animal: r for r in _fit(both, HISTORY_ONLY).records}
     (single,) = _fit(alone, HISTORY_ONLY).records
-    assert not single.log_penalty[vr.HISTORY_SELF_TERM]["at_boundary"]
+    assert not single.log_penalty[rate_models.HISTORY_SELF_TERM]["at_boundary"]
     np.testing.assert_allclose(together["rat"].coef, single.coef, rtol=1e-8, atol=1e-10)
     assert (
-        together["rat"].log_penalty[vr.HISTORY_SELF_TERM]
-        == single.log_penalty[vr.HISTORY_SELF_TERM]
+        together["rat"].log_penalty[rate_models.HISTORY_SELF_TERM]
+        == single.log_penalty[rate_models.HISTORY_SELF_TERM]
     )
 
 
@@ -440,7 +445,7 @@ def test_a_day_holds_its_animals_history_penalties() -> None:
     animal's fit chose by REML, and keeps its own coefficients."""
     cohort = _cohort(seed=3, n_visits=60)
     animal = _fit(cohort, "B6")
-    days = _fit(cohort, "B6", vr.VisitRateSettings(fit_by="day"))
+    days = _fit(cohort, "B6", rate_models.VisitRateSettings(fit_by="day"))
     (chosen,) = animal.records
     assert len(days.records) == 2
     for record in days.records:
@@ -465,14 +470,16 @@ def test_the_history_curves_join_their_counts_and_band() -> None:
             mine = curves[
                 (curves["animal"] == record.animal) & (curves["term"] == term)
             ]
-            held = record.cohort_counts[vr.AXIS_COUNTS][term]
+            held = record.cohort_counts[rate_models.AXIS_COUNTS][term]
             np.testing.assert_allclose(mine["pairs"], held["pairs"]["all"])
             np.testing.assert_allclose(mine["lag_s"], held["grid"])
     over = curve_over_animals(curves, n_draws=50, seed=0)
-    of_self = over[over["term"] == vr.HISTORY_SELF_TERM]
+    of_self = over[over["term"] == rate_models.HISTORY_SELF_TERM]
     assert len(of_self) == eh.HISTORY_GRID_POINTS
     assert of_self["pairs"].to_numpy() == pytest.approx(
-        curves[curves["term"] == vr.HISTORY_SELF_TERM].groupby("lag_s")["pairs"].sum()
+        curves[curves["term"] == rate_models.HISTORY_SELF_TERM]
+        .groupby("lag_s")["pairs"]
+        .sum()
     )
 
 
@@ -507,7 +514,7 @@ def test_a_runaway_setting_loses_no_start_on_the_decode_grid() -> None:
     cohort = simulated_cohort([session], "SWR")
     assert starts_not_at_risk(cohort) == 0
     (rows,) = cohort.values()
-    assert rows.rows[vr.RESPONSE].sum() > 500
+    assert rows.rows[rate_models.RESPONSE].sum() > 500
     ordered = session.events.sort_values("event_start_s")
     gaps = (
         ordered["event_start_s"].to_numpy()[1:] - ordered["event_end_s"].to_numpy()[:-1]
@@ -635,9 +642,12 @@ def test_a_constant_rate_with_the_dead_time_gives_no_dip_at_short_lags() -> None
     cohort = simulated_cohort(sessions, "SWR")
     rows = cohort[sessions[0].key].rows
     end = (rows["risk_start_s"] > rows["bin_start_s"] + 1e-9).to_numpy()
-    n_end, n_other = rows[vr.RESPONSE][end].sum(), rows[vr.RESPONSE][~end].sum()
-    log_ratio = np.log(n_end / rows[vr.EXPOSURE][end].sum()) - np.log(
-        n_other / rows[vr.EXPOSURE][~end].sum()
+    n_end, n_other = (
+        rows[rate_models.RESPONSE][end].sum(),
+        rows[rate_models.RESPONSE][~end].sum(),
+    )
+    log_ratio = np.log(n_end / rows[rate_models.EXPOSURE][end].sum()) - np.log(
+        n_other / rows[rate_models.EXPOSURE][~end].sum()
     )
     assert n_end > 100
     assert abs(log_ratio) < 3 * np.sqrt(1 / n_end + 1 / n_other)

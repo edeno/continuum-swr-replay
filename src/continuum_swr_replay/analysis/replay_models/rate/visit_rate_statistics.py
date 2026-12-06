@@ -2,7 +2,7 @@
 
 A fit of a model of the series gives one record per unit of the fit
 (``fit_by``: a recording day or an animal, or a session for the validation
-and comparison; ``visit_rate.VisitRateSettings.fit_by``), each with its own
+and comparison; ``series_form.VisitRateSettings.fit_by``), each with its own
 design (``visit_rate.VisitRateFit.designs``). The series has no declared time
 window and no single reading point: a curve is read as the curve with its
 variability and the counts along its axis. No unit is left out for few data:
@@ -26,8 +26,8 @@ Every curve is read in the same four ways, in the same columns:
   its unit's key, ``kind``, ``model`` and ``term``.
 - (b) The data counts along the axis, joined to each point: on a time,
   visit or count axis the ``visits_<state>``, ``bins_<state>`` and
-  ``at_risk_s_<state>`` of ``visit_rate.STATES`` (on the lag axis of the
-  reward history, of ``visit_rate.PAST_STATES``) in the point's cell
+  ``at_risk_s_<state>`` of ``series_form.STATES`` (on the lag axis of the
+  reward history, of ``series_form.PAST_STATES``) in the point's cell
   (:func:`axis_count_table`); on the history's lag axis the counts of
   ``event_history.history_counts``. Nothing is judged on them.
 - (c) The curve over the animals (:func:`curve_over_animals`) on the grid of
@@ -43,7 +43,7 @@ Every curve is read in the same four ways, in the same columns:
 
 The simple coefficients that are read (``rew``, value, ``rew:value``,
 uncertainty, the log evidence count and the levels after a change;
-``visit_rate.READ_SLOPES``), the
+``models.READ_SLOPES``), the
 value slope in rewarded time, the sum of the value's and ``rew:value``'s
 (:data:`VALUE_IN_REWARDED_TIME`), each well's level (its deviation from the
 mean of the unit's wells, :data:`WELL_LEVEL_ESTIMANDS`) and the SD of the
@@ -64,7 +64,7 @@ ratio).
 
 A value that cannot exist is NaN and has a recorded reason: every unit table
 has the column ``why_no_value``, empty where the unit has a value, else one
-of ``visit_rate.NO_VALUE_REASONS`` with its detail (``"<reason>: <detail>"``):
+of ``series_form.NO_VALUE_REASONS`` with its detail (``"<reason>: <detail>"``):
 the fit is not kept (its status and ``no_fit`` cause), the unit's design
 leaves the term out (with the design's reason), the fitter left a
 coefficient the reading uses out (with its reason), the unit step recorded
@@ -124,7 +124,7 @@ from ..series_readings import (
     value_curve_rows,
 )
 from . import event_history as eh
-from .visit_rate import (
+from .models import (
     APPLIES,
     ARRIVAL,
     ARRIVAL_KEY,
@@ -169,20 +169,16 @@ from .visit_rate import (
     WELL_KEY,
     WELLS,
     CohortRows,
-    VisitRateFit,
     clock_grid,
     coefficient_left_out,
-    count_effect_rows,
     drift_grid,
     fit_not_kept,
-    history_curve_rows,
-    model_rows,
     no_value,
-    probe,
-    reward_effect_rows,
     term_left_out,
     unit_columns,
 )
+from .readings import count_effect_rows, history_curve_rows, probe, reward_effect_rows
+from .visit_rate import VisitRateFit, model_rows
 
 __all__ = [
     "COUNT_COLUMNS",
@@ -277,7 +273,7 @@ WELL_SD = "well_sd"
 #: no variance (NaN).
 WELL_SD_NOISE_FLOOR = "well_sd_noise_floor"
 
-#: Each simple coefficient that is read (``visit_rate.READ_SLOPES``): its
+#: Each simple coefficient that is read (``models.READ_SLOPES``): its
 #: estimand id -> its column and the key of its term in the series. The three
 #: numbers of the value part (D43: the value slope in rewarded time, in
 #: unrewarded time and their difference) are read on the value's scales from
@@ -317,7 +313,7 @@ _SUMMED: dict[str, tuple[tuple[str, str], ...]] = {
     VALUE_REWARDED_LESS_UNREWARDED: ((REW_X_VALUE, REW_X_VALUE_KEY),),
 }
 
-#: The scales a simple coefficient is read on (``visit_rate.slope_readings``):
+#: The scales a simple coefficient is read on (``readings.slope_readings``):
 #: per SD of its column over the unit's bins (the fitted coefficient; a 0/1
 #: column is not scaled, so there it is the coefficient itself), per raw unit
 #: of the column, and per SD over the unit's visits (only where the unit step
@@ -342,13 +338,13 @@ def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
         index, a count column, or the reward-history curve's term), ``point``
         (the grid point: s on a clock, the visit index on the drift, the
         count on a count axis, the lag on the lag axis), ``state`` (on a
-        time, visit or count axis one of ``visit_rate.STATES``: an omission
+        time, visit or count axis one of ``series_form.STATES``: an omission
         visit, a rewarded visit before its pump onset, after it; on the lag
         axis the past outcome: ``omission``, ``rewarded`` or ``unknown``),
         and the measures of the fit's family (``fit.family.axis_measures``):
         for a rate ``visits``, ``bins`` and ``at_risk_s``; for the kind given
         an event ``visits``, ``swr_events`` and ``no_swr_events``. A point
-        holds the rows of its cell (``visit_rate.clock_cells``), the last
+        holds the rows of its cell (``series_form.clock_cells``), the last
         cell also those beyond the axis's range. The counts are of the unit's
         rows, whether or not its fit is kept.
     """
@@ -610,7 +606,7 @@ def unit_estimands(
         is NaN for a unit without a kept fit (not converged, or a ``no_fit``
         cause), whose design leaves the term out, with the coefficient left
         out by the fitter, or with no SD of the scale; ``why_no_value`` says
-        which (one of ``visit_rate.NO_VALUE_REASONS`` with its detail), and is
+        which (one of ``series_form.NO_VALUE_REASONS`` with its detail), and is
         empty where the unit has a value.
 
     Raises
@@ -694,7 +690,7 @@ def _unit_events(
     -------
     x : np.ndarray, shape (n_bins_with_events,)
         The bins' times since arrival on the log axis
-        (``visit_rate.LOG_ARRIVAL``).
+        (``series_form.LOG_ARRIVAL``).
     n : np.ndarray, shape (n_bins_with_events,)
         The events of each bin.
 
@@ -903,7 +899,7 @@ def clock_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
 
     The curves are the arrival curve shared by both values of ``rew`` and the
     leaving curve, those the model has, each on its clock's grid in seconds
-    (``visit_rate.clock_grid``; the curve is on the log axis). Each curve
+    (``series_form.clock_grid``; the curve is on the log axis). Each curve
     sums to zero over its unit's rows, so only its shape has a meaning: the
     difference of the curve between two times, not its level. Each curve has
     its own simultaneous band and pointwise band (:func:`unit_curve_rows`).
@@ -961,8 +957,8 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     and the counts along its axis.
 
     The curve is over the visit's place among the session's port
-    experiences (``visit_rate.TRIAL``), on the drift's grid
-    (``visit_rate.drift_grid``). It sums to zero over its unit's rows, so
+    experiences (``series_form.TRIAL``), on the drift's grid
+    (``series_form.drift_grid``). It sums to zero over its unit's rows, so
     only its shape has a meaning. Shown, not tested.
 
     Parameters
@@ -976,7 +972,7 @@ def drift_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     Returns
     -------
     pd.DataFrame
-        As :func:`clock_curves`, with ``axis`` ``visit_rate.TRIAL`` and
+        As :func:`clock_curves`, with ``axis`` ``series_form.TRIAL`` and
         ``point`` the visit index.
 
     Raises
@@ -1060,7 +1056,7 @@ def lag_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
         ``high``, ``pointwise_low``, ``pointwise_high``, ``critical``, the
         penalty's ``penalty_set``, ``log_penalty`` and ``at_boundary``, and
         the counts of the bins whose past outcome at the lag is each of
-        ``visit_rate.PAST_STATES`` (``visits_<state>``, ``bins_<state>``,
+        ``series_form.PAST_STATES`` (``visits_<state>``, ``bins_<state>``,
         ``at_risk_s_<state>``). A unit without a kept fit, or with the curve
         left out, has NaN estimates, and ``why_no_value`` says why (empty
         where the point has a value).
@@ -1093,7 +1089,7 @@ def history_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     at ``l`` against a bin with no past event of that kind within
     ``visit_cohort.MAX_LAG_S`` (the other terms equal); a bin's history is
     the sum of the curve over its past events
-    (``visit_rate.history_curve_rows``). The grid is the lag axis's cells
+    (``readings.history_curve_rows``). The grid is the lag axis's cells
     (``event_history.history_cells``: even on ``log(lag + c)``, in s). Each
     curve has its own simultaneous band and pointwise band, conditional on
     the penalties chosen (``unit_curve_rows``). Where the counts are thin (the
@@ -1166,8 +1162,8 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
     """The reward effect in each unit of the fit, with its bands:
     ``rew``'s coefficient plus the reward-effect curve, the log rate ratio of
     a bin with ``rew`` 1 against one with ``rew`` 0 at each time since
-    arrival (``visit_rate.reward_effect_rows``, on the arrival clock's grid
-    in seconds, ``visit_rate.clock_grid``). Shown, not tested. Beside each
+    arrival (``readings.reward_effect_rows``, on the arrival clock's grid
+    in seconds, ``series_form.clock_grid``). Shown, not tested. Beside each
     point, the counts of its cell in each state, the family's measures
     (``fit.family.axis_measures``): for a rate the visits, bins and at-risk
     seconds (``visits_omission``, ``visits_rewarded_before_pump``,
@@ -1212,7 +1208,7 @@ def reward_effect_curves(fit: VisitRateFit, *, seed: int) -> pd.DataFrame:
 def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataFrame:
     """A count curve's total effect in each unit of the fit, with its
     bands: the level after the session's first real change or switch plus
-    the curve (``visit_rate.count_effect_rows``), at each count of
+    the curve (``readings.count_effect_rows``), at each count of
     ``COUNT_GRID`` but the last (the log rate ratio of a bin where the curve
     applies against one where it does not), and beside it the level alone
     (``level``, ``level_se``) and the counts of the point's cell over the
@@ -1222,7 +1218,7 @@ def count_effect_curves(fit: VisitRateFit, count: str, *, seed: int) -> pd.DataF
     ----------
     fit : VisitRateFit
     count : str
-        ``visit_rate.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
+        ``visit_covariates.SINCE_RULE_CHANGE`` or ``SINCE_PATCH_SWITCH``.
     seed : int
 
     Returns

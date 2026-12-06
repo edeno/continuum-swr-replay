@@ -12,6 +12,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
@@ -43,7 +44,10 @@ def _both_kinds(session):
 def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     cohort = {s.key: _both_kinds(s)[0] for s in sessions}
     fit = vr.fit_visit_rate(
-        cohort, model="B4", kind="SWR", settings=vr.VisitRateSettings(fit_by="day")
+        cohort,
+        model="B4",
+        kind="SWR",
+        settings=rate_models.VisitRateSettings(fit_by="day"),
     )
     path = tmp_path / "fit.pkl"
     records = rate_io.save_fit(fit, path)
@@ -76,7 +80,10 @@ def test_a_file_that_is_not_a_stored_fit_is_refused(tmp_path):
 def _stored(sessions, tmp_path):
     cohort = {s.key: _both_kinds(s)[0] for s in sessions}
     fit = vr.fit_visit_rate(
-        cohort, model="B0", kind="SWR", settings=vr.VisitRateSettings(fit_by="animal")
+        cohort,
+        model="B0",
+        kind="SWR",
+        settings=rate_models.VisitRateSettings(fit_by="animal"),
     )
     path = tmp_path / "fit.pkl"
     rate_io.save_fit(fit, path)

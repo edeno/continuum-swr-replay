@@ -56,7 +56,7 @@ from ..series_readings import (
     with_rates,
 )
 from ..visit_design import EVENT_KINDS
-from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
+from .models import EXPOSURE, RESPONSE, UNIT, CohortRows
 
 __all__ = [
     "ALL_VISITS",

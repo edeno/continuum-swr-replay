@@ -46,8 +46,19 @@ __all__ = [
 PACKAGE = "continuum_swr_replay"
 
 #: A class (or function) moved since it was stored: ``(old module, old name)``
-#: -> ``(new module, new name)``. Empty: no stored class has moved.
-MOVED: dict[tuple[str, str], tuple[str, str]] = {}
+#: -> ``(new module, new name)``.
+MOVED: dict[tuple[str, str], tuple[str, str]] = {
+    # the rate series' table of models left visit_rate (2026-12-06)
+    (
+        "continuum_swr_replay.analysis.replay_models.rate.visit_rate",
+        "SeriesModel",
+    ): ("continuum_swr_replay.analysis.replay_models.rate.models", "SeriesModel"),
+    # stored when it was defined in visit_rate; its home is the shared cohort step
+    (
+        "continuum_swr_replay.analysis.replay_models.rate.visit_rate",
+        "CohortRows",
+    ): ("continuum_swr_replay.analysis.replay_models.visit_cohort", "CohortRows"),
+}
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
 #: every name kept. Empty: no stored module has moved.

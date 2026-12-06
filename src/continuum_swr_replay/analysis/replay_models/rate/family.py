@@ -47,6 +47,7 @@ from . import event_kind_model as ekm
 from . import event_rasters as er
 from . import event_rule_drop as erd
 from . import io as rate_io
+from . import models as rate_models
 from . import plain_rates as pr
 from . import simulation as sr
 from . import visit_rate as vr
@@ -66,14 +67,14 @@ def design_cohort(animal: str, cohort: Mapping) -> vr.PreparedCohort:
     their values, so nothing of an older cohort file is read for them."""
     if _DESIGNS.get("animal") != animal:
         _DESIGNS.clear()
-        _DESIGNS.update(animal=animal, cache=vr.DesignCache())
+        _DESIGNS.update(animal=animal, cache=rate_models.DesignCache())
     return vr.prepare_cohort(cohort, cache=_DESIGNS["cache"])
 
 
 def rate_fit(
     cohort: Mapping,
     piece: Piece,
-    settings: vr.VisitRateSettings,
+    settings: rate_models.VisitRateSettings,
     table_sha256: Mapping,
     animal_fit: vr.VisitRateFit | None,
     collinearity: bool = True,
@@ -219,15 +220,21 @@ def write_cohorts(
 #: The curve tables: name -> (the term keys of which the model needs one, the
 #: function of the fit that makes it).
 CURVE_TABLES = {
-    "clock_curves": ((vr.ARRIVAL_KEY, vr.LEAVING_KEY), vst.clock_curves),
-    "reward_effect_curves": ((vr.REWARD_EFFECT_KEY,), vst.reward_effect_curves),
-    "lag_curves": ((vr.REWARD_HISTORY_KEY,), vst.lag_curves),
+    "clock_curves": (
+        (rate_models.ARRIVAL_KEY, rate_models.LEAVING_KEY),
+        vst.clock_curves,
+    ),
+    "reward_effect_curves": (
+        (rate_models.REWARD_EFFECT_KEY,),
+        vst.reward_effect_curves,
+    ),
+    "lag_curves": ((rate_models.REWARD_HISTORY_KEY,), vst.lag_curves),
     "history_curves": (
-        (vr.HISTORY_SELF_KEY, vr.HISTORY_OTHER_KEY),
+        (rate_models.HISTORY_SELF_KEY, rate_models.HISTORY_OTHER_KEY),
         vst.history_curves,
     ),
-    "drift_curves": ((vr.DRIFT_KEY,), vst.drift_curves),
-    "value_curves": ((vr.VALUE_SMOOTH_KEY,), vst.value_curves),
+    "drift_curves": ((rate_models.DRIFT_KEY,), vst.drift_curves),
+    "value_curves": ((rate_models.VALUE_SMOOTH_KEY,), vst.value_curves),
     **{
         f"count_effect_curves_{count}": (
             (key,),
@@ -235,13 +242,13 @@ CURVE_TABLES = {
                 fit, count, seed=seed
             ),
         )
-        for key, count in vr.COUNT_TERMS.items()
+        for key, count in rate_models.COUNT_TERMS.items()
     },
 }
 
 
 def reading_tables(
-    fit: vr.VisitRateFit, seed: int, cohort: dict[tuple, vr.CohortRows]
+    fit: vr.VisitRateFit, seed: int, cohort: dict[tuple, rate_models.CohortRows]
 ) -> dict[str, pd.DataFrame]:
     """Every unit table of one fit (module docstring), by name; ``cohort``:
     the cohort rows the fit was made from (session key -> ``CohortRows``)."""
@@ -270,7 +277,9 @@ def _units(cohort: dict, fit_by: str) -> dict[tuple, list[tuple]]:
     return out
 
 
-def drop_table(stored: dict, kind: str, settings: vr.VisitRateSettings) -> pd.DataFrame:
+def drop_table(
+    stored: dict, kind: str, settings: rate_models.VisitRateSettings
+) -> pd.DataFrame:
     """The event rule's drop on the leaving curve's cells in each unit of
     ``settings.fit_by``, plain and centered (``event_rule_drop``)."""
     cohort, rooms = stored["cohort"], stored["rooms"]
@@ -373,7 +382,7 @@ FAMILIES["rate"] = Family(
     "rate",
     SERIES_STAGES,
     tuple(KINDS),
-    lambda: {**vr.ALL_MODELS, **ekm.KIND_MODELS},
+    lambda: {**rate_models.ALL_MODELS, **ekm.KIND_MODELS},
     lambda: sr.SCENARIOS,
     lambda: rate_series_root(),
     "visit_rate_series",
@@ -382,8 +391,10 @@ FAMILIES["rate"] = Family(
     ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
     # the rate's table and the variants of its joint model; the kind model
     # has the table's models only
-    kind_models=lambda kind: ekm.KIND_MODELS if kind == "kind" else vr.ALL_MODELS,
-    plan_models=lambda: vr.ALL_MODELS,
+    kind_models=lambda kind: ekm.KIND_MODELS
+    if kind == "kind"
+    else rate_models.ALL_MODELS,
+    plan_models=lambda: rate_models.ALL_MODELS,
     heldout=lambda: rsc.RATE,
     load_fit=rate_io.load_fit,
     scripts=stage_scripts("rate"),

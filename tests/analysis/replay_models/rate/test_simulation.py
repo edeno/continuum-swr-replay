@@ -11,8 +11,8 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
     OTHER_KIND_LAGS,
     SAME_KIND_LAGS,
@@ -35,7 +35,7 @@ from tests.support._event_history_simulation import simulate_session
 from tests.support._visit_rate_cohorts import with_visit_covariates
 
 KEYS = [("j16", f"2021070{d}", "02_r1") for d in (1, 2)]
-SETTINGS = vr.VisitRateSettings()
+SETTINGS = rate_models.VisitRateSettings()
 
 
 def _session(key, i, n_visits, stop_at_poke_out=False):
@@ -126,7 +126,8 @@ def test_the_visit_term_is_one_draw_per_visit_and_the_effects_are_per_kind():
     _, free = _session(KEYS[0], 0, 40)
     scales = sr.scales_of({KEYS[0]: free})
     known = (
-        sr.arrival_curve(free[vr.ARRIVAL]) + sr.REWARD_LOG_RATIO * free[vr.REWARD]
+        sr.arrival_curve(free[rate_models.ARRIVAL])
+        + sr.REWARD_LOG_RATIO * free[rate_models.REWARD]
     ).to_numpy()
     nothing = sr.step_log_ratio(
         free,
@@ -137,7 +138,7 @@ def test_the_visit_term_is_one_draw_per_visit_and_the_effects_are_per_kind():
     )
     for k, kind in enumerate(KINDS):
         term = pd.Series(nothing[:, k] - known - sr.BASE_LOG_RATE[kind])
-        per_visit = term.groupby(free[vr.UNIT].to_numpy())
+        per_visit = term.groupby(free[rate_models.UNIT].to_numpy())
         assert (per_visit.max() - per_visit.min()).max() < 1e-12
         assert per_visit.first().std() == pytest.approx(
             sr.VISIT_SD["j16"][kind], rel=0.4
@@ -180,7 +181,8 @@ def test_without_the_visit_term_the_history_stays_and_no_visit_has_a_level():
     _, free = _session(KEYS[0], 0, 40)
     scales = sr.scales_of({KEYS[0]: free})
     known = (
-        sr.arrival_curve(free[vr.ARRIVAL]) + sr.REWARD_LOG_RATIO * free[vr.REWARD]
+        sr.arrival_curve(free[rate_models.ARRIVAL])
+        + sr.REWARD_LOG_RATIO * free[rate_models.REWARD]
     ).to_numpy() + sr.planted_log_ratio(free, scenario, scales)
     log_ratio = sr.step_log_ratio(
         free, scenario, scales, "j16", sr.visit_term_rng(2, KEYS[0])
@@ -326,26 +328,26 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
     truth, rows, scales = _truth("all_planted")
     pooled = pd.concat(rows.values(), ignore_index=True)
     lag, value = _curve(truth, "lag_curves")
-    np.testing.assert_allclose(value, sr.EFFECTS[vr.REWARD_HISTORY_KEY](lag))
-    for key, count in vr.COUNT_TERMS.items():
+    np.testing.assert_allclose(value, sr.EFFECTS[rate_models.REWARD_HISTORY_KEY](lag))
+    for key, count in rate_models.COUNT_TERMS.items():
         n, value = _curve(truth, f"count_effect_curves_{count}")
         np.testing.assert_allclose(value, sr.EFFECTS[key](n))
         # the level after the change: the curve's mean over the applied bins
-        applies = vr.curve_applies(pooled, count)
+        applies = rate_models.curve_applies(pooled, count)
         level = sr.EFFECTS[key](pooled.loc[applies, count].to_numpy()).mean()
-        assert _value(truth, vr.APPLIES[count]) == pytest.approx(level)
+        assert _value(truth, rate_models.APPLIES[count]) == pytest.approx(level)
         assert level > 0.01
     for past_kind, which in (("same", "self"), ("other", "other")):
         lag_s, value = _curve(truth, "history_curves", past_kind=past_kind)
         np.testing.assert_allclose(value, sr.history_kernel("j16", "SWR", which)(lag_s))
     trial, value = _curve(truth, "drift_curves")
-    drift = sr.EFFECTS[vr.DRIFT_KEY]
+    drift = sr.EFFECTS[rate_models.DRIFT_KEY]
     np.testing.assert_allclose(
-        value - drift(trial), -drift(pooled[vr.TRIAL].to_numpy()).mean()
+        value - drift(trial), -drift(pooled[rate_models.TRIAL].to_numpy()).mean()
     )
     for name, column in (
         (VALUE, VALUE),
-        (vr.REW_X_VALUE, VALUE),
+        (rate_models.REW_X_VALUE, VALUE),
     ):
         expected = sr.MODERATE_LOG_RATIO / scales.sd[column]
         assert _value(truth, name) == pytest.approx(expected)
@@ -356,7 +358,7 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
     # mean differs from the animal's center the draw used
     for day in sorted(set(truth["session_date"]) - {""}):
         day_rows = pooled[pooled["session_date"] == day]
-        mean = day_rows.drop_duplicates(["epoch", vr.UNIT])[VALUE].mean()
+        mean = day_rows.drop_duplicates(["epoch", rate_models.UNIT])[VALUE].mean()
         expected = sr.REWARD_LOG_RATIO + sr.MODERATE_LOG_RATIO / scales.sd[VALUE] * (
             mean - scales.center[VALUE]
         )
@@ -371,13 +373,15 @@ def test_the_truth_of_each_term_is_the_term_the_draw_used():
 def test_the_planted_count_curve_applies_only_after_the_first_change():
     _, free = _session(KEYS[0], 0, 120)
     scales = sr.scales_of({KEYS[0]: free})
-    effect = sr.planted_log_ratio(free, sr.Scenario((vr.RULE_CHANGE_KEY,)), scales)
+    effect = sr.planted_log_ratio(
+        free, sr.Scenario((rate_models.RULE_CHANGE_KEY,)), scales
+    )
     before = free[AFTER_RULE_CHANGE].to_numpy() == 0
     assert before.any() and free.loc[before, SINCE_RULE_CHANGE].notna().all()
     assert (effect[before] == 0).all()
     np.testing.assert_allclose(
         effect[~before],
-        sr.EFFECTS[vr.RULE_CHANGE_KEY](free.loc[~before, SINCE_RULE_CHANGE]),
+        sr.EFFECTS[rate_models.RULE_CHANGE_KEY](free.loc[~before, SINCE_RULE_CHANGE]),
     )
 
 
@@ -430,14 +434,15 @@ def test_the_value_slope_in_rewarded_time_has_its_truth():
             got = _value(truth, VALUE_IN_REWARDED_TIME, kind)
             assert got == pytest.approx(expected if kind in kinds else 0.0), name
             assert got == pytest.approx(
-                _value(truth, VALUE, kind) + _value(truth, vr.REW_X_VALUE, kind)
+                _value(truth, VALUE, kind)
+                + _value(truth, rate_models.REW_X_VALUE, kind)
             )
         for kind in (*KINDS, KIND_GIVEN_AN_EVENT):
             assert _value(truth, "value_in_unrewarded_time", kind) == _value(
                 truth, VALUE, kind
             )
             assert _value(truth, "value_rewarded_less_unrewarded", kind) == _value(
-                truth, vr.REW_X_VALUE, kind
+                truth, rate_models.REW_X_VALUE, kind
             )
         swr, no_swr = (_value(truth, VALUE_IN_REWARDED_TIME, k) for k in KINDS)
         kind_model = _value(truth, VALUE_IN_REWARDED_TIME, KIND_GIVEN_AN_EVENT)
@@ -473,27 +478,27 @@ def test_the_reward_at_the_events_times_has_its_truth():
 def _predictor(term, rows, truth, scales):
     """The planted term's log rate at each bin, built from the STORED truth
     (so that the draw is checked against the truth, not against itself)."""
-    if term == vr.REWARD_HISTORY_KEY:
+    if term == rate_models.REWARD_HISTORY_KEY:
         lag, value = _curve(truth, "lag_curves")
         columns = [f"past_visit_reward_lag_{int(j)}" for j in lag]
         return rows[columns].to_numpy(dtype=float) @ value
-    if term == vr.DRIFT_KEY:
+    if term == rate_models.DRIFT_KEY:
         trial, value = _curve(truth, "drift_curves")
-        return np.interp(rows[vr.TRIAL].to_numpy(dtype=float), trial, value)
-    if term in vr.COUNT_TERMS:
-        count = vr.COUNT_TERMS[term]
+        return np.interp(rows[rate_models.TRIAL].to_numpy(dtype=float), trial, value)
+    if term in rate_models.COUNT_TERMS:
+        count = rate_models.COUNT_TERMS[term]
         n, value = _curve(truth, f"count_effect_curves_{count}")
         x = np.interp(rows[count].fillna(0.0).to_numpy(dtype=float), n, value)
-        return np.where(vr.curve_applies(rows, count), x, 0.0)
+        return np.where(rate_models.curve_applies(rows, count), x, 0.0)
     name, column = {
-        vr.VALUE_KEY: (VALUE, VALUE),
-        vr.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
-        vr.REW_X_VALUE_KEY: (vr.REW_X_VALUE, VALUE),
+        rate_models.VALUE_KEY: (VALUE, VALUE),
+        rate_models.UNCERTAINTY_KEY: (UNCERTAINTY, UNCERTAINTY),
+        rate_models.REW_X_VALUE_KEY: (rate_models.REW_X_VALUE, VALUE),
     }[term]
     x = np.nan_to_num(rows[column].to_numpy(dtype=float) - scales.center[column])
     out = _value(truth, name) * x
-    if term == vr.REW_X_VALUE_KEY:
-        out = out * rows[vr.REWARD].to_numpy(dtype=float)
+    if term == rate_models.REW_X_VALUE_KEY:
+        out = out * rows[rate_models.REWARD].to_numpy(dtype=float)
     return out
 
 
@@ -537,18 +542,20 @@ def test_a_large_draw_recovers_the_stored_truth_of_each_term(term, monkeypatch):
         rows = pd.concat(
             [r[kind].rows for _, _, r in drawn.values()], ignore_index=True
         )
-        offset = np.log(rows[vr.EXPOSURE].to_numpy()) + sr.arrival_curve(
-            rows[vr.ARRIVAL].to_numpy()
+        offset = np.log(rows[rate_models.EXPOSURE].to_numpy()) + sr.arrival_curve(
+            rows[rate_models.ARRIVAL].to_numpy()
         )
         kind_truth = truth[truth["kind"] == kind].assign(kind="SWR")
         if term == "rew":
-            predictor = rows[vr.REWARD].to_numpy(dtype=float) * _value(
+            predictor = rows[rate_models.REWARD].to_numpy(dtype=float) * _value(
                 kind_truth, "rew"
             )
         else:
-            offset = offset + sr.REWARD_LOG_RATIO * rows[vr.REWARD].to_numpy()
+            offset = offset + sr.REWARD_LOG_RATIO * rows[rate_models.REWARD].to_numpy()
             predictor = _predictor(term, rows, kind_truth, scales)
-        gain, se = _poisson_gain(rows[vr.RESPONSE].to_numpy(), offset, predictor)
+        gain, se = _poisson_gain(
+            rows[rate_models.RESPONSE].to_numpy(), offset, predictor
+        )
         assert se < 0.2, (term, kind, se)
         assert abs(gain - 1.0) < 3.5 * se, (term, kind, gain, se)
 
@@ -657,9 +664,9 @@ def test_the_history_truth_is_the_history_of_the_drawn_events(monkeypatch):
         r = rows[kind]
         kind_truth = truth[truth["kind"] == kind].assign(kind="SWR")
         offset = (
-            np.log(r[vr.EXPOSURE].to_numpy())
-            + sr.arrival_curve(r[vr.ARRIVAL].to_numpy())
-            + sr.REWARD_LOG_RATIO * r[vr.REWARD].to_numpy()
+            np.log(r[rate_models.EXPOSURE].to_numpy())
+            + sr.arrival_curve(r[rate_models.ARRIVAL].to_numpy())
+            + sr.REWARD_LOG_RATIO * r[rate_models.REWARD].to_numpy()
         )
         terms = []
         for column, past_kind in (
@@ -668,7 +675,9 @@ def test_the_history_truth_is_the_history_of_the_drawn_events(monkeypatch):
         ):
             lag_s, values = _curve(kind_truth, "history_curves", past_kind=past_kind)
             terms.append(_summed_kernel(r[column], lag_s, values))
-        gain, se = _poisson(r[vr.RESPONSE].to_numpy(), offset, np.column_stack(terms))
+        gain, se = _poisson(
+            r[rate_models.RESPONSE].to_numpy(), offset, np.column_stack(terms)
+        )
         print(kind, "gains", gain, "se", se)
         assert (se < 0.15).all(), (kind, se)
         assert (np.abs(gain - 1.0) < 3.5 * se).all(), (kind, gain, se)
@@ -698,13 +707,17 @@ def test_the_visit_term_sd_is_recovered_from_the_drawn_counts(monkeypatch):
         for kind in KINDS:
             r = rows[kind]
             offset = (
-                np.log(r[vr.EXPOSURE].to_numpy())
-                + sr.arrival_curve(r[vr.ARRIVAL].to_numpy())
-                + sr.REWARD_LOG_RATIO * r[vr.REWARD].to_numpy()
+                np.log(r[rate_models.EXPOSURE].to_numpy())
+                + sr.arrival_curve(r[rate_models.ARRIVAL].to_numpy())
+                + sr.REWARD_LOG_RATIO * r[rate_models.REWARD].to_numpy()
             )
-            count = r[vr.RESPONSE].to_numpy()
+            count = r[rate_models.RESPONSE].to_numpy()
             mu = np.exp(offset) * count.sum() / np.exp(offset).sum()
-            visit = r.groupby(["data_set", "session_date", vr.UNIT]).ngroup().to_numpy()
+            visit = (
+                r.groupby(["data_set", "session_date", rate_models.UNIT])
+                .ngroup()
+                .to_numpy()
+            )
             y = np.bincount(visit, count)
             m = np.bincount(visit, mu)
             variance = np.log1p(max(np.sum((y - m) ** 2 - y) / np.sum(m**2), 0.0))

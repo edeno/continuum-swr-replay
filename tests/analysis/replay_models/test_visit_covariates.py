@@ -110,7 +110,7 @@ def test_one_row_per_analyzed_visit_and_none_dropped():
         ["animal", "session_date", "epoch", "well_visit_id"]
     ).any()
     assert out.attrs["counts"]["n_visits"] == 7
-    assert TRIAL not in out  # made by visit_rate.outcome_columns
+    assert TRIAL not in out  # made by series_form.outcome_columns
     np.testing.assert_array_equal(
         out["analyzed_visits_to_session_end"], range(6, -1, -1)
     )

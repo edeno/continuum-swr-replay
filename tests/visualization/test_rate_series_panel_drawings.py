@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rsc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,
+    models as rate_models,
 )
 from continuum_swr_replay.visualization import figure_utilities
 from continuum_swr_replay.visualization import (
@@ -325,7 +325,7 @@ def test_the_clocks_and_the_history_axes_are_linear(drawn):
 @pytest.mark.parametrize(
     ("panel", "name", "point", "where"),
     [
-        ("leaving", "clock_curves", "point", {"term": vr.LEAVING_TERM}),
+        ("leaving", "clock_curves", "point", {"term": rate_models.LEAVING_TERM}),
         ("reward_history", "lag_curves", "lag", {}),
         ("drift", "drift_curves", "point", {}),
     ],

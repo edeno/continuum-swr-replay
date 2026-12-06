@@ -479,11 +479,11 @@ class Plan:
         tables' sessions that the epoch register analyzes.
     kinds, models, fit_bys : list of str
         The kinds (:data:`KINDS`), the models (of the family's
-        :attr:`Family.plan_models`, for the rate ``visit_rate.ALL_MODELS``; a
+        :attr:`Family.plan_models`, for the rate ``rate.models.ALL_MODELS``; a
         kind's pieces are those of its table, :func:`models_of`) and the units
         (:data:`FIT_BYS`).
     settings : dict
-        The fields of ``visit_rate.VisitRateSettings`` but ``fit_by`` and
+        The fields of ``series_form.VisitRateSettings`` but ``fit_by`` and
         the penalties.
     seed : int
         The seed of the bands' draws and of the summaries' bootstrap.

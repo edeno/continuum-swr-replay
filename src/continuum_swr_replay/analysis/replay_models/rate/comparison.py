@@ -1,6 +1,6 @@
 """The held-out log likelihood of the models of the rate series, and the gains.
 
-Each model of the series (``visit_rate.MODELS``) and each drop-one model of
+Each model of the series (``models.MODELS``) and each drop-one model of
 the joint model (:data:`DROP_ONE`) is fitted again on the training folds of
 each unit of the fit (``VisitRateSettings.fit_by``: an animal or a recording
 day) and kind, and scored on the held-out fold. From the scores come the
@@ -24,7 +24,7 @@ ONE question's own term:
   form; its reading in the joint model is ``joint:unc`` against ``joint``
   below.
 - ``adjusted``, each variant of the joint model against it
-  (``visit_rate.VARIANTS``, ``series_comparison.variant_comparisons``):
+  (``models.VARIANTS``, ``series_comparison.variant_comparisons``):
   ``joint:unc`` (the uncertainty slope), ``joint:value-smooth`` (the value as
   a smooth in place of its straight line) and ``joint:evidence`` (the slope
   on the log evidence count), each against ``joint``. ``joint:value-smooth``
@@ -177,16 +177,11 @@ from ..series_run_reader import (
     check_same_fits,
     read_heldout_scores,
 )
+from . import models as rate_models
 from . import visit_rate as vr
+from .models import MODELS, TERMS, CohortRows, SeriesModel, VisitRateSettings
 from .plain_rates import session_counts
-from .visit_rate import (
-    MODELS,
-    TERMS,
-    CohortRows,
-    SeriesModel,
-    VisitRateFit,
-    VisitRateSettings,
-)
+from .visit_rate import VisitRateFit
 
 __all__ = [
     "heldout_tables",
@@ -229,20 +224,24 @@ __all__ = [
 #: reading: its own terms (those of its model that no smaller model has) and
 #: every term that reads all the columns of one of them. So Q-value leaves out
 #: ``value`` and ``rew:value`` together, Q-surprise ``rew:value`` only. The
-#: uncertainty's two questions (``visit_rate.SUPPLEMENTAL``) have none: the
+#: uncertainty's two questions (``models.SUPPLEMENTAL``) have none: the
 #: joint model does not have the uncertainty (its reading there is
 #: ``joint:unc`` against ``joint``).
 LEFT_OUT: dict[str, tuple[str, ...]] = sc.left_out(MODELS, TERMS)
 
 #: Each question -> the joint model without its terms (:data:`LEFT_OUT`).
-#: These models are not in ``visit_rate.MODELS``: they exist for the adjusted
+#: These models are not in ``models.MODELS``: they exist for the adjusted
 #: reading only.
 DROP_ONE: dict[str, SeriesModel] = sc.drop_one(MODELS, LEFT_OUT)
 
 #: The three slow curves, read together as a group (the lead's decision D41,
 #: 2026-12-01): the drift over the session, the trials since a rule change,
 #: the visits since a patch switch.
-SLOW_CURVES: tuple[str, ...] = (vr.DRIFT_KEY, vr.RULE_CHANGE_KEY, vr.PATCH_SWITCH_KEY)
+SLOW_CURVES: tuple[str, ...] = (
+    rate_models.DRIFT_KEY,
+    rate_models.RULE_CHANGE_KEY,
+    rate_models.PATCH_SWITCH_KEY,
+)
 
 _SLOW_QUESTION = (
     "Does the rate change slowly, over the session, after the reward rule "
@@ -254,10 +253,10 @@ _SLOW_QUESTION = (
 #: "adjusted", the joint model without the three curves and without every
 #: term that needs one of them (the rule of :data:`LEFT_OUT`; its smaller
 #: model, against the joint model). These models are not in
-#: ``visit_rate.MODELS``: they exist for the group reading only, as the
+#: ``models.MODELS``: they exist for the group reading only, as the
 #: drop-one models do.
 GROUP: dict[str, SeriesModel] = sc.group_models(
-    MODELS, TERMS, vr.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
+    MODELS, TERMS, rate_models.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
 )
 
 #: The reward on this visit, read as one effect (S4p): the terms of B3
@@ -283,10 +282,10 @@ def _comparisons() -> tuple[Comparison, ...]:
     alone, adjusted = GROUP["alone"], GROUP["adjusted"]
     larger, smaller = _REWARD_MODELS
     groups = (
-        sc.group_comparison(alone.name, vr.BASE, alone.name, alone.question),
+        sc.group_comparison(alone.name, rate_models.BASE, alone.name, alone.question),
         sc.group_comparison("joint", adjusted.name, alone.name, alone.question),
         sc.group_comparison(larger, smaller, larger, _REWARD_QUESTION),
-        *sc.variant_comparisons(list(vr.VARIANTS.values()), MODELS),
+        *sc.variant_comparisons(list(rate_models.VARIANTS.values()), MODELS),
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -343,7 +342,7 @@ SUPPLEMENT_HELDOUT_TERMS: tuple[tuple[str, str], ...] = (
     ("Evidence count", "joint:evidence against joint"),
 )
 """The supplement's held-out gains (the lead's decision of 2026-12-03):
-each variant of the joint model against it (``visit_rate.VARIANTS``), its
+each variant of the joint model against it (``models.VARIANTS``), its
 label and the name of its comparison of :data:`COMPARISONS`, for the
 supplementary figure and the behavior summary to read."""
 
@@ -351,12 +350,12 @@ supplementary figure and the behavior summary to read."""
 def compared_models() -> tuple[SeriesModel, ...]:
     """Every model a gain of :data:`COMPARISONS` reads: the models of the
     table, the drop-one models, the group's models and the variants of the
-    joint model (``visit_rate.VARIANTS``)."""
+    joint model (``models.VARIANTS``)."""
     return (
         *MODELS.values(),
         *DROP_ONE.values(),
         *GROUP.values(),
-        *vr.VARIANTS.values(),
+        *rate_models.VARIANTS.values(),
     )
 
 
@@ -471,13 +470,13 @@ def heldout_rows(
 def _common(
     rows: pd.DataFrame,
     specs: Sequence[SeriesModel],
-    settings: vr.VisitRateSettings,
+    settings: rate_models.VisitRateSettings,
 ) -> np.ndarray:
     """True for a row with every column any of the models reads (less those
     the unit step sets to a neutral value); the columns read do not depend on
     ``settings``."""
     reads = {c for spec in specs for c in vr.model_reads(spec)}
-    required = [c for c in reads if c not in vr.NEUTRAL_FILLED]
+    required = [c for c in reads if c not in rate_models.NEUTRAL_FILLED]
     absent = [c for c in required if c not in rows.columns]
     if absent:
         raise ValueError(f"the cohort rows lack {sorted(absent)}")
@@ -518,7 +517,7 @@ def _training(cohort: CohortRows, subset: pd.DataFrame) -> CohortRows:
         rows=subset,
         counts={
             "bins_fold_training": len(subset),
-            "events_fold_training": int(subset[vr.RESPONSE].sum()),
+            "events_fold_training": int(subset[rate_models.RESPONSE].sum()),
         },
     )
 
@@ -538,7 +537,7 @@ def _score(
         heldout_rows(rows, spec, fit.settings, record),
         key,
         Poisson(),
-        vr.RESPONSE,
+        rate_models.RESPONSE,
     )
     return sc.Scored(
         None if scores is None else float(scores.sum()), reason, _counts(rows)
@@ -553,7 +552,7 @@ def _term_pairs(
     return [
         (key, t)
         for key in spec.terms
-        for t in vr.terms_of([key], settings, offset=False)
+        for t in rate_models.terms_of([key], settings, offset=False)
     ]
 
 
@@ -587,7 +586,7 @@ RATE = sc.HeldoutFamily(
     size=len,
     prepare=vr.prepare_cohort,
     fit_series=vr.fit_visit_rate,
-    model_terms=vr.model_terms,
+    model_terms=rate_models.model_terms,
     # a fit of the rate's likelihood (not the kind given an event)
     is_own_fit=lambda fit: fit.family == vr.RATE_FAMILY,
     score=_score,

@@ -453,7 +453,7 @@ their terms by this rule.
 
 **Baselines.** A model declares its baseline terms to `build_design` (`baseline`): the
 intercept or a category (the rate models' intercept, the content models' arm category;
-stated in each series' module, `visit_rate` and `content_series`). In a fit of several sessions
+stated in each series' module, `rate.models` and `content_series`). In a fit of several sessions
 (`Design.for_sessions`) each is copied for each session, zero on the other sessions' rows:
 the intercept becomes one 0/1 column per session, each coded level of a category one
 column per session, so each session keeps the reference level. A copy is named
@@ -766,12 +766,12 @@ fitter's, for every model family:
 thirty-second round of the convention, 2026-11-29). `VisitRateSettings.fit_by` holds one unit
 for each run: a value of `fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the
 twenty-fourth round), or the session, the earlier design, for the validation and comparison.
-The intercept is every model's baseline (`visit_rate.BASELINE`), so each session keeps its
+The intercept is every model's baseline (`rate.models.BASELINE`), so each session keeps its
 own intercept and every other term is shared in the unit. That the curves are shared in the
 unit is the author's reading of the twenty-fourth and twenty-sixth rounds, not the lead's words
-(`2026-11-24-unit-of-fit.md`, section 11.4). The models are one table, `visit_rate.MODELS`
+(`2026-11-24-unit-of-fit.md`, section 11.4). The models are one table, `rate.models.MODELS`
 (the base B0 to B6, one model for each question, the joint model; mirrored in
-`docs/rate_series.md`), and one builder, `visit_rate.model_terms`, which refuses a model with a
+`docs/rate_series.md`), and one builder, `rate.models.model_terms`, which refuses a model with a
 term not built yet.
 
 The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` gives
@@ -805,7 +805,7 @@ layer, parent and terms, the axis and its constant, the penalty rule, the held p
 weak prior SD and the rows the design is centered on.
 
 The reward effect of B3 and the steps after it is `rew`'s coefficient plus the reward-effect
-curve `s(t_arr, by = rew)` (`visit_rate.reward_effect_rows`), shown with its band; no window
+curve `s(t_arr, by = rew)` (`rate.readings.reward_effect_rows`), shown with its band; no window
 of it is tested (the thirty-first round). Beside every curve each record holds the data
 counts along the curve's axis (`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`):
 the visits, bins and at-risk seconds of each state (a visit with no reward, a rewarded visit

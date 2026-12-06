@@ -32,6 +32,7 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
@@ -156,7 +157,7 @@ def test_a_held_out_row_is_scored_with_the_training_design_by_hand():
 
 def _visit_fold(rows, fold) -> pd.Series:
     """Each visit's fold (one per visit, or the test fails)."""
-    per_visit = pd.Series(fold).groupby(rows[vr.UNIT].to_numpy())
+    per_visit = pd.Series(fold).groupby(rows[rate_models.UNIT].to_numpy())
     assert (per_visit.nunique() == 1).all()
     return per_visit.first()
 
@@ -222,7 +223,7 @@ def test_a_session_with_fewer_visits_than_folds_keeps_each_visit_whole():
 
 def test_unit_rows_applies_the_constants_it_is_given():
     rows = _cohort(n_visits=20, missing=(4,))[KEYS[0]].rows
-    spec = vr.on_b4("Q-surprise")
+    spec = rate_models.on_b4("Q-surprise")
     model_rows, _ = vr.model_rows(rows, spec, ANIMAL)
     scale = {VALUE: {"visit_mean": 0.9, "visit_sd": 0.1, "rew_x_value_center": 0.7}}
     out, record = vr.unit_rows(
@@ -233,7 +234,9 @@ def test_unit_rows_applies_the_constants_it_is_given():
     assert filled.any()
     np.testing.assert_allclose(got.loc[filled, VALUE], 0.9)
     np.testing.assert_allclose(
-        got[vr.REW_X_VALUE], got[vr.REWARD] * (got[VALUE] - 0.7), rtol=1e-12
+        got[rate_models.REW_X_VALUE],
+        got[rate_models.REWARD] * (got[VALUE] - 0.7),
+        rtol=1e-12,
     )
     assert record["covariate_scale"][VALUE]["visit_mean"] == 0.9
 
@@ -245,10 +248,10 @@ def test_held_out_rows_are_scored_on_the_training_constants_not_their_own():
     value filled) on the held-out rows themselves would change with the part."""
     cohort = _cohort(n_visits=40, missing=(5, 17), seed=4)
     folds = _folds(cohort)
-    spec = vr.on_b4("Q-surprise")
+    spec = rate_models.on_b4("Q-surprise")
     key = KEYS[0]
     # The fold of a visit with no value in the first session.
-    k = int(folds[key][(cohort[key].rows[vr.UNIT] == 5).to_numpy()][0])
+    k = int(folds[key][(cohort[key].rows[rate_models.UNIT] == 5).to_numpy()][0])
     train = {
         key: dataclasses.replace(c, rows=c.rows.loc[folds[key] != k])
         for key, c in cohort.items()
@@ -263,16 +266,16 @@ def test_held_out_rows_are_scored_on_the_training_constants_not_their_own():
     train_mean = record.model_settings["covariate_scale"][VALUE]["visit_mean"]
     np.testing.assert_allclose(prepared.loc[missing, VALUE], train_mean)
     whole, _ = rc.score_rows(
-        fit.design_of(record), record, prepared, key, Poisson(), vr.RESPONSE
+        fit.design_of(record), record, prepared, key, Poisson(), rate_models.RESPONSE
     )
-    first_visit = held[vr.UNIT] == held[vr.UNIT].iloc[0]
+    first_visit = held[rate_models.UNIT] == held[rate_models.UNIT].iloc[0]
     part = rc.heldout_rows(held.loc[first_visit], spec, ANIMAL, record)
     alone, _ = rc.score_rows(
-        fit.design_of(record), record, part, key, Poisson(), vr.RESPONSE
+        fit.design_of(record), record, part, key, Poisson(), rate_models.RESPONSE
     )
     np.testing.assert_allclose(alone, whole[first_visit.to_numpy()], rtol=1e-12)
     # The same rows built as a design of their own would differ.
-    own = vr.build_visit_rate_design(spec, prepared, ANIMAL)
+    own = rate_models.build_visit_rate_design(spec, prepared, ANIMAL)
     assert not np.allclose(
         own.build(prepared).X[:, 1:], fit.design_of(record).build(prepared).X[:, 1:]
     )
@@ -292,7 +295,9 @@ def _history_cohort(n_visits=60, seed=5) -> dict:
 def _names(cohort, model) -> list[str]:
     own = {k: vr.model_rows(c.rows, model, ANIMAL)[0] for k, c in cohort.items()}
     rows = pd.concat(list(vr.unit_rows(own, model, ANIMAL)[0].values()))
-    design = vr.build_visit_rate_design(model, rows.reset_index(drop=True), ANIMAL)
+    design = rate_models.build_visit_rate_design(
+        model, rows.reset_index(drop=True), ANIMAL
+    )
     return list(design.coef_names)
 
 
@@ -310,8 +315,8 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
     assert "Q-uncertainty-drift" not in rc.LEFT_OUT
     assert set(rc.DROP_ONE) == set(rc.LEFT_OUT)
     for question, spec in rc.DROP_ONE.items():
-        assert spec.name not in vr.MODELS
-        assert set(spec.terms) == set(vr.MODELS["joint"].terms) - set(
+        assert spec.name not in rate_models.MODELS
+        assert set(spec.terms) == set(rate_models.MODELS["joint"].terms) - set(
             rc.LEFT_OUT[question]
         )
 
@@ -319,16 +324,16 @@ def test_each_question_leaves_out_its_own_terms_of_the_joint_model():
 def test_each_drop_one_design_is_the_joint_design_less_the_questions_columns():
     cohort = _history_cohort()
     joint = _names(cohort, "joint")
-    base = _names(cohort, vr.BASE)
+    base = _names(cohort, rate_models.BASE)
     for question, spec in rc.DROP_ONE.items():
         # The question's columns: those of the base and its left-out terms,
         # beyond the base.
-        with_terms = vr.SeriesModel(
+        with_terms = rate_models.SeriesModel(
             "with",
             "question",
             "",
-            (*vr.MODELS[vr.BASE].terms, *rc.LEFT_OUT[question]),
-            vr.BASE,
+            (*rate_models.MODELS[rate_models.BASE].terms, *rc.LEFT_OUT[question]),
+            rate_models.BASE,
         )
         own = [n for n in _names(cohort, with_terms) if n not in base]
         assert own, question
@@ -344,7 +349,7 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     alone = {c.model: c.against for c in rc.COMPARISONS if c.reading == "alone"}
     assert alone == {
         name: spec.parent
-        for name, spec in vr.MODELS.items()
+        for name, spec in rate_models.MODELS.items()
         if spec.layer == "question"
     }
     # the variants of the joint model against it are adjusted readings too
@@ -352,14 +357,17 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
     adjusted = [
         c
         for c in rc.COMPARISONS
-        if c.reading == "adjusted" and c.model not in vr.VARIANTS
+        if c.reading == "adjusted" and c.model not in rate_models.VARIANTS
     ]
     assert {c.question_model for c in adjusted} == set(rc.DROP_ONE)
     # The question in words is always that of the question's model (the
     # rival and group readings: test_the_rival_and_group_comparisons_...).
     for c in rc.COMPARISONS:
-        if c.reading in ("step", "alone", "adjusted") and c.model not in vr.VARIANTS:
-            assert c.question == vr.MODELS[c.question_model].question, c
+        if (
+            c.reading in ("step", "alone", "adjusted")
+            and c.model not in rate_models.VARIANTS
+        ):
+            assert c.question == rate_models.MODELS[c.question_model].question, c
     for c in adjusted:
         assert c.against == rc.DROP_ONE[c.question_model].name
         # Each gain is that of the question's own terms: value adjusted is
@@ -370,7 +378,7 @@ def test_the_comparisons_are_the_base_chain_each_question_alone_and_adjusted():
         )
         assert c.model == larger, c
     assert len(by) == len(rc.COMPARISONS)
-    assert {m.name for m in rc.compared_models()} == set(vr.ALL_MODELS) | {
+    assert {m.name for m in rc.compared_models()} == set(rate_models.ALL_MODELS) | {
         s.name for s in (*rc.DROP_ONE.values(), *rc.GROUP.values())
     }
 
@@ -464,20 +472,21 @@ def test_the_comparisons_of_the_step_alone_and_adjusted_readings_are_unchanged()
     assert [
         (c.name, c.reading, c.question_model, c.model, c.against) for c in old
     ] == list(PINNED_COMPARISONS)
-    assert all(c.question == vr.MODELS[c.question_model].question for c in old)
+    assert all(c.question == rate_models.MODELS[c.question_model].question for c in old)
     assert [
         c
         for c in rc.COMPARISONS
-        if c.reading in ("step", "alone", "adjusted") and c.model not in vr.VARIANTS
+        if c.reading in ("step", "alone", "adjusted")
+        and c.model not in rate_models.VARIANTS
     ] == list(old)
-    joint = vr.MODELS["joint"].terms
+    joint = rate_models.MODELS["joint"].terms
     assert {s.name for s in rc.DROP_ONE.values()} == set(PINNED_DROPPED)
     for spec in rc.DROP_ONE.values():
         assert spec.terms == tuple(
             t for t in joint if t not in PINNED_DROPPED[spec.name]
         )
     assert joint == (
-        *vr.MODELS["B7"].terms,
+        *rate_models.MODELS["B7"].terms,
         "s(log(lag), by = R_past)",
         "value",
         "rew:value",
@@ -622,7 +631,7 @@ def _gain(cohort, model, against, *, penalties="held"):
     return row
 
 
-B4 = vr.MODELS["B4"]
+B4 = rate_models.MODELS["B4"]
 
 
 def _null_floor(n: int, alpha: float = 0.05) -> int:
@@ -647,7 +656,7 @@ def test_the_gain_of_an_added_slope_is_not_positive_without_a_planted_effect():
     null gains are +2.19, -0.30, -0.98, +0.49, +0.18, -0.28, -0.52, -0.99,
     -0.30, -1.60, -1.36, -1.01 nats, 9 of 12 at or below zero; the planted
     gains 612, 569, 632 nats)."""
-    spec = vr.on_b4("Q-value")
+    spec = rate_models.on_b4("Q-value")
     null = [_gain(_cohort(seed=100 + 7 * s), spec, B4).gain_nats for s in range(12)]
     assert _null_floor(12) == 3
     assert sum(g <= 0.0 for g in null) >= _null_floor(12), null
@@ -678,13 +687,13 @@ def test_the_gain_of_the_history_curve_follows_what_is_planted():
     # curve's null gain is higher (simulation, 8 seeds: mean -0.11 nats held
     # against -1.19 with REML in each fold, held higher in 7 of 8).
     null = [
-        _gain(cohort(None, 300 + 7 * s), vr.MODELS["B5"], B4, penalties="reml")
+        _gain(cohort(None, 300 + 7 * s), rate_models.MODELS["B5"], B4, penalties="reml")
         for s in range(6)
     ]
     assert _null_floor(6) == 1
     assert sum(row.gain_nats <= 0.0 for row in null) >= _null_floor(6)
     kernel = Planted(self_kernel={"SWR": lambda lag: 1.2 * np.exp(-lag / 0.3)})
-    planted = _gain(cohort(kernel, 400), vr.MODELS["B5"], B4)
+    planted = _gain(cohort(kernel, 400), rate_models.MODELS["B5"], B4)
     assert planted.gain_nats > 0
 
 
@@ -693,7 +702,7 @@ def test_the_penalties_chosen_in_each_fold_give_a_gain_close_to_the_held_ones():
     """A planted slope: the gain with the penalties chosen in each fold is
     within 2 % of the gain with them held (simulation: the slope is not a
     curve, so the held penalties of the clocks move its gain little)."""
-    spec = vr.on_b4("Q-value")
+    spec = rate_models.on_b4("Q-value")
     data = _cohort(lambda r: 1.5 * r[VALUE], seed=500)
     held = _gain(data, spec, B4, penalties="held")
     chosen = _gain(data, spec, B4, penalties="reml")
@@ -830,7 +839,7 @@ def _scores(cohort, models, settings=ANIMAL, **heldout):
 
 def test_a_visit_with_a_neutral_filled_value_is_scored():
     cohort = _cohort(n_visits=30, missing=(4, 11))
-    scores = _scores(cohort, [vr.on_b4("Q-value"), B4])
+    scores = _scores(cohort, [rate_models.on_b4("Q-value"), B4])
     assert scores["scored"].all() and (scores["n_bins_not_common"] == 0).all()
     total = sum(len(c.rows) for c in cohort.values())
     assert scores.groupby("model")["n_bins"].sum().eq(total).all()
@@ -842,10 +851,10 @@ def test_rows_a_model_cannot_read_are_left_out_of_both_models_and_counted():
     cohort = _cohort(n_visits=30)
     key = KEYS[0]
     rows = cohort[key].rows.copy()
-    gone = rows[vr.UNIT] == 6
+    gone = rows[rate_models.UNIT] == 6
     rows.loc[gone, SINCE_PATCH_SWITCH] = np.nan
     cohort[key] = dataclasses.replace(cohort[key], rows=rows)
-    scores = _scores(cohort, [vr.on_b4("Q-patch-switch"), B4])
+    scores = _scores(cohort, [rate_models.on_b4("Q-patch-switch"), B4])
     assert scores["scored"].all()
     own = scores[scores["epoch"] == key[2]]
     assert own.groupby("model")["n_bins_not_common"].sum().eq(int(gone.sum())).all()
@@ -869,7 +878,7 @@ def test_the_scores_carry_the_settings_that_ran():
 
 def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
-    start = {vr.ARRIVAL_TERM: 3.0}
+    start = {rate_models.ARRIVAL_TERM: 3.0}
     fit = vr.fit_visit_rate(
         cohort,
         model="B4",
@@ -877,15 +886,17 @@ def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
         settings=dataclasses.replace(ANIMAL, start_log_penalties=start),
     )
     (record,) = fit.records
-    assert record.log_penalty[vr.ARRIVAL_TERM]["set"] == "reml"
+    assert record.log_penalty[rate_models.ARRIVAL_TERM]["set"] == "reml"
     assert record.model_settings["start_log_penalties"] == start
     cold = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
     (cold_record,) = cold.records
-    assert record.log_penalty[vr.ARRIVAL_TERM]["log_penalty"] == pytest.approx(
-        cold_record.log_penalty[vr.ARRIVAL_TERM]["log_penalty"], abs=0.05
+    assert record.log_penalty[rate_models.ARRIVAL_TERM]["log_penalty"] == pytest.approx(
+        cold_record.log_penalty[rate_models.ARRIVAL_TERM]["log_penalty"], abs=0.05
     )
     with pytest.raises(ValueError, match="start_log_penalties of curves"):
-        vr.model_terms("B0", dataclasses.replace(ANIMAL, start_log_penalties=start))
+        rate_models.model_terms(
+            "B0", dataclasses.replace(ANIMAL, start_log_penalties=start)
+        )
 
 
 def test_a_full_fit_of_another_model_is_refused():
@@ -935,7 +946,7 @@ DAYS = [("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r
 
 def test_the_day_unit_scores_each_day_with_its_own_fit():
     cohort = _cohort(n_visits=25, keys=DAYS)
-    scores = _scores(cohort, [vr.on_b4("Q-value"), B4], settings=DAY)
+    scores = _scores(cohort, [rate_models.on_b4("Q-value"), B4], settings=DAY)
     assert scores["scored"].all()
     assert set(scores["unit"]) == {"rat/20200101", "rat/20200102"}
     assert (scores["unit"] == scores["animal"] + "/" + scores["session_date"]).all()
@@ -953,7 +964,9 @@ def test_a_day_without_training_rows_in_a_fold_is_counted_not_raised():
     reason, and the run goes on."""
     cohort = _cohort(n_visits=25, keys=DAYS[:3])
     key = DAYS[2]
-    one = cohort[key].rows[cohort[key].rows[vr.UNIT] == 0].reset_index(drop=True)
+    one = (
+        cohort[key].rows[cohort[key].rows[rate_models.UNIT] == 0].reset_index(drop=True)
+    )
     cohort[key] = dataclasses.replace(cohort[key], rows=one)
     scores = _scores(cohort, [B4], settings=DAY)
     day = scores[scores["session_date"] == key[1]]
@@ -1061,12 +1074,12 @@ def _rule_change_cohort(applies) -> dict:
     selects and to no other."""
     cohort = _cohort(seed=3, n_visits=30)
     for key, c in cohort.items():
-        visit = c.rows[vr.UNIT].to_numpy()
+        visit = c.rows[rate_models.UNIT].to_numpy()
         c.rows[AFTER_RULE_CHANGE] = applies(key, visit).astype(float)
     return cohort
 
 
-RULE_CHANGE = vr.on_b4("Q-rule-change")
+RULE_CHANGE = rate_models.on_b4("Q-rule-change")
 RULE_CHANGE_GAIN = rc.Comparison(
     "c", "alone", RULE_CHANGE.name, "q", RULE_CHANGE.name, "B4"
 )
@@ -1081,7 +1094,8 @@ def test_a_fit_without_the_own_term_gives_no_gain_not_zero():
     assert scores["scored"].all()
     larger = scores[scores["model"] == RULE_CHANGE.name]
     assert all(
-        set(json.loads(v)) == {vr.RULE_CHANGE_KEY} for v in larger["terms_left_out"]
+        set(json.loads(v)) == {rate_models.RULE_CHANGE_KEY}
+        for v in larger["terms_left_out"]
     )
     assert (scores.loc[scores["model"] == "B4", "terms_left_out"] == "{}").all()
     (row,) = rc.heldout_gains(scores, [RULE_CHANGE_GAIN]).itertuples()
@@ -1089,7 +1103,7 @@ def test_a_fit_without_the_own_term_gives_no_gain_not_zero():
     assert row.n_session_folds_scored == 15 and row.n_session_folds_with_gain == 0
     assert row.why_no_gain == rc.NO_GAIN_KINDS[1]
     (reason,) = json.loads(row.why_no_gain_by_session_fold)
-    assert reason.startswith(f"{rc.NO_GAIN_KINDS[1]}: {vr.RULE_CHANGE_KEY}: ")
+    assert reason.startswith(f"{rc.NO_GAIN_KINDS[1]}: {rate_models.RULE_CHANGE_KEY}: ")
     assert row.n_events == 0.0 and row.n_bins == 0
     gains = rc.heldout_gains(scores, [RULE_CHANGE_GAIN])
     (summary,) = rc.gain_summary(gains, n_draws=0, seed=0).itertuples()
@@ -1113,7 +1127,9 @@ def test_a_unit_gain_is_over_the_session_folds_where_the_own_term_is_fitted():
     left = scores.loc[scores["model"] == RULE_CHANGE.name].set_index(["epoch", "fold"])[
         "terms_left_out"
     ]
-    without = {i for i, v in left.items() if vr.RULE_CHANGE_KEY in json.loads(v)}
+    without = {
+        i for i, v in left.items() if rate_models.RULE_CHANGE_KEY in json.loads(v)
+    }
     assert without == {(key[2], 0) for key in KEYS}
     (row,) = rc.heldout_gains(scores, [RULE_CHANGE_GAIN]).itertuples()
     assert row.n_session_folds == 15
@@ -1153,9 +1169,10 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
             for key in sorted(cohort)
             for v in np.unique(
                 cohort[key]
-                .rows[vr.UNIT]
+                .rows[rate_models.UNIT]
                 .to_numpy()[
-                    (cohort[key].rows[vr.WELL] == 5).to_numpy() & (folds[key] == fold)
+                    (cohort[key].rows[rate_models.WELL] == 5).to_numpy()
+                    & (folds[key] == fold)
                 ]
             )
         ]
@@ -1163,8 +1180,10 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
         for key, v in at_fold[:n]:
             kept[key].append(v)
     for key, c in cohort.items():
-        moved = (c.rows[vr.WELL] == 5) & ~c.rows[vr.UNIT].isin(kept[key])
-        c.rows.loc[moved, vr.WELL] = 4
+        moved = (c.rows[rate_models.WELL] == 5) & ~c.rows[rate_models.UNIT].isin(
+            kept[key]
+        )
+        c.rows.loc[moved, rate_models.WELL] = 4
     scores = _scores(cohort, ["B6", "B7", "Q-value"], **heldout)
     assert scores["scored"].all()
     left = scores.set_index(["model", "epoch", "fold"])["terms_left_out"].map(
@@ -1172,7 +1191,7 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     )
     for model in ("B7", "Q-value"):
         for (epoch, fold), terms in left[model].items():
-            assert (vr.WELL_KEY in terms) == (fold == 0), (model, epoch, fold)
+            assert (rate_models.WELL_KEY in terms) == (fold == 0), (model, epoch, fold)
     assert (left["B6"].map(len) == 0).all()
     names = {c.name: c for c in rc.COMPARISONS}
     step, question = rc.heldout_gains(
@@ -1183,8 +1202,8 @@ def test_a_fold_that_loses_a_well_has_no_well_step_gain_but_a_question_gain():
     ((reason, n),) = json.loads(step.why_no_gain_by_session_fold).items()
     assert n == 2
     assert reason == (
-        f"{rc.TERM_NOT_FITTED}: {vr.WELL_KEY}: coefficient "
-        f"{vr.WELL_COLUMNS[5]} left out: support"
+        f"{rc.TERM_NOT_FITTED}: {rate_models.WELL_KEY}: coefficient "
+        f"{rate_models.WELL_COLUMNS[5]} left out: support"
     )
     assert question.n_session_folds_with_gain == 6
     assert question.why_no_gain == "" and np.isfinite(question.gain_nats)
@@ -1199,10 +1218,10 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.model_settings["terms_left_out"] == {}
-    assert vr.APPLIES[SINCE_RULE_CHANGE] in record.left_out
+    assert rate_models.APPLIES[SINCE_RULE_CHANGE] in record.left_out
     assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
-        vr.RULE_CHANGE_KEY: (
-            f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
+        rate_models.RULE_CHANGE_KEY: (
+            f"coefficient {rate_models.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )
     }
     full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
@@ -1219,14 +1238,14 @@ def test_terms_left_out_of_a_fit_with_held_penalties():
     cohort = _rule_change_cohort(
         lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
     )
-    arrival = sr.curve_name(vr.TERMS, vr.ARRIVAL_KEY)
+    arrival = sr.curve_name(rate_models.TERMS, rate_models.ARRIVAL_KEY)
     held = dataclasses.replace(ANIMAL, held_log_penalties={arrival: 2.0})
     fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
     (record,) = fit.records
     assert record.log_penalty[arrival]["log_penalty"] == 2.0
     assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
-        vr.RULE_CHANGE_KEY: (
-            f"coefficient {vr.APPLIES[SINCE_RULE_CHANGE]} left out: support"
+        rate_models.RULE_CHANGE_KEY: (
+            f"coefficient {rate_models.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )
     }
 
@@ -1284,7 +1303,11 @@ def test_the_rival_and_group_comparisons_and_their_models():
     """Q-value against Q-history (D39), and the three slow curves as a group
     alone (the base with the three against the base) and adjusted (the joint
     model against the joint model without them; D41)."""
-    assert rc.SLOW_CURVES == (vr.DRIFT_KEY, vr.RULE_CHANGE_KEY, vr.PATCH_SWITCH_KEY)
+    assert rc.SLOW_CURVES == (
+        rate_models.DRIFT_KEY,
+        rate_models.RULE_CHANGE_KEY,
+        rate_models.PATCH_SWITCH_KEY,
+    )
     new = rc.COMPARISONS[len(PINNED_COMPARISONS) :]
     assert [(c.name, c.reading, c.question_model, c.model, c.against) for c in new] == [
         ("Q-value against Q-history", "rival", "Q-value", "Q-value", "Q-history"),
@@ -1305,16 +1328,16 @@ def test_the_rival_and_group_comparisons_and_their_models():
         ("B3 against B1", "group", "B3", "B3", "B1"),
         *(
             (f"{name} against joint", "adjusted", name, name, "joint")
-            for name in vr.VARIANTS
+            for name in rate_models.VARIANTS
         ),
     ]
     assert new[1].question == new[2].question == rc.GROUP["alone"].question
     alone, adjusted = rc.GROUP["alone"], rc.GROUP["adjusted"]
     assert alone.name == "B7 with the slow curves"
-    assert alone.terms == (*vr.MODELS["B7"].terms, *rc.SLOW_CURVES)
+    assert alone.terms == (*rate_models.MODELS["B7"].terms, *rc.SLOW_CURVES)
     assert adjusted.name == "joint without the slow curves"
     assert adjusted.terms == tuple(
-        t for t in vr.MODELS["joint"].terms if t not in rc.SLOW_CURVES
+        t for t in rate_models.MODELS["joint"].terms if t not in rc.SLOW_CURVES
     )
     names = [m.name for m in rc.compared_models()]
     assert len(names) == len(set(names))
@@ -1423,10 +1446,10 @@ def test_the_reward_on_this_visit_is_one_comparison_of_two_base_steps():
     """The reward on this visit is read as one effect: B3 (``rew`` and
     ``s(t_arr, by = rew)``) against B1, beside the two steps B2 against B1
     and B3 against B2, which stay."""
-    assert rc.REWARD_ON_VISIT == (vr.REWARD_KEY, vr.REWARD_EFFECT_KEY)
-    assert set(vr.MODELS["B3"].terms) - set(vr.MODELS["B1"].terms) == set(
-        rc.REWARD_ON_VISIT
-    )
+    assert rc.REWARD_ON_VISIT == (rate_models.REWARD_KEY, rate_models.REWARD_EFFECT_KEY)
+    assert set(rate_models.MODELS["B3"].terms) - set(
+        rate_models.MODELS["B1"].terms
+    ) == set(rc.REWARD_ON_VISIT)
     (reward,) = [c for c in rc.COMPARISONS if c.name == "B3 against B1"]
     assert (reward.reading, reward.question_model, reward.model, reward.against) == (
         "group",
@@ -1444,7 +1467,9 @@ def test_the_reward_on_this_visit_gain_by_hand():
     likelihood less B1's, summed over the session-folds where both are
     scored and B3's fit has both reward terms; it is the sum of the two
     steps' gains where all three models have a gain."""
-    terms = {m: json.dumps(list(vr.MODELS[m].terms)) for m in ("B1", "B2", "B3")}
+    terms = {
+        m: json.dumps(list(rate_models.MODELS[m].terms)) for m in ("B1", "B2", "B3")
+    }
     lls = {
         "B1": (-12.0, -20.0, -7.0),
         "B2": (-11.0, -19.5, -6.5),
@@ -1454,7 +1479,7 @@ def test_the_reward_on_this_visit_gain_by_hand():
     for model, values in lls.items():
         for fold, ll in enumerate(values):
             left = (
-                json.dumps({vr.REWARD_EFFECT_KEY: "support"})
+                json.dumps({rate_models.REWARD_EFFECT_KEY: "support"})
                 if model == "B3" and fold == 2
                 else "{}"
             )
@@ -1469,7 +1494,7 @@ def test_the_reward_on_this_visit_gain_by_hand():
     assert row.gain_per_event == pytest.approx(3.5 / 8.0)
     assert row.n_session_folds_with_gain == 2
     assert json.loads(row.why_no_gain_by_session_fold) == {
-        f"{rc.TERM_NOT_FITTED}: {vr.REWARD_EFFECT_KEY}: support": 1
+        f"{rc.TERM_NOT_FITTED}: {rate_models.REWARD_EFFECT_KEY}: support": 1
     }
     steps = [c for c in rc.COMPARISONS if c.name in ("B2 against B1", "B3 against B2")]
     gains = rc.heldout_gains(scores[scores["fold"] < 2], steps)
@@ -1496,7 +1521,10 @@ def test_a_group_comparison_whose_smaller_model_is_not_nested_is_refused():
 def _visits(n: int) -> pd.DataFrame:
     """``n`` visits of two bins each."""
     return pd.DataFrame(
-        {"bin_start_s": np.arange(2 * n, dtype=float), vr.UNIT: np.arange(2 * n) // 2}
+        {
+            "bin_start_s": np.arange(2 * n, dtype=float),
+            rate_models.UNIT: np.arange(2 * n) // 2,
+        }
     )
 
 
@@ -1548,11 +1576,11 @@ def test_the_training_rows_carry_their_own_counts_and_design_rows_are_refused():
     rows = cohort[key].rows[folds[key] != 0]
     assert train[key].counts == {
         "bins_fold_training": len(rows),
-        "events_fold_training": int(rows[vr.RESPONSE].sum()),
+        "events_fold_training": int(rows[rate_models.RESPONSE].sum()),
     }
     assert len(held[key]) == int((folds[key] == 0).sum())
     kind_rows = {
-        key: vr.CohortRows(
+        key: rate_models.CohortRows(
             KIND_GIVEN_AN_EVENT,
             cohort[key].rows,
             {},

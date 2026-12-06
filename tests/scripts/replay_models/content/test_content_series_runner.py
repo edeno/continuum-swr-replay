@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_family as content_family,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models.content import assess_content_series as assess_script
@@ -73,7 +73,7 @@ def _not_at_risk(event_arms, key, kind) -> pd.DataFrame:
     return listed
 
 
-def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
+def _bins(event_arms, experiences, key, kind) -> rate_models.CohortRows:
     """A stand-in for the rate design's bins of a session and kind (these
     sessions have no stops): one bin for each start the design counts (the
     events that start inside a visit, less :func:`_not_at_risk`'s), ending
@@ -94,8 +94,8 @@ def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
         {
             "bin_start_s": start - width,
             "bin_end_s": start,
-            vr.RESPONSE: 1.0,
-            vr.EXPOSURE: 0.25,
+            rate_models.RESPONSE: 1.0,
+            rate_models.EXPOSURE: 0.25,
             cs.VISIT: visit,
             cs.ARRIVAL: events[cs.ARRIVAL].to_numpy(dtype=float),
             cs.LEAVING: events[cs.LEAVING].to_numpy(dtype=float),
@@ -105,7 +105,7 @@ def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
             cc.REWARD: (start >= pump).astype(float),
         }
     )
-    return vr.CohortRows(kind, rows, {})
+    return rate_models.CohortRows(kind, rows, {})
 
 
 def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(

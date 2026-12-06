@@ -43,7 +43,7 @@ from matplotlib.transforms import ScaledTranslation
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import LEAF_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -243,7 +243,7 @@ def event_times(rows: pd.DataFrame, visits: pd.DataFrame) -> pd.DataFrame:
         If an event's visit is not one of ``visits``.
     """
     events = rows.groupby(cs.UNIT, sort=False).first().reset_index()
-    start = visits.set_index(vr.UNIT)["start_s"]
+    start = visits.set_index(rate_models.UNIT)["start_s"]
     visit = events[cs.VISIT].astype(int)
     if not visit.isin(start.index).all():
         raise ValueError("an event's visit is not a visit of the stretch")
@@ -387,9 +387,11 @@ def event_summary(rows: pd.DataFrame) -> pd.DataFrame:
             max_share=(cs.RESPONSE, "max"),
         )
         .reset_index()
-        .rename(columns={"kind": cs.KIND, "visit": vr.UNIT, "t_arr": cs.ARRIVAL})
+        .rename(
+            columns={"kind": cs.KIND, "visit": rate_models.UNIT, "t_arr": cs.ARRIVAL}
+        )
     )
-    events[vr.UNIT] = events[vr.UNIT].astype(int)
+    events[rate_models.UNIT] = events[rate_models.UNIT].astype(int)
     events["spread"] = events["max_share"] < SPREAD_BELOW
     return events
 
@@ -439,7 +441,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
             out.append(
                 {
                     **dict(zip(SESSION_COLUMNS, key, strict=True)),
-                    vr.UNIT: int(visit),
+                    rate_models.UNIT: int(visit),
                     "all_leaf_visited": not bool(v["_unvisited"].any()),
                     "familiarity": tuple(sorted(o["_fam"].astype(int))),
                     "recency_min": float(o["_rec"].min()) if len(o) else np.nan,
@@ -464,11 +466,11 @@ def _criteria(
     lo, hi = float(window["start_s"].iloc[0]), float(window["end_s"].iloc[-1])
     counts = events[cs.KIND].value_counts()
     rewarded = window["rewarded"].to_numpy() == 1
-    visits = window[vr.UNIT].to_numpy()
-    every = bool(np.isin(visits, events[vr.UNIT]).all()) and bool(
-        np.isin(visits, history[vr.UNIT]).all()
+    visits = window[rate_models.UNIT].to_numpy()
+    every = bool(np.isin(visits, events[rate_models.UNIT]).all()) and bool(
+        np.isin(visits, history[rate_models.UNIT]).all()
     )
-    history = history.set_index(vr.UNIT)
+    history = history.set_index(rate_models.UNIT)
     every = every and bool(history.loc[visits, "events_agree"].all())
     fits, first, fam, rec, left = False, False, False, False, False
     if every:
@@ -481,8 +483,10 @@ def _criteria(
         rec = bool(low > 0 and high / low >= settings.min_recency_ratio)
         left = bool(h["has_left_patch"].all())
     if len(events):
-        start = window.set_index(vr.UNIT)["start_s"]
-        times = np.sort(start.loc[events[vr.UNIT]].to_numpy() + events[cs.ARRIVAL])
+        start = window.set_index(rate_models.UNIT)["start_s"]
+        times = np.sort(
+            start.loc[events[rate_models.UNIT]].to_numpy() + events[cs.ARRIVAL]
+        )
         centers = spread_columns(times, COLUMN_PITCH_S)
         fits = bool(
             centers[0] - CELL_S / 2 >= lo - diagram.MARGIN_S
@@ -569,17 +573,17 @@ def choose_content_stretch(
                     np.diff(index[first : first + n]), np.ones(n - 1)
                 ):
                     continue
-                inside = mine[mine[vr.UNIT].isin(window[vr.UNIT])]
+                inside = mine[mine[rate_models.UNIT].isin(window[rate_models.UNIT])]
                 if not all(_criteria(window, inside, past, settings)):
                     continue
-                h = past[past[vr.UNIT].isin(window[vr.UNIT])]
+                h = past[past[rate_models.UNIT].isin(window[rate_models.UNIT])]
                 fam = [f for t in h["familiarity"] for f in t]
                 counts = inside[cs.KIND].value_counts()
                 found.append(
                     {
                         **dict(zip(keys, key, strict=True)),
-                        "first_visit": int(window[vr.UNIT].iloc[0]),
-                        "last_visit": int(window[vr.UNIT].iloc[-1]),
+                        "first_visit": int(window[rate_models.UNIT].iloc[0]),
+                        "last_visit": int(window[rate_models.UNIT].iloc[-1]),
                         "seconds": float(
                             window["end_s"].iloc[-1] - window["start_s"].iloc[0]
                         ),
@@ -664,7 +668,7 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
         raise ValueError(f"no strip {strip!r}: one of {STRIPS}")
     cells = pd.DataFrame(
         {
-            vr.UNIT: values[cs.VISIT].astype(int),
+            rate_models.UNIT: values[cs.VISIT].astype(int),
             cs.ARM: values[cs.ARM].astype(int),
             "value": np.asarray(value),
             "used": used,
@@ -875,10 +879,10 @@ def _draw_strip(
     visit's span wide, at the arm's place on the track's axis."""
     cells = strip_cells(rows, strip)
     faces, draw_key = _strip_style(strip, cells, top_uncertainty)
-    span = visits.set_index(vr.UNIT)
+    span = visits.set_index(rate_models.UNIT)
     place = arms.set_index("arm")
     for cell, face in zip(cells.itertuples(index=False), faces, strict=True):
-        visit, arm = getattr(cell, vr.UNIT), getattr(cell, cs.ARM)
+        visit, arm = getattr(cell, rate_models.UNIT), getattr(cell, cs.ARM)
         start = float(span.loc[visit, "start_s"]) - zero
         style = (
             {"facecolor": face, "edgecolor": CELL_EDGE}
@@ -946,7 +950,7 @@ def draw_content_stretch(
                               labels["visits"])  # fmt: skip
     starts = pd.DataFrame(
         {
-            vr.RESPONSE: (events[cs.KIND] == "SWR").astype(float),
+            rate_models.RESPONSE: (events[cs.KIND] == "SWR").astype(float),
             diagram.NO_SWR_COUNT: (events[cs.KIND] != "SWR").astype(float),
         }
     )

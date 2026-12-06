@@ -21,6 +21,8 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     axis_count_table,
@@ -50,12 +52,12 @@ KEY = ("rat", "20200101", "02_r1")
 
 #: The visit covariates of a drawn session (``with_visit_covariates``), by column.
 COVARIATES = (
-    vr.VALUE,
-    vr.UNCERTAINTY,
-    vr.SINCE_RULE_CHANGE,
-    vr.AFTER_RULE_CHANGE,
-    vr.SINCE_PATCH_SWITCH,
-    vr.AFTER_PATCH_SWITCH,
+    rate_models.VALUE,
+    rate_models.UNCERTAINTY,
+    rate_models.SINCE_RULE_CHANGE,
+    rate_models.AFTER_RULE_CHANGE,
+    rate_models.SINCE_PATCH_SWITCH,
+    rate_models.AFTER_PATCH_SWITCH,
     "qvals_missing_reason",
     "true_value",
 )
@@ -80,7 +82,7 @@ def _reward(ratio: dict[str, float]) -> Effect:
     return lambda v, t, rew: r * rew
 
 
-def _kind_cohort(sessions, covariates=None) -> dict[tuple, vr.CohortRows]:
+def _kind_cohort(sessions, covariates=None) -> dict[tuple, rate_models.CohortRows]:
     out = {}
     for s in sessions:
         rows = ek.kind_cohort_rows(
@@ -91,7 +93,7 @@ def _kind_cohort(sessions, covariates=None) -> dict[tuple, vr.CohortRows]:
         )
         if covariates is not None:
             c = covariates[s.key]
-            rows = vr.CohortRows(
+            rows = rate_models.CohortRows(
                 rows.kind,
                 _attach(rows.rows, c),
                 rows.counts,
@@ -101,7 +103,9 @@ def _kind_cohort(sessions, covariates=None) -> dict[tuple, vr.CohortRows]:
     return out
 
 
-def _rate_cohort(sessions, kind: str, covariates=None) -> dict[tuple, vr.CohortRows]:
+def _rate_cohort(
+    sessions, kind: str, covariates=None
+) -> dict[tuple, rate_models.CohortRows]:
     out = {}
     for s in sessions:
         rows = vc.cohort_rows(
@@ -112,7 +116,7 @@ def _rate_cohort(sessions, kind: str, covariates=None) -> dict[tuple, vr.CohortR
             excluded_intervals=s.excluded_intervals,
         )
         if covariates is not None:
-            rows = vr.CohortRows(
+            rows = rate_models.CohortRows(
                 rows.kind, _attach(rows.rows, covariates[s.key]), rows.counts
             )
         out[s.key] = rows
@@ -141,24 +145,30 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
     rows = kind_rows.rows
     assert kind_rows.kind == ek.KIND
     pd.testing.assert_frame_equal(kind_rows.design_rows, swr.rows)
-    n_swr = int(swr.rows[vr.RESPONSE].sum())
-    n_no_swr = int(no_swr.rows[vr.RESPONSE].sum())
+    n_swr = int(swr.rows[rate_models.RESPONSE].sum())
+    n_no_swr = int(no_swr.rows[rate_models.RESPONSE].sum())
     assert n_swr > 20 and n_no_swr > 20
     assert len(rows) == n_swr + n_no_swr
     assert kind_rows.counts["rows"] == len(rows)
     assert kind_rows.counts["starts_swr"] == n_swr == int(rows[ek.KIND_RESPONSE].sum())
     assert kind_rows.counts["starts_no_swr"] == n_no_swr
-    assert vr.RESPONSE not in rows  # each row is one event: no column of ones
+    assert rate_models.RESPONSE not in rows  # each row is one event: no column of ones
     per_bin = rows.groupby("bin_start_s")[ek.KIND_RESPONSE].agg(["sum", "size"])
-    counted = swr.rows.set_index("bin_start_s")[vr.RESPONSE]
-    other = no_swr.rows.set_index("bin_start_s")[vr.RESPONSE]
+    counted = swr.rows.set_index("bin_start_s")[rate_models.RESPONSE]
+    other = no_swr.rows.set_index("bin_start_s")[rate_models.RESPONSE]
     np.testing.assert_array_equal(per_bin["sum"], counted.loc[per_bin.index])
     np.testing.assert_array_equal(
         per_bin["size"] - per_bin["sum"], other.loc[per_bin.index]
     )
     assert set(counted.index[(counted + other) > 0]) == set(per_bin.index)
     by_start = swr.rows.set_index("bin_start_s")
-    for column in (vr.ARRIVAL, vr.LEAVING, vr.REWARD, vr.EXPOSURE, vr.UNIT):
+    for column in (
+        rate_models.ARRIVAL,
+        rate_models.LEAVING,
+        rate_models.REWARD,
+        rate_models.EXPOSURE,
+        rate_models.UNIT,
+    ):
         np.testing.assert_array_equal(
             rows[column].to_numpy(), by_start.loc[rows["bin_start_s"], column]
         )
@@ -170,7 +180,7 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
             )
     model_rows, _ = vr.model_rows(rows, "B6", ANIMAL_FIT, ek.KIND_FAMILY)
     counts = ek.kind_axis_counts([model_rows], "B6", ANIMAL_FIT)
-    arrival = counts[vr.ARRIVAL]
+    arrival = counts[rate_models.ARRIVAL]
     assert sum(sum(v) for v in arrival["swr_events"].values()) == n_swr
     assert sum(sum(v) for v in arrival["no_swr_events"].values()) == n_no_swr
     lags = {
@@ -214,8 +224,8 @@ def test_a_bin_with_two_starts_gives_two_rows() -> None:
         rows["bin_start_s"], [10.3, 10.3, 10.6, 10.6, 10.99], atol=1e-9
     )
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0, 0.0]
-    assert rows[vr.EXPOSURE].iloc[0] == rows[vr.EXPOSURE].iloc[1]
-    assert rows[vr.ARRIVAL].iloc[2] == rows[vr.ARRIVAL].iloc[3]
+    assert rows[rate_models.EXPOSURE].iloc[0] == rows[rate_models.EXPOSURE].iloc[1]
+    assert rows[rate_models.ARRIVAL].iloc[2] == rows[rate_models.ARRIVAL].iloc[3]
 
 
 def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
@@ -245,7 +255,7 @@ def test_an_event_in_the_bin_where_rew_becomes_1_has_rew_0() -> None:
         excluded_intervals=session.excluded_intervals,
     ).rows
     assert rows[ek.KIND_RESPONSE].tolist() == [1.0, 0.0]
-    assert rows[vr.REWARD].tolist() == [0.0, 1.0]
+    assert rows[rate_models.REWARD].tolist() == [0.0, 1.0]
     np.testing.assert_allclose(rows["bin_start_s"], [10.3, 10.495], atol=1e-9)
     np.testing.assert_allclose(rows[eh.SAME_KIND_LAGS].iloc[1], [10.495 - 10.36])
     assert len(rows[eh.OTHER_KIND_LAGS].iloc[1]) == 0
@@ -282,7 +292,10 @@ def test_a_start_in_the_bin_where_the_last_event_ended_has_it_at_the_dead_time()
     assert eh.MIN_LAG_S == NON_LOCAL_DEAD_TIME_S
     assert len(second[eh.OTHER_KIND_LAGS]) == 0
     bin_of = cohort.design_rows.set_index("bin_start_s")
-    assert second[vr.ARRIVAL] == bin_of.loc[second["bin_start_s"], vr.ARRIVAL]
+    assert (
+        second[rate_models.ARRIVAL]
+        == bin_of.loc[second["bin_start_s"], rate_models.ARRIVAL]
+    )
 
 
 def test_the_lags_start_at_the_dead_time_and_every_row_has_the_blocked_exposure() -> (
@@ -326,13 +339,18 @@ def test_the_lags_start_at_the_dead_time_and_every_row_has_the_blocked_exposure(
     right = swr["bin_end_s"].to_numpy()[:, None]
     blocked = np.clip(np.minimum(right, end) - np.maximum(left, start), 0, None)
     by_hand = (right - left)[:, 0] - blocked.sum(axis=1)
-    np.testing.assert_allclose(swr[vr.EXPOSURE], by_hand, rtol=0, atol=1e-9)
-    np.testing.assert_array_equal(swr[vr.EXPOSURE], no_swr[vr.EXPOSURE])
-    of_bin = swr.set_index("bin_start_s")[vr.EXPOSURE]
+    np.testing.assert_allclose(swr[rate_models.EXPOSURE], by_hand, rtol=0, atol=1e-9)
     np.testing.assert_array_equal(
-        kind[vr.EXPOSURE], of_bin.loc[kind["bin_start_s"]].to_numpy()
+        swr[rate_models.EXPOSURE], no_swr[rate_models.EXPOSURE]
     )
-    assert len(kind) == swr[vr.RESPONSE].sum() + no_swr[vr.RESPONSE].sum()
+    of_bin = swr.set_index("bin_start_s")[rate_models.EXPOSURE]
+    np.testing.assert_array_equal(
+        kind[rate_models.EXPOSURE], of_bin.loc[kind["bin_start_s"]].to_numpy()
+    )
+    assert (
+        len(kind)
+        == swr[rate_models.RESPONSE].sum() + no_swr[rate_models.RESPONSE].sum()
+    )
 
 
 def test_a_kind_other_than_the_kind_models_is_refused() -> None:
@@ -354,10 +372,10 @@ def test_a_kind_other_than_the_kind_models_is_refused() -> None:
     # the design's constants come from the bins: no kind rows without them
     (rows,) = _kind_cohort([session]).values()
     with pytest.raises(ValueError, match="design_rows are given exactly"):
-        vr.CohortRows(rows.kind, rows.rows, rows.counts)
+        rate_models.CohortRows(rows.kind, rows.rows, rows.counts)
 
 
-def _both_kinds(session) -> list[vr.CohortRows]:
+def _both_kinds(session) -> list[rate_models.CohortRows]:
     """A session's cohort rows of SWR and of No SWR."""
     return [
         vc.cohort_rows(
@@ -391,12 +409,12 @@ def test_the_kind_rows_refuse_other_bins_and_other_counts() -> None:
     swr, no_swr = _both_kinds(simulate_session(KEY, n_visits=30, seed=0))
     with pytest.raises(ValueError, match="SWR and No SWR"):
         ek.kind_cohort_from(no_swr, swr)
-    shorter = vr.CohortRows("No SWR", no_swr.rows.iloc[1:], no_swr.counts)
+    shorter = rate_models.CohortRows("No SWR", no_swr.rows.iloc[1:], no_swr.counts)
     with pytest.raises(ValueError, match="same bins"):
         ek.kind_cohort_from(swr, shorter)
     counts = {**swr.counts, "events_selected": swr.counts["events_selected"] + 1}
     with pytest.raises(ValueError, match="counted starts"):
-        ek.kind_cohort_from(vr.CohortRows("SWR", swr.rows, counts), no_swr)
+        ek.kind_cohort_from(rate_models.CohortRows("SWR", swr.rows, counts), no_swr)
 
 
 def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin() -> None:
@@ -407,9 +425,9 @@ def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin() ->
     counts[0][[0, j]] = [1, 2]  # two SWR starts in bin j
     counts[1][j] = 1  # and one No SWR start
     given = [
-        vr.CohortRows(
+        rate_models.CohortRows(
             c.kind,
-            r.assign(**{vr.RESPONSE: n}),
+            r.assign(**{rate_models.RESPONSE: n}),
             {"events_selected": int(n.sum()), "visit_covariates": {"n_visits": 30}},
         )
         for c, r, n in zip((swr, no_swr), rows, counts, strict=True)
@@ -419,7 +437,7 @@ def test_the_kind_rows_carry_the_visit_covariates_and_two_starts_of_one_bin() ->
     assert kind.rows[ek.KIND_RESPONSE].tolist() == [1.0, 1.0, 1.0, 0.0]
     in_j = kind.rows.iloc[1:]
     assert (in_j["bin_start_s"] == rows[0]["bin_start_s"].iloc[j]).all()
-    assert (in_j[vr.VALUE] == rows[0][vr.VALUE].iloc[j]).all()
+    assert (in_j[rate_models.VALUE] == rows[0][rate_models.VALUE].iloc[j]).all()
     assert kind.counts["visit_covariates"] == {"n_visits": 30}
     assert (kind.counts["starts_swr"], kind.counts["starts_no_swr"]) == (3, 1)
     pd.testing.assert_frame_equal(kind.design_rows, given[0].rows)
@@ -516,7 +534,7 @@ def test_the_kind_models_have_one_history_step() -> None:
     curves; every model has the rate model's terms of the same name and its
     own question."""
     assert "B5" not in ek.KIND_MODELS
-    assert list(ek.KIND_MODELS) == [m for m in vr.MODELS if m != "B5"]
+    assert list(ek.KIND_MODELS) == [m for m in rate_models.MODELS if m != "B5"]
     b6 = ek.KIND_MODELS["B6"]
     assert b6.parent == "B4"
     assert set(b6.added(ek.KIND_MODELS)) == {
@@ -524,9 +542,9 @@ def test_the_kind_models_have_one_history_step() -> None:
         "s(lag, by = H_other)",
     }
     for name, spec in ek.KIND_MODELS.items():
-        assert spec.terms == vr.MODELS[name].terms, name
-        assert spec.question != vr.MODELS[name].question, name
-        assert spec.layer == vr.MODELS[name].layer, name
+        assert spec.terms == rate_models.MODELS[name].terms, name
+        assert spec.question != rate_models.MODELS[name].question, name
+        assert spec.layer == rate_models.MODELS[name].layer, name
 
 
 def _covariate_cohort(n_visits: int = 60, seed: int = 5):
@@ -557,7 +575,7 @@ def test_every_kind_model_is_built_with_the_rate_designs_constants() -> None:
         own = {k: vr.model_rows(c.rows, model, ANIMAL_FIT)[0] for k, c in rate.items()}
         prepared, unit = vr.unit_rows(own, model, ANIMAL_FIT)
         bins = pd.concat(list(prepared.values()), ignore_index=True)
-        reference = vr.build_visit_rate_design(model, bins, ANIMAL_FIT)
+        reference = rate_models.build_visit_rate_design(model, bins, ANIMAL_FIT)
         assert design.offset is None and reference.offset is not None, model
         assert design.coef_names == reference.coef_names, model
         assert design.standardization_record() == reference.standardization_record(), (
@@ -578,14 +596,14 @@ def test_the_joint_kind_model_fits_and_its_readings_run() -> None:
     )
     (record,) = fit.records
     assert record.likelihood == "bernoulli"
-    assert record.model_settings["terms"] == list(vr.MODELS["joint"].terms)
+    assert record.model_settings["terms"] == list(rate_models.MODELS["joint"].terms)
     assert not record.model_settings["terms_left_out"]
-    assert set(vr.curve_terms(vr.model_terms("joint", ANIMAL_FIT))) <= set(
-        record.log_penalty
-    )
+    assert set(
+        rate_models.curve_terms(rate_models.model_terms("joint", ANIMAL_FIT))
+    ) <= set(record.log_penalty)
     assert record.cohort_counts["neutral_filled"]
-    assert len(lag_curves(fit, seed=0)) == len(vr.LAGS)
-    rule = count_effect_curves(fit, vr.SINCE_RULE_CHANGE, seed=0)
+    assert len(lag_curves(fit, seed=0)) == len(rate_models.LAGS)
+    rule = count_effect_curves(fit, rate_models.SINCE_RULE_CHANGE, seed=0)
     assert np.isfinite(rule["estimate"]).all() and np.isfinite(rule["level"]).all()
     assert np.isfinite(unit_estimands(fit)["estimate"]).all()
 
@@ -605,7 +623,7 @@ def test_the_kind_model_with_the_well_fits_and_reads_each_wells_level() -> None:
     )
     (record,) = fit.records
     assert record.likelihood == "bernoulli" and not record.left_out
-    assert set(vr.WELL_COLUMNS.values()) <= set(record.coef_names)
+    assert set(rate_models.WELL_COLUMNS.values()) <= set(record.coef_names)
     assert np.isfinite(np.sqrt(np.diag(np.asarray(record.vcov)))).all()
     for w, estimand in vst.WELL_LEVEL_ESTIMANDS.items():
         (level,) = unit_estimands(fit, estimand, scale="per_raw_unit").itertuples()
@@ -640,19 +658,19 @@ def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
     raw = read["per_raw_unit"]
     value, product = (
         unit_estimands(fit, c, scale="per_raw_unit").iloc[0]
-        for c in (vr.VALUE, vr.REW_X_VALUE)
+        for c in (rate_models.VALUE, rate_models.REW_X_VALUE)
     )
     assert raw["kind"] == ek.KIND and raw["why_no_value"] == ""
     assert raw["estimate"] == pytest.approx(value["estimate"] + product["estimate"])
-    visit_sd = record.model_settings["covariate_scale"][vr.VALUE]["visit_sd"]
+    visit_sd = record.model_settings["covariate_scale"][rate_models.VALUE]["visit_sd"]
     for scale, factor in (
-        ("per_bin_sd", design.column_sd(vr.VALUE)),
+        ("per_bin_sd", design.column_sd(rate_models.VALUE)),
         ("per_visit_sd", visit_sd),
     ):
         assert read[scale]["estimate"] == pytest.approx(raw["estimate"] * factor)
         assert read[scale]["se"] == pytest.approx(raw["se"] * factor)
     # the variance by hand: w' V w over the two coefficients, per raw unit
-    names = [vr.VALUE, vr.REW_X_VALUE]
+    names = [rate_models.VALUE, rate_models.REW_X_VALUE]
     j = [record.coef_names.index(n) for n in names]
     w = np.array([1.0 / design.column_sd(n) for n in names])
     V = np.asarray(record.vcov, dtype=float)[np.ix_(j, j)]
@@ -687,8 +705,8 @@ def test_the_kind_model_reads_the_reward_effect_at_the_events_times() -> None:
     on_fit = np.stack(
         [
             design.contrast_on(r, record.coef_names)
-            for r in vr.reward_effect_rows(
-                design, rows[vr.ARRIVAL].to_numpy(), ANIMAL_FIT
+            for r in rate_readings.reward_effect_rows(
+                design, rows[rate_models.ARRIVAL].to_numpy(), ANIMAL_FIT
             )
         ]
     )
@@ -734,17 +752,19 @@ def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
     summed = reward["swr_events_rewarded_after_pump"].sum()
     held = axis_count_table(kind)
     after = held[
-        (held["axis"] == vr.ARRIVAL) & (held["state"] == "rewarded_after_pump")
+        (held["axis"] == rate_models.ARRIVAL) & (held["state"] == "rewarded_after_pump")
     ]
     assert summed == after["swr_events"].sum() > 0
     history = curve_over_animals(history_curves(kind, seed=0), n_draws=50, seed=0)
     assert set(history["past_kind"]) == {"SWR", "No SWR"}
     assert {"swr_events", "no_swr_events", "pairs"} <= set(history.columns)
     for scale in ("per_bin_sd", "per_raw_unit", "per_visit_sd"):
-        values = unit_estimands(kind, vr.VALUE, scale=scale)
+        values = unit_estimands(kind, rate_models.VALUE, scale=scale)
         assert np.isfinite(values["estimate"]).all(), scale
-    readings = vr.slope_readings(kind, vr.VALUE).set_index("animal")
-    reference = vr.slope_readings(rate, vr.VALUE).set_index("animal")
+    readings = rate_readings.slope_readings(kind, rate_models.VALUE).set_index("animal")
+    reference = rate_readings.slope_readings(rate, rate_models.VALUE).set_index(
+        "animal"
+    )
     np.testing.assert_allclose(readings["bin_sd"], reference["bin_sd"])
     np.testing.assert_allclose(readings["visit_sd"], reference["visit_sd"])
 
@@ -786,9 +806,9 @@ def planted_cohort(seed: int, n_visits: int = 150):
     for day in range(2):
         key = ("rat", f"2020010{day + 1}", "02_r1")
         c = visit_covariates(n_visits, 100 * seed + day)
-        value = c[vr.VALUE].to_numpy()
-        after = c[vr.AFTER_RULE_CHANGE].to_numpy()
-        since = c[vr.SINCE_RULE_CHANGE].to_numpy()
+        value = c[rate_models.VALUE].to_numpy()
+        after = c[rate_models.AFTER_RULE_CHANGE].to_numpy()
+        since = c[rate_models.SINCE_RULE_CHANGE].to_numpy()
 
         def effect(v, t, rew, value=value, after=after, since=since):
             swr = (
@@ -853,28 +873,35 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
 
     def reward(t):
         return (
-            _on_fit(design, vr.reward_effect_rows(design, t, settings), record) @ beta
+            _on_fit(
+                design, rate_readings.reward_effect_rows(design, t, settings), record
+            )
+            @ beta
         )
 
     def rule(n):
-        C = vr.count_effect_rows(design, vr.SINCE_RULE_CHANGE, n)
+        C = rate_readings.count_effect_rows(design, rate_models.SINCE_RULE_CHANGE, n)
         return _on_fit(design, C, record) @ beta
 
     def arrival(t):
-        C = sr.curve_rows(design, vr.ARRIVAL_TERM, vr.probe)(settings.axis(t))
+        C = sr.curve_rows(design, rate_models.ARRIVAL_TERM, rate_readings.probe)(
+            settings.axis(t)
+        )
         return _on_fit(design, C, record) @ beta
 
-    applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]
+    applies = rate_models.APPLIES[rate_models.SINCE_RULE_CHANGE]
     means = {}
     for which in ("design_rows", "rows"):
         rows = prepared(which)
         means[which] = (
-            _mean_over(rows[rows[vr.REWARD] == 1], vr.ARRIVAL, reward),
-            _mean_over(rows[rows[applies] == 1], vr.SINCE_RULE_CHANGE, rule),
-            _mean_over(rows, vr.ARRIVAL, arrival),
+            _mean_over(
+                rows[rows[rate_models.REWARD] == 1], rate_models.ARRIVAL, reward
+            ),
+            _mean_over(rows[rows[applies] == 1], rate_models.SINCE_RULE_CHANGE, rule),
+            _mean_over(rows, rate_models.ARRIVAL, arrival),
         )
     coefficients = (
-        _coefficient(record, vr.REWARD)[0],
+        _coefficient(record, rate_models.REWARD)[0],
         _coefficient(record, applies)[0],
         0.0,
     )
@@ -904,11 +931,13 @@ def planted_rate_terms(swr_fit, sessions, covariates) -> dict[str, tuple]:
         covariate_scale=record.model_settings["covariate_scale"],
     )
     bins = pd.concat(list(prepared.values()), ignore_index=True)
-    applies = vr.APPLIES[vr.SINCE_RULE_CHANGE]
-    level = _mean_over(bins[bins[applies] == 1], vr.SINCE_RULE_CHANGE, _rule_effect)
-    (value,) = vr.slope_readings(swr_fit, vr.VALUE).itertuples()
+    applies = rate_models.APPLIES[rate_models.SINCE_RULE_CHANGE]
+    level = _mean_over(
+        bins[bins[applies] == 1], rate_models.SINCE_RULE_CHANGE, _rule_effect
+    )
+    (value,) = rate_readings.slope_readings(swr_fit, rate_models.VALUE).itertuples()
     return {
-        vr.VALUE: (value.per_raw_unit, value.se_per_raw_unit, VALUE_SLOPE),
+        rate_models.VALUE: (value.per_raw_unit, value.se_per_raw_unit, VALUE_SLOPE),
         applies: (*_coefficient(record, applies), level),
     }
 
@@ -928,10 +957,10 @@ def curve_tables(fit) -> dict[str, pd.DataFrame]:
         )
     }
     clocks = clock_curves(fit, seed=0)
-    for term in (vr.ARRIVAL_TERM, vr.LEAVING_TERM):
+    for term in (rate_models.ARRIVAL_TERM, rate_models.LEAVING_TERM):
         out[term] = clocks[clocks["term"] == term].reset_index(drop=True)
     history = history_curves(fit, seed=0).rename(columns={"lag_s": "point"})
-    for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+    for term in (rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM):
         out[term] = history[history["term"] == term].reset_index(drop=True)
     out["past_kind"] = history[["term", "past_kind"]].drop_duplicates()
     return out
@@ -941,14 +970,21 @@ def curve_tables(fit) -> dict[str, pd.DataFrame]:
 #: SWR rate's curve, the No SWR rate's curve) whose difference it is.
 DIFFERENCES = {
     "reward": ("reward", "reward"),
-    vr.ARRIVAL_TERM: (vr.ARRIVAL_TERM, vr.ARRIVAL_TERM),
-    vr.LEAVING_TERM: (vr.LEAVING_TERM, vr.LEAVING_TERM),
-    ek.PAST_SWR_TERM: (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM),
-    ek.PAST_NO_SWR_TERM: (vr.HISTORY_OTHER_TERM, vr.HISTORY_SELF_TERM),
+    rate_models.ARRIVAL_TERM: (rate_models.ARRIVAL_TERM, rate_models.ARRIVAL_TERM),
+    rate_models.LEAVING_TERM: (rate_models.LEAVING_TERM, rate_models.LEAVING_TERM),
+    ek.PAST_SWR_TERM: (rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM),
+    ek.PAST_NO_SWR_TERM: (
+        rate_models.HISTORY_OTHER_TERM,
+        rate_models.HISTORY_SELF_TERM,
+    ),
 }
 
 #: The simple coefficients compared with the difference of the rate fits.
-COMPARED = (vr.REWARD, vr.APPLIES[vr.SINCE_RULE_CHANGE], vr.VALUE)
+COMPARED = (
+    rate_models.REWARD,
+    rate_models.APPLIES[rate_models.SINCE_RULE_CHANGE],
+    rate_models.VALUE,
+)
 
 #: The bound on the gap between the kind model's estimate and the difference
 #: of the two rate fits (:func:`gaps`), for each curve in units of its median
@@ -970,13 +1006,13 @@ COMPARED = (vr.REWARD, vr.APPLIES[vr.SINCE_RULE_CHANGE], vr.VALUE)
 #: (:func:`centering_identities`) bind the definition.
 GAP_BOUNDS = {
     "reward": 11.3,
-    vr.ARRIVAL_TERM: 10.0,
-    vr.LEAVING_TERM: 7.2,
+    rate_models.ARRIVAL_TERM: 10.0,
+    rate_models.LEAVING_TERM: 7.2,
     ek.PAST_SWR_TERM: 6.1,
     ek.PAST_NO_SWR_TERM: 6.2,
-    vr.REWARD: 3.4,
-    vr.APPLIES[vr.SINCE_RULE_CHANGE]: 1.6,
-    vr.VALUE: 1.3,
+    rate_models.REWARD: 3.4,
+    rate_models.APPLIES[rate_models.SINCE_RULE_CHANGE]: 1.6,
+    rate_models.VALUE: 1.3,
 }
 
 
@@ -1091,7 +1127,7 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
         for name, (coefficient, over_bins, over_events) in identities.items():
             assert over_bins == pytest.approx(coefficient, abs=1e-6), name
             assert abs(over_events - coefficient) > 1e-3, name
-        (reading,) = vr.slope_readings(kind, vr.VALUE).itertuples()
+        (reading,) = rate_readings.slope_readings(kind, rate_models.VALUE).itertuples()
         assert abs(reading.per_raw_unit - VALUE_SLOPE) < 2 * reading.se_per_raw_unit
         for name, (b, se, truth) in planted_rate_terms(
             swr, sessions, covariates
@@ -1106,7 +1142,7 @@ def test_kind_curve_is_the_difference_of_the_rate_curves(seed) -> None:
             )
         )
         planted = {"SWR": DIP, "No SWR": EXCITATION}
-        for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+        for term in (rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM):
             curve = tables[term]
             values = planted[labels[term]](curve["point"].to_numpy())
             assert np.all(curve["low"] <= values) and np.all(values <= curve["high"])
@@ -1150,7 +1186,11 @@ def test_with_the_same_planted_terms_the_kind_curves_cover_zero() -> None:
             ek.fit_event_kind(_kind_cohort(sessions), model="B6", settings=ANIMAL_FIT)
         )
         curves = curve_tables(fit)
-        for name in ("reward", vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+        for name in (
+            "reward",
+            rate_models.HISTORY_SELF_TERM,
+            rate_models.HISTORY_OTHER_TERM,
+        ):
             curve = curves[name]
             outside += int(((curve["low"] > 0) | (curve["high"] < 0)).any())
     assert outside <= 2
@@ -1195,12 +1235,12 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
         assert record.n_events == counts["starts_swr"]
         assert record.model_settings["penalty_rule"] == "held from the animal's fit"
         assert record.model_settings["parent"] == "B0"
-        entry = record.log_penalty[vr.ARRIVAL_TERM]
+        entry = record.log_penalty[rate_models.ARRIVAL_TERM]
         assert entry["set"] == "held from the animal's fit"
     table = axis_count_table(kind)
     assert {"swr_events", "no_swr_events", "visits"} <= set(table.columns)
     assert "at_risk_s" not in table.columns
-    arrival = table[table["axis"] == vr.ARRIVAL]
+    arrival = table[table["axis"] == rate_models.ARRIVAL]
     for record in kind.records:
         mine = arrival[arrival["session_date"] == record.session_date]
         assert mine["swr_events"].sum() == record.cohort_counts["starts_swr"]
@@ -1230,7 +1270,7 @@ MGCV = Path(__file__).parent / "data" / "mgcv_event_kind.json"
 #: over the bins here and over the events in mgcv; with the session
 #: baselines in the model that moves only a constant between a curve and the
 #: baselines, not the fit, so the edf, ``rew`` and the history curves compare.
-MGCV_MODEL = vr.SeriesModel(
+MGCV_MODEL = rate_models.SeriesModel(
     "mgcv check",
     "base",
     "",
@@ -1246,7 +1286,7 @@ MGCV_MODEL = vr.SeriesModel(
 )
 
 
-def mgcv_unit(seed: int) -> dict[tuple, vr.CohortRows]:
+def mgcv_unit(seed: int) -> dict[tuple, rate_models.CohortRows]:
     """One synthetic unit (one animal, two days) for the mgcv comparison; the
     seed is the fixture's (``seed`` in :data:`MGCV`)."""
     planted = Planted(
@@ -1290,11 +1330,11 @@ def test_the_kind_model_matches_mgcv() -> None:
     assert record.cohort_counts["starts_swr"] == reference["y_sum"]
     for term, edf in reference["edf"].items():
         assert record.edf[term] == pytest.approx(edf, abs=1e-3), term
-    j = record.coef_names.index(vr.REWARD)
+    j = record.coef_names.index(rate_models.REWARD)
     assert record.coef[j] == pytest.approx(reference["coef_rew"], abs=1e-5)
     assert np.sqrt(record.vcov[j][j]) == pytest.approx(reference["se_rew"], abs=1e-5)
     history = history_curves(fit, seed=0)
-    for term in (vr.HISTORY_SELF_TERM, vr.HISTORY_OTHER_TERM):
+    for term in (rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM):
         mine = history[history["term"] == term]
         np.testing.assert_allclose(mine["lag_s"], reference["history"][term]["grid"])
         np.testing.assert_allclose(

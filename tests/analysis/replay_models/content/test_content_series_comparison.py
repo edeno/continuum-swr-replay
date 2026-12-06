@@ -28,11 +28,11 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_simulation as sim,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import synthetic_sessions
 
 KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
 #: The folds' penalties of the tests that are not about them (the default,
 #: "reml", in the test of the scored and the not-scored events).
 HELD = sc.HeldoutSettings(penalties="held")
@@ -484,7 +484,7 @@ def test_the_common_rows_are_made_under_the_runs_settings(monkeypatch):
         return real(rows, spec, settings)
 
     monkeypatch.setattr(cs, "event_columns", spy)
-    settings = vr.VisitRateSettings(fit_by="animal", axis_constant_s=0.7)
+    settings = rate_models.VisitRateSettings(fit_by="animal", axis_constant_s=0.7)
     common = csc._common(one, [cs.MODELS["C2"]], settings)
     assert common.all()
     assert seen == [0.7]

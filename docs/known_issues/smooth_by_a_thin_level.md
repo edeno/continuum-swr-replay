@@ -4,7 +4,7 @@
 level a support count would be a design change.
 **Affects:** the regression fitter's support rule (`analysis/regression/support.py`),
 for a model with a smooth fitted `by` a level, such as the rate series' reward-effect curve
-`s(t_arr, by = rew)` beside the coefficient of `rew` (`analysis/replay_models/rate/visit_rate.py`,
+`s(t_arr, by = rew)` beside the coefficient of `rew` (`analysis/replay_models/rate/models.py`,
 steps B3 and after; the convention's thirty-second round). Its form is the form of the
 measurement below: a shared curve plus a curve by the rewarded level.
 

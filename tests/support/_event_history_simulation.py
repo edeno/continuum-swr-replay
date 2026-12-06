@@ -42,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
     KINDS,
     Kernel,
@@ -330,7 +330,7 @@ def starts_not_at_risk(cohort: dict) -> int:
 
 def simulated_cohort(
     sessions: list[SimulatedSession], kind: str
-) -> dict[tuple, vr.CohortRows]:
+) -> dict[tuple, rate_models.CohortRows]:
     """Each session's cohort rows of one kind (``visit_cohort.cohort_rows``)."""
     return {
         s.key: vc.cohort_rows(
@@ -353,7 +353,7 @@ def drawn_cohort(
     kind: str = "SWR",
     covariates: dict | None = None,
     **draw,
-) -> dict[tuple, vr.CohortRows]:
+) -> dict[tuple, rate_models.CohortRows]:
     """The cohort rows of one kind of sessions drawn forward.
 
     Parameters
@@ -374,7 +374,7 @@ def drawn_cohort(
 
     Returns
     -------
-    dict of key to vr.CohortRows
+    dict of key to rate_models.CohortRows
     """
     if np.ndim(seed) == 0:
         seeds = [seed + i for i in range(len(keys))]

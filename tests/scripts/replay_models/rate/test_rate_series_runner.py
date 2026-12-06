@@ -20,6 +20,8 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     family as rate_family,
 )
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
@@ -301,7 +303,7 @@ def test_every_count_of_a_simulated_run_is_of_the_drawn_events(simulated, tmp_pa
             assert counts["events_selected"] + counts["starts_not_at_risk"] == len(
                 drawn
             )
-            assert rows.rows[vr.RESPONSE].sum() == counts["events_selected"]
+            assert rows.rows[rate_models.RESPONSE].sum() == counts["events_selected"]
             assert len(drawn) != len(real)
             np.testing.assert_array_equal(
                 np.sort(stored["durations"][key]),
@@ -358,13 +360,13 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
         & (truth["fit_by"] == "animal")
     ]
     stored = pd.read_pickle(sp.cohort_path(run_dir, "j16", "swr"))["cohort"]
-    effect = sr.EFFECTS[vr.DRIFT_KEY]
+    effect = sr.EFFECTS[rate_models.DRIFT_KEY]
 
     def centered(trials):
         return effect(drift["point"].to_numpy()) - effect(trials).mean()
 
     drawn_trials = np.concatenate(
-        [c.rows[vr.TRIAL].to_numpy() for c in stored.values()]
+        [c.rows[rate_models.TRIAL].to_numpy() for c in stored.values()]
     )
     np.testing.assert_allclose(
         drift["truth"], centered(drawn_trials), rtol=0, atol=1e-13
@@ -377,7 +379,7 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
                 kind="SWR",
                 excluded_intervals=simulated.excluded.get(k),
             )
-            .rows[vr.TRIAL]
+            .rows[rate_models.TRIAL]
             .to_numpy()
             for k in stored
         ]
@@ -692,7 +694,7 @@ def value_fits() -> tuple[dict[str, vr.VisitRateFit], dict]:
     )
     fits = {
         model: vr.fit_visit_rate(
-            cohort, model=vr.on_b4(model), kind="SWR", settings=ANIMAL
+            cohort, model=rate_models.on_b4(model), kind="SWR", settings=ANIMAL
         )
         for model in ("Q-value", "Q-surprise")
     }
@@ -710,26 +712,29 @@ def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
 
     fits, cohort = value_fits
     for model, columns in (
-        ("Q-value", (vr.REWARD, vr.VALUE)),
-        ("Q-surprise", (vr.REWARD, vr.VALUE, vr.REW_X_VALUE)),
+        ("Q-value", (rate_models.REWARD, rate_models.VALUE)),
+        (
+            "Q-surprise",
+            (rate_models.REWARD, rate_models.VALUE, rate_models.REW_X_VALUE),
+        ),
     ):
         fit = fits[model]
         values = rate_family.reading_tables(fit, 0, cohort)["values"]
         old = values[
             ~values["estimand_id"].isin([*ON_VALUE_SCALES, vst.REWARD_AT_EVENT_TIMES])
         ]
-        ids = {vst.REWARD_ESTIMAND if c == vr.REWARD else c for c in columns}
+        ids = {vst.REWARD_ESTIMAND if c == rate_models.REWARD else c for c in columns}
         assert list(old["estimand_id"].drop_duplicates()) == [
             e for e in vst.ESTIMANDS if e in ids
         ]
         assert len(old) == len(ids) * len(vst.SCALES)
         old = old.set_index(["estimand_id", "scale"])
         for column in columns:
-            reading = vr.slope_readings(fit, column).iloc[0]
-            estimand = vst.REWARD_ESTIMAND if column == vr.REWARD else column
+            reading = rate_readings.slope_readings(fit, column).iloc[0]
+            estimand = vst.REWARD_ESTIMAND if column == rate_models.REWARD else column
             for scale in vst.SCALES:
                 row = old.loc[(estimand, scale)]
-                if column == vr.REWARD and scale == "per_visit_sd":
+                if column == rate_models.REWARD and scale == "per_visit_sd":
                     assert np.isnan(row["estimate"])
                     continue
                 np.testing.assert_allclose(
@@ -796,7 +801,7 @@ def test_the_reward_at_the_events_times_is_stored_and_summarized(value_fits):
     assert (on_bins["why_no_value"] == "").all()
     assert on_bins["estimate"].iloc[0] == on_bins["estimate"].iloc[1]
     per_visit = read[read["scale"] == "per_visit_sd"]
-    assert per_visit["why_no_value"].str.startswith(vr.NO_VISIT_SD).all()
+    assert per_visit["why_no_value"].str.startswith(rate_models.NO_VISIT_SD).all()
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
     made, errors = rate_family.summaries(
         {"values": both}, SimpleNamespace(n_draws=20, seed=0)
@@ -823,11 +828,11 @@ def test_the_well_readings_are_stored_and_summarized():
     from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 
     cohort = planted_cohort(KEYS, n_visits=60, total=1500.0, seed=9, bin_s=0.1)
-    spec = vr.SeriesModel(
+    spec = rate_models.SeriesModel(
         "well on B4",
         "base",
         "Does the rate differ between the wells?",
-        (*vr.MODELS["B4"].terms, vr.WELL_KEY),
+        (*rate_models.MODELS["B4"].terms, rate_models.WELL_KEY),
         "B4",
     )
     fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
@@ -842,7 +847,7 @@ def test_the_well_readings_are_stored_and_summarized():
         np.isfinite(on_bins["estimate"]).all() and (on_bins["why_no_value"] == "").all()
     )
     per_visit = wells[wells["scale"] == "per_visit_sd"]
-    assert per_visit["why_no_value"].str.startswith(vr.NO_VISIT_SD).all()
+    assert per_visit["why_no_value"].str.startswith(rate_models.NO_VISIT_SD).all()
     both = pd.concat([values, values.assign(kind="No SWR")], ignore_index=True)
     made, errors = rate_family.summaries(
         {"values": both}, SimpleNamespace(n_draws=20, seed=0)

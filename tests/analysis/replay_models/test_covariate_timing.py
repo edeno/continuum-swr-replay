@@ -11,7 +11,7 @@ from continuum_swr_replay.analysis.replay_models.covariate_timing import (
     assert_predictor_timing,
     timing_of,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 
 
 def test_rejects_derived_post_outcome():
@@ -146,16 +146,16 @@ _CONTENT_SERIES_OWN_COLUMNS = frozenset(
 
 
 def _all_ladder_predictors():
-    """Every column a model of the rate series (``visit_rate.MODELS``) or of the
+    """Every column a model of the rate series (``rate.models.MODELS``) or of the
     content series (``content_series.MODELS``) reads, less the content series'
     own columns. (Until 2026-12-05 this enumerated the retired content, patch
     and choice ladders.)"""
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     preds: set[str] = set()
-    for model in vr.MODELS:
-        preds.update(vr.timing_atoms(vr.model_terms(model, settings)))
+    for model in rate_models.MODELS:
+        preds.update(rate_models.timing_atoms(rate_models.model_terms(model, settings)))
     for model in cs.MODELS:
-        preds.update(vr.timing_atoms(cs.model_terms(model, settings)))
+        preds.update(rate_models.timing_atoms(cs.model_terms(model, settings)))
     return preds - _CONTENT_SERIES_OWN_COLUMNS
 
 

@@ -15,6 +15,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.checks import (
     REWARD_STATE,
@@ -96,11 +97,14 @@ def test_a_day_fit_gives_one_frame_per_day():
     keys = [("rat", "20200101", "02_r1"), ("rat", "20200102", "02_r1")]
     sessions = list(_engine_cohort().values())[:2]
     cohort = {
-        k: vr.CohortRows("SWR", v.rows.assign(session_date=k[1]), v.counts)
+        k: rate_models.CohortRows("SWR", v.rows.assign(session_date=k[1]), v.counts)
         for k, v in zip(keys, sessions, strict=True)
     }
     fit = vr.fit_visit_rate(
-        cohort, model="B1", kind="SWR", settings=vr.VisitRateSettings(fit_by="day")
+        cohort,
+        model="B1",
+        kind="SWR",
+        settings=rate_models.VisitRateSettings(fit_by="day"),
     )
     frames = fitted_bins(fit, cohort)
     assert sorted(frames) == [("rat", "20200101"), ("rat", "20200102")]
@@ -125,16 +129,16 @@ def test_the_tables_hold_every_bin_once_per_axis_and_name_the_models_terms():
         assert (group["bins_in_no_cell"] == 0).all(), axis
         assert group["observed"].sum() == pytest.approx(row["n_starts"]), axis
     in_model = residuals.drop_duplicates("axis").set_index("axis")["in_model"]
-    assert in_model[vr.ARRIVAL] and in_model[REWARD_STATE]
-    assert not in_model[vr.LEAVING] and not in_model[vr.TRIAL]
+    assert in_model[rate_models.ARRIVAL] and in_model[REWARD_STATE]
+    assert not in_model[rate_models.LEAVING] and not in_model[rate_models.TRIAL]
     assert not in_model[VALUE]
     # the clock cells are the curve tables' cells
-    points, _ = vr.clock_cells(vr.ARRIVAL, fit.settings)
-    arrival = _axis(residuals, vr.ARRIVAL)
+    points, _ = rate_models.clock_cells(rate_models.ARRIVAL, fit.settings)
+    arrival = _axis(residuals, rate_models.ARRIVAL)
     cell = arrival["cell"].astype(int).to_numpy()
     np.testing.assert_allclose(arrival["point"], points[cell])
     assert {"omission", "rewarded_before_pump", "rewarded_after_pump"} <= set(
-        residuals.loc[residuals["axis"] == vr.ARRIVAL, "state"]
+        residuals.loc[residuals["axis"] == rate_models.ARRIVAL, "state"]
     )
 
 
@@ -158,7 +162,9 @@ def test_a_cohort_of_the_other_kind_is_refused():
     the wrong events: the kind is checked."""
     cohort = _engine_cohort(n_visits=40)
     fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
-    other = {k: vr.CohortRows("No SWR", c.rows, c.counts) for k, c in cohort.items()}
+    other = {
+        k: rate_models.CohortRows("No SWR", c.rows, c.counts) for k, c in cohort.items()
+    }
     with pytest.raises(ValueError, match="'No SWR', the fit is of 'SWR'"):
         series_checks(fit, other)
     with pytest.raises(ValueError, match="'No SWR', the fit is of 'SWR'"):
@@ -199,7 +205,7 @@ def test_a_planted_value_slope_is_seen_along_value_by_the_base():
     ).residuals
     with_value = series_checks(
         vr.fit_visit_rate(
-            cohort, model=vr.on_b4("Q-value"), kind="SWR", settings=ANIMAL
+            cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=ANIMAL
         ),
         cohort,
     ).residuals
@@ -306,19 +312,19 @@ def _hand_rows() -> pd.DataFrame:
             "animal": "rat",
             "session_date": "20200101",
             "epoch": "02_r1",
-            vr.UNIT: visit,
+            rate_models.UNIT: visit,
             "bin_start_s": starts,
             "bin_end_s": np.asarray(starts) + 0.015,
             "risk_start_s": risk,
             "split_at_risk": [False, False, True, True, False] + [False] * 10,
-            vr.EXPOSURE: 0.01,
-            vr.RESPONSE: 0.0,
+            rate_models.EXPOSURE: 0.01,
+            rate_models.RESPONSE: 0.0,
             "expected_count": 0.01,
-            vr.ARRIVAL: 0.5,
-            vr.LEAVING: 0.5,
-            vr.REWARD: 0.0,
-            vr.VISIT_REWARDED: 0.0,
-            vr.TRIAL: np.asarray(visit, dtype=float),
+            rate_models.ARRIVAL: 0.5,
+            rate_models.LEAVING: 0.5,
+            rate_models.REWARD: 0.0,
+            rate_models.VISIT_REWARDED: 0.0,
+            rate_models.TRIAL: np.asarray(visit, dtype=float),
             # visit 0: one value over its five bins; visits 1-10: 0.1 ... 1.0
             VALUE: [0.05] * 5 + [0.1 * v for v in range(1, 11)],
         }
@@ -366,8 +372,8 @@ def test_a_bin_in_no_cell_is_counted_per_axis_and_state():
     rows = _hand_rows()
     codes = np.zeros(len(rows), dtype=int)
     codes[[1, 7]] = -1
-    rows.loc[7, vr.REWARD] = 1.0  # bin 7: rewarded, after the pump
-    rows.loc[7, vr.VISIT_REWARDED] = 1.0
+    rows.loc[7, rate_models.REWARD] = 1.0  # bin 7: rewarded, after the pump
+    rows.loc[7, rate_models.VISIT_REWARDED] = 1.0
     axis = ResidualAxis("x", False, codes, [("only", 0.0, 1.0, 0.5)], by_state=True)
     table = residual_table(rows, [axis]).set_index("state")
     assert table.loc["all", "bins"] == len(rows) - 2
@@ -418,7 +424,7 @@ def test_the_value_cells_are_the_same_with_and_without_the_term():
     for both."""
     cohort = _with_missing_values(_engine_cohort(seed=5))
     tables = []
-    for model in ("B4", vr.on_b4("Q-value")):
+    for model in ("B4", rate_models.on_b4("Q-value")):
         fit = vr.fit_visit_rate(cohort, model=model, kind="SWR", settings=ANIMAL)
         tables.append(
             _axis(series_checks(fit, cohort).residuals, VALUE)[
@@ -436,7 +442,9 @@ def test_the_fitted_rows_are_in_time_order_whatever_the_cohort_order():
     in order."""
     forward = _engine_cohort(seed=6)
     backward = {
-        k: vr.CohortRows(c.kind, c.rows.iloc[::-1].reset_index(drop=True), c.counts)
+        k: rate_models.CohortRows(
+            c.kind, c.rows.iloc[::-1].reset_index(drop=True), c.counts
+        )
         for k, c in forward.items()
     }
     results = []
@@ -542,8 +550,8 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     eta = np.log(0.3) + np.bincount(
         owner, weights=1.5 * np.exp(-lags / 0.3), minlength=len(rows)
     )
-    rows = rows.assign(expected_count=np.exp(eta) * rows[vr.EXPOSURE])
-    check = time_rescaling_check(rows, order=("bin_start_s",), piece=vr.UNIT)
+    rows = rows.assign(expected_count=np.exp(eta) * rows[rate_models.EXPOSURE])
+    check = time_rescaling_check(rows, order=("bin_start_s",), piece=rate_models.UNIT)
     lost = cohort.counts["starts_not_at_risk"]
     assert check["n_intervals"] > 1000
     assert lost < 0.005 * (check["n_starts"] + lost)
@@ -558,14 +566,14 @@ def test_a_fit_of_any_model_is_checked_by_its_model() -> None:
     name: a model given whole under a name that is no model of the table (a
     drop-one model, for one) is checked on its own terms."""
     cohort = _engine_cohort(n_visits=40)
-    spec = vr.SeriesModel(
+    spec = rate_models.SeriesModel(
         "joint without everything", "joint", "q", ("session", "s(t_arr)"), "joint"
     )
     fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     assert fit.spec == spec and fit.model == spec.name
     checks = series_checks(fit, cohort)
     in_model = checks.residuals.groupby("axis")["in_model"].first()
-    assert in_model[vr.ARRIVAL] and not in_model[vr.LEAVING]
+    assert in_model[rate_models.ARRIVAL] and not in_model[rate_models.LEAVING]
 
 
 @pytest.mark.slow
@@ -623,8 +631,8 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     eta = np.log(rate) + np.bincount(
         owner, weights=cross * np.exp(-lags / 0.3), minlength=len(rows)
     )
-    rows = rows.assign(expected_count=np.exp(eta) * rows[vr.EXPOSURE])
-    check = time_rescaling_check(rows, order=("bin_start_s",), piece=vr.UNIT)
+    rows = rows.assign(expected_count=np.exp(eta) * rows[rate_models.EXPOSURE])
+    check = time_rescaling_check(rows, order=("bin_start_s",), piece=rate_models.UNIT)
     lost = cohort.counts["starts_not_at_risk"]
     assert check["n_intervals"] > 500
     assert lost < 0.005 * (check["n_starts"] + lost)
@@ -655,11 +663,13 @@ def test_the_visit_influence_table_holds_every_visit_and_term():
     full = fit.design_of(record).for_sessions(record.session_keys)
     assert set(table["term"]) == set(full.term_columns)
     visits = table[table["term"] == table["term"].iloc[0]]
-    assert len(visits) == sum(c.rows[vr.UNIT].nunique() for c in cohort.values())
+    assert len(visits) == sum(
+        c.rows[rate_models.UNIT].nunique() for c in cohort.values()
+    )
     assert (visits["reason"] == "").all()
     assert visits["rows"].sum() == record.n_rows
     assert visits["events"].sum() == record.n_events
-    exposure = sum(c.rows[vr.EXPOSURE].sum() for c in cohort.values())
+    exposure = sum(c.rows[rate_models.EXPOSURE].sum() for c in cohort.values())
     assert visits["seconds"].sum() == pytest.approx(exposure)
     assert (visits["time_since_arrival_at_end_s"] > 0).all()
     assert visits["leverage"].sum() == pytest.approx(_fit_edf(fit, record), rel=1e-6)
@@ -682,6 +692,8 @@ def test_a_model_without_terms_has_one_visit_influence_row_per_visit():
     cohort = _engine_cohort(n_visits=40)
     fit = vr.fit_visit_rate(cohort, model="B0", kind="SWR", settings=ANIMAL)
     table = series_checks(fit, cohort).visit_influence
-    assert len(table) == sum(c.rows[vr.UNIT].nunique() for c in cohort.values())
+    assert len(table) == sum(
+        c.rows[rate_models.UNIT].nunique() for c in cohort.values()
+    )
     assert (table["term"] == "").all() and table["shift_se"].isna().all()
     assert table["leverage"].sum() == pytest.approx(len(KEYS), rel=1e-6)

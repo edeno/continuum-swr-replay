@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Fit the models of the visit rate series, and store the fits.
 
-The series is ``visit_rate.MODELS`` (``docs/rate_series.md``); the kind given
+The series is ``models.MODELS`` (``docs/rate_series.md``); the kind given
 an event is ``event_kind_model.KIND_MODELS``. This script plans a run, makes
 each animal's cohort rows once (every kind), and fits each animal, kind and
 model at each unit of the fit; the readings are made from the stored fits by

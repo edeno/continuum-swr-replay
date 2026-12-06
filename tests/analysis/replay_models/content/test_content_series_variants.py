@@ -28,14 +28,14 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     evidence_count,
 )
 from tests.support._content_series_tables import draw_shares, synthetic_sessions
 
 KEYS = (("a1", "20200101", "02_r1"), ("a1", "20200101", "04_r2"))
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
 ARM_EFFECTS = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
 #: A light model of the base's first levels: the arm effects and the roles.
 C1 = cs.MODELS["C1"].terms

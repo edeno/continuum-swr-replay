@@ -31,7 +31,7 @@ from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._visit_rate_cohorts import planted_cohort
 
 DATA = Path(__file__).parent / "data" / "heldout_aed5a2ea"
@@ -61,7 +61,7 @@ def _cohort() -> dict:
     # a session of one visit: no training rows in its fold at the day unit
     last = ("rat", "20200103", "02_r1")
     one = cohort[KEYS[0]].rows
-    one = one[one[vr.UNIT] == 0].reset_index(drop=True)
+    one = one[one[rate_models.UNIT] == 0].reset_index(drop=True)
     cohort[last] = dataclasses.replace(cohort[KEYS[0]], rows=one)
     return cohort
 
@@ -69,8 +69,13 @@ def _cohort() -> dict:
 def baseline_tables() -> dict[str, pd.DataFrame]:
     """The four tables of the held-out comparison on the small cohort."""
     cohort = _cohort()
-    q_value = vr.on_b4("Q-value")
-    models = [vr.MODELS["B0"], vr.MODELS["B1"], vr.MODELS["B4"], q_value]
+    q_value = rate_models.on_b4("Q-value")
+    models = [
+        rate_models.MODELS["B0"],
+        rate_models.MODELS["B1"],
+        rate_models.MODELS["B4"],
+        q_value,
+    ]
     scores = pd.concat(
         [
             sc.heldout_scores(
@@ -78,7 +83,7 @@ def baseline_tables() -> dict[str, pd.DataFrame]:
                 family=rc.RATE,
                 models=models,
                 kind="SWR",
-                settings=vr.VisitRateSettings(fit_by=fit_by),
+                settings=rate_models.VisitRateSettings(fit_by=fit_by),
                 heldout=rc.HeldoutSettings(penalties=penalties),
             )
             for fit_by in ("animal", "day")

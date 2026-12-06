@@ -23,7 +23,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.analysis.replay_models.test_content_cohort import _missing_session
 from tests.analysis.replay_models.test_not_at_risk import KEY as NOT_AT_RISK_KEY
 from tests.analysis.replay_models.test_not_at_risk import (
@@ -54,7 +54,7 @@ def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
     # a visited other arm is one with a visit 1 back: the familiarity curve's
     # lag 1 holds the recency curve's level
     np.testing.assert_array_equal(rows[cs.OTH_VISITED], rows[cs.ARM_VISIT_LAGS[0]])
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     own, _ = cs.unit_rows(sessions, "Q-recency", settings)
     pooled = pd.concat(list(own.values()), ignore_index=True)
     design = cs.build_content_design("Q-recency", pooled, settings)
@@ -95,7 +95,7 @@ def test_the_unit_step_fills_a_missing_value_with_the_neutral_one_and_counts_it(
 ):
     table, pe, visits = _missing_session()
     sessions = content_cohort.content_rows(table, pe, visits).kind_rows("No SWR")
-    prepared, record = cs.unit_rows(sessions, model, vr.VisitRateSettings())
+    prepared, record = cs.unit_rows(sessions, model, rate_models.VisitRateSettings())
     (rows,) = prepared.values()
     (given,) = sessions.values()
     assert np.isfinite(rows[column]).all()
@@ -149,7 +149,7 @@ def test_an_event_level_covariate_without_an_arm_indicator_is_refused():
 def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column):
     """The value and uncertainty slopes are within the event's leaf arms: an
     event's mean leaf value does not act as a leaf-against-trunk contrast."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _unit(n_visits=40)
     rng = np.random.default_rng(0)
     shifted = {}
@@ -176,7 +176,7 @@ def test_a_constant_added_to_an_events_leaf_values_changes_nothing(model, column
 )
 def test_every_model_builds_on_a_synthetic_unit(model):
     sessions = _unit(n_visits=80)
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     own, _ = cs.unit_rows(sessions, model, settings)
     rows = pd.concat(list(own.values()), ignore_index=True)
     design = cs.build_content_design(model, rows, settings)
@@ -187,7 +187,7 @@ def test_every_model_builds_on_a_synthetic_unit(model):
 def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
     names = {
         t.column
-        for t in cs.model_terms("joint:len", vr.VisitRateSettings())
+        for t in cs.model_terms("joint:len", rate_models.VisitRateSettings())
         if isinstance(t, Slope)
     }
     assert {*cs.LEN_X_ROLE.values()} <= names
@@ -208,7 +208,7 @@ def test_the_length_variant_adds_len_on_each_role_level_and_each_read_slope():
             assert f"{column}_x_len" not in names
     c3 = {
         t.column
-        for t in cs.model_terms("C3:len", vr.VisitRateSettings())
+        for t in cs.model_terms("C3:len", rate_models.VisitRateSettings())
         if isinstance(t, Slope)
     }
     assert c3 == {cs.REW_X_CUR, *cs.LEN_X_ROLE.values(), f"{cs.REW_X_CUR}_x_len"}
@@ -303,7 +303,7 @@ def test_the_role_levels_are_per_day_in_an_animals_fit():
             sessions,
             model="C1",
             kind="No SWR",
-            settings=vr.VisitRateSettings(fit_by=fit_by),
+            settings=rate_models.VisitRateSettings(fit_by=fit_by),
         )
         for record in fit.records:
             roles = {n for n in record.coef_names if n.startswith("role[")}
@@ -318,13 +318,13 @@ def _fit_bits(sessions, model: str) -> bytes:
         sessions,
         model=model,
         kind="No SWR",
-        settings=vr.VisitRateSettings(fit_by="animal"),
+        settings=rate_models.VisitRateSettings(fit_by="animal"),
     )
     day = cs.fit_content_series(
         sessions,
         model=model,
         kind="No SWR",
-        settings=vr.VisitRateSettings(fit_by="day"),
+        settings=rate_models.VisitRateSettings(fit_by="day"),
         animal_fit=animal,
     )
     out = []
@@ -387,7 +387,10 @@ ONE_DRAW = 1
 
 
 def _planted(
-    rows: pd.DataFrame, settings: vr.VisitRateSettings, levels=None, rew=REW_SLOPE
+    rows: pd.DataFrame,
+    settings: rate_models.VisitRateSettings,
+    levels=None,
+    rew=REW_SLOPE,
 ) -> dict:
     """The base's planted linear predictor and its arrival curve, centered
     over the current rows (as the model's curve is); ``levels`` the role
@@ -406,7 +409,7 @@ def _planted(
     return {"eta": eta, "curve": lambda t: 1.5 * np.tanh(settings.axis(t)) - curve_mean}
 
 
-def _strong(rows: pd.DataFrame, settings: vr.VisitRateSettings) -> dict:
+def _strong(rows: pd.DataFrame, settings: rate_models.VisitRateSettings) -> dict:
     """:func:`_planted` with the levels and reward slope of :data:`STRONG`."""
     return _planted(rows, settings, STRONG, STRONG["rew"])
 
@@ -434,7 +437,7 @@ def _recovered(table: pd.DataFrame, truth: float) -> None:
 
 
 def test_the_base_recovers_its_planted_levels_slope_and_curve():
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     planted = {}
 
     def eta_of(rows):
@@ -473,7 +476,7 @@ def _with_value_slope(settings):
 
 
 def test_a_question_model_recovers_its_planted_slope():
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _simulated(_with_value_slope(settings), n_bins=ONE_DRAW)
     fit = cs.fit_content_series(
         sessions, model="Q-value", kind="No SWR", settings=settings
@@ -490,7 +493,7 @@ def test_the_joint_model_recovers_its_planted_slope_and_levels():
     """On ``joint:unc``, the joint model as it was with the uncertainty
     slope (the lead's decision of 2026-12-03; the same fit, term for term:
     tests/analysis/replay_models/test_series_variants.py)."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _simulated(_with_value_slope(settings), n_bins=ONE_DRAW)
     fit = cs.fit_content_series(
         sessions, model="joint:unc", kind="No SWR", settings=settings
@@ -509,7 +512,7 @@ def test_the_joint_model_recovers_its_planted_slope_and_levels():
 
 
 def test_the_length_variant_is_read_at_len_zero():
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     length_slope = 1.2  # the current level grows with the event's length
 
     def eta_of(rows):
@@ -543,7 +546,7 @@ def _two_animals(model: str, fit_by: str) -> dict:
     )
     table, pe, visits = synthetic_sessions(keys, n_visits=60, seed=21)
     cohort = content_cohort.content_rows(table, pe, visits)
-    settings = vr.VisitRateSettings(fit_by=fit_by)
+    settings = rate_models.VisitRateSettings(fit_by=fit_by)
     fits = {}
     for kind in ("SWR", "No SWR"):
         rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
@@ -605,7 +608,7 @@ def test_a_curve_with_no_row_where_it_applies_has_its_reason():
         sessions,
         model="Q-patch-switch",
         kind="No SWR",
-        settings=vr.VisitRateSettings(fit_by="animal"),
+        settings=rate_models.VisitRateSettings(fit_by="animal"),
     )
     curves = css.count_effect_curves(fit, cs.SINCE_PATCH_SWITCH, seed=0)
     assert curves["estimate"].isna().all()
@@ -644,7 +647,7 @@ def _per_day_sessions(seed: int = 31) -> dict:
 
 def test_an_animals_role_level_is_the_mean_of_its_day_levels():
     sessions = _per_day_sessions()
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
     (record,) = fit.records
     assert record.status == "converged"
@@ -676,7 +679,7 @@ def test_an_animals_role_level_is_the_unweighted_mean_of_unequal_days():
         for day in DAY_CURRENT
     }
     assert events["20200101"] > 1.5 * events["20200102"]
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
     (record,) = fit.records
     copies = {
@@ -692,7 +695,7 @@ def test_an_animals_role_level_is_the_unweighted_mean_of_unequal_days():
 
 def test_a_day_fit_has_one_role_level_per_day():
     sessions = _per_day_sessions()
-    settings = vr.VisitRateSettings(fit_by="day")
+    settings = rate_models.VisitRateSettings(fit_by="day")
     fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
     assert len(fit.records) == 2
     for record in fit.records:
@@ -712,7 +715,7 @@ def test_a_day_copy_without_support_is_left_out_of_the_mean_and_counted():
         else rows
         for key, rows in sessions.items()
     }
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
     (record,) = fit.records
     assert "role[previous]@a1/20200102" in record.left_out
@@ -730,7 +733,7 @@ def test_a_day_copy_without_support_is_left_out_of_the_mean_and_counted():
 
 def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     sessions = _unit(n_visits=60)
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(
         sessions, model="joint", kind="No SWR", settings=settings, collinearity=False
     )
@@ -750,7 +753,7 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
     assert lags.loc[lags["lag"] == 1, "rows"].item() == len(first)
     assert lags["rows"].is_monotonic_decreasing
     familiar = css.familiarity_curves(fit, seed=0)
-    for k, column in zip(vr.LAGS, cs.ARM_VISIT_LAGS, strict=True):
+    for k, column in zip(rate_models.LAGS, cs.ARM_VISIT_LAGS, strict=True):
         assert familiar.loc[familiar["lag"] == k, "rows"].item() == int(
             (rows[column] == 1).sum()
         )
@@ -767,7 +770,7 @@ def test_each_curve_point_carries_the_events_and_rows_of_its_cell():
 
 
 def _reward_curve_columns(model: str = "C4"):
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _unit(n_visits=60)
     prepared, _ = cs.unit_rows(sessions, model, settings)
     rows = pd.concat(list(prepared.values()), ignore_index=True)
@@ -788,7 +791,7 @@ def test_the_reward_curve_is_zero_off_the_rewarded_current_rows_and_centered_on_
 
 
 def test_the_reward_curve_has_the_arrival_curves_basis_and_range():
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     (arrival,) = cs.TERMS[cs.ARRIVAL_KEY].build(settings)
     (reward,) = cs.TERMS[cs.REWARD_EFFECT_KEY].build(settings)
     assert (reward.column, reward.lo, reward.hi, reward.n_basis) == (
@@ -816,13 +819,13 @@ def test_a_unit_with_no_rewarded_current_row_leaves_the_reward_curve_out():
 
 def test_the_reward_axis_counts_the_current_rows_in_each_reward_state():
     sessions = _unit(n_visits=60)
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     prepared, _ = cs.unit_rows(sessions, "C4", settings)
     counts = cs.axis_counts(list(prepared.values()), "C4", settings)[cs.REWARD_AXIS]
     rows = pd.concat(list(prepared.values()), ignore_index=True)
     current = rows[rows[cs.CUR] == 1]
-    state = vr.state_index(current)
-    for k, name in enumerate(vr.STATES):
+    state = rate_models.state_index(current)
+    for k, name in enumerate(rate_models.STATES):
         assert sum(counts[f"events_{name}"]) == int((state == k).sum())
         assert counts[f"rows_{name}"] == counts[f"events_{name}"]
     assert "events" not in counts
@@ -835,7 +838,7 @@ def _reward_curve_fit():
     """A unit with the reward effect on the current arm planted as a fall over
     time since arrival: ``REW_SLOPE + 1.2 exp(-t / 2)`` on the rows with
     ``rew:cur`` 1."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
 
     def effect(t):
         return REW_SLOPE + 1.2 * np.exp(-np.asarray(t, dtype=float) / 2.0)
@@ -912,7 +915,7 @@ def test_the_value_at_the_events_times_needs_the_fits_rows():
                 sessions,
                 model="C3",
                 kind="No SWR",
-                settings=vr.VisitRateSettings(fit_by="animal"),
+                settings=rate_models.VisitRateSettings(fit_by="animal"),
             ),
             css.REWARD_AT_EVENT_TIMES,
             cohort=sessions,
@@ -928,16 +931,16 @@ def test_a_unit_without_the_reward_curve_has_no_value_and_says_why():
         sessions,
         model="C4",
         kind="No SWR",
-        settings=vr.VisitRateSettings(fit_by="animal"),
+        settings=rate_models.VisitRateSettings(fit_by="animal"),
     )
     (row,) = css.unit_estimands(
         fit, css.REWARD_AT_EVENT_TIMES, cohort=sessions
     ).itertuples()
     assert np.isnan(row.estimate)
-    assert row.why_no_value.startswith(vr.TERM_LEFT_OUT)
+    assert row.why_no_value.startswith(rate_models.TERM_LEFT_OUT)
     curves = css.reward_effect_curves(fit, seed=0)
     assert curves["estimate"].isna().all()
-    assert curves["why_no_value"].str.startswith(vr.TERM_LEFT_OUT).all()
+    assert curves["why_no_value"].str.startswith(rate_models.TERM_LEFT_OUT).all()
 
 
 # --- The previous event's shares (joint:prev, decision C8) ----------------------------
@@ -1076,7 +1079,7 @@ def test_only_joint_has_the_previous_events_variant():
     )
     slopes = {
         t.column
-        for t in cs.model_terms("joint:prev", vr.VisitRateSettings())
+        for t in cs.model_terms("joint:prev", rate_models.VisitRateSettings())
         if isinstance(t, Slope)
     }
     assert {cs.PREV_SELF, cs.PREV_OTHER} <= slopes
@@ -1132,7 +1135,7 @@ def test_joint_prevs_columns_are_the_plain_shares_over_one_scale():
     """The previous event's design columns are each share divided by one SD:
     a row with no share stays exactly 0, a small share stays positive (no
     centering on the rows that held a share)."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sessions = _prev_unit()
     prepared, _ = cs.unit_rows(sessions, "joint:prev", settings)
     rows = pd.concat(list(prepared.values()), ignore_index=True)
@@ -1157,7 +1160,7 @@ def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
     """Each event's shares drawn in time order from a softmax with ``beta``
     times the share the visit's previous event put on the arm: the slope per
     raw unit is ``beta`` within its interval (99 %), with its support met."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     beta = 2.0
     table, pe, visits = synthetic_sessions(
         (KEY,), n_visits=150, swr_share=0.0, seed=31, no_overlap=True
@@ -1236,7 +1239,7 @@ def test_a_session_without_content_on_arm_0_keeps_its_events_as_eight_arm_events
     sessions = _arm_zero_sessions(empty)
     rows = sessions[empty]
     assert rows.loc[rows[cs.ARM] == 0, cs.RESPONSE].sum() == 0
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(
         sessions, model="C3", kind="No SWR", settings=settings, collinearity=False
     )
@@ -1268,7 +1271,7 @@ def _fit_with_references(sessions, fit_by, monkeypatch, old: bool):
             sessions,
             model="C4",
             kind="No SWR",
-            settings=vr.VisitRateSettings(fit_by=fit_by),
+            settings=rate_models.VisitRateSettings(fit_by=fit_by),
             collinearity=False,
         )
 
@@ -1351,7 +1354,7 @@ def test_each_sessions_fitted_shares_read_its_own_arm_effects_and_days_levels():
         return eta
 
     sessions = _simulated(eta_of, n_visits=120, keys=keys, n_bins=ONE_DRAW)
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     fit = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=settings)
     (record,) = fit.records
     assert record.status == "converged" and not record.left_out
@@ -1413,7 +1416,7 @@ def _deviation_by_hand(rows: pd.DataFrame, column: str) -> np.ndarray:
 
 
 def test_the_value_and_the_uncertainty_slopes_are_recovered_in_one_fit():
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     sd = {}
 
     def eta_of(rows):
@@ -1452,7 +1455,7 @@ def test_a_fit_without_the_axis_counts_is_the_same_fit():
     """``count_axes=False`` leaves the counts out of the records and changes
     nothing else."""
     sessions = _unit(n_visits=30)
-    settings = vr.VisitRateSettings(fit_by="session")
+    settings = rate_models.VisitRateSettings(fit_by="session")
     with_counts, without = (
         cs.fit_content_series(
             sessions, model="C2", kind="No SWR", settings=settings, count_axes=c
@@ -1485,7 +1488,7 @@ def test_joint_unc_visited_is_joint_with_the_uncertainty_slope_restricted():
     assert not any(cs.UNCERTAINTY_VISITED_KEY in m.terms for m in cs.MODELS.values())
     (slope,) = [
         t
-        for t in cs.model_terms(variant, vr.VisitRateSettings())
+        for t in cs.model_terms(variant, rate_models.VisitRateSettings())
         if isinstance(t, Slope) and t.column == cs.UNCERT_VISITED
     ]
     assert slope.by.column == cs.OTH_VISITED and slope.levels == (1,)
@@ -1497,7 +1500,9 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_other_arms
     (current, previous, never-visited, trunk), by hand."""
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
-    prepared = cs.event_columns(rows, "joint:unc-visited", vr.VisitRateSettings())
+    prepared = cs.event_columns(
+        rows, "joint:unc-visited", rate_models.VisitRateSettings()
+    )
     visited = rows[cs.OTH_VISITED].to_numpy() == 1
     raw = rows[cs.UNCERT_ARM].to_numpy(dtype=float)
     frame = pd.DataFrame(
@@ -1512,7 +1517,7 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_other_arms
     # joint:unc's uncertainty column is the leaf deviation, as before (the
     # joint model has no uncertainty slope since the lead's decision of
     # 2026-12-03)
-    own = cs.event_columns(rows, "joint:unc", vr.VisitRateSettings())
+    own = cs.event_columns(rows, "joint:unc", rate_models.VisitRateSettings())
     assert cs.UNCERT_VISITED not in own
     np.testing.assert_allclose(
         own[cs.UNCERT_ARM], cs.within_event_deviation(rows, cs.UNCERT_ARM)
@@ -1522,7 +1527,7 @@ def test_the_restricted_uncertainty_is_its_deviation_over_the_visited_other_arms
 def test_a_constant_added_to_an_events_visited_other_uncertainty_changes_nothing():
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
-    settings = vr.VisitRateSettings()
+    settings = rate_models.VisitRateSettings()
     visited = rows[cs.OTH_VISITED].to_numpy() == 1
     shift = rows[cs.UNIT].map(lambda e: 0.01 * (e % 7)).to_numpy()
     moved = rows.assign(
@@ -1537,7 +1542,7 @@ def test_the_restricted_uncertainty_slope_is_read_on_both_scales():
     """``uncert_visited_arm``, per SD of its deviation over the unit's visited
     other-leaf rows and per raw unit, from a plain model with the slope (the
     joint model's recovery is the simulation's test)."""
-    settings = vr.VisitRateSettings(fit_by="animal")
+    settings = rate_models.VisitRateSettings(fit_by="animal")
     model = cs.ContentModel(
         "restricted",
         "question",

@@ -1,7 +1,7 @@
 # The visit rate series: its models
 
 This page mirrors the table of models of the rate series,
-`visit_rate.MODELS` in `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`, which is the
+`models.MODELS` in `src/continuum_swr_replay/analysis/replay_models/rate/models.py`, which is the
 one source. `tests/repository/test_rate_series_mirrors_the_table.py` fails when this table and the code
 differ. The decisions behind the series are in
 [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md),
@@ -103,9 +103,9 @@ plan: one decision for both families). In the behavior model a well's uncertaint
 belief, is exactly value (1 - value) / (n + 1), with n the belief's evidence count; value is in the model, and
 for the visited well n follows the visits since the patch switch (which alone explain about 0.83 of the
 uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-uncertainty` and
-`Q-uncertainty-drift` stay as question models read alone (`visit_rate.SUPPLEMENTAL` names them:
+`Q-uncertainty-drift` stay as question models read alone (`rate.models.SUPPLEMENTAL` names them:
 `series_form.series_models` leaves the terms that only they add out of `joint`). Three variants of `joint`
-(`visit_rate.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
+(`rate.models.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
 compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
 `rate.comparison.SUPPLEMENT_HELDOUT_TERMS`):
 
@@ -236,12 +236,12 @@ as the last step of the base, so that every question's model and the joint model
 given to the lead: in the fits of the model with every term, the observed against the expected event
 starts by well differed by up to about 9 standard errors within an animal.
 
-- The covariate (`visit_rate.WELL`, `visit_well`): the visit's well, the `port` of its port experience
-  (`visit_rate.outcome_columns`; a well visit is at one well, and the port experiences' checks refuse a
+- The covariate (`series_form.WELL`, `visit_well`): the visit's well, the `port` of its port experience
+  (`series_form.outcome_columns`; a well visit is at one well, and the port experiences' checks refuse a
   port that is not a well, so every in-visit bin has its well). A model with the term counts its bins
   without one (`bins_missing["visit_well"]`, 0 by construction) and would drop them, as any column
   that is not filled.
-- The coding (the author's choice): one 0/1 column per well (`visit_rate.WELL_COLUMNS`,
+- The coding (the author's choice): one 0/1 column per well (`rate.models.WELL_COLUMNS`,
   `at_well_0` to `at_well_5`), each with the weak penalty (SD 2), and no reference well. With each
   session's own baseline the six columns sum to the baselines' columns, so the likelihood does not see
   the levels' mean; the weak penalty, the same on each level, sets it to zero (exactly, when every well
@@ -339,8 +339,8 @@ with `value` but no `rew:value` (Q-value) has none of the three: its value slope
 
 A value that cannot exist has a recorded reason, and no unit is left out silently. Every unit table
 (`unit_estimands` and every curve table) has the column `why_no_value`: empty where the unit has a value,
-else `"<reason>: <detail>"` with one reason of `visit_rate.NO_VALUE_REASONS`, the same vocabulary as
-`visit_rate.slope_readings`:
+else `"<reason>: <detail>"` with one reason of `series_form.NO_VALUE_REASONS`, the same vocabulary as
+`rate.readings.slope_readings`:
 
 - `fit not kept`: the unit's fit did not converge or has a `no_fit` cause (the detail is the status and the
   cause);
@@ -473,7 +473,7 @@ in the repository.
 Value, uncertainty, the trials since the rule change and the visits since the patch entry are one value
 per well visit (`analysis/replay_models/visit_covariates.py`), joined to the bins one to one by the
 cohort step (`visit_cohort.cohort_rows(..., qvals=...)`); the visit index comes from
-`visit_rate.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
+`series_form.outcome_columns`, the one producer of `trial`. The qvals row of a visit is its stops' trial at
 the visited well. On the bins inside a visit every one of them is known (`covariate_timing`,
 `in_visit_bin=True`): value, uncertainty and the visits since the patch entry after the choice, the
 others before it, and `rew` on the bin clock (0 until the pump onset); a post-outcome column such as
@@ -482,7 +482,7 @@ checks every term's timing when it builds it.
 
 - `value`, `uncert`: one slope each, with the weak penalty. The shared fitter enters every continuous
   slope divided by its SD over the unit's bins (the convention's "per SD"), so the prior SD of 2 is in
-  that unit. `visit_rate.slope_readings` gives each slope per that SD, per raw unit (probability,
+  that unit. `rate.readings.slope_readings` gives each slope per that SD, per raw unit (probability,
   probability squared) and per SD of the unit's visits, with each SD (the product has no visit SD: `rew`
   is on the bin clock). Which scale is reported is the lead's choice, not made here. Because the weak prior
   acts per SD over the unit's bins, its width in raw units differs between units: it is the prior SD over
@@ -512,7 +512,7 @@ checks every term's timing when it builds it.
 - The models: Q-value, Q-surprise, Q-drift, Q-uncertainty, Q-uncertainty-drift, Q-rule-change and
   Q-patch-switch have the base B7 and build, as the joint model does (every model of the table builds on
   a synthetic unit, `test_visit_rate_covariates.py::test_every_model_of_the_table_builds_on_a_synthetic_unit`).
-  Their own terms are also fitted and tested on B4 (`visit_rate.on_b4`, a test path for bins without event
+  Their own terms are also fitted and tested on B4 (`rate.models.on_b4`, a test path for bins without event
   times, which cannot carry the history terms): on synthetic rows a planted
   slope is recovered, a planted count effect (a lasting level and a fading dip) is recovered as the total
   effect, level included, nothing planted gives a flat estimate, and an independent covariate does not move
@@ -767,7 +767,7 @@ gam(is_swr ~ <terms>, family = binomial)
 - The weak prior on a kind coefficient is SD 2 on the log-odds scale, the series' value (the author's
   choice); it is not the prior that two independent SD 2 priors on the two log rates imply for their
   difference (SD 2.83).
-- The readings are those of the rate series (`visit_rate_statistics`, `visit_rate.slope_readings`), on
+- The readings are those of the rate series (`visit_rate_statistics`, `rate.readings.slope_readings`), on
   the log-odds scale (a log odds ratio of SWR against No SWR). The kind model's reward effect is read from
   the curve (`rew` plus the reward-effect curve) with its counts, not from `rew` alone: `rew` alone is the
   mean over the unit's rewarded bins, which the kind fit determines poorly where events are few (in
@@ -1083,7 +1083,7 @@ refuses, when a model is built, every column that would let the outcome or the f
 - A derived or product column is checked through the columns it is made from; a column the catalog does not
   classify is refused, so a new covariate cannot pass by its name alone.
 
-The rate series runs the check on the columns of every term it builds (`visit_rate.terms_of`, with
+The rate series runs the check on the columns of every term it builds (`rate.models.terms_of`, with
 `in_visit_bin=True`; a clock that counts down to the visit's end is marked descriptive). The content series
 runs it with the default rule on the columns about each candidate arm that it reads from the event-arm
 table (`content_cohort.CANDIDATE_ARM_COLUMNS`: the arm's recency, whether it was ever visited, its value and

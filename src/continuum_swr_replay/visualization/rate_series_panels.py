@@ -28,7 +28,7 @@ import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     HELDOUT_TERMS,
 )
@@ -101,7 +101,7 @@ EVENT_COUNTS = {"No SWR": "no_swr_events", "SWR": "swr_events"}
 #: The reward states of the counts on each side of the reward effect: the
 #: rows with ``rew`` 1 (a rewarded visit from its pump onset on) and those with
 #: ``rew`` 0 (a visit with no reward, and a rewarded visit before its pump
-#: onset) (``visit_rate.STATES``).
+#: onset) (``series_form.STATES``).
 REWARDED_STATES = ("rewarded_after_pump",)
 
 
@@ -542,7 +542,7 @@ def draw_reward_events(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     """The leaving curve of each kind and, dashed, the drop that the event
     rule alone gives, named at its end."""
-    draw_both_kinds(ax, tables, "clock_curves", "point", term=vr.LEAVING_TERM)
+    draw_both_kinds(ax, tables, "clock_curves", "point", term=rate_models.LEAVING_TERM)
     for kind, color in KINDS.items():
         drop = drop_over_animals(tables["event_rule_drop"], kind)
         ax.plot(

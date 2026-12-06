@@ -17,7 +17,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import synthetic_sessions
 
 KEYS = (
@@ -25,7 +25,7 @@ KEYS = (
     ("a1", "20200101", "04_r2"),
     ("a1", "20200102", "02_r1"),
 )
-SETTINGS = vr.VisitRateSettings(fit_by="animal")
+SETTINGS = rate_models.VisitRateSettings(fit_by="animal")
 
 
 def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cc.ContentCohort:
@@ -185,18 +185,18 @@ def test_every_reading_has_a_truth_row_on_its_grid(cohort):
     points = {
         (r, n): set(p["point"]) for (r, n), p in curves.groupby(["reading", "name"])
     }
-    assert points[("lag_curves", "lag")] == set(map(float, vr.LAGS))
-    assert points[("familiarity_curves", "lag")] == set(map(float, vr.LAGS))
+    assert points[("lag_curves", "lag")] == set(map(float, rate_models.LAGS))
+    assert points[("familiarity_curves", "lag")] == set(map(float, rate_models.LAGS))
     assert points[("recency_curves", "trials_since_last_visit")] == set(
         map(float, cs.RECENCY_GRID)
     )
-    assert points[("drift_curves", cs.TRIAL)] == set(vr.drift_grid())
+    assert points[("drift_curves", cs.TRIAL)] == set(rate_models.drift_grid())
     assert points[("clock_curves", cs.ARRIVAL)] == set(
-        vr.clock_grid(cs.ARRIVAL, SETTINGS)
+        rate_models.clock_grid(cs.ARRIVAL, SETTINGS)
     )
     for count in (cs.SINCE_PATCH_SWITCH, cs.SINCE_RULE_CHANGE):
         assert points[("count_effect_curves", count)] == set(
-            map(float, vr.COUNT_GRID[:-1])
+            map(float, rate_models.COUNT_GRID[:-1])
         )
 
 

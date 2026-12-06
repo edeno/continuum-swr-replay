@@ -131,7 +131,7 @@ tests/                     # pytest suite — see tests/README.md
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
 > **Each series' models are one table in its module**: the rate series'
-> `visit_rate.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`,
+> `models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/models.py`,
 > mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content_series.MODELS`
 > (`src/continuum_swr_replay/analysis/replay_models/content/content_series.py`,
 > [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/mpfc_series.py`,
@@ -373,10 +373,10 @@ Task-relevant derived variables:
 
 The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
-(`analysis/replay_models/rate/visit_rate.py`): Poisson with a `log(exposure)`
+(`analysis/replay_models/rate/models.py`, fitted by `rate/visit_rate.py`): Poisson with a `log(exposure)`
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
-(`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
+(`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
 figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.

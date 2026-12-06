@@ -29,6 +29,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._event_history_simulation import simulate_session
 
@@ -119,8 +120,8 @@ def _cohorts() -> tuple[dict, dict]:
 def fitted() -> dict[str, list[dict]]:
     """Every pinned fit's records, by ``<family>/<model>/<unit of the fit>``."""
     rate, kind = _cohorts()
-    animal = vr.VisitRateSettings(fit_by="animal")
-    day = vr.VisitRateSettings(fit_by="day")
+    animal = rate_models.VisitRateSettings(fit_by="animal")
+    day = rate_models.VisitRateSettings(fit_by="day")
     out = {}
     for model in MODELS:
         at_animal = vr.fit_visit_rate(rate, model=model, kind="SWR", settings=animal)
