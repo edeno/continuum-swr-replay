@@ -40,7 +40,7 @@ content series derives its length-adjusted variant from a model of the table.
   ``E_swr@lfp`` is ``E_swr`` placed at each event's matched ripple start
   (``lfp_start_s``).
 - ``s(lag, by = E_x:m)``: the same with each event weighted by its ``m``
-  (``cur``, ``len`` or ``rew``) less the mean of ``m`` over the events the
+  (one of :data:`WEIGHTS`: ``cur``, ``prev``, ``trunk_cur``, ``trunk_oth``, ``rec`` or ``rew``) less the mean of ``m`` over the events the
   kernel is built from (the day's events of the set with a start and a value
   of ``m`` that reach at least one kept row; in a fold, one kept training
   row: ``design.centered_weights``), so that the unweighted kernel of the same set is
@@ -104,8 +104,10 @@ __all__ = [
     "KERNEL_GRID_S",
     "KERNEL_HALF_WIDTH_S",
     "KERNEL_KNOT_SPACING_S",
+    "KERNEL_SETS",
     "KIND",
     "KernelTerm",
+    "MATCHED",
     "MODELS",
     "MPFC_WEAK_PRIOR_SD",
     "NULL_SPACE_SUFFIX",
@@ -188,8 +190,13 @@ _STEP_TOLERANCE = 0.01
 #: The start column of each event set (``rows``): ``E_swr@lfp`` is
 #: placed at each event's matched ripple start.
 _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
-#: The weights of a weighted kernel (``rows.nonlocal_event_sets``).
-WEIGHTS: tuple[str, ...] = ("cur", "len", "rew")
+#: The weights of a weighted kernel (``rows.nonlocal_event_sets``): the
+#: event's content weights (``rows.ARM_WEIGHTS``: its shares on the
+#: current well's arm, the previous well's arm, the current patch's trunk arm
+#: and the other patches' trunk arms, the content figures' classes, against
+#: the other leaf arms; and the share-weighted recency of the visited other
+#: leaf arms), and reward on the visit.
+WEIGHTS: tuple[str, ...] = (*mr.ARM_WEIGHTS, "rew")
 
 
 def start_column_of(event_set: str) -> str:
@@ -280,6 +287,11 @@ def own_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
 # --- The terms ---------------------------------------------------------------------
 
 
+#: The event sets a kernel can be on: the day's sets and the matched-count
+#: sets (``rows.MATCHED_EVENT_SETS``).
+KERNEL_SETS: tuple[str, ...] = (*mr.EVENT_SETS, *mr.MATCHED_EVENT_SETS)
+
+
 @dataclass(frozen=True)
 class KernelTerm:
     """A kernel on an event set, optionally weighted.
@@ -296,8 +308,8 @@ class KernelTerm:
     weight: str | None = None
 
     def __post_init__(self) -> None:
-        if self.event_set not in mr.EVENT_SETS:
-            raise ValueError(f"event set must be one of {mr.EVENT_SETS}")
+        if self.event_set not in KERNEL_SETS:
+            raise ValueError(f"event set must be one of {KERNEL_SETS}")
         if self.weight is not None and self.weight not in WEIGHTS:
             raise ValueError(f"weight must be one of {WEIGHTS}")
 
@@ -473,6 +485,7 @@ TERMS: dict[str, sf.TermDefinition] = {
         _kernel_definition("E_lfp"),
         _kernel_definition("E_lfp_only"),
         _kernel_definition("E_swr@lfp"),
+        *(_kernel_definition(event_set) for event_set in mr.MATCHED_EVENT_SETS),
         *(
             _kernel_definition(event_set, weight)
             for weight in WEIGHTS
@@ -512,6 +525,9 @@ BASE = "B6"
 
 _SWR, _NOSWR = kernel_key("E_swr"), kernel_key("E_noswr")
 
+#: The matched-count control's name.
+MATCHED = "Q-lfp-only matched"
+
 
 def _weighted(weight: str) -> tuple[str, str]:
     return kernel_key("E_swr", weight), kernel_key("E_noswr", weight)
@@ -543,6 +559,18 @@ _QUESTIONS = (
         "Does an SWR with no non-local event change activity?",
         "Q-kinds",
     ),
+    # The matched-count control (the project lead, 2026-12-03 16:40 PST,
+    # "6. Yes"): the response to each kind estimated on as many events as the
+    # ripple-only response, every other event with a kernel of its own
+    # (``rows.matched_event_sets``). A reading model: in no comparison
+    # and on the full base only.
+    (
+        MATCHED,
+        tuple(kernel_key(s) for s in (*mr.MATCHED_EVENT_SETS, "E_lfp_only")),
+        "Does an SWR with no non-local event change activity as often as the "
+        "same number of SWR and No SWR events?",
+        BASE,
+    ),
     (
         "Q-lfp-start",
         (kernel_key("E_swr@lfp"), _NOSWR),
@@ -551,14 +579,11 @@ _QUESTIONS = (
     ),
     (
         "Q-content",
-        _weighted("cur"),
-        "Does the response depend on whether the event represents the current arm?",
-        "Q-kinds",
-    ),
-    (
-        "Q-length",
-        _weighted("len"),
-        "Does it depend on the event's length?",
+        tuple(k for w in mr.ARM_WEIGHTS for k in _weighted(w)),
+        "Does the response depend on how much of the event represents the arm of "
+        "the current well, the arm of the previous well, the trunk arm of the "
+        "same patch, the trunk arms of the other patches (each instead of the "
+        "other wells' arms) and arms not visited recently?",
         "Q-kinds",
     ),
     (
@@ -569,9 +594,11 @@ _QUESTIONS = (
     ),
 )
 
-#: The joint model: Q-kinds and the terms of Q-lfp-only, Q-content, Q-length
-#: and Q-reward.
-_JOINT_OF = ("Q-lfp-only", "Q-content", "Q-length", "Q-reward")
+#: The joint model: Q-kinds and the terms of Q-lfp-only, Q-content and
+#: Q-reward. The event's length is in no model of the series (the project
+#: lead, 2026-12-03, 16:40 PST "5. Take it out", 16:53 "Standalone length
+#: can go").
+_JOINT_OF = ("Q-lfp-only", "Q-content", "Q-reward")
 
 
 def _series() -> dict[str, MpfcModel]:
@@ -637,12 +664,16 @@ def on_base(model: str | MpfcModel, base: Literal["B0", "B5"]) -> MpfcModel:
     )
 
 
-#: The variants that are fitted: every question model and the joint model on
-#: the session base B0, and Q-kinds on B5.
+#: The variants that are fitted: every question model but the matched-count
+#: control, and the joint model, on the session base B0, and Q-kinds on B5.
 VARIANTS: dict[str, MpfcModel] = {
     m.name: m
     for m in (
-        *(on_base(name, "B0") for name, s in MODELS.items() if s.layer != "base"),
+        *(
+            on_base(name, "B0")
+            for name, s in MODELS.items()
+            if s.layer != "base" and name != MATCHED
+        ),
         on_base("Q-kinds", "B5"),
     )
 }
