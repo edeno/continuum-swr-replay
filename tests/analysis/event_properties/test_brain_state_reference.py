@@ -13,7 +13,7 @@ from continuum_swr_replay.analysis.event_properties.brain_state_reference import
 
 def frame() -> pd.DataFrame:
     # 10 running bins (theta 2), 10 quiet rest bins (theta -1), 5 rest bins in an
-    # event (theta 5), 5 rest bins in excluded time (theta 9), 5 bins at 6 cm/s
+    # event (theta 5), 5 rest bins in excluded time (theta 9), 5 bins at 6 cm/s (running, theta 0)
     speed = np.r_[np.full(10, 20.0), np.full(20, 1.0), np.full(5, 6.0)]
     theta = np.r_[
         np.full(10, 2.0),
@@ -43,9 +43,9 @@ def everywhere(dot: pd.DataFrame) -> np.ndarray:
     return np.ones(len(dot), dtype=bool)
 
 
-def test_running_and_rest_exclude_events_excluded_time_and_middle_speeds():
+def test_running_and_rest_exclude_events_and_excluded_time():
     ref = brain_state_reference(frame(), everywhere(frame()))
-    assert ref["n_running_bins"] == 10
+    assert ref["n_running_bins"] == 15
     assert ref["n_rest_bins"] == 10
     assert ref["theta_running_median"] == 2.0
     assert ref["theta_rest_median"] == -1.0
@@ -66,13 +66,13 @@ def test_quiet_rest_is_the_rest_inside_a_well_visit():
     dot.loc[15:19, "theta_power_zscore"] = 3.0  # rest outside every visit
     in_visit = np.arange(len(dot)) < 15
     masks = regime_masks(dot, in_visit)
-    np.testing.assert_array_equal(np.flatnonzero(masks["running"]), np.arange(10))
+    np.testing.assert_array_equal(np.flatnonzero(masks["running"]), np.r_[0:10, 30:35])
     np.testing.assert_array_equal(np.flatnonzero(masks["rest"]), np.arange(10, 15))
     ref = brain_state_reference(dot, in_visit)
     assert ref["n_rest_bins"] == 5
     assert ref["n_rest_bins_outside_visit"] == 5
     assert ref["theta_rest_median"] == -1.0
-    assert ref["n_running_bins"] == 10
+    assert ref["n_running_bins"] == 15
 
 
 def test_the_visit_mask_must_be_one_bool_per_bin():
@@ -84,7 +84,7 @@ def test_the_visit_mask_must_be_one_bool_per_bin():
 
 def test_regime_masks():
     masks = regime_masks(frame(), everywhere(frame()))
-    np.testing.assert_array_equal(np.flatnonzero(masks["running"]), np.arange(10))
+    np.testing.assert_array_equal(np.flatnonzero(masks["running"]), np.r_[0:10, 30:35])
     np.testing.assert_array_equal(np.flatnonzero(masks["rest"]), np.arange(10, 20))
 
 

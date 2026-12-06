@@ -61,7 +61,7 @@ def brain_state_values(
 
     Each event's value is its mean over its bins of the epoch's z-scored signal
     (the event table's ``theta_z``, ``ripple_power_z``, ``mua_rate_z``); the
-    references are each epoch's median during running (>10 cm/s) and quiet rest
+    references are each epoch's median during running (at or above 4 cm/s) and quiet rest
     (<4 cm/s, in no event), on the same scale (``brain_state_reference``). An
     event is theta-like when its theta reaches its epoch's running median.
     """

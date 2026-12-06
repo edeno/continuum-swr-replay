@@ -114,8 +114,8 @@ def main(argv: Sequence[str] | None = None) -> None:
             ),
             "local_error": "time bins with Local_prob above 0.5 outside "
             "excluded time; abs(ahead_behind_distance), cm",
-            "state_fractions": "mean state probability over bins faster "
-            "(moving) or slower (immobile) than 4 cm/s, outside excluded time; "
+            "state_fractions": "mean state probability over bins at or above "
+            "(moving) or below (immobile) 4 cm/s, outside excluded time; "
             "the immobile bins only those inside a well visit",
             "calibration": "median abs(ahead_behind_distance) per 0.1-wide "
             "Local_prob bin, outside excluded time",

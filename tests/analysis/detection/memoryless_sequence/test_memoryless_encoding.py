@@ -16,9 +16,9 @@ from non_local_detector.environment import Environment
 from continuum_swr_replay.analysis.detection.memoryless_sequence import encoding
 from continuum_swr_replay.analysis.detection.memoryless_sequence.encoding import (
     DECODER,
+    ENCODING_MINIMUM_SPEED_CM_PER_S,
     PAPER,
     POSITION_STD_CM,
-    RUNNING_SPEED_CM_PER_S,
     encoding_settings,
     epoch_encoding_model,
     running_encoding_model,
@@ -250,5 +250,5 @@ def test_an_unknown_rule_is_refused():
 def test_the_papers_settings_are_recorded():
     settings = encoding_settings(PAPER)
 
-    assert settings["running_speed_cm_per_s"] == RUNNING_SPEED_CM_PER_S == 10.0
+    assert settings["running_speed_cm_per_s"] == ENCODING_MINIMUM_SPEED_CM_PER_S == 10.0
     assert settings["position_std_cm"] == POSITION_STD_CM == 8.0

@@ -148,7 +148,7 @@ def state_fraction_values(sessions: pd.DataFrame, source: str) -> list[Value]:
     """Question 2a.6: the decoder's state fractions while the animal moves (the
     decoder-validation figure's bars)."""
     make = value_factory(state_fraction_values, source, TAGS["state_fractions"])
-    return _state_fraction_values(make, sessions, "moving", "bins faster than 4 cm/s")
+    return _state_fraction_values(make, sessions, "moving", "bins at or above 4 cm/s")
 
 
 def immobile_state_fraction_values(sessions: pd.DataFrame, source: str) -> list[Value]:

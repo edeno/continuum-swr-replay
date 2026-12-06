@@ -38,10 +38,10 @@ from continuum_swr_replay.decoding.results import load_saved_detector
 
 __all__ = [
     "DECODER",
+    "ENCODING_MINIMUM_SPEED_CM_PER_S",
     "ENCODINGS",
     "PAPER",
     "POSITION_STD_CM",
-    "RUNNING_SPEED_CM_PER_S",
     "encoding_settings",
     "epoch_encoding_model",
     "running_encoding_model",
@@ -54,9 +54,13 @@ DECODER = "decoder"
 """Encoding rule: the non-local decoder's saved model, unchanged."""
 ENCODINGS = (PAPER, DECODER)
 
-RUNNING_SPEED_CM_PER_S = 10.0
-"""Training bins must be faster than this, cm/s: the paper's running periods
-(Widloski & Foster 2025, Methods, "> 10 cm/s")."""
+ENCODING_MINIMUM_SPEED_CM_PER_S = 10.0
+"""Training bins must be strictly faster than this, cm/s: the published
+Widloski and Foster detector's rule (2025, Methods, "> 10 cm/s"). It is
+deliberately not the project's running definition (speed at or above
+``DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC``, 4 cm/s). The settings key and the
+parameters below keep the name ``running_speed_cm_per_s``: a run's manifest
+records the key, and a rerun under the same run id compares it."""
 POSITION_STD_CM = 8.0
 """The position kernel's SD, cm: the paper's 8 cm Gaussian smoothing (Widloski &
 Foster 2025, Methods; the vendored Mallory code gives 4 cm)."""
@@ -80,7 +84,7 @@ def encoding_settings(encoding: str) -> dict[str, Any]:
             "rule": PAPER,
             "training": "the decoder's training bins (outside SWR events and the "
             "artifact mask) with head speed above running_speed_cm_per_s",
-            "running_speed_cm_per_s": RUNNING_SPEED_CM_PER_S,
+            "running_speed_cm_per_s": ENCODING_MINIMUM_SPEED_CM_PER_S,
             "position_std_cm": POSITION_STD_CM,
             "source": "Widloski & Foster (2025), Methods",
         }
@@ -95,7 +99,7 @@ def encoding_settings(encoding: str) -> dict[str, Any]:
 def running_training_mask(
     is_training: NDArray,
     speed: NDArray,
-    running_speed_cm_per_s: float = RUNNING_SPEED_CM_PER_S,
+    running_speed_cm_per_s: float = ENCODING_MINIMUM_SPEED_CM_PER_S,
 ) -> NDArray[np.bool_]:
     """The decoder's training bins at which the animal runs.
 
@@ -130,7 +134,7 @@ def running_encoding_model(
     spike_waveform_features: list[NDArray],
     is_training: NDArray,
     *,
-    running_speed_cm_per_s: float = RUNNING_SPEED_CM_PER_S,
+    running_speed_cm_per_s: float = ENCODING_MINIMUM_SPEED_CM_PER_S,
     position_std_cm: float = POSITION_STD_CM,
 ) -> tuple[dict, dict[str, Any]]:
     """The decoder's detector refitted on its running training bins.

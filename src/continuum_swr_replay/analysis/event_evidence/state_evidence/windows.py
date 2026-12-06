@@ -23,7 +23,6 @@ STATES = ("Local", "No-Spike", "Non-Local Continuous", "Non-Local Fragmented")
 """The decoder's states, in its own order."""
 
 REGIMES = ("immobile", "running")
-RUNNING_ABOVE_CM_S = 10.0
 
 Seed = int | Sequence[int | str]
 """A random stream's name: a base seed, optionally followed by keys."""
@@ -57,7 +56,10 @@ def with_keys(seed: Seed, *keys: int | str) -> tuple[int | str, ...]:
 
 
 def regimes(head_speed: NDArray) -> NDArray:
-    """Each bin's speed regime: ``"immobile"`` < 4 cm/s, ``"running"`` > 10.
+    """Each bin's speed regime: ``"immobile"`` below 4 cm/s, ``"running"`` at or above.
+
+    The split is the project's: immobile is strictly below
+    ``DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`` and running is at or above it.
 
     Parameters
     ----------
@@ -67,12 +69,13 @@ def regimes(head_speed: NDArray) -> NDArray:
     Returns
     -------
     regime : ndarray of str, shape (n_time,)
-        ``""`` between the two, and where the speed is not finite.
+        ``""`` where the speed is not finite.
     """
     speed = np.asarray(head_speed, dtype=float)
     out = np.full(speed.shape, "", dtype="<U8")
-    out[speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC] = "immobile"
-    out[speed > RUNNING_ABOVE_CM_S] = "running"
+    finite = np.isfinite(speed)
+    out[finite & (speed < DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)] = "immobile"
+    out[finite & (speed >= DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC)] = "running"
     return out
 
 

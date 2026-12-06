@@ -91,7 +91,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "session_cache": session_cache_record(table["epoch_id"]),
             "n_epochs": len(table),
             "epochs": table["epoch_id"].tolist(),
-            "running": "head_speed above 10 cm/s, outside excluded time",
+            "running": "head_speed at or above 4 cm/s, outside excluded time",
             "rest": "head_speed below 4 cm/s, in no non-local, SWR or MUA event, "
             "inside a well visit (first poke-in to final poke-out), outside "
             "excluded time",

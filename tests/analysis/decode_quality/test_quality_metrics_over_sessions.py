@@ -76,10 +76,10 @@ def _three_sessions() -> pd.DataFrame:
         [
             # a: moving local 1, 1; immobile local 1, 1, 0 (mean 2/3).
             _session("a", [10, 10, 1, 1, 1], [1, 1, 1, 1, 0]),
-            # b: moving local 0; immobile local 1, 0 (mean 1/2). A bin at the
-            # threshold (4 cm/s) is in neither bar, nor is a bin without a
-            # speed: counted as immobile, either would lower b's mean.
-            _session("b", [10, 2, 2, 4, np.nan], [0, 1, 0, 0, 0]),
+            # b: moving local 0, 1 (mean 1/2; the second is at the threshold,
+            # 4 cm/s, which is moving); immobile local 1, 0 (mean 1/2). A bin
+            # without a speed is in neither bar.
+            _session("b", [10, 2, 2, 4, np.nan], [0, 1, 0, 1, 0]),
             # c: moving local 1, 0 (mean 0.5); immobile local 0, and one more
             # immobile bin (local 1) that lies in excluded time.
             _session("c", [10, 10, 1, 1], [1, 0, 0, 1]),
@@ -98,7 +98,7 @@ def test_session_state_fractions_are_each_session_s_mean_probabilities():
     fractions = session_state_fractions(_three_sessions())
 
     assert fractions["animal"].tolist() == ["a", "b", "c"]
-    np.testing.assert_allclose(fractions["moving_Local_prob"], [1.0, 0.0, 0.5])
+    np.testing.assert_allclose(fractions["moving_Local_prob"], [1.0, 0.5, 0.5])
     np.testing.assert_allclose(fractions["immobile_Local_prob"], [2 / 3, 0.5, 0.0])
     np.testing.assert_allclose(
         fractions["immobile_Non-Local_Continuous_prob"], [1 / 3, 0.5, 1.0]
@@ -152,7 +152,7 @@ def test_session_decoder_quality_joins_the_error_and_the_fractions_per_session()
     # b's one bin with Local above 0.5 is 6 cm off; a's and c's Local bins
     # outside excluded time are 2 cm off
     np.testing.assert_allclose(quality["median_error_cm"], [2.0, 6.0, 2.0])
-    np.testing.assert_allclose(quality["moving_Local_prob"], [1.0, 0.0, 0.5])
+    np.testing.assert_allclose(quality["moving_Local_prob"], [1.0, 0.5, 0.5])
 
 
 def test_state_fractions_are_session_means_then_the_mean_over_animals():
@@ -160,10 +160,10 @@ def test_state_fractions_are_session_means_then_the_mean_over_animals():
 
     assert fractions.index.tolist() == ["moving", "immobile"]
     assert fractions.columns.tolist() == list(STATE_PROBABILITY_COLUMNS)
-    # One session per animal. Moving: 1, 0, 0.5 -> 0.5.
+    # One session per animal. Moving: 1, 0.5, 0.5 -> 2/3.
     np.testing.assert_allclose(
         fractions.loc["moving", ["Local_prob", "Non-Local_Continuous_prob"]],
-        [0.5, 0.5],
+        [2 / 3, 1 / 3],
     )
     # Immobile: a 2/3, b 1/2 and c 0 -> 7/18 (the median over the sessions
     # would be 1/2).

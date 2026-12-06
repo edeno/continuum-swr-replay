@@ -158,7 +158,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "excluded time; windows of the event's number of bins, "
                 "uniform over every such window of the epoch",
                 "theta_like": "window mean of theta_power_zscore at or above the "
-                "epoch's median running theta (above 10 cm/s)",
+                "epoch's median running theta (at or above 4 cm/s)",
             },
             indent=1,
             final_newline=True,

@@ -7,7 +7,7 @@ this gives one epoch's levels during running and during quiet rest, so an event
 can be read against them: an event whose theta reaches the running level is
 theta-like.
 
-- **Running**: bins above 10 cm/s (``state_evidence.windows.regimes``).
+- **Running**: bins at or above 4 cm/s (``state_evidence.windows.regimes``).
 - **Quiet rest**: bins below 4 cm/s that are in no non-local, SWR or MUA event,
   inside a well visit (from the first poke-in at a well to the final poke-out;
   ``event_definition.well_visits.in_well_visit``), the time the analyzed
@@ -55,7 +55,7 @@ def regime_masks(
 ) -> dict[str, NDArray[np.bool_]]:
     """The running and quiet-rest bins of a decode frame.
 
-    Running: above 10 cm/s; quiet rest: below 4 cm/s, in no non-local, SWR or
+    Running: at or above 4 cm/s; quiet rest: below 4 cm/s, in no non-local, SWR or
     MUA event (:data:`EVENT_COLUMNS`) and inside a well visit; neither in
     excluded time.
 
