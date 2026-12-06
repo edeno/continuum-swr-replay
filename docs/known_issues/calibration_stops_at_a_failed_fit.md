@@ -5,8 +5,8 @@ penalties: since the convention's thirty-second round (2026-11-29) every curve o
 series has its penalty chosen by REML in each unit's fit, and the rate model's calibration
 code is removed. It stays open for the other users of the calibration.
 **Affects:** the declared-penalty calibration (`analysis/regression/calibration.py`,
-`log_penalty_for_edf`), which `scripts/checks/simulate_declared_penalty.py`,
-`scripts/checks/time_regression_fitter.py` and `scripts/checks/_regression_reference.py` call.
+`log_penalty_for_edf`), which `scripts/checks/time_regression_fitter.py` and
+`scripts/checks/_regression_reference.py` call.
 
 ## What
 
@@ -14,8 +14,8 @@ code is removed. It stays open for the other users of the calibration.
 over the units of the fit is the target. At each trial penalty it fits every unit through
 `sessions.fit_sessions`. When a unit's FIRST fit ends neither converged nor with no finite
 maximum (for example "step limit reached"), `sessions.py`, `_Session.fit`, raises
-`ValueError("<unit>: at its first fit its fit ended as step limit reached, a numerical
-failure")`. Nothing in `calibration.py` catches it (it passes through `_term_edf` and the
+`NumericalFitFailure` (a `UnitFitRefused`, a `ValueError`; the message is
+"<unit>: at its first fit its fit ended as step limit reached, a numerical failure"). Nothing in `calibration.py` catches it (it passes through `_term_edf` and the
 search's `at`), so the whole calibration stops. A unit whose fit is tried and not kept, or in
 which the term is left out, has an edf of NaN and drops out of the median; a unit whose first
 fit fails does not drop out: it stops the search.
