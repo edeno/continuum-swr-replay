@@ -27,7 +27,7 @@ from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
     rate_series_comparison as rc,
@@ -35,8 +35,8 @@ from continuum_swr_replay.analysis.replay_models.rate import (
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._visit_rate_cohorts import planted_cohort
 
-from .content.test_content_series_comparison import KEYS as CONTENT_KEYS
-from .content.test_content_series_comparison import _drawn
+from .content.test_comparison import KEYS as CONTENT_KEYS
+from .content.test_comparison import _drawn
 
 DAY = vr.VisitRateSettings(fit_by="day")
 #: The folds' penalties of the tests that are not about them.

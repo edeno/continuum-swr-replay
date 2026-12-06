@@ -7,7 +7,6 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 
@@ -78,19 +77,19 @@ def _event(
             roles.append("other_leaf")
     return pd.DataFrame(
         {
-            cs.UNIT: event,
-            cs.VISIT: float(visit),
-            cs.ARM: list(ALL_ARMS),
-            cs.ROLE: roles,
-            cs.CUR: [float(a == current) for a in ALL_ARMS],
-            cs.RESPONSE: shares,
-            cs.ARRIVAL: t_arr,
-            cs.LEAVING: t_leave,
-            cs.EVENT_START: 100.0 * visit + t_arr,
-            cs.EVENT_END: 100.0 * visit + t_arr + length,
+            cc.UNIT: event,
+            cc.VISIT: float(visit),
+            cc.ARM: list(ALL_ARMS),
+            cc.ROLE: roles,
+            cc.CUR: [float(a == current) for a in ALL_ARMS],
+            cc.RESPONSE: shares,
+            cc.ARRIVAL: t_arr,
+            cc.LEAVING: t_leave,
+            cc.EVENT_START: 100.0 * visit + t_arr,
+            cc.EVENT_END: 100.0 * visit + t_arr + length,
             cc.REWARD: float(rew),
             cc.VISIT_REWARDED: float(rewarded),
-            cs.KIND: "No SWR",
+            cc.KIND: "No SWR",
         }
     )
 
@@ -220,7 +219,7 @@ def test_the_summary_over_animals_is_the_mean_of_the_animals_with_a_value():
 def test_an_event_with_no_clock_value_enters_no_cell_and_is_counted():
     key = ("a1", "20200101", "02_r1")
     rows = _hand_session()
-    rows.loc[rows[cs.UNIT] == 3, cs.ARRIVAL] = np.nan  # the event 30 s in
+    rows.loc[rows[cc.UNIT] == 3, cc.ARRIVAL] = np.nan  # the event 30 s in
     table = ps.observed_shares({key: rows}, "arrival", min_events=1)
     assert table.loc[table["state"] == "all", "events"].sum() == 3
     open_cell = table[(table["cell"] == ps.OPEN_CELL) & (table["state"] == "all")]
@@ -239,7 +238,7 @@ def test_each_event_keeps_its_own_kind_in_a_frame_of_both_kinds():
     rows = pd.concat(
         [
             _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0),
-            _event(1, 0, 0, None, one[3], 0.5, 2.0, 0, 0).assign(**{cs.KIND: "SWR"}),
+            _event(1, 0, 0, None, one[3], 0.5, 2.0, 0, 0).assign(**{cc.KIND: "SWR"}),
         ],
         ignore_index=True,
     )
@@ -268,8 +267,8 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     rows = _hand_session()
     # event 1 to the arrival cell of event 0 (0.5 s): one cell, two events,
     # one with a previous arm (share 0.5) and one without
-    rows.loc[rows[cs.UNIT] == 1, cc.REWARD] = 0.0
-    rows.loc[rows[cs.UNIT] == 1, cc.VISIT_REWARDED] = 0.0
+    rows.loc[rows[cc.UNIT] == 1, cc.REWARD] = 0.0
+    rows.loc[rows[cc.UNIT] == 1, cc.VISIT_REWARDED] = 0.0
     table = ps.observed_shares({key: rows}, "arrival", min_events=1)
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
     np.testing.assert_allclose(row["share_previous"], 0.5)
@@ -329,13 +328,13 @@ def _recency_rows(animal_shift=0.0):
     ):
         rows.append(
             {
-                cs.UNIT: event,
-                cs.VISIT: float(visit),
-                cs.KIND: "SWR",
+                cc.UNIT: event,
+                cc.VISIT: float(visit),
+                cc.KIND: "SWR",
                 cc.OTH: float(oth),
                 cc.NEVER_X_OTH: float(never) if oth else 0.0,
-                cs.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
-                cs.RESPONSE: share,
+                cc.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
+                cc.RESPONSE: share,
             }
         )
     return pd.DataFrame(rows)
@@ -366,13 +365,13 @@ def test_the_recency_shares_read_each_visited_other_well_arm_per_arm():
 
 def test_the_recency_shares_read_another_share_column_in_the_same_cells():
     """``share`` names the rows' column read in place of the observed share
-    (the model's predicted share, ``content_series_checks.PREDICTED``): the
+    (the model's predicted share, ``content.checks.PREDICTED``): the
     same cells and counts, that column's means."""
     key = ("a1", "20200101", "02_r1")
     rows = _recency_rows()
     observed = ps.observed_recency_shares({key: rows}, min_events=2)
     other = ps.observed_recency_shares(
-        {key: rows.assign(p=rows[cs.RESPONSE] / 2)}, min_events=2, share="p"
+        {key: rows.assign(p=rows[cc.RESPONSE] / 2)}, min_events=2, share="p"
     )
     pd.testing.assert_frame_equal(
         other.drop(columns="share"), observed.drop(columns="share")
@@ -420,7 +419,7 @@ def test_a_width_gives_wider_cells_over_the_same_range():
 
 def _with_oth(rows: pd.DataFrame) -> pd.DataFrame:
     """The ``oth`` column of the hand rows: the other leaf arms."""
-    return rows.assign(**{cc.OTH: (rows[cs.ROLE] == "other_leaf").astype(float)})
+    return rows.assign(**{cc.OTH: (rows[cc.ROLE] == "other_leaf").astype(float)})
 
 
 def test_the_previous_arm_ratio_by_hand():
@@ -455,8 +454,8 @@ def test_the_previous_arm_ratio_by_hand():
     )
     a2 = _event(0, 0, 1, 0, 0.1 * one[0] + 0.2 * one[2:6].sum(0) + 0.1 * one[1],
                 0.2, 2.0, 0, 0)  # fmt: skip
-    a2.loc[a2[cs.ARM] == 0, cs.RESPONSE] = 0.1
-    a2.loc[a2[cs.ARM].isin([2, 3, 4, 5]), cs.RESPONSE] = [0.2, 0.2, 0.2, 0.2]
+    a2.loc[a2[cc.ARM] == 0, cc.RESPONSE] = 0.1
+    a2.loc[a2[cc.ARM].isin([2, 3, 4, 5]), cc.RESPONSE] = [0.2, 0.2, 0.2, 0.2]
     cohort = {
         ("a1", "20200101", "02_r1"): _with_oth(a1),
         ("a2", "20200101", "02_r1"): _with_oth(a2),
@@ -484,7 +483,7 @@ def test_each_event_counts_the_arms_of_each_class():
     none) and 3 when it lies there; a class the event lacks 0."""
     one = np.eye(9)
     events = ps.event_class_shares(_hand_session())
-    arms = events.set_index(cs.UNIT)[[f"arms_{c}" for c in ps.ARM_CLASSES]]
+    arms = events.set_index(cc.UNIT)[[f"arms_{c}" for c in ps.ARM_CLASSES]]
     assert arms.loc[0].tolist() == [1, 0, 1, 1, 4, 2]
     assert arms.loc[1].tolist() == [1, 1, 0, 1, 4, 2]
     other = ps.event_class_shares(_event(4, 2, 3, 4, one[0], 0.5, 2.0, 0, 0))
@@ -522,14 +521,14 @@ def test_the_per_arm_share_is_each_events_class_share_over_its_arms():
 
 def test_the_shares_of_another_column_are_made_as_the_observed_ones():
     """``share`` names the rows' column read (the model's predicted share in
-    place of the observed one, ``content_series_checks.PREDICTED``): the same
+    place of the observed one, ``content.checks.PREDICTED``): the same
     cells and classes; the table equals the observed one when the column
     equals the response, and a uniform predicted share is 1/9 per arm."""
     key = ("a1", "20200101", "02_r1")
     rows = _hand_session()
     observed = ps.observed_shares({key: rows}, "arrival", min_events=1)
     same = ps.observed_shares(
-        {key: rows.assign(predicted=rows[cs.RESPONSE])},
+        {key: rows.assign(predicted=rows[cc.RESPONSE])},
         "arrival",
         min_events=1,
         share="predicted",
@@ -559,7 +558,7 @@ def _random_session(seed: int, n_events: int = 60) -> pd.DataFrame:
             e, e // 3, current, previous, shares,
             float(rng.uniform(0, 9)), float(rng.uniform(0, 4)), 1, 1,
         )  # fmt: skip
-        rows[cs.KIND] = "SWR" if e % 2 else "No SWR"
+        rows[cc.KIND] = "SWR" if e % 2 else "No SWR"
         parts.append(rows)
     return pd.concat(parts, ignore_index=True)
 
@@ -589,7 +588,7 @@ def test_the_merged_first_cell_is_the_mean_over_its_events():
                 & (ends["axis"] == "arrival"),
                 "first_cell_end_s",
             ]
-            mine = events[(events["kind"] == kind) & (events[cs.ARRIVAL] < end)]
+            mine = events[(events["kind"] == kind) & (events[cc.ARRIVAL] < end)]
             (row,) = merged[
                 (merged["animal"] == key[0])
                 & (merged["kind"] == kind)
@@ -673,7 +672,7 @@ def test_the_stacked_shares_sum_to_one_and_count_a_missing_class_as_zero():
     means = []
     for rows in cohort.values():
         events = ps.event_class_shares(rows)
-        mine = events[(events["kind"] == "SWR") & (events[cs.ARRIVAL] < row.cell_end_s)]
+        mine = events[(events["kind"] == "SWR") & (events[cc.ARRIVAL] < row.cell_end_s)]
         means.append(mine[list(ps.ARM_CLASSES)].fillna(0.0).mean())
     expected = pd.concat(means, axis=1).mean(axis=1)
     for c in ps.ARM_CLASSES:

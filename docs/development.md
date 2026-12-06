@@ -132,8 +132,8 @@ tests/                     # pytest suite — see tests/README.md
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
 > **Each series' models are one table in its module**: the rate series'
 > `visit_rate.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`,
-> mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content_series.MODELS`
-> (`src/continuum_swr_replay/analysis/replay_models/content/content_series.py`,
+> mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content.models.MODELS`
+> (`src/continuum_swr_replay/analysis/replay_models/content/models.py`,
 > [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/mpfc_series.py`,
 > [docs/mpfc_series.md](mpfc_series.md)). The older behavior model families (the content ladders and
 > contrasts, choice, stay/leave, the ripple-power model, the stop statistics) were retired on 2026-12-05

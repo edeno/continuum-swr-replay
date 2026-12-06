@@ -16,7 +16,6 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders.constants import (
     LEAF_ARMS,
@@ -71,15 +70,15 @@ def content_rows(stretch) -> pd.DataFrame:
                     "animal": visit["animal"],
                     "session_date": visit["session_date"],
                     "epoch": visit["epoch"],
-                    cs.KIND: kind,
-                    cs.UNIT: event_id,
-                    cs.VISIT: float(visit[vr.UNIT]),
-                    cs.ARM: arm,
-                    cs.ROLE: role,
-                    cs.RESPONSE: share,
-                    cs.ARRIVAL: offset,
-                    cs.LEAVING: float(visit["duration_s"]) - offset,
-                    cs.ARM_REWARD_LAGS[0]: (
+                    cc.KIND: kind,
+                    cc.UNIT: event_id,
+                    cc.VISIT: float(visit[vr.UNIT]),
+                    cc.ARM: arm,
+                    cc.ROLE: role,
+                    cc.RESPONSE: share,
+                    cc.ARRIVAL: offset,
+                    cc.LEAVING: float(visit["duration_s"]) - offset,
+                    cc.ARM_REWARD_LAGS[0]: (
                         0.0
                         if not earlier
                         else (0.5 if visits.loc[earlier[-1], "rewarded"] else -0.5)
@@ -88,15 +87,15 @@ def content_rows(stretch) -> pd.DataFrame:
                         leaf and i >= 7 and WELL_PATCH_MAPPING[arm] == 2
                     ),
                     cc.OTH: float(role == "other_leaf"),
-                    cs.VALUE_ARM: 0.1 * arm if leaf else 0.0,
-                    cs.UNCERT_ARM: 0.01 * arm if leaf else 0.0,
-                    cs.SINCE_VISIT: (
+                    cc.VALUE_ARM: 0.1 * arm if leaf else 0.0,
+                    cc.UNCERT_ARM: 0.01 * arm if leaf else 0.0,
+                    cc.SINCE_VISIT: (
                         np.log(np.clip(i - earlier[-1] if earlier else 200, 1, 200))
                         if role == "other_leaf"
                         else 0.0
                     ),
                 }
-                for k, column in enumerate(cs.ARM_VISIT_LAGS, start=1):
+                for k, column in enumerate(cc.ARM_VISIT_LAGS, start=1):
                     row[column] = float(role == "other_leaf" and len(earlier) >= k)
                 rows.append(row)
     return pd.DataFrame(rows)

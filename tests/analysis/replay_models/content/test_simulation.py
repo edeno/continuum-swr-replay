@@ -7,15 +7,18 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models import visit_covariates
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
+from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_noise as cn,
+    noise as cn,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_simulation as sim,
+    simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
+    summaries as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._content_series_tables import synthetic_sessions
@@ -52,19 +55,19 @@ def test_drawn_shares_sum_to_one_per_event_and_only_the_response_changes(cohort)
     drawn = _draw(cohort, "every_effect")
     assert list(drawn) == sorted(sessions)
     for key, rows in drawn.items():
-        totals = rows.groupby(cs.UNIT)[cs.RESPONSE].sum()
+        totals = rows.groupby(cc.UNIT)[cc.RESPONSE].sum()
         np.testing.assert_allclose(totals, 1.0)
         pd.testing.assert_frame_equal(
-            rows.drop(columns=cs.RESPONSE), sessions[key].drop(columns=cs.RESPONSE)
+            rows.drop(columns=cc.RESPONSE), sessions[key].drop(columns=cc.RESPONSE)
         )
-        assert not np.allclose(rows[cs.RESPONSE], sessions[key][cs.RESPONSE])
+        assert not np.allclose(rows[cc.RESPONSE], sessions[key][cc.RESPONSE])
 
 
 def test_seeds_reproduce_and_differ(cohort):
     a, b, c = (_draw(cohort, "every_effect", seed=s) for s in (1, 1, 2))
     for key in a:
-        np.testing.assert_array_equal(a[key][cs.RESPONSE], b[key][cs.RESPONSE])
-    assert any(not np.array_equal(a[k][cs.RESPONSE], c[k][cs.RESPONSE]) for k in a)
+        np.testing.assert_array_equal(a[key][cc.RESPONSE], b[key][cc.RESPONSE])
+    assert any(not np.array_equal(a[k][cc.RESPONSE], c[k][cc.RESPONSE]) for k in a)
     sessions = cohort.kind_rows("No SWR")
     t1 = sim.truth_table(sessions, "every_effect", seed=1, settings=SETTINGS)
     t2 = sim.truth_table(sessions, "every_effect", seed=1, settings=SETTINGS)
@@ -96,7 +99,7 @@ def test_the_mean_of_many_draws_of_one_event_is_its_expected_share(cohort):
     one = rows.iloc[middle : middle + 9]
     n = 4000
     copies = pd.concat([one] * n, ignore_index=True)
-    copies[cs.UNIT] = np.repeat(np.arange(n), 9)
+    copies[cc.UNIT] = np.repeat(np.arange(n), 9)
     sessions = {key: copies}
     context = sim.animal_context(sessions, seed=0)
     scenario = sim.SCENARIOS["every_effect"]
@@ -104,7 +107,7 @@ def test_the_mean_of_many_draws_of_one_event_is_its_expected_share(cohort):
     drawn = sim.draw_response(
         sessions, scenario, seed=0, reference_log_duration=np.log(0.08)
     )[key]
-    shares = drawn[cs.RESPONSE].to_numpy().reshape(n, 9)
+    shares = drawn[cc.RESPONSE].to_numpy().reshape(n, 9)
     se = shares.std(axis=0) / np.sqrt(n)
     assert np.all(np.abs(shares.mean(axis=0) - expected) <= 4 * se + 1e-9)
     # the event's expected shares are not flat: the test can fail
@@ -137,19 +140,19 @@ def test_a_planted_slope_is_b_per_raw_unit_and_b_times_the_unit_sd_per_sd(cohort
     truth = sim.truth_table(
         sessions, "value_only", seed=0, settings=SETTINGS, fit_bys=("animal", "day")
     )
-    b = sim.EFFECTS[cs.VALUE_KEY] / context.slope_sd[cs.VALUE_ARM]
+    b = sim.EFFECTS[content_models.VALUE_KEY] / context.slope_sd[cc.VALUE_ARM]
     np.testing.assert_allclose(_value(truth, "value_arm", "per_raw_unit"), b)
     # at the animal unit, per SD of its leaf rows is the planted size itself
     np.testing.assert_allclose(
-        _value(truth, "value_arm", "per_row_sd"), sim.EFFECTS[cs.VALUE_KEY]
+        _value(truth, "value_arm", "per_row_sd"), sim.EFFECTS[content_models.VALUE_KEY]
     )
     # at a day, b times the SD over that day's leaf rows of the deviation
     # within the event
     day_rows = pd.concat(
         [r for k, r in sessions.items() if k[1] == "20200102"], ignore_index=True
     )
-    deviation = cs.within_event_deviation(day_rows, cs.VALUE_ARM)
-    sd = float(np.std(deviation[day_rows[cs.LEAF] == 1]))
+    deviation = content_design.within_event_deviation(day_rows, cc.VALUE_ARM)
+    sd = float(np.std(deviation[day_rows[cc.LEAF] == 1]))
     day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == "20200102")]
     np.testing.assert_allclose(_value(day, "value_arm", "per_row_sd", "day"), b * sd)
     np.testing.assert_allclose(_value(truth, "uncert_arm", "per_raw_unit"), 0.0)
@@ -188,13 +191,16 @@ def test_every_reading_has_a_truth_row_on_its_grid(cohort):
     assert points[("lag_curves", "lag")] == set(map(float, vr.LAGS))
     assert points[("familiarity_curves", "lag")] == set(map(float, vr.LAGS))
     assert points[("recency_curves", "trials_since_last_visit")] == set(
-        map(float, cs.RECENCY_GRID)
+        map(float, content_design.RECENCY_GRID)
     )
-    assert points[("drift_curves", cs.TRIAL)] == set(vr.drift_grid())
-    assert points[("clock_curves", cs.ARRIVAL)] == set(
-        vr.clock_grid(cs.ARRIVAL, SETTINGS)
+    assert points[("drift_curves", cc.TRIAL)] == set(vr.drift_grid())
+    assert points[("clock_curves", cc.ARRIVAL)] == set(
+        vr.clock_grid(cc.ARRIVAL, SETTINGS)
     )
-    for count in (cs.SINCE_PATCH_SWITCH, cs.SINCE_RULE_CHANGE):
+    for count in (
+        visit_covariates.SINCE_PATCH_SWITCH,
+        visit_covariates.SINCE_RULE_CHANGE,
+    ):
         assert points[("count_effect_curves", count)] == set(
             map(float, vr.COUNT_GRID[:-1])
         )
@@ -205,18 +211,22 @@ def test_the_planted_curves_are_the_truth_where_they_are_planted(cohort):
     truth = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)
     animal = _length_adjusted(truth[truth["fit_by"] == "animal"])
     lag = animal[animal["reading"] == "lag_curves"]
-    np.testing.assert_allclose(lag["truth"], sim.EFFECTS[cs.HISTORY_KEY](lag["point"]))
+    np.testing.assert_allclose(
+        lag["truth"], sim.EFFECTS[content_models.HISTORY_KEY](lag["point"])
+    )
     count = animal[
         (animal["reading"] == "count_effect_curves")
-        & (animal["name"] == cs.SINCE_RULE_CHANGE)
+        & (animal["name"] == visit_covariates.SINCE_RULE_CHANGE)
     ]
     np.testing.assert_allclose(
-        count["truth"], sim.EFFECTS[cs.RULE_CHANGE_KEY](count["point"])
+        count["truth"], sim.EFFECTS[content_models.RULE_CHANGE_KEY](count["point"])
     )
     # the level after the change is the curve's mean over the rows it acts on
     rows = pd.concat(list(sessions.values()), ignore_index=True)
-    on = rows[cs.RULE_CHANGE_APPLIES] == 1
-    level = sim.EFFECTS[cs.RULE_CHANGE_KEY](rows.loc[on, cs.SINCE_RULE_CHANGE]).mean()
+    on = rows[cc.RULE_CHANGE_APPLIES] == 1
+    level = sim.EFFECTS[content_models.RULE_CHANGE_KEY](
+        rows.loc[on, visit_covariates.SINCE_RULE_CHANGE]
+    ).mean()
     np.testing.assert_allclose(_value(truth, "after_rule_change"), level)
     np.testing.assert_allclose(_value(truth, "rew:cur"), sim.MODERATE)
     # the role level at the animal: planted plus the mean day deviation
@@ -238,7 +248,7 @@ def test_the_draw_takes_the_calibrated_noise_of_its_kind(cohort):
         noise=one,
     )
     for rows in drawn.values():
-        assert np.isin(rows[cs.RESPONSE], (0.0, 1.0)).all()
+        assert np.isin(rows[cc.RESPONSE], (0.0, 1.0)).all()
 
 
 def test_a_session_of_another_animal_is_refused(cohort):
@@ -256,7 +266,7 @@ def test_the_planted_role_levels_are_on_the_role_rows_only(cohort):
     key = next(iter(sessions))
     rows = sessions[key]
     parts = sim.term_values(rows, sim.SCENARIOS["nothing"], context)
-    role = rows[cs.ROLE].to_numpy()
+    role = rows[cc.ROLE].to_numpy()
     for name in ("current", "previous"):
         np.testing.assert_array_equal(
             parts["role"][role == name], sim.ROLE_LEVELS[name]
@@ -304,8 +314,8 @@ def test_the_length_term_is_planted_on_the_role_rows(cohort):
     context = sim.animal_context(sessions, seed=0)
     rows = next(iter(sessions.values()))
     part = sim.term_values(rows, sim.SCENARIOS["nothing"], context)["length"]
-    role = rows[cs.ROLE].to_numpy()
-    length = rows[cs.LEN].to_numpy()
+    role = rows[cc.ROLE].to_numpy()
+    length = rows[cc.LEN].to_numpy()
     for name, slope in sim.LENGTH_SLOPES["SWR"].items():
         np.testing.assert_allclose(part[role == name], slope * length[role == name])
     assert not part[role == "other_leaf"].any()
@@ -315,7 +325,7 @@ def test_the_visit_deviation_is_shared_by_a_visits_events(cohort):
     rows = next(iter(cohort.kind_rows("No SWR").values()))
     v = sim.visit_deviation(rows, seed=0, kind="No SWR")
     keyed = pd.DataFrame(
-        {"visit": rows[cs.VISIT], "arm": rows[cs.ARM], "v": v}
+        {"visit": rows[cc.VISIT], "arm": rows[cc.ARM], "v": v}
     ).groupby(["visit", "arm"])["v"]
     assert (keyed.nunique() == 1).all()
     assert 0.3 < keyed.first().std() < 0.9  # VISIT_SD of No SWR
@@ -342,9 +352,9 @@ def test_the_value_slope_is_planted_within_the_event(cohort):
     scenario = sim.SCENARIOS["value_only"]
     context = sim.animal_context(sessions, seed=0)
     for rows in sessions.values():
-        planted = sim.term_values(rows, scenario, context)[cs.VALUE_KEY]
-        events = rows[cs.UNIT].to_numpy()
-        leaf = rows[cs.LEAF].to_numpy() == 1
+        planted = sim.term_values(rows, scenario, context)[content_models.VALUE_KEY]
+        events = rows[cc.UNIT].to_numpy()
+        leaf = rows[cc.LEAF].to_numpy() == 1
         # zero on the trunk rows, summing to zero over each event's leaf rows
         assert not planted[~leaf].any()
         sums = pd.Series(planted[leaf]).groupby(events[leaf]).sum()
@@ -366,7 +376,7 @@ def test_the_fit_recovers_the_planted_value_slope_and_role_levels(seed):
         seed=seed,
         reference_log_duration=cohort.reference_log_duration,
     )
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         drawn, model="Q-value", kind="No SWR", settings=SETTINGS
     )
     truth = sim.truth_table(sessions, "value_only", seed=seed, settings=SETTINGS)
@@ -384,14 +394,16 @@ def test_a_days_role_level_holds_its_deviation_and_its_curves_remainders(cohort)
     day = "20200101"
     rows = [r for k, r in sessions.items() if k[1] == day]
     parts = [sim.term_values(r, scenario, context) for r in rows]
-    cur = np.concatenate([r[cs.CUR].to_numpy() == 1 for r in rows])
-    visited = np.concatenate([r[cs.OTH_VISITED].to_numpy() == 1 for r in rows])
+    cur = np.concatenate([r[cc.CUR].to_numpy() == 1 for r in rows])
+    visited = np.concatenate([r[cc.OTH_VISITED].to_numpy() == 1 for r in rows])
 
     def joined(name):
         return np.concatenate([p[name] for p in parts])
 
-    on_cur = sum(joined(n)[cur].mean() for n in ("arrival", "leaving", cs.DRIFT_KEY))
-    on_visited = joined(cs.RECENCY_KEY)[visited].mean()
+    on_cur = sum(
+        joined(n)[cur].mean() for n in ("arrival", "leaving", content_models.DRIFT_KEY)
+    )
+    on_visited = joined(content_models.RECENCY_KEY)[visited].mean()
     assert abs(on_cur) > 1e-3 and abs(on_visited) > 1e-4  # the test can fail
     deviation = context.day_deviation[day]
     of_day = truth[(truth["fit_by"] == "day") & (truth["session_date"] == day)]
@@ -407,7 +419,7 @@ def test_a_days_role_level_holds_its_deviation_and_its_curves_remainders(cohort)
     # which the familiarity curve holds at lag 1 (every visited arm has a
     # visit 1 back, a never-visited arm none; decision C11)
     familiar = of_day[of_day["reading"] == "familiarity_curves"].set_index("point")
-    planted = sim.EFFECTS[cs.FAMILIARITY_KEY](familiar.index.to_numpy())
+    planted = sim.EFFECTS[content_models.FAMILIARITY_KEY](familiar.index.to_numpy())
     np.testing.assert_allclose(
         familiar["truth"].to_numpy() - planted,
         np.where(familiar.index == 1.0, on_visited, 0.0),
@@ -419,10 +431,10 @@ def test_the_recency_curve_is_planted_on_the_visited_other_leaf_rows_only(cohort
     scenario = sim.SCENARIOS["recency_only"]
     context = sim.animal_context(sessions, seed=0)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    visited = pooled[cs.OTH_VISITED].to_numpy() == 1
+    visited = pooled[cc.OTH_VISITED].to_numpy() == 1
     planted = np.concatenate(
         [
-            sim.term_values(r, scenario, context)[cs.RECENCY_KEY]
+            sim.term_values(r, scenario, context)[content_models.RECENCY_KEY]
             for r in sessions.values()
         ]
     )
@@ -442,14 +454,14 @@ def test_uncertainty_only_plants_the_restricted_slope_by_hand(cohort, kind, size
     the recency curve's is zero."""
     sessions = cohort.kind_rows(kind)
     scenario = sim.SCENARIOS["uncertainty_only"]
-    assert scenario.planted == (cs.UNCERTAINTY_VISITED_KEY,)
+    assert scenario.planted == (content_models.UNCERTAINTY_VISITED_KEY,)
     context = sim.animal_context(sessions, seed=0)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
 
     def by_hand(rows):
-        on = rows[cs.OTH_VISITED].to_numpy() == 1
-        u = rows[cs.UNCERT_ARM].to_numpy(dtype=float)
-        frame = pd.DataFrame({"e": rows[cs.UNIT].to_numpy()[on], "u": u[on]})
+        on = rows[cc.OTH_VISITED].to_numpy() == 1
+        u = rows[cc.UNCERT_ARM].to_numpy(dtype=float)
+        frame = pd.DataFrame({"e": rows[cc.UNIT].to_numpy()[on], "u": u[on]})
         out = np.zeros(len(rows))
         out[on] = u[on] - frame.groupby("e")["u"].transform("mean").to_numpy()
         return out, on
@@ -460,10 +472,12 @@ def test_uncertainty_only_plants_the_restricted_slope_by_hand(cohort, kind, size
         mine, visited = by_hand(rows)
         planted = sim.term_values(rows, scenario, context)
         np.testing.assert_allclose(
-            planted[cs.UNCERTAINTY_VISITED_KEY], size / sd * mine, atol=1e-12
+            planted[content_models.UNCERTAINTY_VISITED_KEY],
+            size / sd * mine,
+            atol=1e-12,
         )
-        assert not planted[cs.UNCERTAINTY_VISITED_KEY][~visited].any()
-        assert cs.RECENCY_KEY not in planted
+        assert not planted[content_models.UNCERTAINTY_VISITED_KEY][~visited].any()
+        assert content_models.RECENCY_KEY not in planted
     truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
     np.testing.assert_allclose(_value(truth, "uncert_visited_arm"), size)
     np.testing.assert_allclose(
@@ -515,7 +529,7 @@ def _recovered(recovery_rows, key, model, monkeypatch, seed):
     drawn = sim.draw_response(
         sessions, scenario, seed=seed, reference_log_duration=reference, noise=GENTLE
     )
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         drawn, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
     )
     assert fit.records[0].status == "converged"
@@ -557,7 +571,9 @@ def test_the_reward_history_curve_is_recovered(recovery_rows, monkeypatch):
         curves = css.lag_curves(fit, seed=0)
         return _curve_recovered(curves, truth, "lag_curves", "lag", point="lag")
 
-    _over_seeds(recovery_rows, monkeypatch, cs.HISTORY_KEY, "Q-history", read)
+    _over_seeds(
+        recovery_rows, monkeypatch, content_models.HISTORY_KEY, "Q-history", read
+    )
 
 
 def test_the_familiarity_curve_is_recovered(recovery_rows, monkeypatch):
@@ -565,7 +581,7 @@ def test_the_familiarity_curve_is_recovered(recovery_rows, monkeypatch):
         curves = css.familiarity_curves(fit, seed=0)
         return _curve_recovered(curves, truth, "familiarity_curves", "lag", point="lag")
 
-    _over_seeds(recovery_rows, monkeypatch, cs.FAMILIARITY_KEY, "C6", read)
+    _over_seeds(recovery_rows, monkeypatch, content_models.FAMILIARITY_KEY, "C6", read)
 
 
 def test_the_recency_curve_is_recovered(recovery_rows, monkeypatch):
@@ -575,7 +591,9 @@ def test_the_recency_curve_is_recovered(recovery_rows, monkeypatch):
             curves, truth, "recency_curves", "trials_since_last_visit"
         )
 
-    _over_seeds(recovery_rows, monkeypatch, cs.RECENCY_KEY, "Q-recency", read)
+    _over_seeds(
+        recovery_rows, monkeypatch, content_models.RECENCY_KEY, "Q-recency", read
+    )
 
 
 @pytest.mark.slow
@@ -588,14 +606,14 @@ def test_joint_unc_visited_recovers_the_planted_restricted_uncertainty_slope(
     the recency curve nothing is asserted (the power check measures it)."""
     sessions, reference = recovery_rows
     monkeypatch.setitem(sim.VISIT_SD, "No SWR", 0.0)
-    sizes = dict(sim.EFFECTS[cs.UNCERTAINTY_VISITED_KEY])
+    sizes = dict(sim.EFFECTS[content_models.UNCERTAINTY_VISITED_KEY])
     sizes["No SWR"] *= SCALE
-    monkeypatch.setitem(sim.EFFECTS, cs.UNCERTAINTY_VISITED_KEY, sizes)
+    monkeypatch.setitem(sim.EFFECTS, content_models.UNCERTAINTY_VISITED_KEY, sizes)
     scenario = sim.SCENARIOS["uncertainty_only_no_length"]
     drawn = sim.draw_response(
         sessions, scenario, seed=2, reference_log_duration=reference, noise=GENTLE
     )
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         drawn,
         model="joint:unc-visited",
         kind="No SWR",
@@ -614,24 +632,24 @@ def test_joint_unc_visited_recovers_the_planted_restricted_uncertainty_slope(
 def test_the_drift_curve_is_recovered(recovery_rows, monkeypatch):
     def read(fit, truth):
         curves = css.drift_curves(fit, seed=0)
-        return _curve_recovered(curves, truth, "drift_curves", cs.TRIAL)
+        return _curve_recovered(curves, truth, "drift_curves", cc.TRIAL)
 
-    _over_seeds(recovery_rows, monkeypatch, cs.DRIFT_KEY, "Q-drift", read)
+    _over_seeds(recovery_rows, monkeypatch, content_models.DRIFT_KEY, "Q-drift", read)
 
 
 @pytest.mark.parametrize(
     ("key", "model", "count", "level"),
     [
         (
-            cs.PATCH_SWITCH_KEY,
+            content_models.PATCH_SWITCH_KEY,
             "Q-patch-switch",
-            cs.SINCE_PATCH_SWITCH,
+            visit_covariates.SINCE_PATCH_SWITCH,
             "after_patch_switch",
         ),
         (
-            cs.RULE_CHANGE_KEY,
+            content_models.RULE_CHANGE_KEY,
             "Q-rule-change",
-            cs.SINCE_RULE_CHANGE,
+            visit_covariates.SINCE_RULE_CHANGE,
             "after_rule_change",
         ),
     ],
@@ -665,29 +683,31 @@ def test_the_reward_curve_is_planted_centered_on_the_rewarded_current_rows(cohor
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
     values = np.concatenate(
         [
-            sim.term_values(r, scenario, context)[cs.REWARD_EFFECT_KEY]
+            sim.term_values(r, scenario, context)[content_models.REWARD_EFFECT_KEY]
             for r in sessions.values()
         ]
     )
-    rewarded = pooled[cs.REW_X_CUR].to_numpy() == 1
+    rewarded = pooled[cc.REW_X_CUR].to_numpy() == 1
     assert rewarded.any()
     np.testing.assert_array_equal(values[~rewarded], 0.0)
     np.testing.assert_allclose(values[rewarded].mean(), 0.0, atol=1e-12)
     # a fall: early rewarded events are above the late ones
-    t = pooled.loc[rewarded, cs.ARRIVAL].to_numpy()
+    t = pooled.loc[rewarded, cc.ARRIVAL].to_numpy()
     assert values[rewarded][t < 1.0].mean() > values[rewarded][t > 6.0].mean()
-    assert sim.EFFECTS[cs.REWARD_EFFECT_KEY](0.0) == pytest.approx(sim.MODERATE)
+    assert sim.EFFECTS[content_models.REWARD_EFFECT_KEY](0.0) == pytest.approx(
+        sim.MODERATE
+    )
     for name in ("nothing", "familiarity_only", "history_only", "value_only"):
-        assert cs.REWARD_EFFECT_KEY not in sim.SCENARIOS[name].planted
-    assert cs.REWARD_EFFECT_KEY in sim.SCENARIOS["every_effect"].planted
+        assert content_models.REWARD_EFFECT_KEY not in sim.SCENARIOS[name].planted
+    assert content_models.REWARD_EFFECT_KEY in sim.SCENARIOS["every_effect"].planted
 
 
 def test_the_truth_of_the_reward_effect_and_its_value_at_the_events_times(cohort):
     sessions = cohort.kind_rows("No SWR")
     context = sim.animal_context(sessions, seed=0)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    curve = sim.EFFECTS[cs.REWARD_EFFECT_KEY]
-    center = context.curve_center[cs.REWARD_EFFECT_KEY]
+    curve = sim.EFFECTS[content_models.REWARD_EFFECT_KEY]
+    center = context.curve_center[content_models.REWARD_EFFECT_KEY]
     for scenario, level in (("every_effect", sim.MODERATE), ("nothing", 0.0)):
         truth = sim.truth_table(sessions, scenario, seed=0, settings=SETTINGS)
         truth = _length_adjusted(truth[truth["fit_by"] == "animal"])
@@ -697,7 +717,7 @@ def test_the_truth_of_the_reward_effect_and_its_value_at_the_events_times(cohort
         np.testing.assert_allclose(effect["truth"], expected)
         # at the animal rew:cur is the planted level (the curve is centered)
         np.testing.assert_allclose(_value(truth, "rew:cur"), level, atol=1e-12)
-        times = pooled.loc[pooled[cs.CUR] == 1, cs.ARRIVAL].to_numpy()
+        times = pooled.loc[pooled[cc.CUR] == 1, cc.ARRIVAL].to_numpy()
         at_events = level + (curve(np.clip(times, 0.0, 20.0)) - center) * planted
         np.testing.assert_allclose(
             _value(truth, css.REWARD_AT_EVENT_TIMES), at_events.mean()
@@ -724,7 +744,7 @@ def _reward_fit(recovery_rows, monkeypatch, seed, planted):
     drawn = sim.draw_response(
         sessions, scenario, seed=seed, reference_log_duration=reference, noise=GENTLE
     )
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         drawn, model="C4", kind="No SWR", settings=SETTINGS, collinearity=False
     )
     assert fit.records[0].status == "converged"
@@ -739,7 +759,10 @@ def test_the_reward_curve_and_its_value_at_the_events_times_are_recovered(
     for seed in REWARD_SEEDS:
         with monkeypatch.context() as m:
             fit, drawn, truth = _reward_fit(
-                recovery_rows, m, seed, (cs.REW_X_CUR_KEY, cs.REWARD_EFFECT_KEY)
+                recovery_rows,
+                m,
+                seed,
+                (content_models.REW_X_CUR_KEY, content_models.REWARD_EFFECT_KEY),
             )
         curves = css.reward_effect_curves(fit, seed=0)
         planted = truth[truth["reading"] == "reward_effect_curves"]
@@ -802,7 +825,7 @@ def _drawn_with_previous(both_kinds, scenario, seed):
         )
         for kind, rows in by_kind.items()
     }
-    return cs.with_previous_events(drawn)
+    return content_design.with_previous_events(drawn)
 
 
 def test_the_previous_events_columns_come_from_the_drawn_shares(both_kinds):
@@ -810,19 +833,21 @@ def test_the_previous_events_columns_come_from_the_drawn_shares(both_kinds):
     one = _drawn_with_previous(both_kinds, "nothing", 1)
     two = _drawn_with_previous(both_kinds, "nothing", 2)
     key = sorted(one["SWR"])[0]
-    columns = [cs.PREV_SELF, cs.PREV_OTHER]
+    columns = [content_models.PREV_SELF, content_models.PREV_OTHER]
     assert not np.allclose(one["SWR"][key][columns], two["SWR"][key][columns])
     # the real shares do not enter: change them, the columns stay
     changed = {
-        kind: {k: r.assign(**{cs.RESPONSE: 1.0 / 9}) for k, r in sessions.items()}
+        kind: {k: r.assign(**{cc.RESPONSE: 1.0 / 9}) for k, r in sessions.items()}
         for kind, sessions in by_kind.items()
     }
     again = _drawn_with_previous(((changed, cohort)), "nothing", 1)
     pd.testing.assert_frame_equal(one["SWR"][key][columns], again["SWR"][key][columns])
     # and they are the drawn shares of the visit's earlier events
     rows = one["SWR"][key]
-    has = rows.groupby(cs.UNIT)[cs.PREV_SELF].transform("sum") > 0
-    np.testing.assert_allclose(rows.loc[has].groupby(cs.UNIT)[cs.PREV_SELF].sum(), 1.0)
+    has = rows.groupby(cc.UNIT)[content_models.PREV_SELF].transform("sum") > 0
+    np.testing.assert_allclose(
+        rows.loc[has].groupby(cc.UNIT)[content_models.PREV_SELF].sum(), 1.0
+    )
 
 
 #: The seeds of the simple validation of joint:prev.
@@ -832,7 +857,7 @@ PREV_SEEDS = (1, 2, 3)
 def _joint_fits(drawn, kind):
     fits = {}
     for model in ("joint", "joint:prev"):
-        fits[model] = cs.fit_content_series(
+        fits[model] = content_fit.fit_content_series(
             drawn[kind], model=model, kind=kind, settings=SETTINGS, collinearity=False
         )
         assert fits[model].records[0].status == "converged"
@@ -851,7 +876,7 @@ def test_with_independent_draws_the_previous_events_coefficients_hold_zero(
     for seed in PREV_SEEDS:
         drawn = _drawn_with_previous(both_kinds, "every_effect", seed)
         fits = _joint_fits(drawn, "No SWR")
-        for estimand in (cs.PREV_SELF, cs.PREV_OTHER):
+        for estimand in (content_models.PREV_SELF, content_models.PREV_OTHER):
             (row,) = css.unit_estimands(
                 fits["joint:prev"], estimand, scale="per_raw_unit"
             ).itertuples()
@@ -872,18 +897,20 @@ def test_a_visit_deviation_makes_the_previous_same_kind_coefficient_positive(
 ):
     monkeypatch.setitem(sim.VISIT_SD, "No SWR", 2 * sim.VISIT_SD["No SWR"])
     drawn = _drawn_with_previous(both_kinds, "nothing", 1)
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         drawn["No SWR"],
         model="joint:prev",
         kind="No SWR",
         settings=SETTINGS,
         collinearity=False,
     )
-    (row,) = css.unit_estimands(fit, cs.PREV_SELF, scale="per_raw_unit").itertuples()
+    (row,) = css.unit_estimands(
+        fit, content_models.PREV_SELF, scale="per_raw_unit"
+    ).itertuples()
     assert row.estimate - 2.576 * row.se > 0
     truth = sim.truth_table(dict(drawn["No SWR"]), "nothing", seed=1, settings=SETTINGS)
-    assert np.isnan(_value(truth, cs.PREV_SELF)).all()  # unknown, not zero
-    assert (_value(truth, cs.PREV_OTHER) == 0).all()
+    assert np.isnan(_value(truth, content_models.PREV_SELF)).all()  # unknown, not zero
+    assert (_value(truth, content_models.PREV_OTHER) == 0).all()
 
 
 def test_the_truth_of_fitted_rows_reads_the_draws_context(cohort):
@@ -894,17 +921,17 @@ def test_the_truth_of_fitted_rows_reads_the_draws_context(cohort):
     context = sim.animal_context(sessions, seed=0)
     kept = {}
     for key, rows in sessions.items():
-        rewarded = rows.loc[rows[cs.REW_X_CUR] == 1, cs.UNIT].unique()
-        kept[key] = rows[~rows[cs.UNIT].isin(rewarded[::3])].reset_index(drop=True)
+        rewarded = rows.loc[rows[cc.REW_X_CUR] == 1, cc.UNIT].unique()
+        kept[key] = rows[~rows[cc.UNIT].isin(rewarded[::3])].reset_index(drop=True)
     truth = sim.truth_table(
         kept, "every_effect", seed=0, settings=SETTINGS, context=context
     )
     pooled = pd.concat(list(kept.values()), ignore_index=True)
-    on = pooled[cs.REW_X_CUR] == 1
-    curve = sim.EFFECTS[cs.REWARD_EFFECT_KEY]
+    on = pooled[cc.REW_X_CUR] == 1
+    curve = sim.EFFECTS[content_models.REWARD_EFFECT_KEY]
     remainder = (
-        curve(pooled.loc[on, cs.ARRIVAL].to_numpy())
-        - context.curve_center[cs.REWARD_EFFECT_KEY]
+        curve(pooled.loc[on, cc.ARRIVAL].to_numpy())
+        - context.curve_center[content_models.REWARD_EFFECT_KEY]
     ).mean()
     assert abs(remainder) > 1e-4  # the subset's mean is not the draw's
     np.testing.assert_allclose(_value(truth, "rew:cur"), sim.MODERATE + remainder)
@@ -952,11 +979,11 @@ def _len_by_reward(sessions, shift):
     products made again."""
     out = {}
     for key, rows in sessions.items():
-        current = rows[rows[cs.CUR] == 1].set_index(cs.UNIT)[cs.REW_X_CUR]
-        rewarded = rows[cs.UNIT].map(current).to_numpy()
-        rows = rows.assign(**{cs.LEN: 0.3 * rows[cs.LEN] + shift * rewarded})
-        for role, column in cs.LEN_X_ROLE.items():
-            rows[column] = rows[cs.LEN] * (rows[cs.ROLE] == role)
+        current = rows[rows[cc.CUR] == 1].set_index(cc.UNIT)[cc.REW_X_CUR]
+        rewarded = rows[cc.UNIT].map(current).to_numpy()
+        rows = rows.assign(**{cc.LEN: 0.3 * rows[cc.LEN] + shift * rewarded})
+        for role, column in cc.LEN_X_ROLE.items():
+            rows[column] = rows[cc.LEN] * (rows[cc.ROLE] == role)
         out[key] = rows
     return out
 
@@ -972,14 +999,14 @@ def test_without_the_length_terms_rew_cur_has_no_known_truth(
     sessions, _ = recovery_rows
     sessions = _len_by_reward(sessions, 0.6)
     monkeypatch.setitem(sim.LENGTH_SLOPES["No SWR"], "current", -0.86)
-    scenario = sim.Scenario((cs.REW_X_CUR_KEY,), "the reward level")
+    scenario = sim.Scenario((content_models.REW_X_CUR_KEY,), "the reward level")
     context = sim.animal_context(sessions, seed=1)
     expected = sim.expected_shares(sessions, scenario, context)
-    exact = {k: r.assign(**{cs.RESPONSE: expected[k]}) for k, r in sessions.items()}
+    exact = {k: r.assign(**{cc.RESPONSE: expected[k]}) for k, r in sessions.items()}
     truth = sim.truth_table(sessions, scenario, seed=1, settings=SETTINGS)
     truth = truth[truth["fit_by"] == "animal"]
     for model, variant in (("C3", "unadjusted"), ("C3:len", "length_adjusted")):
-        fit = cs.fit_content_series(
+        fit = content_fit.fit_content_series(
             exact, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
         )
         assert fit.records[0].status == "converged"
@@ -1039,7 +1066,7 @@ def test_with_no_length_term_planted_every_unadjusted_truth_is_known(cohort):
         by_variant["unadjusted"], by_variant["length_adjusted"]
     )
     unknown = truth[truth["truth"].isna()]
-    assert set(unknown["name"]) == {cs.PREV_SELF}
+    assert set(unknown["name"]) == {content_models.PREV_SELF}
     # and the same scenario with the length term: the unadjusted truths of the
     # readings on the length rows are not known
     with_length = sim.truth_table(sessions, "every_effect", seed=0, settings=SETTINGS)
@@ -1075,9 +1102,9 @@ def _few_previous_on_day_two(sessions, keep):
     out = {}
     for key, rows in sessions.items():
         if key[1] == "20200102":
-            events = rows.loc[rows[cs.ROLE] == "previous", cs.UNIT].unique()
-            drop = rows[cs.UNIT].isin(events[keep:]) & (rows[cs.ROLE] == "previous")
-            rows = rows.assign(**{cs.ROLE: rows[cs.ROLE].mask(drop, "other_leaf")})
+            events = rows.loc[rows[cc.ROLE] == "previous", cc.UNIT].unique()
+            drop = rows[cc.UNIT].isin(events[keep:]) & (rows[cc.ROLE] == "previous")
+            rows = rows.assign(**{cc.ROLE: rows[cc.ROLE].mask(drop, "other_leaf")})
         out[key] = rows
     return out
 
@@ -1094,7 +1121,9 @@ def test_a_role_level_averages_the_days_whose_copies_the_fit_keeps(cohort):
         seed=0,
         reference_log_duration=cohort.reference_log_duration,
     )
-    fit = cs.fit_content_series(drawn, model="C1", kind="No SWR", settings=SETTINGS)
+    fit = content_fit.fit_content_series(
+        drawn, model="C1", kind="No SWR", settings=SETTINGS
+    )
     (record,) = fit.records
     assert "role[previous]@a1/20200102" in record.left_out
     assert css.unit_estimands(fit, "role_previous")["copies_left_out"].item() == 1
@@ -1138,20 +1167,20 @@ def test_the_linear_predictor_reads_its_sessions_baselines_and_its_days_deviatio
     rng = np.random.default_rng(7)
     sessions = {}
     for key, rows in cohort.kind_rows("No SWR").items():
-        shares = rng.dirichlet(np.full(9, 0.5), rows[cs.UNIT].nunique()).ravel()
-        sessions[key] = rows.assign(**{cs.RESPONSE: shares})
+        shares = rng.dirichlet(np.full(9, 0.5), rows[cc.UNIT].nunique()).ravel()
+        sessions[key] = rows.assign(**{cc.RESPONSE: shares})
     seed, kind = 4, "No SWR"
     context = sim.animal_context(sessions, seed=seed)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
-    on = pooled[cs.CUR] == 1
+    on = pooled[cc.CUR] == 1
 
     def clock(name, curve):
         lo, hi = sf.CLOCK_BASES[name][:2]
         center = curve(np.clip(pooled.loc[on, name].to_numpy(), lo, hi)).mean()
         return lambda t: curve(np.clip(t, lo, hi)) - center
 
-    arrival = clock(cs.ARRIVAL, sim.arrival_curve)
-    leaving = clock(cs.LEAVING, sim.leaving_curve)
+    arrival = clock(cc.ARRIVAL, sim.arrival_curve)
+    leaving = clock(cc.LEAVING, sim.leaving_curve)
     deviations = {}
     for day in ("20200101", "20200102"):
         z = np.random.default_rng(
@@ -1169,21 +1198,21 @@ def test_the_linear_predictor_reads_its_sessions_baselines_and_its_days_deviatio
     assert deviations["20200101"] != deviations["20200102"]
     baselines = []
     for key, rows in sessions.items():
-        free = rows[rows[cs.ROLE].isin(["other_leaf", "trunk"])]
-        mean = free.groupby(cs.ARM)[cs.RESPONSE].mean().reindex(range(9))
+        free = rows[rows[cc.ROLE].isin(["other_leaf", "trunk"])]
+        mean = free.groupby(cc.ARM)[cc.RESPONSE].mean().reindex(range(9))
         baseline = np.log(np.maximum(mean.fillna(1 / 9).to_numpy(), 1e-3))
         baselines.append(baseline)
-        role = rows[cs.ROLE].to_numpy()
-        expected = baseline[rows[cs.ARM].to_numpy()]
+        role = rows[cc.ROLE].to_numpy()
+        expected = baseline[rows[cc.ARM].to_numpy()]
         for name in ("current", "previous"):
             level = sim.ROLE_LEVELS[name] + deviations[key[1]][name]
             expected = expected + level * (role == name)
         for name in ("current", "previous", "trunk"):
             slope = sim.LENGTH_SLOPES[kind][name]
-            expected = expected + slope * rows[cs.LEN].to_numpy() * (role == name)
-        cur = rows[cs.CUR].to_numpy() == 1
-        expected = expected + cur * arrival(rows[cs.ARRIVAL].to_numpy())
-        expected = expected + cur * leaving(rows[cs.LEAVING].to_numpy())
+            expected = expected + slope * rows[cc.LEN].to_numpy() * (role == name)
+        cur = rows[cc.CUR].to_numpy() == 1
+        expected = expected + cur * arrival(rows[cc.ARRIVAL].to_numpy())
+        expected = expected + cur * leaving(rows[cc.LEAVING].to_numpy())
         np.testing.assert_allclose(
             sim.linear_predictor(rows, sim.SCENARIOS["nothing"], context), expected
         )

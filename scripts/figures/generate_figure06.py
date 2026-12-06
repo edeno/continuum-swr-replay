@@ -34,10 +34,10 @@ coefficient). Nothing is fitted here.
         with the previous event of its kind in the visit (the sum over arms
         of the product of the two events' shares), less chance (the same
         overlap over pairs of events of different visits of the session at
-        the same well: ``content_series_checks.event_dependence``'s
+        the same well: ``content.checks.event_dependence``'s
         reference), by the time from the previous event's end to this
         event's start in cells of 0.25 s, 0 to 2 s (past 2 s each animal has
-        15 to 45 pairs per cell) (``content_series_checks.successive_overlap``),
+        15 to 45 pairs per cell) (``content.checks.successive_overlap``),
         the two kinds overlaid, a thin line per animal and the mean, the
         dashed line at 0 named "chance".
     d — the model (``joint:prev``): the odds ratio for an arm that held all of
@@ -51,7 +51,7 @@ coefficient). Nothing is fitted here.
         2026-12-04): the rate models' clustering of a kind and the other
         kind's events (``rate_series_comparison.FIGURE6_HELDOUT_TERMS``,
         held-out visits; ``rate_series_panels.draw_heldout``) and the content
-        model's previous event (``content_series_comparison.FIGURE6_HELDOUT_ENTRIES``,
+        model's previous event (``content.comparison.FIGURE6_HELDOUT_ENTRIES``,
         held-out events; ``draw_heldout_entries``), each family in its own
         cell under its name, the two close on one symmetric log axis
         (``series_figure_standards.HELDOUT_AXIS``, every held-out panel's: linear
@@ -87,9 +87,9 @@ from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
+    models as content_models,
 )
-from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE6_HELDOUT_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
@@ -189,7 +189,7 @@ def read_inputs(
     the content run's), and each run's held-out gains of panel e
     (``rate_series_comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
     held-out stage ``rate_heldout``, whose run must have the same fits;
-    ``content_series_comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
+    ``content.comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
     run's held-out stage ``content_heldout``), as two mappings: both runs
     hold a table named ``values``."""
     rate = read_summaries(rate_run_dir, RATE_TABLES) | read_rate_heldout(
@@ -211,8 +211,16 @@ def draw_previous_event(
     for the previous event of the same kind (left) and of the other kind
     (right) (``joint:prev``); one y axis, labeled once."""
     for name, estimand, title in (
-        ("previous_same", cs.PREV_SELF, "Arm of the previous\nevent, same kind"),
-        ("previous_other", cs.PREV_OTHER, "Arm of the previous\nevent, other kind"),
+        (
+            "previous_same",
+            content_models.PREV_SELF,
+            "Arm of the previous\nevent, same kind",
+        ),
+        (
+            "previous_other",
+            content_models.PREV_OTHER,
+            "Arm of the previous\nevent, other kind",
+        ),
     ):
         draw_value_cell(
             axes[name], tables, estimand, PREVIOUS_EVENT, PREVIOUS_ODDS, "content",
@@ -237,7 +245,7 @@ def draw_successive(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     its kind in the visit, less chance (the overlap of pairs of events of
     different visits of the session at the same well), by the time from the
     previous event's end to this event's start
-    (``content_series_checks.successive_overlap``), the two kinds overlaid, a
+    (``content.checks.successive_overlap``), the two kinds overlaid, a
     thin line per animal and the mean, the dashed line at 0, named
     "chance" right of the axes' end, where no line runs."""
     animals, summary = tables[SUCCESSIVE], tables[over_animals(SUCCESSIVE)]

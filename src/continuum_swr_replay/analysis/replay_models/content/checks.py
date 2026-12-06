@@ -1,11 +1,11 @@
 """The goodness-of-fit checks of a fitted model of the content series.
 
-A content model (``content_series``) gives each row (an event and one of its
+A content model (``models``) gives each row (an event and one of its
 arms) a predicted share ``p``: the softmax of the unit's linear predictor over
 the event's arms in the fit. Its likelihood assumes one draw per event and
-independent events (``content_series``, "THE LIKELIHOOD'S ASSUMPTION"). These
+independent events (``models``, "THE LIKELIHOOD'S ASSUMPTION"). These
 checks compare the observed shares ``y`` with ``p`` without resting on that
-assumption, in the rate checks' form (``rate.series_checks``): each gives a
+assumption, in the rate checks' form (``rate.checks``): each gives a
 table with its statistic, its counts and, where one exists, a reference band;
 nothing is judged and nothing is dropped silently (a cell or a pair with no
 value has ``why_no_value``).
@@ -80,8 +80,11 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from .. import content_cohort as cc
 from .. import series_form as sf
 from .. import series_readings as sr
+from .. import visit_covariates
 from .. import visit_influence as vi
-from . import content_series as cs
+from . import design as content_design
+from . import fit as content_fit
+from . import models as content_models
 
 __all__ = [
     "CALIBRATION_EDGES",
@@ -178,7 +181,7 @@ _NO_FITTED_ROWS = "no fitted rows: every session's events lost their rows"
 
 
 def _unit_frame(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     cohort: Mapping[SessionKey, pd.DataFrame],
     record: FitRecord,
 ) -> tuple[pd.DataFrame, dict[str, int], np.ndarray]:
@@ -200,12 +203,12 @@ def _unit_frame(
     keys = record.session_keys
     raw = {key: cohort[key] for key in keys}
     for key, rows in raw.items():
-        if not (rows[cs.KIND] == fit.kind).all():
+        if not (rows[cc.KIND] == fit.kind).all():
             raise ValueError(
                 f"session {'/'.join(key)}: the cohort has rows of another kind "
                 f"than the fit's {fit.kind!r}"
             )
-    prepared, _ = cs.unit_rows(raw, fit.spec, fit.settings)
+    prepared, _ = content_design.unit_rows(raw, fit.spec, fit.settings)
     design = fit.design_of(record)
     full = design.for_sessions(keys)
     if tuple(full.coef_names) != tuple(record.coef_names):
@@ -220,8 +223,8 @@ def _unit_frame(
         for term in dropped:
             kept &= ~levels[term.level]
         source = raw[key].reset_index(drop=True)
-        event = pd.factorize(source[cs.UNIT].to_numpy())[0]
-        y = source[cs.RESPONSE].to_numpy(dtype=float)
+        event = pd.factorize(source[cc.UNIT].to_numpy())[0]
+        y = source[cc.RESPONSE].to_numpy(dtype=float)
         left = np.bincount(event, weights=np.where(kept, np.nan_to_num(y), 0.0))
         kept &= left[event] > 0
         if int(kept.sum()) != entry["n_rows"]:
@@ -234,29 +237,29 @@ def _unit_frame(
             skipped["n_events_without_fitted_rows"] += int(event.max() + 1)
             continue
         well = np.full(event.max() + 1, -1)
-        current = source[cs.CUR].to_numpy() == 1
-        well[event[current]] = source[cs.ARM].to_numpy()[current]
+        current = source[cc.CUR].to_numpy() == 1
+        well[event[current]] = source[cc.ARM].to_numpy()[current]
         frame = source.assign(**{WELL: well[event]})[kept].reset_index(drop=True)
-        group = pd.factorize(frame[cs.UNIT].to_numpy())[0]
+        group = pd.factorize(frame[cc.UNIT].to_numpy())[0]
         p, _ = softmax_by_group(eta[kept], group)
-        parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cs.RESPONSE] - p}))
+        parts.append(frame.assign(**{PREDICTED: p, RESIDUAL: frame[cc.RESPONSE] - p}))
         designs.append(built.X[kept])
     if not parts:
         columns = [*raw[keys[0]].columns, *_ADDED]
         empty = pd.DataFrame(columns=list(dict.fromkeys(columns)))
         return empty, skipped, np.empty((0, len(record.coef)))
     out = pd.concat(parts, ignore_index=True)
-    out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cs.UNIT]]).factorize()[
+    out[EVENT] = pd.MultiIndex.from_frame(out[[*SESSION_COLUMNS, cc.UNIT]]).factorize()[
         0
     ]
     out[VISIT_KEY] = pd.MultiIndex.from_frame(
-        out[[*SESSION_COLUMNS, cs.VISIT]]
+        out[[*SESSION_COLUMNS, cc.VISIT]]
     ).factorize()[0]
     return out, skipped, np.concatenate(designs)
 
 
 def _visit_influence(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     record: FitRecord,
     rows: pd.DataFrame,
     X: np.ndarray,
@@ -275,7 +278,7 @@ def _visit_influence(
         fit.design_of(record),
         record,
         X[order],
-        rows[cs.RESPONSE].to_numpy(dtype=float),
+        rows[cc.RESPONSE].to_numpy(dtype=float),
         np.unique(event, return_inverse=True)[1],
         rows,
         first.astype(float),
@@ -284,7 +287,7 @@ def _visit_influence(
 
 
 def fitted_rows(
-    fit: cs.ContentSeriesFit, cohort: Mapping[SessionKey, pd.DataFrame]
+    fit: content_fit.ContentSeriesFit, cohort: Mapping[SessionKey, pd.DataFrame]
 ) -> dict[tuple, pd.DataFrame]:
     """Each kept unit's rows with their predicted shares (module docstring).
 
@@ -387,17 +390,17 @@ class CellAxis(NamedTuple):
 
 
 def _row_sets(rows: pd.DataFrame) -> dict[str, np.ndarray]:
-    role = rows[cs.ROLE].to_numpy()
+    role = rows[cc.ROLE].to_numpy()
     return {
         "all": np.ones(len(rows), dtype=bool),
         "current": role == "current",
         "previous": role == "previous",
-        "other_leaf": role == cs.REFERENCE_ROLE,
-        "other_leaf_visited": rows[cs.OTH_VISITED].to_numpy() == 1,
+        "other_leaf": role == cc.REFERENCE_ROLE,
+        "other_leaf_visited": rows[cc.OTH_VISITED].to_numpy() == 1,
         "trunk": role == "trunk",
-        "leaf": rows[cs.LEAF].to_numpy() == 1,
-        "patch_switch_applies": rows[cs.PATCH_SWITCH_APPLIES].to_numpy() == 1,
-        "current_rewarded": rows[cs.REW_X_CUR].to_numpy() == 1,
+        "leaf": rows[cc.LEAF].to_numpy() == 1,
+        "patch_switch_applies": rows[cc.PATCH_SWITCH_APPLIES].to_numpy() == 1,
+        "current_rewarded": rows[cc.REW_X_CUR].to_numpy() == 1,
     }
 
 
@@ -414,7 +417,7 @@ def residual_axes(
     rows: pd.DataFrame, terms: set[str], settings: sf.VisitRateSettings
 ) -> list[CellAxis]:
     """The axes of :func:`cell_differences` (each on its row set; ``in_model``
-    from ``terms``, keys of ``content_series.TERMS``):
+    from ``terms``, keys of ``models.TERMS``):
 
     - ``role`` (every row; the four roles); ``arm`` (every row; the nine
       arms); ``well`` (the current arm's row; the six wells: a level of the
@@ -424,17 +427,17 @@ def residual_axes(
       trials since the rule change (``series_form.COUNT_GRID`` after the
       session's first real change, a cell for the visits before it and one
       for a missing count); on the current arm's rows with ``rew:cur`` 1, the
-      time since arrival by reward (``content_series.REWARD_AXIS``: the
+      time since arrival by reward (``design.REWARD_AXIS``: the
       arrival clock's cells; in the model from C4 on);
     - on the leaf rows: the outcome of the arm's last earlier visit
       (omission, none, reward; the reward history's lag 1), the value and the
       uncertainty as each leaf row's deviation within its event (what the
-      model reads, ``content_series.within_event_deviation``) in deciles over
+      model reads, ``design.within_event_deviation``) in deciles over
       the unit's leaf rows with a value, and a cell for a missing value;
     - on the other-leaf rows of an arm visited before
-      (``content_series.OTH_VISITED``, the rows the recency curve acts on,
+      (``content_cohort.OTH_VISITED``, the rows the recency curve acts on,
       decision C11): the trials since the arm's last visit
-      (``content_series.RECENCY_GRID``'s cells); on the other-leaf rows: the
+      (``design.RECENCY_GRID``'s cells); on the other-leaf rows: the
       number of earlier visits to the arm that exist among the last ten (0 to
       10; the familiarity curve's columns summed; 0 for an arm not visited
       yet, whose level is the familiarity curve's);
@@ -461,25 +464,25 @@ def residual_axes(
             on,
             "role",
             "all",
-            cs.ROLE_KEY in terms,
-            sf.category_cells(rows[cs.ROLE].to_numpy(), cs.ROLES),
+            content_models.ROLE_KEY in terms,
+            sf.category_cells(rows[cc.ROLE].to_numpy(), cc.ROLES),
         ),
         _axis(
             on,
             "arm",
             "all",
-            cs.ARM_SESSION_KEY in terms,
-            sf.category_cells(rows[cs.ARM].to_numpy(), ALL_ARMS),
+            content_models.ARM_SESSION_KEY in terms,
+            sf.category_cells(rows[cc.ARM].to_numpy(), ALL_ARMS),
         ),
         _axis(
             on,
             "well",
             "current",
             False,
-            sf.category_cells(rows[cs.ARM].to_numpy(), WELL_ARMS),
+            sf.category_cells(rows[cc.ARM].to_numpy(), WELL_ARMS),
         ),
     ]
-    for key, column in cs.CLOCK_CURVES:
+    for key, column in content_models.CLOCK_CURVES:
         points, edges = sf.clock_cells(column, settings)
         x = rows[column].to_numpy(dtype=float)
         out.append(
@@ -496,40 +499,40 @@ def residual_axes(
             on,
             cc.REWARD,
             "current",
-            cs.REW_X_CUR_KEY in terms,
+            content_models.REW_X_CUR_KEY in terms,
             sf.category_cells(rows[cc.REWARD].to_numpy(dtype=float), (0.0, 1.0)),
         )
     )
-    points, edges = sf.clock_cells(cs.ARRIVAL, settings)
+    points, edges = sf.clock_cells(cc.ARRIVAL, settings)
     out.append(
         _axis(
             on,
-            cs.REWARD_AXIS,
+            content_design.REWARD_AXIS,
             "current_rewarded",
-            cs.REWARD_EFFECT_KEY in terms,
-            sf.grid_cells(rows[cs.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
+            content_models.REWARD_EFFECT_KEY in terms,
+            sf.grid_cells(rows[cc.ARRIVAL].to_numpy(dtype=float), edges, points, {}),
         )
     )
     grid, drift_edges = sf.drift_cells()
     out.append(
         _axis(
             on,
-            cs.TRIAL,
+            cc.TRIAL,
             "current",
-            cs.DRIFT_KEY in terms,
-            sf.grid_cells(rows[cs.TRIAL].to_numpy(dtype=float), drift_edges, grid, {}),
+            content_models.DRIFT_KEY in terms,
+            sf.grid_cells(rows[cc.TRIAL].to_numpy(dtype=float), drift_edges, grid, {}),
         )
     )
-    count = rows[cs.SINCE_RULE_CHANGE].to_numpy(dtype=float)
+    count = rows[visit_covariates.SINCE_RULE_CHANGE].to_numpy(dtype=float)
     known = np.isfinite(count)
     after = rows[cc.AFTER_RULE_CHANGE].to_numpy(dtype=float) == 1
     edges = np.asarray(sf.COUNT_GRID, dtype=float)
     out.append(
         _axis(
             on,
-            cs.SINCE_RULE_CHANGE,
+            visit_covariates.SINCE_RULE_CHANGE,
             "current",
-            cs.RULE_CHANGE_KEY in terms,
+            content_models.RULE_CHANGE_KEY in terms,
             sf.grid_cells(
                 np.where(known & after, count, np.nan),
                 edges,
@@ -538,19 +541,19 @@ def residual_axes(
             ),
         )
     )
-    last = rows[cs.ARM_REWARD_LAGS[0]].to_numpy(dtype=float)
+    last = rows[cc.ARM_REWARD_LAGS[0]].to_numpy(dtype=float)
     names = np.select([last > 0, last < 0], ["reward", "omission"], "none")
     out.append(
         _axis(
             on,
             "last_outcome",
             "leaf",
-            cs.HISTORY_KEY in terms,
+            content_models.HISTORY_KEY in terms,
             sf.category_cells(names, ("omission", "none", "reward")),
         )
     )
-    for key, column in cs.BELIEF_SLOPES:
-        deviation = cs.within_event_deviation(rows, column)
+    for key, column in content_models.BELIEF_SLOPES:
+        deviation = content_design.within_event_deviation(rows, column)
         missing = on["leaf"] & rows[column].isna().to_numpy()
         out.append(
             _axis(
@@ -565,36 +568,36 @@ def residual_axes(
                 ),
             )
         )
-    points, recency_edges = cs.recency_grid_cells()
+    points, recency_edges = content_design.recency_grid_cells()
     visited = on["other_leaf_visited"]
-    trials = np.exp(rows[cs.SINCE_VISIT].to_numpy(dtype=float))
+    trials = np.exp(rows[cc.SINCE_VISIT].to_numpy(dtype=float))
     out.append(
         _axis(
             on,
             "trials_since_last_visit",
             "other_leaf_visited",
-            cs.RECENCY_KEY in terms,
+            content_models.RECENCY_KEY in terms,
             sf.grid_cells(np.where(visited, trials, np.nan), recency_edges, points, {}),
         )
     )
-    visits = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)
+    visits = rows[list(cc.ARM_VISIT_LAGS)].to_numpy(dtype=float).sum(axis=1)
     out.append(
         _axis(
             on,
             "earlier_visits",
             "other_leaf",
-            cs.FAMILIARITY_KEY in terms,
-            sf.category_cells(visits, np.arange(len(cs.ARM_VISIT_LAGS) + 1.0)),
+            content_models.FAMILIARITY_KEY in terms,
+            sf.category_cells(visits, np.arange(len(cc.ARM_VISIT_LAGS) + 1.0)),
         )
     )
-    since = rows[cs.SINCE_PATCH_SWITCH].to_numpy(dtype=float)
+    since = rows[visit_covariates.SINCE_PATCH_SWITCH].to_numpy(dtype=float)
     applies = on["patch_switch_applies"]
     out.append(
         _axis(
             on,
-            cs.SINCE_PATCH_SWITCH,
+            visit_covariates.SINCE_PATCH_SWITCH,
             "patch_switch_applies",
-            cs.PATCH_SWITCH_KEY in terms,
+            content_models.PATCH_SWITCH_KEY in terms,
             sf.grid_cells(
                 np.where(applies, since, np.nan),
                 edges,
@@ -603,15 +606,15 @@ def residual_axes(
             ),
         )
     )
-    length = rows[cs.LEN].to_numpy(dtype=float)
+    length = rows[cc.LEN].to_numpy(dtype=float)
     length_edges = np.asarray(LENGTH_EDGES)
-    for role in cs.ROLES:
+    for role in cc.ROLES:
         out.append(
             _axis(
                 on,
-                cs.LEN,
+                cc.LEN,
                 role,
-                cs.LEN_KEY in terms,
+                content_models.LEN_KEY in terms,
                 sf.grid_cells(length, length_edges, None, {}),
             )
         )
@@ -622,7 +625,7 @@ def residual_axes(
                 on,
                 "day",
                 role,
-                cs.ROLE_KEY in terms,
+                content_models.ROLE_KEY in terms,
                 sf.category_cells(rows["session_date"].astype(str).to_numpy(), days),
             )
         )
@@ -658,7 +661,7 @@ def cell_differences(rows: pd.DataFrame, axes: Sequence[CellAxis]) -> pd.DataFra
         same on each row of an axis) and ``why_no_value`` (empty, "no row in
         the cell" or "fewer than two visits").
     """
-    y = rows[cs.RESPONSE].to_numpy(dtype=float)
+    y = rows[cc.RESPONSE].to_numpy(dtype=float)
     p = rows[PREDICTED].to_numpy(dtype=float)
     r = y - p
     event = rows[EVENT].to_numpy()
@@ -782,10 +785,10 @@ def _events(rows: pd.DataFrame) -> pd.DataFrame:
                 rows[list(SESSION_COLUMNS)]
             ).factorize()[0][first],
             WELL: rows[WELL].to_numpy()[first],
-            cs.LEN: rows[cs.LEN].to_numpy(dtype=float)[first],
-            cs.ARRIVAL: rows[cs.ARRIVAL].to_numpy(dtype=float)[first],
-            cs.UNIT: rows[cs.UNIT].to_numpy()[first],
-            "top_role": rows[cs.ROLE].to_numpy()[top],
+            cc.LEN: rows[cc.LEN].to_numpy(dtype=float)[first],
+            cc.ARRIVAL: rows[cc.ARRIVAL].to_numpy(dtype=float)[first],
+            cc.UNIT: rows[cc.UNIT].to_numpy()[first],
+            "top_role": rows[cc.ROLE].to_numpy()[top],
             "pearson": np.bincount(event, weights=r**2 / p, minlength=n),
             "n_arms": np.bincount(event, minlength=n),
         }
@@ -830,11 +833,11 @@ def dispersion(rows: pd.DataFrame) -> pd.DataFrame:
     """
     events = _events(rows)
     edges = np.asarray(LENGTH_EDGES)
-    length = sf.cell_index(events[cs.LEN].to_numpy(), edges, name=cs.LEN)
+    length = sf.cell_index(events[cc.LEN].to_numpy(), edges, name=cc.LEN)
     groups = [("all", "all", np.ones(len(events), dtype=bool))]
     for j in range(edges.size - 1):
         groups.append(("len", f"[{edges[j]:g}, {edges[j + 1]:g})", length == j))
-    for role in cs.ROLES:
+    for role in cc.ROLES:
         groups.append(("top_role", role, events["top_role"].to_numpy() == role))
     out = []
     for by, cell, mine in groups:
@@ -875,7 +878,7 @@ def _arm_matrices(rows: pd.DataFrame, columns: Sequence[str]) -> tuple:
     ``(n_events, 9)`` each (0 on an arm without a row), the events by
     :data:`EVENT`."""
     event = rows[EVENT].to_numpy()
-    arm = np.searchsorted(ALL_ARMS, rows[cs.ARM].to_numpy())
+    arm = np.searchsorted(ALL_ARMS, rows[cc.ARM].to_numpy())
     n = int(event.max()) + 1
     out = []
     for column in columns:
@@ -888,7 +891,7 @@ def _arm_matrices(rows: pd.DataFrame, columns: Sequence[str]) -> tuple:
 def _residual_matrix(rows: pd.DataFrame) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Each event's residuals, predicted and observed shares on the nine
     arms, shape ``(n_events, 9)`` each (0 on an arm not in the fit)."""
-    return _arm_matrices(rows, (RESIDUAL, PREDICTED, cs.RESPONSE))
+    return _arm_matrices(rows, (RESIDUAL, PREDICTED, cc.RESPONSE))
 
 
 def _cross_visit(values: np.ndarray, group: np.ndarray, visit: np.ndarray):
@@ -950,7 +953,7 @@ def event_dependence(rows: pd.DataFrame) -> pd.DataFrame:
         ``same_top``, ``same_top_one_draw``, ``same_top_reference``,
         ``same_top_se``, ``why_no_value``.
     """
-    events = _events(rows).sort_values([VISIT_KEY, cs.ARRIVAL, cs.UNIT], kind="stable")
+    events = _events(rows).sort_values([VISIT_KEY, cc.ARRIVAL, cc.UNIT], kind="stable")
     r, p, y = _residual_matrix(rows)
     order = events[EVENT].to_numpy()
     visit = events[VISIT_KEY].to_numpy()
@@ -1069,23 +1072,23 @@ def successive_overlap(
     out = []
     for animal in sorted(by_animal):
         rows = pd.concat(by_animal[animal], ignore_index=True)
-        for kind, part in rows.groupby(cs.KIND, sort=True):
+        for kind, part in rows.groupby(cc.KIND, sort=True):
             part = part.reset_index(drop=True)
             part[EVENT] = pd.MultiIndex.from_frame(
-                part[["_session", cs.UNIT]]
+                part[["_session", cc.UNIT]]
             ).factorize()[0]
-            (y,) = _arm_matrices(part, (cs.RESPONSE,))
+            (y,) = _arm_matrices(part, (cc.RESPONSE,))
             first = part.drop_duplicates(EVENT).set_index(EVENT).sort_index()
-            current = part[part[cs.ROLE] == "current"].set_index(EVENT)[cs.ARM]
+            current = part[part[cc.ROLE] == "current"].set_index(EVENT)[cc.ARM]
             events = pd.DataFrame(
                 {
                     "session": first["_session"].to_numpy(),
                     "visit": pd.MultiIndex.from_frame(
-                        first[["_session", cs.VISIT]]
+                        first[["_session", cc.VISIT]]
                     ).factorize()[0],
                     "well": current.reindex(first.index).to_numpy(),
-                    "start": first[cs.EVENT_START].to_numpy(dtype=float),
-                    "end": first[cs.EVENT_END].to_numpy(dtype=float),
+                    "start": first[cc.EVENT_START].to_numpy(dtype=float),
+                    "end": first[cc.EVENT_END].to_numpy(dtype=float),
                 },
                 index=first.index,
             ).sort_values(["visit", "start"], kind="stable")
@@ -1223,7 +1226,7 @@ def arm_dependence(rows: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
     events = _events(rows)
     present = np.zeros(r.shape, dtype=bool)
     event = rows[EVENT].to_numpy()
-    present[event, np.searchsorted(ALL_ARMS, rows[cs.ARM].to_numpy())] = True
+    present[event, np.searchsorted(ALL_ARMS, rows[cc.ARM].to_numpy())] = True
     both = present[:, :, None] & present[:, None, :]
     observed = r[:, :, None] * r[:, None, :] * both
     implied = (
@@ -1334,7 +1337,7 @@ _SUMMARY_KEYS = (
 
 
 def content_checks(
-    fit: cs.ContentSeriesFit, cohort: Mapping[SessionKey, pd.DataFrame]
+    fit: content_fit.ContentSeriesFit, cohort: Mapping[SessionKey, pd.DataFrame]
 ) -> ContentChecks:
     """Every check of every unit of a fit (module docstring).
 

@@ -513,7 +513,7 @@ def test_value_block_predictors_resolve_and_populate(tiny_session):
     rather than silently staying NaN. (Until 2026-12-05 it read the retired
     arm and patch ladders' value rungs, Mv and Pv.)
     """
-    from continuum_swr_replay.analysis.replay_models.content import content_series
+    from continuum_swr_replay.analysis.replay_models import content_cohort
 
     dot, env, trials, graph = tiny_session
     et = build_event_table(dot, env, trials, graph)
@@ -532,8 +532,8 @@ def test_value_block_predictors_resolve_and_populate(tiny_session):
     read = {
         "visit_recency_trials",
         "is_candidate_arm_never_visited",
-        content_series.VALUE_ARM,
-        content_series.UNCERT_ARM,
+        content_cohort.VALUE_ARM,
+        content_cohort.UNCERT_ARM,
     }
     assert read <= set(eat.columns), f"columns absent: {read - set(eat.columns)}"
 

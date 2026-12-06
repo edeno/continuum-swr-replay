@@ -30,11 +30,9 @@ from matplotlib.axes import Axes
 from matplotlib.colors import to_hex, to_rgb
 from matplotlib.lines import Line2D
 
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
     plain_shares as ps,
@@ -655,7 +653,7 @@ def draw_fitted_recency_shares(
 #: The group comparison of the overlapping terms (decision C12: the recency
 #: curve and the patch-switch curve together; the uncertainty slope, the
 #: group's third term before, left the joint model on 2026-12-03): its label
-#: and its comparison (``content_series_comparison``).
+#: and its comparison (``content.comparison``).
 NOT_VISITED_RECENTLY = csc.NOT_VISITED_RECENTLY_ENTRY
 
 #: The question of each comparison of the content series, by its name.
@@ -669,7 +667,7 @@ def stored_terms(
     """``entries`` as ``draw_term_gains`` reads them: each label with those of
     its comparisons (each with whether its dots are open) that ``summary``
     holds with the question the series declares for it now
-    (``content_series_comparison.COMPARISONS``). A run made before a
+    (``content.comparison.COMPARISONS``). A run made before a
     comparison existed (a variant of the joint model) or before its terms
     changed (the group of the arms not visited recently held the
     uncertainty slope until 2026-12-03) has none of it: an entry left with
@@ -817,7 +815,7 @@ def pair_title(
 # lead's move to the supplement, 2026-12-03) ----------------------------------
 
 #: The current arm's curve over the visit (the role's level plus the clock's
-#: curve, ``content_series_statistics.current_arm_clock_curves``) and its
+#: curve, ``content.summaries.current_arm_clock_curves``) and its
 #: clock column; the reward effect's curve.
 CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
 REWARD_CURVES = "reward_effect_curves"
@@ -830,7 +828,7 @@ REWARD_ODDS_LABEL = "Odds ratio\n(rewarded vs not)"
 #: and 15 (SWR) at the poke-out (draft 5).
 LEAVING_ODDS = (0.25, 16, [0.25, 1, 4, 16])
 #: The model's clock column of each visit clock.
-MODEL_CLOCKS = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
+MODEL_CLOCKS = {"arrival": content_cohort.ARRIVAL, "leaving": content_cohort.LEAVING}
 
 
 def draw_current_curve(
@@ -848,7 +846,7 @@ def draw_current_curve(
     marked at its edge; without the table (a run made before it was stored),
     the axes and the title with a note. By the time until leaving the other
     clock's curve is at its mean over the unit's current-arm rows
-    (``content_series_statistics.current_arm_clock_curves``)."""
+    (``content.summaries.current_arm_clock_curves``)."""
     if CURRENT_ARM_CURVES in tables:
         draw_both_kinds(
             ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
@@ -1365,7 +1363,7 @@ def draw_recency(
     set_title(ax, "Another well arm,\nthe data")
 
 
-#: The model's recency curve (``content_series_statistics.recency_curves``:
+#: The model's recency curve (``content.summaries.recency_curves``:
 #: the term ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, on
 #: the other leaf arms visited before, decision C11), summing to zero over
 #: the unit's visited other-leaf rows: its odds are against their mean.
@@ -1389,7 +1387,7 @@ def supported_curve(
     acts on (the units' ``rows``): a model's curve is not drawn where it has
     no row, since its value there is an extrapolation. The recency grid's
     first point, 2 trials, holds no row in any unit (a visited other-leaf arm
-    is at least 3 trials since its last visit: ``content_series.RECENCY_GRID``).
+    is at least 3 trials since its last visit: ``content.design.RECENCY_GRID``).
 
     Raises
     ------
@@ -1435,7 +1433,7 @@ def draw_recency_model(
 #: within the page's height; the times and "at the events' times" are the
 #: caption's): the
 #: current and the previous well's arm against the reference arms (the other
-#: wells' arms, ``content_series.REFERENCE_ROLE``); the current arm
+#: wells' arms, ``content_cohort.REFERENCE_ROLE``); the current arm
 #: against another well's arm over the time until leaving (the model's
 #: curve, :func:`draw_leaving_curve`); the current arm
 #: after the reward (``rew``: from a rewarded visit's pump onset on) against
@@ -1457,7 +1455,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     current well against another well arm by the time until leaving, 3 s to
     0 (:func:`draw_current_curve` on the leaving clock, as S5l draws it: the
     current role's level plus the current arm's leaving curve,
-    ``content_series_statistics.current_arm_clock_curves``, with no reward
+    ``content.summaries.current_arm_clock_curves``, with no reward
     and the other curves at their means over the unit's current-arm rows),
     both kinds overlaid, each animal thin, the mean and its simultaneous
     band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds
@@ -1472,7 +1470,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
 
 #: S5p's entries, in their groups (:data:`HELDOUT_GROUP_ENDS`): declared once,
 #: in the content family's analysis module
-#: (``content_series_comparison.HELDOUT_ENTRIES``), which the behavior summary
+#: (``content.comparison.HELDOUT_ENTRIES``), which the behavior summary
 #: reads too.
 HELDOUT_ENTRIES = csc.HELDOUT_ENTRIES
 #: The entries after which a group ends.
