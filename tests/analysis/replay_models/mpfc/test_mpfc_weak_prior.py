@@ -20,7 +20,10 @@ from continuum_swr_replay.analysis.regression.pspline import (
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
@@ -32,21 +35,26 @@ from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
 NO_PRIOR = -10.0
 
 
-def _without_prior(model: str, prepared: ms.PreparedDay) -> dict[str, float]:
+def _without_prior(model: str, prepared: mpfc_design.PreparedDay) -> dict[str, float]:
     """Every null-space block of the model's design at :data:`NO_PRIOR`."""
-    names = ms.build_day_design(model, prepared).block_names
-    return {n: NO_PRIOR for n in names if n.endswith(ms.NULL_SPACE_SUFFIX)}
+    names = mpfc_design.build_day_design(model, prepared).block_names
+    return {n: NO_PRIOR for n in names if n.endswith(mpfc_models.NULL_SPACE_SUFFIX)}
 
 
 # --- The prior's form -----------------------------------------------------------------
 
 
 def test_the_default_is_the_series_own_and_the_rate_series_keeps_its_value():
-    assert ms.MPFC_WEAK_PRIOR_SD == 3.0
-    assert ms.default_settings().weak_prior_sd == ms.MPFC_WEAK_PRIOR_SD
+    assert mpfc_models.MPFC_WEAK_PRIOR_SD == 3.0
+    assert (
+        mpfc_models.default_settings().weak_prior_sd == mpfc_models.MPFC_WEAK_PRIOR_SD
+    )
     assert sf.WEAK_PRIOR_SD == 2.0
     day = md.day_rows(0, n_visits=8, n_cells=2)
-    assert ms.prepare_day(day).settings.weak_prior_sd == ms.MPFC_WEAK_PRIOR_SD
+    assert (
+        mpfc_design.prepare_day(day).settings.weak_prior_sd
+        == mpfc_models.MPFC_WEAK_PRIOR_SD
+    )
 
 
 def test_each_curve_with_a_null_space_has_its_penalized_and_its_null_block():
@@ -56,32 +64,41 @@ def test_each_curve_with_a_null_space_has_its_penalized_and_its_null_block():
     no column and cover the term's columns. A kernel has one REML block, full
     rank: no direction of it is unpenalized. ``rew`` and the wells are held at
     the same weak log penalty. The baselines have no block."""
-    prepared = ms.prepare_day(md.day_rows(0, n_visits=8, n_cells=2))
-    d = ms.build_day_design("Q-kinds", prepared)
+    prepared = mpfc_design.prepare_day(md.day_rows(0, n_visits=8, n_cells=2))
+    d = mpfc_design.build_day_design("Q-kinds", prepared)
     weak = prepared.settings.weak_log_penalty
-    split = [ms.ARRIVAL_KEY, ms.REWARD_EFFECT_KEY, ms.LEAVING_KEY, ms.OWN_KEY]
+    split = [
+        mpfc_models.ARRIVAL_KEY,
+        mpfc_models.REWARD_EFFECT_KEY,
+        mpfc_models.LEAVING_KEY,
+        mpfc_models.OWN_KEY,
+    ]
     for key in split:
         j = [i for i, k in enumerate(d.block_terms) if k == key]
         assert len(j) == 2
         null, reml = (d.blocks[i] for i in j)
-        assert d.block_names[j[0]] == d.block_names[j[1]] + ms.NULL_SPACE_SUFFIX
+        assert (
+            d.block_names[j[0]] == d.block_names[j[1]] + mpfc_models.NULL_SPACE_SUFFIX
+        )
         assert d.held[j[0]] and not d.held[j[1]]
         assert d.log_penalties[j[0]] == weak
         assert null.columns.size == 1 and null.rank == 1
         assert reml.rank == reml.columns.size
         assert not set(null.columns) & set(reml.columns)
         assert sorted([*null.columns, *reml.columns]) == d.term_columns[key].tolist()
-    for key in (ms.kernel_key("E_swr"), ms.kernel_key("E_noswr")):
+    for key in (mpfc_models.kernel_key("E_swr"), mpfc_models.kernel_key("E_noswr")):
         (j,) = [i for i, k in enumerate(d.block_terms) if k == key]
         assert not d.held[j]
         assert d.blocks[j].rank == d.blocks[j].columns.size
-    simple = [n for n in (sf.REWARD, *ms.WELL_COLUMNS.values()) if n in d.block_names]
+    simple = [
+        n for n in (sf.REWARD, *mpfc_models.WELL_COLUMNS.values()) if n in d.block_names
+    ]
     assert sf.REWARD in simple
     for name in simple:
         j = d.block_names.index(name)
         assert d.held[j] and d.log_penalties[j] == weak
     penalized = np.concatenate([b.columns for b in d.blocks])
-    assert not set(d.term_columns[ms.SESSION_KEY]) & set(penalized)
+    assert not set(d.term_columns[mpfc_models.SESSION_KEY]) & set(penalized)
     assert penalized.size == np.unique(penalized).size
 
 
@@ -93,7 +110,7 @@ def test_the_own_historys_prior_is_sigma_on_the_line_in_unit_bspline_length():
     line are its values at the Greville abscissae); the penalty does not
     touch it, and the held block gives it ``exp(rho) = 1 / sigma^2``: the
     summed quadratic form at any curve is ``(u' b)^2 / sigma^2``."""
-    basis, Z, S = ms.own_basis()
+    basis, Z, S = mpfc_models.own_basis()
     np.testing.assert_allclose(Z.T @ Z, np.eye(Z.shape[1]), atol=1e-12)
     # Z spans the constraint's space; S is the second-difference penalty there
     Z0 = point_constraint(basis, basis.hi)
@@ -110,18 +127,20 @@ def test_the_own_historys_prior_is_sigma_on_the_line_in_unit_bspline_length():
     line = greville - basis.hi
     np.testing.assert_allclose(u, line / np.linalg.norm(line), atol=1e-12)
     # the curve of u is that line: zero at 150 ms, -0.489 at 2 ms
-    x = np.log(np.array([0.002, ms.OWN_MAX_LAG_S]) + ms.OWN_AXIS_CONSTANT_S)
+    x = np.log(
+        np.array([0.002, mpfc_models.OWN_MAX_LAG_S]) + mpfc_models.OWN_AXIS_CONSTANT_S
+    )
     np.testing.assert_allclose(basis.design(x) @ u, [-0.48890, 0.0], atol=1e-5)
     for sd in (2.0, 3.0, 4.0):
-        prepared = ms.prepare_day(
+        prepared = mpfc_design.prepare_day(
             md.day_rows(0, n_visits=8, n_cells=2),
             sf.VisitRateSettings(weak_prior_sd=sd),
         )
-        d = ms.build_day_design("B6", prepared)
-        cols = d.term_columns[ms.OWN_KEY]
+        d = mpfc_design.build_day_design("B6", prepared)
+        cols = d.term_columns[mpfc_models.OWN_KEY]
         P = np.zeros((d.n_columns, d.n_columns))
         for j, block in enumerate(d.blocks):
-            if d.held[j] and d.block_terms[j] == ms.OWN_KEY:
+            if d.held[j] and d.block_terms[j] == mpfc_models.OWN_KEY:
                 P[np.ix_(block.columns, block.columns)] += (
                     np.exp(d.log_penalties[j]) * block.S
                 )
@@ -145,18 +164,18 @@ def test_the_eigenbasis_changes_nothing_but_the_prior():
         3,
         seed=4,
     )
-    prepared = ms.prepare_day(day)
-    d = ms.build_day_design("B6", prepared)
+    prepared = mpfc_design.prepare_day(day)
+    d = mpfc_design.build_day_design("B6", prepared)
     own = prepared.own_history()
-    _, Z, S_own = ms.own_basis()
-    basis, _, _ = ms.own_basis()
+    _, Z, S_own = mpfc_models.own_basis()
+    basis, _, _ = mpfc_models.own_basis()
     Z0 = point_constraint(basis, basis.hi)
     V_own = Z0.T @ Z
     rho = d.log_penalties
     keep = [
         j
         for j, name in enumerate(d.block_names)
-        if not name.endswith(ms.NULL_SPACE_SUFFIX)
+        if not name.endswith(mpfc_models.NULL_SPACE_SUFFIX)
     ]
     blocks_a = [d.blocks[j] for j in keep]
     X_b = d.X.copy()
@@ -164,7 +183,10 @@ def test_the_eigenbasis_changes_nothing_but_the_prior():
     for name, (cols, V) in d.rotations.items():
         X_b[:, cols] = d.X[:, cols] @ V.T
         rotation[name] = (cols, V)
-    rotation[ms.OwnHistoryTerm().name] = (d.term_columns[ms.OWN_KEY], V_own)
+    rotation[mpfc_models.OwnHistoryTerm().name] = (
+        d.term_columns[mpfc_models.OWN_KEY],
+        V_own,
+    )
     blocks_b = []
     for j in keep:
         name = d.block_names[j]
@@ -212,7 +234,7 @@ def test_the_eigenbasis_changes_nothing_but_the_prior():
 def _sparse_day() -> mr.DayRows:
     """A synthetic day with two well-sampled cells (8 and 4 Hz) and one cell
     of 40 spikes, each at least 400 ms after the one before it: the sparse
-    cell has no spike within :data:`ms.OWN_MAX_LAG_S` of its own spike, so
+    cell has no spike within :data:`mpfc_models.OWN_MAX_LAG_S` of its own spike, so
     the likelihood rises without bound along the own history's straight line
     (without the prior: "no finite maximum ... running away:
     h(own_spikes)")."""
@@ -236,10 +258,12 @@ def _sparse_day() -> mr.DayRows:
 
 
 @pytest.fixture(scope="module")
-def sparse_fits() -> tuple[ms.DayFit, ms.DayFit]:
+def sparse_fits() -> tuple[mpfc_fit.DayFit, mpfc_fit.DayFit]:
     """Q-kinds and Q-kinds on B5 of the sparse day at the default prior."""
-    prepared = ms.prepare_day(_sparse_day())
-    return ms.fit_day("Q-kinds", prepared), ms.fit_day("Q-kinds on B5", prepared)
+    prepared = mpfc_design.prepare_day(_sparse_day())
+    return mpfc_fit.fit_day("Q-kinds", prepared), mpfc_fit.fit_day(
+        "Q-kinds on B5", prepared
+    )
 
 
 def _largest_z(table_a, table_b, cell: int) -> float:
@@ -262,10 +286,23 @@ def test_the_sparse_cell_has_a_finite_fit_and_its_other_readings_stay(sparse_fit
     full, b5 = sparse_fits
     assert full.status == (newton.CONVERGED,) * 3
     assert b5.status == (newton.CONVERGED,) * 3
-    assert _largest_z(ms.kernel_curves(full), ms.kernel_curves(b5), 2) < 0.1
-    assert _largest_z(ms.clock_curves(full), ms.clock_curves(b5), 2) < 0.4
-    assert _largest_z(ms.simple_values(full), ms.simple_values(b5), 2) < 0.1
-    own = ms.own_history_curves(full).set_index("lag_s").loc[0.004]
+    assert (
+        _largest_z(
+            mpfc_readings.kernel_curves(full), mpfc_readings.kernel_curves(b5), 2
+        )
+        < 0.1
+    )
+    assert (
+        _largest_z(mpfc_readings.clock_curves(full), mpfc_readings.clock_curves(b5), 2)
+        < 0.4
+    )
+    assert (
+        _largest_z(
+            mpfc_readings.simple_values(full), mpfc_readings.simple_values(b5), 2
+        )
+        < 0.1
+    )
+    own = mpfc_readings.own_history_curves(full).set_index("lag_s").loc[0.004]
     se = own.set_index(mr.CELL)["se"]
     assert se[2] > 0.5
     assert se[2] > 3.0 * se[[0, 1]].max()
@@ -282,10 +319,10 @@ def test_the_sparse_cells_line_has_a_posterior_bounded_by_the_prior(sparse_fits)
     prior's (the likelihood's flat tail cuts the prior's upper side only
     a little and its lower side sharply)."""
     full, _ = sparse_fits
-    j = full.design.term_columns[ms.OWN_KEY][0]
+    j = full.design.term_columns[mpfc_models.OWN_KEY][0]
     mean = full.beta[2, j]
     sd = float(np.sqrt(full.covariance[2][j, j]))
-    sigma = ms.MPFC_WEAK_PRIOR_SD
+    sigma = mpfc_models.MPFC_WEAK_PRIOR_SD
     assert 0.5 * sigma < mean < 1.5 * sigma
     assert 0.5 * sigma < sd < sigma
 
@@ -303,16 +340,16 @@ def _planted(day: mr.DayRows) -> np.ndarray:
     )
 
 
-def _readings(fit: ms.DayFit, rows) -> dict:
-    clocks = ms.clock_curves(fit)
+def _readings(fit: mpfc_fit.DayFit, rows) -> dict:
+    clocks = mpfc_readings.clock_curves(fit)
     inside = np.zeros(len(clocks), dtype=bool)
     for clock in (sf.ARRIVAL, sf.LEAVING):
         lo, hi = rows[clock].min(), rows[clock].max()
         inside |= (clocks["axis"] == clock) & clocks["point"].between(lo, hi)
     return {
-        "kernel": ms.kernel_curves(fit),
-        "own": ms.own_history_curves(fit),
-        "simple": ms.simple_values(fit),
+        "kernel": mpfc_readings.kernel_curves(fit),
+        "own": mpfc_readings.own_history_curves(fit),
+        "simple": mpfc_readings.simple_values(fit),
         "clock": clocks[inside].reset_index(drop=True),
     }
 
@@ -335,9 +372,9 @@ def test_well_sampled_cells_do_not_move():
     day = _planted_day(
         5, _planted, n_cells=6, n_visits=6, visit_s=5.0, events_per_visit=20
     )
-    prepared = ms.prepare_day(day, sf.VisitRateSettings(weak_prior_sd=3.0))
-    with_prior = ms.fit_day("Q-kinds", prepared)
-    without = ms.fit_day(
+    prepared = mpfc_design.prepare_day(day, sf.VisitRateSettings(weak_prior_sd=3.0))
+    with_prior = mpfc_fit.fit_day("Q-kinds", prepared)
+    without = mpfc_fit.fit_day(
         "Q-kinds", prepared, log_penalties=_without_prior("Q-kinds", prepared)
     )
     assert with_prior.kept.all() and without.kept.all()

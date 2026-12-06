@@ -3,7 +3,7 @@ real rows of a recording day from a planted truth.
 
 Only the outcome is drawn. The rows, the visits, the event sets and every
 covariate are the day's own (``rows.DayRows``), so the design, the fit
-and the readings are the series' real functions (``mpfc_series``). Every
+and the readings are the series' real functions (``design``, ``fit``, ``readings``). Every
 reading of every model has a truth (:func:`truth_table`), or a stated reason
 why it has none.
 
@@ -28,13 +28,13 @@ and :func:`forward_counts`), in log spikes per row::
   ``size exp(-(lag - peak)^2 / (2 width^2))``. A share of cells respond to
   each planted response, with either sign, their own size, peak and width
   (:class:`Nuisance`); the others have ``f = 0``. The events reached and the
-  lag are those of the model's kernel (``mpfc_series.kernel_columns``: the
+  lag are those of the model's kernel (``design.kernel_columns``: the
   events of the row's epoch whose start, or ``E_swr@lfp``'s ripple start,
   lies within 250 ms of the row's center).
 - ``w_e``: 1 for an unweighted response; for a response weighted by ``m``
   (``cur``, ``len``, ``rew``), the event's ``m`` less the mean of ``m`` over the
   day's events of the set with a value that reach a row the fit keeps (the
-  model's own centering, ``mpfc_series.centered_weights``), 0 for an event
+  model's own centering, ``design.centered_weights``), 0 for an event
   without a value. So an unweighted and a weighted response on one set
   plant ``f + (m - mean) g``: the response at the mean weight and its change
   per raw unit of the weight.
@@ -42,7 +42,7 @@ and :func:`forward_counts`), in log spikes per row::
   default, :data:`OVERLAP_RULE`).
 - ``h``: the own-history curve (:class:`OwnHistoryShape`: a refractory dip,
   an optional burst bump, an optional hard refractory period), read at the
-  lags the model's own-history columns use (``mpfc_series.OwnHistory``: lag
+  lags the model's own-history columns use (``design.OwnHistory``: lag
   ``k`` bins of one row length, ``k`` = 1 to ``OwnHistory.n_lags``, over the
   history support: the rows and the day's lead-in bins,
   ``rows.lead_in_bins``, never before the epoch's first bin).
@@ -86,7 +86,7 @@ in every scenario, so where two scenarios' rates agree on a row their counts
 agree (common random numbers).
 
 THE TRUTH (:func:`truth_table`): for each model, cell and reading of
-``mpfc_series`` the planted value on the reading's scale and the model's
+``readings`` the planted value on the reading's scale and the model's
 centering, or why there is none (module constants and the function's
 docstring).
 
@@ -114,7 +114,9 @@ from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from . import mpfc_series as ms
+from . import design as mpfc_design
+from . import models as mpfc_models
+from . import readings as mpfc_readings
 from . import rows as mr
 
 __all__ = [
@@ -309,7 +311,7 @@ class PlantedResponse:
     event_set : str
         One of ``rows.EVENT_SETS``.
     weight : str or None
-        One of ``mpfc_series.WEIGHTS``.
+        One of ``models.WEIGHTS``.
     width_range_s : tuple of float or None
         The widths (s) of this response's bumps; None for the nuisance's.
     stream : str or None
@@ -326,17 +328,17 @@ class PlantedResponse:
     stream: str | None = None
 
     def __post_init__(self) -> None:
-        ms.KernelTerm(self.event_set, self.weight)  # checks both
+        mpfc_models.KernelTerm(self.event_set, self.weight)  # checks both
 
     @property
-    def term(self) -> ms.KernelTerm:
+    def term(self) -> mpfc_models.KernelTerm:
         """The model's kernel on the same events and weight."""
-        return ms.KernelTerm(self.event_set, self.weight)
+        return mpfc_models.KernelTerm(self.event_set, self.weight)
 
     @property
     def key(self) -> str:
         """The model's term key of that kernel."""
-        return ms.kernel_key(self.event_set, self.weight)
+        return mpfc_models.kernel_key(self.event_set, self.weight)
 
 
 @dataclass(frozen=True)
@@ -562,7 +564,7 @@ class PlantedDay:
     own_history : callable or None
     weight_means : dict of PlantedResponse to float
         A weighted response's centering constant: the model's
-        (``mpfc_series.centered_weights``), the mean of the weight over the
+        (``design.centered_weights``), the mean of the weight over the
         set's events that reach a row the fit keeps (NaN unweighted or with
         no such event).
     """
@@ -587,17 +589,19 @@ def _weights(
     weight_mean: float | None = None,
 ) -> tuple[np.ndarray, float]:
     """Each event's ``w_e`` and the centering constant: the model's rule
-    (``mpfc_series.centered_weights``), over the events that reach one of
+    (``design.centered_weights``), over the events that reach one of
     ``rows`` or at ``weight_mean``."""
-    weight, _, mean = ms.centered_weights(events, response.term, weight_mean, rows=rows)
+    weight, _, mean = mpfc_design.centered_weights(
+        events, response.term, weight_mean, rows=rows
+    )
     return weight, mean
 
 
 def _kept_rows(day: mr.DayRows) -> pd.DataFrame:
-    """The rows a fit of the day keeps (``mpfc_series.prepare_day``: the
+    """The rows a fit of the day keeps (``design.prepare_day``: the
     support rule of the epochs' baselines), over which the model centers a
     weighted kernel."""
-    return ms.prepare_day(
+    return mpfc_design.prepare_day(
         dataclasses.replace(
             day,
             counts=day.counts[:, :0],
@@ -636,7 +640,7 @@ def plant_day(
     n, n_epochs = cell_ids.size, len(sessions)
     log_rate = np.zeros((n, n_epochs))
     visit = {k: np.zeros(n) for k in ("arrival", "rew", "reward_curve", "leaving")}
-    visit["well"] = np.zeros((n, len(ms.WELLS)))
+    visit["well"] = np.zeros((n, len(mpfc_models.WELLS)))
     for b, cell in enumerate(cell_ids.tolist()):
         rng = _rng(seed, key, cell, "rate")
         z, z_epoch = rng.standard_normal(), rng.standard_normal(n_epochs)
@@ -651,7 +655,7 @@ def plant_day(
             sd = nuisance.visit_sd[name] * scenario.visit_scale
             visit[name][b] = sd * rng.standard_normal()
         sd = nuisance.visit_sd["well"] * scenario.visit_scale
-        visit["well"][b] = sd * rng.standard_normal(len(ms.WELLS))
+        visit["well"][b] = sd * rng.standard_normal(len(mpfc_models.WELLS))
     responses: dict[PlantedResponse, ResponseCells] = {}
     weight_means: dict[PlantedResponse, float] = {}
     kept = (
@@ -737,11 +741,11 @@ def _pairs(
     weight_mean: float,
 ) -> _Pairs:
     """The (row, event) pairs of a response: the model's reach
-    (``mpfc_series.kernel_pairs``), less the events of weight zero; a
+    (``design.kernel_pairs``), less the events of weight zero; a
     weighted response's weights centered at ``weight_mean``."""
     start = events[response.term.start_column].to_numpy(dtype=float)
     w, _ = _weights(events, response, weight_mean=weight_mean)
-    row, event, lag = ms.kernel_pairs(rows, events, start)
+    row, event, lag = mpfc_design.kernel_pairs(rows, events, start)
     keep = w[event] != 0
     row, event, lag = row[keep], event[keep], lag[keep]
     order = np.argsort(row, kind="stable")
@@ -770,7 +774,7 @@ def _day_inputs(day: mr.DayRows, planted: PlantedDay) -> _DayInputs:
     t_arr = rows[sf.ARRIVAL].to_numpy(dtype=float)
     rew = rows[sf.REWARD].to_numpy(dtype=float)
     well = rows[sf.WELL].to_numpy(dtype=float)
-    if not np.isin(well, ms.WELLS).all():
+    if not np.isin(well, mpfc_models.WELLS).all():
         raise ValueError("a row's well is not one of the six")
     return _DayInputs(
         offset=np.log((rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)),
@@ -903,7 +907,7 @@ class HistorySupport:
 
 def history_support(day: mr.DayRows) -> HistorySupport:
     """The history support of a day in time order and the own history's lags,
-    from ``mpfc_series.OwnHistory`` (the model's own rule).
+    from ``design.OwnHistory`` (the model's own rule).
 
     Raises
     ------
@@ -911,7 +915,7 @@ def history_support(day: mr.DayRows) -> HistorySupport:
         If a lead-in bin's epoch has no row.
     """
     n_rows, n_lead = len(day.rows), len(day.lead_in)
-    own = ms.OwnHistory(
+    own = mpfc_design.OwnHistory(
         day.rows,
         np.zeros((n_rows, 0), dtype=np.uint8),
         day.lead_in,
@@ -1244,12 +1248,12 @@ class TruthTables:
     population: pd.DataFrame
 
 
-def _unweighted_kernels(model: ms.MpfcModel) -> set[str]:
+def _unweighted_kernels(model: mpfc_models.MpfcModel) -> set[str]:
     return {
         p.event_set
         for key in model.terms
-        for p in ms.TERMS[key].build(ms.default_settings())
-        if isinstance(p, ms.KernelTerm) and p.weight is None
+        for p in mpfc_models.TERMS[key].build(mpfc_models.default_settings())
+        if isinstance(p, mpfc_models.KernelTerm) and p.weight is None
     }
 
 
@@ -1263,19 +1267,19 @@ def _representable(event_set: str, kernels: set[str]) -> bool:
 def _planted_keys(planted: PlantedDay) -> list[tuple[str, Callable[[set, set], bool]]]:
     """Each planted term with the test that a model holds it (its unweighted
     kernel sets, its term keys)."""
-    out: list[tuple[str, Callable]] = [(ms.SESSION_KEY, lambda k, t: True)]
+    out: list[tuple[str, Callable]] = [(mpfc_models.SESSION_KEY, lambda k, t: True)]
     v = planted.visit
     for key, planted_here in (
-        (ms.ARRIVAL_KEY, v["arrival"]),
-        (ms.REWARD_KEY, v["rew"]),
-        (ms.REWARD_EFFECT_KEY, v["reward_curve"]),
-        (ms.LEAVING_KEY, v["leaving"]),
-        (ms.WELL_KEY, v["well"]),
+        (mpfc_models.ARRIVAL_KEY, v["arrival"]),
+        (mpfc_models.REWARD_KEY, v["rew"]),
+        (mpfc_models.REWARD_EFFECT_KEY, v["reward_curve"]),
+        (mpfc_models.LEAVING_KEY, v["leaving"]),
+        (mpfc_models.WELL_KEY, v["well"]),
     ):
         if np.any(planted_here != 0):
             out.append((key, lambda k, t, key=key: key in t))
-    if np.any(_history_values(planted.own_history, ms.OWN_GRID_S) != 0):
-        out.append((ms.OWN_KEY, lambda k, t: ms.OWN_KEY in t))
+    if np.any(_history_values(planted.own_history, mpfc_models.OWN_GRID_S) != 0):
+        out.append((mpfc_models.OWN_KEY, lambda k, t: mpfc_models.OWN_KEY in t))
     for r, bumps in planted.responses.items():
         if not np.any(bumps.size != 0):
             continue
@@ -1311,13 +1315,13 @@ def truth_table(
     day: mr.DayRows,
     planted: PlantedDay,
     *,
-    models: Sequence[str | ms.MpfcModel] | None = None,
+    models: Sequence[str | mpfc_models.MpfcModel] | None = None,
     settings: sf.VisitRateSettings | None = None,
     rows: pd.DataFrame | None = None,
 ) -> TruthTables:
     """The planted truth of every reading of every model, per cell.
 
-    - ``kernel`` (``mpfc_series.kernel_curves``; term the kernel's design
+    - ``kernel`` (``readings.kernel_curves``; term the kernel's design
       name, point the lag on ``KERNEL_GRID_S``): an unweighted kernel's truth
       is the sum of the planted responses on its set (a response planted on
       ``E_nonlocal`` is the truth of ``E_swr``'s and ``E_noswr``'s kernels in
@@ -1357,28 +1361,28 @@ def truth_table(
     planted : PlantedDay
         Of the same day (:func:`plant_day` or :attr:`SimulatedDay.planted`).
     models : sequence, optional
-        Names of ``mpfc_series.MODELS`` or ``VARIANTS``, or models; every one
+        Names of ``models.MODELS`` or ``VARIANTS``, or models; every one
         of both when None.
     settings : VisitRateSettings, optional
         The clocks' grids; the defaults when None.
     rows : pd.DataFrame, optional
         The rows the fit keeps, over which the clock curves are centered
-        (``mpfc_series.PreparedDay.rows`` when an epoch was left out);
+        (``design.PreparedDay.rows`` when an epoch was left out);
         ``day.rows`` when None.
 
     Returns
     -------
     TruthTables
     """
-    settings = ms.default_settings() if settings is None else settings
+    settings = mpfc_models.default_settings() if settings is None else settings
     rows = day.rows if rows is None else rows
     if models is None:
-        models = [*ms.MODELS, *ms.VARIANTS]
-    specs = [ms.model_of(m) for m in models]
+        models = [*mpfc_models.MODELS, *mpfc_models.VARIANTS]
+    specs = [mpfc_models.model_of(m) for m in models]
     cells = planted.cell_ids
     n = cells.size
     v = planted.visit
-    grid = ms.KERNEL_GRID_S
+    grid = mpfc_models.KERNEL_GRID_S
 
     # the base's truths, the same in every model that has the term
     t_arr = rows[sf.ARRIVAL].to_numpy(dtype=float)
@@ -1387,26 +1391,26 @@ def truth_table(
     arr_grid = sf.clock_grid(sf.ARRIVAL, settings)
     leave_grid = sf.clock_grid(sf.LEAVING, settings)
     pieces = {
-        key: ms.TERMS[key].build(settings)[0]
-        for key in (ms.ARRIVAL_KEY, ms.LEAVING_KEY)
+        key: mpfc_models.TERMS[key].build(settings)[0]
+        for key in (mpfc_models.ARRIVAL_KEY, mpfc_models.LEAVING_KEY)
     }
     clocks = {
-        ms.ARRIVAL_KEY: (
-            term_name(pieces[ms.ARRIVAL_KEY]),
+        mpfc_models.ARRIVAL_KEY: (
+            term_name(pieces[mpfc_models.ARRIVAL_KEY]),
             arr_grid,
             np.outer(
                 v["arrival"], _arrival_shape(arr_grid) - _arrival_shape(t_arr).mean()
             ),
         ),
-        ms.LEAVING_KEY: (
-            term_name(pieces[ms.LEAVING_KEY]),
+        mpfc_models.LEAVING_KEY: (
+            term_name(pieces[mpfc_models.LEAVING_KEY]),
             leave_grid,
             np.outer(
                 v["leaving"],
                 _leaving_shape(leave_grid) - _leaving_shape(t_leave).mean(),
             ),
         ),
-        ms.REWARD_EFFECT_KEY: (
+        mpfc_models.REWARD_EFFECT_KEY: (
             "reward_effect",
             arr_grid,
             v["rew"][:, None] + np.outer(v["reward_curve"], _reward_shape(arr_grid)),
@@ -1415,8 +1419,8 @@ def truth_table(
     rew_curve_mean = _reward_shape(t_arr[rew_rows]).mean() if rew_rows.any() else np.nan
     rew_truth = v["rew"] + v["reward_curve"] * rew_curve_mean
     rew_why = "" if rew_rows.any() else "no row with rew 1"
-    present = [w for w in ms.WELLS if np.any(rows[sf.WELL].to_numpy() == w)]
-    own_values = _history_values(planted.own_history, ms.OWN_GRID_S)
+    present = [w for w in mpfc_models.WELLS if np.any(rows[sf.WELL].to_numpy() == w)]
+    own_values = _history_values(planted.own_history, mpfc_models.OWN_GRID_S)
     own_why = np.where(
         np.isfinite(own_values), "", "a hard refractory lag: no finite log rate ratio"
     )
@@ -1445,8 +1449,8 @@ def truth_table(
         ]
         kernel_truth: dict[tuple[str, str | None], tuple[np.ndarray, str]] = {}
         for key in spec.terms:
-            for piece in ms.TERMS[key].build(settings):
-                if not isinstance(piece, ms.KernelTerm):
+            for piece in mpfc_models.TERMS[key].build(settings):
+                if not isinstance(piece, mpfc_models.KernelTerm):
                     continue
                 s, w = piece.event_set, piece.weight
                 blocking = [p for p in unrepresented if _ATOMS[p] & _ATOMS[s]]
@@ -1487,7 +1491,7 @@ def truth_table(
                 kernel_truth[("E_swr", None)],
                 kernel_truth[("E_noswr", None)],
             )
-            name = f"{ms.KernelTerm('E_swr').name} - {ms.KernelTerm('E_noswr').name}"
+            name = f"{mpfc_models.KernelTerm('E_swr').name} - {mpfc_models.KernelTerm('E_noswr').name}"
             parts.append(
                 _long(
                     cells,
@@ -1499,15 +1503,15 @@ def truth_table(
                     **meta,
                 )
             )
-        if ms.OWN_KEY in terms:
+        if mpfc_models.OWN_KEY in terms:
             parts.append(
                 _long(
                     cells,
                     np.tile(own_values, (n, 1)),
-                    ms.OWN_GRID_S,
+                    mpfc_models.OWN_GRID_S,
                     np.tile(own_why, (n, 1)),
                     reading="own_history",
-                    term=ms.OwnHistoryTerm().name,
+                    term=mpfc_models.OwnHistoryTerm().name,
                     **meta,
                 )
             )
@@ -1516,7 +1520,7 @@ def truth_table(
                 parts.append(
                     _long(cells, values, points, "", reading="clock", term=name, **meta)
                 )
-        if ms.REWARD_KEY in terms:
+        if mpfc_models.REWARD_KEY in terms:
             parts.append(
                 _long(
                     cells,
@@ -1528,8 +1532,8 @@ def truth_table(
                     **meta,
                 )
             )
-        if ms.WELL_KEY in terms:
-            for w, estimand in ms.WELL_LEVEL_ESTIMANDS.items():
+        if mpfc_models.WELL_KEY in terms:
+            for w, estimand in mpfc_readings.WELL_LEVEL_ESTIMANDS.items():
                 if w in present and len(present) >= 2:
                     values = v["well"][:, w] - v["well"][:, present].mean(axis=1)
                     why = ""

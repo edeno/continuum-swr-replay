@@ -42,7 +42,7 @@ the stages are in ``analysis/replay_models/mpfc/stages.py``):
   base B6, Q-kinds and the joint model on both bases, those the plan fits),
   ``checks.day_checks`` of the stored fit on the day it was
   fitted on. The stored fit has no shared design matrix: it is built again
-  from the cohort piece's day (``mpfc_series.build_day_design``) and refused
+  from the cohort piece's day (``design.build_day_design``) and refused
   unless its column names are the stored fit's. Written to
   ``checks/<piece>/<table>.parquet``: ``cells``, ``residuals``,
   ``calibration``, ``autocorrelation``, ``by_epoch`` and the per-cell

@@ -18,7 +18,7 @@ events), and calls the analysis functions of ``analysis/replay_models/mpfc``
 the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
 with each kind's events: over all the run's days, the events of the set that
-reach a kept row of the day (the rows ``mpfc_series.prepare_day`` keeps;
+reach a kept row of the day (the rows ``design.prepare_day`` keeps;
 ``event_rasters.events_reaching_by_epoch``), counted when the cohort files
 are read. A rate change is drawn as the firing rate relative to the
 baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
@@ -152,6 +152,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    design as mpfc_design,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -162,9 +165,6 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series as ms,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
@@ -435,15 +435,15 @@ class Inputs:
     figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
+def _load_day(run_dir: Path, animal: str, date: str) -> mpfc_design.PreparedDay:
     """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
     which refuses a file of another format), made ready as its models were
-    (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
+    (the support rule on the epochs' baselines, ``design.prepare_day``)."""
     stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
-    return ms.prepare_day(stored["day"])
+    return mpfc_design.prepare_day(stored["day"])
 
 
-def _reaching_by_epoch(day: ms.PreparedDay) -> dict[str, pd.Series]:
+def _reaching_by_epoch(day: mpfc_design.PreparedDay) -> dict[str, pd.Series]:
     """Each kind's events that reach a row of the day, per epoch
     (``event_rasters.events_reaching_by_epoch``)."""
     return {
@@ -530,7 +530,7 @@ def example_table(
 
 
 def make_example(
-    day: ms.PreparedDay,
+    day: mpfc_design.PreparedDay,
     row: pd.Series,
     summaries: Mapping[str, pd.DataFrame],
     residuals: pd.DataFrame,

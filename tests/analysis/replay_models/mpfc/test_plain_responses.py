@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mst,
 )
@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
 
-H = ms.KERNEL_HALF_WIDTH_S
+H = mpfc_models.KERNEL_HALF_WIDTH_S
 FLAT = dict.fromkeys(("arrival", "rew", "reward_curve", "leaving", "well"), 0.0)
 
 
@@ -47,7 +47,7 @@ def test_matched_windows_keep_their_rules():
     rows = day.rows
     every = pd.concat(
         [
-            e.assign(_set=name, _start=e[ms.KernelTerm(name).start_column])
+            e.assign(_set=name, _start=e[mpfc_models.KernelTerm(name).start_column])
             for name, e in day.events.items()
         ]
     )
@@ -253,15 +253,19 @@ def test_the_rates_around_events_by_hand():
         & (rates["side"] == "event")
     ]
     edges = np.concatenate(
-        [[-H], (ms.KERNEL_GRID_S[:-1] + ms.KERNEL_GRID_S[1:]) / 2, [H]]
+        [
+            [-H],
+            (mpfc_models.KERNEL_GRID_S[:-1] + mpfc_models.KERNEL_GRID_S[1:]) / 2,
+            [H],
+        ]
     )
     center = (day.rows["bin_start_s"] + day.rows["bin_end_s"]).to_numpy() / 2
     for cell in (0, 1):
-        spikes = np.zeros(ms.KERNEL_GRID_S.size)
-        pairs = np.zeros(ms.KERNEL_GRID_S.size)
-        n_events = np.zeros(ms.KERNEL_GRID_S.size)
+        spikes = np.zeros(mpfc_models.KERNEL_GRID_S.size)
+        pairs = np.zeros(mpfc_models.KERNEL_GRID_S.size)
+        n_events = np.zeros(mpfc_models.KERNEL_GRID_S.size)
         for t in day.events["E_swr"]["event_start_s"]:
-            seen = np.zeros(ms.KERNEL_GRID_S.size, dtype=bool)
+            seen = np.zeros(mpfc_models.KERNEL_GRID_S.size, dtype=bool)
             for j in range(len(center)):
                 lag = center[j] - t
                 if abs(lag) < H:
@@ -346,7 +350,7 @@ def test_the_plain_curves_reduce_over_cells():
     curves = pr.plain_curves(diff)
     by_day = mst.cell_curves_by_day(curves)
     mine = by_day[by_day["term"] == "difference_hz(E_swr; all; all events)"]
-    assert len(mine) == ms.KERNEL_GRID_S.size
+    assert len(mine) == mpfc_models.KERNEL_GRID_S.size
     assert (mine["n_cells"] + mine["n_cells_without_value"] == 2).all()
 
 

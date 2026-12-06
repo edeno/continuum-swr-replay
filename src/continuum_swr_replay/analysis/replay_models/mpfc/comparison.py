@@ -1,9 +1,9 @@
 """The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
 
-Each compared model (``mpfc_series.MODELS``, its variants on the session
+Each compared model (``models.MODELS``, its variants on the session
 base, and the drop-one models of the joint model, :data:`DROP_ONE`) is fitted
 again on the training folds of a recording day, for all the day's cells at
-once (``mpfc_series.fit_day`` on the training rows), and each cell's fit
+once (``fit.fit_day`` on the training rows), and each cell's fit
 scores the cell's held-out rows. From the scores come the gains of
 :data:`COMPARISONS`, on the full base (``B6``) and on the session base
 (``B0``).
@@ -20,7 +20,7 @@ boundary, :func:`fold_boundary_counts` counts them):
 
 - The own history of a row reads the cell's OBSERVED spikes in the 150 ms
   before it on the day's history support (its rows and lead-in bins,
-  ``mpfc_series.OwnHistory``), whatever fold those bins belong to: a fold's
+  ``design.OwnHistory``), whatever fold those bins belong to: a fold's
   training rows and its held-out rows take their own-history columns from
   the day's counts (``rows.keep_rows`` makes the other fold's rows
   lead-in bins of the training day), so a row's columns are the same on the
@@ -30,7 +30,7 @@ boundary, :func:`fold_boundary_counts` counts them):
   before it), as a kernel reads an event of a held-out visit (the project
   lead's decision M22, 2026-12-03).
 - A kernel's columns read the events of the row's epoch within 250 ms of the
-  row, whatever their visit (``mpfc_series.kernel_columns``): a training row
+  row, whatever their visit (``design.kernel_columns``): a training row
   near the edge of a visit can read an event that starts in a held-out visit,
   and a held-out row one of a training visit. These events are observed
   covariates and are used as they are (the rate series' rule for the outcomes
@@ -38,11 +38,11 @@ boundary, :func:`fold_boundary_counts` counts them):
   pairs are counted (:func:`fold_boundary_counts`).
 
 **The training fits** (:func:`heldout_scores`): the training rows of a fold
-are made ready as a day of their own (``mpfc_series.prepare_day``: the
+are made ready as a day of their own (``design.prepare_day``: the
 support rule of the epochs' baselines on the training rows), and each model
 is fitted there (``fit_day``). The design's constants come from the training
 rows and are applied unchanged to the held-out rows
-(``mpfc_series.design_at``): each curve's centering and constraints and a
+(``design.design_at``): each curve's centering and constraints and a
 slope's scale (the base's ``Design``), and a weighted kernel's centering
 constant, the mean of the weight over the set's events that reach a kept
 training row. The curves' log penalties are chosen again by REML on the
@@ -82,7 +82,7 @@ Each score is also split in two regions, the held-out rows in the event
 window (:func:`event_window`: within 250 ms of an event of any set) and the
 others, which add up to it. A cell is not
 scored, with the reason, where its training fit is not kept (``"training fit
-failed"``, the fitter's status, or ``mpfc_series.SEARCH_NOT_CONVERGED`` with
+failed"``, the fitter's status, or ``fit.SEARCH_NOT_CONVERGED`` with
 the search's reason: a cell is never scored at the log penalties where a
 search that did not converge stopped), where it had no spike in an epoch's training
 rows (no baseline of that epoch in its fit), or where the epoch is not in the
@@ -176,7 +176,9 @@ from ..series_comparison import (
     visit_folds,
 )
 from ..series_readings import settings_id
-from . import mpfc_series as ms
+from . import design as mpfc_design
+from . import fit as mpfc_fit
+from . import models as mpfc_models
 from . import rows as mr
 
 __all__ = [
@@ -213,7 +215,7 @@ __all__ = [
 
 #: The two bases every event model is compared on: the full base and the
 #: session base.
-BASES: tuple[str, ...] = (ms.BASE, "B0")
+BASES: tuple[str, ...] = (mpfc_models.BASE, "B0")
 
 #: The questions read with every other term in the model: the terms the joint
 #: model adds to Q-kinds.
@@ -226,22 +228,22 @@ ADJUSTED: tuple[str, ...] = ("Q-lfp-only", "Q-content", "Q-length", "Q-reward")
 #: times as the kernels do, for a term that needs every kernel. No term of
 #: the joint model is a product that needs one of these.
 _LEFT_OUT: dict[str, tuple[str, ...]] = {
-    q: sc.own_terms(ms.MODELS, q) for q in ADJUSTED
+    q: sc.own_terms(mpfc_models.MODELS, q) for q in ADJUSTED
 }
 
 #: Each question of :data:`ADJUSTED` -> the joint model without its terms
 #: (``series_comparison.drop_one``), on the full base. Not models of the
 #: table: they exist for the reading with every other term.
-DROP_ONE: dict[str, ms.MpfcModel] = sc.drop_one(ms.MODELS, _LEFT_OUT)
+DROP_ONE: dict[str, mpfc_models.MpfcModel] = sc.drop_one(mpfc_models.MODELS, _LEFT_OUT)
 
 
 def _named(name: str, base: str) -> str:
     """A model of the full base's table by name, on ``base``."""
-    return name if base == ms.BASE or name == base else f"{name} on {base}"
+    return name if base == mpfc_models.BASE or name == base else f"{name} on {base}"
 
 
-def model_named(name: str) -> ms.MpfcModel:
-    """A compared model by name: of ``mpfc_series.MODELS`` or ``VARIANTS``,
+def model_named(name: str) -> mpfc_models.MpfcModel:
+    """A compared model by name: of ``models.MODELS`` or ``VARIANTS``,
     a drop-one model, or a drop-one model on B0 (``"<drop-one> on B0"``).
 
     Raises
@@ -254,8 +256,8 @@ def model_named(name: str) -> ms.MpfcModel:
         return drop[name]
     for m in drop.values():
         if name == f"{m.name} on B0":
-            return ms.on_base(m, "B0")
-    return ms.model_of(name)
+            return mpfc_models.on_base(m, "B0")
+    return mpfc_models.model_of(name)
 
 
 _SOURCES = {
@@ -266,7 +268,7 @@ _SOURCES = {
 
 def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
     out: list[tuple[Comparison, str, str]] = []
-    steps = [m for m in ms.MODELS.values() if m.layer == "base" and m.parent]
+    steps = [m for m in mpfc_models.MODELS.values() if m.layer == "base" and m.parent]
     for m in steps:
         out.append(
             (
@@ -279,7 +281,7 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
                     m.parent,
                 ),
                 "base step",
-                ms.BASE,
+                mpfc_models.BASE,
             )
         )
     for base in BASES:
@@ -301,7 +303,7 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
                         f"{a} against {b}",
                         reading,
                         _named(q, base),
-                        question or ms.MODELS[q].question,
+                        question or mpfc_models.MODELS[q].question,
                         a,
                         b,
                     ),
@@ -348,13 +350,15 @@ def _comparisons() -> tuple[tuple[Comparison, str, str], ...]:
         for q in ("Q-content", "Q-length", "Q-reward"):
             add(q, "Q-kinds", "alone", "depends on, alone")
         for q in ADJUSTED:
-            larger, smaller = sc.adjusted_pair(ms.MODELS, _LEFT_OUT, DROP_ONE, q)
+            larger, smaller = sc.adjusted_pair(
+                mpfc_models.MODELS, _LEFT_OUT, DROP_ONE, q
+            )
             add(
                 larger,
                 smaller,
                 "adjusted",
                 "with every other term",
-                ms.MODELS[q].question,
+                mpfc_models.MODELS[q].question,
                 q,
             )
     return tuple(out)
@@ -392,7 +396,7 @@ def comparison_table() -> pd.DataFrame:
     )
 
 
-def models_of(comparisons: Sequence[Comparison]) -> list[ms.MpfcModel]:
+def models_of(comparisons: Sequence[Comparison]) -> list[mpfc_models.MpfcModel]:
     """The models the comparisons read, each once, parents before the models
     that build on them where both are read (the order of a day's fits)."""
     names = list(dict.fromkeys(n for c in comparisons for n in (c.model, c.against)))
@@ -412,7 +416,7 @@ def models_of(comparisons: Sequence[Comparison]) -> list[ms.MpfcModel]:
     return [specs[n] for n in order]
 
 
-def compared_models() -> list[ms.MpfcModel]:
+def compared_models() -> list[mpfc_models.MpfcModel]:
     """Every model a gain of :data:`COMPARISONS` reads."""
     return models_of(COMPARISONS)
 
@@ -487,7 +491,7 @@ def fold_boundary_counts(
     """How often a kernel's (row, event) pair crosses a fold boundary.
 
     A pair is a row and an event of the row's epoch whose start (the set's
-    start column, ``mpfc_series.KernelTerm.start_column``) lies strictly
+    start column, ``models.KernelTerm.start_column``) lies strictly
     within 250 ms of the row's center (the reach of ``kernel_columns``).
 
     Parameters
@@ -513,7 +517,7 @@ def fold_boundary_counts(
     n_folds = int(folds.max()) + 1 if folds.size else 0
     out = []
     for name, ev in events.items():
-        start = ev[ms.start_column_of(name)].to_numpy(dtype=float)
+        start = ev[mpfc_models.start_column_of(name)].to_numpy(dtype=float)
         ev_keys = (
             ev[[*SESSION_COLUMNS, sf.UNIT]]
             .astype(str)
@@ -522,7 +526,7 @@ def fold_boundary_counts(
         ev_fold = np.array(
             [of_visit.get(tuple(k), -1) for k in ev_keys], dtype=np.int64
         )
-        row, event, _ = ms.kernel_pairs(rows, ev, start)
+        row, event, _ = mpfc_design.kernel_pairs(rows, ev, start)
         row_fold, event_fold = folds[row], ev_fold[event]
         for k in range(n_folds):
             known = event_fold >= 0
@@ -555,7 +559,7 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
     of any event set a compared model can use (``rows.EVENT_SETS``, their
     union): its center strictly within ``KERNEL_HALF_WIDTH_S`` (250 ms) of the
     start of an event of its epoch (the set's start column,
-    ``mpfc_series.start_column_of``; ``mpfc_series.kernel_pairs``, the rule of
+    ``models.start_column_of``; ``design.kernel_pairs``, the rule of
     the kernels' columns).
 
     The window is fixed by the kernels' reach and by the event times, which are
@@ -580,11 +584,11 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
         If an event set of ``rows.EVENT_SETS`` is missing.
     """
     near = np.zeros(len(rows), dtype=bool)
-    slices = ms._epoch_slices(rows)
+    slices = mpfc_design._epoch_slices(rows)
     for name in mr.EVENT_SETS:
         ev = events[name]
-        start = ev[ms.start_column_of(name)].to_numpy(dtype=float)
-        row, _, _ = ms.kernel_pairs(rows, ev, start, slices=slices)
+        start = ev[mpfc_models.start_column_of(name)].to_numpy(dtype=float)
+        row, _, _ = mpfc_design.kernel_pairs(rows, ev, start, slices=slices)
         near[row] = True
     return near
 
@@ -592,11 +596,13 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
 # --- The training fits and the scores ------------------------------------------------
 
 
-def _training_day(prepared: ms.PreparedDay, train: np.ndarray) -> ms.PreparedDay:
+def _training_day(
+    prepared: mpfc_design.PreparedDay, train: np.ndarray
+) -> mpfc_design.PreparedDay:
     """The training rows of a fold made ready as a day (the support rule of
     the epochs' baselines on them; the day's events; a weighted kernel
     centered over the events that reach a kept training row,
-    ``mpfc_series.centered_weights``). The day's other rows are lead-in bins
+    ``design.centered_weights``). The day's other rows are lead-in bins
     of the training day with their counts (``rows.keep_rows``), so a
     training row's own history is its history on the whole day."""
     day = mr.DayRows(
@@ -607,10 +613,10 @@ def _training_day(prepared: ms.PreparedDay, train: np.ndarray) -> ms.PreparedDay
         lead_in=prepared.lead_in,
         lead_in_counts=prepared.lead_in_counts,
     )
-    return ms.prepare_day(mr.keep_rows(day, train), prepared.settings)
+    return mpfc_design.prepare_day(mr.keep_rows(day, train), prepared.settings)
 
 
-def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
+def _chosen(fit: mpfc_fit.DayFit) -> dict[str, float | np.ndarray]:
     """The log penalties a fit chose by REML, by block name: one per cell of
     the day (``DayFit.rho``'s column) under the per-cell choice, the day's one
     value under the pooled choice."""
@@ -620,7 +626,9 @@ def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
             continue
         column = fit.rho[:, j]
         out[name] = (
-            column.copy() if fit.search.choice == ms.PER_CELL else float(column[0])
+            column.copy()
+            if fit.search.choice == mpfc_fit.PER_CELL
+            else float(column[0])
         )
     return out
 
@@ -629,7 +637,7 @@ def _chosen(fit: ms.DayFit) -> dict[str, float | np.ndarray]:
 #: ``"cold"`` (the default), each cell at its own mgcv starting values, as a
 #: fit with no parent; ``"parent"``, each cell at its log penalties in the
 #: fit of the model's parent on the SAME fold's training rows, for the curves
-#: the two share (``mpfc_series.fit_day(parent=...)``), when the parent is
+#: the two share (``fit.fit_day(parent=...)``), when the parent is
 #: among the compared models and its fold fit was made (else cold).
 FOLD_STARTS: tuple[str, ...] = ("cold", "parent")
 
@@ -638,20 +646,20 @@ FOLD_STARTS: tuple[str, ...] = ("cold", "parent")
 #: (``fit_day``'s defaults: each cell its own choice, the interleaved search
 #: alone).
 FIT_SETTINGS: dict = {
-    "choice": ms.PER_CELL,
-    "search": ms.INTERLEAVED_SEARCH,
+    "choice": mpfc_fit.PER_CELL,
+    "search": mpfc_fit.INTERLEAVED_SEARCH,
     "finish": False,
 }
 
 
 def _fold_fit(
-    spec: ms.MpfcModel,
-    train: ms.PreparedDay,
+    spec: mpfc_models.MpfcModel,
+    train: mpfc_design.PreparedDay,
     penalties: str,
     fit_settings: Mapping,
-    full_fit: ms.DayFit | None,
-    parent: ms.DayFit | None = None,
-) -> ms.DayFit:
+    full_fit: mpfc_fit.DayFit | None,
+    parent: mpfc_fit.DayFit | None = None,
+) -> mpfc_fit.DayFit:
     """One model's fit of a fold's training rows: chosen again by REML on the
     training rows with ``fit_settings`` and nothing of the full-day fit
     (``"reml"``: each cell's search started at its own mgcv starting values,
@@ -666,15 +674,15 @@ def _fold_fit(
     only if it is read. ``parent``: under ``"reml"``, the parent model's fit
     of the same fold, which each cell's search starts from (None: cold)."""
     if penalties != "held":
-        return ms.fit_day(spec, train, parent=parent, **fit_settings)
+        return mpfc_fit.fit_day(spec, train, parent=parent, **fit_settings)
     settings = {
         "choice": full_fit.search.choice,
         "search": full_fit.search.method
         if full_fit.search.method != "none"
-        else ms.INTERLEAVED_SEARCH,
+        else mpfc_fit.INTERLEAVED_SEARCH,
         "finish": full_fit.search.finish,
     }
-    design = ms.build_day_design(spec, train)
+    design = mpfc_design.build_day_design(spec, train)
     held = {}
     for name, value in _chosen(full_fit).items():
         if name not in design.block_names:
@@ -685,10 +693,10 @@ def _fold_fit(
             if isinstance(value, np.ndarray)
             else value
         )
-    return ms.fit_day(spec, train, log_penalties=held, **settings)
+    return mpfc_fit.fit_day(spec, train, log_penalties=held, **settings)
 
 
-def _cell_reason(fit: ms.DayFit, b: int) -> str:
+def _cell_reason(fit: mpfc_fit.DayFit, b: int) -> str:
     """Why a cell's training fit is not kept: its status and cause
     (``DayFit.why_not_kept``; a cell whose smoothness search did not converge
     is never scored at the log penalties where its search stopped)."""
@@ -704,7 +712,7 @@ class _HeldOut:
     """The held-out rows of one fold and what every model's score reads of
     them, made once per fold: the rows, counts and offsets, each epoch's
     rows and visits, the rows scored (those of an epoch in the training
-    fit), the shared columns' rows (``mpfc_series.RowsAt``) and each cell's
+    fit), the shared columns' rows (``design.RowsAt``) and each cell's
     own-history columns there (the day's, ``prepared.own_history()`` at those
     rows: they depend neither on the model nor on the fold); and what does not
     depend on the model: each epoch's rows in and out of the event window,
@@ -713,8 +721,8 @@ class _HeldOut:
 
     def __init__(
         self,
-        prepared: ms.PreparedDay,
-        train: ms.PreparedDay,
+        prepared: mpfc_design.PreparedDay,
+        train: mpfc_design.PreparedDay,
         held: np.ndarray,
         window: np.ndarray,
     ) -> None:
@@ -748,7 +756,7 @@ class _HeldOut:
         self.scored = self.rows.loc[self.scored_rows].reset_index(drop=True)
         # the scored rows' places among the day's rows
         self.scored_index = np.flatnonzero(held)[self.scored_rows]
-        self._at: ms.RowsAt | None = None
+        self._at: mpfc_design.RowsAt | None = None
         self._own_columns: dict[int, np.ndarray] = {}
         self.inside = {e: self.window[w] for e, w in self.where.items()}
         self.outside = {e: ~inside for e, inside in self.inside.items()}
@@ -794,10 +802,10 @@ class _HeldOut:
             )
         return out
 
-    def rows_at(self) -> ms.RowsAt:
+    def rows_at(self) -> mpfc_design.RowsAt:
         """The scored rows as the training designs read them, made once."""
         if self._at is None:
-            self._at = ms.RowsAt(self.train, self.scored)
+            self._at = mpfc_design.RowsAt(self.train, self.scored)
         return self._at
 
     def own_columns(self, b: int) -> np.ndarray:
@@ -819,18 +827,20 @@ class _HeldOut:
         return self._own_columns[b]
 
 
-def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dict]:
+def _score_fold(
+    fit: mpfc_fit.DayFit | None, refused: str, held: _HeldOut
+) -> list[dict]:
     """The score rows of one model and fold: one per cell and epoch of the
     held-out rows (module docstring)."""
     out = []
     eta = baseline_of = None
     if fit is not None and held.scored_rows.any():
-        X = ms.design_at(fit.design, held.train, held.rows_at())
+        X = mpfc_design.design_at(fit.design, held.train, held.rows_at())
         p = fit.design.n_shared
         beta = np.where(np.isfinite(fit.beta), fit.beta, 0.0)
         eta = np.full((len(held.rows), held.cells.size), np.nan)
         eta[held.scored_rows] = X @ beta[:, :p].T
-        baseline_of = ms.baseline_columns(fit.design, held.train)
+        baseline_of = mpfc_fit.baseline_columns(fit.design, held.train)
     for e in held.epochs:
         where = held.where[e]
         key = held.sessions[e]
@@ -848,7 +858,7 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
             elif fit.status[b] != newton.CONVERGED:
                 reason = _cell_reason(fit, b)
             elif not np.isfinite(fit.beta[b, baseline_of[held.in_training[key]]]):
-                reason = f"{NOT_SCORED}: {ms.SILENT_EPOCH} (the training rows)"
+                reason = f"{NOT_SCORED}: {mpfc_fit.SILENT_EPOCH} (the training rows)"
             else:
                 values = eta[where, b]
                 if fit.design.n_own:
@@ -881,11 +891,11 @@ def _score_fold(fit: ms.DayFit | None, refused: str, held: _HeldOut) -> list[dic
 
 def heldout_scores(
     day: mr.DayRows,
-    models: Sequence[str | ms.MpfcModel],
+    models: Sequence[str | mpfc_models.MpfcModel],
     *,
     settings: sf.VisitRateSettings | None = None,
     heldout: HeldoutSettings | None = None,
-    full_fits: Mapping[str, ms.DayFit] | None = None,
+    full_fits: Mapping[str, mpfc_fit.DayFit] | None = None,
     offset: int = 0,
     fit_settings: Mapping | None = None,
     folds: Sequence[int] | None = None,
@@ -906,7 +916,7 @@ def heldout_scores(
         ``HeldoutSettings()`` when None (``"reml"`` penalties).
     full_fits : mapping of str to DayFit, optional
         Under ``"held"`` penalties: each model's fit of the whole day
-        (``mpfc_series.fit_day``, REML), by model name, the penalties a fold
+        (``fit.fit_day``, REML), by model name, the penalties a fold
         holds; None fits them here with ``fit_settings`` (each started from
         its parent's fit when that is among them). Not read under
         ``"reml"``: a fold's REML fit takes nothing from the full-day fit.
@@ -988,18 +998,20 @@ def heldout_scores(
     outside = [k for k in scored_folds if not 0 <= k < heldout.n_folds]
     if outside:
         raise ValueError(f"folds outside 0 .. {heldout.n_folds - 1}: {outside}")
-    settings = settings or ms.default_settings()
-    specs = [m if isinstance(m, ms.MpfcModel) else model_named(m) for m in models]
+    settings = settings or mpfc_models.default_settings()
+    specs = [
+        m if isinstance(m, mpfc_models.MpfcModel) else model_named(m) for m in models
+    ]
     if fold_starts == "parent":
         specs = _parents_first(specs)
     fit_settings = dict(FIT_SETTINGS if fit_settings is None else fit_settings)
-    prepared = ms.prepare_day(day, settings)
+    prepared = mpfc_design.prepare_day(day, settings)
     if heldout.penalties != "held":
         full_fits = {}
     elif full_fits is None:
         full_fits = {}
         for spec in specs:
-            full_fits[spec.name] = ms.fit_day(
+            full_fits[spec.name] = mpfc_fit.fit_day(
                 spec, prepared, parent=full_fits.get(spec.parent), **fit_settings
             )
     raw_folds = day_folds(day.rows, heldout, offset)
@@ -1016,7 +1028,7 @@ def heldout_scores(
     }
     common = {
         "fit_by": "day",
-        "kind": ms.KIND,
+        "kind": mpfc_models.KIND,
         "settings": settings_id(settings),
         **heldout.record(),
         "fold_starts": fold_starts,
@@ -1038,7 +1050,7 @@ def heldout_scores(
             )
             for key, rows in not_common.items()
         }
-        fold_fits: dict[str, ms.DayFit] = {}
+        fold_fits: dict[str, mpfc_fit.DayFit] = {}
         for place, spec in enumerate(specs, start=1):
             fit, refused = None, ""
             clock = time.perf_counter()
@@ -1139,13 +1151,15 @@ def heldout_scores(
     return pd.DataFrame(out)
 
 
-def _parents_first(specs: Sequence[ms.MpfcModel]) -> list[ms.MpfcModel]:
+def _parents_first(
+    specs: Sequence[mpfc_models.MpfcModel],
+) -> list[mpfc_models.MpfcModel]:
     """The models in an order where each model's parent, when among them,
     comes before it (otherwise in the order given)."""
     by_name = {s.name: s for s in specs}
-    order: list[ms.MpfcModel] = []
+    order: list[mpfc_models.MpfcModel] = []
 
-    def visit(spec: ms.MpfcModel) -> None:
+    def visit(spec: mpfc_models.MpfcModel) -> None:
         if spec in order:
             return
         if spec.parent in by_name:
@@ -1158,12 +1172,12 @@ def _parents_first(specs: Sequence[ms.MpfcModel]) -> list[ms.MpfcModel]:
 
 
 def _progress_record(
-    prepared: ms.PreparedDay,
+    prepared: mpfc_design.PreparedDay,
     fold: int,
-    spec: ms.MpfcModel,
+    spec: mpfc_models.MpfcModel,
     place: int,
     n_models: int,
-    fit: ms.DayFit | None,
+    fit: mpfc_fit.DayFit | None,
     refused: str,
     fit_s: float,
     score_s: float,

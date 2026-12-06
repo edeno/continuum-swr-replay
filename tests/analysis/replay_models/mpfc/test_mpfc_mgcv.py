@@ -13,7 +13,9 @@ import json
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
     expected_counts,
@@ -76,19 +78,21 @@ def mgcv() -> dict:
 
 
 @pytest.fixture(scope="module")
-def prepared(mgcv) -> ms.PreparedDay:
+def prepared(mgcv) -> mpfc_design.PreparedDay:
     """The synthetic day, checked to be the day mgcv fitted."""
     assert mgcv["seed"] == SEED
-    out = ms.prepare_day(make_day(SEED))
+    out = mpfc_design.prepare_day(make_day(SEED))
     assert len(out.rows) == mgcv["n_rows"]
     assert out.counts.sum(axis=0).tolist() == mgcv["y_sums"]
     return out
 
 
-def _held_fit(name: str, prepared: ms.PreparedDay, mgcv: dict) -> ms.DayFit:
+def _held_fit(
+    name: str, prepared: mpfc_design.PreparedDay, mgcv: dict
+) -> mpfc_fit.DayFit:
     """Our fit of ``name`` at the log penalties mgcv's fixed jobs were given."""
     rho = mgcv["jobs"][job_id(name, 0, "fixed")]["log_penalty"]
-    return ms.fit_day(MODELS[name][0], prepared, log_penalties=rho)
+    return mpfc_fit.fit_day(MODELS[name][0], prepared, log_penalties=rho)
 
 
 def test_mgcv_has_the_same_weak_prior_on_each_curves_null_space(prepared, mgcv):
@@ -99,12 +103,12 @@ def test_mgcv_has_the_same_weak_prior_on_each_curves_null_space(prepared, mgcv):
     constrained space: its part on mgcv's constraint is rounding) the two
     quadratic forms at unit strength agree to rounding."""
     assert mgcv["weak_prior_sd"] == prepared.settings.weak_prior_sd
-    assert prepared.settings.weak_prior_sd == ms.MPFC_WEAK_PRIOR_SD
-    design = ms.build_day_design("Q-kinds", prepared)
+    assert prepared.settings.weak_prior_sd == mpfc_models.MPFC_WEAK_PRIOR_SD
+    design = mpfc_design.build_day_design("Q-kinds", prepared)
     split = [
-        name[: -len(ms.NULL_SPACE_SUFFIX)]
+        name[: -len(mpfc_models.NULL_SPACE_SUFFIX)]
         for name in design.block_names
-        if name.endswith(ms.NULL_SPACE_SUFFIX)
+        if name.endswith(mpfc_models.NULL_SPACE_SUFFIX)
     ]
     assert sorted(mgcv["with_null_penalty"]) == sorted(split)
     ours = null_checks(prepared)
@@ -116,7 +120,7 @@ def test_mgcv_has_the_same_weak_prior_on_each_curves_null_space(prepared, mgcv):
 
 
 def test_mgcv_built_the_kernels_from_the_same_row_event_pairs(prepared, mgcv):
-    design = ms.build_day_design("Q-kinds on B0", prepared)
+    design = mpfc_design.build_day_design("Q-kinds on B0", prepared)
     ours = [design.kernel_counts[f"k({s})"]["n_pairs"] for s in ("E_swr", "E_noswr")]
     assert ours == mgcv["kernel_pairs"]
 
@@ -143,8 +147,8 @@ def test_each_cells_reml_choice_alone_is_mgcvs(name, prepared, mgcv):
     """``fit_day``'s per-cell choice (the default) on the whole day: each
     cell's log penalties, edf, score and curves are mgcv's REML fit of that
     cell alone."""
-    fit = ms.fit_day(MODELS[name][0], prepared, finish=True)
-    assert fit.search.choice == ms.PER_CELL
+    fit = mpfc_fit.fit_day(MODELS[name][0], prepared, finish=True)
+    assert fit.search.choice == mpfc_fit.PER_CELL
     differences = reml_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(differences) == set(REML_TOLERANCE)
     for key, value in differences.items():
@@ -160,7 +164,9 @@ def test_the_pooled_choice_minimizes_mgcvs_summed_reml_score(name, prepared, mgc
     and on a line through our pooled log penalties for each block, mgcv's
     REML scores summed over the cells are smallest at our choice (or, for a
     block at the search's boundary, fall toward it), and equal ours."""
-    fit = ms.fit_day(MODELS[name][0], prepared, choice=ms.POOLED, finish=True)
+    fit = mpfc_fit.fit_day(
+        MODELS[name][0], prepared, choice=mpfc_fit.POOLED, finish=True
+    )
     stacked = stacked_agreement(name, fit, prepared, mgcv["jobs"])
     assert set(stacked) == set(STACKED_TOLERANCE)
     for key, value in stacked.items():
@@ -203,8 +209,8 @@ def test_the_scripts_predictor_leaves_a_silent_epoch_out_and_a_nan_is_not_agreem
         lead_in=day.lead_in,
         lead_in_counts=np.zeros((len(day.lead_in), 3), dtype=np.uint16),
     )
-    prepared = ms.prepare_day(day)
-    fit = ms.fit_day("B0", prepared)
+    prepared = mpfc_design.prepare_day(day)
+    fit = mpfc_fit.fit_day("B0", prepared)
     assert fit.silent_epochs == {
         2: {"/".join((*md.DAY, md.EPOCHS[1])): int(silent.sum())}
     }

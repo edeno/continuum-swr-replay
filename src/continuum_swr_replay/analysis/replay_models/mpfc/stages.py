@@ -34,8 +34,9 @@ from continuum_swr_replay.runs import stored_objects
 from .. import series_runner as rs
 from . import checks as chk
 from . import comparison as cmp
+from . import design as mpfc_design
+from . import fit as mpfc_fit
 from . import io as mio
-from . import mpfc_series as ms
 from . import mpfc_series_statistics as mss
 from . import plain_responses as pr
 from . import rows as mr
@@ -341,7 +342,7 @@ def _cohort(run_dir: Path, piece: sp.Piece) -> Path:
     return path
 
 
-def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
+def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> mpfc_fit.DayFit:
     path = fit_path(run_dir, animal, date, model)
     sp.require_source(run_dir, sp.Piece("fit", animal, model=model, fit_by=date), path)
     return mio.load_day_fit(path)
@@ -352,7 +353,7 @@ def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
 
 def _full_fit(
     plan: rs.Plan, run_dir: Path, piece: sp.Piece, model: str, tag: str
-) -> ms.DayFit:
+) -> mpfc_fit.DayFit:
     """A compared model's full-day fit of a piece's day: the run's stored fit
     where the plan fits the model (its fit piece), else the fit of its
     full-fit piece of the stage; either must be ok and unchanged."""
@@ -362,7 +363,7 @@ def _full_fit(
     path = heldout_full_fit_path(run_dir, tag, source)
     sp.require_source(run_dir, source, path, tag=tag)
     fit = stored_objects.load(path)
-    if not isinstance(fit, ms.DayFit) or fit.model.name != model:
+    if not isinstance(fit, mpfc_fit.DayFit) or fit.model.name != model:
         raise ValueError(f"{path} is not a stored day fit of {model}")
     return fit
 
@@ -381,7 +382,7 @@ def heldout_full_fit_piece(
         else _full_fit(plan, run_dir, piece, parent_name, tag)
     )
     clock = time.perf_counter()
-    fit = ms.fit_day(
+    fit = mpfc_fit.fit_day(
         cmp.model_named(piece.model),
         prepared_day(cohort),
         parent=parent,
@@ -389,7 +390,7 @@ def heldout_full_fit_piece(
     )
     seconds = time.perf_counter() - clock
     path = heldout_full_fit_path(run_dir, tag, piece)
-    # a drop-one model is not in mpfc_series.ALL_MODELS, which
+    # a drop-one model is not in models.ALL_MODELS, which
     # io.load_day_fit reads: the fit is pickled whole but its
     # shared design matrix
     sp.write_pickle(path, mio.stored_fit(fit))
@@ -571,7 +572,9 @@ def heldout_summary_piece(
 # --- The checks ------------------------------------------------------------------------
 
 
-def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
+def with_design(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay
+) -> mpfc_fit.DayFit:
     """A stored fit with its shared design matrix built again on its day.
 
     Raises
@@ -579,7 +582,7 @@ def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
     ValueError
         If the design built again does not have the stored fit's columns.
     """
-    design = ms.build_day_design(fit.model, prepared)
+    design = mpfc_design.build_day_design(fit.model, prepared)
     if design.coef_names != fit.design.coef_names:
         raise ValueError(
             f"the design of {fit.model.name} built again on {'/'.join(fit.day)} has "
@@ -588,7 +591,9 @@ def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
     return dataclasses.replace(fit, design=dataclasses.replace(fit.design, X=design.X))
 
 
-def check_tables(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int) -> dict:
+def check_tables(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, *, seed: int
+) -> dict:
     """Every table of one checks piece (:data:`CHECK_TABLES`)."""
     checks = chk.day_checks(with_design(fit, prepared), prepared, seed=seed)
     return {

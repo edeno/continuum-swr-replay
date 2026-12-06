@@ -18,7 +18,13 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as mc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series as ms,
+    design as mpfc_design,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    fit as mpfc_fit,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    models as mpfc_models,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -71,11 +77,13 @@ def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
 
 
 def test_a_drop_one_model_is_the_joint_model_without_its_questions_own_terms():
-    joint = ms.MODELS["joint"]
+    joint = mpfc_models.MODELS["joint"]
     for q, model in mc.DROP_ONE.items():
-        own = set(ms.MODELS[q].terms) - set(ms.MODELS[ms.MODELS[q].parent].terms)
+        own = set(mpfc_models.MODELS[q].terms) - set(
+            mpfc_models.MODELS[mpfc_models.MODELS[q].parent].terms
+        )
         assert set(model.terms) == set(joint.terms) - own
-        assert ms.OWN_KEY in model.terms
+        assert mpfc_models.OWN_KEY in model.terms
 
 
 # --- The folds -------------------------------------------------------------------------
@@ -131,7 +139,9 @@ def _close_day(seed: int = 5) -> mr.DayRows:
 
 
 #: The session baselines and the own history alone.
-_OWN = ms.MpfcModel("own", "question", "x", (ms.SESSION_KEY, ms.OWN_KEY), None)
+_OWN = mpfc_models.MpfcModel(
+    "own", "question", "x", (mpfc_models.SESSION_KEY, mpfc_models.OWN_KEY), None
+)
 
 
 def _read_by_training(rows: pd.DataFrame, train: np.ndarray) -> np.ndarray:
@@ -153,7 +163,7 @@ def test_a_rows_own_columns_are_the_days_in_every_fold():
     training day, ``_training_day``) and of its held-out rows (``_HeldOut``)
     are those of the whole day at those rows."""
     day = _close_day()
-    prepared = ms.prepare_day(day)
+    prepared = mpfc_design.prepare_day(day)
     whole = prepared.own_history()
     folds = mc.day_folds(prepared.rows)
     n_read = 0
@@ -188,7 +198,7 @@ def test_a_folds_training_fit_holds_out_the_outcome_not_the_spikes_before_it():
     enters that row's own columns (only the outcome is held out; the spikes
     before a row are an observed covariate, as a kernel's events are)."""
     day = _close_day()
-    prepared = ms.prepare_day(day)
+    prepared = mpfc_design.prepare_day(day)
     folds = mc.day_folds(prepared.rows)
     train = folds != 0
     read = _read_by_training(prepared.rows, train)
@@ -197,7 +207,7 @@ def test_a_folds_training_fit_holds_out_the_outcome_not_the_spikes_before_it():
     counts[replace] = np.random.default_rng(99).poisson(0.2, counts[replace].shape)
     other = dataclasses.replace(day, counts=counts)
     fits = [
-        ms.fit_day(_OWN, mc._training_day(ms.prepare_day(d), train))
+        mpfc_fit.fit_day(_OWN, mc._training_day(mpfc_design.prepare_day(d), train))
         for d in (day, other)
     ]
     np.testing.assert_array_equal(fits[0].beta, fits[1].beta)
@@ -214,7 +224,7 @@ def test_a_folds_training_fit_holds_out_the_outcome_not_the_spikes_before_it():
     counts = day.counts.copy()
     counts[j, 0] += 1
     moved = mc._training_day(
-        ms.prepare_day(dataclasses.replace(day, counts=counts)), train
+        mpfc_design.prepare_day(dataclasses.replace(day, counts=counts)), train
     ).own_history()
     before = mc._training_day(prepared, train).own_history()
     at = int(train[:nxt].sum())
@@ -265,7 +275,7 @@ def test_the_kernel_pairs_that_cross_a_fold_boundary_are_counted():
     counts = mc.fold_boundary_counts(rows, events, folds)
     for name, ev in events.items():
         expected = _brute_force_crossings(
-            rows, ev, folds, ms.KernelTerm(name).start_column
+            rows, ev, folds, mpfc_models.KernelTerm(name).start_column
         )
         found = counts[counts["event_set"] == name].sort_values("fold")
         np.testing.assert_array_equal(
@@ -291,19 +301,19 @@ def test_the_held_out_design_has_the_training_rows_constants():
         2,
         seed=7,
     )
-    prepared = ms.prepare_day(day)
+    prepared = mpfc_design.prepare_day(day)
     folds = mc.day_folds(prepared.rows)
     train = mc._training_day(prepared, folds != 0)
-    design = ms.build_day_design("joint", train)
+    design = mpfc_design.build_day_design("joint", train)
     # at the training rows themselves: the design itself
     np.testing.assert_allclose(
-        ms.design_at(design, train, train.rows), design.X, rtol=0, atol=1e-12
+        mpfc_design.design_at(design, train, train.rows), design.X, rtol=0, atol=1e-12
     )
     held_rows = prepared.rows.loc[folds == 0].reset_index(drop=True)
-    X = ms.design_at(design, train, held_rows)
+    X = mpfc_design.design_at(design, train, held_rows)
     # a weighted kernel is centered at the training events' mean, not the
     # held-out rows' or the day's
-    key = ms.kernel_key("E_swr", "len")
+    key = mpfc_models.kernel_key("E_swr", "len")
     events = day.events["E_swr"]
     in_train = set(zip(train.rows["epoch"], train.rows[sf.UNIT], strict=True))
     mask = np.array(
@@ -315,7 +325,9 @@ def test_the_held_out_design_has_the_training_rows_constants():
     mean = float(events.loc[mask, "len"].mean())
     assert design.kernel_counts["k(E_swr:len)"]["weight_mean"] == pytest.approx(mean)
     assert mean != pytest.approx(float(events["len"].mean()))
-    by_hand = ms.kernel_columns(held_rows, events, ms.KernelTerm("E_swr", "len"), mean)
+    by_hand = mpfc_design.kernel_columns(
+        held_rows, events, mpfc_models.KernelTerm("E_swr", "len"), mean
+    )
     np.testing.assert_allclose(
         X[:, design.term_columns[key]], by_hand.values, atol=1e-12
     )
@@ -327,23 +339,30 @@ def test_the_held_out_design_has_the_training_rows_constants():
     assert curve
     assert np.abs(design.X[:, curve].sum(axis=0)).max() < 1e-8
     early = (held_rows[sf.ARRIVAL] < 0.3).to_numpy()
-    X_early = ms.design_at(design, train, held_rows.loc[early].reset_index(drop=True))
+    X_early = mpfc_design.design_at(
+        design, train, held_rows.loc[early].reset_index(drop=True)
+    )
     np.testing.assert_allclose(X_early, X[early], rtol=0, atol=1e-12)
     assert np.abs(X_early[:, curve].sum(axis=0)).max() > 1.0
 
 
 def test_the_designs_of_a_fold_share_one_set_of_rows_and_are_unchanged(small_day):
-    prepared = ms.prepare_day(small_day)
+    prepared = mpfc_design.prepare_day(small_day)
     folds = mc.day_folds(prepared.rows)
-    models = [ms.MODELS["joint"], ms.MODELS["Q-event"], ms.MODELS["B0"]]
+    models = [
+        mpfc_models.MODELS["joint"],
+        mpfc_models.MODELS["Q-event"],
+        mpfc_models.MODELS["B0"],
+    ]
     train = mc._training_day(prepared, folds != 0)
     held_rows = prepared.rows.loc[folds == 0].reset_index(drop=True)
-    at = ms.RowsAt(train, held_rows)
+    at = mpfc_design.RowsAt(train, held_rows)
     kernels = set()
     for spec in models:
-        design = ms.build_day_design(spec, train)
+        design = mpfc_design.build_day_design(spec, train)
         np.testing.assert_array_equal(
-            ms.design_at(design, train, at), ms.design_at(design, train, held_rows)
+            mpfc_design.design_at(design, train, at),
+            mpfc_design.design_at(design, train, held_rows),
         )
         kernels |= {k for k in design.kernel_counts if k not in design.left_out}
     # each kernel's columns built once for the fold, whatever the models
@@ -413,7 +432,9 @@ def test_the_event_window_and_the_rest_add_up_to_the_scores_totals(small_day):
     center = ((rows["bin_start_s"] + rows["bin_end_s"]) / 2).to_numpy()
     near = np.zeros(len(rows), dtype=bool)
     for name, ev in small_day.events.items():
-        for e, t in zip(ev["epoch"], ev[ms.start_column_of(name)], strict=True):
+        for e, t in zip(
+            ev["epoch"], ev[mpfc_models.start_column_of(name)], strict=True
+        ):
             near |= (rows["epoch"].to_numpy() == e) & (np.abs(center - t) < 0.25)
     assert 0 < near.sum() < len(rows)
     folds = mc.day_folds(rows)
@@ -782,7 +803,7 @@ def test_a_cell_whose_training_fit_fails_in_a_fold_is_recorded_and_the_rest_scor
     failed = scores[(scores[mr.CELL] == 3) & (scores["fold"] == 2)]
     assert not failed["scored"].any()
     assert failed["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: ").all()
-    assert failed["reason"].str.contains(ms.NO_SPIKE).all()
+    assert failed["reason"].str.contains(mpfc_fit.NO_SPIKE).all()
     others = scores[~((scores[mr.CELL] == 3) & (scores["fold"] == 2))]
     assert others["scored"].all()
     refused = mc.refused_cells(scores)
@@ -874,7 +895,7 @@ def test_a_cell_silent_in_an_epochs_training_rows_is_not_scored_there(small_day)
     assert in_fold["reason"].str.startswith(sc.TRAINING_FIT_FAILED).all()
     other = cell[(cell["fold"] != 1)]
     epoch1 = other[other["epoch"] == md.EPOCHS[1]]
-    assert epoch1["reason"].str.contains(ms.SILENT_EPOCH, regex=False).all()
+    assert epoch1["reason"].str.contains(mpfc_fit.SILENT_EPOCH, regex=False).all()
     epoch0 = other[other["epoch"] == md.EPOCHS[0]]
     assert epoch0["scored"].all()
 
@@ -900,10 +921,10 @@ def test_a_kernel_without_data_on_a_cells_training_rows_gives_that_cell_no_gain(
         c for c in mc.COMPARISONS if c.name == "Q-lfp-only on B0 against Q-kinds on B0"
     ]
     scores = mc.heldout_scores(day, mc.models_of(comparison))
-    key = ms.kernel_key("E_lfp_only")
+    key = mpfc_models.kernel_key("E_lfp_only")
     larger = scores[scores["model"] == "Q-lfp-only on B0"]
     left = larger.set_index(mr.CELL)["terms_left_out"].map(json.loads)
-    assert all(left.loc[3].map(lambda d: d == {key: ms.KERNEL_ZERO_ON_CELL_ROWS}))
+    assert all(left.loc[3].map(lambda d: d == {key: mpfc_fit.KERNEL_ZERO_ON_CELL_ROWS}))
     assert all(left.loc[[0, 1, 2]].map(lambda d: d == {}))
     gains = mc.heldout_gains(scores, comparison).set_index(mr.CELL)
     assert np.isnan(gains.loc[3, "gain_nats"])
@@ -928,20 +949,20 @@ def test_a_fold_whose_smoothness_search_did_not_converge_gives_no_score(monkeypa
         "nonlocal_truth",
         seed=41,
     ).day
-    real = ms.fit_day
+    real = mpfc_fit.fit_day
 
     def cut_short(*args, **kwargs):
         return real(*args, **kwargs, control=InterleavedControl(max_iterations=1))
 
-    monkeypatch.setattr(ms, "fit_day", cut_short)
+    monkeypatch.setattr(mpfc_fit, "fit_day", cut_short)
     scores = mc.heldout_scores(day, ["B0", "Q-event on B0"])
     assert scores.loc[scores["model"] == "B0", "scored"].all()
     fitted = scores[scores["model"] == "Q-event on B0"]
     assert not fitted["scored"].any()
     assert fitted["reason"].str.startswith(f"{sc.TRAINING_FIT_FAILED}: ").all()
-    assert fitted["reason"].str.contains(ms.SEARCH_NOT_CONVERGED).all()
+    assert fitted["reason"].str.contains(mpfc_fit.SEARCH_NOT_CONVERGED).all()
     assert fitted["reason"].str.contains("iteration limit").all()
-    assert set(fitted["fold_status"]) == {ms.SEARCH_NOT_CONVERGED}
+    assert set(fitted["fold_status"]) == {mpfc_fit.SEARCH_NOT_CONVERGED}
     gains = mc.heldout_gains(
         scores, [c for c in mc.COMPARISONS if c.name == "Q-event on B0 against B0"]
     )
@@ -962,8 +983,8 @@ def test_a_folds_reml_fit_takes_nothing_from_the_full_day_fit():
         seed=2,
     ).day
     models = ["Q-event on B0"]
-    prepared = ms.prepare_day(day)
-    full = ms.fit_day("Q-event on B0", prepared)
+    prepared = mpfc_design.prepare_day(day)
+    full = mpfc_fit.fit_day("Q-event on B0", prepared)
     rng = np.random.default_rng(0)
     other = dataclasses.replace(full, rho=rng.uniform(-8.0, 8.0, full.rho.shape))
     alone = mc.heldout_scores(day, models)
@@ -979,7 +1000,7 @@ def _recorded_fits(monkeypatch) -> list[dict]:
     """Every ``fit_day`` call: the model, the training day, the parent given
     and the fit returned."""
     calls = []
-    real = ms.fit_day
+    real = mpfc_fit.fit_day
 
     def recorded(model, prepared, **kwargs):
         fit = real(model, prepared, **kwargs)
@@ -993,7 +1014,7 @@ def _recorded_fits(monkeypatch) -> list[dict]:
         )
         return fit
 
-    monkeypatch.setattr(ms, "fit_day", recorded)
+    monkeypatch.setattr(mpfc_fit, "fit_day", recorded)
     return calls
 
 
@@ -1080,9 +1101,9 @@ def test_with_either_fold_start_a_folds_reml_fit_takes_nothing_from_full_day_fit
     arbitrary log penalties in them change no score."""
     day = _parent_day()
     models = ["Q-kinds on B0", "Q-lfp-only on B0"]
-    prepared = ms.prepare_day(day)
-    full = {"Q-kinds on B0": ms.fit_day("Q-kinds on B0", prepared)}
-    full["Q-lfp-only on B0"] = ms.fit_day(
+    prepared = mpfc_design.prepare_day(day)
+    full = {"Q-kinds on B0": mpfc_fit.fit_day("Q-kinds on B0", prepared)}
+    full["Q-lfp-only on B0"] = mpfc_fit.fit_day(
         "Q-lfp-only on B0", prepared, parent=full["Q-kinds on B0"]
     )
     rng = np.random.default_rng(1)
@@ -1110,9 +1131,11 @@ def test_the_folds_scored_apart_put_together_are_the_whole_days_scores(
     order, are the scores of every fold at once."""
     heldout = sc.HeldoutSettings(penalties=penalties)
     models = ["B0", "Q-event on B0"]
-    prepared = ms.prepare_day(small_day)
-    full = {"B0": ms.fit_day("B0", prepared)}
-    full["Q-event on B0"] = ms.fit_day("Q-event on B0", prepared, parent=full["B0"])
+    prepared = mpfc_design.prepare_day(small_day)
+    full = {"B0": mpfc_fit.fit_day("B0", prepared)}
+    full["Q-event on B0"] = mpfc_fit.fit_day(
+        "Q-event on B0", prepared, parent=full["B0"]
+    )
 
     def scores(folds=None):
         return mc.heldout_scores(
@@ -1146,13 +1169,13 @@ def test_each_models_fold_fit_reports_its_progress_as_it_finishes(
     models = ["B0", "Q-event on B0"]
     plain = mc.heldout_scores(small_day, models, folds=[1, 3])
     fits = []
-    real = ms.fit_day
+    real = mpfc_fit.fit_day
 
     def counted(*args, **kwargs):
         fits.append(1)
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(ms, "fit_day", counted)
+    monkeypatch.setattr(mpfc_fit, "fit_day", counted)
     seen = []
 
     def progress(record):

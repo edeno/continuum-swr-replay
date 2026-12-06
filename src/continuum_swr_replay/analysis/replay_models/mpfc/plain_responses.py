@@ -9,7 +9,7 @@ other). This module gives, per cell of a day and event set
 inside a well visit, in a stop, outside the reach of excluded time):
 
 **The observed rate around the events** (:func:`peri_event_rates`): at each
-lag cell of the kernel's reading grid (``mpfc_series.KERNEL_GRID_S``, each
+lag cell of the kernel's reading grid (``models.KERNEL_GRID_S``, each
 point the middle of its cell, the outer cells to +/-250 ms), the cell's
 spikes over the seconds of the rows at that lag from an event's start (the
 row's center less the start, as the kernel measures it; ``E_swr@lfp`` at its
@@ -102,7 +102,8 @@ from continuum_swr_replay.parameters import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
-from . import mpfc_series as ms
+from . import design as mpfc_design
+from . import models as mpfc_models
 from . import rows as mr
 
 __all__ = [
@@ -167,7 +168,7 @@ def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
             continue
         epoch = mr.event_epochs(events, sessions)
         end = events["event_end_s"].to_numpy(dtype=float)
-        for column in {"event_start_s", ms.start_column_of(event_set)}:
+        for column in {"event_start_s", mpfc_models.start_column_of(event_set)}:
             s = events[column].to_numpy(dtype=float)
             ok = np.isfinite(s)
             starts.append(s[ok] - half_width_s)
@@ -226,7 +227,7 @@ def matched_windows(
     *,
     seed: int,
     sets: Sequence[str] | None = None,
-    half_width_s: float = ms.KERNEL_HALF_WIDTH_S,
+    half_width_s: float = mpfc_models.KERNEL_HALF_WIDTH_S,
     dropped_windows: pd.DataFrame | None = None,
 ) -> MatchedWindows:
     """One control window per event of each set, in the event's visit (module
@@ -284,7 +285,7 @@ def matched_windows(
     out, counts = [], []
     for event_set in sets if sets is not None else list(day.events):
         events = day.events[event_set]
-        column = ms.start_column_of(event_set)
+        column = mpfc_models.start_column_of(event_set)
         start = events[column].to_numpy(dtype=float)
         duration = (events["event_end_s"] - events["event_start_s"]).to_numpy(
             dtype=float
@@ -389,12 +390,14 @@ def _side_table(
     cell_chunk: int,
 ) -> dict[str, np.ndarray]:
     """The counts at each lag cell over the events ``chosen`` (bool) placed
-    at ``starts`` (``mpfc_series.kernel_pairs``), for every cell: ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and
+    at ``starts`` (``design.kernel_pairs``), for every cell: ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and
     ``spikes`` (n_lags, n_cells)."""
-    points, edges = ms.lag_cells()
+    points, edges = mpfc_models.lag_cells()
     n_lags = points.size
     rows = day.rows
-    row, event, lag = ms.kernel_pairs(rows, events, np.where(chosen, starts, np.nan))
+    row, event, lag = mpfc_design.kernel_pairs(
+        rows, events, np.where(chosen, starts, np.nan)
+    )
     cell = sf.cell_index(lag, edges, name="the lag") if lag.size else lag.astype(int)
     seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     pairs = np.unique(cell.astype(np.int64) * (len(starts) + 1) + event)
@@ -449,7 +452,7 @@ def peri_event_rates(
         ``spikes``, ``rate_hz`` (NaN with no row).
     """
     key = mr.day_of(day.rows)
-    points, edges = ms.lag_cells()
+    points, edges = mpfc_models.lag_cells()
     cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
     table = windows.windows
     out = []
@@ -460,7 +463,7 @@ def peri_event_rates(
         mine = table[table["event_set"] == event_set]
         if len(mine) != len(events):
             raise ValueError(f"the windows of {event_set} are not of these events")
-        column = ms.start_column_of(event_set)
+        column = mpfc_models.start_column_of(event_set)
         starts = events[column].to_numpy(dtype=float)
         matchable = (mine["why_no_window"] == "").to_numpy()
         controls = mine["window_start_s"].to_numpy(dtype=float)
@@ -576,7 +579,7 @@ def plain_curves(
 ) -> pd.DataFrame:
     """A per-cell curve table of :func:`plain_differences` for
     ``mpfc_series_statistics`` (``cell_curves_by_day``, ``cell_sd_by_day``,
-    ``curves_over_animals``): ``kind`` (``mpfc_series.KIND``), ``model``
+    ``curves_over_animals``): ``kind`` (``models.KIND``), ``model``
     (:data:`OBSERVED`), ``settings`` (empty: nothing fitted), ``term``
     (``"<value>(<set>; <state>; <events> events)"``, so the readings of a
     state and an events choice are reduced apart), ``event_set``,
@@ -604,7 +607,7 @@ def plain_curves(
             "epoch": t["epoch"],
             "fit_by": t["fit_by"],
             mr.CELL: t[mr.CELL],
-            "kind": ms.KIND,
+            "kind": mpfc_models.KIND,
             "model": OBSERVED,
             "settings": "",
             "term": value

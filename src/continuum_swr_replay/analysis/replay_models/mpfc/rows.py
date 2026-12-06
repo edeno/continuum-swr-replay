@@ -163,7 +163,7 @@ KERNEL_HALF_WIDTH_S = 0.25
 
 #: The own history's reach (s): a row's own history reads the cell's spikes
 #: in the bins that start up to this before the row's
-#: (``mpfc_series.OWN_MAX_LAG_S``).
+#: (``models.OWN_MAX_LAG_S``).
 OWN_HISTORY_REACH_S = 0.150
 
 #: The columns of a lead-in bin (:attr:`DayRows.lead_in`).
@@ -693,7 +693,7 @@ def dropped_reach(
     model treats the rows near it as free of events. Its kernel window is
     ``(start - half_width_s, max(end, start + half_width_s))``, open at both
     ends (the kernel's reach: a row is in it when its center lies strictly
-    inside, ``mpfc_series.kernel_pairs``), extended to the event's end.
+    inside, ``design.kernel_pairs``), extended to the event's end.
 
     Parameters
     ----------
@@ -1058,7 +1058,7 @@ class DayRows:
 def keep_rows(day: DayRows, keep: NDArray) -> DayRows:
     """The day with only the rows ``keep``; the others become lead-in bins
     with their counts, so the own history of a kept row reads what it read on
-    the whole day (``mpfc_series.OwnHistory``).
+    the whole day (``design.OwnHistory``).
 
     Parameters
     ----------
@@ -1179,7 +1179,7 @@ def day_rows(
             "n_E_lfp_only": int(len(lfp_sets["E_lfp_only"])),
         }
     # the own history's lags in bins of the day's rows' median length (the
-    # lags of mpfc_series.OwnHistory), then each epoch's lead-in, counted
+    # lags of design.OwnHistory), then each epoch's lead-in, counted
     # with its rows in one pass over each cell's spikes
     lengths = np.concatenate(
         [(r["bin_end_s"] - r["bin_start_s"]).to_numpy(dtype=float) for r in all_rows]

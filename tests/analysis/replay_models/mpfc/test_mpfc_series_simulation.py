@@ -11,7 +11,10 @@ import pytest
 from scipy.stats import poisson
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     simulation as sim,
@@ -128,11 +131,11 @@ def test_a_hard_refractory_period_leaves_no_two_spikes_closer_than_it(day):
 
 
 def test_the_own_history_the_draw_used_is_the_models_own_columns(day):
-    basis, Z, _ = ms.own_basis()
+    basis, Z, _ = mpfc_models.own_basis()
     theta = np.linspace(-2.0, 1.0, Z.shape[1])
 
     def in_basis(lag: np.ndarray) -> np.ndarray:
-        return basis.design(np.log(lag + ms.OWN_AXIS_CONSTANT_S)) @ Z @ theta
+        return basis.design(np.log(lag + mpfc_models.OWN_AXIS_CONSTANT_S)) @ Z @ theta
 
     drawn = sim.draw_response(
         day,
@@ -141,7 +144,7 @@ def test_the_own_history_the_draw_used_is_the_models_own_columns(day):
         nuisance=sim.Nuisance(own_history=in_basis, median_rate_hz=30.0),
         return_history=True,
     )
-    own = ms.OwnHistory(
+    own = mpfc_design.OwnHistory(
         day.rows, drawn.day.counts, day.lead_in, drawn.day.lead_in_counts
     )
     assert drawn.day.lead_in_counts.sum() > 100
@@ -300,9 +303,11 @@ def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
         np.testing.assert_allclose(eta[:, b], expected, atol=1e-10)
     # a response in the kernel's basis is the kernel's columns times its
     # coefficients
-    basis, Z, _ = ms.kernel_basis()
+    basis, Z, _ = mpfc_models.kernel_basis()
     theta = np.linspace(-1.0, 1.0, Z.shape[1])
-    columns = ms.kernel_columns(day.rows, events, ms.KernelTerm("E_swr", "cur"))
+    columns = mpfc_design.kernel_columns(
+        day.rows, events, mpfc_models.KernelTerm("E_swr", "cur")
+    )
     np.testing.assert_allclose(
         columns.values @ theta,
         _brute(
@@ -317,7 +322,7 @@ def test_the_planted_events_and_lags_are_those_of_the_models_kernel(day):
 
 
 def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
-    """The planted centering is the model's (``mpfc_series.centered_weights``
+    """The planted centering is the model's (``design.centered_weights``
     on the rows the fit keeps): with half of ``E_swr``'s events out of reach
     of every row, the planted mean is the mean over the events that reach a
     row, the kernel's ``weight_mean``, not the mean over every event."""
@@ -331,7 +336,7 @@ def test_a_weighted_response_is_centered_as_the_model_centers_its_kernel(day):
     planted = sim.plant_day(
         far, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
     )
-    kernel = ms.prepare_day(far).kernel(response.term)
+    kernel = mpfc_design.prepare_day(far).kernel(response.term)
     assert kernel.counts["n_reaching_a_row"] == len(day.events["E_swr"])
     assert planted.weight_means[response] == pytest.approx(kernel.counts["weight_mean"])
     assert planted.weight_means[response] == pytest.approx(
@@ -344,13 +349,13 @@ def test_the_truth_is_planted_through_the_models_pairs_and_weights(day, monkeypa
     ``centered_weights``), not copies of them."""
     called = {"kernel_pairs": 0, "centered_weights": 0}
     for name in called:
-        real = getattr(ms, name)
+        real = getattr(mpfc_design, name)
 
         def spy(*args, real=real, name=name, **kwargs):
             called[name] += 1
             return real(*args, **kwargs)
 
-        monkeypatch.setattr(ms, name, spy)
+        monkeypatch.setattr(mpfc_design, name, spy)
     response = sim.PlantedResponse("E_swr", "cur")
     planted = sim.plant_day(
         day, sim.Scenario("test", "test", (response,)), seed=1, nuisance=QUIET
@@ -433,7 +438,7 @@ def test_a_response_on_a_set_the_model_lacks_has_no_truth(day):
         planted = sim.plant_day(day, scenario, seed=4)
         table = sim.truth_table(day, planted, models=[model]).readings
         part = _truth_of(table, model, term)
-        assert len(part) == len(day.cells) * ms.KERNEL_GRID_S.size
+        assert len(part) == len(day.cells) * mpfc_models.KERNEL_GRID_S.size
         if has:
             assert (part["why_no_truth"] == "").all(), (scenario, model, term)
             assert part["truth"].notna().all()
@@ -446,7 +451,7 @@ def test_a_response_on_a_set_the_model_lacks_has_no_truth(day):
     for term in ("k(E_swr)", "k(E_noswr)"):
         values = _truth_of(table, "Q-kinds", term)["truth"].to_numpy()
         np.testing.assert_allclose(
-            values.reshape(len(day.cells), -1), response(ms.KERNEL_GRID_S).T
+            values.reshape(len(day.cells), -1), response(mpfc_models.KERNEL_GRID_S).T
         )
     lfp = sim.plant_day(day, "lfp_truth", seed=4)
     noswr = _truth_of(
@@ -460,28 +465,30 @@ def test_the_truth_has_a_row_for_every_reading_of_every_model():
     with a value or the reason why not; the truth has no row without one."""
     raw = md.day_rows(5, n_visits=10, epochs=("02_r1",), n_cells=2)
     drawn = sim.draw_response(raw, "every_effect", seed=1)
-    prepared = ms.prepare_day(drawn.day)
+    prepared = mpfc_design.prepare_day(drawn.day)
     table = sim.truth_table(drawn.day, drawn.planted).readings
-    for name in [*ms.MODELS, *ms.VARIANTS]:
-        design = ms.build_day_design(name, prepared)
+    for name in [*mpfc_models.MODELS, *mpfc_models.VARIANTS]:
+        design = mpfc_design.build_day_design(name, prepared)
         held = {
             n: 5.0
             for n, h in zip(design.block_names, design.held, strict=True)
             if not h
         }
-        fit = ms.fit_day(name, prepared, log_penalties=held)
+        fit = mpfc_fit.fit_day(name, prepared, log_penalties=held)
         model = fit.model
-        readings = [ms.kernel_curves(fit), ms.clock_curves(fit)]
-        if ms.OWN_KEY in model.terms:
-            readings.append(ms.own_history_curves(fit))
-        if {ms.kernel_key("E_swr"), ms.kernel_key("E_noswr")} <= set(model.terms):
-            readings.append(ms.kernel_difference_curves(fit))
+        readings = [mpfc_readings.kernel_curves(fit), mpfc_readings.clock_curves(fit)]
+        if mpfc_models.OWN_KEY in model.terms:
+            readings.append(mpfc_readings.own_history_curves(fit))
+        if {mpfc_models.kernel_key("E_swr"), mpfc_models.kernel_key("E_noswr")} <= set(
+            model.terms
+        ):
+            readings.append(mpfc_readings.kernel_difference_curves(fit))
         frames = [
             r.assign(point=r["lag_s"] if "lag_s" in r else r["point"])
             for r in readings
             if len(r)
         ]
-        simple = ms.simple_values(fit)
+        simple = mpfc_readings.simple_values(fit)
         if len(simple):
             frames.append(
                 simple.rename(columns={"estimand_id": "term"}).assign(point=np.nan)
@@ -525,9 +532,9 @@ def test_the_true_model_recovers_the_planted_kernel_for_most_cells():
     model = "Q-kinds on B0"
     truth = sim.truth_table(drawn.day, drawn.planted, models=[model]).readings
     assert truth["specified"].all()
-    fit = ms.fit_day(model, ms.prepare_day(drawn.day))
+    fit = mpfc_fit.fit_day(model, mpfc_design.prepare_day(drawn.day))
     assert fit.kept.all()
-    curves = ms.kernel_curves(fit)
+    curves = mpfc_readings.kernel_curves(fit)
     joined = curves.merge(
         truth[[mr.CELL, "term", "point", "truth"]].rename(columns={"point": "lag_s"}),
         on=[mr.CELL, "term", "lag_s"],
@@ -563,14 +570,18 @@ def test_reading_the_lead_in_removes_the_own_curves_bias_on_short_stops(capsys):
     base = md.day_rows(2, n_visits=200, visit_s=0.35, events_per_visit=1, n_cells=20)
     drawn = sim.draw_response(base, "nothing", seed=2, nuisance=nuisance).day
     before = replace(drawn, lead_in_counts=np.zeros_like(drawn.lead_in_counts))
-    model = ms.MpfcModel("own", "question", "x", (ms.SESSION_KEY, ms.OWN_KEY), None)
-    mid = ms.OWN_GRID_S <= 0.060 + 1e-9
+    model = mpfc_models.MpfcModel(
+        "own", "question", "x", (mpfc_models.SESSION_KEY, mpfc_models.OWN_KEY), None
+    )
+    mid = mpfc_models.OWN_GRID_S <= 0.060 + 1e-9
     bias = {}
     for rule, day in (("lead_in", drawn), ("before", before)):
-        fit = ms.fit_day(model, ms.prepare_day(day))
+        fit = mpfc_fit.fit_day(model, mpfc_design.prepare_day(day))
         assert fit.kept.all()
-        est = ms.own_history_curves(fit)["estimate"].to_numpy().reshape(20, -1)
-        bias[rule] = float(np.mean(est[:, mid] - shape(ms.OWN_GRID_S[mid])))
+        est = (
+            mpfc_readings.own_history_curves(fit)["estimate"].to_numpy().reshape(20, -1)
+        )
+        bias[rule] = float(np.mean(est[:, mid] - shape(mpfc_models.OWN_GRID_S[mid])))
     with capsys.disabled():
         print(f"\nown curve's bias over 2-60 ms: {bias}")
     assert bias["before"] > 0.03

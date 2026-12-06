@@ -8,14 +8,16 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
 from tests.analysis.replay_models.mpfc.test_mpfc_series import _planted_day
 
 
-@pytest.mark.parametrize("choice", [ms.PER_CELL, ms.POOLED])
+@pytest.mark.parametrize("choice", [mpfc_fit.PER_CELL, mpfc_fit.POOLED])
 def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
     f = md.bump(0.05, 0.04, 0.8)
     day = _planted_day(
@@ -25,11 +27,11 @@ def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
         n_visits=12,
         epochs=("02_r1",),
     )
-    prepared = ms.prepare_day(day)
-    nested = ms.fit_day(
+    prepared = mpfc_design.prepare_day(day)
+    nested = mpfc_fit.fit_day(
         "Q-event", prepared, response_chunk=4, search="nested", choice=choice
     )
-    ours = ms.fit_day(
+    ours = mpfc_fit.fit_day(
         "Q-event",
         prepared,
         response_chunk=4,
@@ -50,10 +52,10 @@ def test_the_interleaved_search_ends_at_the_nested_searchs_optimum(choice):
     # the own history's line, 6.8e-5 before it) where the pooled one is within
     # 1e-6; the coefficients agree within 1e-6 of the largest pooled, and
     # within 2e-6 per cell (1.4e-6 since the weak prior, below 1e-6 before)
-    tolerance = 2e-4 if choice == ms.PER_CELL else 1e-6
+    tolerance = 2e-4 if choice == mpfc_fit.PER_CELL else 1e-6
     np.testing.assert_allclose(ours.rho[off], nested.rho[off], rtol=0, atol=tolerance)
     scale = np.nanmax(np.abs(nested.beta))
-    beta_tolerance = 2e-6 if choice == ms.PER_CELL else 1e-6
+    beta_tolerance = 2e-6 if choice == mpfc_fit.PER_CELL else 1e-6
     np.testing.assert_allclose(
         ours.beta, nested.beta, rtol=0, atol=beta_tolerance * scale
     )
@@ -72,15 +74,18 @@ def test_the_default_is_the_interleaved_answer_alone_near_the_exact_searchs():
         n_visits=12,
         epochs=("02_r1",),
     )
-    prepared = ms.prepare_day(day)
-    alone = ms.fit_day("Q-event", prepared, response_chunk=4)
-    exact = ms.fit_day("Q-event", prepared, response_chunk=4, finish=True)
+    prepared = mpfc_design.prepare_day(day)
+    alone = mpfc_fit.fit_day("Q-event", prepared, response_chunk=4)
+    exact = mpfc_fit.fit_day("Q-event", prepared, response_chunk=4, finish=True)
 
     assert alone.search.method == "interleaved" and not alone.search.finish
     assert alone.search.converged.all()
     assert alone.status == exact.status
     np.testing.assert_array_equal(alone.in_null_space, exact.in_null_space)
-    ours, theirs = ms.kernel_curves(alone), ms.kernel_curves(exact)
+    ours, theirs = (
+        mpfc_readings.kernel_curves(alone),
+        mpfc_readings.kernel_curves(exact),
+    )
     width = (theirs["high"] - theirs["low"]).to_numpy()
     shift = np.abs(ours["estimate"].to_numpy() - theirs["estimate"].to_numpy())
     assert np.nanmax(shift / width) < 0.01

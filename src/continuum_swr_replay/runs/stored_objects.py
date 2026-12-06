@@ -46,8 +46,27 @@ __all__ = [
 PACKAGE = "continuum_swr_replay"
 
 #: A class (or function) moved since it was stored: ``(old module, old name)``
-#: -> ``(new module, new name)``. Empty: no stored class has moved.
-MOVED: dict[tuple[str, str], tuple[str, str]] = {}
+#: -> ``(new module, new name)``.
+MOVED: dict[tuple[str, str], tuple[str, str]] = {
+    # the mPFC series' mpfc_series.py split into models, design, fit and
+    # readings (2026-12-06)
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "MpfcModel"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.models",
+        "MpfcModel",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DayDesign"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.design",
+        "DayDesign",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DaySearch"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.fit",
+        "DaySearch",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DayFit"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.fit",
+        "DayFit",
+    ),
+}
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
 #: every name kept.

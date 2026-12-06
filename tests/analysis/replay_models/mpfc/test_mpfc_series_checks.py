@@ -12,7 +12,9 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     checks as mc,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mst,
 )
@@ -37,20 +39,26 @@ STRONG = sim.Nuisance(
 N_CELLS = 6
 
 #: The session baselines and the own history, no visit term.
-B0_OWN = ms.MpfcModel(
-    "B0 + own", "base", "the own history alone", (ms.SESSION_KEY, ms.OWN_KEY), "B0"
+B0_OWN = mpfc_models.MpfcModel(
+    "B0 + own",
+    "base",
+    "the own history alone",
+    (mpfc_models.SESSION_KEY, mpfc_models.OWN_KEY),
+    "B0",
 )
 
 
-def _drawn(scenario: str, seed: int, nuisance: sim.Nuisance, **day) -> ms.PreparedDay:
+def _drawn(
+    scenario: str, seed: int, nuisance: sim.Nuisance, **day
+) -> mpfc_design.PreparedDay:
     raw = md.day_rows(seed, n_cells=N_CELLS, **day)
-    return ms.prepare_day(
+    return mpfc_design.prepare_day(
         sim.draw_response(raw, scenario, seed=seed, nuisance=nuisance).day
     )
 
 
 @pytest.fixture(scope="module")
-def noswr_days() -> list[ms.PreparedDay]:
+def noswr_days() -> list[mpfc_design.PreparedDay]:
     return [_drawn("noswr_only", s, STRONG, n_visits=30) for s in range(3)]
 
 
@@ -65,7 +73,7 @@ def correct_checks(noswr_days) -> list[mc.DayChecks]:
     large as the wrong model's, and the missing kernel shows in 4 of 6 cells
     (pooled: 6 of 6)."""
     return [
-        mc.day_checks(ms.fit_day("Q-kinds on B0", p, choice=ms.POOLED), p)
+        mc.day_checks(mpfc_fit.fit_day("Q-kinds on B0", p, choice=mpfc_fit.POOLED), p)
         for p in noswr_days
     ]
 
@@ -75,7 +83,7 @@ def wrong_checks(noswr_days) -> mc.DayChecks:
     """Q-lfp on B0 (no No SWR kernel) on the first day, with the pooled
     choice (see :func:`correct_checks`)."""
     p = noswr_days[0]
-    return mc.day_checks(ms.fit_day("Q-lfp on B0", p, choice=ms.POOLED), p)
+    return mc.day_checks(mpfc_fit.fit_day("Q-lfp on B0", p, choice=mpfc_fit.POOLED), p)
 
 
 def _all_state(table: pd.DataFrame, axis: str) -> pd.DataFrame:
@@ -169,7 +177,7 @@ def test_a_session_base_shows_a_slow_visit_effect(capsys):
         ("flat", "nothing", flat),
     ):
         p = _drawn(scenario, 4, nuisance, n_visits=20, visit_s=3.0)
-        checks = mc.day_checks(ms.fit_day("B0", p), p)
+        checks = mc.day_checks(mpfc_fit.fit_day("B0", p), p)
         arrival = _all_state(checks.residuals, sf.ARRIVAL)
         arrival = arrival[arrival["rows"] > 0]
         assert not arrival["in_model"].any()
@@ -188,8 +196,8 @@ def test_a_session_base_shows_a_slow_visit_effect(capsys):
 def test_a_missing_own_history_fails_the_dependence_checks(capsys):
     nuisance = sim.Nuisance(visit_sd=FLAT, median_rate_hz=20.0, rate_log_sd=0.3)
     p = _drawn("own_history_only", 6, nuisance, n_visits=30)
-    without = mc.day_checks(ms.fit_day("B0", p), p).cells
-    with_own = mc.day_checks(ms.fit_day(B0_OWN, p), p).cells
+    without = mc.day_checks(mpfc_fit.fit_day("B0", p), p).cells
+    with_own = mc.day_checks(mpfc_fit.fit_day(B0_OWN, p), p).cells
     with capsys.disabled():
         for name, c in (("B0", without), ("B0 + own", with_own)):
             print(
@@ -218,8 +226,8 @@ def test_a_response_of_one_epoch_shows_by_epoch():
     first = (raw.rows["epoch"] == md.EPOCHS[0]).to_numpy()
     bump = md.summed_kernel(raw, "E_nonlocal", md.bump(0.03, 0.03, 1.2))
     log_mu = np.log(10.0 * md.STEP) + np.where(first, bump, 0.0)
-    p = ms.prepare_day(md.with_counts(raw, lambda b: log_mu, N_CELLS, seed=8))
-    checks = mc.day_checks(ms.fit_day("Q-event on B0", p), p)
+    p = mpfc_design.prepare_day(md.with_counts(raw, lambda b: log_mu, N_CELLS, seed=8))
+    checks = mc.day_checks(mpfc_fit.fit_day("Q-event on B0", p), p)
     at = checks.by_epoch[
         (checks.by_epoch["axis"] == "lag_E_nonlocal")
         & (np.isclose(checks.by_epoch["point"], 0.03))
@@ -233,10 +241,10 @@ def test_a_response_of_one_epoch_shows_by_epoch():
 def test_a_cell_without_a_kept_fit_has_a_row_in_every_table():
     raw = md.day_rows(9, n_visits=12)
     log_mu = np.log(10.0 * md.STEP)
-    p = ms.prepare_day(
+    p = mpfc_design.prepare_day(
         md.with_counts(raw, lambda b: -np.inf if b == 1 else log_mu, 3, seed=9)
     )
-    fit = ms.fit_day("B0", p)
+    fit = mpfc_fit.fit_day("B0", p)
     assert fit.status[1] == newton.NO_FINITE_MAXIMUM
     checks = mc.day_checks(fit, p)
     for table in checks:
@@ -260,4 +268,4 @@ def test_the_reductions_over_cells(correct_checks):
     lag = mean[mean["term"] == "lag_E_noswr"]
     assert lag["n_cells"].eq(N_CELLS).all()
     assert np.isfinite(lag["estimate"]).all()
-    assert len(lag) == ms.KERNEL_GRID_S.size
+    assert len(lag) == mpfc_models.KERNEL_GRID_S.size

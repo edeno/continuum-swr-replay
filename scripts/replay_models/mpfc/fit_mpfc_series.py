@@ -1,8 +1,8 @@
 #!/usr/bin/env python
 """Fit the models of the mPFC series, and store the fits.
 
-The series is ``mpfc_series.MODELS`` and its variants on the other bases
-(``mpfc_series.VARIANTS``): one Poisson model per medial-prefrontal cell per
+The series is ``models.MODELS`` and its variants on the other bases
+(``models.VARIANTS``): one Poisson model per medial-prefrontal cell per
 recording day. The run folder, the plan, the pieces' claims and status, the
 response switch, the code state, the manifest and the launcher are the shared
 series runner's (``analysis/replay_models/series_runner.py``; the
@@ -44,7 +44,7 @@ Commands:
   counts on the rows and the lead-in bins), ``counts`` (``"real"`` or
   ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
   response, ``n_at_max_count``.
-- ``fit``: per day and model, ``mpfc_series.fit_day`` over the day's cells,
+- ``fit``: per day and model, ``fit.fit_day`` over the day's cells,
   the search started from the parent model's stored fit of the same day when
   the plan fits the parent, with the plan's choice and search (a variant's
   parent is in its own chain: ``Q-kinds on B0`` after ``B0``). The piece
