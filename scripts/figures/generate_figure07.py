@@ -218,9 +218,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     set_title,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 #: The model of the kinds (panels a to e), of the weighted terms (g) and of
 #: the SWRs without a non-local event (e), declared in
 #: ``mpfc_series_statistics`` with the terms (the mpfc summary reads them too).
@@ -1335,6 +1332,8 @@ def save(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

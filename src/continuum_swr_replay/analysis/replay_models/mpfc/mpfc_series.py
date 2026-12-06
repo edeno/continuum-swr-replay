@@ -10,7 +10,7 @@ second. Hundreds of cells share one design: the shared columns (the epochs'
 baselines, the visit's curves and levels, the event kernels) are built once
 for a day and model; each cell has a block of its own, its own spike history,
 made for a chunk of cells at a time. The fit is
-``regression.responses.select_response_penalties`` (:func:`fit_day`): each
+``regression.response_search.select_response_penalties`` (:func:`fit_day`): each
 cell chooses its own log penalty for every curve by its own REML and has its
 own coefficients (the project lead's decision of 2026-12-02: a kernel is held
 at zero at both ends, so its penalty pulls the whole kernel to zero, and a
@@ -2403,7 +2403,7 @@ def fit_day(
 
     The free blocks' log penalties (the curves, the kernels, the own history)
     are chosen by REML: by each cell for itself (``choice=PER_CELL``, the
-    default; ``responses.select_response_penalties(choice="per_response")``),
+    default; ``response_search.select_response_penalties(choice="per_response")``),
     or pooled over the day's cells (``choice=POOLED``), the weak priors
     held. With every free block given (``log_penalties``, or the settings'
     ``held_log_penalties``), the cells are fitted there, for a fold or a
@@ -2440,7 +2440,7 @@ def fit_day(
     choice : {"per_response", "pooled"}
         :data:`PER_CELL` or :data:`POOLED`.
     search : {"nested", "interleaved"}
-        As ``responses.select_response_penalties``. The default is the
+        As ``response_search.select_response_penalties``. The default is the
         interleaved iteration alone, the search of mgcv's ``bam`` (the
         project lead's decision M18); the exact search after it (``finish``)
         and the nested search, mgcv's ``gam``, are one setting away. The
@@ -2835,7 +2835,7 @@ def _pooled_fit(
     control: InterleavedControl | None,
     common: dict,
 ):
-    """The pooled choice (``responses.select_response_penalties``) and the
+    """The pooled choice (``response_search.select_response_penalties``) and the
     label of its start: the settings' start (``"warm start"``), else the
     parent's day value of each free block it has (``"parent start"``), each
     other block at ``rho0``; without either, mgcv's starting values pooled
