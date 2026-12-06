@@ -1,8 +1,8 @@
 # Plan for developing the paper's questions, evidence, and figures
 
 **Date:** 2026-11-11. **Status:** proposed scientific work plan, recorded at the
-project lead's request after the
-[paper-questions review](../../.claude/docs/reviews/2026-11-11-paper-questions-review.md).
+project lead's request after a
+paper-questions review of 2026-11-11 (not kept in the repository).
 The review records the assessment and its sources; this plan specifies the work,
 dependencies, and completion criteria. Recording the plan does not mark any
 analysis complete or change the canonical event definition.
@@ -67,7 +67,7 @@ can begin earlier, with unresolved results labeled explicitly.
   papers. Describe a concrete additional measurement or finding for each result.
 - Resolve the [reported-statistics choices](../known_issues/reported_statistics_choices.md)
   that affect selected outcomes. Check the current disposition of findings in the
-  [analysis-validity review](../../.claude/docs/reviews/2026-11-11-analysis-validity-review.md)
+  analysis-validity review of 2026-11-11 (not kept in the repository)
   before using affected fits; an older finding is not automatically an outstanding
   defect after subsequent code changes.
 

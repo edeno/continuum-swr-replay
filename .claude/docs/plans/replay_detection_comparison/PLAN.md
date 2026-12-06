@@ -286,7 +286,7 @@ gained the stray-window event (replay 3 → 4 in both port and reference, publis
 every gate still agreeing with the floor). `reference_check_summary.csv` replaced.
 
 **Overlap with SWRs and our non-local events (2026-10-03, five pilot epochs,
-`.claude/research/memoryless_overlap/overlap.py`, local).** Strict overlap; SWRs speed
+`scratch/memoryless_overlap/overlap.py`, local).** Strict overlap; SWRs speed
 gated as the runner's; ours are the canonical table's speed-eligible events. Of 1,409
 candidates, 179 overlap an SWR, 202 one of ours, 1,170 neither. All 28 replay calls
 (duration + dispersion) overlap one of ours and 26 an SWR; the 26 shuffle passes, all

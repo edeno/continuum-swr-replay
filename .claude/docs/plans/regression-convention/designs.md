@@ -193,7 +193,7 @@ design only is the author's call). As built on branch `weak-penalty`, aa8f8425:
   session's fit and counted, not merged into the reference role. Found by simulation (scratch
   `proto_uncertainty_measures/REPORT.md`): merging inflated the belief variance's false positives, to 20 %
   in one case. The same row rule holds for a role column made inactive because the session has no finite
-  maximum ([Phase 2](phase-2-convention-tools.md)).
+  maximum (Phase 2).
 - As built (after the phase's independent review): a category level passes on its own count alone, and
   only a thin level's own rows are dropped. After any rows are dropped, the support is counted again on the
   rows kept, until nothing changes, and the record holds the counts the fit used. A term whose column is

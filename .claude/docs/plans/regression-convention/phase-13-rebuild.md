@@ -33,7 +33,7 @@ sessions that read it (Figure 2, Figure 3, mPFC).
 | 8 | One selection of the events the paper analyzes, as a column of the canonical event table, read by Figures 2 and 3, the summaries and both series | D55 | the read-time form is on `events-shared-selection` (a stopgap) |
 | 9 | The content rows take value and uncertainty by well visit, as the rate series does | found 2026-12-02 (one visit differs today) | none; smallest form is in the content runner |
 | 10 | The model tables of the day: uncertainty out of the main model | C14, D53 | `content-no-uncertainty` |
-| 11 | Position is tracked again (DLC) before the next decode: bad tracking enters the decoder's encoding model. 17 analyzed epochs already use DLC position (the model `fix_tracking_ELD`, 2025-08-14; none of its training videos is peanut's). Gaps in the camera's frames cannot be tracked again and need a mask (39 of the 264 s flagged in the 238 epochs) | the lead, 2026-12-04 08:06, as the mPFC session reported it: "I would like to retrack before the next time we redecode" | none; the measure of bad tracking is on `tracking-quality` (`.claude/research/2026-12-04-tracking-quality/`). Running DLC writes to the lab database: the lead's step |
+| 11 | Position is tracked again (DLC) before the next decode: bad tracking enters the decoder's encoding model. 17 analyzed epochs already use DLC position (the model `fix_tracking_ELD`, 2025-08-14; none of its training videos is peanut's). Gaps in the camera's frames cannot be tracked again and need a mask (39 of the 264 s flagged in the 238 epochs) | the lead, 2026-12-04 08:06, as the mPFC session reported it: "I would like to retrack before the next time we redecode" | none; the measure of bad tracking is on `tracking-quality` (`scratch/2026-12-04-tracking-quality/`). Running DLC writes to the lab database: the lead's step |
 
 The three branches of rows 1 to 3 merge cleanly into master and with three small conflicts into `content-series`
 (`docs/README.md`; one row of `docs/figure-pipeline.md`, "14 to 100 ms" becomes "16 to 100 ms"; one file that
@@ -82,7 +82,7 @@ Disk: the decodes are about 1.4 T (not replaced under D54, except the changed se
 - Row 9: the content rows' belief by well visit.
 - A trial of the table set on 10 epochs into a trial folder, compared with the present tables.
 - The run book: the old one
-  (`.claude/research/2026-11-30-event-minimum-8-samples/RUNBOOK.md` in the main checkout, not tracked) assumed no
+  (`scratch/2026-11-30-event-minimum-8-samples/RUNBOOK.md` in the main checkout, not tracked) assumed no
   new decode and 242 sessions; it is written again from this page before the first real step.
 
 ## Open questions for the lead

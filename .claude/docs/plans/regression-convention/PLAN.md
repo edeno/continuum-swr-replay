@@ -47,10 +47,10 @@ For agent invocation, **load only the slice you need**:
 - [designs.md](designs.md) — the built fitter's interface (entry points, inputs, outputs, statuses,
   errors), bases, collinearity, support, folds, bands, and the rate and content designs.
 - Phases (each ships as a separable PR; branch names are suggestions):
-  - [phase-1-shared-fitter.md](phase-1-shared-fitter.md) — **done** (6e54eda8, 98fe5c06):
+  - phase-1-shared-fitter.md — **done** (6e54eda8, 98fe5c06):
     `analysis/regression/`: likelihoods, penalized Newton, REML with a grid start and exact derivatives,
     checks 1 to 5, the mgcv script; the older all-bins history model deleted first.
-  - [phase-2-convention-tools.md](phase-2-convention-tools.md) — **done** (492dffb4; the declared-penalty
+  - phase-2-convention-tools.md — **done** (492dffb4; the declared-penalty
     parts on `regression-declared-penalty`): bases, collinearity, support rule, fit-row record, trial
     folds, simultaneous bands, the session to day to animal reduction, the declared penalty by a target edf.
   - [phase-2b-simulation-engine.md](phase-2b-simulation-engine.md) — **next**: the simulation package
@@ -58,7 +58,7 @@ For agent invocation, **load only the slice you need**:
     model, one runner).
   - [phase-2c-jax-fitter.md](phase-2c-jax-fitter.md) — one JAX fitter for every family, float64 on CPU and
     GPU; the NumPy solver removed. Its design: [jax-fitter-design.md](jax-fitter-design.md).
-  - [phase-3-visit-tables.md](phase-3-visit-tables.md) — **done** (d14ff888): the well visit as the unit:
+  - phase-3-visit-tables.md — **done** (d14ff888): the well visit as the unit:
     visit clocks and stop-end kinds in the tables, the visit at-risk bin design, the sample count and the
     trial number; one table rebuild.
   - [phase-4-figures-2-3-common-subset.md](phase-4-figures-2-3-common-subset.md) — **done** (5dc74fc6; 20

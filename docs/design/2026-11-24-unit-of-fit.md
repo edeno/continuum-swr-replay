@@ -29,7 +29,7 @@ The evidence (all simulation):
   prior SD of 2 gives +0.102 (SWR) and +0.105 (No SWR), over 40 data sets on 40 real sessions. A check
   with one reward coefficient per animal, each session keeping its own baseline and clock curves, gives
   +0.027 (SWR) and +0.030 (No SWR), over 20 data sets. Source:
-  `.claude/research/2026-11-20-regression-prototypes/rate_validation/REPORT.md`, sections 1 and 3.
+  the REPORT of rate_validation in the 2026-11-20 regression-prototypes folder, sections 1 and 3.
 - **Content model, noise matched to the real clustering of the shares.** With nothing planted, most
   tests are off by 0.2 to 0.3 (all 242 sessions, prior SD 8, No SWR / SWR): Q3a -0.22 / -0.15, Q5a
   -0.20 / -0.15, Q5b-var +0.25 / +0.21, Q7b -0.29 / -0.46. A session's error goes toward zero only at
@@ -315,8 +315,8 @@ The plan lists these as questions for the lead, each with the evidence that is s
 
 ## 11. After the simulations (2026-11-24, 10:00)
 
-Every number here is a simulation number. The reports are under
-`.claude/research/2026-11-20-regression-prototypes/`: `design_d_trial/rate/REPORT.md` (one `mgcv::bam` fit
+Every number here is a simulation number. The reports are in
+the 2026-11-20 regression-prototypes folder (scratch, not kept in the repository): the REPORT of `design_d_trial/rate` (one `mgcv::bam` fit
 per animal, 242 sessions, 1,800 fits), `design_d_trial/content/REPORT.md` (one fit per animal with random
 session arm effects and REML, a hand-built sparse fitter, 2,110 fits), `content_validation/unit_of_fit/`
 (`tables.md`: the same data sets fitted per session, per day and per animal, fixed penalties; interim at

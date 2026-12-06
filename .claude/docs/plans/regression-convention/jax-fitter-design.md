@@ -1,5 +1,5 @@
 <!-- Copy of the port design, made 2026-11-23 from the main checkout's
-.claude/research/2026-11-20-regression-prototypes/jax_fitter/DESIGN.md. -->
+scratch/2026-11-20-regression-prototypes/jax_fitter/DESIGN.md. -->
 
 > **Note on this copy (plan folder, 2026-11-23).** The text below is the port design as written, not
 > shortened. Two lines are changed: in section 12, "After the series", the marker of the old smooth-term

@@ -1,6 +1,6 @@
 # NumPy fitter against a JAX prototype: how long whole workloads take (2026-11-23)
 
-A copy of `.claude/research/2026-11-20-regression-prototypes/jax_fitter/bench/REPORT.md` (main checkout,
+A copy of `scratch/2026-11-20-regression-prototypes/jax_fitter/bench/REPORT.md` (main checkout,
 not tracked), copied into the plan on 2026-11-23. The lead read this table and decided on it (design,
 section 9, twenty-third round). Written by the main session from the benchmark worker's hand-back.
 Scripts, in that research folder: `jaxfit.py` (the prototype), `bench.py`, `summarize.py`, `run_*.sh`. Raw
