@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models import content_cohort
+from continuum_swr_replay.analysis.replay_models import content_cohort, observed_cells
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import (
     checks,
@@ -182,8 +182,8 @@ def _content_rates() -> pd.DataFrame:
         "two_way": {"current": 0.3, "remote": 0.7},
         "classes": {"current": 0.3, **{c: 0.7 / len(others) for c in others}},
     }
-    for axis in cwr.AXES:
-        points, edges = cwr.axis_cells(axis)
+    for axis in observed_cells.AXES:
+        points, edges = observed_cells.axis_cells(axis)
         for kind in KINDS:
             for state in ("rewarded", "unrewarded", "rewarded before the pump"):
                 for i, animal in enumerate(ANIMALS):

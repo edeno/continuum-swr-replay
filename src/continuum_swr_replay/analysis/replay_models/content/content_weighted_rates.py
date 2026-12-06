@@ -54,12 +54,10 @@ from ..visit_cohort import RESPONSE, CohortRows
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
 
 __all__ = [
-    "AXES",
     "CURRENT",
     "GROUPINGS",
     "REMOTE",
     "SUM_TOLERANCE",
-    "axis_cells",
     "content_weighted_rates",
     "match_events_to_bins",
     "summarize_content_weighted_rates",

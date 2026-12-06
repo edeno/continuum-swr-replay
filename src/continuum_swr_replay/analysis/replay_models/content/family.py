@@ -29,8 +29,8 @@ from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
 
 from .. import content_cohort as cc
+from .. import observed_cells, series_io, series_readings
 from .. import series_comparison as sc
-from .. import series_io, series_readings
 from .. import series_runner as rs
 from .. import visit_cohort as vc
 from .. import visit_tables as vt
@@ -279,7 +279,7 @@ def rate_tables(
         "content_weighted_rates": pd.concat(
             [
                 cwr.content_weighted_rates(bins, shares, ps.ARM_CLASSES, axis=axis)
-                for axis in cwr.AXES
+                for axis in observed_cells.AXES
             ],
             ignore_index=True,
         ).assign(fit_by=RATES_FIT_BY),
