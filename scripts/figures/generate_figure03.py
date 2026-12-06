@@ -176,7 +176,8 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_summaries,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.paths import default_inputs
+from continuum_swr_replay.reported.inputs import output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (

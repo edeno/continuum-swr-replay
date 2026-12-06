@@ -298,7 +298,7 @@ what they read:
 | --- | --- |
 | `survey` | the survey CSV in `paper/tables/` (no lab data) |
 | `detection` | the detection sweep, controls and held-out summaries and the recording numbers in `paper/reported/inputs/detection/` (7); the held-out tetrode run `STATE_EVIDENCE_RUN` (8.8); the pilot epoch of the memoryless run `MEMORYLESS_PILOT_RUN` (5b) |
-| `events` | the event table and the outputs of steps 5 to 9 (the list is `EventsInputs` in `src/continuum_swr_replay/reported/inputs.py`) |
+| `events` | the event table and the outputs of steps 5 to 9 (the list is `EventsInputs` in `src/continuum_swr_replay/paths.py`) |
 | `behavior` | the rate and content runs and their held-out stages (11) |
 | `mpfc` | the mPFC run and its held-out stage (11) |
 

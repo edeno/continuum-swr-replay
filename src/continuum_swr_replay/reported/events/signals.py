@@ -16,14 +16,13 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_files,
     require_analyzed_epochs,
 )
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import ROOT_DIR, EventsInputs
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
     TIME_SUBSET,
     SummaryReads,
 )
-from continuum_swr_replay.reported.inputs import EventsInputs
 from continuum_swr_replay.reported.values import Value, over, pend, value_factory
 from continuum_swr_replay.runs.io import file_record, files_record, rel
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS

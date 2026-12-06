@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import ast
 import re
+from dataclasses import fields
 from pathlib import Path
 
 import pytest
@@ -253,3 +254,17 @@ def test_all_lists_every_public_name_the_module_defines():
     public = {name for name in defined if not name.startswith("_")}
     assert set(paths.__all__) == public
     assert len(paths.__all__) == len(public)
+
+
+def test_every_input_is_read_from_the_data_root(processed_data_root):
+    """A fresh checkout holds none of the inputs: all are under the data root."""
+    inputs = paths.default_inputs()
+
+    outside = [
+        field.name
+        for field in fields(inputs)
+        if not getattr(inputs, field.name).is_relative_to(paths.processed_data_dir())
+    ]
+
+    assert paths.processed_data_dir() == processed_data_root
+    assert outside == []

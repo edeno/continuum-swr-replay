@@ -98,15 +98,17 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     log2_density_against_even,
     place_share_statistics,
 )
+from continuum_swr_replay.analysis.event_properties.content_runs import (
+    content_mass_along_arms,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     content_distance_distribution,
 )
 from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.paths import processed_data_dir
-from continuum_swr_replay.reported.events.content import content_mass_along_arms
+from continuum_swr_replay.paths import default_inputs, processed_data_dir
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.reported.inputs import output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (

@@ -121,6 +121,9 @@ import pandas as pd
 from matplotlib.axes import Axes
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.detector_comparison.example_session import (
+    read_example_decode,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
@@ -136,6 +139,10 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     remote_well_share_by_extent,
     start_end_shares,
     well_count_shares,
+)
+from continuum_swr_replay.analysis.event_properties.content_runs import (
+    content_mass_tables,
+    with_event_start_end,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
@@ -157,15 +164,9 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import EXAMPLE_EPOCH, EXAMPLE_NWB_FILE
-from continuum_swr_replay.reported.events.content import (
-    content_mass_tables,
-    with_event_start_end,
-)
+from continuum_swr_replay.paths import EventsInputs, default_inputs
 from continuum_swr_replay.reported.inputs import (
-    EventsInputs,
-    default_inputs,
     output_staleness,
-    read_example_decode,
     read_gamma_trigger_windows,
 )
 from continuum_swr_replay.runs.io import sha256_file
@@ -214,7 +215,7 @@ FIGURE_INPUTS = (
     "event_gamma",
     "gamma_trigger_windows",
 )
-"""The inputs of ``reported.inputs.EventsInputs`` the figure reads, beside
+"""The inputs of ``paths.EventsInputs`` the figure reads, beside
 the example session (``parameters.EXAMPLE_NWB_FILE``, ``EXAMPLE_EPOCH``)."""
 
 # Each gamma panel: (band, title).

@@ -14,6 +14,9 @@ basenames (:data:`CANONICAL_TABLE_BASENAMES`), ``tables.io.SWR_SOURCE_TABLES``
 and the covariate registry's row keys follow from it. :func:`table_path` turns
 a name and a root into the file, and refuses a name outside the registry.
 
+The stored outputs the events summary and the figures read are
+:class:`EventsInputs` (:func:`default_inputs`).
+
 The pinned runs, which stored run of each analysis is the canonical one, are
 in :mod:`continuum_swr_replay.pinned_runs`; the functions here that turn a pin
 into a folder read it there when called.
@@ -28,9 +31,11 @@ from __future__ import annotations
 
 import os
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN, STATE_EVIDENCE_RUN
 
 __all__ = [
     "ROOT_DIR",
@@ -99,6 +104,8 @@ __all__ = [
     "artifact_intervals_root",
     "event_spike_evidence_dir",
     "table_path",
+    "EventsInputs",
+    "default_inputs",
 ]
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -451,3 +458,80 @@ def table_path(name: str, root: Path | None = None) -> Path:
             f"{CANONICAL_TABLE_BASENAMES}"
         )
     return (replay_content_dir() if root is None else root) / f"{name}.parquet"
+
+
+@dataclass(frozen=True)
+class EventsInputs:
+    """The files the events summary reads."""
+
+    event_table: Path
+    event_features_run: Path
+    spike_evidence_dir: Path
+    heldout_by_swr: Path
+    content_along_arms: Path
+    content_mass_along_arms: Path
+    brain_state_reference: Path
+    event_gamma: Path
+    class_structure: Path
+    nonlocal_by_signal: Path
+    nonlocal_probability: Path
+    state_by_signal: Path
+    event_rule_sweep: Path
+    state_calibration_in_visits: Path
+    event_start_rest_theta: Path
+    event_speed: Path
+    property_bootstrap: Path
+    decoder_quality: Path
+    event_participation: Path
+    likelihood_advantage: Path
+    tetrode_holdout: Path
+    content_place_rate: Path
+    nonlocal_restriction: Path
+    nonlocal_restriction_windows: Path
+    nonlocal_restriction_heldout_events: Path
+    bin_facts: Path
+    exposure_in_visits: Path
+    trigger_windows: Path
+    gamma_trigger_windows: Path
+
+
+def default_inputs() -> EventsInputs:
+    return EventsInputs(
+        event_table=table_path("event_table", replay_content_dir()),
+        event_features_run=event_features_root() / EVENT_FEATURES_RUN,
+        spike_evidence_dir=event_spike_evidence_dir(),
+        heldout_by_swr=processed_data_dir()
+        / STATE_EVIDENCE_RUN
+        / STATE_EVIDENCE_DIR
+        / f"{NL_BOUTS_BY_SWR_STEM}_stats.csv",
+        content_along_arms=processed_data_dir() / CONTENT_ALONG_ARMS_DIR,
+        content_mass_along_arms=processed_data_dir() / CONTENT_MASS_ALONG_ARMS_DIR,
+        brain_state_reference=processed_data_dir()
+        / BRAIN_STATE_REFERENCE_DIR
+        / "reference.parquet",
+        event_gamma=processed_data_dir() / EVENT_GAMMA_DIR,
+        class_structure=processed_data_dir() / RIPPLE_CLASS_STRUCTURE_DIR,
+        nonlocal_by_signal=processed_data_dir() / NONLOCAL_BY_SIGNAL_DIR,
+        nonlocal_probability=processed_data_dir() / NONLOCAL_PROBABILITY_DIR,
+        state_by_signal=processed_data_dir() / STATE_BY_SIGNAL_DIR,
+        event_rule_sweep=processed_data_dir() / EVENT_RULE_SWEEP_DIR,
+        state_calibration_in_visits=processed_data_dir()
+        / STATE_CALIBRATION_IN_VISITS_DIR,
+        event_start_rest_theta=processed_data_dir() / EVENT_START_REST_THETA_DIR,
+        event_speed=processed_data_dir() / EVENT_SPEED_DIR,
+        property_bootstrap=processed_data_dir() / EVENT_PROPERTY_BOOTSTRAP_DIR,
+        decoder_quality=processed_data_dir() / DECODER_QUALITY_DIR,
+        event_participation=processed_data_dir() / EVENT_PARTICIPATION_DIR,
+        likelihood_advantage=processed_data_dir() / EVENT_LIKELIHOOD_ADVANTAGE_DIR,
+        tetrode_holdout=processed_data_dir() / EVENT_TETRODE_HOLDOUT_DIR,
+        content_place_rate=processed_data_dir() / EVENT_CONTENT_PLACE_RATE_DIR,
+        nonlocal_restriction=processed_data_dir() / EVENT_NONLOCAL_RESTRICTION_DIR,
+        nonlocal_restriction_windows=processed_data_dir()
+        / EVENT_NONLOCAL_RESTRICTION_WINDOWS_DIR,
+        nonlocal_restriction_heldout_events=processed_data_dir()
+        / EVENT_NONLOCAL_RESTRICTION_HELDOUT_EVENTS_DIR,
+        bin_facts=processed_data_dir() / EVENT_BIN_FACTS_DIR,
+        exposure_in_visits=processed_data_dir() / EXPOSURE_IN_VISITS_DIR,
+        trigger_windows=processed_data_dir() / EVENT_TRIGGER_WINDOWS_DIR,
+        gamma_trigger_windows=processed_data_dir() / EVENT_GAMMA_TRIGGER_WINDOWS_DIR,
+    )

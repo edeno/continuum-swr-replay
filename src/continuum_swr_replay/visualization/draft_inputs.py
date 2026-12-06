@@ -12,7 +12,8 @@ events of those epochs (:meth:`DraftReading.rows`) and those epochs' files
 which its provenance records (:meth:`DraftReading.finish`). A stored input
 that is stale (the events summary's checks, ``reported.inputs.output_staleness``)
 is refused without ``--draft`` and recorded with it (:meth:`DraftReading.stale`).
-What a figure records of each input it read is :func:`stored_input`'s.
+What a figure records of each input it read is :func:`stored_input`'s, and
+why a panel is not drawn is :func:`panel_refusal`'s sentence.
 Nothing is written.
 """
 
@@ -134,3 +135,9 @@ def stored_input(path: Path) -> dict:
         "path": shown,
         "manifest_sha256": sha256_file(manifest) if manifest.is_file() else None,
     }
+
+
+def panel_refusal(figure: str, letter: str, cause: str, rerun: str) -> str:
+    """Why a figure's panel is not drawn: ``"<figure>: panel <letter> is not
+    drawn: <cause>. Rerun <rerun>."``"""
+    return f"{figure}: panel {letter} is not drawn: {cause}. Rerun {rerun}."

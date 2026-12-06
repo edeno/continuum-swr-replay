@@ -516,7 +516,11 @@ Set the variable for runners, figure renders and trial builds with `--output-dir
 a file a summary records, the branch rebuilds that summary and passes `make release-check` before the
 merge: CI does not run the check.
 
-A builder names and describes values; it does not compute them. The statistics are functions in
+A builder names and describes values; it does not compute them, and it does not hold the
+readers of stored outputs, which the figures share: where the events summary's inputs are
+(`paths.EventsInputs`), why an output is stale (`runs/staleness.py`), and the readers beside
+the analysis that owns each output (`analysis/event_evidence/heldout_runs.py`,
+`analysis/event_properties/content_runs.py`, `analysis/detector_comparison/example_session.py`). The statistics are functions in
 `analysis/`, each returning named numbers (a dict, or a table with one row per group), tested there on
 tables small enough to check by hand, so that a figure showing a statistic calls the function the text's
 number comes from. The statistics that know nothing of the task are in `analysis/shared_statistics.py`: the

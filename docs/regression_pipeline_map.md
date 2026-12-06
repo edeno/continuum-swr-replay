@@ -198,9 +198,9 @@ Non-local events chosen from held-out data: the canonical event rule applied to 
 
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_runs.py`
 
-The checks of the stored held-out runs, and the held-out tetrode run's reader.
+The checks of the stored held-out runs, and the readers of the held-out tetrode run and the held-out event run.
 
-`require_trial_folds`, `require_tetrode_holdout_folds`, `read_tetrode_holdout`
+`require_trial_folds`, `require_tetrode_holdout_folds`, `read_tetrode_holdout`, `require_fold_fit`, `HeldoutRestriction`, `restriction_inputs_note`, `restriction_input_staleness`, `heldout_restriction_refusal`, `read_heldout_restriction`, `read_figure_restriction`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/likelihood_advantage.py`
 
@@ -218,7 +218,7 @@ Is the non-local activity of rest the activity of sharp-wave ripples? Three deco
 
 Tetrode participation and spike rate of non-local events, against Local rest.
 
-`local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`
+`local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`, `participation_staleness`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/per_event_run.py`
 
@@ -285,6 +285,12 @@ Where along the track event content sits: each time bin's arm and place on it.
 How much the tetrodes fire, in the encoding model, at an event's decoded place.
 
 `real_places`, `place_ranks`, `nearest_places`, `epoch_place_rates`, `low_rate_events`, `low_rate_share_statistics`, `rank_tenth_shares`
+
+### `src/continuum_swr_replay/analysis/event_properties/content_runs.py`
+
+The readers of the content runs: the content-mass run (``scripts/event_properties/measure_content_mass_along_arms.py``) and the content-along-arms run (``scripts/event_properties/measure_content_along_arms.py``), read over the events of a table and summed into the tables that the statistics of ``content_along_arms`` take.
+
+`content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_analysis.py`
 

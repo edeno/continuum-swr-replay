@@ -1875,3 +1875,19 @@ stored outputs without importing the builders. Bodies unchanged. Paths are under
 |---|---|
 | `reported/values.rel`, `_shown`, `file_record`, `files_record` | `runs/io.py` (beside `sha256_file` and `files_sha256`) |
 | `tests/reported/test_reported_values.py`: the two tests of `file_record` and `files_record` | `tests/runs/test_io.py` |
+| `reported/inputs.EventsInputs`, `default_inputs` | `paths.py` (`reported/events` still offers `default_inputs` to `scripts/reported/summarize.py`, as every builder package does) |
+| `reported/inputs.input_staleness`, `event_table_staleness`, `run_staleness` | `runs/staleness.py` |
+| `reported/inputs.require_fold_fit`, `HeldoutRestriction`, `restriction_inputs_note`, `restriction_input_staleness`, `HELDOUT_EVENTS_RERUN`, `HELDOUT_RESTRICTION_RERUN`, `heldout_restriction_refusal`, `read_heldout_restriction`, `read_figure_restriction` | `analysis/event_evidence/heldout_runs.py` |
+| `reported/inputs.participation_staleness` | `analysis/event_evidence/participation.py` |
+| `reported/inputs.panel_refusal` | `visualization/draft_inputs.py` |
+| `reported/inputs.EXAMPLE_SESSION_RERUN`, `ExampleSessionNotCurrent`, `read_example_session`, `EXAMPLE_POSITION_COLUMNS`, `read_example_decode` | `analysis/detector_comparison/example_session.py` (new; it reads the decode through `inventory_run.decode_path`) |
+| `reported/events/content._MASS_PLACE`, `_content_mass_rows`, `_mass_by_place`, `_mass_by_event`, `_mass_by_patch`, `content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins` | `analysis/event_properties/content_runs.py` (new) |
+| `tests/reported/events/test_reported_events_staleness.py`: the test that every input is under the data root | `tests/test_paths.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of `event_table_staleness` | `tests/runs/test_staleness.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of the held-out event run's reader | `tests/analysis/event_evidence/test_heldout_runs.py` (new) |
+| `tests/reported/events/test_events_summary_subset.py`: the four tests of the content runs' readers | `tests/analysis/event_properties/test_content_runs.py` (new) |
+
+`reported/inputs.py` keeps `checked_reference`, `read_checked`, `read_trigger_windows`,
+`read_gamma_trigger_windows` and `output_staleness`: they call
+`analysis.behavior.covariates.visit_intervals.time_mask_staleness`, and `event_properties`,
+their subject's home, imports no `behavior` (`TODO.md`).

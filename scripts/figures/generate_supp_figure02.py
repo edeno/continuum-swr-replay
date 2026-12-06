@@ -71,6 +71,7 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
+    read_figure_restriction,
     read_tetrode_holdout,
 )
 from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
@@ -126,17 +127,16 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.reported.inputs import (
-    default_inputs,
     output_staleness,
-    panel_refusal,
     read_checked,
-    read_figure_restriction,
     read_trigger_windows,
 )
 from continuum_swr_replay.runs.io import rel, sha256_file
 from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.visualization.draft_inputs import panel_refusal
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -193,7 +193,7 @@ warnings.filterwarnings("ignore")
 # ---------------------------------------------------------------------------
 
 FIGURE = "Figure 2's supplement"
-"""The figure's name in its refusals (``reported.inputs.panel_refusal``)."""
+"""The figure's name in its refusals (``draft_inputs.panel_refusal``)."""
 TIMING_CASES = (
     ("Same start and end", "together", "together"),
     ("Starts later", "later", "together"),
@@ -416,7 +416,7 @@ def read_inputs() -> dict:
     ------
     ValueError
         If a held-out event run, or what it was made from, is not current
-        (``reported.inputs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
+        (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
     """
     inputs = default_inputs()
     table = read_swr_table(inputs.event_table)

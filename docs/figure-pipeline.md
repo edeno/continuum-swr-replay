@@ -214,7 +214,7 @@ A figure takes both from `series_comparison.series_run`.
   (`reported.inputs.output_staleness`): a stale run is refused without the
   option and read with it. Figure 2's readers take the option too
   (`reported.inputs.read_trigger_windows`, `read_checked`,
-  `read_figure_restriction`, `runs.io.read_complete_run`, with `draft`), and
+  `heldout_runs.read_figure_restriction`, `runs.io.read_complete_run`, with `draft`), and
   its participation run and held-out event run are recorded as stale, not
   refused, in a draft. A draft carries a mark, small and gray, under
   everything it draws, inside the saved page: "Draft: event inputs made
