@@ -97,10 +97,10 @@ from .models import (
     WELL_KEY,
     WELLS,
     SeriesModel,
-    _model,
-    _require_weak_penalty,
     curve_applies,
+    model_spec,
     model_terms,
+    require_weak_penalty,
     terms_of,
     well_columns,
 )
@@ -240,7 +240,7 @@ def axis_counts(
         [...]}, "bins": {...}, "at_risk_s": {...}}``, one entry per grid
         point, JSON-ready.
     """
-    terms = set(_model(model).terms)
+    terms = set(model_spec(model).terms)
     if REWARD_EFFECT_KEY in terms:
         terms.add(ARRIVAL_KEY)
     out = {}
@@ -435,7 +435,7 @@ def model_reads(
     response (``SeriesFamily.response``; :data:`RATE_FAMILY` by default) and
     its terms' columns."""
     family = RATE_FAMILY if family is None else family
-    reads = [c for key in _model(model).terms for c in TERMS[key].reads]
+    reads = [c for key in model_spec(model).terms for c in TERMS[key].reads]
     return tuple(dict.fromkeys([EXPOSURE, family.response, *reads]))
 
 
@@ -498,7 +498,7 @@ def model_rows(
             kept[column] = eh.on_axis(kept[lags], settings.history_axis_constant_s)
     if WELL in read:
         kept = well_columns(kept)
-    if EVIDENCE_KEY in _model(model).terms:
+    if EVIDENCE_KEY in model_spec(model).terms:
         kept[EVIDENCE] = np.log1p(
             evidence_count(
                 kept[VALUE].to_numpy(dtype=float),
@@ -636,7 +636,7 @@ def unit_rows(
         reads, or it is the same on every visit of the unit (not checked
         with ``covariate_scale``).
     """
-    terms = _model(model).terms
+    terms = model_spec(model).terms
     record: dict = {"covariate_scale": {}, "neutral_filled": {}}
     reads = {c for key in terms for c in TERMS[key].reads}
     # The visit covariates set to the neutral value where missing.
@@ -1053,7 +1053,7 @@ def fit_visit_rate(
         model; ``animal_fit`` is of another model, kind or setting, or lacks
         an animal of the sessions.
     """
-    spec = _model(model, family.models)
+    spec = model_spec(model, family.models)
     model_terms(spec, settings)
     if kind not in family.kinds:
         raise ValueError(f"kind must be one of {list(family.kinds)}: {kind!r}")
@@ -1110,7 +1110,7 @@ def fit_visit_rate(
         reads = list(term_reads(terms))
         on = pd.concat([rows[reads] for rows in design_own.values()], ignore_index=True)
         design = build_design(terms, on, intercept=True, baseline=BASELINE, cache=cache)
-        _require_weak_penalty(design)
+        require_weak_penalty(design)
         return UnitDesign(design, own)
 
     fits = fit_units(

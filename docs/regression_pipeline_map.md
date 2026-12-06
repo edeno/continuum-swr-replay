@@ -1500,7 +1500,7 @@ Point-process checks of a fitted event-rate model, on a generic bin frame.
 
 The visit rate series: event starts during the well visits, one model for each question.
 
-`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `build_visit_rate_design`
+`curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `SeriesModel`, `model_spec`, `on_b4`, `timing_atoms`, `terms_of`, `model_terms`, `require_weak_penalty`, `build_visit_rate_design`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/plain_rates.py`
 

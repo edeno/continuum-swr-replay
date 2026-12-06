@@ -1809,3 +1809,12 @@ module), with its test (`test_visit_rate_statistics.py` to `test_summaries.py`).
 | Old module | New home |
 |---|---|
 | `analysis/replay_models/rate/visit_rate_statistics.py` | `analysis/replay_models/rate/summaries.py` |
+
+The two private names of `rate/models.py` that `rate/fit.py` imports became public (same module,
+same body): `_model` is `model_spec` (the bare `model` is a parameter of the functions that call it),
+`_require_weak_penalty` is `require_weak_penalty`.
+
+| Old | New |
+|---|---|
+| `rate/models._model` | `rate/models.model_spec` |
+| `rate/models._require_weak_penalty` | `rate/models.require_weak_penalty` |

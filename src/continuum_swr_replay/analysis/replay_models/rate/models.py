@@ -239,6 +239,8 @@ from ..visit_covariates import (
 from . import event_history as eh
 
 __all__ = [
+    "model_spec",
+    "require_weak_penalty",
     "ALL_MODELS",
     "APPLIES",
     "DesignCache",
@@ -757,7 +759,7 @@ VARIANTS: dict[str, SeriesModel] = {
 ALL_MODELS: dict[str, SeriesModel] = {**MODELS, **VARIANTS}
 
 
-def _model(
+def model_spec(
     model: str | SeriesModel, table: Mapping[str, SeriesModel] | None = None
 ) -> SeriesModel:
     """A model given by name, read from ``table`` (:data:`ALL_MODELS` by
@@ -805,7 +807,7 @@ def on_b4(question: str) -> SeriesModel:
         B4's terms and the terms the question's model adds to the base (for
         Q-uncertainty-drift, the drift's and the uncertainty's).
     """
-    spec = _model(question)
+    spec = model_spec(question)
     if spec.layer != "question":
         raise ValueError(f"{question!r} is not a question's model")
     base = set(MODELS[BASE].terms)
@@ -934,7 +936,7 @@ def model_terms(model: str | SeriesModel, settings: VisitRateSettings) -> list[T
         If the model has a term not built yet; the message names the model,
         each such term and what it needs.
     """
-    spec = _model(model)
+    spec = model_spec(model)
     try:
         return terms_of(spec.terms, settings)
     except NotBuiltError as error:
@@ -954,7 +956,7 @@ READ_SLOPES: tuple[str, ...] = (
 )
 
 
-def _require_weak_penalty(design: Design) -> None:
+def require_weak_penalty(design: Design) -> None:
     read = tuple(c for c in READ_SLOPES if c in design.coef_names)
     if read:
         require_tested_penalized(design, read)
@@ -978,5 +980,5 @@ def build_visit_rate_design(
     design = build_design(
         model_terms(model, settings), rows, intercept=True, baseline=BASELINE
     )
-    _require_weak_penalty(design)
+    require_weak_penalty(design)
     return design
