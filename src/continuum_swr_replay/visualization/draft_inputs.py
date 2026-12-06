@@ -10,7 +10,7 @@ events of those epochs (:meth:`DraftReading.rows`) and those epochs' files
 (:meth:`DraftReading.files`), and the figure carries the mark
 ``publication_style.draw_draft_mark`` draws with ``publication_style.draft_note``,
 which its provenance records (:meth:`DraftReading.finish`). A stored input
-that is stale (the events summary's checks, ``reported.inputs.output_staleness``)
+that is stale (the events summary's checks, ``cohort_selection.output_staleness``)
 is refused without ``--draft`` and recorded with it (:meth:`DraftReading.stale`).
 What a figure records of each input it read is :func:`stored_input`'s, and
 why a panel is not drawn is :func:`panel_refusal`'s sentence.
@@ -90,7 +90,7 @@ class DraftReading:
 
     def stale(self, *reasons: str | None) -> None:
         """Why the figure's stored inputs are stale
-        (``reported.inputs.output_staleness``, the events summary's checks; a
+        (``cohort_selection.output_staleness``, the events summary's checks; a
         None is no reason): refused without the draft reading, kept for the
         draft's record with it.
 

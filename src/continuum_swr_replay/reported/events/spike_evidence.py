@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     time_mask_staleness,
 )
 from continuum_swr_replay.analysis.event_evidence.spike_evidence import (

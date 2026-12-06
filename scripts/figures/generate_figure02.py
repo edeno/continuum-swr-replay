@@ -128,6 +128,10 @@ from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
 )
+from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
+    read_checked,
+    read_trigger_windows,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     boundary_offset_distribution,
     boundary_offsets,
@@ -169,7 +173,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import read_checked, read_trigger_windows
 from continuum_swr_replay.runs.io import (
     ok_epochs,
     read_complete_run,
@@ -467,7 +470,7 @@ def read_inputs(
         How the inputs are read (``draft_inputs.DraftReading``; in full by
         default). A draft (``--draft``) reads the event table's events of the
         epoch register's analyzed epochs and those epochs' part of each
-        per-epoch input (the ``draft`` readers of ``reported.inputs``, of
+        per-epoch input (the ``draft`` readers of ``epoch_measurements``, of
         ``heldout_runs`` and ``runs.io.read_complete_run``), an epoch outside the cohort left out
         instead of refused, and a stale run read with its reason kept for the
         draft's record. In full, an input that does not hold the analyzed
@@ -769,7 +772,7 @@ def read_windows(
     folder: Path, draft: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stored windows around event starts and the frames' event counts
-    (``reported.inputs.read_trigger_windows``; with ``draft``, the analyzed
+    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
     epochs' only), refused as the events summary refuses a per-epoch
     measurement that is not current."""
     try:

@@ -128,6 +128,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
@@ -143,6 +144,9 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
 from continuum_swr_replay.analysis.event_properties.content_runs import (
     content_mass_tables,
     with_event_start_end,
+)
+from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
+    read_gamma_trigger_windows,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
     with_event_speed,
@@ -165,10 +169,6 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 )
 from continuum_swr_replay.parameters import EXAMPLE_EPOCH, EXAMPLE_NWB_FILE
 from continuum_swr_replay.paths import EventsInputs, default_inputs
-from continuum_swr_replay.reported.inputs import (
-    output_staleness,
-    read_gamma_trigger_windows,
-)
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.distribution_panels import (
@@ -240,7 +240,7 @@ def read_gamma_levels(
     ValueError
         If, unless a draft, the gamma reference was not made over the
         analyses' subset or from the current session cache's well visits
-        (``reported.inputs.output_staleness`` over the epochs it holds); or it
+        (``cohort_selection.output_staleness`` over the epochs it holds); or it
         does not hold one row of each analyzed epoch, or, unless a draft,
         holds another epoch (``epoch_register.require_analyzed_epochs``).
     """

@@ -1938,7 +1938,14 @@ stored outputs without importing the builders. Bodies unchanged. Paths are under
 | `tests/reported/events/test_reported_events_staleness.py`: the three tests of the held-out event run's reader | `tests/analysis/event_evidence/test_heldout_runs.py` (new) |
 | `tests/reported/events/test_events_summary_subset.py`: the four tests of the content runs' readers | `tests/analysis/event_properties/test_content_runs.py` (new) |
 
-`reported/inputs.py` keeps `checked_reference`, `read_checked`, `read_trigger_windows`,
-`read_gamma_trigger_windows` and `output_staleness`: they call
-`analysis.behavior.covariates.visit_intervals.time_mask_staleness`, and `event_properties`,
-their subject's home, imports no `behavior` (`TODO.md`).
+The same day `time_mask_staleness` moved beside `subset_staleness`, which made the last
+readers movable, and `reported/inputs.py` was removed:
+
+| Old | New |
+|---|---|
+| `analysis/behavior/covariates/visit_intervals.time_mask_staleness` | `analysis/event_definition/cohort_selection.py` |
+| `reported/inputs.checked_reference`, `read_checked`, `read_trigger_windows`, `read_gamma_trigger_windows` | `analysis/event_properties/epoch_measurements.py` (new) |
+| `reported/inputs.output_staleness` | `analysis/event_definition/cohort_selection.py` (beside `subset_staleness` and `time_mask_staleness`, two of its three parts; the third, `runs.staleness.event_table_staleness`, is in the foundation) |
+| `reported/inputs.py` (removed: emptied) | |
+| `tests/reported/test_reported_inputs_draft.py` | `tests/analysis/event_properties/test_epoch_measurements.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the test of `output_staleness`'s order | `tests/analysis/event_definition/test_cohort_selection.py` |

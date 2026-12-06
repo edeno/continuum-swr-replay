@@ -223,7 +223,7 @@ def restriction_input_staleness(
     the SHA-256 of the decode frame it read (``epoch_inputs.data_over_time``).
     The current source is ``swr_source.swr_source_name()``. The current decode
     frames are the ones the event features run records (``decode_sha256``),
-    which the figures also take as the decodes (``reported.inputs.checked_reference``); no decode frame is hashed here, so a decode remade
+    which the figures also take as the decodes (``epoch_measurements.checked_reference``); no decode frame is hashed here, so a decode remade
     without a new event features run is not seen.
 
     Parameters

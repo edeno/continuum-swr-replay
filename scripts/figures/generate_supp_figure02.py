@@ -65,6 +65,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
@@ -92,6 +93,10 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.summary import 
 from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
     holdout_statistics,
     window_scores,
+)
+from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
+    read_checked,
+    read_trigger_windows,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     HPD_BIN_EDGES_CM,
@@ -129,11 +134,6 @@ from continuum_swr_replay.data_loaders.epoch_register import (
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import (
-    output_staleness,
-    read_checked,
-    read_trigger_windows,
-)
 from continuum_swr_replay.runs.io import rel, sha256_file
 from continuum_swr_replay.runs.staleness import read_output_manifest
 from continuum_swr_replay.visualization.draft_inputs import panel_refusal
@@ -473,7 +473,7 @@ def _refuse_stale(
     epoch_ids: Iterable[str] | None = None,
 ) -> None:
     """Refuse an output the events summary marks pending
-    (``reported.inputs.output_staleness``): not made from the current event
+    (``cohort_selection.output_staleness``): not made from the current event
     table (when ``event_table`` is given), not over the analyses' subset, or,
     for a time-masked output (``epoch_ids`` given), not from the current well
     visits."""
@@ -509,7 +509,7 @@ def read_state_calibration(folder: Path) -> pd.DataFrame:
 def read_traces(folder: Path, events: pd.DataFrame) -> dict:
     """The No-Spike panel's trace and the traces panel's, from the stored
     windows around event starts and No-Spike starts
-    (``reported.inputs.read_trigger_windows``).
+    (``epoch_measurements.read_trigger_windows``).
 
     Returns
     -------
@@ -605,7 +605,7 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
     ValueError
         If the counts were not made over the analyses' subset from the current
         well visits and the decodes the event features run records, for the
-        analyzed epochs (``reported.inputs.checked_reference``, as Figure 2i).
+        analyzed epochs (``epoch_measurements.checked_reference``, as Figure 2i).
     """
     try:
         counts = read_checked(folder, "counts by signal")

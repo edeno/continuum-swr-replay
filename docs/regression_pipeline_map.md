@@ -134,7 +134,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -291,6 +291,12 @@ How much the tetrodes fire, in the encoding model, at an event's decoded place.
 The readers of the content runs: the content-mass run (``scripts/event_properties/measure_content_mass_along_arms.py``) and the content-along-arms run (``scripts/event_properties/measure_content_along_arms.py``), read over the events of a table and summed into the tables that the statistics of ``content_along_arms`` take.
 
 `content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins`
+
+### `src/continuum_swr_replay/analysis/event_properties/epoch_measurements.py`
+
+The readers of the per-epoch measurements checked against the decodes: the brain-state reference, the counts by signal, and the windows around event starts and No-Spike starts (``scripts/event_properties/measure_trigger_windows.py``, ``measure_gamma_trigger_windows.py``).
+
+`checked_reference`, `read_checked`, `read_trigger_windows`, `read_gamma_trigger_windows`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_analysis.py`
 
@@ -502,9 +508,9 @@ Graph-spatial helpers for per-arm predictors and QC metrics.
 
 ### `src/continuum_swr_replay/analysis/behavior/covariates/visit_intervals.py`
 
-An epoch's well-visit intervals, from its cached port experiences, and whether an output was made from the present ones.
+An epoch's well-visit intervals, from its cached port experiences.
 
-`well_visit_times`, `time_mask_staleness`
+`well_visit_times`
 
 ### `src/continuum_swr_replay/analysis/behavior/spatial_mapping.py`
 

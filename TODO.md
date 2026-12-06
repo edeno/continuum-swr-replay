@@ -118,15 +118,6 @@ Work that is deferred on purpose. Each item says when it should be done.
   name their own runners. A reason that is a value (what is not current, and what to
   rerun) would need no splitting and could not drift from the text.
   *When:* when another figure refuses on a staleness reason.
-- [ ] **Five readers of the figures are still in the reported-values package.** The
-  other readers left `reported/` on 2026-12-06 (`docs/history/2026-module-moves.md`).
-  `checked_reference` (and `read_checked`, `read_trigger_windows`,
-  `read_gamma_trigger_windows`) and `output_staleness` stay in `reported/inputs.py`:
-  they call `analysis.behavior.covariates.visit_intervals.time_mask_staleness`
-  (`cohort_selection.subset_staleness` and `session_cache.session_cache_staleness`
-  joined), and `event_properties`, their subject's home, imports no `behavior`.
-  `tests/repository/test_readers_outside_reported.py` lists the imports that wait.
-  *When:* the lead decides where `time_mask_staleness` lives.
 
 ## Artifacts and SWR detection
 

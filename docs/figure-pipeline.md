@@ -52,7 +52,7 @@ wherever it is). Each producer re-run over the subset records
 on the visits the digest of the session-cache entries it read them from
 (`session_cache.session_cache_record`); Figure 2 and the gamma figure refuse a
 reference that records another subset or other visits than the current cache's
-(`visit_intervals.time_mask_staleness`), and the events summary marks the values
+(`cohort_selection.time_mask_staleness`), and the events summary marks the values
 read from one pending. What another inventory leaves out (question 2b.2) is over
 the selected non-local events and the non-local detector's exposure inside a
 visit (`scripts/detector_comparison/measure_exposure_in_well_visits.py`, which
@@ -211,9 +211,9 @@ A figure takes both from `series_comparison.series_run`.
   epochs' files of the per-epoch inputs (`visualization/draft_inputs.py:DraftReading`,
   `epoch_register.analyzed_epoch_files` with `draft`). The figures check the
   manifests of the per-epoch runs they read as the events summary checks them
-  (`reported.inputs.output_staleness`): a stale run is refused without the
+  (`cohort_selection.output_staleness`): a stale run is refused without the
   option and read with it. Figure 2's readers take the option too
-  (`reported.inputs.read_trigger_windows`, `read_checked`,
+  (`epoch_measurements.read_trigger_windows`, `read_checked`,
   `heldout_runs.read_figure_restriction`, `runs.io.read_complete_run`, with `draft`), and
   its participation run and held-out event run are recorded as stale, not
   refused, in a draft. A draft carries a mark, small and gray, under

@@ -387,7 +387,7 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     figure, monkeypatch, tmp_path
 ):
     """The speed run's manifest is checked as the events summary checks it
-    (``reported.inputs.output_staleness``): made from another event table, it
+    (``cohort_selection.output_staleness``): made from another event table, it
     is refused without --draft; a draft reads it and records why it is stale."""
     events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
     (tmp_path / "events.parquet").write_bytes(b"another event table")

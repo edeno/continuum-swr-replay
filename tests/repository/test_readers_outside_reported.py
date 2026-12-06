@@ -5,15 +5,8 @@ their checks (where an output is, why it is stale, what a figure refuses) live
 in the foundation or beside the analysis that owns the output, so a figure, an
 analysis or a runner reads a stored output without importing the builders.
 Nothing outside ``reported/``, ``scripts/reported/`` and the tests imports the
-builders' input modules (:data:`INPUT_MODULES`).
-
-:data:`NOT_YET_MOVED` names the imports that still do, each with the names it
-takes. They wait on one decision: ``checked_reference`` and the readers built
-on it, and ``output_staleness``, call
-``analysis.behavior.covariates.visit_intervals.time_mask_staleness``, and the
-event packages, their subject's home, import no ``behavior``
-(``test_import_layering.event_packages_import_no_behavior``). Another import
-of these modules, or another name taken, fails.
+builders' input modules (:data:`INPUT_MODULES`; ``reported/inputs.py``, which
+held the readers until 2026-12-06, is named so that it does not come back).
 """
 
 from __future__ import annotations
@@ -33,21 +26,6 @@ INPUT_MODULES = frozenset(
 )
 
 ALLOWED = ("src/continuum_swr_replay/reported/", "scripts/reported/", "tests/")
-
-NOT_YET_MOVED = {
-    "scripts/figures/generate_figure02.py": {"read_checked", "read_trigger_windows"},
-    "scripts/figures/generate_figure03.py": {"output_staleness"},
-    "scripts/figures/generate_figure04.py": {"output_staleness"},
-    "scripts/figures/generate_supp_figure02.py": {
-        "output_staleness",
-        "read_checked",
-        "read_trigger_windows",
-    },
-    "scripts/figures/generate_supp_figure03.py": {
-        "output_staleness",
-        "read_gamma_trigger_windows",
-    },
-}
 
 
 def _imported_names(tree: ast.Module) -> set[str]:
@@ -77,4 +55,4 @@ def test_nothing_outside_the_builders_imports_their_inputs():
         names = _imported_names(parse(path))
         if names:
             found[relative] = names
-    assert found == NOT_YET_MOVED
+    assert found == {}

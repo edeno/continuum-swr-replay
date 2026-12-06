@@ -1,49 +1,32 @@
-"""The readers of stored outputs that the events summary and the figures share
-and that have not yet left the summary builders.
+"""The readers of the per-epoch measurements checked against the decodes: the
+brain-state reference, the counts by signal, and the windows around event
+starts and No-Spike starts (``scripts/event_properties/measure_trigger_windows.py``,
+``measure_gamma_trigger_windows.py``).
 
-The per-epoch measurements checked against the decodes (:func:`read_checked`,
-the trigger windows) and the one composition of the staleness rules
-(:func:`output_staleness`). They call
-``analysis.behavior.covariates.visit_intervals.time_mask_staleness``, which the
-event packages, their subject's home, may not import; the other readers moved
-out (``paths.EventsInputs``, ``runs.staleness``,
-``analysis.event_evidence.heldout_runs``,
-``analysis.detector_comparison.example_session``;
-``docs/history/2026-module-moves.md``).
+A measurement is read only when it was made over the time inside the well
+visits, from the current session cache's visits and from the decodes the event
+features run records for every analyzed epoch (:func:`checked_reference`); a
+figure's ``--draft`` reads its analyzed epochs' rows only. The events summary
+and the figures read them here.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable
 from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
-    time_mask_staleness,
-)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    subset_staleness,
+    time_mask_staleness,
 )
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
     require_analyzed_epochs,
 )
-from continuum_swr_replay.paths import (
-    event_features_root,
-)
+from continuum_swr_replay.paths import event_features_root
 from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
-from continuum_swr_replay.runs.io import (
-    read_manifest,
-    rel,
-)
-from continuum_swr_replay.runs.staleness import (
-    event_table_staleness,
-    read_output_manifest,
-)
-from continuum_swr_replay.session_cache import (
-    session_cache_staleness,
-)
+from continuum_swr_replay.runs.io import read_manifest
+from continuum_swr_replay.runs.staleness import read_output_manifest
 
 
 def checked_reference(
@@ -135,59 +118,6 @@ def read_checked(
     return checked_reference(
         pd.read_parquet(folder / file), folder, name, one_each=one_each, draft=draft
     )
-
-
-def output_staleness(
-    folder: Path,
-    *,
-    event_table_sha256: str | None = None,
-    subset: bool = True,
-    epoch_ids: Iterable[str] | None = None,
-    visits_of: Iterable[str] | None = None,
-) -> str | None:
-    """Why a stored output is stale, or None: the first of its reasons. The one
-    composition of the staleness rules over an output's ``manifest.json``: the
-    events summary's checks (``reported.events.common.SummaryReads``) and the
-    figures' are this function.
-
-    In this order: it was not made from the current event table
-    (``event_table_staleness``, checked when ``event_table_sha256`` is given);
-    for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
-    not over the analyses' subset from the current well visits
-    (``visit_intervals.time_mask_staleness``), otherwise, with ``subset``, not
-    over the subset (``cohort_selection.subset_staleness``); with
-    ``visits_of``, it was not made from the current visits of those epochs
-    (``session_cache.session_cache_staleness``).
-
-    Parameters
-    ----------
-    folder : Path
-        The output's folder, with its ``manifest.json``.
-    event_table_sha256 : str, optional
-        The current canonical event table's SHA-256.
-    subset : bool, optional
-        Check that it was made over the analyses' subset (the default).
-    epoch_ids : iterable of str, optional
-        The epochs a time-masked output holds.
-    visits_of : iterable of str, optional
-        The epochs whose well visits it must have read.
-    """
-    manifest = read_output_manifest(folder)
-    what = rel(folder)
-    reasons = (
-        None
-        if event_table_sha256 is None
-        else event_table_staleness(manifest, event_table_sha256, what),
-        time_mask_staleness(manifest, epoch_ids, what)
-        if epoch_ids is not None
-        else subset_staleness(manifest, what)
-        if subset
-        else None,
-        None
-        if visits_of is None
-        else session_cache_staleness(manifest, visits_of, what),
-    )
-    return next((reason for reason in reasons if reason is not None), None)
 
 
 def read_trigger_windows(

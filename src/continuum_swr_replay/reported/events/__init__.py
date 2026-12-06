@@ -133,9 +133,10 @@ and the helpers several parts call. The stored outputs are read by readers
 outside this package, which the figures share: where each output is
 (``paths.EventsInputs``), why one is stale (``runs.staleness``), the held-out
 event run (``analysis.event_evidence.heldout_runs``) and the content runs
-(``analysis.event_properties.content_runs``); the per-epoch measurements
-checked against the decodes and ``output_staleness`` are still in
-:mod:`continuum_swr_replay.reported.inputs`. :func:`summarize`, here, reads
+(``analysis.event_properties.content_runs``), the per-epoch measurements
+checked against the decodes (``analysis.event_properties.epoch_measurements``)
+and the one composition of the staleness rules
+(``analysis.event_definition.cohort_selection.output_staleness``). :func:`summarize`, here, reads
 the event table and the visits and calls each part.
 """
 

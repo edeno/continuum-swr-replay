@@ -348,7 +348,7 @@ table made over every event is read over the selected ones with
 output re-run over the subset records `cohort_selection.ANALYZED_SUBSET` as its
 `subset`; an output whose content depends on the visits also records one digest of the
 session-cache entries it read (`session_cache.session_cache_record`). The readers check
-both (`cohort_selection.subset_staleness`, `visit_intervals.time_mask_staleness`;
+both (`cohort_selection.subset_staleness`, `cohort_selection.time_mask_staleness`;
 [figure-pipeline.md](figure-pipeline.md)).
 
 ### Spatial Variables
@@ -520,7 +520,8 @@ A builder names and describes values; it does not compute them, and it does not 
 readers of stored outputs, which the figures share: where the events summary's inputs are
 (`paths.EventsInputs`), why an output is stale (`runs/staleness.py`), and the readers beside
 the analysis that owns each output (`analysis/event_evidence/heldout_runs.py`,
-`analysis/event_properties/content_runs.py`, `analysis/detector_comparison/example_session.py`). The statistics are functions in
+`analysis/event_properties/content_runs.py`, `analysis/event_properties/epoch_measurements.py`,
+`analysis/detector_comparison/example_session.py`). The statistics are functions in
 `analysis/`, each returning named numbers (a dict, or a table with one row per group), tested there on
 tables small enough to check by hand, so that a figure showing a statistic calls the function the text's
 number comes from. The statistics that know nothing of the task are in `analysis/shared_statistics.py`: the
@@ -580,7 +581,7 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
   epoch outside the cohort; only a figure's `--draft` reads the analyzed epochs' part of an input that
   holds more (`docs/figure-pipeline.md`). The writers of per-epoch outputs take their epochs from the
   register, list them in their manifest and, at the end of a complete run, remove the files of epochs
-  outside the cohort. Staleness is one composition, `reported.inputs.output_staleness`, which the
+  outside the cohort. Staleness is one composition, `cohort_selection.output_staleness`, which the
   events summary and the figures share. Not every input
   records the tables it was made from; those have no staleness check
   (`docs/known_issues/reported_statistics_choices.md`, entry A3).

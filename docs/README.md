@@ -144,10 +144,11 @@ layer above:
    (`paths.EventsInputs`, `runs/staleness.py`, `runs/io.py`) or beside the analysis that
    owns the output (`analysis/event_evidence/heldout_runs.py`,
    `analysis/event_properties/content_runs.py`,
-   `analysis/detector_comparison/example_session.py`), so the figures read them without
-   the builders; `tests/repository/test_readers_outside_reported.py` lists the five
-   imports of `reported/inputs.py` that still wait (its readers call
-   `behavior`'s `time_mask_staleness`). Nothing in `src/` imports `scripts/`.
+   `analysis/detector_comparison/example_session.py`,
+   `analysis/event_properties/epoch_measurements.py`; the staleness composition
+   `output_staleness` in `analysis/event_definition/cohort_selection.py`), so the figures
+   read them without the builders (`tests/repository/test_readers_outside_reported.py`).
+   Nothing in `src/` imports `scripts/`.
 
 There are no package cycles, and no module cycles either, inside a package
 included (an import under `if TYPE_CHECKING:` does not run and does not
