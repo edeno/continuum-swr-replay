@@ -117,8 +117,6 @@ joined by `tables/assemble_replay_content_shards.py`, and
 `tables/write_regeneration_manifest.py` checks a candidate bundle against a
 baseline. `make refits ARGS=--dry-run` lists what `workflows/run_refits.py`
 rebuilds (the tables of this step).
-(`behavior/fetch_spatial_bandit_behavior.sh` pulls behavior CSVs kept as a raw
-reference; nothing in the analysis reads them, and it is not a step.)
 
 **5. The other detectors on the decodes.** Needs steps 2 and 3. Steps 5a and 5b
 do not depend on each other.

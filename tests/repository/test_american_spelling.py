@@ -101,7 +101,7 @@ def test_vendored_and_quoted_text_is_not_read():
     assert read_as("reference/widloski_foster_2025/LICENSE") is None
     assert read_as("paper/references.bib") is None
     assert read_as("paper/tables/table_s1_literature_parameters.csv") is None
-    assert read_as(".claude/docs/plans/regression-convention/PLAN.md") == "prose"
+    assert read_as(".claude/docs/plans/replay_detection_comparison/PLAN.md") == "prose"
     assert read_as("docs/design/2026-10-09-swr-source.md") == "prose"
     assert read_as("docs/development.md") == "whole"
 

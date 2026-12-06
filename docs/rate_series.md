@@ -4,8 +4,8 @@ This page mirrors the table of models of the rate series,
 `models.MODELS` in `src/continuum_swr_replay/analysis/replay_models/rate/models.py`, which is the
 one source. `tests/repository/test_rate_series_mirrors_the_table.py` fails when this table and the code
 differ. The decisions behind the series are in
-[design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md),
-thirty-second round.
+`docs/design/2026-11-20-regression-convention-and-figure04.md`,
+thirty-second round (in the git history before `38f03a702`).
 
 ## The form
 
@@ -487,7 +487,7 @@ checks every term's timing when it builds it.
   is on the bin clock). Which scale is reported is the lead's choice, not made here. Because the weak prior
   acts per SD over the unit's bins, its width in raw units differs between units: it is the prior SD over
   the covariate's SD (the visit SDs of the value per animal are design counts in the thirty-fifth round of
-  [design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md)).
+  `docs/design/2026-11-20-regression-convention-and-figure04.md`, in the git history before `38f03a702`).
 - `rew:value`: `rew` times the value less the unit's mean value over its visits, the constant recorded in
   each record (`model_settings["covariate_scale"]`): the standard form, the author's choice, so that
   `rew` stays the reward effect at the unit's mean value. It spans the same model as the raw product;
@@ -540,7 +540,7 @@ thirty-fifth round of the decision record). The filled bins enter the bin SD by 
 slope, but not the centering constant or the visit SD. No indicator term is added (the author's choice).
 The decisions and the author's readings
 are in the thirty-second and thirty-third rounds of
-[design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md).
+`docs/design/2026-11-20-regression-convention-and-figure04.md` (in the git history before `38f03a702`).
 
 ## The collinearity gate
 
@@ -961,7 +961,7 @@ counted, while the at-risk time is: a process with many starts back to back
 fails the check for that reason, not for its intensity. `series_checks` gives each unit's
 `starts_not_at_risk` beside its test (on the real tables the rule drops no
 start: the design count is in the thirty-fifth round of
-[design/2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md)).
+`docs/design/2026-11-20-regression-convention-and-figure04.md`, in the git history before `38f03a702`).
 
 ### Calibration of the history models
 

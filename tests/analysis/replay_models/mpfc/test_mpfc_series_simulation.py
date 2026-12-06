@@ -602,7 +602,7 @@ def test_q_content_recovers_a_previous_arm_response_and_invents_no_other():
 
 def test_every_effect_plants_the_five_content_weights_on_both_kinds():
     """``every_effect`` plants every weight of Q-content and the joint model:
-    the five content weights (plan rows M36, M41: the content figures'
+    the five content weights (plan rows M36, M44: the content figures'
     classes against the other leaf arms, and the recency) and reward, on both
     kinds; no ``oth`` and no single ``trunk`` weight."""
     planted = {(r.event_set, r.weight) for r in sim.SCENARIOS["every_effect"].responses}
@@ -626,7 +626,7 @@ def test_every_effect_plants_the_five_content_weights_on_both_kinds():
 
 
 def test_q_content_recovers_a_recency_response_and_invents_no_other():
-    """One seeded check of the recency weight (plan row M41), as the
+    """One seeded check of the recency weight (plan row M44), as the
     previous-arm check above: 20 cells that all respond to ``rec`` on both
     kinds, no base and no own history planted; Q-content on the session base
     holds every planted term. Asserted: the sign at the planted peak of the

@@ -71,7 +71,7 @@ end and id:
   ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
   Each carries the weights :data:`ARM_WEIGHTS`, the event's shares on four
   classes of arm of the content series (``content.plain_shares.arm_classes``,
-  exactly Figure 5's classes; plan row M41, the lead, 2026-12-04 13:31 PST)
+  exactly Figure 5's classes; plan row M44, the lead, 2026-12-04 13:31 PST)
   and the recency of what it represents: ``cur`` the share on the arm of the
   current well (the row whose role is ``current``), ``prev`` the share on the
   arm of the previous well (the row whose role is ``previous``: there is a
@@ -86,7 +86,7 @@ end and id:
   arm when it is not the previous well's (``other_leaf_current_patch``). The
   four shares and the reference class's share sum to 1, so each share's
   kernel is the change in the response per unit of content moved from the
-  reference class to its class. ``rec`` (plan row M41; its form is the
+  reference class to its class. ``rec`` (plan row M44; its form is the
   author's proposal, agreed by the lead): over the event's rows where the content series' recency curve
   acts (``oth_visited`` 1, the visited other leaf arms, decision C11: not the
   current arm, not the previous well's, not an arm never visited in the
@@ -241,7 +241,7 @@ MATCHED_SETS: dict[str, tuple[str, str]] = {
 MATCHED_EVENT_SETS: tuple[str, ...] = tuple(n for p in MATCHED_SETS.values() for n in p)
 
 #: The weights of a non-local event on the classes of arm (module docstring;
-#: the content figures' classes, plan row M41): the current well's arm, the
+#: the content figures' classes, plan row M44): the current well's arm, the
 #: previous well's arm, the current patch's trunk arm, the other patches'
 #: trunk arms, and the share-weighted recency of the visited other leaf arms.
 #: The other leaf arms are the reference class, with no weight. Plain labels:

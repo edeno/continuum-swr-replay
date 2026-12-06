@@ -368,7 +368,7 @@ def test_the_recency_weight_is_the_share_weighted_recency_of_the_visited_arms():
     acts (decision C11: the visited other leaf arms), the share times the
     content model's recency column, less the day's center: the share-weighted
     mean of that column over those rows of every event of both kinds. An
-    event with no such arm has ``rec`` 0, not NaN (plan row M41)."""
+    event with no such arm has ``rec`` 0, not NaN (plan row M44)."""
     _, _, content = _nonlocal_session()
     content = _random_shares(content)
     acts = content[cc.OTH_VISITED] == 1

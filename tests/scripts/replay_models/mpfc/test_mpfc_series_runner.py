@@ -860,7 +860,7 @@ def test_the_real_response_is_refused_without_the_flag(setup, tmp_path):
     pd.testing.assert_frame_equal(stored["day"].lead_in, day.lead_in)
     np.testing.assert_array_equal(stored["day"].lead_in_counts, day.lead_in_counts)
     assert stored["day"].lead_in_counts.sum() > 0
-    # rec's center is stored with the day (M41)
+    # rec's center is stored with the day (M44)
     assert stored["day"].recency_center == 0.7
     # the matched-count sets are drawn with the plan's seed; every other set
     # is the day's as read (the lead, 2026-12-03 16:40 PST)
@@ -889,9 +889,9 @@ def test_a_cohort_file_made_before_the_lead_in_is_refused(setup, tmp_path):
     with pytest.raises(ValueError, match="not mpfc_cohort_5"):
         msf.prepared_day(path)
     # a file of format 2 (its events without ``prev``, M36), of format 3
-    # (without ``rec``, M41) and of format 4 (with ``oth`` and one ``trunk``
+    # (without ``rec``, M44) and of format 4 (with ``oth`` and one ``trunk``
     # share, not the content figures' trunk classes ``trunk_cur`` and
-    # ``trunk_oth``, M41) too
+    # ``trunk_oth``, M44) too
     for old in ("mpfc_cohort_2", "mpfc_cohort_3", "mpfc_cohort_4"):
         stored["format"] = old
         with open(path, "wb") as f:

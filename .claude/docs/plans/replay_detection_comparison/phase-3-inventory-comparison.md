@@ -2,7 +2,7 @@
 
 [← back to PLAN.md](PLAN.md) · [spec 03](../../../../docs/design/replay_detection_comparison/03-inventory-comparison.md) ·
 [overview](../../../../docs/design/replay_detection_comparison/overview.md) ·
-[detector table](../../../../docs/design/replay_detection_comparison/detector_comparison.md)
+detector table (`docs/design/replay_detection_comparison/detector_comparison.md`, removed 2026-12-06; in the git history before `1d16805e4`)
 
 Written 2026-10-17 from the lead's brief (`.superpowers/sdd/PLAN/phase3-plan-brief.md`). The spec wins
 where this file and the spec disagree. Status lives in [PLAN.md](PLAN.md), not here.
@@ -333,7 +333,7 @@ tables carry a reason per stretch, but nothing joins them to `Coverage`.
   comparison" from "No script" once the run is done.
 - `scripts/README.md`: entries for the four scripts.
 - `docs/design/replay_detection_comparison/03-inventory-comparison.md` header status and
-  `detector_comparison.md`'s Carey row status, once the runs are done.
+  `detector_comparison.md`'s Carey row status, once the runs are done (the file is removed 2026-12-06; in the git history before `1d16805e4`).
 - `PLAN.md`'s phase row and status line after each stop point.
 
 ## Runbook for the real run

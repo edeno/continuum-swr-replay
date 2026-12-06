@@ -219,11 +219,11 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 #: the day holds the matched-count sets (``rows.MATCHED_EVENT_SETS``,
 #: drawn with the run's seed, the lead, 2026-12-03 16:40 PST); 4 since each
 #: non-local event carries its share on the trunk arms and the recency of the
-#: visited other leaf arms it represents (``trunk``, ``rec``, M41) and the day
+#: visited other leaf arms it represents (``trunk``, ``rec``, M44) and the day
 #: holds ``rec``'s center (``DayRows.recency_center``); 5 since the share
 #: weights are the content figures' classes: ``oth`` and the one ``trunk``
 #: share are gone, the trunk is two shares, ``trunk_cur`` and ``trunk_oth``
-#: (``rows.ARM_WEIGHTS``, M41, the lead, 2026-12-04 13:31 PST). A
+#: (``rows.ARM_WEIGHTS``, M44, the lead, 2026-12-04 13:31 PST). A
 #: file of another format is refused (:func:`cohort_file`): the cohort stage
 #: is run again.
 COHORT_FORMAT = "mpfc_cohort_5"

@@ -400,7 +400,7 @@ SCENARIOS: dict[str, Scenario] = {
         "and No SWR events (drawn apart, so they differ), to LFP-only SWRs, and "
         "the six weights (the five content weights: the shares on the current "
         "arm, the previous arm, the same patch's trunk and the other patches' "
-        "trunks, and the recency of the visited other leaf arms, M41; and "
+        "trunks, and the recency of the visited other leaf arms, M44; and "
         "reward) on both kinds",
         "a kernel's band misses the truth for more cells than its level "
         "allows; the kernel difference is not recovered",
@@ -451,7 +451,7 @@ SCENARIOS: dict[str, Scenario] = {
     ),
     "recency_only": Scenario(
         "the response changes with the recency of the visited other leaf arms the "
-        "event represents alone (``rec``, M41; events with no such arm have rec 0): "
+        "event represents alone (``rec``, M44; events with no such arm have rec 0): "
         "do the share weights take it?",
         "a current-arm, previous-arm or trunk weighted kernel "
         "called above its false-positive rate, or the recency one not recovered",

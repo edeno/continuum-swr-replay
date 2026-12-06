@@ -39,7 +39,7 @@ register invites the cross-method blending this design forbids.
 | [04-event-features.md](04-event-features.md) | Symmetric event characterization and selection diagnostics; threshold robustness as a later follow-up | initial scope agreed; the initial report is implemented (features, evidence, selection, populations, runner, report, examples); the smoke ran (`68f51dabdb3c`) and the pilot ran on 5 epochs (run `86ed2e7fa90a`: 4 `ok`, and peanut, which failed there on a bug at its last window, re-checked `ok` under `f8a6984ae781`); the full run ran on all 242 epochs (run `30cf1cc432e9`, all `ok`), and `scripts/detector_comparison/add_state_shares.py` added each event's decoder-state shares to it |
 | [05-validation.md](05-validation.md) | Simulation and held-out-tetrode validation: what a performance claim would need | parked |
 | [memoryless_simulation_controls.md](memoryless_simulation_controls.md) | Simulated timing, false positives, multi-part events and a first held-out test, extending 02's comparison figure | implemented 2026-09-25 |
-| [detector_comparison.md](detector_comparison.md) | One row per detection method considered: input, signal, normalization, threshold rule, durations, state handling, requirements, status | reference, kept current |
+| `detector_comparison.md` | One row per detection method considered: input, signal, normalization, threshold rule, durations, state handling, requirements, status | removed 2026-12-06; in the git history before `1d16805e4` |
 
 01 and 02 are independent and can proceed in parallel. 03 depends on both; the initial
 diagnostics in 04 follow 03. Record the primary settings and analyses before running the

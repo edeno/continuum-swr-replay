@@ -117,7 +117,7 @@ def day_rows(
     # patches and of the current patch, from streams of their own (the day's
     # other draws do not change): the rest of 1 less ``cur`` split at random
     # over them and the reference class (the other leaf arms), the current
-    # patch's trunk a part of the remainder (M41, the content figures' classes);
+    # patch's trunk a part of the remainder (M44, the content figures' classes);
     # an event of an epoch's first visit has no previous well (``prev`` NaN)
     split = np.random.default_rng([seed, 21]).dirichlet(np.ones(3), len(ev))
     rest = 1.0 - ev["cur"].to_numpy()

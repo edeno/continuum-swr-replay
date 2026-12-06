@@ -115,7 +115,7 @@ def test_the_table_has_the_plans_models():
 
 def test_q_content_holds_the_five_content_weights_on_both_kinds():
     """Q-content (and so the joint model) carries the content figures'
-    classes (plan row M41, the lead, 2026-12-04 13:31 PST): the shares on the
+    classes (plan row M44, the lead, 2026-12-04 13:31 PST): the shares on the
     current well's arm, the previous well's arm, the current patch's trunk arm
     and the other patches' trunk arms, and the recency of the visited other
     leaf arms, each on both kinds, in that order. The other leaf arms are the

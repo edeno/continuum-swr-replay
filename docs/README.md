@@ -17,7 +17,7 @@ it stops drifting; add new docs to the matching home.
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
 | **design spec** (scientific/methodological) | **`docs/design/`** | analysis designs — human-discoverable for collaborators/reviewers |
 | history | `docs/history/` | where moved code and data went, the dated reference comparison and its audit, the values removed from the docs on 2026-10-26, and the dated audits the docs once cited (no longer in the repository); not current instruction |
-| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files in `.claude/skills/` are not in the repository) |
+| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (one folder is left, `replay_detection_comparison/`, the plan of the detection comparison; the assistant's skill files in `.claude/skills/` are not in the repository) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
 | model tables (code) | `rate.models.MODELS`, `content.models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
@@ -75,9 +75,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [2026-10-09-artifact-detection.md](design/2026-10-09-artifact-detection.md) — the LFP and spike artifact detector and its one mask.
   - [2026-10-09-swr-tetrode-selection.md](design/2026-10-09-swr-tetrode-selection.md) — rule R-T, the CA1 tetrodes the SWR detectors read.
   - [2026-11-10-questions-and-numbers-design.md](design/2026-11-10-questions-and-numbers-design.md) — one question list with each question's numbers.
-  - [2026-11-11-paper-development-plan.md](design/2026-11-11-paper-development-plan.md) — proposed scientific plan for the paper.
   - [2026-11-12-paper-question-outline.md](design/2026-11-12-paper-question-outline.md) — proposed questions and subquestions of the paper.
-  - [2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md) — one convention for every regression model, the shared fitter, and the plan of Figure 4, with the lead's decisions.
   - [2026-11-24-unit-of-fit.md](design/2026-11-24-unit-of-fit.md) — the unit of the fit of the behavior models: one fit for each recording day and for each animal, a baseline for each session (design C), with the lead's decision and the simulation evidence.
   - [2026-12-05-joint-models-of-replay-and-leaving.md](design/2026-12-05-joint-models-of-replay-and-leaving.md) — a shared-frailty model of replay and leaving, a latent-state model of rate, content, leaving and choice, and models of the sequence of events' content (proposed, not implemented).
   - [regression_fitter.md](design/regression_fitter.md) — the shared regression fitter: its likelihoods, convergence and penalty rules, its cost, and its agreement with mgcv, neurospatial and the current fitters.
@@ -88,7 +86,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
       [04](design/replay_detection_comparison/04-event-features.md) event features;
       [05](design/replay_detection_comparison/05-validation.md) validation (parked).
     - [memoryless_simulation_controls.md](design/replay_detection_comparison/memoryless_simulation_controls.md),
-      [detector_comparison.md](design/replay_detection_comparison/detector_comparison.md),
+      `docs/design/replay_detection_comparison/detector_comparison.md` (removed 2026-12-06; in the git history before `1d16805e4`),
       [literature_parameter_corrections.md](design/replay_detection_comparison/literature_parameter_corrections.md);
       the survey [../paper/tables/table_s1_literature_parameters.csv](../paper/tables/table_s1_literature_parameters.csv);
       vendored source [reference/widloski_foster_2025/](../reference/widloski_foster_2025/),
@@ -107,6 +105,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 - [history/reference_comparison_2026-09-17.md](history/reference_comparison_2026-09-17.md) — *dated audit*: the project's findings compared with eight published papers; the PDFs it cites are not in the repository.
 - [history/reference_audit_2026-09-17.md](history/reference_audit_2026-09-17.md) — *dated audit*: the check of those eight references; it cites the same PDFs, which are not in the repository.
+- [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md) — *history*: the decision tables of the rate, content and mPFC series (rows D, C and M), moved from the removed regression-convention plan.
 - [history/2026-10-26-removed-reported-values-part1.md](history/2026-10-26-removed-reported-values-part1.md) to [part4](history/2026-10-26-removed-reported-values-part4.md) — *history*: the analyses and numbers taken out of the docs, for Parts 1 to 4, when their typed numbers became reported values (2026-10-26).
 
 ## Code layout

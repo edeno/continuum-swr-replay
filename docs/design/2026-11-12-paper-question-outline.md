@@ -4,7 +4,7 @@ Status: proposal (not implemented)
 
 **Date:** 2026-11-12. **Status:** proposed outline, recorded at the project lead's
 request. It develops the paper-questions review of 2026-11-11 (not kept in the repository)
-and accompanies the [paper-development plan](2026-11-11-paper-development-plan.md).
+and accompanies the paper-development plan (`docs/design/2026-11-11-paper-development-plan.md`, in the git history before `1dc6cf22a`).
 The [question registry](../../src/continuum_swr_replay/reported/questions.py)
 remains the current maintained inventory; the mappings below refer to its existing
 identifiers and propose how to group them.

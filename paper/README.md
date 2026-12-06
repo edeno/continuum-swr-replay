@@ -20,7 +20,7 @@ mPFC reported value is marked pending, and the events summary
 ([../docs/reproduce.md](../docs/reproduce.md#current-state)).
 
 The proposed
-[paper-development plan](../docs/design/2026-11-11-paper-development-plan.md)
+paper-development plan (`docs/design/2026-11-11-paper-development-plan.md`, in the git history before `1dc6cf22a`)
 orders the validation, analysis, and writing work, with completion criteria for
 each stage.
 The [proposed question outline](../docs/design/2026-11-12-paper-question-outline.md)

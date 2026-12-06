@@ -7,8 +7,8 @@ one per unit of the fit (a session, a recording day or an animal; `fit_by`), wit
 strengths shared by the units. It knows nothing of the
 task: it takes design matrices, responses and penalty blocks and returns fits. Which
 columns and rows a model uses is decided by the code that calls it. The design behind it
-is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-convention-and-figure04.md)
-(sections 2.4, 4.3, 5 and 6).
+is `docs/design/2026-11-20-regression-convention-and-figure04.md`
+(sections 2.4, 4.3, 5 and 6; in the git history before `38f03a702`).
 
 | Module | What it holds |
 | --- | --- |
