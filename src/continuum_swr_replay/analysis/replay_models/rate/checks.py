@@ -306,7 +306,7 @@ def fitted_bins(
         If the fit is not of the rate family, a session's rows are not of
         the fit's kind, the rows rebuilt from ``cohort`` are not the rows
         the fit used, or a coefficient is not finite and not left out by the
-        fit (``terms.Design.linear_predictor``).
+        fit (``design.Design.linear_predictor``).
     """
     spec = _spec(fit)
     _check_kind(fit, cohort)

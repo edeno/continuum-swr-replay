@@ -18,10 +18,12 @@ from continuum_swr_replay.analysis.regression.interleaved import (
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import NO_FINITE_MAXIMUM
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    PenaltySearchNotConverged,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
-    PenaltySearchNotConverged,
 )
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,

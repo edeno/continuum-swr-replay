@@ -18,9 +18,11 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import NOT_FITTED
-from continuum_swr_replay.analysis.regression.terms import build_design
 from continuum_swr_replay.analysis.regression.units import unit_summary
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE

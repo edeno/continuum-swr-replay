@@ -580,6 +580,12 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 `Contrast`, `range_grid`, `range_mean_contrast`, `coefficient_contrast`, `used_coefficients`, `evaluate_contrast`
 
+### `src/continuum_swr_replay/analysis/regression/design.py`
+
+The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
+
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
 Folds of whole trials, balanced by destination well, long stays cut into pieces.
@@ -616,6 +622,12 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 `bucket_size`, `group_starts`, `group_sizes`, `pad_values`, `Rows`, `Groups`, `pad_rows`, `pad_groups`
 
+### `src/continuum_swr_replay/analysis/regression/penalty_search.py`
+
+The penalty strengths shared by the sessions: the search over the log penalties by pooled REML, whose score and derivatives are :mod:`.reml`'s.
+
+`PenaltySearchNotConverged`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `HeldEvaluator`, `grid_start`, `search_log_penalties`, `at_boundary`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+
 ### `src/continuum_swr_replay/analysis/regression/per_response.py`
 
 Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.response_search.select_response_penalties` with ``choice="per_response"``).
@@ -636,9 +648,9 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
-Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
+The REML score of a fit at given penalty strengths, with exact derivatives.
 
-`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `search_log_penalties`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `session_label`, `check_active`, `positions`, `labeled_score`, `pooled_failure`, `session_failure`, `pooled_reml`, `pooled_reml_at_indices`, `named_coordinates`
 
 ### `src/continuum_swr_replay/analysis/regression/response_search.py`
 
@@ -672,9 +684,9 @@ The support rule: whether a session's design can estimate a simple term.
 
 ### `src/continuum_swr_replay/analysis/regression/terms.py`
 
-Model terms and the design they build, the same for every session.
+The model terms: the specifications a model is written with, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `columns_read`, `term_reads`, `coded_levels`, `term_name`, `design_names`, `with_penalty`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 

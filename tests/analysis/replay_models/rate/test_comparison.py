@@ -17,14 +17,16 @@ import pytest
 from scipy.special import gammaln
 from scipy.stats import binom
 
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+    copy_name,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
-    build_design,
-    copy_name,
 )
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc

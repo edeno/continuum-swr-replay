@@ -11,6 +11,10 @@ from typing import NamedTuple
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    DesignCache,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -19,8 +23,6 @@ from continuum_swr_replay.analysis.regression.sessions import (
     fit_units,
 )
 from continuum_swr_replay.analysis.regression.terms import (
-    Design,
-    DesignCache,
     term_reads,
 )
 from continuum_swr_replay.tables.session_keys import unit_key

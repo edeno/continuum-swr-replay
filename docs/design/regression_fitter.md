@@ -13,11 +13,13 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `constants.py` | every numerical rule below; change a value only there |
 | `likelihoods.py` | the four likelihoods and their derivatives on the linear-predictor scale, as JAX kernels on padded rows |
 | `newton.py` | the penalized Newton fit at fixed penalty strengths: a host loop around a JAX iteration kernel |
-| `reml.py` | the REML score with exact derivatives, pooled over sessions, and the penalty search (the score at a fit, `A^-1` and the edf in JAX) |
+| `reml.py` | the REML score of a fit at given penalties with exact derivatives, pooled over sessions (the score at a fit, `A^-1` and the edf in JAX) |
+| `penalty_search.py` | the search over the penalties shared by the sessions (`select_penalties`, `refine_penalties`): the grid start, Newton on the log penalties, the sessions set aside and their refits (`refit_session`), and the fit at given penalties (`fit_at_penalties`) |
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
 | `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
-| `terms.py` | the model terms, the design they build on the pooled rows (a smooth's constraint on those rows), the names of terms and coefficients, the standardization and the design check |
+| `terms.py` | the model terms (the specifications a model is written with), the names of terms and coefficients, and the columns a term reads |
+| `design.py` | the design the terms build on the pooled rows (bases, a smooth's constraint on those rows, the penalty blocks, the copies of baselines and per-day levels), the standardization and the design check |
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
 | `support.py` | the support rule (the row rule for an inactive level is applied in `sessions.py`) and the guard that a tested coefficient carries a penalty |
 | `sessions.py` | the fitting loop, one fit for each unit of the fit, and the row rule for an inactive level |
@@ -432,7 +434,7 @@ rate.
 ## Terms and their names
 
 A model is a list of terms (`terms.py`: `Smooth`, `LinearFunctional`, `Category`, `Slope`,
-`Offset`) and, for the diagonal families, an intercept. `build_design` computes once,
+`Offset`) and, for the diagonal families, an intercept. `build_design` (`design.py`) computes once,
 from the pooled rows of the model and kind, what every session shares: the knots, the
 sum-to-zero constraints, the penalty blocks and the standardizations. `Design.build`
 maps a set of rows to its design matrix and offset, with NaN where a value read is
@@ -502,7 +504,7 @@ coefficient is in the unit the convention reports: a 0/1 column enters as it is 
 from 0 to 1), and a continuous column enters divided by its pooled SD (centered first
 when it is by a category), so its coefficient is per pooled SD and the prior SD is too.
 A covariate given in units 1000 times larger builds the same column
-(`test_terms.py::test_the_penalty_acts_in_the_reported_unit`). Under the Gaussian the
+(`test_design.py::test_the_penalty_acts_in_the_reported_unit`). Under the Gaussian the
 penalty is on the scale of the residual sum of squares, so the prior SD is in units of
 the residual SD. There a penalized category, a penalized slope of a covariate of mean near 100 and SD
 near 50, a penalized slope by the category and a penalized 0/1 slope equal the ridge
@@ -537,7 +539,7 @@ visits; `test_sessions.py`):
 
 Each covariate has one scale and one centering reference, computed once over the pooled
 rows of every level on which any slope of the design reads it, so that "per SD" means
-the same for every term of the covariate. The rule is in `terms.py`'s docstring
+the same for every term of the covariate. The rule is in `design.py`'s docstring
 (`standardization`); the record holds, per covariate, its SD, `ddof` (0), its reference
 and the terms centered at it.
 
@@ -548,7 +550,7 @@ whose values are all very small ends at the step limit. A term's size is its lar
 absolute value over the rows, a smooth's columns measured together; the threshold is
 `SMALLEST_COLUMN_SIZE = 1e-2`. On the pooled rows that are not missing, a term below it is
 the caller's error and `build_design` refuses it; in one session it fails the support
-rule there. The rule, and which terms are measured, is in `terms.py`'s docstring.
+rule there. The rule, and which terms are measured, is in `design.py`'s docstring.
 
 Measured results:
 
@@ -557,15 +559,15 @@ Measured results:
   N(0,1) column multiplied in turn by 1e-4 to 1e-2 and fitted at log penalty 2: every
   case whose column was at most 3.3e-3 ended at the step limit in at least one fit, and
   every case at 6.0e-3 or more converged. The threshold is three times the largest that
-  failed (`terms.SMALLEST_COLUMN_SIZE`).
+  failed (`design.SMALLEST_COLUMN_SIZE`).
 - A smooth is measured as one term because one of its columns can be tiny in a session
   that covers a small part of its range (0.0015 on the synthetic fixtures) while the term
-  is not (`test_terms.py::test_a_smooth_is_measured_as_one_term`).
+  is not (`test_design.py::test_a_smooth_is_measured_as_one_term`).
 - A 0/1 slope and a level hold only 0 and 1 and are not measured. A continuous slope is,
   although standardized: two constructed cases are below the threshold on the pooled
   rows that are not missing, a slope sharing its scale with a slope of the covariate on
   another level (3.4e-6) and a plain slope whose spread lies on rows missing for another
-  term (8.2e-4) (`test_terms.py::test_a_slope_is_measured_after_its_standardization`).
+  term (8.2e-4) (`test_design.py::test_a_slope_is_measured_after_its_standardization`).
 
 ## Collinearity
 
@@ -677,7 +679,7 @@ final rows) is in `sessions.py`'s docstring.
 
 ## Sessions without a finite maximum
 
-`reml.refit_session` fits a session at given log penalties and, while the fit has no
+`penalty_search.refit_session` fits a session at given log penalties and, while the fit has no
 finite maximum along unpenalized design columns only, makes the columns running away
 inactive and fits again, at most `REFIT_MAX_ROUNDS` rounds; a direction through a penalty
 block, any other status, or the intercept among the columns running away leaves the
@@ -723,7 +725,7 @@ fitter's, for every model family:
   `sessions.UnitNotFitted`: the unit gets a record with no coefficients, status "not fitted"
   and the message in `no_fit`; the other units are fitted. `fit_units` returns, for each unit,
   a `sessions.UnitFit`: the record, the design the unit was fitted with (its held and start
-  penalties set, `terms.Design.with_log_penalties`), the rows it read, the held and start
+  penalties set, `design.Design.with_log_penalties`), the rows it read, the held and start
   penalties and the animal record they were held from. (`calibration.log_penalty_for_edf`
   still takes one design for every unit.)
 - *The penalty rule* (`sessions.PENALTY_RULES`: the lead's "Animal stiffness",
@@ -743,7 +745,7 @@ fitter's, for every model family:
   reads an entry as a `record.PenaltyEntry`, `FitRecord.kept` says whether the fit is kept and
   `FitRecord.session_keys` gives the sessions' keys; `record.reml_outcomes` counts how the REML
   choices of a fit ended.
-- *Prediction.* `terms.Design.linear_predictor(record, rows, session)` is a unit's fit at
+- *Prediction.* `design.Design.linear_predictor(record, rows, session)` is a unit's fit at
   rows of one of its sessions (the session's own baseline copy and the other coefficients);
   a coefficient the record lists as left out is read as 0, and any other coefficient that is
   not finite is an error. Each family's `log_likelihood(y, eta, aux)` is each row's full log
@@ -753,7 +755,7 @@ fitter's, for every model family:
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
   penalty; `Design.column_terms` gives each coefficient's design term;
   `Design.column_sd(column)` is the SD by which a slope's column is divided (1 for a 0/1
-  column, which enters as it is); `terms.smooth_basis(term, x)` is a smooth's constrained
+  column, which enters as it is); `design.smooth_basis(term, x)` is a smooth's constrained
   basis on rows `x`. Every log penalty given to the fitter passes
   `constants.check_log_penalty`.
 - *The reduction over units.* `units.unit_series(frame, fit_by, column)` indexes a table of
@@ -790,7 +792,7 @@ knots even on that axis. In an animal's fit its penalty is chosen by REML:
 start value 6 for a curve) as the loop does at fixed penalties, and when that fit converges
 with nothing left out, searches REML on the unit's rows with every other block held at its
 design value (`held`: the weak penalty of `rew` stays fixed): Newton from the start values
-(`reml.refine_penalties`), and the grid start of `reml.select_penalties` when that does not
+(`penalty_search.refine_penalties`), and the grid start of `penalty_search.select_penalties` when that does not
 converge or ends with a chosen term at a bound; then it fits the unit again at the chosen
 values. The record's `log_penalty` gives each chosen value with `"set": "reml"`,
 `at_boundary`, the search's path and its score, and `edf` its edf; a term whose search did not
@@ -846,10 +848,10 @@ softmax are refused.
 - `select_response_penalties(lik, X, Y, aux, blocks, *, own_block, n_own, held, start,
   response_chunk, row_chunk)` (in `response_search.py`) chooses one log penalty per block by REML pooled over the
   responses, the sum of their Laplace scores, each response with its own coefficients. It
-  is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
+  is `penalty_search.select_penalties` (from the grid; `start` None) or `penalty_search.refine_penalties`
   (from `start`, without the grid) with each response a session of design `[X | Z_b]`:
   the screen at the reference point, the grid and the Newton search are the same
-  functions (`reml.grid_start`, `reml.search_log_penalties`, `reml.HeldEvaluator`), and the fits
+  functions (`penalty_search.grid_start`, `penalty_search.search_log_penalties`, `penalty_search.HeldEvaluator`), and the fits
   are in the penalties' eigenbasis, rotated back. `held` holds blocks at given values.
   It returns the log penalties, `at_boundary` (as `PenaltySearch.at_boundary`), the
   pooled score and its gradient, the responses in the choice and those set aside, the
@@ -1051,7 +1053,7 @@ search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
    the identity), and also the held blocks, a block held at a bound by a gradient
    pointing out of it, and a block whose edf is that of its penalty's null space in every
    kept response (as a converged direction).
-5. Unless `finish=False`: the nested search (`reml.search_log_penalties`) from the iteration's log
+5. Unless `finish=False`: the nested search (`penalty_search.search_log_penalties`) from the iteration's log
    penalties, each response warm-started from its coefficients, to the nested search's
    own stopping rule.
 
@@ -1165,7 +1167,7 @@ times. With the finish the choice equals the nested search's on every response b
 3-event one (log penalties off the null space within 3.4e-6, coefficients within 6e-8 of
 the largest): that response's score has two optima, and from mgcv's start the nested
 search stops in the worse one (score 19.108, every block at 20) while the iteration and
-the finish reach the better one (19.013), as `reml.select_penalties` does from its grid
+the finish reach the better one (19.013), as `penalty_search.select_penalties` does from its grid
 (`test_low_count_responses_return_finite_readings`). The per-response choice is a local
 search from mgcv's start with no grid, so "each response's choice equals
 `select_penalties` on it alone" holds where the score has one optimum.
@@ -1241,7 +1243,7 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    information and score at its coefficients stay on the device between the pass and the
    small-matrix kernel; the step (eigenvalues made positive and floored, the cap) is one
    compiled function over the responses.
-3. The exact search: each response runs `reml.search_log_penalties`'s rules (the same curvature,
+3. The exact search: each response runs `penalty_search.search_log_penalties`'s rules (the same curvature,
    eigenvalue floor, halvings, last step, probes along negative curvature and stopping
    rule) on its own score, the responses side by side. Every round is one batched
    evaluation (each response's Newton fit at its own penalty, then its own score,
@@ -1328,7 +1330,7 @@ reference cases; the walk itself can stop short of the bound, 18.6 to 20, where 
 left is below its tolerance) without the walk's evaluations.
 
 **Checks** (`tests/analysis/regression/test_per_response.py`): each response's choice
-equals `reml.select_penalties` on that response alone (log penalties within 1e-6 off
+equals `penalty_search.select_penalties` on that response alone (log penalties within 1e-6 off
 the null space, the same null-space state, coefficients within 1e-6 of the largest), by
 both searches, with and without an own block, for a masked response (against its
 reduced rows and active columns), and for three responses that differ strongly (a clear
@@ -1679,11 +1681,11 @@ row count. It is not a proof: XLA can write the same copy as a `copy` to another
 see if the `transpose` went away, and a form whose copy appears only in some programs is
 caught only in those it compiles.
 
-**A design built once for many fits.** `terms.build_design` and `Design.build` take a
-`terms.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
+**A design built once for many fits.** `design.build_design` and `Design.build` take a
+`design.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
 at the rows they are computed on, are kept, keyed by the term without its penalty (which neither
 reads), its level, constraint and scale, and a digest of the values of the columns the term reads at
-those rows (`terms._column_digest`: the bytes of a numeric column, the lengths, missing lists and
+those rows (`design._column_digest`: the bytes of a numeric column, the lengths, missing lists and
 values of a column of lists). A piece is read again only for the same term at rows of the same values
 in the same order, so a design built with the cache is the design built without it, to the bit; the
 pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
@@ -1725,7 +1727,7 @@ rows are done, before the record, and when one of them raises. The arrays (`X`, 
 `aux`, `active`) are made read-only when the session is made ready: a caller that changes
 the data makes a new `SessionData` with new arrays. A `SessionData` made by
 `dataclasses.replace` (a refit with columns made inactive) is made ready again, and
-`reml.refit_session` releases each such copy when it returns.
+`penalty_search.refit_session` releases each such copy when it returns.
 
 The session made ready keeps its last fit from zero coefficients, with its log
 penalties and the Newton rules it was made under (`NEWTON_DECREMENT_TOL`,
@@ -1807,7 +1809,7 @@ The rotation of the design into the penalties' eigenbasis is a NumPy product, `X
 `Q` the block-diagonal rotation (identity off the blocks). Assigning each block's columns
 by index, as it was, cost 140 to 160 ms at 39,792 x 56 (two blocks); the product 24 ms.
 The two are equal to the bit when each block's columns are contiguous and ascending, as the
-designs of `terms` make them; with a block's columns permuted or interleaved with another's
+designs of `design` make them; with a block's columns permuted or interleaved with another's
 they differed by up to 8.9e-16 in 6 of 28 layouts tried (an independent review,
 2026-11-24), far inside the references' rule. A value of the design that is not finite
 would be spread by the product over its row's columns of the block, so the design is
@@ -2001,8 +2003,8 @@ make the count the number of row buckets.
 
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
-`terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `rate.fit` and `rate.summaries`). `folds`,
+`design`, `penalty_search`, `support`, `collinearity`, `simulation`) and the modules that import those (the
+rate model's `rate.fit` and `rate.summaries`). `terms`, `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 
@@ -2042,7 +2044,7 @@ gradient and Hessian (165 to 191 ms).
 
 The fit at fixed penalties in JAX, against the NumPy solver before it, by
 `scripts/checks/time_regression_fitter.py` (its `--child` cases) and two small Bernoulli
-fits of 23 columns through `reml.refit_session` (300 and 1,500 rows, 200 calls each). One
+fits of 23 columns through `penalty_search.refit_session` (300 and 1,500 rows, 200 calls each). One
 thread, each process pinned to one CPU, the code versions run in turn in the same minutes
 (NumPy, JAX before, JAX after each change, then again), on a machine under heavy load
 (1-minute load average 60 to 130 on 96 CPUs, no idle core; 2026-11-23). Each cell is the

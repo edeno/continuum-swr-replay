@@ -45,6 +45,11 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.collinearity import concurvity, vif
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    DesignCache,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
 from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
 from continuum_swr_replay.analysis.regression.support import (
@@ -56,9 +61,6 @@ from continuum_swr_replay.analysis.regression.support import (
 )
 from continuum_swr_replay.analysis.regression.terms import (
     INTERCEPT,
-    Design,
-    DesignCache,
-    build_design,
     term_name,
 )
 from continuum_swr_replay.columns import require_columns
@@ -938,7 +940,7 @@ def build_day_design(model: str | MpfcModel, prepared: PreparedDay) -> DayDesign
     """A model's design on a day made ready (:func:`prepare_day`).
 
     The shared regression terms are built on the day's rows with each
-    epoch's baseline copied (``terms.build_design``, ``Design.for_sessions``,
+    epoch's baseline copied (``regression.design.build_design``, ``Design.for_sessions``,
     with the day's ``DesignCache``); the kernels' columns come from the
     day's cache too (:meth:`PreparedDay.kernel`). The support rule reads the
     design: a simple term, a curve or a kernel that fails is left out of the

@@ -24,6 +24,11 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    DesignCache,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.sessions import (
     SessionKey,
     UnitNotFitted,
@@ -31,9 +36,6 @@ from continuum_swr_replay.analysis.regression.sessions import (
 from continuum_swr_replay.analysis.regression.support import require_tested_penalized
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
-    Design,
-    DesignCache,
-    build_design,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
@@ -548,7 +550,7 @@ def refuse_event_level_columns(
     rows : pd.DataFrame
         The rows, with :data:`UNIT`.
     cache : DesignCache, optional
-        The design's pieces built before (``terms.DesignCache``).
+        The design's pieces built before (``design.DesignCache``).
 
     Raises
     ------
@@ -623,7 +625,7 @@ def build_content_design(
     each session's reference arm in the arm baseline, so that an arm with no
     content in a session loses its rows there and the other arms keep theirs
     (module docstring); without it every session's reference is arm 0.
-    ``cache`` (``terms.DesignCache``): the pieces of designs built before,
+    ``cache`` (``design.DesignCache``): the pieces of designs built before,
     read again where they are the same (the design is the same, to the bit)."""
     terms = model_terms(model, settings)
     if references:

@@ -47,8 +47,10 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import (
     summarize_units,
     without_value_column,
@@ -797,7 +799,7 @@ def unit_curve_rows(
 
     With ``active_copies``, an entry of ``C`` on a per-day level copied in an
     animal's fit reads the plain mean of its copies the fitter kept
-    (``terms.Design.contrast_on`` with the record's ``left_out``), as a role
+    (``design.Design.contrast_on`` with the record's ``left_out``), as a role
     level's value is read; by default every copy is read (a copy left out
     makes the curve NaN).
 

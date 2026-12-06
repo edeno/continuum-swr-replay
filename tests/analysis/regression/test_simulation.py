@@ -18,11 +18,13 @@ import pytest
 import scipy.stats
 
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
-    select_penalties,
 )
 from scripts.checks.compare_regression_to_mgcv import HI as CLOCK_MAX_S
 from scripts.checks.compare_regression_to_mgcv import stop_bins

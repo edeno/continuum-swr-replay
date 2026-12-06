@@ -62,9 +62,11 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
-from continuum_swr_replay.analysis.regression.terms import Design
 
 from .. import content_cohort
 from .. import series_form as sf

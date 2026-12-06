@@ -75,7 +75,7 @@ the series' likelihood of one draw (the grouped softmax)::
     p_ek = exp(eta_ek) / sum_j exp(eta_ej),
 
 ``eta`` the training fit's linear predictor at the event's rows, with its
-session's arm levels and its day's role levels (``terms.Design``). The
+session's arm levels and its day's role levels (``design.Design``). The
 design's constants (the curves' centering, the SD that scales a slope) are
 the training rows'; the columns that depend on the event alone (the clocks'
 axis, the value's deviation within the event, the length products) are

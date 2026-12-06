@@ -348,7 +348,7 @@ reviewer's, on a synthetic session of 40,000 rows and 56 columns, 4 threads.
   column whose values are all very small ends a fit at the step limit (a prototype,
   2026-11-21: one N(0,1) column multiplied by 1e-4 on simulated designs of 600 rows;
   a Poisson fit from a far start then ends "no finite maximum" although its maximum is
-  finite). The design check (`analysis/regression/terms.py`: `ColumnsTooSmall`, `SMALLEST_COLUMN_SIZE`) refuses such a
+  finite). The design check (`analysis/regression/design.py`: `ColumnsTooSmall`, `SMALLEST_COLUMN_SIZE`) refuses such a
   column before any fit. Two replacement rules failed the saved failure cases: a cap of
   10 on the change of the linear predictor cannot find a separation along a smooth's line
   and runs out of steps from a saturated start; no cap, with halving alone, overshoots

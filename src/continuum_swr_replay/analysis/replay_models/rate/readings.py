@@ -16,8 +16,10 @@ from typing import TYPE_CHECKING
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.regression.terms import (
+from continuum_swr_replay.analysis.regression.design import (
     Design,
+)
+from continuum_swr_replay.analysis.regression.terms import (
     Slope,
 )
 

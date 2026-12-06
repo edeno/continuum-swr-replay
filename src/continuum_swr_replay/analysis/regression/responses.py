@@ -16,9 +16,9 @@ of :mod:`.reml`, over the ``P = p + q`` columns of ``D_b``: a block lies within
 same host loop (``newton.fit_batch``, every rule and status), with the covariance,
 the edf per block and the REML score.
 :func:`.response_search.select_response_penalties` chooses one log penalty per
-block by REML pooled over the responses (the sum of their Laplace scores), with the search of :func:`.reml.select_penalties`
-(or of :func:`.reml.refine_penalties` from a start), run on the same functions
-(``reml.grid_start``, ``reml.search_log_penalties``): the responses play the part of the
+block by REML pooled over the responses (the sum of their Laplace scores), with the search of :func:`.penalty_search.select_penalties`
+(or of :func:`.penalty_search.refine_penalties` from a start), run on the same functions
+(``penalty_search.grid_start``, ``penalty_search.search_log_penalties``): the responses play the part of the
 sessions. Each response keeps its own coefficients.
 
 The rows are cut into chunks of ``row_chunk`` rows, summed in a
@@ -127,13 +127,15 @@ from .newton import (
     running_away_from_reach,
 )
 from .padding import ROW_BUCKET, SMALLEST_ROW_BUCKET, bucket_size
+from .penalty_search import (
+    at_boundary,
+    by_status,
+)
 from .reml import (
     PenaltyBlock,
     PooledScore,
     RemlScore,
-    at_boundary,
     block_masks,
-    by_status,
     check_blocks,
     coefficient_derivatives,
     free_basis,
@@ -334,7 +336,7 @@ class PooledResponseFit:
         Its gradient there; NaN at the held blocks.
     at_boundary : np.ndarray of bool, shape (m,)
         A log penalty within ``AT_BOUNDARY_MARGIN`` of a bound (as
-        ``reml.PenaltySearch.at_boundary``); a held one too.
+        ``penalty_search.PenaltySearch.at_boundary``); a held one too.
     held : np.ndarray of bool, shape (m,)
         The blocks whose log penalty was given, not chosen.
     in_null_space : np.ndarray of bool, shape (m,)
@@ -348,7 +350,7 @@ class PooledResponseFit:
     responses : ResponseFits
         Every response's fit at ``rho``, its covariance, edf and score; the
         fits in the penalties' eigenbasis rotated back, as
-        :func:`.reml.select_penalties` gives its sessions.
+        :func:`.penalty_search.select_penalties` gives its sessions.
     in_choice : np.ndarray of int, shape (k,)
         The responses whose scores chose ``rho``.
     set_aside : np.ndarray of int, shape (B - k,)
@@ -1719,7 +1721,7 @@ def fit_responses(
 
 
 class ResponseEvaluator:
-    """Pooled scores over the responses ``indices`` (``reml._Evaluator`` for
+    """Pooled scores over the responses ``indices`` (``penalty_search._Evaluator`` for
     responses): each warm-started from its fit at the last finite pooled
     score, the derivatives in the log penalties of the blocks ``free``."""
 

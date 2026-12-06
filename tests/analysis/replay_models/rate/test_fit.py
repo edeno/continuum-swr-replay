@@ -27,6 +27,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -34,7 +37,6 @@ from continuum_swr_replay.analysis.regression.sessions import (
     held_from,
 )
 from continuum_swr_replay.analysis.regression.terms import (
-    build_design,
     log_penalty_from_prior_sd,
 )
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
