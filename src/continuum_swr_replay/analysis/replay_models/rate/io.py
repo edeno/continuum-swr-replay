@@ -22,6 +22,8 @@ from __future__ import annotations
 import hashlib
 from pathlib import Path
 
+from continuum_swr_replay.runs.stored_objects import stored_address
+
 from .. import series_io as store
 from ..series_io import FitFamily
 from . import event_kind_model as ekm
@@ -38,9 +40,16 @@ __all__ = [
 
 
 def _qualified(value: object) -> str | None:
+    """The address of a class or function as the stored files know it
+    (``runs.stored_objects.stored_address``): a fit's header digest was
+    written with the addresses of the run's commit, so a move entered in
+    ``stored_objects.MOVED`` leaves the digest unchanged."""
     if value is None:
         return None
-    return f"{getattr(value, '__module__', '')}.{getattr(value, '__qualname__', '')}"
+    module, name = stored_address(
+        getattr(value, "__module__", ""), getattr(value, "__qualname__", "")
+    )
+    return f"{module}.{name}"
 
 
 def family_digest(family: vr.SeriesFamily) -> str:

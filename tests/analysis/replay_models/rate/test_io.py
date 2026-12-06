@@ -110,3 +110,22 @@ def test_a_fit_whose_class_moved_is_refused_with_a_message(sessions, tmp_path):
     path.write_bytes(pickle.dumps(header) + b"cno_such_module_now\nVisitRateFit\n.")
     with pytest.raises(ValueError, match="moved"):
         rate_io.load_fit(path)
+
+
+#: The family digests the headers of the pinned rate run's fits hold
+#: (``pinned_runs.RATE_SERIES_RUN``, ``real-draft6__response-real``; read from
+#: its ``fits/chimi__swr__B4__animal.pkl`` and ``fits/chimi__kind__B4__animal.pkl``
+#: on 2026-12-06).
+PINNED_RUN_DIGESTS = {
+    "rate": "17c8e4720be8c86c3d4bb9fb8b2b9c817aefe559a0074c1082dc3396a3330933",
+    "event kind": "89bfde93633e6c348e4c721b13e6d2471e157d8c8518b84ff0f40f0a5508dc6e",
+}
+
+
+@pytest.mark.parametrize("name", sorted(PINNED_RUN_DIGESTS))
+def test_the_family_digest_is_the_one_the_pinned_run_holds(name):
+    """With the committed ``stored_objects.MOVED``, a family's digest is the
+    one its stored fits were written with, so ``load_fit`` reads them after a
+    function or class the digest names has moved."""
+    family = rate_io._FAMILIES[name]
+    assert rate_io.family_digest(family) == PINNED_RUN_DIGESTS[name]

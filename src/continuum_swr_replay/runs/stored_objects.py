@@ -40,6 +40,7 @@ __all__ = [
     "load",
     "package_addresses",
     "resolve",
+    "stored_address",
 ]
 
 #: The package whose stored addresses the tables move.
@@ -77,6 +78,40 @@ def resolve(module: str, name: str) -> tuple[str, str]:
     if module in MOVED_MODULES:
         return MOVED_MODULES[module], name
     return module, name
+
+
+def stored_address(module: str, name: str) -> tuple[str, str]:
+    """The address the stored files know an object by: the inverse of
+    :data:`MOVED`. An object entered there as moved is known by its old
+    address (a chain of moves followed to the oldest); any other by its own.
+
+    A digest stored with a run (``rate.io.family_digest``) names objects by
+    the addresses of the run's commit; it is computed from these addresses so
+    that a move entered in :data:`MOVED` does not change it.
+
+    Raises
+    ------
+    ValueError
+        If two old addresses of :data:`MOVED` map to one new address (the
+        inverse would be ambiguous).
+    """
+    inverse: dict[tuple[str, str], tuple[str, str]] = {}
+    for old, new in MOVED.items():
+        if new in inverse:
+            raise ValueError(
+                f"MOVED maps {inverse[new][0]}.{inverse[new][1]} and "
+                f"{old[0]}.{old[1]} to one address, {new[0]}.{new[1]}: the "
+                "address a stored file knows it by is ambiguous"
+            )
+        inverse[new] = old
+    address = (module, name)
+    seen = {address}
+    while address in inverse:
+        address = inverse[address]
+        if address in seen:
+            raise ValueError(f"MOVED holds a cycle through {address[0]}.{address[1]}")
+        seen.add(address)
+    return address
 
 
 class _Unpickler(pickle.Unpickler):

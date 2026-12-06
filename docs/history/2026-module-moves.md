@@ -1784,3 +1784,9 @@ maps the stored `visit_rate.SeriesModel` and `visit_rate.CohortRows`.
 | `rate/visit_rate.py`: the columns (`REW_X_VALUE`, `EVIDENCE`, `NEUTRAL_FILLED`, `WELLS`, `WELL_COLUMNS`, `BASELINE`), the term keys (`*_KEY`, `APPLIES`, `COUNT_AFTER`, `COUNT_TERMS`, `curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `TERMS`), the table of models (`SeriesModel`, `BASE`, `SUPPLEMENTAL`, `MODELS`, `VARIANTS`, `ALL_MODELS`, `on_b4`), the curves' names (`*_TERM`, `COUNT_CURVE_TERMS`), `DERIVED_TIMING`, `timing_atoms`, `terms_of`, `model_terms`, `READ_SLOPES`, `build_visit_rate_design` | `rate/models.py` (new) |
 | `rate/visit_rate.py`: `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows` | `rate/readings.py` (new) |
 | `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | stay |
+
+A digest stored with a run names objects by the addresses of the run's commit. From 2026-12-06 the
+rate family's digest (`rate/io.family_digest`) reads each address through
+`runs/stored_objects.stored_address`, the inverse of `MOVED`, so a move entered there does not
+change the digest and `load_fit` still reads the pinned run's fits
+(`tests/analysis/replay_models/rate/test_io.py` holds the pinned run's digests).
