@@ -27,7 +27,7 @@ in that stretch's held-out encoding. The design and its margin are in the
 header's settings, so a run of another design does not gather or resume with
 this one. The trials are ``load_data``'s (parsed from the DIO events), not the
 session cache's, and each epoch's record keeps their digest
-(``_per_event_run.trials_input``).
+(``analysis.event_evidence.per_event_run.trials_input``).
 
 The whole decoder is held out (``nonlocal_restriction.fold_fit_scores``): per
 fold, a detector configured as the canonical one is fit by the library's EM on
@@ -166,7 +166,7 @@ from continuum_swr_replay.tables.io import write_table
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
     add_gpu_arguments,
     add_run_arguments,
     epoch_inputs,
@@ -456,6 +456,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

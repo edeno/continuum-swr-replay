@@ -30,6 +30,7 @@ Usage::
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 import time as clock
 from pathlib import Path
@@ -69,7 +70,7 @@ from continuum_swr_replay.tables.io import write_table
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
     add_run_arguments,
     event_table_path,
     file_input,
@@ -156,6 +157,7 @@ def run_epoch(epoch_id: str, event_table: Path, data_dir: Path, output: Path) ->
 
 
 def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

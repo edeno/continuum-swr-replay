@@ -17,6 +17,7 @@ import pytest
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
+from continuum_swr_replay.analysis.event_evidence import per_event_run
 from continuum_swr_replay.analysis.event_evidence.participation import CONTROL_RULE
 from continuum_swr_replay.paths import (
     EVENT_PARTICIPATION_DIR,
@@ -25,7 +26,6 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.runs.io import files_sha256, sha256_file
-from scripts.event_evidence import _per_event_run
 from scripts.event_evidence import measure_event_participation as script
 from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
@@ -87,7 +87,7 @@ def epoch_inputs(processed_data_root, monkeypatch):
     monkeypatch.setattr(
         script, "load_spike_times", lambda identifier: [TIME[::3], TIME[1::7]]
     )
-    monkeypatch.setattr(_per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
     analyze(monkeypatch, [EPOCH])
     return sha256_file(path), write_session_cache_entries([EPOCH])
 

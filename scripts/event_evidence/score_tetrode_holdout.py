@@ -25,7 +25,7 @@ stretch of time would have no data in that stretch's held-out encoding. The
 design and its margin are in the header's settings, so a run of another design
 does not gather or resume with this one (move its folder aside before a rerun).
 The trials are ``load_data``'s (parsed from the DIO events), not the session
-cache's, and each epoch's record keeps their digest (``_per_event_run.trials_input``).
+cache's, and each epoch's record keeps their digest (``analysis.event_evidence.per_event_run.trials_input``).
 
 Writes ``{epoch_id}_tetrode_holdout.parquet`` per epoch (one row per window and
 tetrode, the columns ``tetrode_holdout.RUN_COLUMNS`` in that order: the scores
@@ -110,7 +110,7 @@ from continuum_swr_replay.tables.io import write_table
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.event_evidence._per_event_run import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.per_event_run import (  # noqa: E402
     WINDOW_EVENT_COLUMNS,
     add_gpu_arguments,
     add_run_arguments,
@@ -197,6 +197,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

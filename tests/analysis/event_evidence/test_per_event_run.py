@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from scripts.event_evidence import _per_event_run as per_event
+from continuum_swr_replay.analysis.event_evidence import per_event_run as per_event
 from tests.support._analyzed_epochs import analyze
 
 HEADER = {

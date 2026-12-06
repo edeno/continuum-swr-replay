@@ -52,7 +52,7 @@ _PARENT_ONLY = (
     "JAX reaches it through imports, not a computation."
 )
 ALLOWED_FORKING_POOLS: dict[str, str] = {
-    "scripts/event_evidence/_per_event_run.py": (
+    "src/continuum_swr_replay/analysis/event_evidence/per_event_run.py": (
         "`run` passes `**pool_options`; both of its makers, `cpu_pool` and "
         "`gpu_pool`, give a spawn `mp_context`."
     ),

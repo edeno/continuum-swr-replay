@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_evidence import per_event_run
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     EVENT_CONTENT_PLACE_RATE_DIR,
@@ -23,7 +24,6 @@ from continuum_swr_replay.paths import (
     table_path,
 )
 from continuum_swr_replay.runs.io import sha256_file
-from scripts.event_evidence import _per_event_run
 from scripts.event_properties import measure_content_place_rate as script
 from tests.support._analyzed_epochs import analyze
 
@@ -78,7 +78,7 @@ def run_inputs(processed_data_root, monkeypatch):
     monkeypatch.setattr(script, "load_clusterless_encoding_model", lambda p: _model())
     analyze(monkeypatch, [EPOCH, OTHER])
     monkeypatch.setattr(script, "cpu_pool", lambda args: (1, {}))
-    monkeypatch.setattr(_per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
+    monkeypatch.setattr(per_event_run, "ProcessPoolExecutor", ThreadPoolExecutor)
     return sha256_file(path), sha256_file(detector)
 
 

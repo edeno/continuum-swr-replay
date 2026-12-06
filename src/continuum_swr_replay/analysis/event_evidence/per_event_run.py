@@ -6,7 +6,9 @@ manifest (``runs.epoch_records``).
 Used by ``measure_event_participation.py``, ``score_event_likelihood_advantage.py``,
 ``score_tetrode_holdout.py``, ``score_nonlocal_restriction.py``,
 ``measure_bin_facts.py``, ``sum_nonlocal_restriction_windows.py`` and
-``detect_heldout_events.py``.
+``detect_heldout_events.py`` (``scripts/event_evidence/``) and
+``scripts/event_properties/measure_content_place_rate.py``. It sets no log
+format: each script's ``main`` does.
 """
 
 from __future__ import annotations
@@ -49,8 +51,6 @@ from continuum_swr_replay.runs.io import (
     requested_analyzed,
     sha256_file,
 )
-
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
 WINDOW_EVENT_COLUMNS = ["event_id", "event_start_s", "event_end_s"]
 """The event table's columns ``state_evidence.windows.epoch_windows`` reads."""

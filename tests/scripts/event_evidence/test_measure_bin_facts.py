@@ -1,5 +1,5 @@
 """The bin-facts runner's wiring: what ``run_epoch`` reads and writes. The
-epoch's decode inputs (``_per_event_run.epoch_inputs``, which checks the
+epoch's decode inputs (``per_event_run.epoch_inputs``, which checks the
 loader's time against the decode's) and the well visits are replaced at their
 boundaries; the restriction run's record (a fold fit's, which counts no spikes)
 is made by hand."""
@@ -11,6 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_evidence.per_event_run import EpochInputs
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     session_cache_record,
 )
@@ -21,7 +22,6 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import output_path
 from scripts.event_evidence import measure_bin_facts as runner
-from scripts.event_evidence._per_event_run import EpochInputs
 from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
 
