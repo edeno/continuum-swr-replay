@@ -17,6 +17,8 @@ functions' outputs.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -252,6 +254,8 @@ def draw_profiles(
     shares: pd.DataFrame,
     even: dict,
     animal_profiles: pd.DataFrame | None = None,
+    *,
+    percent_text: Callable[[float], str],
 ) -> None:
     """Content time per cm along the trunk arms (center to junction) and the
     leaf arms (junction to well), each kind; and what content spread evenly
@@ -263,7 +267,8 @@ def draw_profiles(
     heading "At a well", with even content's, in the room above the curves.
     With
     ``animal_profiles`` (the profiles of each animal), a thin line per animal
-    under each kind's."""
+    under each kind's. ``percent_text`` writes a share (a fraction) as the
+    number before the percent sign (the figure script's, as Figure 2's)."""
     x = (np.arange(N_SEGMENTS) + 0.5) / N_SEGMENTS
     even_percent = 100 * even["density_per_cm"]
     ax.axhline(even_percent, color="0.5", lw=0.6, ls=(0, (4, 2)), zorder=0, gid="even")
@@ -288,7 +293,7 @@ def draw_profiles(
         ha="left", va="top", fontsize=SMALL_SIZE,
     )  # fmt: skip
     ax.text(
-        0.03, 0.70, f"even: {100 * even['at_well_fraction']:.0f}%",
+        0.03, 0.70, f"even: {percent_text(even['at_well_fraction'])}%",
         transform=ax.transAxes, color="0.4", ha="left", va="top",
         fontsize=SMALL_SIZE,
     )  # fmt: skip
@@ -307,7 +312,7 @@ def draw_profiles(
         ax.plot(1 + x, 100 * leaf, color=color)
         ax.text(
             0.03, 0.88 - 0.09 * is_swr,
-            f"{name}: {100 * shares.loc[is_swr, 'at_well']:.0f}%",
+            f"{name}: {percent_text(shares.loc[is_swr, 'at_well'])}%",
             transform=ax.transAxes, color=color, ha="left", va="top",
             fontsize=SMALL_SIZE,
         )  # fmt: skip
