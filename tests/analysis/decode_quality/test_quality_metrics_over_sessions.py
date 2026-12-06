@@ -8,6 +8,7 @@ import pytest
 
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     STATE_PROBABILITY_COLUMNS,
+    animal_state_fractions,
     calibration_curve_statistics,
     local_decoding_error_statistics,
     session_decoder_quality,
@@ -196,3 +197,12 @@ def test_state_fractions_weigh_an_animals_sessions_then_the_animals():
     statistics = state_fraction_statistics(rows)
 
     assert statistics.loc["moving", "Local_prob"] == pytest.approx(0.5)
+    # the statistics are the mean of each animal's fractions
+    animals = animal_state_fractions(rows)
+    assert animals.index.tolist() == ["a", "b"]
+    np.testing.assert_allclose(animals[("moving", "Local_prob")], [0.8, 0.2])
+    assert animals.columns.tolist() == [
+        (movement, column)
+        for movement in ("moving", "immobile")
+        for column in STATE_PROBABILITY_COLUMNS
+    ]

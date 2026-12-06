@@ -37,6 +37,8 @@ compute_state_fraction_during_movement
     Fraction of movement time in each decoder state.
 session_state_fractions
     Each session's state fractions, moving and immobile.
+animal_state_fractions
+    Those fractions, each animal's mean over its sessions.
 state_fraction_statistics
     Those fractions, each animal's mean over its sessions, the mean over animals.
 session_decoder_quality
@@ -605,6 +607,38 @@ def session_state_fractions(
     return moving.merge(immobile, on=group_cols, how="outer", validate="one_to_one")
 
 
+def animal_state_fractions(session_fractions: pd.DataFrame) -> pd.DataFrame:
+    """Each animal's decoder state fractions, moving and immobile: its mean
+    over its sessions of each session's fraction.
+
+    Parameters
+    ----------
+    session_fractions : pd.DataFrame, shape (n_sessions, n_columns)
+        :func:`session_state_fractions`'s table, with ``animal``, ``day`` and
+        ``epoch``.
+
+    Returns
+    -------
+    fractions : pd.DataFrame, shape (n_animals, 8)
+        Indexed by animal, sorted; the columns a MultiIndex of
+        :data:`MOVEMENT_STATES` and :data:`STATE_PROBABILITY_COLUMNS`. A
+        session without a fraction (no bin of the movement state) is not one
+        of its animal's sessions.
+    """
+    return pd.DataFrame(
+        {
+            (movement, col): animal_session_values(
+                session_fractions[f"{movement}_{col}"],
+                session_fractions["animal"],
+                session_fractions[["day", "epoch"]],
+                "mean",
+            )
+            for movement in MOVEMENT_STATES
+            for col in STATE_PROBABILITY_COLUMNS
+        }
+    ).sort_index()
+
+
 def state_fraction_statistics(session_fractions: pd.DataFrame) -> pd.DataFrame:
     """The decoder state fractions, moving and immobile, session -> animal ->
     mean over animals.
@@ -624,17 +658,10 @@ def state_fraction_statistics(session_fractions: pd.DataFrame) -> pd.DataFrame:
         animals. A session without a fraction (no bin of the movement state)
         is not one of its animal's sessions.
     """
+    animals = animal_state_fractions(session_fractions)
     return pd.DataFrame(
         [
-            [
-                animal_session_values(
-                    session_fractions[f"{movement}_{col}"],
-                    session_fractions["animal"],
-                    session_fractions[["day", "epoch"]],
-                    "mean",
-                ).mean()
-                for col in STATE_PROBABILITY_COLUMNS
-            ]
+            [animals[(movement, col)].mean() for col in STATE_PROBABILITY_COLUMNS]
             for movement in MOVEMENT_STATES
         ],
         index=list(MOVEMENT_STATES),

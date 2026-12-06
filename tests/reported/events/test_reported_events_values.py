@@ -357,7 +357,7 @@ def test_boundary_timing_values_are_the_nine_shares_with_the_animals_range():
     # pooled shares and the share with both bounds apart no figure
     for key, value in values.items():
         drawn = not key.endswith("_share") and "both_ends" not in key
-        assert value.figures == (("S2f",) if drawn else ()), key
+        assert value.figures == (("S2g",) if drawn else ()), key
     assert {v.questions for v in values.values()} == {("2b.4",)}
     assert "more than 10 ms later than the matched SWR's start" in (
         values["timing_start_later_end_earlier_share"].description
@@ -1377,15 +1377,15 @@ def test_tetrode_holdout_values_name_each_estimate_and_group():
     values = tetrode_holdout.tetrode_holdout_values(pd.DataFrame(rows), "s")
     numbers = _numbers(values)
     by_key = _by_key(values)
-    # Figure 2i and the supplement's panel S2f draw the events' gain, S2f
+    # Figure 2i and the supplement's panel S2g draw the events' gain, S2g
     # alone its parts in the bins with and without a spike; no figure draws
     # the controls' gain or the agreement
     agreement = {k for k in by_key if "agreement" in k or "control" in k}
     assert {by_key[k].figures for k in agreement} == {()}
     parts = {k for k in by_key if "spiking" in k or "silent" in k}
-    assert {by_key[k].figures for k in parts} == {("S2h",)}
+    assert {by_key[k].figures for k in parts} == {("S2i",)}
     assert {v.figures for k, v in by_key.items() if k not in agreement | parts} == {
-        ("2j", "S2h")
+        ("2j", "S2i")
     }
     assert {v.questions for v in values} == {("2c.3",)}
     assert numbers["non_swr_heldout_gain_per_spike"] == pytest.approx(0.6)
@@ -2053,7 +2053,7 @@ def test_restriction_immobile_values_are_each_decoders_gain_and_the_share():
         for end in ("", "_ci_low", "_ci_high", "_animals_positive")
     }
     for name, value in values.items():
-        assert value.figures == (("S2l",) if name in drawn else ()), name
+        assert value.figures == (("S2m",) if name in drawn else ()), name
     assert {v.questions for v in values.values()} == {("2c.3",)}
     # the summary says what they are over (``over``), once
     assert not any("inside a well visit" in v.description for v in values.values())
@@ -2163,7 +2163,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
     each time, per spike and per second, both families, with the statistic,
     interval and epoch counts of the gain inside SWRs; and the full minus the
     SWR-allowed decoder in the held-out no-SWR events. Figure 2's supplement
-    (S2l) draws the filter family's gains per spike of
+    (S2m) draws the filter family's gains per spike of
     ``SWR_ALLOWED_FIGURE_*`` and the held-out events' value."""
     sums, bin_s, events = _swr_allowed_inputs()
     values = _by_key(
@@ -2228,7 +2228,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
     )
     for name, value in values.items():
         assert value.questions == ("2c.3",)
-        assert value.figures == (("S2l",) if name in drawn else ()), name
+        assert value.figures == (("S2m",) if name in drawn else ()), name
     # no key of the canonical builders is made again
     canonical_keys = set(canonical) | set(
         _numbers(restriction.restriction_inside_swr_values(sums, bin_s, "s"))
@@ -2238,7 +2238,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
 
 
 def test_swr_allowed_statistics_are_the_tagged_values():
-    """Figure 2's supplement, panel l, draws the rows the S2l values are made
+    """Figure 2's supplement, panel m, draws the rows the S2m values are made
     from."""
     sums, bin_s, events = _swr_allowed_inputs()
     statistics = restriction_totals.swr_allowed_statistics(events, sums, bin_s)
@@ -2347,7 +2347,7 @@ def test_restriction_outside_swr_part_values_are_the_gain_over_each_part():
     # share with the animals' lowest; and the two counts left out
     assert len(numbers) == 5 * (2 * (2 * 4 + 2) + 2) + 2
     # Figure 2's supplement draws the gain per spike away from the SWRs in the
-    # filter family (panel S2e); the gain at well-sampled places is for the text
+    # filter family (panel S2f); the gain at well-sampled places is for the text
     drawn = {
         k
         for k in values

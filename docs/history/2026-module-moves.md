@@ -2059,3 +2059,21 @@ unchanged; the comparison's printed tables and the fixture it writes are the sam
 | Old place | New place |
 |---|---|
 | `make_day`, `pieces`, `fit_ours`, `one_cell`, `fixed_log_penalties`, `readings`, `linear_predictor`, `deviance`, `scores_at`, `block_names`, `export`, `setup`, `null_checks`, `jobs_of`, `job_id`, `line_points`, `fixed_agreement`, `reml_agreement`, `pooled_lines`, `stacked_agreement`, `curvature`, `mgcv_log_penalties`, `fixture`, `worse` and the constants (`SEED`, `MODELS`, ...) in `scripts/checks/compare_mpfc_series_to_mgcv.py` | `analysis/replay_models/mpfc/validation/mgcv_comparison.py` |
+
+## The decoder-validation figure retired into Figure S2, 2026-12-06
+
+The decoder-validation figure was the supplement of no main figure (convention 11) and was not in the
+manuscript. Four of its five panels were already drawn elsewhere from stored outputs: the non-local
+probability over immobile time (S2c), the decoding error against Local probability (S2d), the event
+durations (Figure 3a) and the traces around event starts (Figure 2g and S2k). The fifth, the decoder's
+state fractions while the animal moves and while it is still, is now Figure S2e, a dot per animal from the
+decoder-quality run's sessions (`quality_metrics.animal_state_fractions`), and S2's later panels moved one
+letter on (e to m became f to n). The lead approved it on 2026-12-06. Branch `supp-figure02-state-fractions`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_decoder_validation.py` (removed: retired) | panel e of `scripts/figures/generate_supp_figure02.py` |
+| `visualization/figure_panels.py` (removed: only that script called it) | `draw_state_fractions` in `generate_supp_figure02.py`; the other three panels have no successor |
+| `tests/visualization/test_excluded_time_plots.py` (removed: its panels are gone) | `tests/scripts/figures/test_generate_supp_figure02.py` |
+| `analysis/constants.BINS_DURATION_MS` (removed: only `figure_panels.py` read it) | |
+| the figure `decoder_validation` of `reported/questions.py` | `S2e` (the moving and the immobile state fractions) |

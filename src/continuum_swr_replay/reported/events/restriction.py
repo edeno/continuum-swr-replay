@@ -698,7 +698,7 @@ def restriction_outside_swr_part_values(
     which every value outside SWRs leaves out
     (``restriction_totals.outside_swr_not_observed_counts``). The gains per
     spike in :data:`RESTRICTION_FIGURE_FAMILY` away from the SWRs are drawn on
-    Figure 2's supplement and carry its panel's tag (S2i); the gain at
+    Figure 2's supplement and carry its panel's tag (S2j); the gain at
     well-sampled places is for the text."""
     make = value_factory(
         restriction_outside_swr_part_values, source, TAGS["nonlocal_restriction"]
@@ -937,7 +937,7 @@ def restriction_swr_allowed_values(
     that start inside a well visit). The SWR-only and full decoders' gains over
     the local-only decoder are :func:`restriction_immobile_values`'. The
     values Figure 2's supplement draws on its fourth-decoder panel (``restriction_totals.SWR_ALLOWED_FIGURE_*``, in
-    :data:`RESTRICTION_FIGURE_FAMILY` per spike) carry its tag (S2l); the rest
+    :data:`RESTRICTION_FIGURE_FAMILY` per spike) carry its tag (S2m); the rest
     is for the text."""
     make_text = value_factory(
         restriction_swr_allowed_values, source, TAGS["nonlocal_restriction"]
