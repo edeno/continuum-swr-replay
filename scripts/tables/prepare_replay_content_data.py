@@ -264,7 +264,7 @@ def _build_all_session_tables(
     recorded; a code bug (``KeyError`` / ``AttributeError`` / ``AssertionError``)
     propagates so a regression is not silently skipped across the run. A
     missing required column raises ``ValueError``
-    (:func:`~continuum_swr_replay.tables.columns.require_columns`), so it is
+    (:func:`~continuum_swr_replay.columns.require_columns`), so it is
     recorded as a session failure rather than propagated. If any session
     failed, raise before returning so a partial corpus is never assembled or
     written. Returns the per-session event / event-arm / stop /

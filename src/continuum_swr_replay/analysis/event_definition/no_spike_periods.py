@@ -28,11 +28,11 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
 )
-from continuum_swr_replay.tables.columns import require_columns
 
 NO_SPIKE_PROBABILITY = "No-Spike_prob"
 """The decode frame's column of the No-Spike state's probability."""

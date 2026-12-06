@@ -29,7 +29,7 @@ from typing import Literal
 
 import pandas as pd
 
-from continuum_swr_replay.tables.columns import require_columns
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.covariate_registry import row_keys
 
 # The canonical session columns, in join order: the first three segments of

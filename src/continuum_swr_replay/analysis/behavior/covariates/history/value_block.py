@@ -15,12 +15,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     WELL_ARMS,
     port_columns,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.covariate_registry import (
     require_covariate_schema,
 )

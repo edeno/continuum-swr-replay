@@ -19,13 +19,13 @@ import numpy as np
 import pandas as pd
 from scipy.special import betaln, digamma
 
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import port_columns
 from continuum_swr_replay.data_loaders.trial_clocks import (
     outcome_known_time_from_task_visit,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name, parse_epoch_name
 from continuum_swr_replay.paths import QVALS_STANDARDIZATION_REFERENCE
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.covariate_registry import (
     REGISTRY,
     stamp_covariate_schema,

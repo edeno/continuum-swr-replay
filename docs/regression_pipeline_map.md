@@ -1603,9 +1603,3 @@ A saved decode's fitted clusterless encoding model, read back for reuse.
 The decode fit: a runner's record, its detector, the fit and the files it writes.
 
 `DecodeRunner`, `algorithm_params`, `create_detector`, `linear_environment`, `perform_decoding`
-
-### `src/continuum_swr_replay/tables/columns.py`
-
-The required-column check, for the code that reads the canonical tables.
-
-_No module-level public symbols._

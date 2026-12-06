@@ -111,6 +111,7 @@ from continuum_swr_replay.analysis.event_definition.eligibility import (
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     well_visit_index,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import (
     interval_mask,
     merge_intervals,
@@ -118,7 +119,6 @@ from continuum_swr_replay.intervals import (
     pad_intervals,
 )
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import declared_tests as dt

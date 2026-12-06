@@ -14,6 +14,7 @@ from continuum_swr_replay.analysis.event_definition.classified_table import (
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     event_strict_overlap_keys,
 )
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
 )
@@ -22,7 +23,6 @@ from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     PLACE_BIN_SIZE_1D,
 )
-from continuum_swr_replay.tables.columns import require_columns
 from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schema
 from continuum_swr_replay.tables.event_ids import (
     hash_event_id as _hash_event_id,

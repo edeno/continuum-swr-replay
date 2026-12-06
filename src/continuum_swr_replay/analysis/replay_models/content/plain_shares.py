@@ -79,6 +79,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
+from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
     LEAF_ARMS,
@@ -86,7 +87,6 @@ from continuum_swr_replay.data_loaders.constants import (
     TRUNK_ARMS,
     WELL_PATCH_MAPPING,
 )
-from continuum_swr_replay.tables.columns import require_columns
 
 from .. import content_cohort as cc
 from .. import series_form as sf
