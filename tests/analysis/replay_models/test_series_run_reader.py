@@ -2,7 +2,7 @@
 held-out stage of other fits, and a run table without its provenance:
 ``analysis/replay_models/series_run_reader.py``, on the made-up tables of
 ``tests/support/_rate_series_summaries.py``; and a run named on the command
-line has its one held-out stage (``series_comparison.only_heldout_dir``)."""
+line has its one held-out stage (``series_run_reader.only_heldout_dir``)."""
 
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models import (
     series_run_reader as reader,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
     series_run,
 )

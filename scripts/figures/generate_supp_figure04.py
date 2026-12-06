@@ -160,9 +160,6 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
     choose_example_session,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    series_run,
-)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
@@ -170,6 +167,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     heldout_record,
     rates_record,
     read_summaries,
+    series_run,
     summaries_record,
 )
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -286,7 +284,7 @@ SUMMARY_AXES_HEIGHT = 1.05
 
 def read_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the run ``run_dir``
-    (``series_comparison.series_run``), the values of
+    (``series_run_reader.series_run``), the values of
     :data:`UNCERTAINTY_MODEL` when the run has them (a run made before
     2026-12-03 has not), and panel i's gains of ``SUPPLEMENT_HELDOUT_TERMS``
     from the held-out stage ``heldout``, whose run must have the same fits as

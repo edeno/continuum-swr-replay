@@ -1626,7 +1626,7 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`, `series_run`, `select_terms`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
@@ -1650,7 +1650,7 @@ The readings both behavior model series share: each unit's curve with its bands,
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`, `only_heldout_dir`, `series_run`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 

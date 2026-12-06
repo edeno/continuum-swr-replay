@@ -60,7 +60,6 @@ import functools
 import json
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from pathlib import Path
 from typing import Any, Literal, NamedTuple
 
 import numpy as np
@@ -80,11 +79,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     design_names,
 )
 from continuum_swr_replay.analysis.regression.units import summarize_units
-from continuum_swr_replay.paths import (
-    content_series_run_dir,
-    rate_series_run_dir,
-    series_heldout_dir,
-)
 from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS,
     SessionKey,
@@ -95,8 +89,6 @@ from continuum_swr_replay.tables.session_keys import (
 from . import series_form as sf
 
 __all__ = [
-    "only_heldout_dir",
-    "series_run",
     "select_terms",
     "BLOCK_VISITS",
     "FIT_PLAN",
@@ -1799,38 +1791,6 @@ def day_spread(gains: pd.DataFrame, *, value: str = "gain_per_event") -> pd.Data
 #: with its run only when the two plans agree on these
 #: (``series_run_reader.check_same_fits``, the figures and the rate and mPFC values).
 FIT_PLAN = ("sessions", "kinds", "models", "settings", "fit_bys", "response")
-
-
-def only_heldout_dir(run_dir: Path) -> Path:
-    """The run's one held-out settings folder (``heldout/<settings>``), for a
-    figure drawn from a run named on the command line and for the reported
-    values (rate and content).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the run has no held-out stage, or more than one setting.
-    """
-    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
-    if len(folders) != 1:
-        raise FileNotFoundError(
-            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
-            f"({[p.name for p in folders]}); one is read."
-        )
-    return folders[0]
-
-
-def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
-    """A figure's run folder of a family (``"rate"`` or ``"content"``) and the
-    held-out stage it reads: a run named on the command line (``run_dir``)
-    with its one stage (:func:`only_heldout_dir`), or, when ``run_dir`` is
-    None, the pinned run (``paths.rate_series_run_dir()``,
-    ``paths.content_series_run_dir()``) with the pinned stage
-    (``paths.series_heldout_dir(family)``)."""
-    if run_dir is not None:
-        return run_dir, only_heldout_dir(run_dir)
-    pinned = {"rate": rate_series_run_dir, "content": content_series_run_dir}
-    return pinned[family](), series_heldout_dir(family)
 
 
 def select_terms(

@@ -166,7 +166,7 @@ CONTENT_SERIES_HELDOUT: tuple[str, str] = (
 """The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5f
 and 6e and the supplement S5p draw and the behavior summary reads: the run
 folder, under :func:`content_series_root`, and its settings folder under
-``heldout/`` (the run's one stage, which ``series_comparison.only_heldout_dir``
+``heldout/`` (the run's one stage, which ``series_run_reader.only_heldout_dir``
 found before it was pinned; ``scripts/replay_models/content/assess_content_series.py
 heldout``). A draft: its day fits were not scored."""
 

@@ -2082,3 +2082,9 @@ and the searches:
 | Old | New |
 |---|---|
 | `analysis/regression/responses.SCREEN_CONTINUATION_ROUNDS`, `INITIAL_START`, `NESTED_SEARCH`, `INTERLEAVED_SEARCH`, `POOLED_CHOICE`, `PER_RESPONSE_CHOICE`, `INITIAL_SHARE`, `INITIAL_MAX_SCALINGS`, `weighted_diagonals`, `_intercept_weights`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `_in_null_space`, `screen`, `continued`, `sorted_by_fit`, `pooled_result` | `analysis/regression/response_start.py` (new; it imports `responses.py`, which does not import it) |
+
+The look-up of a series run's folders, which five figure scripts import alone:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_comparison.only_heldout_dir`, `series_run` | `analysis/replay_models/series_run_reader.py` (the one reader of a series run, which already named `only_heldout_dir`; it imports `series_comparison`, not the reverse) |
