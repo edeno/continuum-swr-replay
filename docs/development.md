@@ -53,7 +53,8 @@ uses the locked versions and does not re-solve them.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite is long: on the lab's Linux host, as parallel shards on about 50 cores, it took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
+  suite is long: on the lab's Linux host, as parallel shards on about 50 cores, it
+  took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
