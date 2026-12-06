@@ -213,7 +213,7 @@ ADJACENT = np.array([6, 6, 7, 7, 8, 8, 0, 2, 4])
 def unit_rows() -> pd.DataFrame:
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=150, swr_share=0.0, seed=3)
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(table, pe, visits)
     return pd.concat(list(cohort.kind_rows("No SWR").values()), ignore_index=True)
 
 
@@ -457,7 +457,7 @@ def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
     assert recency.in_model and (recency.codes[visited] >= 0).all()
     assert "never" not in [label for label, *_ in recency.labels]
     earlier = axes["earlier_visits"]
-    never = unit_rows[cs.NEVER_X_OTH].to_numpy() == 1
+    never = unit_rows[content_cohort.NEVER_X_OTH].to_numpy() == 1
     assert never.any() and (earlier.codes[never] == 0).all()
 
 

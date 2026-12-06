@@ -126,7 +126,7 @@ def test_descriptive_whitelists_both_leak_types():
 
 
 #: The columns the content series makes itself, from an event's roles and the
-#: session's port experiences (``content_series.content_rows``): not covariates
+#: session's port experiences (``content_cohort.content_rows``): not covariates
 #: of the catalog.
 _CONTENT_SERIES_OWN_COLUMNS = frozenset(
     (

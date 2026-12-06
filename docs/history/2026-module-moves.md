@@ -1341,19 +1341,24 @@ rate cohorts name there.
 | `scripts/replay_models/content/read_content_series.py`: `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `RATE_SUMMARIES`, `rate_summaries`, `summaries` | `content/content_series_family.py` | 3fe606599 |
 | `tests/analysis/replay_models/rate/test_content_weighted_rates.py` | `tests/analysis/replay_models/content/test_content_weighted_rates.py` | 3fe606599 |
 
-## The content cohort's shared parts leave `content/`, 2026-12-05
+## The content series' cohort step leaves `content/`, 2026-12-05
 
 The mPFC series builds an mPFC day's events from the content series' cohort rows, and `mpfc/` may
-not import `content/`. The parts of the content cohort that need no model moved to the top of
-`analysis/replay_models/`, as the rate design's cohort step did (`visit_cohort.py`). Paths are under
-`src/continuum_swr_replay/analysis/replay_models/` unless they start with `tests/`. Branch
-`content-cohort`. No body changed. `content_rows` stays in `content/content_series.py` for now: it
-reads `BELIEF_SLOPES`, a table of the models' term keys, for the columns of the two belief slopes.
+not import `content/`. The cohort step, its helpers and the rows' column names moved to the top of
+`analysis/replay_models/`, as the rate design's cohort step did (`visit_cohort.py`); the models'
+term keys, terms and tables stay in `content/content_series.py`, which imports the column names it
+reads. Paths are under `src/continuum_swr_replay/analysis/replay_models/` unless they start with
+`tests/`. Branch `content-cohort`. No body changed but one line of `content_rows`: it read its two
+belief columns from `BELIEF_SLOPES` (term key -> column, model code, which stays) and now reads
+`BELIEF_COLUMNS` (the same columns in the same order; a test holds the two together).
 
 | Old place | New place |
 |---|---|
-| `content/content_series.py`: `ContentCohort`, `session_rows`, `leave_out_not_at_risk`, `NOT_AT_RISK_LEFT_OUT`, `reference_log_duration` (and `_median_log_duration`), the columns `UNIT`, `KIND`, `EVENT_START` | `content_cohort.py`, the same names (`content_series` imports `ContentCohort`, `leave_out_not_at_risk`, `_median_log_duration` and the three columns) |
-| `tests/analysis/replay_models/content/test_content_series_rows.py`: the three cases of `leave_out_not_at_risk` and `test_session_rows_split_by_session_in_sorted_order` | `tests/analysis/replay_models/test_content_cohort.py` |
+| `content/content_series.py`: `content_rows`, `ContentCohort`, `session_rows`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `leave_out_not_at_risk`, `NOT_AT_RISK_LEFT_OUT`, `reference_log_duration`, `CANDIDATE_ARM_COLUMNS` (and `_session_covariates`, `_TABLE_COLUMNS`, `_missing_counts`, `_median_log_duration`) | `content_cohort.py`, the same names |
+| `content/content_series.py`: the rows' columns and settings `RESPONSE`, `UNIT`, `ARM`, `ROLE`, `KIND`, `ROLES`, `REFERENCE_ROLE`, `VISIT`, `REWARD`, `VISIT_REWARDED`, `ARRIVAL`, `LEAVING`, `TRIAL`, `CUR`, `OTH`, `LEAF`, `REW_X_CUR`, `LEFT_PATCH`, `ARM_REWARD_LAGS`, `ARM_VISIT_LAGS`, `VALUE_ARM`, `UNCERT_ARM`, `EVIDENCE_ARM`, `SINCE_VISIT`, `NEVER_X_OTH`, `OTH_VISITED`, `LEN`, `EVENT_START`, `EVENT_END`, `RULE_CHANGE_APPLIES`, `PATCH_SWITCH_APPLIES`, `LOG_COUNT`, `LEN_X_ROLE`, `RECENCY_TRIALS` | `content_cohort.py`, the same names (`content_series` imports those it reads, so `content_series.ARM` and the like still work) |
+| `content/content_series.py`: `BELIEF_SLOPES` read by `content_rows` | `content_cohort.BELIEF_COLUMNS` (`BELIEF_SLOPES` stays) |
+| `tests/analysis/replay_models/content/test_content_series.py` and `test_content_series_rows.py`: the cases of the rows and their covariates by hand, and of `leave_out_not_at_risk` and `session_rows` | `tests/analysis/replay_models/test_content_cohort.py` |
+| `tests/analysis/replay_models/content/test_not_at_risk.py` | `tests/analysis/replay_models/test_not_at_risk.py`, but for `test_a_left_out_event_stays_the_previous_event_of_its_visit` (it reads `with_previous_events`), now in `test_content_series.py` |
 
 ## The detection comparison's colors join the palettes, 2026-12-05
 

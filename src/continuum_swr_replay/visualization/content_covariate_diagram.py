@@ -1,7 +1,7 @@
 """The content series' outcome and covariates drawn over real visits: panel a
 of the supplement to Figure 5 (``scripts/figures/generate_supp_figure05.py``).
 
-The content models' rows (``content_series.content_rows``) are one per
+The content models' rows (``content_cohort.content_rows``) are one per
 (event, arm): the outcome is the event's share of content on each of the nine
 arms, and each arm-level covariate is one column of those rows. This module
 draws, over the stretch of visits that panel a of Figure S4 draws
@@ -41,6 +41,7 @@ from matplotlib.colors import Colormap, ListedColormap, LogNorm, Normalize
 from matplotlib.patches import Rectangle
 from matplotlib.transforms import ScaledTranslation
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.columns import require_columns
@@ -102,18 +103,18 @@ STRIP_COLUMNS: dict[str, str] = {
     "since_visit": cs.SINCE_VISIT,
     "value": cs.VALUE_ARM,
     "uncertainty": cs.UNCERT_ARM,
-    "left_patch": cs.LEFT_PATCH,
+    "left_patch": cc.LEFT_PATCH,
 }
 #: The columns a visit's events must agree on, arm by arm.
 _VISIT_COLUMNS: tuple[str, ...] = (
     cs.ROLE,
-    cs.OTH,
+    cc.OTH,
     cs.ARM_REWARD_LAGS[0],
     *cs.ARM_VISIT_LAGS,
     cs.SINCE_VISIT,
     cs.VALUE_ARM,
     cs.UNCERT_ARM,
-    cs.LEFT_PATCH,
+    cc.LEFT_PATCH,
 )
 _ROW_COLUMNS = (cs.UNIT, cs.KIND, cs.VISIT, cs.ARM, cs.RESPONSE, cs.ARRIVAL)
 
@@ -410,8 +411,8 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
     """
     out = []
     history_columns = (
-        cs.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
-        cs.LEFT_PATCH,
+        cc.OTH, cs.ARM_REWARD_LAGS[0], *cs.ARM_VISIT_LAGS, cs.SINCE_VISIT,
+        cc.LEFT_PATCH,
     )  # fmt: skip
     for key, part in rows.groupby(list(SESSION_COLUMNS), sort=False):
         agree = (
@@ -427,7 +428,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
         )
         values = visit_arm_values(part, history_columns)
         leaf = values[cs.ARM].isin(LEAF_ARMS)
-        other = values[cs.OTH] == 1
+        other = values[cc.OTH] == 1
         values = values.assign(
             _fam=values[list(cs.ARM_VISIT_LAGS)].sum(axis=1),
             _rec=np.exp(values[cs.SINCE_VISIT]),
@@ -443,7 +444,7 @@ def visit_history(rows: pd.DataFrame) -> pd.DataFrame:
                     "familiarity": tuple(sorted(o["_fam"].astype(int))),
                     "recency_min": float(o["_rec"].min()) if len(o) else np.nan,
                     "recency_max": float(o["_rec"].max()) if len(o) else np.nan,
-                    "has_left_patch": bool((v[cs.LEFT_PATCH] == 1).any()),
+                    "has_left_patch": bool((v[cc.LEFT_PATCH] == 1).any()),
                     "events_agree": bool(agree.loc[visit]),
                 }
             )
@@ -652,10 +653,10 @@ def strip_cells(rows: pd.DataFrame, strip: str) -> pd.DataFrame:
         keep = np.ones(len(values), dtype=bool)
     elif strip == "familiarity":
         value = values[list(cs.ARM_VISIT_LAGS)].sum(axis=1)
-        keep, used = leaf, values[cs.OTH].to_numpy() == 1
+        keep, used = leaf, values[cc.OTH].to_numpy() == 1
     elif strip == "since_visit":
         value = np.exp(values[cs.SINCE_VISIT])
-        keep, used = leaf, values[cs.OTH].to_numpy() == 1
+        keep, used = leaf, values[cc.OTH].to_numpy() == 1
     elif strip in STRIP_COLUMNS:
         value = values[STRIP_COLUMNS[strip]]
         keep = leaf
@@ -914,7 +915,7 @@ def draw_content_stretch(
         The stretch (its visits, and the rate series' bins for the visits'
         wells).
     rows : pd.DataFrame
-        The content rows (``content_series.content_rows``, both kinds) of
+        The content rows (``content_cohort.content_rows``, both kinds) of
         the events of the stretch's visits.
     behavior : rate_covariate_diagram.Behavior
         The animal's position and the track over the stretch's

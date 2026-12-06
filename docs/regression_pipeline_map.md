@@ -1290,7 +1290,7 @@ Where an event or a stop lies relative to the well visits.
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`, `previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `recency_grid_cells`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
+`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `recency_grid_cells`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
 
@@ -1348,9 +1348,9 @@ Observed content shares over a visit's clocks: the model-free companion of the r
 
 ### `src/continuum_swr_replay/analysis/replay_models/content_cohort.py`
 
-The content series' cohort, the part the other series read: one kind's rows by session, the events the rate design does not count left out, and the cohort's reference log duration.
+The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
-`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`
+`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 

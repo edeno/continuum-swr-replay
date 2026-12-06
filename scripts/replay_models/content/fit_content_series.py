@@ -22,7 +22,7 @@ Commands:
   is ``<data root>/replay_content/models_content_series/<run id>__response-<...>``
   (``paths.content_series_root``).
 - ``cohort``: per animal, each session's rows of each kind
-  (``content_series.content_rows``: the event-arm table's rows of the events
+  (``content_cohort.content_rows``: the event-arm table's rows of the events
   that start inside a well visit, the rate series' visit covariates of the
   session joined on the event's visit, the cached port experiences), with
   ``len`` read against the median log duration over every planned session's

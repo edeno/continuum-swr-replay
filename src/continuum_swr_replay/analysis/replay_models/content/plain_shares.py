@@ -88,6 +88,7 @@ from continuum_swr_replay.data_loaders.constants import (
 )
 from continuum_swr_replay.tables.columns import require_columns
 
+from .. import content_cohort as cc
 from .. import series_form as sf
 from .. import series_readings as sr
 from . import content_series as cs
@@ -956,8 +957,8 @@ def observed_recency_shares(
             cs.UNIT,
             cs.VISIT,
             cs.KIND,
-            cs.OTH,
-            cs.NEVER_X_OTH,
+            cc.OTH,
+            cc.NEVER_X_OTH,
             cs.SINCE_VISIT,
             share,
         ],
@@ -966,7 +967,7 @@ def observed_recency_shares(
     points, edges = recency_cells()
     parts = []
     for key, rows in cohort.items():
-        other = rows[rows[cs.OTH] == 1]
+        other = rows[rows[cc.OTH] == 1]
         parts.append(
             pd.DataFrame(
                 {
@@ -974,7 +975,7 @@ def observed_recency_shares(
                     "kind": other[cs.KIND].astype(str).to_numpy(),
                     "event": [(*key, e) for e in other[cs.UNIT]],
                     "visit": [(*key, v) for v in other[cs.VISIT]],
-                    "never": other[cs.NEVER_X_OTH].to_numpy(dtype=float) == 1,
+                    "never": other[cc.NEVER_X_OTH].to_numpy(dtype=float) == 1,
                     "trials": np.exp(other[cs.SINCE_VISIT].to_numpy(dtype=float)),
                     "share": other[share].to_numpy(dtype=float),
                 }
@@ -1092,11 +1093,11 @@ def previous_arm_ratio(
     for key, rows in cohort.items():
         require_columns(
             rows,
-            [cs.UNIT, cs.KIND, cs.ROLE, cs.OTH, cs.RESPONSE, cs.ARRIVAL],
+            [cs.UNIT, cs.KIND, cs.ROLE, cc.OTH, cs.RESPONSE, cs.ARRIVAL],
             "the content rows",
         )
         previous = rows[rows[cs.ROLE] == "previous"].set_index(cs.UNIT)[cs.RESPONSE]
-        other = rows[rows[cs.OTH] == 1].groupby(cs.UNIT)[cs.RESPONSE].mean()
+        other = rows[rows[cc.OTH] == 1].groupby(cs.UNIT)[cs.RESPONSE].mean()
         first = rows.drop_duplicates(cs.UNIT).set_index(cs.UNIT)
         has = first.index[first.index.isin(previous.index)]
         parts.append(

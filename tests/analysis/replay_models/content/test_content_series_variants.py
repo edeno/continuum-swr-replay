@@ -48,7 +48,7 @@ def _light(name: str, *added: str) -> cs.ContentModel:
 @pytest.fixture(scope="module")
 def cohort() -> cc.ContentCohort:
     table, pe, visits = synthetic_sessions(KEYS, n_visits=80, swr_share=0.0, seed=11)
-    return cs.content_rows(table, pe, visits)
+    return cc.content_rows(table, pe, visits)
 
 
 def _drawn(cohort, eta_of=None, seed=11) -> dict:

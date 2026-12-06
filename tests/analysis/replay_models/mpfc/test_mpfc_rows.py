@@ -10,7 +10,6 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.intervals import interval_mask
 from tests.support._content_series_tables import (
@@ -233,7 +232,7 @@ def _nonlocal_session():
     # other eight arms 0.05 each
     current = table["candidate_arm"] == table["occupancy_well_arm"]
     table["arm_fraction"] = np.where(current, 0.6, 0.05)
-    cohort = cs.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
+    cohort = cc.content_rows(table, {KEY: pe}, visit_table(KEY, pe))
     kept = []
     for kind in ("SWR", "No SWR"):
         starts = visit_cohort.not_at_risk_starts(

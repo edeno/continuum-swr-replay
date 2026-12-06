@@ -65,7 +65,7 @@ that start within 150 ms before it are outside it (checked by
 end and id:
 
 - ``E_swr``, ``E_noswr`` and their union ``E_nonlocal``: the events of the
-  content series' cohort (``content_series.content_rows``, whose selection is
+  content series' cohort (``content_cohort.content_rows``, whose selection is
   ``cohort_selection.select_visit_context``, after
   ``content_cohort.leave_out_not_at_risk`` with the rate design's own list,
   ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
@@ -194,7 +194,7 @@ EVENT_SETS: tuple[str, ...] = (
 #: The non-local sets of each kind (``declared_tests.KINDS``).
 _KIND_SETS = {dt.KINDS[0]: "E_swr", dt.KINDS[1]: "E_noswr"}
 
-#: The content rows' columns read (``content_series.content_rows``): the
+#: The content rows' columns read (``content_cohort.content_rows``): the
 #: event, its kind, the arm's role and share, the event's times, its visit and
 #: label, ``len`` and ``rew``.
 _CONTENT_COLUMNS = (
@@ -600,7 +600,7 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     Parameters
     ----------
     content_rows : pd.DataFrame
-        The content series' rows of both kinds (``content_series.content_rows``
+        The content series' rows of both kinds (``content_cohort.content_rows``
         after ``content_cohort.leave_out_not_at_risk``, each kind's sessions
         concatenated): nine rows per event.
 

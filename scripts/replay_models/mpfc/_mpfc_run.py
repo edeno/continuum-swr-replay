@@ -380,7 +380,7 @@ def real_day_rows(
     theirs: the rate design's in-visit bins with no event counted
     (``visit_cohort.cohort_rows``) and their visit table
     (``visit_covariates``); the content rows of both kinds
-    (``content_series.content_rows``, with ``len`` read against the median
+    (``content_cohort.content_rows``, with ``len`` read against the median
     log duration over every analyzed epoch's events) less the events the rate
     design does not count (``content_cohort.leave_out_not_at_risk`` on
     ``visit_cohort.not_at_risk_starts``); the SWR source's intervals and the
@@ -402,9 +402,6 @@ def real_day_rows(
     from continuum_swr_replay.analysis.event_tables import prepare_data
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         visit_covariates,
     )
@@ -450,7 +447,7 @@ def real_day_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
         ).rows
         visits = visit_covariates(bins, experiences, qvals)
-        cohort = cs.content_rows(
+        cohort = cc.content_rows(
             of(tables["event_arm_table"], key),
             {key: experiences},
             visits,

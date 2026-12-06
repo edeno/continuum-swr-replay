@@ -30,52 +30,6 @@ def test_a_model_in_order_is_built():
     assert cs.ContentModel("x", "question", "?", terms, None).terms == terms
 
 
-def test_previous_only_when_it_differs_from_current() -> None:
-    role = cs.assign_roles(
-        np.array([1, 2, 1, 2, 7]),
-        np.array([1.0, 1.0, 1.0, 1.0, 1.0]),
-        np.array([2.0, 2.0, 1.0, np.nan, 7.0]),
-    )
-    assert role.tolist() == ["current", "previous", "current", "other_leaf", "trunk"]
-
-
-def _candidates(n_events: int = 2) -> pd.DataFrame:
-    """Nine rows per event, the current arm 1, the shares even."""
-    return pd.DataFrame(
-        {
-            cs.UNIT: np.repeat([f"e{i}" for i in range(n_events)], 9),
-            cs.ARM: np.tile(np.arange(9), n_events),
-            "occupancy_well_arm": 1.0,
-            cs.RESPONSE: 1.0 / 9.0,
-        }
-    )
-
-
-def test_well_formed_candidates_pass() -> None:
-    cs.check_candidates(_candidates())
-
-
-@pytest.mark.parametrize(
-    "change, match",
-    [
-        (
-            lambda t: t.assign(candidate_arm=t[cs.ARM].replace({8: -1})),
-            "outside the nine",
-        ),
-        (
-            lambda t: t[~((t[cs.UNIT] == t[cs.UNIT].iloc[0]) & (t[cs.ARM] == 3))],
-            "exactly one row",
-        ),
-        (lambda t: t.assign(occupancy_well_arm=6.0), "leaf arm of the visited well"),
-        (lambda t: t.assign(arm_fraction=0.2), "sum to one"),
-    ],
-)
-def test_the_track_rules_are_checked(change, match) -> None:
-    """A junction place bin is not an arm; each well touches one leaf arm."""
-    with pytest.raises(ValueError, match=match):
-        cs.check_candidates(change(_candidates()))
-
-
 def _random_session(seed: int, n_events: int = 200) -> pd.DataFrame:
     """One session's rows of both kinds, events in time order without overlap,
     the rows shuffled."""

@@ -4,7 +4,7 @@ diagram of the supplement to Figure 5.
 
 Each rewarded visit of the stretch holds four events (an SWR event at 2 and
 at 4 s after its poke-in, a No SWR event at 3 and at 6 s), each with nine
-rows, one per arm, in the columns of ``content_series.content_rows``. An
+rows, one per arm, in the columns of ``content_cohort.content_rows``. An
 event's content is on one arm (share 1), except the second SWR event of a
 visit, split 0.6 and 0.4 between two arms. The posterior puts its mass at the
 animal's position, and on the event's arm during each event.
@@ -15,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders.constants import (
@@ -83,10 +84,10 @@ def content_rows(stretch) -> pd.DataFrame:
                         if not earlier
                         else (0.5 if visits.loc[earlier[-1], "rewarded"] else -0.5)
                     ),
-                    cs.LEFT_PATCH: float(
+                    cc.LEFT_PATCH: float(
                         leaf and i >= 7 and WELL_PATCH_MAPPING[arm] == 2
                     ),
-                    cs.OTH: float(role == "other_leaf"),
+                    cc.OTH: float(role == "other_leaf"),
                     cs.VALUE_ARM: 0.1 * arm if leaf else 0.0,
                     cs.UNCERT_ARM: 0.01 * arm if leaf else 0.0,
                     cs.SINCE_VISIT: (

@@ -99,10 +99,10 @@ def _bins(event_arms, experiences, key, kind) -> vr.CohortRows:
             cs.VISIT: visit,
             cs.ARRIVAL: events[cs.ARRIVAL].to_numpy(dtype=float),
             cs.LEAVING: events[cs.LEAVING].to_numpy(dtype=float),
-            cs.VISIT_REWARDED: experiences[key]["is_reward"].to_numpy(dtype=float)[
+            cc.VISIT_REWARDED: experiences[key]["is_reward"].to_numpy(dtype=float)[
                 visit
             ],
-            cs.REWARD: (start >= pump).astype(float),
+            cc.REWARD: (start >= pump).astype(float),
         }
     )
     return vr.CohortRows(kind, rows, {})
