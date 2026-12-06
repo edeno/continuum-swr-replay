@@ -950,7 +950,7 @@ Tetrode participation and spike rate of each non-local event, against Local rest
 
 Held-out spike evidence for each decoder state, on every canonical HPC decode.
 
-`caveats`, `require_cpu`, `decode_files`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `stored_log_likelihood`, `relative_error`, `output_paths`, `LabelSet`, `label_probabilities`, `checked_halves`, `time_held_out_record`, `epoch_table`, `label_set_table`, `run_settings`, `run_epoch`, `run_epochs`, `figure_bouts`, `figure_calibration`, `figure_silence`, `write_csv`, `readme`, `summarize`, `build_parser`, `resummarize`, `main`
+`caveats`, `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch`, `run_epochs`, `write_csv`, `readme`, `summarize`, `build_parser`, `resummarize`, `main`
 
 ### `scripts/event_evidence/score_event_likelihood_advantage.py`
 
@@ -1077,6 +1077,12 @@ Count the non-local events, and those with no SWR, at other settings of the even
 Rebuild the canonical tables, in dependency order.
 
 `Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `print_plan`, `main`
+
+### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/epoch.py`
+
+One epoch's held-out spike evidence: its per-window table and validation record.
+
+`decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `label_set_table`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/evidence.py`
 

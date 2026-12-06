@@ -57,10 +57,6 @@ Per epoch (a dask CPU worker each):
    from the fold model without its center bin (``held_out_evidence``), so a
    window's own spikes are not in the model that scores it.
 
-``epoch_table`` and ``run_epoch`` also take other label sets (``LabelSet``):
-labels from another decode, scored by chosen tetrode pairs, their rows stacked
-(Task 13's half decodes used this; their runner is removed, see git history).
-
 It writes ``per_epoch/{epoch}_windows.parquet`` (one row per window; columns
 ``runcv_*`` for the primary, time-held-out running-only encoding, ``run_*`` for
 the running-only encoding fit on every running bin and ``can_*`` for the
@@ -114,72 +110,34 @@ import resource
 import sys
 import time as clock
 import traceback
-from collections.abc import Callable, Iterator, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterator
 from datetime import date
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pandas as pd
-from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CV_BLOCK_S,
     ENCODING_HELD_OUT,
-    ENCODING_LABELS,
     EVENT_MARGIN_BINS,
     HALVES_SEED,
-    MIN_BIN_WINDOWS,
-    PRIMARY_ENCODING,
-    PROBABILITY_BIN_LABELS,
-    STATES,
     UNDERFLOW_OCCUPANCY_FLOOR,
-    analyzed_regimes,
-    bout_animal_summaries,
-    build_windows,
     code_version,
-    encoding_comparison,
-    encoding_inputs,
-    event_likelihood,
-    held_out_evidence,
-    interior_bin_mask,
-    keyed_rng,
-    load_detector,
-    nearest_interior_bins,
-    paired_bouts,
-    per_tetrode_terms,
-    running_only_masks,
-    saved_decode_masks,
-    spikes_in_bins,
-    subnormal_occupancy_bin_mask,
     summarize_state_evidence,
-    tetrode_halves,
-    time_folds,
-    training_spike_bins,
-    window_evidence,
-    window_folds,
+)
+from continuum_swr_replay.analysis.event_evidence.state_evidence.epoch import (
+    SEED,
+    decode_files,
+    epoch_table,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
     load_marks_and_training_mask,
-    refit_encoding,
 )
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.decoding.encoding_model import (
-    interior_bin_distances_cm,
-)
-from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.decoding.identifiers import (
-    parse_epoch_identifier,
-)
-from continuum_swr_replay.decoding.results import (
-    ENCODING_KEY,
-    open_results,
-)
-from continuum_swr_replay.intervals import sample_step
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     ROOT_DIR,
@@ -208,25 +166,13 @@ from continuum_swr_replay.tables.io import (
     write_atomically,
     write_table,
 )
+from continuum_swr_replay.visualization.state_evidence_panels import (
+    figure_bouts,
+    figure_calibration,
+    figure_silence,
+)
 
 PRODUCED_BY = produced_by(__file__)
-SEED = 20261004
-"""Names every window and partner draw, with the epoch id."""
-N_STORED_CHECK_BINS = 2000
-LIBRARY_CHECK_BINS = 200
-STORED_MAX_REL = 1e-3
-"""The decode's float32 GPU log-likelihood against these CPU terms: 3.6e-5 at
-most on the prototype's pilot; a mark the decode did not use moves it by far more."""
-LIBRARY_MAX_REL = 1e-3
-"""The library's likelihood reads the decode's stored summed ground intensity,
-computed on its GPU; the terms recompute it on the CPU. On the pilot they
-differ by up to 7.9e-5 (canonical encoding; 2e-7 for the CPU-fit running-only
-one), so a tighter bound would fail an epoch on float error alone."""
-PROBABILITY_SUM_TOLERANCE = 1e-3
-PROBABILITY_COLUMNS = [f"{state.replace(' ', '_')}_prob" for state in STATES]
-SHARED_COLUMNS = ["n_spikes", "n_tetrodes", "animal_center_bin", "has_loc_partner"]
-ENCODINGS = tuple(ENCODING_LABELS)
-"""The evidence column prefixes, the primary (time-held-out) encoding first."""
 
 CAVEATS = [
     "Encodings, by column prefix: "
@@ -341,16 +287,6 @@ def require_cpu() -> None:
         raise RuntimeError(f"JAX's default backend is {jax.default_backend()!r}")
 
 
-def decode_files(epoch_id: str, decode_dir: Path) -> dict[str, Path]:
-    """The canonical decode's three files for an epoch (``decode_paths``)."""
-    paths = decode_paths(epoch_id, decode_dir)
-    return {
-        "data_over_time": paths.data_over_time,
-        "detector": paths.detector,
-        "results": paths.results,
-    }
-
-
 def decode_file_stats(epoch_id: str, decode_dir: Path) -> dict[str, dict]:
     """Each present decode file's path, size and ``mtime_ns``, by file name."""
     stats = {}
@@ -410,502 +346,12 @@ def canonical_epochs(decode_dir: Path) -> list[str]:
     ]
 
 
-def stored_log_likelihood(
-    path: Path, time_bins: NDArray, interior: NDArray[np.bool_]
-) -> NDArray:
-    """The decode's stored Non-Local Continuous log-likelihood on some bins.
-
-    Returns
-    -------
-    ndarray, shape (n_bins, n_interior_bins)
-        The prior-excluded clusterless log-likelihood the decode used.
-    """
-    with open_results(path) as results:
-        state = results["state"].values
-        idx = np.flatnonzero(state == "Non-Local Continuous")
-        if idx.size != interior.size or not (np.diff(idx) == 1).all():
-            raise ValueError(f"unexpected state_bins layout in {path}")
-        stored = (
-            results["log_likelihood"]
-            .isel(time=np.asarray(time_bins), state_bins=slice(idx[0], idx[-1] + 1))
-            .values
-        )
-    return np.asarray(stored, dtype=np.float64)[:, interior]
-
-
-def relative_error(mine: NDArray, reference: NDArray) -> dict:
-    """Max absolute and relative (to max(1, |reference|)) difference."""
-    diff = np.abs(mine - reference)
-    return {
-        "max_abs": float(diff.max()),
-        "max_rel": float((diff / np.maximum(1.0, np.abs(reference))).max()),
-    }
-
-
 # --- one epoch -----------------------------------------------------------------------------
 def output_paths(epoch_id: str, output_dir: Path) -> dict[str, Path]:
     return {
         "windows": output_dir / "per_epoch" / f"{epoch_id}_windows.parquet",
         "validation": output_dir / "per_epoch" / f"{epoch_id}_validation.json",
     }
-
-
-@dataclass(frozen=True)
-class LabelSet:
-    """Where one set of windows' state labels comes from, and which runs score it.
-
-    The default is Task 12's: the canonical decode's labels, scored by every
-    seeded partition in both directions. Labels from a decode that saw one half
-    S alone (Task 13's half decodes) are scored by its own
-    half C only: ``halves=[(S, C)]`` and ``both_directions=False``.
-
-    Attributes
-    ----------
-    name : str
-        Keys the set's checks in the validation record.
-    probabilities : ndarray, shape (n_time, 4), optional
-        State probabilities in ``STATES`` order; None for the canonical
-        decode's own.
-    time : ndarray, shape (n_time,), optional
-        Their time axis, which must be the decode's; required with
-        ``probabilities``.
-    halves : sequence of (ndarray, ndarray), optional
-        The tetrode pairs that score; None for the seeded partitions,
-        ``tetrode_halves(n_tetrodes, seed=HALVES_SEED)``.
-    both_directions : bool
-        ``window_evidence``'s: False when each pair's first half made the labels.
-    columns : mapping
-        Constant columns put on the set's rows, after ``animal``.
-    """
-
-    name: str = "all"
-    probabilities: NDArray | None = None
-    time: NDArray | None = None
-    halves: Sequence[tuple[NDArray, NDArray]] | None = None
-    both_directions: bool = True
-    columns: Mapping[str, Any] = field(default_factory=dict)
-
-
-def label_probabilities(label_set: LabelSet, time: NDArray) -> NDArray:
-    """A label set's state probabilities, checked against the decode's time axis.
-
-    Raises
-    ------
-    ValueError
-        Its axis is not the decode's, or its probabilities are not finite rows
-        of four summing to 1.
-    """
-    if label_set.time is None or not np.array_equal(
-        np.asarray(label_set.time, dtype=float), time
-    ):
-        raise ValueError(f"{label_set.name}: its time axis is not the decode's")
-    probabilities = np.asarray(label_set.probabilities, dtype=float)
-    if probabilities.shape != (time.size, len(STATES)):
-        raise ValueError(f"{label_set.name}: probabilities are {probabilities.shape}")
-    worst = float(np.max(np.abs(probabilities.sum(1) - 1.0)))
-    if not np.isfinite(probabilities).all() or worst > PROBABILITY_SUM_TOLERANCE:
-        raise ValueError(
-            f"{label_set.name}: state probabilities are invalid (max |sum - 1| {worst})"
-        )
-    return probabilities
-
-
-def checked_halves(
-    halves: Sequence[tuple[NDArray, NDArray]], n_tetrodes: int
-) -> list[tuple[NDArray, NDArray]]:
-    """Tetrode pairs as int arrays: each two disjoint, non-empty sets of tetrodes."""
-    out = []
-    for first, second in halves:
-        pair = (np.asarray(first, dtype=np.int64), np.asarray(second, dtype=np.int64))
-        joined = np.concatenate(pair)
-        if (
-            not (pair[0].size and pair[1].size)
-            or np.unique(joined).size != joined.size
-            or joined.min() < 0
-            or joined.max() >= n_tetrodes
-        ):
-            raise ValueError(
-                f"a tetrode pair must be two disjoint, non-empty sets below {n_tetrodes}"
-            )
-        out.append(pair)
-    return out
-
-
-def time_held_out_record(
-    windows: pd.DataFrame, cv: pd.DataFrame, in_span: dict[int, NDArray]
-) -> dict:
-    """How much of each window the time-held-out model that scores it was fit on."""
-    s, e = windows.s.to_numpy(), windows.e.to_numpy()
-    scoring = 1 - cv.cv_fold.to_numpy()
-    touching = np.where(scoring == 0, in_span[0][e + 1] - in_span[0][s],
-                        in_span[1][e + 1] - in_span[1][s]) > 0  # fmt: skip
-    straddling = cv.cv_insample_share.to_numpy() > 0
-    return {
-        "block_s": CV_BLOCK_S,
-        "windows": len(windows),
-        "straddling_windows": int(straddling.sum()),
-        "straddling_share": float(straddling.mean()),
-        "windows_with_bins_in_the_scoring_models_spikes": int(touching.sum()),
-    }
-
-
-def epoch_table(
-    epoch_id: str,
-    decode_dir: Path,
-    load_inputs: Callable[[str], dict],
-    log: Callable[[str], None],
-    label_sets: Sequence[LabelSet] | None = None,
-) -> tuple[pd.DataFrame, dict]:
-    """One epoch's per-window table and its validation record.
-
-    Each of ``label_sets`` (default: the canonical decode's labels,
-    ``LabelSet()``) has its own windows and evidence, and the rows of every set
-    are stacked. The encodings, their terms and their checks are shared. With
-    the default the record holds ``time_held_out`` and ``windows`` at its top
-    level; otherwise it holds them per set, under ``label_sets``.
-
-    Raises
-    ------
-    ValueError
-        A check failed; the message says which.
-    """
-    sets = [LabelSet()] if label_sets is None else list(label_sets)
-    if not sets or len({label_set.name for label_set in sets}) != len(sets):
-        raise ValueError("the label sets need distinct names")
-    checks: dict[str, Any] = {}
-    files = decode_files(epoch_id, decode_dir)
-    # a decode made with the configured source's masks, before anything loads
-    decode_masks = saved_decode_masks(files["results"])
-    saved = pd.read_pickle(files["data_over_time"])
-    # every event the decoder labeled, the ones the analyzed-time rule drops
-    # too: decoded non-local content stays out of the running-only encodings
-    in_event = (
-        analyzed_time.with_swr_source(saved, drop_masked_events=False)[
-            "non_local_event"
-        ].to_numpy()
-        > 0
-    )
-    dot = analyzed_time.with_swr_source(saved)
-    del saved
-    excluded = analyzed_time.excluded_intervals_of(dot)
-    time = dot.index.to_numpy(dtype=float)
-    speed = dot["head_speed"].to_numpy(dtype=float)
-    linear = dot["linear_position"].to_numpy(dtype=float)
-    position = dot[["head_position_x", "head_position_y"]].to_numpy(dtype=float)
-    probabilities = dot[PROBABILITY_COLUMNS].to_numpy(dtype=float)
-    del dot
-    worst = float(np.max(np.abs(probabilities.sum(1) - 1.0)))
-    if not np.isfinite(probabilities).all() or worst > PROBABILITY_SUM_TOLERANCE:
-        raise ValueError(f"state probabilities are invalid (max |sum - 1| {worst})")
-    bin_s = sample_step(time)
-    checks["decode"] = {
-        "decode_dir": str(decode_dir),
-        "decode_masks": decode_masks,
-        "n_time": int(time.size),
-        "bin_s": bin_s,
-        "max_abs_probability_sum_error": worst,
-    }
-
-    # windows: a bin with no finite position, or in excluded time, is in no regime
-    regime, in_excluded = analyzed_regimes(time, speed, linear, excluded)
-    checks["decode"]["excluded_bins"] = int(in_excluded.sum())
-    windows: dict[str, pd.DataFrame] = {}
-    for label_set in sets:
-        labels = (
-            probabilities
-            if label_set.probabilities is None
-            else label_probabilities(label_set, time)
-        )
-        windows[label_set.name] = build_windows(labels, regime, seed=(SEED, epoch_id))
-        log(f"{label_set.name}: {len(windows[label_set.name])} windows")
-
-    detector = load_detector(epoch_id, decode_dir)
-    stored = detector.encoding_model_[ENCODING_KEY]
-    environment = stored["environment"]
-    interior = interior_bin_mask(environment)
-    centers = np.asarray(environment.place_bin_centers_)[interior]
-    distance = interior_bin_distances_cm(environment)
-    no_spike_rate = float(detector.no_spike_rate)
-    # real bins whose stored occupancy is a float32 subnormal or tiny: the CPU
-    # rebuild is not the decode there (D1), so no check compares them and no
-    # encoding picks them (an exact 0 is not one: both devices agree)
-    left_out = subnormal_occupancy_bin_mask(
-        stored["occupancy"], environment, floor=UNDERFLOW_OCCUPANCY_FLOOR
-    )
-    kept = ~left_out
-    checks["underflowed_bins"] = {
-        "floor": UNDERFLOW_OCCUPANCY_FLOOR,
-        "n": int(left_out.sum()),
-        "bins": np.flatnonzero(left_out).tolist(),
-    }
-    if left_out.any():
-        log(f"{left_out.sum()} real place bins left out: stored occupancy above 0 "
-            f"and below {UNDERFLOW_OCCUPANCY_FLOOR:g}")  # fmt: skip
-    checks["decode"].update(
-        no_spike_rate=no_spike_rate,
-        sampling_frequency=float(detector.sampling_frequency),
-        n_place_bins=int(interior.size),
-        n_real_place_bins=int(interior.sum()),
-    )
-
-    # every bin a window of any set scores, and its animal position
-    scored = np.zeros(time.size + 1, dtype=np.int64)
-    for table in windows.values():
-        np.add.at(scored, table.s.to_numpy(), 1)
-        np.add.at(scored, table.e.to_numpy() + 1, -1)
-    in_window = np.cumsum(scored[:-1]) > 0
-    animal = np.full(time.size, -1, dtype=np.int64)
-    animal[in_window] = nearest_interior_bins(environment, linear[in_window])
-
-    # the decode's marks: same axis, and the stored encoding model refits exactly
-    inputs = load_inputs(epoch_id)
-    if not np.array_equal(inputs["time"], time):
-        raise ValueError("the loader's time axis is not the decode's (a stale decode?)")
-    spike_times, marks = inputs["spike_times"], inputs["marks"]
-    same = encoding_comparison(
-        refit_encoding(
-            detector, time, position, spike_times, marks, inputs["is_training"]
-        ),
-        stored,
-    )
-    checks["canonical_refit"] = same
-    if not same["same_n_encoding_spikes"] or any(
-        same[k] != 0.0
-        for k in (
-            "max_abs_encoding_positions",
-            "max_abs_encoding_marks",
-            "max_abs_mean_rates",
-        )
-    ):
-        raise ValueError(
-            "refitting with the decode's training bins (hpc_decode_masks) does not "
-            f"reproduce the stored encoding model, so the marks are not the "
-            f"decode's, or it was decoded under other masks: {same}"
-        )
-
-    # the running-only encodings, checked against the library's padding
-    folds = time_folds(time, CV_BLOCK_S)
-    masks, checks["running_only"] = running_only_masks(
-        time, speed, position, in_event, folds, is_missing=inputs["is_missing"]
-    )
-    in_span = {
-        f: np.r_[0, np.cumsum(training_spike_bins(time, position, masks[f"runcv{f}"]))]
-        for f in (0, 1)
-    }
-    cv = {name: window_folds(table, folds) for name, table in windows.items()}
-    held_out = {
-        name: time_held_out_record(windows[name], cv[name], in_span) for name in windows
-    }
-    if label_sets is None:
-        checks["time_held_out"] = held_out[sets[0].name]
-
-    # the spikes of every scored bin, of the stored-likelihood sample and of
-    # the library check's block
-    stream = keyed_rng((SEED, epoch_id), "checks")
-    block_start = int(stream.integers(0, time.size - LIBRARY_CHECK_BINS))
-    block = np.arange(block_start, block_start + LIBRARY_CHECK_BINS)
-    needed = in_window.copy()
-    needed[block] = True
-    kept_times, kept_marks = spikes_in_bins(spike_times, marks, time, needed)
-    checks["terms"] = {
-        "n_tetrodes": len(spike_times),
-        "n_spikes_in_epoch": [int(np.asarray(x).size) for x in spike_times],
-    }
-
-    # each encoding in turn: its terms, their checks and every set's evidence;
-    # the canonical one first, as the stored likelihood checks the marks
-    halves = {
-        label_set.name: (
-            tetrode_halves(len(spike_times), seed=HALVES_SEED)
-            if label_set.halves is None
-            else checked_halves(label_set.halves, len(spike_times))
-        )
-        for label_set in sets
-    }
-    evidence: dict[str, dict[str, pd.DataFrame]] = {name: {} for name in windows}
-    checks["library_log_likelihood"] = {}
-    for name in ("can", "run", "runcv0", "runcv1"):
-        if name == "can":
-            encoding = stored
-        else:
-            encoding = refit_encoding(
-                detector, time, position, spike_times, marks, masks[name]
-            )
-            checks["running_only"][name]["n_encoding_spikes"] = [
-                len(x) for x in encoding["encoding_positions"]
-            ]
-        started = clock.perf_counter()
-        terms = per_tetrode_terms(encoding, kept_times, kept_marks, time, centers)
-        log(f"{name} terms: {terms.time_bin.size} spikes, "
-            f"{clock.perf_counter() - started:.0f} s")  # fmt: skip
-        if name == "can":
-            checks["terms"]["n_spikes_scored"] = int(terms.time_bin.size)
-            # check 1: the summed canonical terms are the decode's stored likelihood
-            spiky = np.unique(terms.time_bin[in_window[terms.time_bin]])
-            sample = np.sort(
-                stream.choice(
-                    spiky, min(N_STORED_CHECK_BINS, spiky.size), replace=False
-                )
-            )
-            stored_check = relative_error(
-                terms.log_likelihood(sample)[:, kept],
-                stored_log_likelihood(files["results"], sample, interior)[:, kept],
-            )
-            checks["stored_log_likelihood"] = {
-                "n_bins": int(sample.size),
-                **stored_check,
-            }
-            if stored_check["max_rel"] > STORED_MAX_REL:
-                raise ValueError(
-                    "the summed per-tetrode terms do not reproduce results.nc: "
-                    f"{stored_check}"
-                )
-        # check 2: the terms are the library's likelihood under this encoding
-        # (the final row of a window's own decode holds no spike, so it is left out)
-        library, _, _ = event_likelihood(
-            int(block[0]), int(block[-1]), time, linear, spike_times, marks,
-            encoding_inputs(encoding)["encargs"],
-        )  # fmt: skip
-        error = relative_error(
-            terms.log_likelihood(block)[:-1][:, kept], library[:-1][:, kept]
-        )
-        checks["library_log_likelihood"][name] = {
-            "n_bins": int(block.size - 1),
-            **error,
-        }
-        if error["max_rel"] > LIBRARY_MAX_REL:
-            raise ValueError(
-                f"{name} terms differ from the library's likelihood: {error}"
-            )
-        started = clock.perf_counter()
-        for label_set in sets:
-            evidence[label_set.name][name] = window_evidence(
-                terms, windows[label_set.name], animal, distance,
-                halves[label_set.name], both_directions=label_set.both_directions,
-                left_out_bins=left_out, no_spike_rate=no_spike_rate,
-                seed=(SEED, epoch_id),
-            )  # fmt: skip
-        log(f"{name} evidence: {clock.perf_counter() - started:.0f} s")
-        del terms, encoding
-
-    tables, per_set = [], {}
-    for label_set in sets:
-        table, record = label_set_table(
-            epoch_id,
-            label_set,
-            windows[label_set.name],
-            cv[label_set.name],
-            evidence.pop(label_set.name),
-            halves=halves[label_set.name],
-            time=time,
-            speed=speed,
-            centers_cm=np.asarray(environment.place_bin_centers_).ravel()[interior],
-            rho=no_spike_rate * bin_s,
-        )
-        tables.append(table)
-        per_set[label_set.name] = record
-    if label_sets is None:
-        checks["windows"] = per_set[sets[0].name]
-        return tables[0], checks
-    checks["label_sets"] = {
-        label_set.name: {
-            "columns": dict(label_set.columns),
-            "both_directions": label_set.both_directions,
-            "halves": [
-                [first.tolist(), second.tolist()]
-                for first, second in halves[label_set.name]
-            ],
-            "time_held_out": held_out[label_set.name],
-            "windows": per_set[label_set.name],
-        }
-        for label_set in sets
-    }
-    return pd.concat(tables, ignore_index=True), checks
-
-
-def label_set_table(
-    epoch_id: str,
-    label_set: LabelSet,
-    windows: pd.DataFrame,
-    cv: pd.DataFrame,
-    evidence: dict[str, pd.DataFrame],
-    *,
-    halves: Sequence[tuple[NDArray, NDArray]],
-    time: NDArray,
-    speed: NDArray,
-    centers_cm: NDArray,
-    rho: float,
-) -> tuple[pd.DataFrame, dict]:
-    """One label set's rows, and what its windows are.
-
-    The primary ``runcv`` evidence takes each window from the fold model
-    without its center bin (``held_out_evidence``). Two identities the evidence
-    must meet are recorded: every encoding scored the same spikes and partners,
-    and a silent window's No-Spike log-ratio is E_C minus the scoring halves'
-    silence rate (their mean size over the runs times rho times the bins).
-    """
-    evidence["runcv"] = held_out_evidence(
-        [evidence.pop("runcv0"), evidence.pop("runcv1")], cv.cv_fold.to_numpy()
-    )
-    shared = evidence[PRIMARY_ENCODING][SHARED_COLUMNS]
-    if any(not shared.equals(evidence[name][SHARED_COLUMNS]) for name in ENCODINGS):
-        raise ValueError("the encodings scored different spikes or partners")
-    columns = [
-        evidence[name].drop(columns=SHARED_COLUMNS).add_prefix(f"{name}_")
-        for name in ENCODINGS
-    ]
-    table = pd.concat([windows, cv, shared, *columns], axis=1)
-    s, e = windows.s.to_numpy(), windows.e.to_numpy()
-    cumulative_speed = np.r_[0.0, np.cumsum(np.where(np.isfinite(speed), speed, 0.0))]
-    table.insert(0, "epoch_id", epoch_id)
-    table.insert(1, "animal", parse_epoch_identifier(epoch_id).animal)
-    for k, (column, value) in enumerate(label_set.columns.items()):
-        table.insert(2 + k, column, value)
-    table["start_time"] = time[s]
-    table["mean_speed"] = (cumulative_speed[e + 1] - cumulative_speed[s]) / (e - s + 1)
-    table["animal_center_cm"] = centers_cm[table.animal_center_bin.to_numpy()]
-
-    # what the windows are, and the No-Spike identity
-    scoring_sizes = [len(second) for _, second in halves]
-    if label_set.both_directions:
-        scoring_sizes += [len(first) for first, _ in halves]
-    silent = table.n_spikes == 0
-    identity = table[f"{PRIMARY_ENCODING}_ns_logratio"] - (
-        table[f"{PRIMARY_ENCODING}_ns_expected"]
-        - np.mean(scoring_sizes) * rho * table.n_bins
-    )
-    no_spike_bouts = table[(table.kind == "bout") & (table.state == "No-Spike")]
-    record = {
-        "n": table.groupby(["kind", "state", "regime"]).size().to_dict(),
-        "n_found": (
-            table[table.kind == "bout"]
-            .groupby(["state", "regime"])
-            .n_found.first()
-            .to_dict()
-        ),
-        "without_loc_partner": int((~table.has_loc_partner).sum()),
-        "no_spike_bouts": len(no_spike_bouts),
-        "no_spike_bouts_with_any_spike": int((no_spike_bouts.n_spikes > 0).sum()),
-        "silent_ns_logratio_identity_max_abs": (
-            float(identity[silent].abs().max()) if silent.any() else None
-        ),
-    }
-    record["n"] = {"|".join(k): v for k, v in record["n"].items()}
-    record["n_found"] = {"|".join(k): v for k, v in record["n_found"].items()}
-    if f"{PRIMARY_ENCODING}_mapS_left_out_runs" in table:
-        # windows whose selecting half would have chosen a left-out bin in some
-        # run: scored on the remaining bins, marked here and in the table
-        record["left_out_selection"] = {}
-        for name in ENCODINGS:
-            marked = (
-                table[f"{name}_mapS_left_out_runs"]
-                + table[f"{name}_mapSr_left_out_runs"]
-            ) > 0
-            record["left_out_selection"][name] = {
-                "windows": int(marked.sum()),
-                "bouts": int((marked & (table.kind == "bout")).sum()),
-            }
-    return table, record
 
 
 def run_settings() -> dict:
@@ -948,7 +394,6 @@ def run_epoch(
     code: dict | None = None,
     load_inputs: Callable[[str], dict] = load_marks_and_training_mask,
     log: Callable[[str], None] = print,
-    label_sets: Callable[[str], Sequence[LabelSet]] | None = None,
 ) -> dict:
     """Compute and write one epoch; return its record (strict JSON types).
 
@@ -957,8 +402,7 @@ def run_epoch(
     (its outputs are then removed), else ``"ok"`` with the validation record.
     Every record holds ``code`` (the commit and dirty flag; default this
     work tree's) and ``decode_files`` (``decode_file_stats``, taken before the
-    files are read). ``label_sets`` gives an epoch's label sets
-    (``epoch_table``'s); default the canonical decode's labels alone.
+    files are read).
     """
     require_cpu()
     if code is None:
@@ -978,13 +422,7 @@ def run_epoch(
     started = clock.perf_counter()
     before = resource.getrusage(resource.RUSAGE_SELF)
     try:
-        table, checks = epoch_table(
-            epoch_id,
-            decode_dir,
-            load_inputs,
-            log,
-            None if label_sets is None else label_sets(epoch_id),
-        )
+        table, checks = epoch_table(epoch_id, decode_dir, load_inputs, log)
         write_table(table, paths["windows"])
         record = {"status": "ok", "settings": run_settings(), **stamp, **checks}
     except Exception as error:  # recorded; the run goes on
@@ -1057,275 +495,6 @@ def run_epochs(
 
 
 # --- summary --------------------------------------------------------------------------
-OKABE_ITO = {
-    "bout": "#0072B2",
-    "baseline": "#999999",
-    "runcv": "#009E73",
-    "run": "#000000",
-    "can": "#D55E00",
-}
-BOUT_FIGURE = [
-    ("Local", "runcv_loc_mark", "Local\nanimal vs mismatched position"),
-    ("Non-Local Continuous", "runcv_nl_anim_mark", "NL-Continuous\nMAP_S vs animal"),
-    (
-        "Non-Local Continuous",
-        "runcv_nl_null_mark",
-        "NL-Continuous\nMAP_S vs mismatched MAP",
-    ),
-    ("Non-Local Fragmented", "runcv_nl_anim_mark", "NL-Fragmented\nMAP_S vs animal"),
-    (
-        "Non-Local Fragmented",
-        "runcv_nl_null_mark",
-        "NL-Fragmented\nMAP_S vs mismatched MAP",
-    ),
-    ("No-Spike", "runcv_ns_logratio", "No-Spike\nsilence vs local coding"),
-]
-CALIBRATION_FIGURE = [
-    ("Local", "runcv_loc_mark", "Local\nanimal vs mismatched"),
-    ("Local", "runcv_loc_vs_Sremote_mark", "Local\nanimal vs S's best remote bin"),
-    ("Non-Local Continuous", "runcv_nl_anim_mark", "NL-Continuous\nMAP_S vs animal"),
-    (
-        "Non-Local Continuous",
-        "runcv_nl_null_mark",
-        "NL-Continuous\nMAP_S vs mismatched",
-    ),
-    ("Non-Local Fragmented", "runcv_nl_anim_mark", "NL-Fragmented\nMAP_S vs animal"),
-    (
-        "Non-Local Fragmented",
-        "runcv_nl_null_mark",
-        "NL-Fragmented\nMAP_S vs mismatched",
-    ),
-    ("No-Spike", "runcv_ns_logratio", "No-Spike\nsilence vs local coding"),
-    ("No-Spike", "runcv_ns_silent_frac", "No-Spike\nheld-out half silent"),
-]
-BIN_CENTERS = np.array([0.1, 0.3, 0.5, 0.7, 0.9])
-
-
-def figure_bouts(windows: pd.DataFrame, bouts: pd.DataFrame, path: Path) -> None:
-    """Each state's primary evidence in its confident bouts, animal by animal.
-
-    Per state x regime, two columns: the bouts' values and their paired
-    differences from their matched windows. A dot is one animal's summary
-    (the median of its epochs' medians for a log-likelihood ratio, the mean of
-    its epochs' means for a count, share or distance:
-    ``state_evidence.summary.animal_step``); the diamond is the
-    mean over animals with its 95 % interval, hollow with no bar when there
-    is none; the faint bars are the windows' 5-95 % and 25-75 % ranges.
-
-    Parameters
-    ----------
-    windows : pd.DataFrame
-        The per-window table.
-    bouts : pd.DataFrame
-        :func:`bout_statistics` of it.
-    """
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    paired = paired_bouts(windows)
-    metrics: dict[str, list[str]] = {}
-    for state, metric, _ in BOUT_FIGURE:
-        metrics.setdefault(state, []).append(metric)
-    animals = bout_animal_summaries(windows, metrics=metrics)
-    fig, axes = plt.subplots(
-        2, len(BOUT_FIGURE), figsize=(2.4 * len(BOUT_FIGURE), 6.2), layout="constrained"
-    )
-    for i, regime in enumerate(("immobile", "running")):
-        for j, (state, metric, title) in enumerate(BOUT_FIGURE):
-            ax = axes[i, j]
-            cell = paired[(paired.state == state) & (paired.regime == regime)]
-            value = cell[metric].to_numpy(dtype=float)
-            for x, values in ((0, value), (1, value - cell[f"{metric}_base"])):
-                finite = np.asarray(values, dtype=float)
-                finite = finite[np.isfinite(finite)]
-                if finite.size:
-                    q05, q25, q75, q95 = np.percentile(finite, [5, 25, 75, 95])
-                    ax.vlines(x, q05, q95, color="0.88", lw=1.5, zorder=0)
-                    ax.vlines(x, q25, q75, color="0.78", lw=7, zorder=0)
-            mine = animals[
-                (animals.state == state)
-                & (animals.regime == regime)
-                & (animals.metric == metric)
-            ]
-            for x, column in ((0, "value"), (1, "diff")):
-                ax.scatter(np.full(len(mine), x - 0.15), mine[column], s=12,
-                           color="k", zorder=2)  # fmt: skip
-            row = bouts[
-                (bouts.state == state)
-                & (bouts.regime == regime)
-                & (bouts.metric == metric)
-            ]
-            if len(row) and row.n.iloc[0] > 0:
-                r = row.iloc[0]
-                _plot_estimates(
-                    ax, np.array([0.15, 1.15]),
-                    np.array([r.animal_estimate, r.diff_animal_estimate], float),
-                    np.array([r.animal_ci_lo, r.diff_animal_ci_lo], float),
-                    np.array([r.animal_ci_hi, r.diff_animal_ci_hi], float),
-                    color=OKABE_ITO["bout"], line=False, marker="D", ms=5,
-                )  # fmt: skip
-            ax.axhline(0, color="k", lw=0.6, ls="--")
-            if state == "No-Spike":
-                ax.set_yscale("symlog", linthresh=1.0)
-            ax.set_xticks([0, 1], ["bouts", "bout -\nmatched"], fontsize=7)
-            ax.set_xlim(-0.6, 1.6)
-            ax.tick_params(labelsize=7)
-            ax.set_title(
-                (f"{title}\n" if i == 0 else "")
-                + f"{len(mine)} animals, {len(cell)} bouts",
-                fontsize=7,
-            )
-            if j == 0:
-                ax.set_ylabel(f"{regime}\nheld-out evidence (nats)", fontsize=8)
-    fig.suptitle(
-        "Held-out spike evidence in confident bouts (P > 0.8), against matched "
-        "random windows (same regime, same length)\nTime-held-out running-only "
-        "encoding, spike-mark part; dot = an animal, diamond = mean over animals "
-        "with its 95 % interval; gray = the windows' 5-95 % and 25-75 %",
-        fontsize=9,
-    )
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-def _error_bars(
-    estimate: NDArray, lo: NDArray, hi: NDArray
-) -> tuple[NDArray[np.bool_], list[NDArray]]:
-    """Which points have an interval, and the bar lengths of those that do.
-
-    A point whose interval is NaN gets no bar, rather than a zero-length one
-    that would read as certainty.
-    """
-    has = np.isfinite(lo) & np.isfinite(hi)
-    return has, [(estimate - lo)[has], (hi - estimate)[has]]
-
-
-def _plot_estimates(
-    ax: Any,
-    x: NDArray,
-    estimate: NDArray,
-    lo: NDArray,
-    hi: NDArray,
-    *,
-    color: str,
-    label: str | None = None,
-    line: bool = True,
-    marker: str = "o",
-    ms: float = 3.0,
-) -> None:
-    """Estimates with their intervals; one without an interval is hollow, with no bar."""
-    if line:
-        ax.plot(x, estimate, color=color, lw=1.2)
-    has, yerr = _error_bars(estimate, lo, hi)
-    ax.errorbar(
-        x[has], estimate[has], yerr=yerr, color=color, ls="none", marker=marker,
-        ms=ms, capsize=2, label=label, zorder=3,
-    )  # fmt: skip
-    ax.plot(x[~has], estimate[~has], ls="none", marker=marker, ms=ms, mfc="none",
-            mec=color, zorder=3)  # fmt: skip
-
-
-def figure_calibration(bins: pd.DataFrame, path: Path) -> None:
-    """Epoch-level evidence by the state's probability, with 95 % intervals."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    n = len(CALIBRATION_FIGURE)
-    fig, axes = plt.subplots(2, n, figsize=(2.4 * n, 5.8), layout="constrained")
-    for i, regime in enumerate(("immobile", "running")):
-        for j, (state, metric, title) in enumerate(CALIBRATION_FIGURE):
-            ax = axes[i, j]
-            curve = (
-                bins[
-                    (bins.regime == regime)
-                    & (bins.state == state)
-                    & (bins.metric == metric)
-                ]
-                .set_index("pbin")
-                .reindex(list(PROBABILITY_BIN_LABELS))
-            )
-            ok = (curve.n >= MIN_BIN_WINDOWS).to_numpy()
-            estimate = curve.animal_estimate.to_numpy(dtype=float)[ok]
-            lo = curve.animal_ci_lo.to_numpy(dtype=float)[ok]
-            hi = curve.animal_ci_hi.to_numpy(dtype=float)[ok]
-            _plot_estimates(
-                ax, BIN_CENTERS[ok], estimate, lo, hi, color=OKABE_ITO["bout"]
-            )
-            ax.axhline(0, color="k", lw=0.6, ls="--")
-            if metric.endswith("ns_logratio"):
-                ax.set_yscale("symlog", linthresh=1.0)
-            ax.set_xticks(BIN_CENTERS, PROBABILITY_BIN_LABELS, fontsize=6)
-            ax.tick_params(labelsize=7)
-            ax.set_xlabel(f"mean P({state})", fontsize=7)
-            if i == 0:
-                ax.set_title(title, fontsize=8)
-            if j == 0:
-                ax.set_ylabel(f"{regime}\nheld-out evidence", fontsize=8)
-    fig.suptitle(
-        "Calibration: held-out evidence in random 20 ms windows against the state's "
-        "mean posterior\nMean over animals of each animal's median epoch bin median "
-        "(log-likelihood ratios) or mean epoch bin mean (shares); 95 % "
-        "nested-bootstrap interval; "
-        f"bins with < {MIN_BIN_WINDOWS} windows omitted",
-        fontsize=9,
-    )
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
-def figure_silence(silence: pd.DataFrame, path: Path) -> None:
-    """P(held-out half silent | selecting half silent) against local coding."""
-    import matplotlib
-
-    matplotlib.use("Agg")
-    import matplotlib.pyplot as plt
-
-    fig, axes = plt.subplots(1, 2, figsize=(9.0, 3.8), layout="constrained")
-    for ax, regime in zip(axes, ("immobile", "running"), strict=True):
-        by_bin = silence[
-            (silence.regime == regime) & (silence.state == "P(No-Spike) bin")
-        ]
-        by_bin = by_bin.set_index("pbin").reindex(list(PROBABILITY_BIN_LABELS))
-        ok = (by_bin.runs_S_silent >= 20).to_numpy()
-        y = by_bin.obs_animal_estimate.to_numpy(dtype=float)[ok]
-        lo = by_bin.obs_animal_ci_lo.to_numpy(dtype=float)[ok]
-        hi = by_bin.obs_animal_ci_hi.to_numpy(dtype=float)[ok]
-        _plot_estimates(
-            ax, BIN_CENTERS[ok], y, lo, hi, color=OKABE_ITO["bout"],
-            label="observed", ms=3.5,
-        )  # fmt: skip
-        for prefix, label in ENCODING_LABELS.items():
-            ax.plot(
-                BIN_CENTERS[ok], by_bin[f"pred_{prefix}_animal_estimate"].to_numpy()[ok],
-                color=OKABE_ITO[prefix], ls=":", lw=1.2,
-                label=f"local coding, {label}",
-            )  # fmt: skip
-        every = silence[(silence.regime == regime) & (silence.state == "all windows")]
-        if len(every):
-            ax.axhline(every.obs_animal_estimate.iloc[0], color="k", lw=0.8,
-                       ls="--", label="all windows, observed")  # fmt: skip
-            ax.axhline(every.obs_C_silent.iloc[0], color="0.5", lw=0.8, ls="-.",
-                       label="all windows, P(C silent)")  # fmt: skip
-        ax.set_xticks(BIN_CENTERS, by_bin.index, fontsize=7)
-        ax.set_ylim(0, 1.02)
-        ax.set_xlabel("mean P(No-Spike) in the 20 ms window", fontsize=8)
-        ax.set_title(regime, fontsize=9)
-        ax.tick_params(labelsize=7)
-    axes[0].set_ylabel("P(held-out half C silent | S silent)", fontsize=8)
-    axes[0].legend(fontsize=6.5, frameon=False, loc="upper left")
-    fig.suptitle(
-        "Held-out coordinated silence (random 20 ms windows): mean over animals, "
-        "95 % nested-bootstrap interval",
-        fontsize=9,
-    )
-    fig.savefig(path, dpi=150)
-    plt.close(fig)
-
-
 def write_csv(table: pd.DataFrame, path: Path) -> None:
     """Write ``table`` as CSV through a temporary file."""
 

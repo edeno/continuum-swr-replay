@@ -46,7 +46,7 @@ Step 3: it compares the event inventories of the detectors on the same recording
 
 ## `event_evidence/` — are the events real (Part 2)
 Step 4: it tests, with held-out spikes, whether the decoded events are real; its stored runs are read by the events summary and Figure 2.
-- `run_state_evidence.py` — held-out spike evidence for each decoder state on every canonical HPC decode.
+- `run_state_evidence.py` — held-out spike evidence for each decoder state on every canonical HPC decode: the loop over the epochs, their reuse, the pooled summary and the README; one epoch's table is `analysis/event_evidence/state_evidence/epoch.py`'s, the diagnostic figures `visualization/state_evidence_panels.py`'s.
 - `summarize_state_calibration_in_visits.py` — the held-out state calibration re-summarized over the immobile windows that start inside a well visit, from the stored windows of `run_state_evidence.py` (Figure 2's supplement; nothing decoded again).
 - `split_state_evidence_by_swr.py` — held-out spike evidence of Non-Local bouts, split by SWR coupling, over the bouts that start inside a well visit (it records `cohort_selection.ANALYZED_SUBSET` and the bouts kept and left out in its provenance).
 - `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location.
