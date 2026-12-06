@@ -386,7 +386,7 @@ Canonical event-grain builders: one row per non-local event.
 
 The per-session replay-table build and the corpus-level steps around it.
 
-`session_cache_dir`, `behavioral_context_cache_path`, `load_behavioral_context`, `cached_port_experiences`, `well_visit_times`, `session_cache_record`, `session_cache_staleness`, `time_mask_staleness`, `build_session_tables`, `assemble_canonical_tables`, `standardize_event_arm`
+`build_session_tables`, `assemble_canonical_tables`, `standardize_event_arm`
 
 ### `src/continuum_swr_replay/analysis/event_tables/retrospective_metrics.py`
 
@@ -493,6 +493,12 @@ The interaction (product) design columns, each declared once with its factors.
 Graph-spatial helpers for per-arm predictors and QC metrics.
 
 `dist_to_arm_from_well`, `arm_dist_rank`, `arm_adjacency`, `path_continuity`
+
+### `src/continuum_swr_replay/analysis/behavior/covariates/visit_intervals.py`
+
+An epoch's well-visit intervals, from its cached port experiences, and whether an output was made from the present ones.
+
+`well_visit_times`, `time_mask_staleness`
 
 ### `src/continuum_swr_replay/analysis/behavior/spatial_mapping.py`
 

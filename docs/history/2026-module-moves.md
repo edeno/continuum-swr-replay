@@ -1733,3 +1733,20 @@ commit that moves a class whose instances the pinned runs store adds its row the
 `tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
 in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
 are deleted at the next refit of the series. No class has moved yet.
+
+## The behavioral session cache leaves the table builder, 2026-12-06
+
+`analysis/event_tables/prepare_data.py` built the canonical tables and also read the
+behavioral session cache, so a reader tracing where the well visits came from landed in a
+table builder. The functions moved whole; `prepare_data.py` keeps the build
+(`build_session_tables`, `assemble_canonical_tables`, `standardize_event_arm`). The module
+global `prepare_data.SESSION_CACHE_DIR`, which the table driver and the collinearity check
+assigned, is gone: every reader takes `cache_dir`, which defaults to `session_cache_dir()`,
+and those two scripts pass their `--behavior-cache-dir` down.
+
+| Old module | New home |
+|---|---|
+| `analysis/event_tables/prepare_data.py`: `session_cache_dir`, `PORT_EXPERIENCE_CACHE_COLUMNS`, `OUTCOME_CLOCK_TRIAL_COLUMNS`, `behavioral_context_cache_path`, `_behavioral_cache_version_error`, `_read_cache_entry`, `_cache_entry_problem`, `load_behavioral_context`, `cached_port_experiences`, `session_cache_record`, `session_cache_staleness` | `session_cache.py` (new, a foundation module) |
+| `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
+| `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
+| `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |

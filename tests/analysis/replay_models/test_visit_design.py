@@ -19,9 +19,6 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    cached_port_experiences,
-)
 from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     EVENT_KINDS,
@@ -40,6 +37,9 @@ from continuum_swr_replay.parameters import (
     NON_LOCAL_MIN_GAP_S,
 )
 from continuum_swr_replay.paths import table_path
+from continuum_swr_replay.session_cache import (
+    cached_port_experiences,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from tests.support._visit_design_session import (
     BIN_S,

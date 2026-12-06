@@ -27,9 +27,6 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    cached_port_experiences,
-)
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import (
@@ -55,6 +52,9 @@ from continuum_swr_replay.decoding.identifiers import (
     nwb_file_name,
 )
 from continuum_swr_replay.paths import table_path
+from continuum_swr_replay.session_cache import (
+    cached_port_experiences,
+)
 from tests.support import _visit_rate_cohorts as cohorts
 from tests.support._event_history_simulation import (
     DIP,

@@ -8,7 +8,7 @@ reads them without the decode frames. From each analyzed epoch's decode
   ``quality_metrics.session_decoder_quality`` (the Local-state decoding error
   and the decoder state fractions, moving and immobile; the immobile ones over
   the immobile bins inside a well visit, each epoch's visits from the session
-  cache, ``event_tables.prepare_data.well_visit_times``);
+  cache, ``behavior.covariates.visit_intervals.well_visit_times``);
 - ``calibration.parquet``, one row per epoch and Local-probability bin:
   ``quality_metrics.compute_calibration_curve``.
 
@@ -33,6 +33,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     compute_calibration_curve,
     session_decoder_quality,
@@ -42,10 +45,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_decode_files
 from continuum_swr_replay.decoding.files import (
     data_over_time_suffix,
@@ -54,6 +53,9 @@ from continuum_swr_replay.decoding.files import (
 from continuum_swr_replay.paths import DECODER_QUALITY_DIR, processed_data_dir
 from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 

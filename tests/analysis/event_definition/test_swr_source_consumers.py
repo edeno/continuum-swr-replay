@@ -345,7 +345,12 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     monkeypatch.setattr(
         script,
         "load_behavioral_context",
-        lambda session, from_cache: (pd.DataFrame(), pd.DataFrame(), object(), True),
+        lambda session, from_cache, cache_dir: (
+            pd.DataFrame(),
+            pd.DataFrame(),
+            object(),
+            True,
+        ),
     )
     monkeypatch.setattr(
         script, "build_stop_table", lambda *args, **kwargs: _stop_frame()

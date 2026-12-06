@@ -29,6 +29,7 @@ FOUNDATION = frozenset(
         "paths",
         "pinned_runs",
         "runs",
+        "session_cache",
         "data_types",
         "tables",
     }

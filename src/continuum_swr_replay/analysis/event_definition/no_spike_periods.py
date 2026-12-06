@@ -55,7 +55,7 @@ def no_spike_periods(
         One epoch's decode frame, indexed by time (s), with
         :data:`FRAME_COLUMNS`.
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
-        The epoch's well visits (``prepare_data.well_visit_times``).
+        The epoch's well visits (``visit_intervals.well_visit_times``).
     threshold : float, optional
         The probability a period stays strictly above.
 

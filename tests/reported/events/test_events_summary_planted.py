@@ -40,9 +40,6 @@ from continuum_swr_replay.analysis.event_evidence import (
     restriction_windows,
     tetrode_holdout,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-)
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
@@ -79,6 +76,9 @@ from continuum_swr_replay.reported.events import (
 )
 from continuum_swr_replay.reported.inputs import EventsInputs
 from continuum_swr_replay.reported.values import Summary, Tags, pend, value_factory
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from tests.reported.events.test_reported_events_values import _events
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table

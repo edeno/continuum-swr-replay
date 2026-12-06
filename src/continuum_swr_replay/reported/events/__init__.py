@@ -96,7 +96,7 @@ held-out event run when it read another restriction run, per-bin facts run or
 event table than the current ones (:func:`~continuum_swr_replay.reported.inputs.read_heldout_restriction`); and those
 that read the well visits through the per-bin facts (the time sums inside a
 visit, the held-out events' start, the window counts after a visit) when the
-facts run was not made from the current session cache (``prepare_data.session_cache_staleness``).
+facts run was not made from the current session cache (``session_cache.session_cache_staleness``).
 Every restriction value, over the canonical windows or the held-out events and
 time, is also pending when the restriction run's recorded decode frames or SWR
 source are not the current ones (:func:`~continuum_swr_replay.reported.inputs.restriction_input_staleness`: the
@@ -136,12 +136,14 @@ the event table and the visits and calls each part.
 
 from __future__ import annotations
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import well_visit_times
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
 from continuum_swr_replay.reported.events.cohort import add_cohort

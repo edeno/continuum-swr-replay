@@ -19,11 +19,11 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-)
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM
 from continuum_swr_replay.runs.io import files_sha256
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
+)
 from continuum_swr_replay.tables.io import read_table, write_table
 from scripts.event_evidence import split_state_evidence_by_swr as splitter
 from tests.support._analyzed_epochs import analyze
