@@ -754,7 +754,9 @@ def example_windows(
             time=slice(start, end), states="Local"
         ).mean()
     )
-    if not local > 0.8:  # NaN (no decode bin in the SWR) fails too
+    if (
+        not local > DEFAULT_NON_LOCAL_THRESHOLD
+    ):  # NaN (no decode bin in the SWR) fails too
         raise AssertionError(
             f"the decode is not mostly Local in the Local SWR ({local})"
         )

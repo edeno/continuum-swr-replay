@@ -83,7 +83,7 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import sample_step
-from continuum_swr_replay.parameters import ROOT_DIR
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD, ROOT_DIR
 from continuum_swr_replay.paths import (
     EVENT_PARTICIPATION_DIR,
     PARTICIPATION_NAME,
@@ -223,7 +223,7 @@ def main(argv: list[str] | None = None) -> None:
         "provenance": provenance_record(ROOT_DIR),
         "settings": {
             "seed": SEED,
-            "local_threshold": pt.LOCAL_THRESHOLD,
+            "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
             "margin_s": pt.MARGIN_S,
             "subset": ANALYZED_SUBSET,
             "control_rule": pt.CONTROL_RULE,

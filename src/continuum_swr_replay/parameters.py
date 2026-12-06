@@ -46,8 +46,10 @@ LOCAL_POSITION_STD : float
 PROBABILITY_THRESHOLDS : list
     Probability thresholds for posterior analysis [0.50, 0.80, 0.95].
 DEFAULT_NON_LOCAL_THRESHOLD : float
-    Default probability threshold (0.8) for classifying non-local events; the
-    canonical decode's ``data_over_time`` file is named for it.
+    The probability (0.8) above which the decoder is in a state: the non-local
+    events' threshold on the summed non-local probability, and the one every
+    per-state rule uses (Local, No-Spike, a state's bouts); the canonical
+    decode's ``data_over_time`` file is named for it.
 NON_LOCAL_MINIMUM_DURATION_S : float
     Nominal minimum duration (0.015 s) of a non-local event.
 
@@ -150,7 +152,13 @@ LOCAL_POSITION_STD: Final[float] = 2.5
 PROBABILITY_THRESHOLDS: Final[list[float]] = [0.50, 0.80, 0.95]
 
 DEFAULT_NON_LOCAL_THRESHOLD: Final[float] = 0.8
-"""Default probability threshold for classifying non-local events (0-1)."""
+"""The probability (0-1) above which the decoder is in a state, strictly above.
+
+The non-local events' rule applies it to the summed non-local probability
+(``nonlocal_event_rule``); every rule that calls a time bin Local, No-Spike or
+non-local by its probability uses this one value (``state_by_signal``,
+``no_spike_periods``, ``participation``'s Local rest, the state-evidence
+bouts, Figure 2's Local SWR)."""
 
 NON_LOCAL_MINIMUM_DURATION_S: Final[float] = 0.015
 """Nominal minimum duration (s) of a non-local event.
