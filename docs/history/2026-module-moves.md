@@ -2043,3 +2043,34 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 |---|---|
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
+
+## One rule for a failed epoch in every per-epoch runner, 2026-12-06
+
+The lead's decision on the questions of the runner survey. Behavior changes on purpose; each change has a test that
+failed before it. Branch `runner-rules`.
+
+- **What fails a run.** A record that is not `ok` (`runs.batch.not_ok`, the default of `record_epochs` and
+  `run_epochs_on_cluster`). The SWR, Carey and artifact detectors keep their exception, a `partial` record passes,
+  stated once in `runs.batch.failed_detection`. `run_state_evidence.py` now fails on a `skipped` record (an analyzed
+  epoch missing a decode file), which passed before.
+- **A failed epoch does not stop the run.** `runs.per_epoch_run.attempt` records an epoch that raises; the other
+  epochs run; the manifest is written with the failed epochs' records, in a new `failed` field (only present when an
+  epoch failed), and `n_epochs`/`epochs` count the written epochs; then `exit_if_failed` exits with
+  `N epochs failed: ...`. This applies to the runners that aborted on the first error: `measure_event_speed.py`,
+  `measure_event_start_and_rest_theta.py`, `measure_content_along_arms.py`, `measure_content_mass_along_arms.py`,
+  `measure_ripple_class_structure.py measure` (no manifest), `analysis/event_tables/epoch_counts_run.run` (five
+  counts runners), `measure_brain_state_reference.py`, `sweep_event_rule.py`, `measure_exposure_in_well_visits.py`,
+  `measure_decoder_quality.py`. When every epoch fails there is nothing to write, and the run exits.
+- **Exit code.** `measure_event_gamma.py` and `analyze_event_spike_evidence.py` exit with an error naming the failed
+  epochs (they exited 0).
+- **Unknown epochs.** `measure_event_gamma.py --epoch-id`, `run_state_evidence.py --epochs`,
+  `analyze_event_spike_evidence.py --epoch-identifier(s)` and `measure_decoder_quality.py --epochs` refuse an epoch the
+  register does not analyze, before anything runs, with `runs.io.requested_analyzed`'s message.
+- **Removal.** A run with a failed epoch removes no file: `per_event_run.gather` removes only when every analyzed epoch
+  has an `ok` record; the five per-epoch table writers and `measure_event_gamma.py` only when no epoch failed.
+
+| Old place | New place |
+|---|---|
+| `lambda record: record["status"] == "failed"` in three detection runners | `runs.batch.failed_detection` |
+| `lambda record: record["status"] != "ok"` in two detector-comparison runners | `runs.batch.not_ok` (the default) |
+| (new) | `runs.per_epoch_run.attempt`, `sort_attempts`, `write_measured`, `exit_if_failed` |

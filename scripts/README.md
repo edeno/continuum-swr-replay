@@ -28,10 +28,21 @@ A runner that computes on the CPU says so first thing in its `main`
 of per-epoch records (`run_swr_detection.py`, `run_carey_detection.py`,
 `run_artifact_detection.py`, `run_event_features.py`) runs its epochs with
 `runs.batch.run_epochs_on_cluster`, and `run_inventory_comparison.py`, serial, keeps its
-records with `runs.batch.record_epochs`; each passes its own rule of what fails the run. The
-per-event runners of `event_evidence/` and `measure_content_place_rate.py` write one record per
-epoch and gather the manifest from them (`analysis/event_evidence/per_event_run.run`); the
-counts runners write one table over every epoch (`analysis/event_tables/epoch_counts_run.run`).
+records with `runs.batch.record_epochs`. The per-event runners of `event_evidence/` and
+`measure_content_place_rate.py` write one record per epoch and gather the manifest from them
+(`analysis/event_evidence/per_event_run.run`); the counts runners write one table over every epoch
+(`analysis/event_tables/epoch_counts_run.run`).
+
+**One rule for a failed epoch** (`docs/development.md`, "Reported numbers"). A record that is not
+`ok` fails the run (`runs.batch.not_ok`); the SWR, Carey and artifact detectors keep one exception,
+a `partial` record passes (`runs.batch.failed_detection`). A failed epoch does not stop the run: the
+other epochs run, the manifest is written with the failed epochs' records (in a manifest's `failed`
+field where it held no per-epoch records: the `event_properties/measure_*` runners that write one
+table per epoch, the counts runners, `measure_brain_state_reference.py`, `sweep_event_rule.py`,
+`measure_exposure_in_well_visits.py`, `measure_decoder_quality.py`), and the run exits with
+`N epochs failed: ...` (`runs.per_epoch_run`). A requested epoch the register does not analyze is
+refused before anything runs (`runs.io.requested_analyzed`). Only a complete run, every analyzed
+epoch `ok` and no epoch restriction, removes the files of epochs outside the cohort.
 
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.

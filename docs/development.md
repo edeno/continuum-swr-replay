@@ -580,8 +580,14 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
   a manifest through `runs.io.read_complete_run`. Each refuses an analyzed epoch that is missing and an
   epoch outside the cohort; only a figure's `--draft` reads the analyzed epochs' part of an input that
   holds more (`docs/figure-pipeline.md`). The writers of per-epoch outputs take their epochs from the
-  register, list them in their manifest and, at the end of a complete run, remove the files of epochs
-  outside the cohort. Staleness is one composition, `cohort_selection.output_staleness`, which the
+  register and refuse a requested epoch it does not analyze (`runs.io.requested_analyzed`). They follow
+  one rule for a failed epoch: an epoch whose record is not `ok` fails the run (the SWR, Carey and
+  artifact detectors keep one exception, a `partial` record passes: `runs.batch.failed_detection`); it
+  does not stop the run, whose other epochs run and whose manifest is written with the failed epochs'
+  records, and the run then exits with an error naming them (`runs.per_epoch_run`). At the end of a
+  complete run (every analyzed epoch `ok`, no epoch restriction) a writer of one file per epoch into a
+  shared folder removes the files of epochs outside the cohort; a run with a failed epoch removes
+  nothing. Staleness is one composition, `cohort_selection.output_staleness`, which the
   events summary and the figures share. Not every input
   records the tables it was made from; those have no staleness check
   (`docs/known_issues/reported_statistics_choices.md`, entry A3).
