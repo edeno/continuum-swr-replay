@@ -3,11 +3,11 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "856b9c59a162",
+ "commit": "7c3696cabc24",
  "code": {
-  "head": "856b9c59a16286cc5417e91631b15fb78f832662",
+  "head": "7c3696cabc2444f89f56052ecf7c698296df81ea",
   "python": "3.11",
-  "uv_lock_sha256": "8623c6ae4c053dc8ee334c51aa2c174022d890bc174559be83eb2fab2a011456",
+  "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
   "files": {
    "scripts/reported/summarize.py": {
@@ -95,7 +95,7 @@
     "code_sha256": "29c8f31ea9f348c83f61ec796c29e7cf83438f68d90de0fa2282eccd89417052"
    },
    "src/continuum_swr_replay/analysis/detector_comparison/__init__.py": {
-    "sha256": "740a0a818e3655ee38beb02ab8ef7d184438dfb58801f5b60cc3ea6cac18b927",
+    "sha256": "6806213df3ef63773d45b35f853437ba62fbc8781708b5f796bbdb454fd7037a",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/detector_comparison/heldout.py": {
@@ -115,23 +115,23 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/event_definition/classified_table.py": {
-    "sha256": "7605c50edd4eba0d62b2c76f9337dae93c378dc17b2502ae88bb03a1348f9aff",
-    "code_sha256": "b924e27e78745707f38ed950a7e6805896a1faea0efea344cafc6408c8bbf5b2"
+    "sha256": "90a3b09e79a070f8dd3cb67c1b3453c7eeb92586f227d217033028a0fc5e027c",
+    "code_sha256": "1490dad8113fa3e98d7a555b50179cd397930362786fdcdb7e9b8a8e4231d3a2"
    },
    "src/continuum_swr_replay/analysis/event_definition/eligibility.py": {
     "sha256": "47d0554e6cbc4f0b5c1a61fe00fcedb162a5e2e860ae742dd30d417df21835c4",
     "code_sha256": "a99906643986db0f934a193bed7ca2ac0e7c04ed6f1c855069ecfd929fe2f2ca"
    },
    "src/continuum_swr_replay/analysis/event_definition/immobility.py": {
-    "sha256": "93806e240bcdcadf8b1e02b76821e85d32bdee1fe3b7d080e60b8a02caee67d0",
-    "code_sha256": "f8eb9a1d3f80534ed229785a3f89767ae18a5e6ea7474ab7f2033d2d3a2cd92b"
+    "sha256": "0ef8e914579169ded8a05dc357701393326c5eab4dddd19b80bd6de444198f4f",
+    "code_sha256": "2b07d85ae489d08888cc09807941846fb4d122c1cf80d06a0522d783f9fd0e07"
    },
    "src/continuum_swr_replay/analysis/event_definition/nonlocal_event_rule.py": {
-    "sha256": "3f91067a587b9c2405a3287f5612fa82dc81bc2437b97343d42c77b5be526d7a",
-    "code_sha256": "bde176c779419c966c55e1026439d63d6753e11a7e2898a156eb54488796af97"
+    "sha256": "af5929bacb8498aa2574458e1bfdb1d83e926c8a40436dfbdccbc64bd2f6172b",
+    "code_sha256": "3ba4c7de68829103ee7a390ef3e19d7119d71ac8078f30f65548497d5ee3bd7d"
    },
    "src/continuum_swr_replay/columns.py": {
-    "sha256": "ce2b6258d178bf3faf8a65a7fcb140a40ccbb39206df076afe186d5e21b00ae8",
+    "sha256": "092c531ff3df0d9e43d8af8f2a16700497431c5cb3bd339ec187d76ce502a72a",
     "code_sha256": "87e67528c7c2a0db3f56456361648bdb1db0d2c321842b3531d0fa92a0970e02"
    },
    "src/continuum_swr_replay/data_loaders/__init__.py": {
@@ -171,11 +171,11 @@
     "code_sha256": "0d5bdaf60ea31e1784bb2fe013bf6f6cde76243027f2568a1235ec7d0b82187c"
    },
    "src/continuum_swr_replay/decoding/files.py": {
-    "sha256": "c9fa717de83ad832babc30d2ab09a50af33e7cc47800376ebef7e1fdb2b9672c",
+    "sha256": "99b173f2f1c241ba8d957f1fbceea76026c8453a0a2ebb1977d9e16e3f202c10",
     "code_sha256": "42b43912795dbeec5fa1aeef1b0f8526ae3e4d16ef068519ee8fe9e65fc68d07"
    },
    "src/continuum_swr_replay/decoding/fit.py": {
-    "sha256": "9b5462a076c1d2ea170a89d57a6738f523b7a3f3d1ccba03eb97e3743056e84c",
+    "sha256": "a2fedc8af4775a674dce38e075d62700af56cfe7169e687fb617be4fdd4cb36c",
     "code_sha256": "9a255bf1eaa07de200d519f116a2acbdeec225eafea24c7dc949748e26fb55b3"
    },
    "src/continuum_swr_replay/decoding/identifiers.py": {
@@ -183,7 +183,7 @@
     "code_sha256": "821ef37d3e6e4a610d54da4c711e27ea6099ba3ecf8e2cab11f270161893c8e9"
    },
    "src/continuum_swr_replay/decoding/results.py": {
-    "sha256": "52b3dba305d883c922e31dfff444f0c3d965993c1ed08eaf37a5200f44619f30",
+    "sha256": "a3c89b91a53fd41d31708b9f48f255d8e75b173e3143846606e6f30286ee4915",
     "code_sha256": "85b2a3aeba9a9b958c2d610fdff4f3f12ac0e907d5716ddd53426289809a2d53"
    },
    "src/continuum_swr_replay/decoding/transitions.py": {
@@ -199,8 +199,8 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "f9b801afbee29783a0d1a6fee26dac51239ffb79b846cd4397ce9cb43f2d0b8a",
-    "code_sha256": "bc5017195e240e9ed1421d135cc12ca4470427db7d98b1305f2eabde81da755a"
+    "sha256": "9f343874bb6346a739906d7d20400922ec657fd1b7d74845ecd46c86fd1dea25",
+    "code_sha256": "cd31594bf46acc190181a6dd16af0724fd68fdccc79cc2b09b9a9c81c0d040bc"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
@@ -219,7 +219,7 @@
     "code_sha256": "169ece09d286064b8dc65a9dec4d16763c4ab3fad9af22bee2030c62898e3f27"
    },
    "src/continuum_swr_replay/runs/__init__.py": {
-    "sha256": "c34171cfb2f0267f7404cebb42fae67a1fa11a3ed990733205b6c442c99d101e",
+    "sha256": "b1c93970cb86feae476a0ca8e6d10a05e736f6a0f9d4b33a52acd10d683694ac",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/runs/io.py": {
@@ -231,12 +231,8 @@
     "code_sha256": "d5864758ded3e255e2d49d2789cdf703269b1bbae697c15b820d57caf0689cdf"
    },
    "src/continuum_swr_replay/tables/__init__.py": {
-    "sha256": "b0003beac5d2a3c30e6b079542fcefa37df6eecad8506bf09286d8325194af12",
+    "sha256": "99a10dac0b91e90337a0f3cd2c121b3dda7276e32c598dc9a05131fdcb7f4edb",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
-   },
-   "src/continuum_swr_replay/tables/columns.py": {
-    "sha256": "32deef428d2650efd6040106f4185430b70394826ebd8f41e51afef3fb6c31cd",
-    "code_sha256": "4794146952f6ae960fb2bb4959ed614989c0f8b373e9d047b312eae3f1b12ae3"
    },
    "src/continuum_swr_replay/tables/covariate_registry.py": {
     "sha256": "7091d03f12bbc7ca993ce059e8f67eb8e8c7e9ad02da1d18dadd4deb15b9897b",
@@ -251,8 +247,8 @@
     "code_sha256": "d29e5d54172efa688eb85912e9cb95784cf6d0c7246d2e37cfc4f6d85a74d563"
    },
    "src/continuum_swr_replay/tables/session_keys.py": {
-    "sha256": "99e9733b52f61fd0468bfd24e216ca53f69ca16e78baf6da253d7e58b57dbf04",
-    "code_sha256": "2dd678a6fdc7c1adced951d5821221688a351d943cf7e2226dca32d21c6b45f7"
+    "sha256": "16d3bc06e87e86521dbbb21776a0c52c68ad5b9f235d23d60bdd442d7620a441",
+    "code_sha256": "2323bdfdafc6251f31d26a3fb25bed46b68d2231f67f4a464cd82f4b14d1f417"
    },
    "src/continuum_swr_replay/tables/versions.py": {
     "sha256": "e4389862b4f0992453506d860b21fb44a8d4ae24ce8341a8aefe0953f137eba2",
