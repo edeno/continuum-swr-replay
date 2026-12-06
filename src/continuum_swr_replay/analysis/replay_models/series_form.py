@@ -1,5 +1,5 @@
 """The form both behavior model series share: the rate series
-(``rate.models``) and the content series (``content.content_series``).
+(``rate.models``) and the content series (``content.models``).
 
 What a series is made of, whatever its response: the visit's columns and
 their log axes, the curves' bases and the grids they are read on, the
@@ -524,7 +524,7 @@ def with_given_penalties(
 @dataclass(frozen=True)
 class BaseSeriesModel:
     """One model of a series (the rate series' ``rate.models.SeriesModel``,
-    the content series' ``content_series.ContentModel``).
+    the content series' ``content.models.ContentModel``).
 
     Attributes
     ----------

@@ -118,8 +118,8 @@ class NoiseParameters:
 #: register analyzes (36,738 No SWR, 29,787 SWR), about fit-free expected
 #: shares (each arm's mean share over the session's events of the kind in the
 #: role it has in the event, tilted by the role's length slope
-#: ``content_series_simulation.LENGTH_SLOPES`` and by one draw of the visit's
-#: deviation ``content_series_simulation.VISIT_SD``, renormalized); 15,000
+#: ``simulation.LENGTH_SLOPES`` and by one draw of the visit's
+#: deviation ``simulation.VISIT_SD``, renormalized); 15,000
 #: events per kind on the grid (seed 20261201). Command:
 #: ``calibrate_content_noise.py`` of the content-series validation study of
 #: 2026-12-01 (scratch, not in the repository; its per-kind calibration table

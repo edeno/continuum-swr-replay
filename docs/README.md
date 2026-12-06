@@ -8,7 +8,7 @@ it stops drifting; add new docs to the matching home.
 | type | home | what it is |
 |---|---|---|
 | catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `rate.models.MODELS`) |
-| catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
+| catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content/models.py`'s `MODELS`) |
 | catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
@@ -19,7 +19,7 @@ it stops drifting; add new docs to the matching home.
 | history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited (no longer in the repository); not current instruction |
 | implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files are in `.claude/skills/`) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
-| model tables (code) | `rate.models.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
+| model tables (code) | `rate.models.MODELS`, `content.models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
 Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.**
 
@@ -30,7 +30,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   other methods do not, the events are real, what they are like), Part 3 the events and behavior, Part 4 the events and
   the mPFC. Part 0 is the introduction's survey of published replay studies.
 - **Series**: a set of regression models fitted together to answer a chain of questions: the rate series, the content
-  series and the mPFC series (the tables `rate.models.MODELS`, `content_series.MODELS`, `mpfc_series.MODELS`).
+  series and the mPFC series (the tables `rate.models.MODELS`, `content.models.MODELS`, `mpfc_series.MODELS`).
 - **Family**: one series' entry in the runner's `FAMILIES` (`rate`, `content`, `mpfc`; `analysis/replay_models/series_runner.py`),
   which sets what differs between series runs; the stages are shared.
 - **Unit of the fit**: what one fit covers: a session, a recording day or an animal
@@ -186,10 +186,14 @@ store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step 
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
-series from `content/content_series_family.py`, the mPFC series from
+series from `content/family.py`, the mPFC series from
 `mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
 that a script that imports it knows every family; nothing in `src/` imports it. The layering
-test checks these too.
+test checks these too. In `content/`, the table of models is `models.py` (the columns, the term
+keys, the models), the rows, the unit step and the design `design.py`, the fit `fit.py`, the read
+stage's tables of one fit `readings.py`, the family's runner entry `family.py`, then
+`summaries.py` (the readings over units and animals), `comparison.py`, `checks.py`, `simulation.py` and `noise.py`; each imports only those before it in
+the order `models`, `design`, `fit`, `readings`.
 
 Inside a series' folder a file name says its role: `models.py` (the columns, the term keys and
 the table of models), `fit.py`, `readings.py` (what is read from one fit), `summaries.py` (the

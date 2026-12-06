@@ -47,13 +47,13 @@ from ..series_runner import (
     stage_scripts,
 )
 from ..visit_cohort import CohortRows
-from . import content_series as cs
-from . import content_series_checks as checks
-from . import content_series_readings
-from . import content_series_simulation as sim
+from . import checks
 from . import content_weighted_rates as cwr
+from . import design as content_design
 from . import plain_shares as ps
-from .content_series_readings import (
+from . import readings as content_readings
+from . import simulation as sim
+from .readings import (
     CURVE_TABLES,
     RATES_FIT_BY,
     model_comparisons,
@@ -95,7 +95,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
             reference_log_duration=reference,
         )
 
-    fitted = cs.fitted_cohort(
+    fitted = content_design.fitted_cohort(
         pd.concat([tables.event_arms[k] for k in keys], ignore_index=True),
         {k: tables.experiences_of(k) for k in keys},
         pd.concat([tables.visits_of(k) for k in keys], ignore_index=True),
@@ -163,26 +163,26 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
 
 def _content_models() -> Mapping:
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
+        models as content_models,
     )
 
-    return cs.ALL_MODELS
+    return content_models.ALL_MODELS
 
 
 def _content_heldout() -> sc.HeldoutFamily:
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_comparison,
+        comparison as content_comparison,
     )
 
-    return content_series_comparison.CONTENT
+    return content_comparison.CONTENT
 
 
 def _content_scenarios() -> Mapping:
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_simulation,
+        simulation as content_simulation,
     )
 
-    return content_series_simulation.SCENARIOS
+    return content_simulation.SCENARIOS
 
 
 def content_fit(
@@ -194,13 +194,13 @@ def content_fit(
     collinearity: bool = True,
 ) -> object:
     """One content series model's fit of one kind at one unit
-    (``content_series.fit_content_series``; the content family's
+    (``fit.fit_content_series``; the content family's
     :attr:`Family.fit`)."""
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
+    from continuum_swr_replay.analysis.replay_models.content.fit import (
+        fit_content_series,
     )
 
-    return cs.fit_content_series(
+    return fit_content_series(
         cohort,
         model=piece.model,
         kind=KINDS[piece.kind],
@@ -215,13 +215,16 @@ def content_fit_family() -> series_io.FitFamily:
     """The content series' fits as ``series_io`` stores them: the family
     ``content``, the digest of its table of models, ``ContentSeriesFit``."""
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
+        models as content_models,
+    )
+    from continuum_swr_replay.analysis.replay_models.content.fit import (
+        ContentSeriesFit,
     )
 
     return series_io.FitFamily(
         "content",
-        series_io.models_digest("content", cs.ALL_MODELS),
-        cs.ContentSeriesFit,
+        series_io.models_digest("content", content_models.ALL_MODELS),
+        ContentSeriesFit,
     )
 
 
@@ -240,8 +243,8 @@ def event_shares(rows: pd.DataFrame) -> pd.DataFrame:
     the share on each class of arm (``plain_shares.event_class_shares``), as
     ``content_weighted_rates`` reads them."""
     shares = ps.event_class_shares(rows)
-    start = rows.groupby(cs.UNIT)[cs.EVENT_START].first()
-    shares[cs.EVENT_START] = start.reindex(shares[cs.UNIT]).to_numpy()
+    start = rows.groupby(cc.UNIT)[cc.EVENT_START].first()
+    shares[cc.EVENT_START] = start.reindex(shares[cc.UNIT]).to_numpy()
     return shares
 
 
@@ -266,11 +269,11 @@ def rate_tables(
         ``observed_recency_shares``, ``observed_shares_by_second`` (the
         time since arrival in cells of ``plain_shares.WIDE_ARRIVAL_CELL_S``),
         ``previous_arm_ratio`` (``plain_shares.previous_arm_ratio``) and
-        ``successive_overlap`` (``content_series_checks.successive_overlap``),
+        ``successive_overlap`` (``checks.successive_overlap``),
         with ``fit_by`` ``"animal"``.
     """
     shares = {key: event_shares(rows) for key, rows in cohort.items()}
-    observed = share_tables(cohort, cs.RESPONSE)
+    observed = share_tables(cohort, cc.RESPONSE)
     return {
         "observed_shares": observed["shares"],
         "content_weighted_rates": pd.concat(
@@ -369,9 +372,9 @@ FAMILIES["content"] = Family(
     _content_scenarios,
     lambda: content_series_root(),
     "content_series",
-    "content_series_simulation.draw_response",
+    "content.simulation.draw_response",
     "each event's shares drawn on the real rows from a planted truth "
-    "(content_series_simulation)",
+    "(content.simulation)",
     ("weak_prior_sd", "axis_constant_s"),
     kind_models=lambda kind: _content_models(),
     plan_models=_content_models,
@@ -387,13 +390,13 @@ FAMILIES["content"] = Family(
     depends_on=heldout_parents,
     fit_record=fit_statuses,
     save_fit=save_content_fit,
-    reading_tables=content_series_readings.reading_tables,
+    reading_tables=content_readings.reading_tables,
     summaries=summaries,
     checks=lazy(
-        "continuum_swr_replay.analysis.replay_models.content.content_series_checks",
+        "continuum_swr_replay.analysis.replay_models.content.checks",
         "content_checks",
     ),
     check_tables=lambda: importlib.import_module(
-        "continuum_swr_replay.analysis.replay_models.content.content_series_checks"
+        "continuum_swr_replay.analysis.replay_models.content.checks"
     ).CHECK_TABLES,
 )

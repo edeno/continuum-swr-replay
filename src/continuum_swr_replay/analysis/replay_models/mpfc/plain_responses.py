@@ -24,7 +24,9 @@ row's left edge in the event's own visit so that the window lies within one
 piece of the visit's rows (a run of consecutive rows: in a stop, outside the
 reach of excluded time), and so that it overlaps no event of any set and no
 kernel window of one (each event's ``[start - 250 ms, max(end, start + 250
-ms)]``, with ``E_swr@lfp``'s ripple start as a start too). The onset is drawn
+ms)]``, with ``E_swr@lfp``'s ripple start as a start too), nor the span of an
+event the analyzed-time rule dropped (``DayRows.dropped_windows``, events in
+no set). The onset is drawn
 uniformly over the legal row edges with a stream keyed by the seed, the day,
 the set, the epoch and the event's id, so an event's window does not depend
 on the order or the number of the other events drawn. An event with no legal
@@ -88,7 +90,11 @@ from patsy import dmatrix
 from scipy import sparse
 from scipy.stats import norm
 
-from continuum_swr_replay.intervals import get_spikecount_per_time_bin, interval_mask
+from continuum_swr_replay.intervals import (
+    get_spikecount_per_time_bin,
+    interval_mask,
+    merge_intervals,
+)
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     SAMPLING_FREQUENCY,
@@ -190,6 +196,26 @@ def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
     return out
 
 
+def _with_dropped(
+    occupied: dict[int, np.ndarray], dropped: pd.DataFrame, sessions: list[tuple]
+) -> dict[int, np.ndarray]:
+    """Each epoch's occupied time (:func:`_occupied`) with the spans of the
+    events the analyzed-time rule dropped merged in (``start_time``,
+    ``end_time``, the session columns)."""
+    epoch = mr.event_epochs(dropped, sessions)
+    out = dict(occupied)
+    for k in np.unique(epoch[epoch >= 0]).tolist():
+        mine = dropped[epoch == k]
+        spans = np.vstack(
+            [
+                out.get(k, np.empty((0, 2))),
+                mine[["start_time", "end_time"]].to_numpy(dtype=float),
+            ]
+        )
+        out[k] = merge_intervals(spans[:, 0], spans[:, 1])
+    return out
+
+
 def _rng(seed: int, day: tuple[str, str], event_set: str, epoch: str, event: object):
     parts = "/".join((*day, event_set, epoch, str(event)))
     return np.random.default_rng([int(seed), zlib.crc32(parts.encode())])
@@ -201,9 +227,11 @@ def matched_windows(
     seed: int,
     sets: Sequence[str] | None = None,
     half_width_s: float = ms.KERNEL_HALF_WIDTH_S,
+    dropped_windows: pd.DataFrame | None = None,
 ) -> MatchedWindows:
     """One control window per event of each set, in the event's visit (module
-    docstring).
+    docstring), clear of the spans of the events the analyzed-time rule
+    dropped too.
 
     Parameters
     ----------
@@ -217,6 +245,11 @@ def matched_windows(
         events are kept clear of in any case.
     half_width_s : float
         The kernel's half-width (s).
+    dropped_windows : pd.DataFrame, optional
+        The events the analyzed-time rule dropped, which are in no set: the
+        session columns, ``start_time``, ``end_time`` (s). A window overlaps
+        none of their spans. The day's (``DayRows.dropped_windows``) when None;
+        none when the day has none recorded.
 
     Returns
     -------
@@ -238,6 +271,10 @@ def matched_windows(
     piece = np.cumsum(new) - 1
     piece_end = end_s[np.r_[np.flatnonzero(new)[1:] - 1, len(rows) - 1]][piece]
     occupied = _occupied(day, half_width_s)
+    if dropped_windows is None:
+        dropped_windows = day.dropped_windows
+    if dropped_windows is not None and len(dropped_windows):
+        occupied = _with_dropped(occupied, dropped_windows, sessions)
     by_visit = (
         pd.Series(np.arange(len(rows)))
         .groupby([epoch_of_row, visit])

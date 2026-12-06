@@ -7,12 +7,12 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
 - ``heldout``: per animal, kind, unit of the fit and fold, the held-out log
   likelihood of each model in each unit and session of the fold
   (``series_comparison.heldout_fold_scores`` on
-  ``content_series_comparison.CONTENT``: each held-out event's log
+  ``content.comparison.CONTENT``: each held-out event's log
   likelihood of its shares under the training fit), with the settings
   ``--n-folds`` (default 5), ``--block-visits`` (default 5 visits; ``none``
   for one part of each session per fold), ``--penalties`` (``reml``,
   default, or ``held``) and ``--models`` (default: every model a gain reads,
-  ``content_series_comparison.compared_models``). Under ``reml`` a fold's fit
+  ``content.comparison.compared_models``). Under ``reml`` a fold's fit
   reads no full-data fit (its penalties are chosen on its training rows
   alone). Under ``held`` each model's full-data animal fit, whose penalties
   the folds hold, is the run's stored fit where there is one, else the fit
@@ -21,16 +21,16 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   animal and kind wait for. The scores are
   ``heldout/<settings>/<piece>.parquet``.
 - ``heldout_summary``: the scores of every fold piece, the gains of
-  ``content_series_comparison.COMPARISONS`` in each unit, over the animals
+  ``content.comparison.COMPARISONS`` in each unit, over the animals
   and their spread over days: ``heldout/<settings>/summary/``. The two held-out stages are the runner's,
   shared with the rate series (``series_runner.heldout_piece``,
   ``heldout_summary_piece``, on ``series_comparison``).
 
 - ``checks``: per animal, kind, model and unit of the fit, the checks of the
   stored fit on the stored cohort rows of the kind
-  (``content_series_checks.content_checks``):
+  (``content.checks.content_checks``):
   ``checks/<piece>/<table>.parquet``, one per table of
-  ``content_series_checks.CHECK_TABLES`` (the runner's shared stage,
+  ``content.checks.CHECK_TABLES`` (the runner's shared stage,
   ``series_runner.checks_piece``)
   (``units``: each unit's fit and its calibration summary; ``cells``: observed
   against predicted share by covariate cell; ``calibration``; ``dispersion``;

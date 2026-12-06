@@ -1,5 +1,5 @@
 """The current arm against another well arm over the visit
-(``content_series_statistics.current_arm_clock_curves``): the current role's
+(``content.summaries.current_arm_clock_curves``): the current role's
 level plus the current arm's clock curve, one contrast of the fit.
 
 Every fitted number here is a simulation number."""
@@ -12,15 +12,16 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
+from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_readings as readings,
+    readings,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_simulation as sim,
+    simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
+    summaries as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import draw_shares, synthetic_sessions
@@ -48,9 +49,9 @@ def sessions() -> dict:
         list(cc.content_rows(table, pe, visits).kind_rows("No SWR").values()),
         ignore_index=True,
     )
-    cur = rows[cs.CUR].to_numpy()
-    raw = _curve(rows[cs.ARRIVAL].to_numpy())
-    eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + cur * (
+    cur = rows[cc.CUR].to_numpy()
+    raw = _curve(rows[cc.ARRIVAL].to_numpy())
+    eta = ARM_EFFECTS[rows[cc.ARM].to_numpy()] + cur * (
         LEVEL + raw - raw[cur == 1].mean()
     )
     return cc.session_rows(draw_shares(rows, eta, n_bins=1, seed=4))
@@ -58,22 +59,26 @@ def sessions() -> dict:
 
 @pytest.fixture(scope="module")
 def fits(sessions) -> dict:
-    animal = cs.fit_content_series(sessions, model="C5", kind="No SWR", settings=ANIMAL)
-    day = cs.fit_content_series(
+    animal = content_fit.fit_content_series(
+        sessions, model="C5", kind="No SWR", settings=ANIMAL
+    )
+    day = content_fit.fit_content_series(
         sessions, model="C5", kind="No SWR", settings=DAY, animal_fit=animal
     )
-    c2 = cs.fit_content_series(sessions, model="C2", kind="No SWR", settings=ANIMAL)
+    c2 = content_fit.fit_content_series(
+        sessions, model="C2", kind="No SWR", settings=ANIMAL
+    )
     return {"animal": animal, "day": day, "C2": c2}
 
 
 def test_the_reading_recovers_a_planted_level_and_arrival_curve(sessions, fits):
     fit = fits["C2"]
     table = css.current_arm_clock_curves(fit, seed=0)
-    assert set(table["axis"]) == {cs.ARRIVAL}  # C2 has no leaving curve
+    assert set(table["axis"]) == {cc.ARRIVAL}  # C2 has no leaving curve
     rows = pd.concat(list(sessions.values()), ignore_index=True)
-    current = rows[rows[cs.CUR] == 1]
+    current = rows[rows[cc.CUR] == 1]
     truth = (
-        LEVEL + _curve(table["point"]) - _curve(current[cs.ARRIVAL].to_numpy()).mean()
+        LEVEL + _curve(table["point"]) - _curve(current[cc.ARRIVAL].to_numpy()).mean()
     )
     # where the visits have data (they last 3 to 8 s)
     on = (table["point"] <= 7.0).to_numpy()
@@ -110,7 +115,7 @@ def test_the_reading_is_the_level_plus_the_curve_as_each_is_read(fits, unit):
     )
     for record in fit.records:
         design = fit.design_of(record)
-        for clock in (cs.ARRIVAL, cs.LEAVING):
+        for clock in (cc.ARRIVAL, cc.LEAVING):
             grid = sf.clock_grid(clock, fit.settings)
             C = css.current_arm_clock_rows(design, clock, grid, fit.settings)
             on_fit = np.stack(
@@ -135,25 +140,25 @@ def test_the_level_is_the_readings_mean_over_the_units_events(sessions, fits):
     fit = fits["animal"]
     (record,) = fit.records
     design = fit.design_of(record)
-    rows, _ = cs.unit_rows(sessions, "C5", ANIMAL)
+    rows, _ = content_design.unit_rows(sessions, "C5", ANIMAL)
     current = pd.concat(list(rows.values()), ignore_index=True)
-    current = current[current[cs.CUR] == 1]
+    current = current[current[cc.CUR] == 1]
     (level,) = css.unit_estimands(fit, "role_current")["estimate"]
-    for clock in (cs.ARRIVAL, cs.LEAVING):
+    for clock in (cc.ARRIVAL, cc.LEAVING):
         C = css.current_arm_clock_rows(design, clock, current[clock].to_numpy(), ANIMAL)
         on_fit = np.stack(
             [design.contrast_on(c, record.coef_names, record.left_out) for c in C]
         )
         at_events = on_fit @ np.asarray(record.coef, dtype=float)
         assert at_events.mean() == pytest.approx(level, abs=1e-12)
-        if clock == cs.ARRIVAL:  # the planted curve: not flat over the events
+        if clock == cc.ARRIVAL:  # the planted curve: not flat over the events
             assert np.ptp(at_events) > 0.5
 
 
 def test_the_read_stage_has_the_table_for_a_model_with_a_clock_curve(sessions, fits):
     tables = readings.reading_tables(fits["animal"], 0, sessions)
     table = tables[css.CURRENT_ARM_CLOCK_CURVES]
-    assert set(table["axis"]) == {cs.ARRIVAL, cs.LEAVING}
+    assert set(table["axis"]) == {cc.ARRIVAL, cc.LEAVING}
     assert {
         "term",
         "point",
@@ -162,7 +167,9 @@ def test_the_read_stage_has_the_table_for_a_model_with_a_clock_curve(sessions, f
         "pointwise_high",
         "why_no_value",
     } <= set(table.columns)
-    c1 = cs.fit_content_series(sessions, model="C1", kind="No SWR", settings=ANIMAL)
+    c1 = content_fit.fit_content_series(
+        sessions, model="C1", kind="No SWR", settings=ANIMAL
+    )
     assert css.CURRENT_ARM_CLOCK_CURVES not in readings.reading_tables(c1, 0, sessions)
 
 
@@ -206,7 +213,7 @@ def test_the_leaving_contrast_is_the_leaving_curve_at_two_times(fits):
         for record, (_, row) in zip(fit.records, table.iterrows(), strict=True):
             design = fit.design_of(record)
             late, early = css.current_arm_clock_rows(
-                design, cs.LEAVING, np.array(css.LEAVING_CONTRAST_TIMES_S), ANIMAL
+                design, cc.LEAVING, np.array(css.LEAVING_CONTRAST_TIMES_S), ANIMAL
             )
             c = design.contrast_on(late - early, record.coef_names, record.left_out)
             assert row["estimate"] == pytest.approx(c @ np.asarray(record.coef))

@@ -89,7 +89,7 @@ def test_a_session_with_stops_and_no_event_returns_its_stops_with_zero_counts(
     monkeypatch.setattr(
         prepare_data,
         "load_behavioral_context",
-        lambda session, *, from_cache: (trials, ports, graph, True),
+        lambda session, *, from_cache, cache_dir: (trials, ports, graph, True),
     )
     monkeypatch.setattr(prepare_data, "load_conditional_posterior", lambda path: None)
     session = {

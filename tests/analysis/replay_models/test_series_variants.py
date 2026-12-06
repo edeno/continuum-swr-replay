@@ -28,7 +28,8 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
@@ -61,7 +62,7 @@ def _content_sessions() -> dict:
         ignore_index=True,
     )
     effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
-    drawn = draw_shares(rows, effects[rows[cs.ARM].to_numpy()], n_bins=1, seed=11)
+    drawn = draw_shares(rows, effects[rows[cc.ARM].to_numpy()], n_bins=1, seed=11)
     return cc.session_rows(drawn)
 
 
@@ -71,7 +72,7 @@ def fitted(model: str) -> dict[str, dict]:
     rate = rate_fit.fit_visit_rate(
         _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
     )
-    content = cs.fit_content_series(
+    content = content_fit.fit_content_series(
         _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
     )
     out = {}
@@ -119,11 +120,14 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
     assert rate_models.UNCERTAINTY_KEY not in rate_models.MODELS["joint"].terms
     assert rate_models.UNCERTAINTY_KEY not in ek.KIND_MODELS["joint"].terms
     assert ek.KIND_MODELS["joint"].terms == rate_models.MODELS["joint"].terms
-    for key in (cs.UNCERTAINTY_KEY, cs.UNCERTAINTY_VISITED_KEY):
-        assert key not in cs.MODELS["joint"].terms
+    for key in (content_models.UNCERTAINTY_KEY, content_models.UNCERTAINTY_VISITED_KEY):
+        assert key not in content_models.MODELS["joint"].terms
     # every other question's terms are there; the drift too, which the
     # uncertainty's questions also add
-    for family, models in (("rate", rate_models.MODELS), ("content", cs.MODELS)):
+    for family, models in (
+        ("rate", rate_models.MODELS),
+        ("content", content_models.MODELS),
+    ):
         others = {
             t
             for spec in models.values()
@@ -138,9 +142,11 @@ def test_the_joint_model_of_each_family_has_no_uncertainty_term():
         rate_models.UNCERTAINTY_KEY,
     )
     assert rate_models.MODELS["Q-uncertainty-drift"].parent == "Q-drift"
-    assert cs.MODELS["Q-uncertainty"].added(cs.MODELS) == (cs.UNCERTAINTY_KEY,)
+    assert content_models.MODELS["Q-uncertainty"].added(content_models.MODELS) == (
+        content_models.UNCERTAINTY_KEY,
+    )
     assert set(rate_models.SUPPLEMENTAL) == {"Q-uncertainty", "Q-uncertainty-drift"}
-    assert cs.SUPPLEMENTAL == ("Q-uncertainty",)
+    assert content_models.SUPPLEMENTAL == ("Q-uncertainty",)
 
 
 def test_the_variants_of_each_family():
@@ -153,12 +159,15 @@ def test_the_variants_of_each_family():
         "joint:value-smooth": (rate_models.VALUE_SMOOTH_KEY,),
         "joint:evidence": (rate_models.EVIDENCE_KEY,),
     }
-    content = {name: spec.added(cs.MODELS) for name, spec in cs.VARIANTS.items()}
+    content = {
+        name: spec.added(content_models.MODELS)
+        for name, spec in content_models.VARIANTS.items()
+    }
     assert content == {
-        "joint:unc": (cs.UNCERTAINTY_KEY,),
-        "joint:unc-visited": (cs.UNCERTAINTY_VISITED_KEY,),
-        "joint:value-smooth": (cs.VALUE_SMOOTH_KEY,),
-        "joint:evidence": (cs.EVIDENCE_VISITED_KEY,),
+        "joint:unc": (content_models.UNCERTAINTY_KEY,),
+        "joint:unc-visited": (content_models.UNCERTAINTY_VISITED_KEY,),
+        "joint:value-smooth": (content_models.VALUE_SMOOTH_KEY,),
+        "joint:evidence": (content_models.EVIDENCE_VISITED_KEY,),
     }
     for variants, models, every, value in (
         (
@@ -167,7 +176,12 @@ def test_the_variants_of_each_family():
             rate_models.ALL_MODELS,
             rate_models.VALUE_KEY,
         ),
-        (cs.VARIANTS, cs.MODELS, cs.ALL_MODELS, cs.VALUE_KEY),
+        (
+            content_models.VARIANTS,
+            content_models.MODELS,
+            content_models.ALL_MODELS,
+            content_models.VALUE_KEY,
+        ),
     ):
         joint = models["joint"]
         for spec in variants.values():
@@ -180,7 +194,10 @@ def test_the_variants_of_each_family():
             t for t in joint.terms if t != value
         ]
         assert smooth.terms.index(smooth.added(models)[0]) == joint.terms.index(value)
-    assert cs.UNCERTAINTY_VISITED["joint"] is cs.VARIANTS["joint:unc-visited"]
+    assert (
+        content_models.UNCERTAINTY_VISITED["joint"]
+        is content_models.VARIANTS["joint:unc-visited"]
+    )
     # the rate's family resolves a variant by name (its fits are of ALL_MODELS)
     assert rate_fit.RATE_FAMILY.models is rate_models.ALL_MODELS
 
@@ -188,8 +205,8 @@ def test_the_variants_of_each_family():
 def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():
     rate = sf.curve_terms(rate_models.model_terms("joint:value-smooth", ANIMAL))
     assert rate_models.VALUE_SMOOTH_TERM in rate
-    content = sf.curve_terms(cs.model_terms("joint:value-smooth", ANIMAL))
-    assert f"s({cs.VALUE_WITHIN_EVENT})" in content
+    content = sf.curve_terms(content_models.model_terms("joint:value-smooth", ANIMAL))
+    assert f"s({content_models.VALUE_WITHIN_EVENT})" in content
     lo, hi, n_basis = sf.VALUE_BASIS
     (smooth,) = rate_models.TERMS[rate_models.VALUE_SMOOTH_KEY].build(ANIMAL)
     assert (smooth.lo, smooth.hi, smooth.n_basis) == (lo, hi, n_basis)
@@ -202,7 +219,9 @@ def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():
 def test_joint_unc_has_the_old_joint_models_terms_in_their_order():
     stored = json.loads(PINNED.read_text())
     assert list(rate_models.VARIANTS["joint:unc"].terms) == stored["rate"]["terms"]
-    assert list(cs.VARIANTS["joint:unc"].terms) == stored["content"]["terms"]
+    assert (
+        list(content_models.VARIANTS["joint:unc"].terms) == stored["content"]["terms"]
+    )
 
 
 @pytest.mark.slow

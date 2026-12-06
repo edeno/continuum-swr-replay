@@ -11,7 +11,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.regression import newton
+from continuum_swr_replay.analysis.regression import collinearity, newton
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.reml import (
@@ -1212,3 +1212,91 @@ def test_each_cell_starts_from_its_parent_fit_and_ends_at_its_own_optimum():
     )
     with pytest.raises(ValueError, match="chose by"):
         ms.fit_day("Q-control on B0", prepared, parent=parent, choice=ms.POOLED)
+
+
+# --- The collinearity of a day's design --------------------------------------------
+
+_CUR = ms.kernel_key("E_swr", "cur")
+_REW_W = ms.kernel_key("E_swr", "rew")
+
+
+def _weights_day(rew_of_cur) -> ms.PreparedDay:
+    """A day whose events' ``rew`` weight is ``rew_of_cur(events)``."""
+    day = _planted_day(31, lambda d: 0.0, n_cells=2)
+    events = {
+        name: frame.assign(rew=rew_of_cur(frame)) if "cur" in frame else frame
+        for name, frame in day.events.items()
+    }
+    return ms.prepare_day(replace(day, events=events))
+
+
+def _nearly_cur(frame: pd.DataFrame) -> np.ndarray:
+    noise = np.random.default_rng(7).normal(0.0, 0.01, len(frame))
+    return frame["cur"].to_numpy() + noise
+
+
+def test_nearly_collinear_weights_are_recorded_as_not_separable():
+    design = ms.build_day_design("joint on B0", _weights_day(_nearly_cur))
+    found = ms.design_collinearity(design)
+    terms = found["terms"]
+    assert set(terms) == set(design.term_columns) - {ms.SESSION_KEY}
+    separable = collinearity.separable(terms)
+    assert not separable[_CUR] and not separable[_REW_W]
+    # against each other alone, after the epochs' baselines
+    assert found["pairs"][_CUR][_REW_W]["estimate"] > collinearity.MAX_EXPLAINED
+    assert found["pairs"][_REW_W][_CUR]["estimate"] > collinearity.MAX_EXPLAINED
+    # a kernel's measures read no cell's coefficients: observed is not computed
+    assert np.isnan(terms[_CUR]["observed"])
+
+
+def test_independent_weights_are_recorded_as_separable():
+    design = ms.build_day_design("joint on B0", _weights_day(lambda f: f["rew"]))
+    found = ms.design_collinearity(design)
+    separable = collinearity.separable(found["terms"])
+    weighted = [ms.kernel_key(s, w) for s in ("E_swr", "E_noswr") for w in ms.WEIGHTS]
+    assert all(separable[k] for k in weighted)
+    for term in weighted:
+        event_set = term.split("by = ")[1].split(":")[0]
+        pairs = found["pairs"][term]
+        assert set(pairs) == {
+            ms.kernel_key(event_set),
+            *(ms.kernel_key(event_set, w) for w in ms.WEIGHTS if w not in term),
+        }
+        assert all(p["estimate"] < collinearity.MAX_EXPLAINED for p in pairs.values())
+
+
+def test_a_days_collinearity_is_every_cells_record_and_absent_is_empty():
+    prepared = _weights_day(_nearly_cur)
+    fit = ms.fit_day("Q-content on B0", prepared)
+    # not measured (a fit of --collinearity skip, or stored before): empty
+    assert fit.collinearity is None
+    assert all(r.collinearity == {} for r in fit.records())
+    measured = replace(fit, collinearity=ms.design_collinearity(fit.design))
+    for record in measured.records():
+        assert record.collinearity == measured.collinearity["terms"]
+        assert (
+            record.model_settings["collinearity_pairs"]
+            == (measured.collinearity["pairs"])
+        )
+        assert record.model_settings["collinearity_rule"] == ms.COLLINEARITY_RULE
+
+
+def test_the_collinearity_is_mgcvs_concurvity_of_the_design_with_baselines_out():
+    """On the design itself (unit weights): a one-column term's r2 is its R^2
+    on the others after each epoch's baseline is taken out, the others'
+    directions below the collinearity module's cut (``RANK_TOL``) left out."""
+    design = ms.build_day_design("Q-kinds on B5", _weights_day(lambda f: f["rew"]))
+    found = ms.design_collinearity(design)
+    X = design.X
+    base = X[:, design.term_columns[ms.SESSION_KEY]]
+    out = X - base @ np.linalg.lstsq(base, X, rcond=None)[0]
+    own = design.term_columns[ms.REWARD_KEY]
+    rest = np.setdiff1d(
+        np.arange(X.shape[1]), [*own, *design.term_columns[ms.SESSION_KEY]]
+    )
+    y = out[:, own[0]]
+    cut = np.sqrt(collinearity.RANK_TOL)
+    fitted = out[:, rest] @ np.linalg.lstsq(out[:, rest], y, rcond=cut)[0]
+    r2 = fitted @ fitted / (y @ y)
+    np.testing.assert_allclose(found["terms"][ms.REWARD_KEY]["r2"], r2, rtol=1e-6)
+    assert found["terms"][ms.REWARD_KEY]["vif"] == pytest.approx(1 / (1 - r2))

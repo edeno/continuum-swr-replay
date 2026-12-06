@@ -1,4 +1,4 @@
-"""The goodness-of-fit checks of the content series (``content_series_checks``).
+"""The goodness-of-fit checks of the content series (``content.checks``).
 
 Hand cases for each formula; then outcomes drawn from the series' own model
 with one multinomial draw per event (the checks near their references), and
@@ -12,10 +12,12 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_checks as cc,
+    checks as cc,
 )
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
+from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._content_series_tables import softmax_shares, synthetic_sessions
 
@@ -52,18 +54,18 @@ def _frame(y, p, *, visits, roles=None, arms=None, wells=None, length=0.0):
             "animal": "a1",
             "session_date": "20200101",
             "epoch": "02_r1",
-            cs.UNIT: event + 1,
-            cs.VISIT: np.repeat(visits, k),
-            cs.ARM: arms,
-            cs.ROLE: roles,
-            cs.RESPONSE: y.ravel(),
+            content_cohort.UNIT: event + 1,
+            content_cohort.VISIT: np.repeat(visits, k),
+            content_cohort.ARM: arms,
+            content_cohort.ROLE: roles,
+            content_cohort.RESPONSE: y.ravel(),
             cc.PREDICTED: p.ravel(),
             cc.RESIDUAL: (y - p).ravel(),
             cc.EVENT: event,
             cc.VISIT_KEY: np.repeat(visits, k),
             cc.WELL: well,
-            cs.LEN: length,
-            cs.ARRIVAL: np.repeat(np.arange(n_events, dtype=float), k),
+            content_cohort.LEN: length,
+            content_cohort.ARRIVAL: np.repeat(np.arange(n_events, dtype=float), k),
         }
     )
 
@@ -73,7 +75,9 @@ def test_a_cell_gives_means_difference_and_the_visit_clustered_se():
     p = [[0.5, 0.5]] * 4
     rows = _frame(y, p, visits=[0, 0, 1, 1], arms=[0, 1])
     applies = np.ones(len(rows), bool)
-    codes = (rows[cs.ARM] == 0).astype(int).to_numpy() - 1  # arm 0 in cell 0
+    codes = (rows[content_cohort.ARM] == 0).astype(
+        int
+    ).to_numpy() - 1  # arm 0 in cell 0
     axis = cc.CellAxis("arm0", "all", False, applies, codes, [("a", 0, 1, 0.5)])
     (row,) = cc.cell_differences(rows, [axis]).itertuples()
     # arm 0 rows: y = 1, 1, 0, 1; r = .5, .5, -.5, .5; D = 0.25
@@ -218,12 +222,12 @@ def unit_rows() -> pd.DataFrame:
 
 
 def _eta(rows: pd.DataFrame) -> np.ndarray:
-    role = rows[cs.ROLE].to_numpy()
+    role = rows[content_cohort.ROLE].to_numpy()
     return (
-        ARM_EFFECTS[rows[cs.ARM].to_numpy()]
+        ARM_EFFECTS[rows[content_cohort.ARM].to_numpy()]
         + 0.8 * (role == "current")
         + 0.4 * (role == "previous")
-        + 0.5 * rows[cs.REW_X_CUR].to_numpy()
+        + 0.5 * rows[content_cohort.REW_X_CUR].to_numpy()
     )
 
 
@@ -233,7 +237,7 @@ def _one_hot(p: np.ndarray, rng: np.random.Generator) -> np.ndarray:
 
 
 def _visit_codes(rows: pd.DataFrame) -> np.ndarray:
-    keys = rows[["session_date", "epoch", cs.VISIT]]
+    keys = rows[["session_date", "epoch", content_cohort.VISIT]]
     return pd.MultiIndex.from_frame(keys).factorize()[0]
 
 
@@ -242,7 +246,7 @@ def _avoiding(rows: pd.DataFrame, p: np.ndarray, rng) -> np.ndarray:
     ``exp(-3)`` times less likely."""
     first = rows.iloc[::N_ARMS]
     visit = _visit_codes(rows)[::N_ARMS]
-    order = np.lexsort((first[cs.ARRIVAL].to_numpy(), visit))
+    order = np.lexsort((first[content_cohort.ARRIVAL].to_numpy(), visit))
     y = np.zeros(p.shape)
     last_visit, last_arm = -1, -1
     for e in order:
@@ -260,10 +264,12 @@ def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
     """Draw the shares of ``rows`` (one draw per event, or a planted
     violation), fit ``model`` and return its checks."""
     rng = np.random.default_rng(seed)
-    eta = _eta(rows) + value_slope * cs.within_event_deviation(rows, cs.VALUE_ARM)
+    eta = _eta(rows) + value_slope * content_design.within_event_deviation(
+        rows, content_cohort.VALUE_ARM
+    )
     if how == "visit":
         deviation = rng.normal(0.0, 1.0, (_visit_codes(rows).max() + 1, N_ARMS))
-        eta = eta + deviation[_visit_codes(rows), rows[cs.ARM].to_numpy()]
+        eta = eta + deviation[_visit_codes(rows), rows[content_cohort.ARM].to_numpy()]
     p = softmax_shares(rows, eta).reshape(-1, N_ARMS)
     if how == "many":
         y = np.array([rng.multinomial(50, q) for q in p]) / 50
@@ -278,8 +284,10 @@ def _checks(rows, how="one", *, seed=1, model="C6", value_slope=0.0):
         y[np.arange(len(y)), ADJACENT[top]] += 0.4
     else:
         y = _one_hot(p, rng)
-    sessions = content_cohort.session_rows(rows.assign(**{cs.RESPONSE: y.ravel()}))
-    fit = cs.fit_content_series(
+    sessions = content_cohort.session_rows(
+        rows.assign(**{content_cohort.RESPONSE: y.ravel()})
+    )
+    fit = content_fit.fit_content_series(
         sessions, model=model, kind="No SWR", settings=SETTINGS, collinearity=False
     )
     assert fit.records[0].status == "converged"
@@ -308,9 +316,9 @@ DETECTED = 3.5
 def test_the_fitted_rows_are_the_fits_rows_and_p_sums_to_one(unit_rows):
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
-    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
     sessions = content_cohort.session_rows(rows)
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )
     (frame,) = cc.fitted_rows(fit, sessions).values()
@@ -332,11 +340,11 @@ def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
     and its events without fitted rows."""
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
-    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
     sessions = content_cohort.session_rows(rows)
     empty, other = sessions
-    sessions[empty] = sessions[empty].assign(**{cs.RESPONSE: 0.0})
-    fit = cs.fit_content_series(
+    sessions[empty] = sessions[empty].assign(**{content_cohort.RESPONSE: 0.0})
+    fit = content_fit.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )
     (record,) = fit.records
@@ -347,7 +355,10 @@ def test_a_session_of_a_kept_unit_without_fitted_rows_is_skipped_and_counted(
     (unit,) = checks.units.itertuples()
     assert unit.why_no_check == ""
     assert unit.n_sessions_without_fitted_rows == 1
-    assert unit.n_events_without_fitted_rows == sessions[empty][cs.UNIT].nunique()
+    assert (
+        unit.n_events_without_fitted_rows
+        == sessions[empty][content_cohort.UNIT].nunique()
+    )
     assert not checks.dispersion.empty
     (frame,) = cc.fitted_rows(fit, sessions).values()
     assert set(frame["session_date"]) == {other[1]}
@@ -426,7 +437,7 @@ def test_content_spread_onto_the_adjacent_arm_shows_between_those_arms(unit_rows
 def test_a_missing_value_slope_shows_on_the_value_axis_only_without_its_term(
     unit_rows,
 ):
-    axis = f"{cs.VALUE_ARM}_within_event"
+    axis = f"{content_cohort.VALUE_ARM}_within_event"
 
     def value_cells(model):
         checks = _checks(unit_rows, model=model, value_slope=-6.0)
@@ -450,9 +461,12 @@ def test_the_recency_axis_is_on_the_visited_other_leaf_rows(unit_rows):
     only, so its axis has their cells and no cell of a never-visited arm
     (that arm's level is the familiarity curve's, read on the axis of the
     earlier visits, whose cell 0 holds it)."""
-    axes = {a.name: a for a in cc.residual_axes(unit_rows, {cs.RECENCY_KEY}, SETTINGS)}
+    axes = {
+        a.name: a
+        for a in cc.residual_axes(unit_rows, {content_models.RECENCY_KEY}, SETTINGS)
+    }
     recency = axes["trials_since_last_visit"]
-    visited = unit_rows[cs.OTH_VISITED].to_numpy() == 1
+    visited = unit_rows[content_cohort.OTH_VISITED].to_numpy() == 1
     np.testing.assert_array_equal(recency.applies, visited)
     assert recency.in_model and (recency.codes[visited] >= 0).all()
     assert "never" not in [label for label, *_ in recency.labels]
@@ -466,14 +480,16 @@ def _successive_rows(event, visit, well, shares, start, end, kind="SWR"):
     arms = list(range(9))
     return pd.DataFrame(
         {
-            cs.UNIT: event,
-            cs.VISIT: float(visit),
-            cs.ARM: arms,
-            cs.ROLE: ["current" if a == well else "other_leaf" for a in arms],
-            cs.RESPONSE: shares,
-            cs.KIND: kind,
-            cs.EVENT_START: start,
-            cs.EVENT_END: end,
+            content_cohort.UNIT: event,
+            content_cohort.VISIT: float(visit),
+            content_cohort.ARM: arms,
+            content_cohort.ROLE: [
+                "current" if a == well else "other_leaf" for a in arms
+            ],
+            content_cohort.RESPONSE: shares,
+            content_cohort.KIND: kind,
+            content_cohort.EVENT_START: start,
+            content_cohort.EVENT_END: end,
         }
     )
 
@@ -515,9 +531,9 @@ def test_the_visit_influence_table_holds_every_visit_and_term(unit_rows):
     are the fit's, and their leverages sum to the fit's edf (the record's)."""
     rng = np.random.default_rng(0)
     p = softmax_shares(unit_rows, _eta(unit_rows)).reshape(-1, N_ARMS)
-    rows = unit_rows.assign(**{cs.RESPONSE: _one_hot(p, rng).ravel()})
+    rows = unit_rows.assign(**{content_cohort.RESPONSE: _one_hot(p, rng).ravel()})
     sessions = content_cohort.session_rows(rows)
-    fit = cs.fit_content_series(
+    fit = content_fit.fit_content_series(
         sessions, model="C1", kind="No SWR", settings=SETTINGS, collinearity=False
     )
     (record,) = fit.records
@@ -525,7 +541,9 @@ def test_the_visit_influence_table_holds_every_visit_and_term(unit_rows):
     full = fit.design_of(record).for_sessions(record.session_keys)
     assert set(table["term"]) == set(full.term_columns)
     visits = table[table["term"] == table["term"].iloc[0]]
-    assert len(visits) == len(rows.drop_duplicates(["session_date", cs.VISIT]))
+    assert len(visits) == len(
+        rows.drop_duplicates(["session_date", content_cohort.VISIT])
+    )
     assert visits["rows"].sum() == record.n_rows
     assert visits["events"].sum() == record.n_events
     assert visits["seconds"].isna().all()

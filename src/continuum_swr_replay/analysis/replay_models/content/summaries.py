@@ -1,6 +1,6 @@
 """The content series' values and curves, per unit of the fit and over units.
 
-The readings of the content series (``content_series``) in the rate series'
+The readings of the content series (``models``) in the rate series'
 table shapes (``rate.visit_rate_statistics``), so that the readings over units
 (``series_readings``) read these tables as they are:
 
@@ -15,7 +15,7 @@ table shapes (``rate.visit_rate_statistics``), so that the readings over units
   rows; the rate series' reading, ``series_readings.event_averaged_value``). A value is a log odds
   ratio of an arm's share within the event (the grouped softmax). In an
   animal's fit a role level is the mean of its active day copies
-  (``content_series.PER_DAY``), with the copies left out counted;
+  (``models.PER_DAY``), with the copies left out counted;
   :func:`day_levels` reads each day's copy.
 - each curve of a unit with its pointwise and simultaneous band, by the rate
   series' one function (``series_readings.unit_curve_rows``):
@@ -39,12 +39,12 @@ conditional readings, at the median-duration event; they are not the
 unadjusted model's readings, which average over the events' own lengths.
 
 In an animal's fit a role level is the mean of its active day copies; a copy
-left out drops that role's rows on that day from the fit (``content_series``,
+left out drops that role's rows on that day from the fit (``models``,
 the role levels per day), and ``copies_left_out`` counts them.
 
 Every value that cannot exist is NaN with its reason in ``why_no_value``
 (``series_form.NO_VALUE_REASONS``). The counts along each curve's axis
-(``content_series.axis_counts``, held in each record's ``cohort_counts``)
+(``design.axis_counts``, held in each record's ``cohort_counts``)
 are joined to each curve point: ``events`` and ``rows`` in the point's cell
 over the rows where the curve applies (for the reward effect, those of the
 current arm's rows in each reward state, ``events_<state>`` and
@@ -66,9 +66,12 @@ from continuum_swr_replay.analysis.regression.record import FitRecord
 from continuum_swr_replay.analysis.regression.sessions import SessionKey
 from continuum_swr_replay.analysis.regression.terms import Design
 
+from .. import content_cohort
 from .. import series_form as sf
 from .. import series_readings as sr
-from . import content_series as cs
+from . import design as content_design
+from . import fit as content_fit
+from . import models as content_models
 
 __all__ = [
     "ESTIMANDS",
@@ -98,7 +101,7 @@ REWARD_AT_EVENT_TIMES = sr.REWARD_AT_EVENT_TIMES
 
 def _slope_name(column: str) -> str:
     """The coefficient of a slope fitted on the leaf rows."""
-    return f"{column}:{cs.LEAF}=1"
+    return f"{column}:{content_cohort.LEAF}=1"
 
 
 #: The leaving contrast (Figure 4f; the lead, 2026-12-03): the current arm's
@@ -111,47 +114,66 @@ LEAVING_CONTRAST_TIMES_S: tuple[float, float] = (0.25, 2.0)
 #: Each simple coefficient that is read: its estimand id -> its coefficient's
 #: name, the column it is per SD of, and the key of its term.
 ESTIMANDS: dict[str, tuple[str, str, str]] = {
-    "role_current": ("role[current]", "", cs.ROLE_KEY),
-    "role_previous": ("role[previous]", "", cs.ROLE_KEY),
-    "rew:cur": (cs.REW_X_CUR, cs.REW_X_CUR, cs.REW_X_CUR_KEY),
+    "role_current": ("role[current]", "", content_models.ROLE_KEY),
+    "role_previous": ("role[previous]", "", content_models.ROLE_KEY),
+    "rew:cur": (
+        content_cohort.REW_X_CUR,
+        content_cohort.REW_X_CUR,
+        content_models.REW_X_CUR_KEY,
+    ),
     # read on rew:cur's scales (a 0/1 column: both the coefficient), from the
     # coefficient and the reward-effect curve (:func:`_event_time_estimands`)
-    REWARD_AT_EVENT_TIMES: (cs.REW_X_CUR, cs.REW_X_CUR, cs.REWARD_EFFECT_KEY),
+    REWARD_AT_EVENT_TIMES: (
+        content_cohort.REW_X_CUR,
+        content_cohort.REW_X_CUR,
+        content_models.REWARD_EFFECT_KEY,
+    ),
     # the leaving clock's curve at two times (:func:`_leaving_contrast`): a
     # log odds ratio, the same on both scales
-    LEAVING_CONTRAST: ("", "", cs.LEAVING_KEY),
-    "value_arm": (_slope_name(cs.VALUE_ARM), cs.VALUE_ARM, cs.VALUE_KEY),
-    "uncert_arm": (_slope_name(cs.UNCERT_ARM), cs.UNCERT_ARM, cs.UNCERTAINTY_KEY),
+    LEAVING_CONTRAST: ("", "", content_models.LEAVING_KEY),
+    "value_arm": (
+        _slope_name(content_cohort.VALUE_ARM),
+        content_cohort.VALUE_ARM,
+        content_models.VALUE_KEY,
+    ),
+    "uncert_arm": (
+        _slope_name(content_cohort.UNCERT_ARM),
+        content_cohort.UNCERT_ARM,
+        content_models.UNCERTAINTY_KEY,
+    ),
     # joint:unc-visited only: the uncertainty slope on the visited other leaf
     # arms, per SD of its deviation within the event over the unit's visited
     # other-leaf rows (or per raw unit)
     "uncert_visited_arm": (
-        f"{cs.UNCERT_VISITED}:{cs.OTH_VISITED}=1",
-        cs.UNCERT_VISITED,
-        cs.UNCERTAINTY_VISITED_KEY,
+        f"{content_models.UNCERT_VISITED}:{content_cohort.OTH_VISITED}=1",
+        content_models.UNCERT_VISITED,
+        content_models.UNCERTAINTY_VISITED_KEY,
     ),
     # joint:evidence only: the slope on the log evidence count on the visited
     # other leaf arms, per SD of its deviation within the event over the
     # unit's visited other-leaf rows (or per raw unit)
     "evidence_visited_arm": (
-        f"{cs.EVIDENCE_VISITED}:{cs.OTH_VISITED}=1",
-        cs.EVIDENCE_VISITED,
-        cs.EVIDENCE_VISITED_KEY,
+        f"{content_models.EVIDENCE_VISITED}:{content_cohort.OTH_VISITED}=1",
+        content_models.EVIDENCE_VISITED,
+        content_models.EVIDENCE_VISITED_KEY,
     ),
     "after_patch_switch": (
-        cs.PATCH_SWITCH_APPLIES,
-        cs.PATCH_SWITCH_APPLIES,
-        cs.PATCH_SWITCH_KEY,
+        content_cohort.PATCH_SWITCH_APPLIES,
+        content_cohort.PATCH_SWITCH_APPLIES,
+        content_models.PATCH_SWITCH_KEY,
     ),
     "after_rule_change": (
-        cs.RULE_CHANGE_APPLIES,
-        cs.RULE_CHANGE_APPLIES,
-        cs.RULE_CHANGE_KEY,
+        content_cohort.RULE_CHANGE_APPLIES,
+        content_cohort.RULE_CHANGE_APPLIES,
+        content_models.RULE_CHANGE_KEY,
     ),
     # joint:prev only: per raw unit, the log share ratio of an arm that held
     # all of the visit's previous event (of the kind; of the other kind)
     # against one that held none; positive, events repeat an arm
-    **{column: (column, column, cs.PREV_TERM_KEYS[column]) for column in cs.PREV_HAS},
+    **{
+        column: (column, column, content_models.PREV_TERM_KEYS[column])
+        for column in content_models.PREV_HAS
+    },
 }
 
 #: The scales a coefficient is read on: per SD of its column over the unit's
@@ -161,12 +183,12 @@ ESTIMANDS: dict[str, tuple[str, str, str]] = {
 SCALES: tuple[str, ...] = ("per_row_sd", "per_raw_unit")
 
 
-def _has(fit: cs.ContentSeriesFit, key: str) -> bool:
+def _has(fit: content_fit.ContentSeriesFit, key: str) -> bool:
     return key in fit.spec.terms
 
 
 def unit_estimands(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     estimand: str,
     *,
     scale: str = SCALES[0],
@@ -265,7 +287,7 @@ def unit_estimands(
     return pd.DataFrame(rows)
 
 
-def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
+def _leaving_contrast(fit: content_fit.ContentSeriesFit, scale: str) -> pd.DataFrame:
     """:func:`unit_estimands` of :data:`LEAVING_CONTRAST` in each unit: the
     current arm's leaving curve at the first time of
     :data:`LEAVING_CONTRAST_TIMES_S` less the curve at the second (the rows of
@@ -275,17 +297,17 @@ def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
     covariance; the same on both scales."""
     rows = []
     times = np.asarray(LEAVING_CONTRAST_TIMES_S, dtype=float)
-    term = sr.curve_name(cs.TERMS, cs.LEAVING_KEY)
+    term = sr.curve_name(content_models.TERMS, content_models.LEAVING_KEY)
     for record in fit.records:
         design = fit.design_of(record)
         estimate = variance = np.nan
         if design is None or not record.kept:
             why = sf.fit_not_kept(record)
         elif term not in design.by_name:
-            why = sf.term_left_out(record, cs.LEAVING_KEY, term)
+            why = sf.term_left_out(record, content_models.LEAVING_KEY, term)
         else:
             late, early = current_arm_clock_rows(
-                design, cs.LEAVING, times, fit.settings
+                design, content_cohort.LEAVING, times, fit.settings
             )
             value = evaluate_contrast(
                 design.contrast_on(late - early, record.coef_names, record.left_out),
@@ -309,7 +331,7 @@ def _leaving_contrast(fit: cs.ContentSeriesFit, scale: str) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def day_levels(fit: cs.ContentSeriesFit, estimand: str) -> pd.DataFrame:
+def day_levels(fit: content_fit.ContentSeriesFit, estimand: str) -> pd.DataFrame:
     """Each day's copy of a role level in each unit of an animal's fit.
 
     Parameters
@@ -366,12 +388,12 @@ def day_levels(fit: cs.ContentSeriesFit, estimand: str) -> pd.DataFrame:
 
 
 def _with_counts(
-    table: pd.DataFrame, fit: cs.ContentSeriesFit, axis: str, point: str
+    table: pd.DataFrame, fit: content_fit.ContentSeriesFit, axis: str, point: str
 ) -> pd.DataFrame:
     """``table`` (a curve's rows, the point column ``point``) with the
     counts of each point's cell on ``axis`` in its unit
-    (:data:`content_series.AXIS_COUNTS`: ``events`` and ``rows``, or on
-    ``content_series.REWARD_AXIS`` those of each reward state); NaN for a
+    (:data:`design.AXIS_COUNTS`: ``events`` and ``rows``, or on
+    ``design.REWARD_AXIS`` those of each reward state); NaN for a
     unit with none.
 
     Raises
@@ -382,11 +404,11 @@ def _with_counts(
     parts = []
     measures = (
         [f"{m}_{state}" for m in ("events", "rows") for state in sf.STATES]
-        if axis == cs.REWARD_AXIS
+        if axis == content_design.REWARD_AXIS
         else ["events", "rows"]
     )
     for record in fit.records:
-        counted = record.cohort_counts.get(cs.AXIS_COUNTS, {}).get(axis)
+        counted = record.cohort_counts.get(content_design.AXIS_COUNTS, {}).get(axis)
         if counted is None:
             continue
         parts.append(
@@ -420,13 +442,13 @@ def _probe(design: Design, n: int) -> pd.DataFrame:
     every column the design reads 0, the arm 0 and the role the reference
     (another leaf arm)."""
     frame = sr.probe_frame(design, n)
-    if cs.ROLE in frame:
-        frame[cs.ROLE] = cs.REFERENCE_ROLE
+    if content_cohort.ROLE in frame:
+        frame[content_cohort.ROLE] = content_cohort.REFERENCE_ROLE
     return frame
 
 
 def _curve_table(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     key: str,
     rows: Callable[[Design], np.ndarray] | np.ndarray,
     grid: np.ndarray,
@@ -452,14 +474,14 @@ def _curve_table(
     point : str
         The point column.
     counts : str
-        The axis of :func:`.content_series.axis_counts` that counts the cells.
+        The axis of :func:`.design.axis_counts` that counts the cells.
     seed : int
     axis : str, optional
         Given, the table's column ``axis``.
     """
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
-    term = sr.curve_name(cs.TERMS, key)
+    term = sr.curve_name(content_models.TERMS, key)
     read = rows
     if not callable(rows):
         at = np.asarray(rows, dtype=float)
@@ -472,7 +494,7 @@ def _curve_table(
     return table if axis is None else table.assign(axis=axis)
 
 
-def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The clock curves on the current arm's row in each unit: the log odds
     ratio of the current arm's share at a time against its mean over the
     unit's current rows (each curve sums to zero there; the role level is the
@@ -487,7 +509,7 @@ def clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
         none): ``axis`` the clock column, ``point`` in s.
     """
     tables = []
-    for key, clock in cs.CLOCK_CURVES:
+    for key, clock in content_models.CLOCK_CURVES:
         if not _has(fit, key):
             continue
         grid = sf.clock_grid(clock, fit.settings)
@@ -514,17 +536,19 @@ def current_arm_clock_rows(
     role's level (``role[current]``, an animal's day copies read through
     ``Design.contrast_on``) plus the clock's curve on the current arm's row
     there, shape ``(n_points, n_coef)``."""
-    key = {c: k for k, c in cs.CLOCK_CURVES}[clock]
+    key = {c: k for k, c in content_models.CLOCK_CURVES}[clock]
     return sr.level_plus_curve_rows(
         design,
         ESTIMANDS["role_current"][0],
-        sr.curve_name(cs.TERMS, key),
+        sr.curve_name(content_models.TERMS, key),
         _probe,
         settings.axis(np.asarray(grid_s, dtype=float)),
     )
 
 
-def current_arm_clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def current_arm_clock_curves(
+    fit: content_fit.ContentSeriesFit, *, seed: int
+) -> pd.DataFrame:
     """The current arm against another well arm over the visit, in each
     unit: the current role's level plus the current arm's curve over each
     clock the model has (the time since arrival, the time until leaving), on
@@ -567,14 +591,14 @@ def current_arm_clock_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataF
     ValueError
         For a model with no role level or no clock curve.
     """
-    if not _has(fit, cs.ROLE_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.ROLE_KEY}")
+    if not _has(fit, content_models.ROLE_KEY):
+        raise ValueError(f"model {fit.model} has no {content_models.ROLE_KEY}")
     tables = []
-    for key, clock in cs.CLOCK_CURVES:
+    for key, clock in content_models.CLOCK_CURVES:
         if not _has(fit, key):
             continue
         grid = sf.clock_grid(clock, fit.settings)
-        term = sr.curve_name(cs.TERMS, key)
+        term = sr.curve_name(content_models.TERMS, key)
         table = sr.unit_curve_rows(
             fit,
             lambda design, c=clock, g=grid: current_arm_clock_rows(
@@ -603,14 +627,16 @@ def reward_effect_rows(
     other terms equal), shape ``(n_points, n_coef)``."""
     return sr.level_plus_curve_rows(
         design,
-        cs.REW_X_CUR,
-        sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY),
+        content_cohort.REW_X_CUR,
+        sr.curve_name(content_models.TERMS, content_models.REWARD_EFFECT_KEY),
         _probe,
         settings.axis(np.asarray(grid_s, dtype=float)),
     )
 
 
-def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def reward_effect_curves(
+    fit: content_fit.ContentSeriesFit, *, seed: int
+) -> pd.DataFrame:
     """The reward effect on the current arm in each unit, with its bands:
     ``rew:cur`` plus the reward-effect curve at each time since arrival of the
     arrival clock's grid (s; :func:`reward_effect_rows`), as
@@ -634,24 +660,24 @@ def reward_effect_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame
     ValueError
         For a model without the reward-effect curve (before C4).
     """
-    if not _has(fit, cs.REWARD_EFFECT_KEY):
-        raise ValueError(f"model {fit.model} has no {cs.REWARD_EFFECT_KEY}")
-    term = sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY)
-    grid = sf.clock_grid(cs.ARRIVAL, fit.settings)
+    if not _has(fit, content_models.REWARD_EFFECT_KEY):
+        raise ValueError(f"model {fit.model} has no {content_models.REWARD_EFFECT_KEY}")
+    term = sr.curve_name(content_models.TERMS, content_models.REWARD_EFFECT_KEY)
+    grid = sf.clock_grid(content_cohort.ARRIVAL, fit.settings)
     table = sr.unit_curve_rows(
         fit,
         lambda design: reward_effect_rows(design, grid, fit.settings),
         grid,
         "time_since_arrival_s",
         seed,
-        (cs.REW_X_CUR, term),
-        cs.REWARD_EFFECT_KEY,
+        (content_cohort.REW_X_CUR, term),
+        content_models.REWARD_EFFECT_KEY,
     )
-    return _with_counts(table, fit, cs.REWARD_AXIS, "time_since_arrival_s")
+    return _with_counts(table, fit, content_design.REWARD_AXIS, "time_since_arrival_s")
 
 
 def _unit_event_times(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     record: FitRecord,
     cohort: Mapping[SessionKey, pd.DataFrame],
 ) -> np.ndarray:
@@ -675,7 +701,7 @@ def _unit_event_times(
         if key not in cohort:
             raise ValueError(f"session {'/'.join(key)} is not in the cohort rows")
         rows = cohort[key]
-        if not (rows[cs.KIND] == fit.kind).all():
+        if not (rows[content_cohort.KIND] == fit.kind).all():
             raise ValueError(f"session {'/'.join(key)}: rows of another kind")
         removed = int(entry.get("rows_missing_values", 0)) + sum(
             entry.get("rows_dropped", {}).values()
@@ -686,20 +712,21 @@ def _unit_event_times(
                 f"session {'/'.join(key)}: {len(rows)} cohort rows, but the fit "
                 f"used {n}: the rows are not the fit's"
             )
-        current = rows[rows[cs.CUR] == 1]
+        current = rows[rows[content_cohort.CUR] == 1]
         if (
-            current[cs.UNIT].duplicated().any()
-            or current[cs.UNIT].nunique() != rows[cs.UNIT].nunique()
+            current[content_cohort.UNIT].duplicated().any()
+            or current[content_cohort.UNIT].nunique()
+            != rows[content_cohort.UNIT].nunique()
         ):
             raise ValueError(
                 f"session {'/'.join(key)}: an event without one current-arm row"
             )
-        times.append(current[cs.ARRIVAL].to_numpy(dtype=float))
+        times.append(current[content_cohort.ARRIVAL].to_numpy(dtype=float))
     return np.concatenate([np.empty(0), *times])
 
 
 def _event_time_estimands(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     scale: str,
     cohort: Mapping[SessionKey, pd.DataFrame] | None,
 ) -> pd.DataFrame:
@@ -724,9 +751,9 @@ def _event_time_estimands(
     return sr.event_time_estimands(
         fit,
         scale,
-        level=cs.REW_X_CUR,
-        key=cs.REWARD_EFFECT_KEY,
-        term=sr.curve_name(cs.TERMS, cs.REWARD_EFFECT_KEY),
+        level=content_cohort.REW_X_CUR,
+        key=content_models.REWARD_EFFECT_KEY,
+        term=sr.curve_name(content_models.TERMS, content_models.REWARD_EFFECT_KEY),
         events=lambda record: _event_times_on_axis(fit, record, cohort),
         probe=_probe,
         factor=lambda design, record: 1.0,
@@ -735,7 +762,7 @@ def _event_time_estimands(
 
 
 def _event_times_on_axis(
-    fit: cs.ContentSeriesFit,
+    fit: content_fit.ContentSeriesFit,
     record: FitRecord,
     cohort: Mapping[SessionKey, pd.DataFrame],
 ) -> tuple[np.ndarray, np.ndarray]:
@@ -745,38 +772,45 @@ def _event_times_on_axis(
     return fit.settings.axis(t), np.ones(t.size)
 
 
-def drift_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def drift_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The current arm's drift over the session in each unit, on the rate
     series' drift grid (the visit index), summing to zero over the unit's
     current rows."""
     grid = sf.drift_grid()
     return _curve_table(
-        fit, cs.DRIFT_KEY, grid, grid, "point", cs.TRIAL, seed, cs.TRIAL
+        fit,
+        content_models.DRIFT_KEY,
+        grid,
+        grid,
+        "point",
+        content_cohort.TRIAL,
+        seed,
+        content_cohort.TRIAL,
     )
 
 
-def value_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def value_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The value as a smooth (``joint:value-smooth``) in each unit, at each
     value of ``series_form.VALUE_GRID`` against value 0.5
     (``series_readings.value_curve_rows``): the log odds ratio of a leaf
     arm's share at that value against one at 0.5 (the other terms equal),
     with the leaf rows and events of each value's cell
-    (``content_series.VALUE_AXIS``); ``axis`` ``VALUE_ARM``. A straight line
+    (``design.VALUE_AXIS``); ``axis`` ``VALUE_ARM``. A straight line
     of slope ``b`` per unit of value reads ``b (v - 0.5)``."""
-    term = sr.curve_name(cs.TERMS, cs.VALUE_SMOOTH_KEY)
+    term = sr.curve_name(content_models.TERMS, content_models.VALUE_SMOOTH_KEY)
     return _curve_table(
         fit,
-        cs.VALUE_SMOOTH_KEY,
+        content_models.VALUE_SMOOTH_KEY,
         lambda design: sr.value_curve_rows(design, term, _probe),
         np.asarray(sf.VALUE_GRID, dtype=float),
         "point",
-        cs.VALUE_AXIS,
+        content_design.VALUE_AXIS,
         seed,
-        cs.VALUE_ARM,
+        content_cohort.VALUE_ARM,
     )
 
 
-def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def lag_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The arm's reward-history curve ``f(log k)`` over lags 1 to 10 in each
     unit, the point column ``lag``. The probe sets ``R_arm`` at ``k`` to 1
     (``series_readings.lag_curve_rows``), so the row reads ``f(log k)``
@@ -784,11 +818,13 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     full step from an omission to a reward ``k`` visits back (the log odds
     ratio of the arm's share), twice the step from a visit that does not
     exist (0) to a reward."""
-    term = sr.curve_name(cs.TERMS, cs.HISTORY_KEY)
+    term = sr.curve_name(content_models.TERMS, content_models.HISTORY_KEY)
     return _curve_table(
         fit,
-        cs.HISTORY_KEY,
-        lambda design: sr.lag_curve_rows(design, term, cs.ARM_REWARD_LAGS, _probe),
+        content_models.HISTORY_KEY,
+        lambda design: sr.lag_curve_rows(
+            design, term, content_cohort.ARM_REWARD_LAGS, _probe
+        ),
         np.asarray(sf.LAGS),
         "lag",
         "lag",
@@ -796,18 +832,20 @@ def lag_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     )
 
 
-def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def familiarity_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The familiarity curve ``g(log k)`` over lags 1 to 10 in each unit, the
     point column ``lag``, with the other-leaf rows and events that have a
     visit ``k`` back: the probe sets ``V_arm`` at ``k`` to 1
     (``series_readings.lag_curve_rows``), so the row reads ``g(log k)``, the
     log odds ratio of another leaf arm's share when its visit ``k`` back
     exists against when it does not (the other visits held)."""
-    term = sr.curve_name(cs.TERMS, cs.FAMILIARITY_KEY)
+    term = sr.curve_name(content_models.TERMS, content_models.FAMILIARITY_KEY)
     return _curve_table(
         fit,
-        cs.FAMILIARITY_KEY,
-        lambda design: sr.lag_curve_rows(design, term, cs.ARM_VISIT_LAGS, _probe),
+        content_models.FAMILIARITY_KEY,
+        lambda design: sr.lag_curve_rows(
+            design, term, content_cohort.ARM_VISIT_LAGS, _probe
+        ),
         np.asarray(sf.LAGS),
         "lag",
         "familiarity_lag",
@@ -815,23 +853,25 @@ def familiarity_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     )
 
 
-def recency_curves(fit: cs.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
+def recency_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFrame:
     """The curve over the trials since the arm's last visit in each unit, on
     the other-leaf rows of the arms visited before (decision C11), at
-    ``content_series.RECENCY_GRID`` (trials; the curve is over their log), summing to
+    ``design.RECENCY_GRID`` (trials; the curve is over their log), summing to
     zero over the unit's visited other-leaf rows."""
-    grid = np.asarray(cs.RECENCY_GRID, dtype=float)
+    grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     axis = "trials_since_last_visit"
     return _curve_table(
-        fit, cs.RECENCY_KEY, np.log(grid), grid, "point", axis, seed, axis
+        fit, content_models.RECENCY_KEY, np.log(grid), grid, "point", axis, seed, axis
     )
 
 
-_COUNT_CURVES = {count: (key, applies) for key, count, applies in cs.COUNT_CURVES}
+_COUNT_CURVES = {
+    count: (key, applies) for key, count, applies in content_models.COUNT_CURVES
+}
 
 
 def count_effect_curves(
-    fit: cs.ContentSeriesFit, count: str, *, seed: int
+    fit: content_fit.ContentSeriesFit, count: str, *, seed: int
 ) -> pd.DataFrame:
     """A count curve's total effect in each unit: the level where it applies
     plus the curve, at each count of ``series_form.COUNT_GRID`` but the last
@@ -852,7 +892,7 @@ def count_effect_curves(
     key, applies = _COUNT_CURVES[count]
     if not _has(fit, key):
         raise ValueError(f"model {fit.model} has no {key}")
-    term = sr.curve_name(cs.TERMS, key)
+    term = sr.curve_name(content_models.TERMS, key)
     grid = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
 
     def rows(design: Design) -> np.ndarray:

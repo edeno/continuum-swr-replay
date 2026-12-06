@@ -16,7 +16,7 @@ the at-risk seconds, the visits and the counted starts of each bin, as
 ``rate.visit_rate.axis_counts`` counts them for the observed rates. The content side
 is one row per event, with its start and its shares on the classes (for the
 paper's classes, ``plain_shares.event_class_shares``; this module does not
-import the content series' model, ``content_series``). An event is matched
+import the content series' model, ``models``). An event is matched
 to the bin that counts its start by the rate design's own rule
 (``visit_design.visit_timebins``): the bin whose start is before the event's
 start by more than ``visit_design.TIME_TOLERANCE_S`` and whose end is no

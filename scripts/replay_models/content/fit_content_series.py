@@ -1,11 +1,11 @@
 #!/usr/bin/env python
 """Fit the models of the content series, and store the fits.
 
-The series is ``content_series.MODELS`` and its length-adjusted variants
-(``content_series.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
+The series is ``content.models.MODELS`` and its length-adjusted variants
+(``content.models.LENGTH_ADJUSTED``). The run folder, the plan, the pieces,
 their claims and status, the code state, the manifest and the launcher are the
 series' runner's (``analysis/replay_models/series_runner.py``, the family
-``content`` of ``analysis/replay_models/content/content_series_family.py``,
+``content`` of ``analysis/replay_models/content/family.py``,
 where its stages are); this script runs the content rows and the fits, and
 ``read_content_series.py`` the readings.
 
@@ -29,15 +29,15 @@ Commands:
   events (``content_cohort.reference_log_duration``: of the cohort's events
   before the events the rate design does not count are left out, below). With a simulated
   response the shares of each kind are drawn on these rows
-  (``content_series_simulation.draw_response``, the scenario and seed of the
+  (``content.simulation.draw_response``, the scenario and seed of the
   response), and the planted truth of every reading, at each unit of the
   run, is computed on the rows that are fitted (after the leave-out below),
   with the draw's context (its baselines, day deviations and curve centers,
   of every event drawn), and stored for both kinds in one table
-  (``truth/<animal>.parquet``, ``content_series_simulation.truth_table``). Then, from both kinds' shares
+  (``truth/<animal>.parquet``, ``content.simulation.truth_table``). Then, from both kinds' shares
   of each session (drawn ones in a simulated run: every kind is drawn, the
   planned or not), the previous event's columns of ``joint:prev``
-  (``content_series.with_previous_events``). Last, the events whose start
+  (``content.design.with_previous_events``). Last, the events whose start
   the rate design does not count are left out (by the rate design's own list
   for the session and kind, ``visit_cohort.not_at_risk_starts``, so that the
   two families analyze the same events) and counted per session, by reason
@@ -52,10 +52,10 @@ Commands:
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the curves' penalties of the animal fit of the same run
-  (``content_series.fit_content_series`` with ``animal_fit``,
-  ``content_series_family.content_fit``). Stored as
+  (``content.fit.fit_content_series`` with ``animal_fit``,
+  ``content.family.content_fit``). Stored as
   ``fits/<animal>__<kind>__<model>__<unit>.pkl`` (the ``ContentSeriesFit``
-  whole after ``series_io``'s header, ``content_series_family.save_content_fit``)
+  whole after ``series_io``'s header, ``content.family.save_content_fit``)
   and its records as JSON lines beside it.
 - ``manifest``, ``clear-claims``: as the rate series runner's.
 
@@ -79,7 +79,7 @@ from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_family as content,
+    family as content,
 )
 
 #: The stages this script runs.

@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.visualization import (
     content_series_panels,
@@ -483,7 +483,7 @@ def test_the_group_of_arms_not_visited_recently_is_drawn_only_when_stored():
     import pandas as pd
 
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_comparison as csc,
+        comparison as csc,
     )
 
     name = "joint against joint without arms not visited recently"

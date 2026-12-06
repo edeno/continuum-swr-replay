@@ -5,7 +5,7 @@ readings over units, without a new fit.
 Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
 
 - ``read``: per animal, kind, model and unit of the fit, from the stored fit,
-  the unit tables of ``content_series_statistics``
+  the unit tables of ``content.summaries``
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit, as the
   rate series' ``units`` table), ``values`` (``unit_estimands`` of every
   simple coefficient the model has, on every scale of ``SCALES``; a role level
@@ -15,7 +15,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``day_levels`` (each day's copy of the role levels, for a model with them),
   and each curve table the model has: ``clock_curves``,
   ``current_arm_clock_curves`` (the current role's level plus each clock's
-  curve, ``content_series_statistics.current_arm_clock_curves``),
+  curve, ``content.summaries.current_arm_clock_curves``),
   ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
   C4 on), ``drift_curves``,
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``, ``value_curves``,
@@ -31,7 +31,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   (``content.content_weighted_rates.content_weighted_rates``). The bins are the
   rate series' cohort rows of the session and kind, made again from the
   rate series' tables (``visit_tables.load_tables``), refused when a
-  table is not the bytes the plan recorded (``content_series_family.bins_source``); every
+  table is not the bytes the plan recorded (``content.family.bins_source``); every
   event of the
   cohort must match a start the bins count. And ``observed_recency_shares``,
   each visited other well arm's share per arm by the trials since its last
@@ -76,7 +76,7 @@ from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_family as content,
+    family as content,
 )
 
 STAGES = ("read", "rates", "summarize")

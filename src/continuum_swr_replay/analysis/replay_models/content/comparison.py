@@ -40,7 +40,7 @@ terms (the larger model's held-out log likelihood less the smaller's):
   each stay; the uncertainty slope is no longer in the joint model, the
   lead's decision of 2026-12-03);
 - ``adjusted``, each variant of the joint model against it
-  (``content_series.VARIANTS``, ``series_comparison.variant_comparisons``):
+  (``models.VARIANTS``, ``series_comparison.variant_comparisons``):
   ``joint:unc`` (the uncertainty slope on every leaf row),
   ``joint:unc-visited`` (the uncertainty slope on the visited other leaf
   arms: the direct test of the uncertainty beyond the recency and
@@ -62,7 +62,7 @@ are held out with it, and ``joint:prev``'s columns (the shares of the
 visit's previous events, already in the rows) never read a training event's
 share as a covariate of a held-out one, nor the reverse.
 
-The fit of each fold: the series' fit (``content_series.fit_content_series``)
+The fit of each fold: the series' fit (``fit.fit_content_series``)
 on the training events, per unit as the full fit (an animal, its role levels
 per day; a day), the curves' penalties held at the full-data animal fit's
 (``"held"``) or chosen by REML (``"reml"``), as the harness says.
@@ -80,7 +80,7 @@ design's constants (the curves' centering, the SD that scales a slope) are
 the training rows'; the columns that depend on the event alone (the clocks'
 axis, the value's deviation within the event, the length products) are
 made on the held-out rows as on the training rows
-(``content_series.event_columns``). An event is not scored, and is counted
+(``design.event_columns``). An event is not scored, and is counted
 with the reason, when one of its rows reads a level the training fit does
 not have (an arm level of its session or a role level of its day that the
 fitter left out, whose rows it dropped) or has a missing value. The events
@@ -112,10 +112,14 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.tables.session_keys import SessionKey
 
+from .. import content_cohort
 from .. import series_comparison as sc
 from .. import series_form as sf
-from . import content_series as cs
-from .content_series import MODELS, TERMS, ContentModel, ContentSeriesFit
+from . import design as content_design
+from . import fit as content_fit
+from . import models as content_models
+from .fit import ContentSeriesFit
+from .models import MODELS, TERMS, ContentModel
 
 __all__ = [
     "COLUMNS",
@@ -153,11 +157,15 @@ __all__ = [
 LEFT_OUT: dict[str, tuple[str, ...]] = sc.left_out(MODELS, TERMS)
 
 #: Each question -> the joint model without its terms (the adjusted
-#: reading's smaller model; not a model of ``content_series.MODELS``).
+#: reading's smaller model; not a model of ``models.MODELS``).
 DROP_ONE: dict[str, ContentModel] = sc.drop_one(MODELS, LEFT_OUT)
 
 #: The slow curves, read together as a group (as the rate series' D41).
-SLOW_CURVES: tuple[str, ...] = (cs.DRIFT_KEY, cs.RULE_CHANGE_KEY, cs.PATCH_SWITCH_KEY)
+SLOW_CURVES: tuple[str, ...] = (
+    content_models.DRIFT_KEY,
+    content_models.RULE_CHANGE_KEY,
+    content_models.PATCH_SWITCH_KEY,
+)
 
 _SLOW_QUESTION = (
     "Does content change slowly, over the session, after the reward rule "
@@ -167,7 +175,7 @@ _SLOW_QUESTION = (
 #: The slow curves' group models, by form: "alone" (C6 with the three
 #: curves) and "adjusted" (the joint model without them).
 GROUP: dict[str, ContentModel] = sc.group_models(
-    MODELS, TERMS, cs.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
+    MODELS, TERMS, content_models.BASE, SLOW_CURVES, _SLOW_QUESTION, "the slow curves"
 )
 
 #: The reward on this visit, read as one effect: the terms of C4 that C2 does
@@ -181,7 +189,7 @@ _REWARD_QUESTION = "Does a reward on this visit change the current arm's share?"
 #: The previous event's model (``joint:prev``, decision C8) and the
 #: length-adjusted joint model (``joint:len``), each read as a group against
 #: ``joint``.
-PREVIOUS_EVENT: ContentModel = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
+PREVIOUS_EVENT: ContentModel = content_models.PREVIOUS_EVENT_ADJUSTED["joint"]
 
 #: ``joint:prev`` without one previous event's term (by its column), the
 #: other kept: each term's adjusted reading (the lead's decision, 2026-12-02).
@@ -191,18 +199,22 @@ PREVIOUS_EVENT_DROP: dict[str, ContentModel] = {
         f"{PREVIOUS_EVENT.name} without {column}",
         PREVIOUS_EVENT.layer,
         f"{PREVIOUS_EVENT.name} without the term on {column}",
-        tuple(t for t in PREVIOUS_EVENT.terms if t != cs.PREV_TERM_KEYS[column]),
+        tuple(
+            t
+            for t in PREVIOUS_EVENT.terms
+            if t != content_models.PREV_TERM_KEYS[column]
+        ),
         PREVIOUS_EVENT.name,
     )
-    for column in (cs.PREV_OTHER, cs.PREV_SELF)
+    for column in (content_models.PREV_OTHER, content_models.PREV_SELF)
 }
 _PREVIOUS_EVENT_QUESTIONS = {
-    cs.PREV_OTHER: "Does the previous event of the other kind add to the "
+    content_models.PREV_OTHER: "Does the previous event of the other kind add to the "
     "prediction, with the previous event of the same kind in the model?",
-    cs.PREV_SELF: "Does the previous event of the same kind add to the "
+    content_models.PREV_SELF: "Does the previous event of the same kind add to the "
     "prediction, with the previous event of the other kind in the model?",
 }
-LENGTH_GROUP: ContentModel = cs.LENGTH_ADJUSTED["joint"]
+LENGTH_GROUP: ContentModel = content_models.LENGTH_ADJUSTED["joint"]
 
 #: The rival reading (decision C2): the arm's value against the reward
 #: history, two models that are not nested. Under ``"held"`` penalties the
@@ -219,8 +231,8 @@ _RIVAL_QUESTION = (
 #: and the patch-switch curve (the uncertainty slope, the group's third term
 #: before, is not in the joint model since the lead's decision of 2026-12-03).
 NOT_VISITED_RECENTLY_TERMS: tuple[str, ...] = (
-    cs.RECENCY_KEY,
-    cs.PATCH_SWITCH_KEY,
+    content_models.RECENCY_KEY,
+    content_models.PATCH_SWITCH_KEY,
 )
 _NOT_VISITED_RECENTLY_QUESTION = (
     "Are the arms not visited recently represented more: the recency curve and "
@@ -231,7 +243,7 @@ _NOT_VISITED_RECENTLY_QUESTION = (
 NOT_VISITED_RECENTLY_MODEL: ContentModel = sc.group_models(
     MODELS,
     TERMS,
-    cs.BASE,
+    content_models.BASE,
     NOT_VISITED_RECENTLY_TERMS,
     _NOT_VISITED_RECENTLY_QUESTION,
     "arms not visited recently",
@@ -248,7 +260,9 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
     alone, adjusted = GROUP["alone"], GROUP["adjusted"]
     larger, smaller = _REWARD_MODELS
     groups = (
-        sc.group_comparison(alone.name, cs.BASE, alone.name, alone.question),
+        sc.group_comparison(
+            alone.name, content_models.BASE, alone.name, alone.question
+        ),
         sc.group_comparison("joint", adjusted.name, alone.name, alone.question),
         sc.group_comparison(larger, smaller, larger, _REWARD_QUESTION),
         sc.group_comparison(
@@ -277,7 +291,7 @@ def _comparisons() -> tuple[sc.Comparison, ...]:
             "joint",
             _NOT_VISITED_RECENTLY_QUESTION,
         ),
-        *sc.variant_comparisons(list(cs.VARIANTS.values()), MODELS),
+        *sc.variant_comparisons(list(content_models.VARIANTS.values()), MODELS),
     )
     return sc.series_comparisons(
         MODELS, LEFT_OUT, DROP_ONE, _RIVAL, _RIVAL_QUESTION, groups
@@ -302,7 +316,7 @@ def compared_models() -> tuple[ContentModel, ...]:
         *PREVIOUS_EVENT_DROP.values(),
         LENGTH_GROUP,
         NOT_VISITED_RECENTLY_MODEL,
-        *cs.VARIANTS.values(),
+        *content_models.VARIANTS.values(),
     )
 
 
@@ -335,17 +349,21 @@ def event_folds(
         held-out event's earlier events of its visit, which ``joint:prev``
         reads, could be training events).
     """
-    events = rows.groupby(cs.UNIT, sort=False)[[cs.EVENT_START, cs.VISIT]].first()
+    events = rows.groupby(content_cohort.UNIT, sort=False)[
+        [content_cohort.EVENT_START, content_cohort.VISIT]
+    ].first()
     fold = sc.visit_folds(
         events,
         n_folds=n_folds,
         block_visits=block_visits,
         offset=offset,
-        time=cs.EVENT_START,
-        visit=cs.VISIT,
+        time=content_cohort.EVENT_START,
+        visit=content_cohort.VISIT,
     )
-    out = pd.Series(fold, index=events.index).loc[rows[cs.UNIT]].to_numpy()
-    if (pd.Series(out).groupby(rows[cs.VISIT].to_numpy()).nunique() > 1).any():
+    out = pd.Series(fold, index=events.index).loc[rows[content_cohort.UNIT]].to_numpy()
+    if (
+        pd.Series(out).groupby(rows[content_cohort.VISIT].to_numpy()).nunique() > 1
+    ).any():
         raise ValueError("a visit's events are in two folds")
     return out
 
@@ -356,24 +374,26 @@ def _common(
     settings: sf.VisitRateSettings,
 ) -> np.ndarray:
     """True on every row of an event whose rows have every column any of the
-    models' designs reads (after ``content_series.event_columns`` under the
+    models' designs reads (after ``design.event_columns`` under the
     run's ``settings``: a value missing on a leaf row is filled, the previous
     event's lag is read only through whether it exists) and a share."""
     plain = settings.plain()
-    ok = rows[cs.RESPONSE].notna().to_numpy()
+    ok = rows[content_cohort.RESPONSE].notna().to_numpy()
     for spec in specs:
-        prepared = cs.event_columns(rows, spec, plain)
-        reads = list(term_reads(cs.model_terms(spec, plain)))
+        prepared = content_design.event_columns(rows, spec, plain)
+        reads = list(term_reads(content_models.model_terms(spec, plain)))
         absent = [c for c in reads if c not in prepared.columns]
         if absent:
             raise ValueError(f"the cohort rows lack {sorted(absent)}")
         ok &= prepared[reads].notna().all(axis=1).to_numpy()
-    per_event = pd.Series(ok).groupby(rows[cs.UNIT].to_numpy()).transform("all")
+    per_event = (
+        pd.Series(ok).groupby(rows[content_cohort.UNIT].to_numpy()).transform("all")
+    )
     return per_event.to_numpy(dtype=bool)
 
 
 def _n_events(rows: pd.DataFrame) -> int:
-    return int(rows[cs.UNIT].nunique())
+    return int(rows[content_cohort.UNIT].nunique())
 
 
 def _digest(events: np.ndarray) -> str:
@@ -388,11 +408,11 @@ def _counts(rows: pd.DataFrame, scored: np.ndarray, why: Mapping[str, int]) -> d
     return {
         "n_events": float(_n_events(kept)),
         "n_rows": len(kept),
-        "n_visits": int(kept[cs.VISIT].nunique()),
+        "n_visits": int(kept[content_cohort.VISIT].nunique()),
         "n_events_held_out": _n_events(rows),
         "n_events_not_scored": _n_events(rows) - _n_events(kept),
         "why_not_scored": json.dumps(dict(why)),
-        "events_scored": _digest(kept[cs.UNIT].unique()),
+        "events_scored": _digest(kept[content_cohort.UNIT].unique()),
     }
 
 
@@ -441,7 +461,7 @@ def score_events(
         If the design's coefficients are not the record's, or a coefficient
         the rows read is not finite and not left out by the fit.
     """
-    events = rows[cs.UNIT].to_numpy()
+    events = rows[content_cohort.UNIT].to_numpy()
     none = pd.Series("", index=pd.unique(events), dtype=object)
     if not record.kept:
         reason = f"fit {record.status}" + (
@@ -452,7 +472,7 @@ def score_events(
     if session not in record.session_keys:
         return None, none, "session not in the fit"
     design = fit.design_of(record)
-    prepared = cs.event_columns(rows, fit.spec, fit.settings)
+    prepared = content_design.event_columns(rows, fit.spec, fit.settings)
     eta, _, _, built = design.linear_predictor(record, prepared, session)
     full = design.for_sessions(record.session_keys)
     why = np.full(len(rows), "", dtype=object)
@@ -470,7 +490,7 @@ def score_events(
     scored = (reasons == "").reindex(events).to_numpy()
     if not scored.any():
         return None, reasons, "no event scored"
-    y = prepared.loc[scored, cs.RESPONSE].to_numpy(dtype=float)
+    y = prepared.loc[scored, content_cohort.RESPONSE].to_numpy(dtype=float)
     per_row = GroupedSoftmax().log_likelihood(y, eta[scored], events[scored])
     scores = pd.Series(per_row).groupby(events[scored], sort=False).sum()
     return scores, reasons, ""
@@ -485,7 +505,7 @@ def _score(
 ) -> sc.Scored:
     scores, reasons, reason = score_events(fit, record, rows, key)
     why = reasons[reasons != ""].value_counts(sort=False)
-    scored = rows[cs.UNIT].isin(reasons.index[reasons == ""]).to_numpy()
+    scored = rows[content_cohort.UNIT].isin(reasons.index[reasons == ""]).to_numpy()
     if scores is None:
         scored[:] = False
     counts = _counts(rows, scored, {k: int(n) for k, n in why.items()})
@@ -533,13 +553,13 @@ CONTENT = sc.HeldoutFamily(
     size=_n_events,
     prepare=lambda train: train,
     # the held-out fits never read the counts along the curves' axes
-    fit_series=partial(cs.fit_content_series, count_axes=False),
-    model_terms=cs.model_terms,
+    fit_series=partial(content_fit.fit_content_series, count_axes=False),
+    model_terms=content_models.model_terms,
     is_own_fit=lambda fit: isinstance(fit, ContentSeriesFit),
     score=_score,
     counts=_not_scored,
     terms_left_out=lambda fit, record, key: sc.terms_left_out(
-        fit, record, key, cs.model_term_pairs
+        fit, record, key, content_models.model_term_pairs
     ),
 )
 

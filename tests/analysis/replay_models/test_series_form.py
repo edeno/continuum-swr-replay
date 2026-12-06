@@ -10,7 +10,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
     summaries as vs,
@@ -23,7 +23,7 @@ def test_both_families_read_one_settings_one_grid_and_one_reader():
     assert vs.curve_over_animals is sr.curve_over_animals
     assert vs.unit_curve_rows is sr.unit_curve_rows
     assert issubclass(rate_models.SeriesModel, sf.BaseSeriesModel)
-    assert issubclass(cs.ContentModel, sf.BaseSeriesModel)
+    assert issubclass(content_models.ContentModel, sf.BaseSeriesModel)
 
 
 @pytest.mark.parametrize(
@@ -31,9 +31,17 @@ def test_both_families_read_one_settings_one_grid_and_one_reader():
     [
         (rate_models.SeriesModel, ("session", "nothing"), "terms not in the series"),
         (rate_models.SeriesModel, ("s(t_arr)", "session"), "first term"),
-        (cs.ContentModel, (cs.ARM_SESSION_KEY, "s(trial)"), "terms not in"),
-        (cs.ContentModel, (cs.ROLE_KEY,), "first term"),
-        (cs.ContentModel, (cs.ARM_SESSION_KEY, cs.ROLE_KEY) * 2, "repeated"),
+        (
+            content_models.ContentModel,
+            (content_models.ARM_SESSION_KEY, "s(trial)"),
+            "terms not in",
+        ),
+        (content_models.ContentModel, (content_models.ROLE_KEY,), "first term"),
+        (
+            content_models.ContentModel,
+            (content_models.ARM_SESSION_KEY, content_models.ROLE_KEY) * 2,
+            "repeated",
+        ),
     ],
 )
 def test_each_family_refuses_a_model_of_terms_it_does_not_have(model, terms, message):
@@ -43,7 +51,9 @@ def test_each_family_refuses_a_model_of_terms_it_does_not_have(model, terms, mes
 
 def test_a_model_of_another_layer_is_refused():
     with pytest.raises(ValueError, match="layer"):
-        cs.ContentModel("m", "other", "?", (cs.ARM_SESSION_KEY,), None)
+        content_models.ContentModel(
+            "m", "other", "?", (content_models.ARM_SESSION_KEY,), None
+        )
 
 
 def test_the_content_counts_are_summed_over_the_units():

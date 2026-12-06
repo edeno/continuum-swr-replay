@@ -18,7 +18,7 @@ import pytest
 
 from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
+    models as content_models,
 )
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
@@ -189,8 +189,8 @@ def test_d_draws_the_previous_events_model(drawn, tables):
     """d: ``joint:prev``'s odds for the previous event's arm, same kind and
     other kind, on one odds axis labeled once."""
     for name, estimand in (
-        ("previous_same", cs.PREV_SELF),
-        ("previous_other", cs.PREV_OTHER),
+        ("previous_same", content_models.PREV_SELF),
+        ("previous_other", content_models.PREV_OTHER),
     ):
         ax = figure.panel_axes(drawn, name)
         assert_values(ax, tables[1], estimand, "per_raw_unit", figure.PREVIOUS_EVENT)

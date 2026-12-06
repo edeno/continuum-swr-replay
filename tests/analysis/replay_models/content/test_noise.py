@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_noise as cn,
+    noise as cn,
 )
 
 N_ARMS = 9

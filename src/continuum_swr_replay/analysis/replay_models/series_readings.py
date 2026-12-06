@@ -2,7 +2,7 @@
 bands, and every reading over the units.
 
 A fit of the rate series (``rate.fit.VisitRateFit``) or of the content
-series (``content.content_series.ContentSeriesFit``) gives one record per unit
+series (``content.fit.ContentSeriesFit``) gives one record per unit
 of the fit. Its tables are read here by one written contract
 (:data:`UNIT_KEY_COLUMNS`, :data:`CURVE_IDENTITY_COLUMNS` or
 :data:`VALUE_IDENTITY_COLUMNS`, :data:`POINT_COLUMNS`, :data:`VALUE_COLUMNS`,
@@ -11,7 +11,7 @@ and simultaneous band (:func:`unit_curve_rows`), each value over the units
 for each kind and their difference (:func:`summarize_estimands`), each curve
 over the animals (:func:`curve_over_animals`) and the spread over days
 (:func:`spread_over_days`). The families' own readings
-(``rate.summaries``, ``content.content_series_statistics``) make
+(``rate.summaries``, ``content.summaries``) make
 the unit tables; neither family imports the other.
 
 A value that cannot exist is NaN and has its reason in ``why_no_value``
@@ -142,7 +142,7 @@ __all__ = [
 
 class FitOfASeries(Protocol):
     """A fit of either series: ``rate.fit.VisitRateFit`` or
-    ``content.content_series.ContentSeriesFit``."""
+    ``content.fit.ContentSeriesFit``."""
 
     kind: str
     settings: VisitRateSettings
@@ -221,7 +221,7 @@ _HISTORY_MEASURES = (
 )
 
 #: The measures of the counts along a content series curve's axis
-#: (``content_series.axis_counts``): the events and the rows in each cell.
+#: (``content.design.axis_counts``): the events and the rows in each cell.
 _CONTENT_MEASURES = ("events", "rows")
 
 #: Every count column a curve table can have, each named in full: a measure

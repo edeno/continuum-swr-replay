@@ -22,11 +22,12 @@ from collections.abc import Mapping
 import pandas as pd
 
 from .. import content_cohort as cc
-from .. import series_readings
-from . import content_series as cs
-from . import content_series_checks as checks
-from . import content_series_statistics as css
+from .. import series_readings, visit_covariates
+from . import checks
+from . import fit as content_fit
+from . import models as content_models
 from . import plain_shares as ps
+from . import summaries as css
 
 #: The unit of the ``rates`` stage's tables: each animal's events pooled.
 RATES_FIT_BY = "animal"
@@ -35,19 +36,25 @@ RATES_FIT_BY = "animal"
 #: The curve tables: name -> (the term keys of which the model needs one, the
 #: function of the fit that makes it).
 CURVE_TABLES = {
-    "clock_curves": ((cs.ARRIVAL_KEY, cs.LEAVING_KEY), css.clock_curves),
+    "clock_curves": (
+        (content_models.ARRIVAL_KEY, content_models.LEAVING_KEY),
+        css.clock_curves,
+    ),
     # the current arm's level plus each clock's curve (every model with a
     # clock curve has the role level)
     css.CURRENT_ARM_CLOCK_CURVES: (
-        (cs.ARRIVAL_KEY, cs.LEAVING_KEY),
+        (content_models.ARRIVAL_KEY, content_models.LEAVING_KEY),
         css.current_arm_clock_curves,
     ),
-    "reward_effect_curves": ((cs.REWARD_EFFECT_KEY,), css.reward_effect_curves),
-    "drift_curves": ((cs.DRIFT_KEY,), css.drift_curves),
-    "lag_curves": ((cs.HISTORY_KEY,), css.lag_curves),
-    "familiarity_curves": ((cs.FAMILIARITY_KEY,), css.familiarity_curves),
-    "recency_curves": ((cs.RECENCY_KEY,), css.recency_curves),
-    "value_curves": ((cs.VALUE_SMOOTH_KEY,), css.value_curves),
+    "reward_effect_curves": (
+        (content_models.REWARD_EFFECT_KEY,),
+        css.reward_effect_curves,
+    ),
+    "drift_curves": ((content_models.DRIFT_KEY,), css.drift_curves),
+    "lag_curves": ((content_models.HISTORY_KEY,), css.lag_curves),
+    "familiarity_curves": ((content_models.FAMILIARITY_KEY,), css.familiarity_curves),
+    "recency_curves": ((content_models.RECENCY_KEY,), css.recency_curves),
+    "value_curves": ((content_models.VALUE_SMOOTH_KEY,), css.value_curves),
     **{
         f"count_effect_curves_{count}": (
             (key,),
@@ -56,15 +63,15 @@ CURVE_TABLES = {
             ),
         )
         for key, count in (
-            (cs.RULE_CHANGE_KEY, cs.SINCE_RULE_CHANGE),
-            (cs.PATCH_SWITCH_KEY, cs.SINCE_PATCH_SWITCH),
+            (content_models.RULE_CHANGE_KEY, visit_covariates.SINCE_RULE_CHANGE),
+            (content_models.PATCH_SWITCH_KEY, visit_covariates.SINCE_PATCH_SWITCH),
         )
     },
 }
 
 
 def reading_tables(
-    fit: cs.ContentSeriesFit, seed: int, cohort: dict[tuple, pd.DataFrame]
+    fit: content_fit.ContentSeriesFit, seed: int, cohort: dict[tuple, pd.DataFrame]
 ) -> dict[str, pd.DataFrame]:
     """Every unit table of one fit (module docstring), by name; ``cohort``:
     the rows of the fit's kind it was made from (session key -> rows)."""
@@ -78,7 +85,7 @@ def reading_tables(
     ]
     if values:
         out["values"] = pd.concat(values, ignore_index=True)
-    if cs.ROLE_KEY in terms:
+    if content_models.ROLE_KEY in terms:
         days = [css.day_levels(fit, e) for e in ("role_current", "role_previous")]
         if any(len(d) for d in days):
             out["day_levels"] = pd.concat(days, ignore_index=True)
@@ -100,10 +107,10 @@ def fitted_share_tables(
     fitted: Mapping[tuple, pd.DataFrame],
 ) -> dict[str, pd.DataFrame]:
     """The model's fitted shares in the observed shares' cells: each unit's
-    rows of the fit with their predicted share (``content_series_checks
+    rows of the fit with their predicted share (``checks
     .fitted_rows``) read by ``plain_shares.observed_shares`` exactly as the
-    ``rates`` stage reads the observed share (``content_series_family.rate_tables``), with the
-    predicted share (``content_series_checks.PREDICTED``) in its place:
+    ``rates`` stage reads the observed share (``family.rate_tables``), with the
+    predicted share (``checks.PREDICTED``) in its place:
     ``fitted_shares`` (the two clocks and the length) and
     ``fitted_shares_by_second`` (the time since arrival in cells of
     ``plain_shares.WIDE_ARRIVAL_CELL_S``), every class of arm, and
@@ -154,7 +161,7 @@ COMPARED = ("joint", "joint:prev")
 
 def model_comparisons(made: dict, errors: dict) -> dict[str, pd.DataFrame]:
     """Every reading of ``joint`` beside the same reading of ``joint:prev``
-    (:data:`COMPARED`; ``content_series_statistics.compare_models``): each
+    (:data:`COMPARED`; ``summaries.compare_models``): each
     summary table that holds both models (a values or curve table per unit,
     a curve table over the animals), and each pair of values tables over the
     animals (one per model, ``values__over_animals__<unit>__<model>``), as

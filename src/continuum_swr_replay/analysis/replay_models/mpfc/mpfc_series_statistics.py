@@ -1340,7 +1340,7 @@ def beside_variants(table: pd.DataFrame, model: str) -> pd.DataFrame:
     """Every reading of ``model`` beside the same reading of its variants on
     the other bases (``mpfc_series.VARIANTS`` named ``"<model> on <base>"``),
     as the content series' summary puts ``joint`` beside ``joint:prev``
-    (``content.content_series_statistics.compare_models``).
+    (``content.summaries.compare_models``).
 
     Parameters
     ----------

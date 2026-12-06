@@ -210,7 +210,8 @@ def test_a_real_run_s_stored_fits_may_be_read_at_a_later_clean_commit(
         rs.require_code(plan, later, stage)
         assert "not the plan's" in capsys.readouterr().err
     assert set(sp.STAGES_OF_STORED_OUTPUTS) == {
-        "read", "rates", "summarize", "checks", "checks_summary", "heldout_summary"
+        "read", "plain", "rates", "summarize", "checks", "checks_summary",
+        "heldout_summary"
     }  # fmt: skip
     for stage in ("cohort", "fit", "heldout", None):
         with pytest.raises(SystemExit, match="commit"):

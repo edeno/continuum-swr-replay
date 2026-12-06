@@ -58,7 +58,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models.content.content_series_statistics import (
+from continuum_swr_replay.analysis.replay_models.content.summaries import (
     LEAVING_CONTRAST_TIMES_S,
 )
 from continuum_swr_replay.analysis.replay_models.rate.comparison import (
@@ -348,7 +348,7 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 kinds' difference are read, and the clock contrasts made (fixed settings,
 read at the nearest stored grid point): after arrival, early, in the middle
 and late; before leaving, the last quarter second against 2 s before (the
-content series' times, ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``)."""
+content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
 _CLOCK_WORDS = {"arrival": "since arrival", "leaving": "until the final poke-out"}

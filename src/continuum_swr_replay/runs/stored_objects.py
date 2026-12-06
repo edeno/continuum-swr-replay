@@ -68,6 +68,15 @@ MOVED: dict[tuple[str, str], tuple[str, str]] = {
         "continuum_swr_replay.analysis.replay_models.rate.visit_rate",
         "CohortRows",
     ): ("continuum_swr_replay.analysis.replay_models.visit_cohort", "CohortRows"),
+    # content_series split into models, design and fit (2026-12-06)
+    (
+        "continuum_swr_replay.analysis.replay_models.content.content_series",
+        "ContentModel",
+    ): ("continuum_swr_replay.analysis.replay_models.content.models", "ContentModel"),
+    (
+        "continuum_swr_replay.analysis.replay_models.content.content_series",
+        "ContentSeriesFit",
+    ): ("continuum_swr_replay.analysis.replay_models.content.fit", "ContentSeriesFit"),
 }
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
