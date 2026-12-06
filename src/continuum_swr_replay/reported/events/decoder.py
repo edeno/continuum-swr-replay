@@ -11,7 +11,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.decode_quality import quality_metrics
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
     TAGS,
     TIME_SUBSET,
@@ -191,6 +191,6 @@ def add_decoder(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        file_record(folder / name, ROOT_DIR)
+        file_record(folder / name, repository_root())
         for name in ("sessions.parquet", "calibration.parquet", "manifest.json")
     ]

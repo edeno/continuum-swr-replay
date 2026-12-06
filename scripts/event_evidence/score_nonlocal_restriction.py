@@ -160,15 +160,13 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import interval_mask
-from continuum_swr_replay.parameters import (
-    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-    ROOT_DIR,
-)
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     NONLOCAL_RESTRICTION_BINS_NAME,
     NONLOCAL_RESTRICTION_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.epoch_records import read_record
 from continuum_swr_replay.runs.io import json_ready, output_path
@@ -500,7 +498,7 @@ def main(argv: list[str] | None = None) -> None:
             )
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "n_folds": N_FOLDS,
             **fit_settings(),

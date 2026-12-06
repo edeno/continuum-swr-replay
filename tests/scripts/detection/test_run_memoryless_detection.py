@@ -52,8 +52,11 @@ from continuum_swr_replay.data_loaders import spikes
 from continuum_swr_replay.decoding.encoding_model import clusterless_encoding_model
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.decoding.results import ENCODING_KEY
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import PROCESSED_DATA_DIR_ENV, swr_inventory_root
+from continuum_swr_replay.paths import (
+    PROCESSED_DATA_DIR_ENV,
+    repository_root,
+    swr_inventory_root,
+)
 from continuum_swr_replay.runs import batch, gpu_cluster
 from continuum_swr_replay.runs.provenance import provenance_record
 from continuum_swr_replay.tables.io import read_table
@@ -1386,7 +1389,7 @@ class TestMain:
         under another library version is."""
         environment = {
             name: value
-            for name, value in provenance_record(ROOT_DIR).items()
+            for name, value in provenance_record(repository_root()).items()
             if name != "dirty"
         }
 

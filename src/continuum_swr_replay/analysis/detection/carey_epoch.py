@@ -41,7 +41,7 @@ from continuum_swr_replay.intervals import (
     interval_mask,
     masked_seconds,
 )
-from continuum_swr_replay.parameters import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.io import array_sha256
 from continuum_swr_replay.runs.provenance import provenance_record
 
@@ -148,7 +148,7 @@ def detect_carey_epoch(
         "nwb_file_name": nwb_file_name,
         "epoch_name": epoch_name,
         "produced_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "provenance": provenance_record(ROOT_DIR)
+        "provenance": provenance_record(repository_root())
         | {"numpy_version": np.__version__, "scipy_version": scipy.__version__},
         "electrode_ids": electrode_ids[kept],
         "n_multiunit_tetrodes": len(spike_times),

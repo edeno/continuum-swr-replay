@@ -69,11 +69,11 @@ from continuum_swr_replay.decoding.encoding_model import (
     load_clusterless_encoding_model,
 )
 from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
     CONTENT_PLACE_RATE_NAME,
     EVENT_CONTENT_PLACE_RATE_DIR,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.io import json_ready, output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "places": "the environment's track-interior place bins with "
             "edge_id >= 0; summed_ground_process_intensity at each",

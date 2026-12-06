@@ -15,7 +15,7 @@ from continuum_swr_replay.analysis.event_properties.content_runs import (
     content_mass_along_arms,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
@@ -270,6 +270,8 @@ def add_content(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        files_record("*.parquet", along_paths, ROOT_DIR),
-        file_record(inputs.content_mass_along_arms / "manifest.json", ROOT_DIR),
+        files_record("*.parquet", along_paths, repository_root()),
+        file_record(
+            inputs.content_mass_along_arms / "manifest.json", repository_root()
+        ),
     ]

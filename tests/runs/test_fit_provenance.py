@@ -20,7 +20,7 @@ from types import ModuleType
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.paths import table_path
+from continuum_swr_replay.paths import REPOSITORY_ROOT_ENV, table_path
 from continuum_swr_replay.runs import fit_provenance
 from continuum_swr_replay.runs.fit_provenance import (
     check_fit_provenance,
@@ -214,18 +214,22 @@ def _git_repo(path: Path) -> Callable[..., str]:
 def _load_copy_in(repo: Path) -> ModuleType:
     """Import a copy of ``fit_provenance`` placed inside `repo`, as a runner would.
 
-    The copy sits at the real module's depth below the repo root, so its
-    ``_REPO_ROOT`` is `repo`: what it reads of the checkout when it is imported
-    is `repo` at that moment. The copy is untracked, so it does not make the
-    tree dirty.
+    `repo` holds the project's ``pyproject.toml`` and ``$CSR_REPOSITORY_ROOT``
+    names it while the copy is imported, so its ``_REPO_ROOT`` is `repo`
+    (``paths.repository_root()``): what it reads of the checkout when it is
+    imported is `repo` at that moment. The copy and the ``pyproject.toml`` are
+    untracked, so they do not make the tree dirty.
     """
     target = repo / "src" / "continuum_swr_replay" / "runs"
     target.mkdir(parents=True)
     target = target / "fit_provenance.py"
     target.write_bytes(Path(fit_provenance.__file__).read_bytes())
+    (repo / "pyproject.toml").write_text('[project]\nname = "continuum-swr-replay"\n')
     spec = importlib.util.spec_from_file_location("fit_provenance_copy", target)
     module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv(REPOSITORY_ROOT_ENV, str(repo))
+        spec.loader.exec_module(module)
     return module
 
 

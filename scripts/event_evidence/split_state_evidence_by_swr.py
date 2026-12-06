@@ -65,8 +65,11 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     split_non_local_by_swr,
 )
 from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, processed_data_dir
+from continuum_swr_replay.paths import (
+    NL_BOUTS_BY_SWR_STEM,
+    processed_data_dir,
+    repository_root,
+)
 from continuum_swr_replay.runs.io import (
     analyzed_run_epochs,
     json_ready,
@@ -125,7 +128,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         run_dir / f"{NL_BOUTS_BY_SWR_STEM}.provenance.json",
         {
             "produced_by": PRODUCED_BY,
-            "provenance": provenance_record(ROOT_DIR),
+            "provenance": provenance_record(repository_root()),
             "swr_source": swr_source_name(),
             "decode_dir": str(decode_dir),
             "epochs": epochs,

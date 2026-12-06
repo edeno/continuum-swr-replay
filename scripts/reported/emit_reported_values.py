@@ -32,8 +32,14 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from datetime import date
+from pathlib import Path
 
-from continuum_swr_replay.paths import MANUSCRIPT, ROOT_DIR, SUMMARY_DIR, TEX_PATH
+from continuum_swr_replay.paths import (
+    manuscript_path,
+    reported_values_tex,
+    repository_root,
+    summary_dir,
+)
 from continuum_swr_replay.reported.emit import (
     cited_values,
     emit,
@@ -44,15 +50,21 @@ from continuum_swr_replay.reported.emit import (
 from continuum_swr_replay.reported.release import staleness
 from continuum_swr_replay.reported.values import read_summaries, summary_tag_problems
 
-CHANGES_PATH = SUMMARY_DIR / "changes.md"
-QUESTIONS_PATH = SUMMARY_DIR / "questions.md"
-DOC_ROOTS = (ROOT_DIR / "paper", ROOT_DIR / "docs")
+
+def doc_roots() -> tuple[Path, ...]:
+    """The folders whose docs carry value markers: ``paper/`` and ``docs/``."""
+    return (repository_root() / "paper", repository_root() / "docs")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.parse_args(argv)
-    summaries = read_summaries(SUMMARY_DIR)
+    root = repository_root()
+    tex_path, manuscript = reported_values_tex(), manuscript_path()
+    summaries_dir = summary_dir()
+    changes_path = summaries_dir / "changes.md"
+    questions_path = summaries_dir / "questions.md"
+    summaries = read_summaries(summaries_dir)
     view = questions_view(summaries)
     notices = []
     for name, summary in summaries.items():
@@ -62,13 +74,13 @@ def main(argv: Sequence[str] | None = None) -> None:
                 f"  {name}.json: {len(problems)} values with tag problems "
                 "(listed in questions.md; rebuild the summary)"
             )
-        notices += [f"  {name}.json: {r}" for r in staleness(summary, ROOT_DIR)]
-    cited = cited_values(summaries, manuscript_source(MANUSCRIPT, TEX_PATH))
-    docs = marked_docs(DOC_ROOTS)
-    changes = emit(summaries, TEX_PATH, docs, ROOT_DIR)
+        notices += [f"  {name}.json: {r}" for r in staleness(summary, root)]
+    cited = cited_values(summaries, manuscript_source(manuscript, tex_path))
+    docs = marked_docs(doc_roots())
+    changes = emit(summaries, tex_path, docs, root)
     if changes:
-        if not CHANGES_PATH.exists():
-            CHANGES_PATH.write_text(
+        if not changes_path.exists():
+            changes_path.write_text(
                 "# Reported values the emitter changed\n\n"
                 "Each section is one emit that changed numbers: the text that was in each\n"
                 "marker, and the computed value now there. Newest last.\n"
@@ -82,15 +94,15 @@ def main(argv: Sequence[str] | None = None) -> None:
             *(f"| `{c.doc}` | `{c.key}` | {c.old} | {c.new} |" for c in changes),
             "",
         ]
-        with CHANGES_PATH.open("a") as f:
+        with changes_path.open("a") as f:
             f.write("\n".join(section))
-    QUESTIONS_PATH.write_text(view)
+    questions_path.write_text(view)
     print(
-        f"wrote {TEX_PATH.relative_to(ROOT_DIR)} and "
-        f"{QUESTIONS_PATH.relative_to(ROOT_DIR)}; filled {len(docs)} docs"
+        f"wrote {tex_path.relative_to(root)} and "
+        f"{questions_path.relative_to(root)}; filled {len(docs)} docs"
     )
     print(
-        f"{MANUSCRIPT.relative_to(ROOT_DIR)} cites "
+        f"{manuscript.relative_to(root)} cites "
         f"{sum(map(len, cited.values()))} of "
         f"{sum(len(s.values) for s in summaries.values())} values"
     )
@@ -98,9 +110,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(notice)
     for c in changes:
         print(f"  {c.doc}: {c.key}: {c.old!r} -> {c.new!r}")
-    print(
-        f"{len(changes)} numbers changed; listed in {CHANGES_PATH.relative_to(ROOT_DIR)}"
-    )
+    print(f"{len(changes)} numbers changed; listed in {changes_path.relative_to(root)}")
 
 
 if __name__ == "__main__":

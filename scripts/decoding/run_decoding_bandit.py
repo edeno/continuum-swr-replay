@@ -102,11 +102,8 @@ from continuum_swr_replay.decoding.transitions import (
     NON_STATIONARY_REFUSAL,
     nonlocal_detector_kwargs,
 )
-from continuum_swr_replay.parameters import (
-    DEFAULT_NON_LOCAL_THRESHOLD,
-    ROOT_DIR,
-)
-from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
+from continuum_swr_replay.paths import processed_data_dir, repository_root
 from continuum_swr_replay.runs.batch import release_nwb_files, run_batch, setup_logger
 from continuum_swr_replay.runs.cli import add_common_args
 from continuum_swr_replay.runs.provenance import provenance_record
@@ -303,7 +300,7 @@ def decode_epoch(
 
     try:
         logger.info(runner.start_banner.center(50, "#"))
-        provenance = provenance_record(ROOT_DIR)
+        provenance = provenance_record(repository_root())
         provenance_json = json.dumps(provenance, sort_keys=True)
         logger.info("PROVENANCE " + provenance_json)
         logger.info(f"Git Hash: {provenance['commit']}")

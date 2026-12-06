@@ -16,7 +16,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_files,
     require_analyzed_epochs,
 )
-from continuum_swr_replay.paths import ROOT_DIR, EventsInputs
+from continuum_swr_replay.paths import EventsInputs, repository_root
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
@@ -370,8 +370,8 @@ def add_signals(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        file_record(inputs.brain_state_reference, ROOT_DIR),
-        file_record(inputs.event_gamma / "manifest.json", ROOT_DIR),
+        file_record(inputs.brain_state_reference, repository_root()),
+        file_record(inputs.event_gamma / "manifest.json", repository_root()),
     ]
     summary.add(
         *over(
@@ -388,6 +388,6 @@ def add_signals(reads: SummaryReads) -> None:
         )
     )
     summary.inputs.append(
-        file_record(inputs.event_gamma / "reference.parquet", ROOT_DIR)
+        file_record(inputs.event_gamma / "reference.parquet", repository_root())
     )
-    summary.inputs.append(files_record(GAMMA_EVENTS, gamma_paths, ROOT_DIR))
+    summary.inputs.append(files_record(GAMMA_EVENTS, gamma_paths, repository_root()))

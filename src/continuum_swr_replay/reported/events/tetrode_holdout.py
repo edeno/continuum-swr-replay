@@ -41,8 +41,8 @@ from continuum_swr_replay.analysis.regression.folds import MAX_SEGMENT_S, N_FOLD
 from continuum_swr_replay.paths import (
     CONTENT_PLACE_RATE_NAME,
     PARTICIPATION_NAME,
-    ROOT_DIR,
     TETRODE_HOLDOUT_NAME,
+    repository_root,
 )
 from continuum_swr_replay.reported.events.common import (
     CONTROL_SUBSET,
@@ -1012,22 +1012,24 @@ def add_tetrode_holdout(reads: SummaryReads) -> ParticipationReads:
         files_record(
             f"*_{TETRODE_HOLDOUT_NAME}.parquet",
             ok_table_paths(inputs.tetrode_holdout, TETRODE_HOLDOUT_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.tetrode_holdout / "manifest.json", ROOT_DIR),
+        file_record(inputs.tetrode_holdout / "manifest.json", repository_root()),
         files_record(
             f"*_{CONTENT_PLACE_RATE_NAME}.parquet",
             ok_table_paths(inputs.content_place_rate, CONTENT_PLACE_RATE_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.content_place_rate / "manifest.json", ROOT_DIR),
-        files_record(f"*_{PARTICIPATION_NAME}.parquet", participation_paths, ROOT_DIR),
-        file_record(inputs.event_participation / "manifest.json", ROOT_DIR),
+        file_record(inputs.content_place_rate / "manifest.json", repository_root()),
+        files_record(
+            f"*_{PARTICIPATION_NAME}.parquet", participation_paths, repository_root()
+        ),
+        file_record(inputs.event_participation / "manifest.json", repository_root()),
         files_record(
             "*_likelihood_advantage.parquet",
             ok_table_paths(inputs.likelihood_advantage, "likelihood_advantage"),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.likelihood_advantage / "manifest.json", ROOT_DIR),
+        file_record(inputs.likelihood_advantage / "manifest.json", repository_root()),
     ]
     return ParticipationReads(analyzed, participation_off, made_from_participation)

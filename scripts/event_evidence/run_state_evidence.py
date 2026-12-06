@@ -138,13 +138,11 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.parameters import (
-    DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-    ROOT_DIR,
-)
+from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 from continuum_swr_replay.paths import (
     STATE_EVIDENCE_DIR,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.batch import (
     raise_open_file_limit,
@@ -407,7 +405,7 @@ def run_epoch(
     """
     require_cpu()
     if code is None:
-        code = code_version(provenance_record(ROOT_DIR))
+        code = code_version(provenance_record(repository_root()))
     stamp = {"code": code, "decode_files": decode_file_stats(epoch_id, decode_dir)}
     paths = output_paths(epoch_id, output_dir)
     missing = [name for name, path in decode_files(epoch_id, decode_dir).items()
@@ -669,7 +667,7 @@ def resummarize(output_dir: Path) -> None:
     ]  # fmt: skip
     print("writes:", *(str(path.resolve()) for path in written), sep="\n  ")
     summarize(output_dir, ok, window_level=window_level)
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     note = (
         f"\n{date.today():%Y-%m-%d}: the summary CSVs and the three figures were "
         f"rewritten at commit {provenance['commit']}"
@@ -723,7 +721,7 @@ def main(argv: list[str] | None = None) -> None:
             for e in epochs
         )
 
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     code = code_version(provenance)
     settings = run_settings()
     output_dir.mkdir(parents=True, exist_ok=True)

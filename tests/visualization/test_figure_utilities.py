@@ -384,38 +384,30 @@ class TestSaveFigure:
 
             plt.close(fig)
 
-    def test_base_dir_none_uses_figure_dir(self):
-        """Test that base_dir=None saves to FIGURE_DIR by default.
+    def test_base_dir_none_uses_figure_dir(self, monkeypatch):
+        """Test that base_dir=None saves to figure_dir() by default.
 
         This is the key test for FU-2.1: save_figure should default to
-        FIGURE_DIR when base_dir is not specified, making it easier to
+        figure_dir() when base_dir is not specified, making it easier to
         save figures without specifying the full path every time.
         """
         with tempfile.TemporaryDirectory() as tmpdir:
-            # Mock FIGURE_DIR to point to our temp directory
+            # Point figure_dir() at our temp directory
             from continuum_swr_replay.visualization import figure_utilities
 
-            original_figure_dir = getattr(figure_utilities, "FIGURE_DIR", None)
+            monkeypatch.setattr(figure_utilities, "figure_dir", lambda: Path(tmpdir))
 
-            # Set FIGURE_DIR to temp directory
-            figure_utilities.FIGURE_DIR = Path(tmpdir)
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
 
-            try:
-                fig, ax = plt.subplots()
-                ax.plot([0, 1], [0, 1])
+            # Save with base_dir=None (should use figure_dir())
+            save_figure(fig, "test_figure", base_dir=None)
 
-                # Save with base_dir=None (should use FIGURE_DIR)
-                save_figure(fig, "test_figure", base_dir=None)
+            # Check files were created in figure_dir()
+            assert (Path(tmpdir) / "test_figure.pdf").exists()
+            assert (Path(tmpdir) / "test_figure.png").exists()
 
-                # Check files were created in FIGURE_DIR
-                assert (Path(tmpdir) / "test_figure.pdf").exists()
-                assert (Path(tmpdir) / "test_figure.png").exists()
-
-                plt.close(fig)
-            finally:
-                # Restore original FIGURE_DIR
-                if original_figure_dir is not None:
-                    figure_utilities.FIGURE_DIR = original_figure_dir
+            plt.close(fig)
 
     def test_base_dir_string_accepted(self):
         """Test that base_dir accepts string paths."""
@@ -462,33 +454,25 @@ class TestSaveFigure:
 
             plt.close(fig)
 
-    def test_figure_name_with_subdirectory_no_base_dir(self):
+    def test_figure_name_with_subdirectory_no_base_dir(self, monkeypatch):
         """Test that subdirectories in figure_name work when base_dir=None."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            # Mock FIGURE_DIR to point to our temp directory
+            # Point figure_dir() at our temp directory
             from continuum_swr_replay.visualization import figure_utilities
 
-            original_figure_dir = getattr(figure_utilities, "FIGURE_DIR", None)
+            monkeypatch.setattr(figure_utilities, "figure_dir", lambda: Path(tmpdir))
 
-            # Set FIGURE_DIR to temp directory
-            figure_utilities.FIGURE_DIR = Path(tmpdir)
+            fig, ax = plt.subplots()
+            ax.plot([0, 1], [0, 1])
 
-            try:
-                fig, ax = plt.subplots()
-                ax.plot([0, 1], [0, 1])
+            # Save with subdirectory and base_dir=None
+            save_figure(fig, "subfolder/test_figure", base_dir=None)
 
-                # Save with subdirectory and base_dir=None
-                save_figure(fig, "subfolder/test_figure", base_dir=None)
+            # Check files were created in figure_dir()/subfolder
+            assert (Path(tmpdir) / "subfolder" / "test_figure.pdf").exists()
+            assert (Path(tmpdir) / "subfolder" / "test_figure.png").exists()
 
-                # Check files were created in FIGURE_DIR/subfolder
-                assert (Path(tmpdir) / "subfolder" / "test_figure.pdf").exists()
-                assert (Path(tmpdir) / "subfolder" / "test_figure.png").exists()
-
-                plt.close(fig)
-            finally:
-                # Restore original FIGURE_DIR
-                if original_figure_dir is not None:
-                    figure_utilities.FIGURE_DIR = original_figure_dir
+            plt.close(fig)
 
     def test_empty_figure_raises_error(self):
         """Test that saving a figure with no axes raises ValueError.

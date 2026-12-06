@@ -50,7 +50,7 @@ from continuum_swr_replay.paths import (
     HELDOUT_EVENTS_NAME,
     HELDOUT_TIME_SUMS_NAME,
     NONLOCAL_RESTRICTION_WINDOWS_NAME,
-    ROOT_DIR,
+    repository_root,
 )
 from continuum_swr_replay.reported.events.common import (
     CANONICAL_WINDOWS_SUBSET,
@@ -1205,16 +1205,18 @@ def add_restriction(reads: SummaryReads, participation: ParticipationReads) -> N
         )
     )
     summary.inputs += [
-        file_record(restriction_dir / MANIFEST, ROOT_DIR),
+        file_record(restriction_dir / MANIFEST, repository_root()),
         files_record(
             f"*_{NONLOCAL_RESTRICTION_WINDOWS_NAME}.parquet",
             ok_table_paths(restriction_windows_dir, NONLOCAL_RESTRICTION_WINDOWS_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(restriction_windows_dir / MANIFEST, ROOT_DIR),
+        file_record(restriction_windows_dir / MANIFEST, repository_root()),
         *(
             files_record(
-                f"*_{name}.parquet", ok_table_paths(heldout_dir, name), ROOT_DIR
+                f"*_{name}.parquet",
+                ok_table_paths(heldout_dir, name),
+                repository_root(),
             )
             for name in (
                 HELDOUT_EVENTS_NAME,
@@ -1222,6 +1224,6 @@ def add_restriction(reads: SummaryReads, participation: ParticipationReads) -> N
                 HELDOUT_TIME_SUMS_NAME,
             )
         ),
-        file_record(heldout_dir / MANIFEST, ROOT_DIR),
-        file_record(inputs.bin_facts / MANIFEST, ROOT_DIR),
+        file_record(heldout_dir / MANIFEST, repository_root()),
+        file_record(inputs.bin_facts / MANIFEST, repository_root()),
     ]
