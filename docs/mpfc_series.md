@@ -27,7 +27,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
   the own history) by its own REML, and keeps its own coefficients (`fit_day(choice="per_response")`, the
-  default; `regression.responses.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
+  default; `regression.response_search.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
   row of log penalties per cell. The project lead's decision (2026-12-02, replacing the choice pooled over
   the day's cells): a kernel is held at zero at both ends, so its penalty pulls the whole kernel to zero,
   and under the pooled choice the cells with no response set the day's value; on a simulated day of 10
@@ -549,8 +549,8 @@ reference; in short:
   0.00114) parent.
 - **What a fold computes and the score does not read.** A fold fit's final step fits each cell at the chosen
   log penalties (needed: the score reads its coefficients) and, from that fit's `A`, the covariance, the edf
-  per block and the REML score (`responses._summarized`, no pass over the rows), then rotates the covariance
-  back (`_response_fits`) and keeps `in_null_space` and `at_boundary`. The score reads none of these. On the
+  per block and the REML score (`responses.summarized`, no pass over the rows), then rotates the covariance
+  back (`response_fits`) and keeps `in_null_space` and `at_boundary`. The score reads none of these. On the
   day above they took 10.7 s (summaries, 10 calls, the first with the compilation) and 0.8 s (the rotation)
   of the 1521 s fold, under 1 %. Neither `fit_day` nor the fitter has a way to skip them; an option
   (`summaries=False` through `fit_day`, `select_response_penalties` and `per_response.select_per_response`'s

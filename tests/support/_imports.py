@@ -161,8 +161,24 @@ def lazy_exports(init: Path, root: Path) -> dict[str, tuple[str, str]]:
     return exports
 
 
+def _type_checking_nodes(tree: ast.Module) -> set[int]:
+    """The ``id`` of every node inside the body of an ``if TYPE_CHECKING:``
+    (or ``if typing.TYPE_CHECKING:``) block of ``tree``."""
+    inside: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.If):
+            continue
+        test = node.test
+        name = (
+            test.attr if isinstance(test, ast.Attribute) else getattr(test, "id", None)
+        )
+        if name == "TYPE_CHECKING":
+            inside.update(id(sub) for stmt in node.body for sub in ast.walk(stmt))
+    return inside
+
+
 @functools.cache
-def imported_modules(path: Path, root: Path) -> frozenset[str]:
+def imported_modules(path: Path, root: Path, runtime: bool = False) -> frozenset[str]:
     """Absolute dotted names of the modules ``path``, a file under ``root``, imports.
 
     An import is resolved to the most specific module it names:
@@ -171,7 +187,9 @@ def imported_modules(path: Path, root: Path) -> frozenset[str]:
     outside ``root`` keep the name they are written with. Imports inside
     functions and ``TYPE_CHECKING`` blocks count, and so does each target of a
     package's ``_LAZY_EXPORTS`` table (:func:`lazy_exports`), an import
-    deferred to first attribute access.
+    deferred to first attribute access. With ``runtime``, an import inside an
+    ``if TYPE_CHECKING:`` block is left out: it never runs, so it cannot close
+    an import cycle.
 
     Relative imports are resolved against the module's CONTAINING package,
     which for both ``mod.py`` and ``pkg/__init__.py`` is the directory the file
@@ -183,7 +201,11 @@ def imported_modules(path: Path, root: Path) -> frozenset[str]:
     package_parts = [root.name, *path.relative_to(root).parts[:-1]]
     # (module, name imported from it, or None for ``import module``)
     imports: list[tuple[str, str | None]] = list(lazy_exports(path, root).values())
-    for node in ast.walk(parse(path)):
+    tree = parse(path)
+    skipped = _type_checking_nodes(tree) if runtime else set()
+    for node in ast.walk(tree):
+        if id(node) in skipped:
+            continue
         if isinstance(node, ast.Import):
             imports.extend((alias.name, None) for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
@@ -211,8 +233,9 @@ def imported_modules(path: Path, root: Path) -> frozenset[str]:
 
 
 @functools.cache
-def module_edges(root: Path = SRC) -> frozenset[tuple[str, str]]:
-    """Every ``(importer, imported)`` module edge under ``root``.
+def module_edges(root: Path = SRC, runtime: bool = False) -> frozenset[tuple[str, str]]:
+    """Every ``(importer, imported)`` module edge under ``root``; with
+    ``runtime``, without the imports of ``if TYPE_CHECKING:`` blocks.
 
     Both ends are relative to ``root`` (see :func:`imported_modules`), except
     that an import from outside ``root`` keeps its absolute name, so a
@@ -220,7 +243,7 @@ def module_edges(root: Path = SRC) -> frozenset[tuple[str, str]]:
     """
     edges: set[tuple[str, str]] = set()
     for importer, path in module_index(root).items():
-        for module in imported_modules(path, root):
+        for module in imported_modules(path, root, runtime):
             relative = relative_name(module, root)
             imported = module if relative is None else relative
             if imported != importer:

@@ -20,9 +20,11 @@ from continuum_swr_replay.analysis.regression.reml import (
     SessionData,
     select_penalties,
 )
+from continuum_swr_replay.analysis.regression.response_search import (
+    select_response_penalties,
+)
 from continuum_swr_replay.analysis.regression.responses import (
     PER_RESPONSE_CHOICE,
-    select_response_penalties,
 )
 from scripts.checks._mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
@@ -337,16 +339,16 @@ def test_a_finished_response_leaves_the_passes(search, monkeypatch):
     and one per evaluation of its search; the responses end at different
     rounds. (That the other responses change nothing is
     ``test_chunks_and_the_other_responses_change_nothing``.)"""
-    from continuum_swr_replay.analysis.regression.responses import _Responses
+    from continuum_swr_replay.analysis.regression.responses import Responses
 
     entered = []
-    chunk_of = _Responses.chunk_of
+    chunk_of = Responses.chunk_of
 
     def counted(self, indices, size):
         entered.extend(np.asarray(indices).tolist())
         return chunk_of(self, indices, size)
 
-    monkeypatch.setattr(_Responses, "chunk_of", counted)
+    monkeypatch.setattr(Responses, "chunk_of", counted)
     X, Y, offset, blocks, Z = _day(5)
     ours = select_response_penalties(
         Poisson(),
@@ -416,7 +418,7 @@ def test_the_interleaved_answer_alone_runs_no_reml_derivatives(monkeypatch):
     def refused(*args, **kwargs):
         raise AssertionError("the REML derivatives were run")
 
-    monkeypatch.setattr(per_response, "_derivatives", refused)
+    monkeypatch.setattr(per_response, "derivatives", refused)
     ours = select_response_penalties(Poisson(), X, Y, offset, blocks, **kwargs)
     assert ours.converged.all()
     assert np.isnan(ours.gradient).all()
@@ -710,7 +712,7 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
             put_shapes.extend(np.shape(leaf) for leaf in jax.tree_util.tree_leaves(x))
         return put(x, *args, **kwargs)
 
-    diagonals = per_response._weighted_diagonals
+    diagonals = per_response.weighted_diagonals
 
     def recorded_diagonals(o):
         in_start[0] = True
@@ -719,7 +721,7 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
         finally:
             in_start[0] = False
 
-    kernel = per_response._working_each
+    kernel = per_response.working_each
 
     def recorded_kernel(H, *args):
         kernel_batches.append(H.shape[0])
@@ -735,8 +737,8 @@ def test_the_default_paths_largest_arrays_do_not_grow_with_the_responses(monkeyp
 
     monkeypatch.setattr(jax, "device_put", recorded_put)
     monkeypatch.setattr(jnp, "einsum", recorded_einsum)
-    monkeypatch.setattr(per_response, "_weighted_diagonals", recorded_diagonals)
-    monkeypatch.setattr(per_response, "_working_each", recorded_kernel)
+    monkeypatch.setattr(per_response, "weighted_diagonals", recorded_diagonals)
+    monkeypatch.setattr(per_response, "working_each", recorded_kernel)
     ours = _default_path(X, Y, offset, blocks, Z, response_chunk=2, row_chunk=row_chunk)
     assert ours.converged.all()
     design_shaped = [s for s in put_shapes if len(s) == 2 and s[1] == p]

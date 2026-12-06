@@ -152,6 +152,9 @@ from continuum_swr_replay.analysis.regression.pspline import (
 )
 from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
+from continuum_swr_replay.analysis.regression.response_search import (
+    select_response_penalties,
+)
 from continuum_swr_replay.analysis.regression.responses import (
     INITIAL_START,
     INTERLEAVED_SEARCH,
@@ -161,7 +164,6 @@ from continuum_swr_replay.analysis.regression.responses import (
     Inactive,
     KeptChunks,
     fit_responses,
-    select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_float64
 from continuum_swr_replay.analysis.regression.support import (

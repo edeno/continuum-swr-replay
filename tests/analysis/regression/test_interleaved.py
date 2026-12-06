@@ -23,7 +23,7 @@ from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     PenaltySearchNotConverged,
 )
-from continuum_swr_replay.analysis.regression.responses import (
+from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG, in_float64

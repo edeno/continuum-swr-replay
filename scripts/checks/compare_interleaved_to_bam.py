@@ -59,7 +59,7 @@ from continuum_swr_replay.analysis.regression.interleaved import InterleavedCont
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import PenaltyBlock
-from continuum_swr_replay.analysis.regression.responses import (
+from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms

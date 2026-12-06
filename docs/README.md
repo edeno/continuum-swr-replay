@@ -136,7 +136,9 @@ layer above:
    names and describes the statistics that `analysis/` computes). Nothing in `src/`
    imports `scripts/`.
 
-There are no package cycles. `tests/repository/test_import_layering.py` enforces every
+There are no package cycles, and no module cycles either, inside a package
+included (an import under `if TYPE_CHECKING:` does not run and does not
+count). `tests/repository/test_import_layering.py` enforces every
 rule above, and keeps `data_loaders/` from importing `analysis/`. It has no
 allowlist: any violation fails.
 

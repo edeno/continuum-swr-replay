@@ -587,7 +587,7 @@ class PooledFit:
     search: PenaltySearch | None
 
 
-def _check_blocks(blocks: Sequence[PenaltyBlock], n_columns: int) -> None:
+def check_blocks(blocks: Sequence[PenaltyBlock], n_columns: int) -> None:
     """Raise when a block's columns are outside the design or blocks overlap."""
     seen: set[int] = set()
     for block in blocks:
@@ -603,14 +603,14 @@ def assemble_penalty(
     blocks: Sequence[PenaltyBlock], rho: Sequence[float], n_columns: int
 ) -> np.ndarray:
     """``sum_j exp(rho_j) S_j``, embedded, shape ``(n_columns, n_columns)``."""
-    _check_blocks(blocks, n_columns)
+    check_blocks(blocks, n_columns)
     rho = np.asarray(rho, dtype=float)
     if rho.shape != (len(blocks),):
         raise ValueError(f"{rho.size} log penalties for {len(blocks)} blocks")
-    return _summed(_penalty_stack(blocks, rho, n_columns))
+    return summed(penalty_stack(blocks, rho, n_columns))
 
 
-def _penalty_stack(
+def penalty_stack(
     blocks: Sequence[PenaltyBlock], rho: np.ndarray, n_columns: int
 ) -> np.ndarray:
     """Each ``exp(rho_j) S_j``, embedded, stacked, shape ``(m, p, p)``."""
@@ -620,7 +620,7 @@ def _penalty_stack(
     return stack
 
 
-def _summed(stack: np.ndarray) -> np.ndarray:
+def summed(stack: np.ndarray) -> np.ndarray:
     """The sum of the stacked blocks, shape ``(p, p)`` (zeros for none): added
     in order from zeros, so that a -0 of a block's penalty is summed to 0."""
     return np.add.reduce(stack, axis=0, initial=0.0)
@@ -655,7 +655,7 @@ def _eigenbasis(blocks: Sequence[PenaltyBlock], n_columns: int) -> list[PenaltyB
     change of its coefficients in which its penalty is
     ``diag(PenaltyBlock.eigenvalues)``, exactly zero on its null space.
     """
-    _check_blocks(blocks, n_columns)
+    check_blocks(blocks, n_columns)
     return [block.in_eigenbasis for block in blocks]
 
 
@@ -674,24 +674,24 @@ def _rotate(
     return out
 
 
-def _rotate_both(blocks: Sequence[PenaltyBlock], M: np.ndarray) -> np.ndarray:
+def rotate_both(blocks: Sequence[PenaltyBlock], M: np.ndarray) -> np.ndarray:
     """``Q M Q'`` for a symmetric ``M`` of shape ``(p, p)``."""
     return _rotate(blocks, _rotate(blocks, M).T)
 
 
-def _null_dimension(blocks: Sequence[PenaltyBlock], n_columns: int) -> int:
+def null_dimension(blocks: Sequence[PenaltyBlock], n_columns: int) -> int:
     """``M_p``, the dimension of the summed penalty's null space."""
     return n_columns - sum(block.rank for block in blocks)
 
 
-def _coefficient_derivatives(S_j, b, factor):
+def coefficient_derivatives(S_j, b, factor):
     """``S_j b`` and ``b_j = db/drho_j = -A^-1 S_j b``, each shape ``(m, p)``,
     from the Cholesky ``factor`` of ``A``; ``S_j`` has shape ``(m, p, p)``."""
     S_j_b = S_j @ b
     return S_j_b, -jax.scipy.linalg.cho_solve(factor, S_j_b.T).T
 
 
-def _block_masks(blocks: Sequence[PenaltyBlock], n_columns: int) -> np.ndarray:
+def block_masks(blocks: Sequence[PenaltyBlock], n_columns: int) -> np.ndarray:
     """1 at each block's columns, shape ``(m, n_columns)``."""
     masks = np.zeros((len(blocks), n_columns))
     for j, block in enumerate(blocks):
@@ -709,7 +709,7 @@ def _inverse_and_edf(factor, H, masks):
     return covariance, half_log_det, masks @ diagonal, jnp.sum(diagonal)
 
 
-def _laplace_summary(A, S, b, masks, loglik, log_pdet, n_null):
+def laplace_summary(A, S, b, masks, loglik, log_pdet, n_null):
     """The Cholesky factor of ``A``, and the score, ``A^-1`` and the edf on it
     (what :func:`_fixed_penalty_summary` returns, and what
     :func:`_laplace_derivatives` adds its derivatives to)."""
@@ -731,9 +731,9 @@ def _fixed_penalty_summary(A, S, b, masks, loglik, log_pdet, n_null):
 
     ``V = -l + b' S b / 2 - log|S|_+ / 2 + log|A| / 2 - M_p log(2 pi) / 2``,
     with ``loglik`` the fit's ``l``, ``log_pdet`` ``log|S|_+`` and ``n_null``
-    ``M_p``. ``masks`` is :func:`_block_masks`.
+    ``M_p``. ``masks`` is :func:`block_masks`.
     """
-    return _laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)[1]
+    return laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)[1]
 
 
 def _require_factored(factored: bool) -> None:
@@ -775,7 +775,7 @@ def _laplace_derivatives(
     for ``j <= k`` and mirrored. The last output is whether ``A`` and its
     factor are finite (:func:`_require_factored`).
     """
-    factor, summary = _laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)
+    factor, summary = laplace_summary(A, S, b, masks, loglik, log_pdet, n_null)
     factored = _factored(A, factor)
     covariance = summary[1]
     y = Y[0]
@@ -783,7 +783,7 @@ def _laplace_derivatives(
     if m == 0:
         return (*summary, jnp.zeros(0), jnp.zeros((0, 0)), factored)
     eta = X @ b
-    S_j_b, b_j = _coefficient_derivatives(S_j, b, factor)
+    S_j_b, b_j = coefficient_derivatives(S_j, b, factor)
     E = X @ b_j.T  # (n_bucket, m): eta's derivative in each rho_j
 
     def dinformation(j):
@@ -856,7 +856,7 @@ def _profiled_gaussian(
         return (*summary, jnp.zeros(0), jnp.zeros((0, 0)), factored)
     # D_p has derivatives b' S_j b and delta_jk b' S_j b + 2 b_k' S_j b, as in
     # the Laplace case with the information fixed.
-    S_j_b, b_j = _coefficient_derivatives(S_j, b, factor)
+    S_j_b, b_j = coefficient_derivatives(S_j, b, factor)
     Ainv_S_j = jax.vmap(lambda M: jax.scipy.linalg.cho_solve(factor, M))(S_j)
     D_j = S_j_b @ b
     j, k, diagonal = _upper_pairs(m)
@@ -982,7 +982,7 @@ class _PreparedSession:
         active = data.active
         X = data.X
         if active is not None and not active.all():
-            position = _positions(active)
+            position = positions(active)
             blocks = [block.at_columns(position[block.columns]) for block in blocks]
             X = X[:, active]
         else:
@@ -1018,9 +1018,9 @@ class _PreparedSession:
         self.problem = _Problem.of(
             fit_lik, X_rotated, data.y, fit_aux, free_basis(self.rotated, n_columns)
         )
-        self.masks = _block_masks(self.rotated, n_columns)
-        self.ranks = _ranks(self.rotated)
-        self.n_null = _null_dimension(self.rotated, n_columns)
+        self.masks = block_masks(self.rotated, n_columns)
+        self.ranks = ranks(self.rotated)
+        self.n_null = null_dimension(self.rotated, n_columns)
         self._cold: tuple[tuple, NewtonFit] | None = None
 
     def _design(self) -> np.ndarray:
@@ -1081,8 +1081,8 @@ class _PreparedSession:
             begin = np.asarray(start, dtype=float)
             if self.active is not None:
                 begin = begin[self.active]
-        S_j = _penalty_stack(self.rotated, rho, n_columns)
-        S = _summed(S_j)
+        S_j = penalty_stack(self.rotated, rho, n_columns)
+        S = summed(S_j)
         every = np.arange(len(self.blocks))
         free = every if free is None else np.asarray(free, dtype=int)
         begin = _rotate(self.blocks, begin, inverse=True)
@@ -1225,12 +1225,12 @@ class _PreparedSession:
         fit = replace(
             session.fit,
             beta=_rotate(blocks, session.fit.beta),
-            A=_rotate_both(blocks, session.fit.A),
+            A=rotate_both(blocks, session.fit.A),
         )
         covariance = (
             None
             if session.covariance is None
-            else _rotate_both(blocks, session.covariance)
+            else rotate_both(blocks, session.covariance)
         )
         directions: tuple[FreeDirection, ...] = ()
         if fit.step is not None:
@@ -1242,7 +1242,7 @@ class _PreparedSession:
             )
         unidentified: tuple[FreeDirection, ...] = ()
         if fit.unidentified is not None:
-            named = _named_coordinates(fit.unidentified)
+            named = named_coordinates(fit.unidentified)
             unidentified = tuple(
                 sorted(
                     _directions(self.rotated, named),
@@ -1356,7 +1356,7 @@ def _score_of(
     )
 
 
-def _ranks(blocks: Sequence[PenaltyBlock]) -> np.ndarray:
+def ranks(blocks: Sequence[PenaltyBlock]) -> np.ndarray:
     """Each block's rank, as floats, shape ``(m,)``."""
     return np.array([block.rank for block in blocks], dtype=float)
 
@@ -1381,7 +1381,7 @@ def _check_active(
         )
 
 
-def _positions(active: np.ndarray) -> np.ndarray:
+def positions(active: np.ndarray) -> np.ndarray:
     """Each column's index among the active ones (read at the active columns
     only), shape ``(p,)``."""
     return np.cumsum(active) - 1
@@ -1572,7 +1572,7 @@ class _Evaluator:
         return _label(self.by_index[index], index)
 
 
-class _HeldEvaluator:
+class HeldEvaluator:
     """Pooled scores over the free log penalties, the held ones at their
     values: the gradient and Hessian of the free terms only, the only ones
     computed (``evaluate`` is made with the same ``free``)."""
@@ -1604,7 +1604,7 @@ def _grid(m: int) -> list[np.ndarray]:
     return [np.array(point) for point in itertools.product(REML_GRID_POINTS, repeat=m)]
 
 
-def _grid_start(
+def grid_start(
     evaluate: _Evaluator, m: int
 ) -> tuple[np.ndarray, int, Counter[tuple[int, str]]]:
     """The best grid point, the number of points evaluated, and the points
@@ -1856,7 +1856,7 @@ def _not_converged(
     )
 
 
-def _at_boundary(rho: np.ndarray) -> np.ndarray:
+def at_boundary(rho: np.ndarray) -> np.ndarray:
     """True for a log penalty within ``AT_BOUNDARY_MARGIN`` of a bound."""
     lo, hi = LOG_PENALTY_BOUNDS
     return (rho - lo <= AT_BOUNDARY_MARGIN) | (hi - rho <= AT_BOUNDARY_MARGIN)
@@ -1911,7 +1911,7 @@ def _screen(
     return kept, set_aside
 
 
-def _named_coordinates(combinations: np.ndarray) -> np.ndarray:
+def named_coordinates(combinations: np.ndarray) -> np.ndarray:
     """The coordinates that take part in ``combinations``, shape ``(p, k)``
     with orthonormal columns: those with more than ``NAMED_SHARE`` of their
     length in the space the columns span. The length of a coordinate in that
@@ -2181,7 +2181,7 @@ def _pooled_fit(
     return PooledFit(rho, pooled.score, pooled.gradient, tuple(sessions), search)
 
 
-def _by_status(failures: Counter[tuple[int, str]]) -> dict[str, int]:
+def by_status(failures: Counter[tuple[int, str]]) -> dict[str, int]:
     """Grid points that failed, counted by status: the sum over the sessions
     that failed first with that status."""
     counts: Counter[str] = Counter()
@@ -2190,7 +2190,7 @@ def _by_status(failures: Counter[tuple[int, str]]) -> dict[str, int]:
     return dict(counts)
 
 
-def _held_blocks(held: dict[int, float] | None, m: int) -> np.ndarray:
+def held_blocks(held: dict[int, float] | None, m: int) -> np.ndarray:
     """The free blocks (those not in ``held``), checked: a held block is one
     of the ``m`` blocks, its log penalty in the bounds, and one block at least
     is free."""
@@ -2218,18 +2218,18 @@ def _screened_search(
     penalties. The blocks in ``held`` keep their log penalties (``reference``
     and ``start`` hold them too): the grid and the search run over the
     others."""
-    free = _held_blocks(held, len(blocks))
+    free = held_blocks(held, len(blocks))
     reference = reference.copy()
     for j, value in (held or {}).items():
         reference[j] = value
     kept, set_aside = _screen(lik, sessions, blocks, reference)
-    evaluate = _HeldEvaluator(
+    evaluate = HeldEvaluator(
         _Evaluator(lik, [sessions[i] for i in kept], kept, blocks, free),
         reference,
         free,
     )
     if start is None:
-        start, n_points, failures = _grid_start(evaluate, free.size)
+        start, n_points, failures = grid_start(evaluate, free.size)
     else:
         start = np.asarray(start, dtype=float)[free]
         n_points, failures = 0, Counter()
@@ -2245,9 +2245,9 @@ def _screened_search(
         set_aside=_refit_set_aside(lik, sessions, blocks, rho, set_aside),
         start_score=start_score,
         n_grid_points=n_points,
-        grid_failures=_by_status(failures),
+        grid_failures=by_status(failures),
         n_outer_steps=n_steps,
-        at_boundary=_at_boundary(rho),
+        at_boundary=at_boundary(rho),
     )
     return _pooled_fit(rho, pooled, blocks, search)
 
