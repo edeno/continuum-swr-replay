@@ -105,6 +105,10 @@ distributions are the mean over animals of each animal's), the events summary's
 each animal's median (ticks; ``event_statistics.animal_class_medians``), the
 medians the summary's ``<property>_animals_in_direction`` counts compare; the
 two marks keyed once, in the legend strip at the right (:data:`MEDIAN_KEY`).
+The triangle marks the median the text reports: the mean over animals of each
+animal's median. The cumulative curve beside panel c has no 50 % line, because
+its crossing of 50 % is the median of the animals' mean distribution, a
+different number.
 
 The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
 ``rates`` stage's tables from ``--rates-dir``, by default the run's; h's
@@ -396,7 +400,6 @@ def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
     if events[column].isna().any():
         raise ValueError(f"{label}: an event has no value")
     grid = np.linspace(edges[0], edges[-1], 301)
-    ax.axhline(50, color="0.8", lw=0.5)
     # an event below the axis counts from its start; one above it in no bin
     percent = _mean_percent(
         events.assign(**{column: (scale * events[column]).clip(lower=edges[0])}),
