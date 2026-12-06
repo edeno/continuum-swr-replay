@@ -710,12 +710,6 @@ Run Carey's candidate detector on every epoch's CA1 LFP and multiunit spikes.
 
 `swr_run_inputs`, `observation_table`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
 
-### `scripts/replay_models/_series_families.py`
-
-Not a script, and it holds no family: it imports the three series' family modules (``analysis/replay_models/rate/rate_series_family.py``, ``content/content_series_family.py``, ``mpfc/mpfc_series_family.py``), each of which registers its family in the series' runner's :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES` on import, so that a script that imports this module knows every family.
-
-_No module-level public symbols._
-
 ### `scripts/tables/assemble_replay_content_shards.py`
 
 Assemble disjoint Replay table shards into one canonical candidate bundle.

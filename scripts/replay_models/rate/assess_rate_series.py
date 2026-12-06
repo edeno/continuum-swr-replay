@@ -63,10 +63,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import families  # noqa: E402, F401
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_runner as rs,
 )
-from scripts.replay_models import _series_families  # noqa: E402, F401
 
 STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")
 

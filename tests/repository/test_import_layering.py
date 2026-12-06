@@ -54,6 +54,11 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
 - ``replay_models_top_level_imports_no_subpackage``: a module at the top level
   of ``analysis.replay_models`` (the ladders, the per-bin design, the fitters,
   the cohort and contrast machinery) imports none of those subpackages.
+  ``analysis.replay_models.families`` (:data:`REPLAY_MODELS_FAMILIES`) is the
+  one named place that imports all three, so that a script that imports it
+  knows every family.
+- ``replay_models_families_imported_by_nothing``: no module of the package
+  outside ``analysis.replay_models.families`` imports it; only the scripts do.
 - ``analysis_and_visualization_import_no_reported``: nothing in ``analysis`` or
   ``visualization`` imports ``reported``; the analysis does not depend on the
   reporting.
@@ -115,6 +120,10 @@ DATA_FLOW_RANK = {
 
 #: The ``analysis.replay_models`` subpackages; none imports another.
 REPLAY_MODELS_SUBPACKAGES = frozenset({"rate", "content", "mpfc"})
+
+#: The one place that imports every subpackage of ``analysis.replay_models``;
+#: no module of the package imports it.
+REPLAY_MODELS_FAMILIES = "analysis.replay_models.families"
 
 
 def package_graph(root: Path = SRC) -> dict[str, set[str]]:
@@ -248,7 +257,14 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
             (a, b)
             for a, b in edges
             if _replay_models_part(a)[1] is not None
+            and not _starts_with(a, REPLAY_MODELS_FAMILIES)
             and _replay_models_part(b)[0] is not None
+        },
+        "replay_models_families_imported_by_nothing": {
+            (a, b)
+            for a, b in edges
+            if _starts_with(b, REPLAY_MODELS_FAMILIES)
+            and not _starts_with(a, REPLAY_MODELS_FAMILIES)
         },
         "analysis_and_visualization_import_no_reported": {
             (a, b)
@@ -514,6 +530,54 @@ def test_data_flow_and_reporting_rules_see_a_planted_import(tmp_path: Path) -> N
         ("analysis.shared", "reported.values"),
         ("visualization.v", "reported.values"),
     }
+
+
+def test_families_rules_see_a_planted_import(tmp_path: Path) -> None:
+    """``families`` may import the three subpackages; nothing may import it.
+
+    Forbidden: a top-level ``replay_models`` module, a ``rate`` module (inside
+    a function) and a module outside ``replay_models`` importing ``families``,
+    and a top-level module importing ``rate``. Allowed, so not reported:
+    ``families`` importing ``rate``, ``content`` and ``mpfc``.
+    """
+    root = tmp_path / "continuum_swr_replay"
+    analysis = root / "analysis"
+    for package in (
+        "replay_models",
+        "replay_models/families",
+        "replay_models/rate",
+        "replay_models/content",
+        "replay_models/mpfc",
+        "event_tables",
+    ):
+        (analysis / package).mkdir(parents=True)
+        (analysis / package / "__init__.py").write_text("")
+    for init in (root, analysis):
+        (init / "__init__.py").write_text("")
+    base = "continuum_swr_replay.analysis.replay_models"
+    (analysis / "replay_models" / "families" / "__init__.py").write_text(
+        f"import {base}.rate.r\nimport {base}.content.q\nimport {base}.mpfc.k\n"
+    )
+    (analysis / "replay_models" / "rate" / "r.py").write_text(
+        f"def f():\n    from {base} import families\n"
+    )
+    (analysis / "replay_models" / "content" / "q.py").write_text("")
+    (analysis / "replay_models" / "mpfc" / "k.py").write_text("")
+    (analysis / "replay_models" / "series_runner.py").write_text(
+        f"from {base} import families\nfrom {base}.rate import r\n"
+    )
+    (analysis / "event_tables" / "t.py").write_text(f"import {base}.families\n")
+
+    found = rule_violations(root)
+    assert found["replay_models_families_imported_by_nothing"] == {
+        ("analysis.replay_models.rate.r", "analysis.replay_models.families"),
+        ("analysis.replay_models.series_runner", "analysis.replay_models.families"),
+        ("analysis.event_tables.t", "analysis.replay_models.families"),
+    }
+    assert found["replay_models_top_level_imports_no_subpackage"] == {
+        ("analysis.replay_models.series_runner", "analysis.replay_models.rate.r"),
+    }
+    assert found["replay_models_subpackages_import_no_other"] == set()
 
 
 def test_event_rank_and_leaf_rules_see_a_planted_import(tmp_path: Path) -> None:

@@ -121,6 +121,7 @@ filters) moved out of `analysis/` into `runs/`. Paths are under
 | `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | @figures@ |
 | `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | @figures@ |
 | `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | @figures@ |
+| `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | @families@ |
 | `analysis/contfrag/prepare_data.build_contfrag_tables`, `assemble_contfrag_shards`, `refresh_contfrag_behavioral_covariates` (removed: moved) | `scripts/tables/prepare_contfrag_replay_content_data.py`, `assemble_contfrag_shards.py`, `refresh_contfrag_behavioral_covariates.py`; the per-session builds stay in `contfrag/prepare_data` (`_process_session` renamed `build_contfrag_session_tables`, `_rebuild_session` renamed `rebuild_contfrag_session_tables`; the event-patch projection the three drivers repeated is `contfrag_event_patch_table`) |
 
 ## Calculations moved out of scripts, 2026-11

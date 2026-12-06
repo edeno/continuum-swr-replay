@@ -67,12 +67,12 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+from continuum_swr_replay.analysis.replay_models import families  # noqa: E402, F401
 from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
     series_runner as rs,
 )
 from continuum_swr_replay.runs import series_pieces as sp  # noqa: E402
 from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES  # noqa: E402
-from scripts.replay_models import _series_families  # noqa: E402, F401
 
 #: The stages of one piece, run by one worker.
 SINGLE = ("summarize", "heldout_summary", "checks_summary")

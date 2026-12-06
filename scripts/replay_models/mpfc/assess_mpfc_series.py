@@ -82,7 +82,7 @@ from continuum_swr_replay.analysis.replay_models import (  # noqa: E402
 # isort: off
 # every family registered, in the order rate, content, mpfc (FAMILIES keeps
 # the order of registration, which series_runner.read_plan's message lists)
-from scripts.replay_models import _series_families  # noqa: E402, F401
+from continuum_swr_replay.analysis.replay_models import families  # noqa: E402, F401
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_stages as stages,
 )
