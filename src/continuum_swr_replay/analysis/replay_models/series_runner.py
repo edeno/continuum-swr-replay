@@ -66,6 +66,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMAR
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import (
     record_inputs,
@@ -333,7 +334,7 @@ class Family:
     check_models: tuple[str, ...] | None = None
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
-    load_fit: Callable[[Path], object] = pd.read_pickle
+    load_fit: Callable[[Path], object] = stored_objects.load
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
     scripts: dict[str, str] = field(default_factory=dict)

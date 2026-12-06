@@ -1657,3 +1657,13 @@ commit 6d2b7fa7a.
 - `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
   the imported package lives in, not from a fixed folder.
 - `scripts/checks/table_parity.py` no longer edits `sys.path`.
+
+## Stored classes that move, 2026-12-06
+
+The series' stored cohorts and fits are pickles, which name each class by its module. From
+2026-12-06 every reader of them reads through `runs/stored_objects.load`, which looks each stored
+address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole module) first. A
+commit that moves a class whose instances the pinned runs store adds its row there, and
+`tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
+in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
+are deleted at the next refit of the series. No class has moved yet.

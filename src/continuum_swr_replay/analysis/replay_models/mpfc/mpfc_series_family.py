@@ -65,6 +65,7 @@ from continuum_swr_replay.decoding.identifiers import (
 )
 from continuum_swr_replay.paths import mpfc_series_root
 from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import record_inputs
 
@@ -222,9 +223,7 @@ def cohort_file(path: Path) -> dict:
     ValueError
         If the file is not a cohort file of :data:`COHORT_FORMAT`.
     """
-    import pandas as pd
-
-    stored = pd.read_pickle(path)
+    stored = stored_objects.load(path)
     if not (isinstance(stored, dict) and stored.get("format") == COHORT_FORMAT):
         found = stored.get("format") if isinstance(stored, dict) else None
         raise ValueError(

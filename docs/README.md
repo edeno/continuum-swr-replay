@@ -118,7 +118,8 @@ layer above:
 1. **Foundation** (imported by every stage): `paths.py`, `parameters.py`, `data_types.py`,
    `intervals.py`, `columns.py` (`require_columns`),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, and `stored_objects.py`, the one loader of the model series' stored pickles with its table of
+   moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
