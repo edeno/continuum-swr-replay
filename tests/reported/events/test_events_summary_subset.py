@@ -25,7 +25,7 @@ from continuum_swr_replay.reported.events import (
     spike_evidence,
 )
 from continuum_swr_replay.reported.values import Summary
-from tests.reported.test_reported_events_values import _by_key, _events
+from tests.reported.events.test_reported_events_values import _by_key, _events
 
 
 def _labeled() -> pd.DataFrame:

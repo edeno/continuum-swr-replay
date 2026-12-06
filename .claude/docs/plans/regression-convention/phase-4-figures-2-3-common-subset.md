@@ -130,7 +130,7 @@ inside a well visit, by a sample-level mask from the same visit intervals (L5, l
 
 | Test | Asserts |
 | --- | --- |
-| `tests/reported/test_events_summary_subset.py::test_summary_reads_selected_events` | on a synthetic event table with every label, the summary's class counts equal those of the `in_visit` and `spans_visit_end` rows, and the per-label count values equal `count_visit_context` |
+| `tests/reported/events/test_events_summary_subset.py::test_summary_reads_selected_events` | on a synthetic event table with every label, the summary's class counts equal those of the `in_visit` and `spans_visit_end` rows, and the per-label count values equal `count_visit_context` |
 | `tests/scripts/figures/test_figure02_subset.py::test_frame_check_sees_full_table` | `check_table_against_frames` passes on the full table and the figure draws from the selected rows |
 | `tests/analysis/event_evidence/test_trial_folds_shared.py::test_same_folds` | the event-evidence fold function and the shared one give identical folds on a synthetic epoch (if the fold task is done here) |
 | producer smoke tests (real data, slow) | for each re-run producer, one epoch: rows only for selected events; counts per label written |

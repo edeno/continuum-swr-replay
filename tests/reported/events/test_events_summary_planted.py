@@ -79,7 +79,7 @@ from continuum_swr_replay.reported.events import (
 )
 from continuum_swr_replay.reported.inputs import EventsInputs
 from continuum_swr_replay.reported.values import Summary, Tags, pend, value_factory
-from tests.reported.test_reported_events_values import _events
+from tests.reported.events.test_reported_events_values import _events
 from tests.support._session_cache_fixtures import write_session_cache_entries
 from tests.support._tetrode_holdout_tables import run_table
 

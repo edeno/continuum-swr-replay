@@ -183,7 +183,7 @@ def _sweep() -> pd.DataFrame:
 
 def _calibration() -> pd.DataFrame:
     """The in-visit calibration's bins (the builder test's)."""
-    from tests.reported.test_reported_events_values import _state_calibration
+    from tests.reported.events.test_reported_events_values import _state_calibration
 
     return _state_calibration()[0]
 
@@ -216,7 +216,7 @@ def _four_decoders():
     from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
         swr_allowed_statistics,
     )
-    from tests.reported.test_reported_events_values import _swr_allowed_inputs
+    from tests.reported.events.test_reported_events_values import _swr_allowed_inputs
 
     sums, bin_s, events = _swr_allowed_inputs()
     return swr_allowed_statistics(events, sums, bin_s)

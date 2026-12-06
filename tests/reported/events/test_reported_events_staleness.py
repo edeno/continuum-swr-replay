@@ -35,7 +35,7 @@ from continuum_swr_replay.reported.inputs import (
 )
 from continuum_swr_replay.reported.values import Value, pend
 from continuum_swr_replay.runs.io import sha256_file
-from tests.reported.test_reported_events_values import (
+from tests.reported.events.test_reported_events_values import (
     _restriction_windows,
     step_fits,
 )
