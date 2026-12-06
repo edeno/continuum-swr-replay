@@ -327,6 +327,24 @@ def test_the_length_axis_reads_each_events_duration_in_equal_linear_cells():
     assert set(table["axis"]) == {ps.LENGTH}
 
 
+@pytest.mark.parametrize(
+    ("n_samples", "cell"), [(99, "7"), (100, "8"), (125, "10"), (150, "12")]
+)
+def test_a_length_on_a_cell_edge_is_in_the_cell_that_starts_there(n_samples, cell):
+    """Lengths are whole samples, made as last - first + one sample on epoch
+    seconds near 1.58e9, so a length on a cell's lower edge (100 samples:
+    0.2 s) can fall a float step below it; it is in the cell that starts
+    there. 99 samples is a whole sample below the edge."""
+    first = 1.58e9 + 1234.5678
+    last = first + (n_samples - 1) * DECODE_SAMPLE_S
+    length = last - first + DECODE_SAMPLE_S
+    rows = _event(0, 0, 0, None, np.eye(9)[0], 0.5, 2.0, 0, 0, length=length)
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_shares({key: rows}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    assert of_all["cell"].tolist() == [cell]
+
+
 def _recency_rows(animal_shift=0.0):
     """Hand rows: an event's other-leaf rows (``oth`` 1), visited (with their
     log trials since the arm's last visit) or never visited, and a

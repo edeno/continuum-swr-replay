@@ -92,6 +92,7 @@ from continuum_swr_replay.data_loaders.constants import (
 from .. import content_cohort as cc
 from .. import series_form as sf
 from .. import series_readings as sr
+from ..visit_design import TIME_TOLERANCE_S
 from . import content_series as cs
 
 __all__ = [
@@ -410,6 +411,13 @@ def observed_shares(
         parts.append(events)
     events = pd.concat(parts, ignore_index=True)
     value = events[clock].to_numpy(dtype=float)
+    if axis == LENGTH:
+        # A length is whole samples (2 ms) made on epoch seconds, so one on a
+        # cell's lower edge (a multiple of 12.5 samples) can fall a float step
+        # below it: a length within TIME_TOLERANCE_S below an edge is in the
+        # cell that starts there. A length off an edge is at least 1 ms from
+        # one. Not for the clocks, which are not on the sample grid.
+        value = value + TIME_TOLERANCE_S
     known = np.isfinite(value)
     unclocked = events.loc[~known]
     events = events.loc[known].reset_index(drop=True)

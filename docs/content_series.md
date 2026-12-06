@@ -44,11 +44,16 @@ so far are drafts, and no value from them is a reported number.
 - An event's end is its last sample, the event table's `event_end_s` (`content_cohort.EVENT_END`), and its
   duration the number of its samples times the sample interval, the table's `event_duration_s`
   (`content_cohort.EVENT_DURATION`, which `len` and the plain shares' length read). The time since the previous
-  event (`prev_self_lag_s`, `prev_other_lag_s`, recorded, not modeled; the cells of `successive_overlap`) runs
+  event (`prev_self_lag_s`, `prev_other_lag_s`: recorded, not modeled; `joint:prev` reads only whether a
+  previous event exists; the cells of `successive_overlap` read it) runs
   from the previous event's last sample to this event's first sample, the rate series' lag from an event's end
   (`lag_from_end_s`). Until 2026-12-06 the rows' end was the start plus the duration, one sample (2 ms) after
   the last sample, so these times were 2 ms shorter than the rate series' for the same pair; the pinned run's
   rows were made that way.
+- The plain shares' length cells (`plain_shares.observed_shares` on `length`) are left-closed, and a length
+  within `visit_design.TIME_TOLERANCE_S` below a cell's lower edge is in the cell that starts there: lengths
+  are whole samples made on epoch seconds, so a length on an edge (a multiple of 12.5 samples) can fall a float
+  step below it. The clocks' cells take no tolerance.
 - The recency curve acts on the visited other leaf arms only (decision C11): `s(log(since_visit), by = visited:oth)`.
   An arm never visited in the session has no recency (the covariate holds a stand-in there, which no model
   reads); its level is the familiarity curve's.
