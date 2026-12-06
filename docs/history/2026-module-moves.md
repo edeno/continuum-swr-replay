@@ -1405,7 +1405,7 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 
 | Old place | New place | Commit |
 |---|---|---|
-| `scripts/checks/_report.py` | `runs/report_text.py` | @report_text@ |
+| `scripts/checks/_report.py` (moved to `runs/report_text.py` in @report_text@, then removed: nothing imported it) | removed | @report_delete@ |
 | `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | @regression@ |
 | `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | @regression@ |
 | `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | @memoryless@ |
