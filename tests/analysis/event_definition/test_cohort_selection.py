@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     events_in_stops,
+    output_staleness,
 )
 
 # ---------------------------------------------------------------------------
@@ -104,3 +107,35 @@ def test_events_in_stops_keys_on_the_onset_only():
     keep = events_in_stops(event_starts, _two_stops())
 
     np.testing.assert_array_equal(keep, [True, True, False])
+
+
+CURRENT = "a" * 64
+
+
+def _manifest_folder(tmp_path, manifest: dict):
+    folder = tmp_path / "out"
+    folder.mkdir()
+    (folder / "manifest.json").write_text(json.dumps(manifest))
+    return folder
+
+
+def test_output_staleness_composes_the_rules_in_one_order(tmp_path):
+    """The event table first, then the subset (or, given epochs, the time mask)."""
+    from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+        ANALYZED_SUBSET,
+    )
+
+    current = {"event_table": {"path": "x", "sha256": CURRENT}}
+    fresh = _manifest_folder(tmp_path, {**current, "subset": ANALYZED_SUBSET})
+    assert output_staleness(fresh, event_table_sha256=CURRENT) is None
+
+    (tmp_path / "other").mkdir()
+    other = tmp_path / "other"
+    (other / "manifest.json").write_text(
+        json.dumps({"event_table": {"sha256": "b" * 64}})
+    )
+    reason = output_staleness(other, event_table_sha256=CURRENT)
+    assert "made from another event table" in reason
+    # without the event table, the subset is the first reason; it can be left out
+    assert "not made over the events" in output_staleness(other)
+    assert output_staleness(other, subset=False) is None

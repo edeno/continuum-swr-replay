@@ -29,7 +29,7 @@ from continuum_swr_replay.reported.code_record import (
     tracked,
 )
 from continuum_swr_replay.reported.release import release_problems, staleness
-from continuum_swr_replay.reported.values import file_record
+from continuum_swr_replay.runs.io import file_record
 
 ROOT = Path(__file__).resolve().parents[2]
 

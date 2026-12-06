@@ -115,7 +115,8 @@ from continuum_swr_replay.reported.series_values import (
     rows_where,
     summary_values,
 )
-from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
+from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
+from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
     "a draft: the rate series run predates the planned rebuild of the tables "

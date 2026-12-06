@@ -142,8 +142,16 @@ layer above:
    imports `visualization/` or `reported/`.
 3. **`visualization/`** and **`reported/`** (the summary builders), side by side, then
    **`scripts/`** on top. `reported/` imports only the foundation and `analysis/` (it
-   names and describes the statistics that `analysis/` computes). Nothing in `src/`
-   imports `scripts/`.
+   names and describes the statistics that `analysis/` computes). The readers of
+   stored outputs and their checks are not builders: they live in the foundation
+   (`paths.EventsInputs`, `runs/staleness.py`, `runs/io.py`) or beside the analysis that
+   owns the output (`analysis/event_evidence/heldout_runs.py`,
+   `analysis/event_properties/content_runs.py`,
+   `analysis/detector_comparison/example_session.py`,
+   `analysis/event_properties/epoch_measurements.py`; the staleness composition
+   `output_staleness` in `analysis/event_definition/cohort_selection.py`), so the figures
+   read them without the builders (`tests/repository/test_readers_outside_reported.py`).
+   Nothing in `src/` imports `scripts/`.
 
 There are no package cycles, and no module cycles either, inside a package
 included (an import under `if TYPE_CHECKING:` does not run and does not

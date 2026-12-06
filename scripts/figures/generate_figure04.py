@@ -88,6 +88,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.content_along_arms import (
@@ -98,15 +99,16 @@ from continuum_swr_replay.analysis.event_properties.content_along_arms import (
     log2_density_against_even,
     place_share_statistics,
 )
+from continuum_swr_replay.analysis.event_properties.content_runs import (
+    content_mass_along_arms,
+)
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     AT_WELL_CM,
     content_distance_distribution,
 )
 from continuum_swr_replay.decoding.files import decode_paths
-from continuum_swr_replay.paths import processed_data_dir
-from continuum_swr_replay.reported.events.content import content_mass_along_arms
+from continuum_swr_replay.paths import default_inputs, processed_data_dir
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.content_along_arms_panels import (
@@ -153,7 +155,7 @@ def read_event_inputs(reading: DraftReading | None = None) -> dict:
 
     In full, the event table and the content-mass folder must hold the epoch
     register's analyzed epochs and the content-mass run must be made from the
-    current event table (``reported.inputs.output_staleness``, as the events
+    current event table (``cohort_selection.output_staleness``, as the events
     summary checks it); a draft reads the events of those epochs and their
     content-mass files only, and keeps why the run is stale, if it is.
     """

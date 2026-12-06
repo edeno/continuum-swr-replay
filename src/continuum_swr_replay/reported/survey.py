@@ -29,13 +29,8 @@ import pandas as pd
 from continuum_swr_replay.analysis import literature_survey
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported import literature
-from continuum_swr_replay.reported.values import (
-    Summary,
-    Tags,
-    Value,
-    file_record,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Summary, Tags, Value, value_factory
+from continuum_swr_replay.runs.io import file_record
 
 TAGS = {"survey": Tags(("0.1",))}
 """The question every survey value answers."""

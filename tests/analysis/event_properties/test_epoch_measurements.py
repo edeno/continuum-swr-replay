@@ -1,4 +1,4 @@
-"""The readers of per-epoch measurements in ``reported.inputs``: a counts
+"""The readers of per-epoch measurements in ``epoch_measurements``: a counts
 table holds many rows of each epoch, a reference one, and the draft reading
 (a figure's ``--draft``) leaves out the epochs outside the cohort."""
 
@@ -7,7 +7,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.reported import inputs as stored_inputs
+from continuum_swr_replay.analysis.event_properties import epoch_measurements
 from tests.support._analyzed_epochs import analyze
 
 
@@ -16,10 +16,10 @@ def current(monkeypatch):
     """The register analyzes ``a`` and ``b``; every measurement is over the
     current visits and the event features run's decodes are ``d``."""
     analyze(monkeypatch, ["a", "b"])
-    monkeypatch.setattr(stored_inputs, "time_mask_staleness", lambda *args: None)
-    monkeypatch.setattr(stored_inputs, "read_output_manifest", lambda folder: {})
+    monkeypatch.setattr(epoch_measurements, "time_mask_staleness", lambda *args: None)
+    monkeypatch.setattr(epoch_measurements, "read_output_manifest", lambda folder: {})
     monkeypatch.setattr(
-        stored_inputs,
+        epoch_measurements,
         "read_manifest",
         lambda folder: {
             "epochs": {e: {"decode": {"sha256": "d"}} for e in ("a", "b", "x")}
@@ -45,20 +45,20 @@ def test_a_counts_table_of_many_rows_per_epoch_is_read(current, tmp_path):
     """A counts run holds a row per signal level of each epoch; it is read
     whole, as the events summary reads it (``add_counts``)."""
     _counts(tmp_path, ["a", "b"], 3)
-    assert len(stored_inputs.read_checked(tmp_path, "counts")) == 6
+    assert len(epoch_measurements.read_checked(tmp_path, "counts")) == 6
 
 
 def test_a_reference_with_an_epoch_twice_is_refused(current, tmp_path):
     """A reference holds one row of each epoch."""
     _counts(tmp_path, ["a", "b"], 2)
     with pytest.raises(ValueError, match="twice"):
-        stored_inputs.read_checked(tmp_path, "reference", one_each=True)
+        epoch_measurements.read_checked(tmp_path, "reference", one_each=True)
 
 
 def test_the_draft_reads_the_analyzed_epochs_rows_only(current, tmp_path):
     """An epoch outside the cohort is refused, and left out by the draft."""
     _counts(tmp_path, ["a", "b", "x"], 2)
     with pytest.raises(ValueError, match="outside the cohort"):
-        stored_inputs.read_checked(tmp_path, "counts")
-    read = stored_inputs.read_checked(tmp_path, "counts", draft=True)
+        epoch_measurements.read_checked(tmp_path, "counts")
+    read = epoch_measurements.read_checked(tmp_path, "counts", draft=True)
     assert sorted(set(read["epoch_id"])) == ["a", "b"] and len(read) == 4
