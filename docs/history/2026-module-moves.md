@@ -1488,3 +1488,15 @@ parameter or a local where it is used: `interleaved._pass`, `reml._search`, `rem
 same (a test file in one process), and the full suite took the same 22 minutes with either on about
 50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
 `tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.
+
+## The runners' shared pieces leave the scripts, 2026-12-05
+
+The memoryless runner's GPU cluster (a `LocalCUDACluster` whose workers each get their share of
+the CPUs for BLAS and OpenMP) moved whole into `runs/`, beside the decoders' batch loop; `dask` is
+imported inside `cuda_cluster`, so importing `runs` loads no dask. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch `runner-reports`.
+
+| Function | From | To |
+|---|---|---|
+| `THREAD_VARIABLES`, `available_cpus`, `worker_thread_environ`, `environment_holding`, `cuda_cluster` | `scripts/detection/run_memoryless_detection.py` | `runs/gpu_cluster.py` |
+| `TestWorkerThreads`, `TestWorkerXlaFlags` | `tests/scripts/detection/test_run_memoryless_detection.py` | `tests/runs/test_gpu_cluster.py` |

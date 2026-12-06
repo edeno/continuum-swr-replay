@@ -30,7 +30,7 @@ Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated re
 - `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`).
 - `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs.
 - `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch.
-- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode.
+- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode (the detector is `analysis/detection/memoryless_sequence/`; its GPU cluster, whose workers share the CPUs, `runs/gpu_cluster.py`).
 - `sweep_memoryless_detection.py` — injected replays scored by both detectors; writes `paper/reported/inputs/detection/detection_sweep_summary.csv`.
 - `sweep_memoryless_controls.py` — the detectors on activity that is not one clean replay; writes `detection_controls_summary.csv` beside it.
 
