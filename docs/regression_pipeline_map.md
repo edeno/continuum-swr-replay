@@ -568,6 +568,12 @@ Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
 `Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
 
+### `src/continuum_swr_replay/analysis/regression/mgcv_data_sets.py`
+
+The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
+
+`stop_bins`, `bins_of`, `make_data`
+
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 
 Penalized Newton fit at fixed penalty strengths, in float64.
@@ -597,6 +603,12 @@ Cubic P-splines: a B-spline basis on fixed, equally spaced knots.
 The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 `NoFit`, `PenaltySet`, `PenaltyEntry`, `reml_outcomes`, `FitRecord`
+
+### `src/continuum_swr_replay/analysis/regression/reference_cases.py`
+
+Reference cases of the shared regression fitter, and the rule that compares them.
+
+`plain`, `differences`, `run`
 
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
@@ -747,18 +759,6 @@ Artifact I/O, provenance gating, and the diagnostics that check the tables and t
 The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track.
 
 `ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
-
-### `scripts/checks/_mgcv_data_sets.py`
-
-The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
-
-`stop_bins`, `bins_of`, `make_data`
-
-### `scripts/checks/_regression_reference.py`
-
-Reference cases of the shared regression fitter, and the rule that compares them.
-
-`plain`, `differences`, `run`
 
 ### `scripts/checks/american_spelling.py`
 

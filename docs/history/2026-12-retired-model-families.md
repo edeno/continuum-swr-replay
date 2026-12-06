@@ -206,7 +206,7 @@ the content series ([../content_series.md](../content_series.md)) and the mPFC s
   (`rate/simulated_response.py` and `forward_draw.py`, `content/content_series_simulation.py`,
   `mpfc/mpfc_series_simulation.py`); `scripts/checks/simulate_interval_coverage.py` checks the interval rule.
   `analysis/regression/calibration.py` (the declared penalty for a target edf) stays, because the fitter's
-  reference cases (`scripts/checks/_regression_reference.py`) and its timing script read it. The code is in the
+  reference cases (`analysis/regression/reference_cases.py`) and its timing script read it. The code is in the
   repository's history at `e68b34815`.
 
 ## The event-onset table (added to the retirement by the lead, 2026-12-05)

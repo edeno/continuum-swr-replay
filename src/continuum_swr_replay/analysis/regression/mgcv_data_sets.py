@@ -1,6 +1,6 @@
 """The synthetic data sets of the mgcv comparisons, shared by
 ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests:
-each is built from a fixed seed (:func:`make_data`). Not a script."""
+each is built from a fixed seed (:func:`make_data`)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[4]
 FIXTURE_DIR = REPO / "tests" / "analysis" / "regression" / "data" / "mgcv"
 RSCRIPT = Path("/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript")
 

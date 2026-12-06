@@ -28,7 +28,7 @@ there. ``--write DIR`` writes the records (every field, as plain values) to
 ``DIR/real_slice.json`` with the commit; a ``DIR`` inside the repository or
 under the processed-data root is refused before anything is read; ``--against DIR`` fits the slice again
 and compares it with that file by the rule of
-``_regression_reference.differences`` (a float within ``1e-11 + 1e-9 |b|``, the
+``reference_cases.differences`` (a float within ``1e-11 + 1e-9 |b|``, the
 rest equal), exiting 1 on a difference. Real data are not committed: the stored
 file lives in a scratch folder.
 
@@ -62,6 +62,9 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (  #
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_tables import prepare_data  # noqa: E402
+from continuum_swr_replay.analysis.regression import (  # noqa: E402
+    reference_cases as reference,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (  # noqa: E402
     GroupedSoftmax,
     Poisson,
@@ -86,7 +89,6 @@ from continuum_swr_replay.paths import processed_data_dir, table_path  # noqa: E
 from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
 from continuum_swr_replay.runs.provenance import git_commit, git_dirty  # noqa: E402
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
-from scripts.checks import _regression_reference as reference  # noqa: E402
 
 SESSIONS = (
     ("chimi", 20200212, "02_r1"),

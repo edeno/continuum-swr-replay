@@ -13,6 +13,7 @@ import pytest
 from continuum_swr_replay.analysis.regression.constants import NULL_SPACE_EDF_TOL
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
+from continuum_swr_replay.analysis.regression.mgcv_data_sets import make_data
 from continuum_swr_replay.analysis.regression.newton import CONVERGED, NO_FINITE_MAXIMUM
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
@@ -24,7 +25,6 @@ from continuum_swr_replay.analysis.regression.responses import (
     PER_RESPONSE_CHOICE,
     select_response_penalties,
 )
-from scripts.checks._mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
     agreement,

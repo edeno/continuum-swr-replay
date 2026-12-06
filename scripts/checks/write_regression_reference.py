@@ -2,7 +2,7 @@
 """Write the shared regression fitter's reference outputs, the fixtures its tests
 compare it with.
 
-Runs every case of ``scripts/checks/_regression_reference.py`` (each builds its
+Runs every case of ``src/continuum_swr_replay/analysis/regression/reference_cases.py`` (each builds its
 inputs from a fixed seed and runs one public entry of
 ``continuum_swr_replay.analysis.regression``) and writes one file per group,
 ``tests/analysis/regression/data/numpy_reference/<group>.json``: the commit the
@@ -13,7 +13,7 @@ settings of the environment, and the outputs of each case, one case per line. Fl
 
 ``tests/analysis/regression/test_reference_fixtures.py`` runs the same cases and
 compares their outputs with these files by the rule of
-``_regression_reference.differences``: a float within ``1e-11 + 1e-9 |b|`` of
+``reference_cases.differences``: a float within ``1e-11 + 1e-9 |b|`` of
 its reference ``b``, every status, reason, step count, column left out and count
 equal. The references are of the NumPy fitter, so that a fitter that replaces
 its solver can be checked against it.
@@ -45,9 +45,11 @@ import scipy
 REPO = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPO))
 
+from continuum_swr_replay.analysis.regression import (  # noqa: E402
+    reference_cases as reference,
+)
 from continuum_swr_replay.runs.provenance import git_commit, git_dirty  # noqa: E402
 from continuum_swr_replay.tables.io import write_atomically  # noqa: E402
-from scripts.checks import _regression_reference as reference  # noqa: E402
 
 FIXTURE_DIR = REPO / "tests" / "analysis" / "regression" / "data" / "numpy_reference"
 COMMAND = "python scripts/checks/write_regression_reference.py"

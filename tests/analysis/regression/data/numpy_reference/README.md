@@ -1,7 +1,7 @@
 # NumPy reference outputs of the shared fitter
 
 The outputs of the shared regression fitter (`src/continuum_swr_replay/analysis/regression/`)
-on the cases of `scripts/checks/_regression_reference.py`, one JSON file per group
+on the cases of `src/continuum_swr_replay/analysis/regression/reference_cases.py`, one JSON file per group
 (`newton`, `reml`, `refit`, `select`, `sessions`, `calibration`; the module docstring lists
 what each covers). Each case builds its inputs from a fixed seed, so only the outputs are
 stored. Each file names the commit that made it, the command, the versions of Python, NumPy
@@ -13,7 +13,7 @@ not finite is stored as the string `"NaN"`, `"Infinity"` or `"-Infinity"` (stric
 it with these files: a float `a` matches its reference `b` when `|a - b| <= 1e-11 + 1e-9 |b|`;
 an int, a bool, a string or None must be equal and of the same type, and a float reference
 needs a float (`3` does not match `3.0`, nor `3.0` `3`); statuses, reasons, step counts, the
-columns left out and every count must be equal (`_regression_reference.differences`). They
+columns left out and every count must be equal (`reference_cases.differences`). They
 are the reference a fitter with another solver is checked against.
 
 Made from the repository root, with a checkout whose tracked files equal its commit and one
@@ -114,7 +114,7 @@ it. In the empty reference level of `_rate_levels` (along the intercept) the row
 exposure fix that decrement whatever the seed, so those two cases keep it.
 
 Some cases were moved off a close decision to a nearby seed or size on the same path (the
-comments in `_regression_reference.py` give the old margins): `select.poisson_two_smooths`
+comments in `reference_cases.py` give the old margins): `select.poisson_two_smooths`
 (a decrement 1.0009 times the tolerance), `select.bernoulli_one_smooth` (0.95),
 `newton.far_maximum_*` (1.08), `newton.no_finite_maximum_logistic_cell` (1.18) and
 `refit.columns_left_out_in_rounds` (a column's part of the step 1.06 times
