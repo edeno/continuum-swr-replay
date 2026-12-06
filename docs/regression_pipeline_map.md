@@ -1436,6 +1436,12 @@ The rows, the cells and the event sets of the mPFC series, for one recording day
 
 `day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/run_reader.py`
+
+The one reader of an mPFC series run and the held-out stage of its cross-validation: Figure 7 (``scripts/figures/generate_figure07.py``) and the mpfc summary (``reported/mpfc/series.py``) read through it, so that the figure and the numbers it shows read a run the same way.
+
+`Table`, `pinned_folders`, `RunReading`, `read_heldout`, `read_run`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/simulation.py`
 
 A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
