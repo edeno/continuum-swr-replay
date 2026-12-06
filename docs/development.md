@@ -53,7 +53,7 @@ uses the locked versions and does not re-solve them.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
-  suite takes about 8 minutes on an Apple-silicon laptop; run a single file
+  suite is long: on the lab's Linux host, as parallel shards on about 50 cores, it took about 22 minutes on 2026-12-05, and as one process it takes hours; run a single file
   while working. On macOS, 15 tests of the CPU-pinning runners
   (`test_run_memoryless_detection.py`, `test_run_refits.py`) are skipped because
   `os.sched_getaffinity` exists only on Linux; CI runs on Linux, where they run.
@@ -78,35 +78,35 @@ uv run --frozen mypy src/
 ## Project Structure
 
 ```
-src/continuum_swr_replay/
+src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/README.md ("Code layout") explains each stage
+├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), the pinned runs (*_RUN), canonical table names, table_path()
+├── parameters.py          # global parameters
+├── data_types.py          # shared type definitions
+├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
+├── columns.py             # require_columns (its home), the one check that a table carries the columns a step reads
+├── tables/                # canonical tables: schema, row ids, parquet I/O, atomic writes, parity
+├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device)
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
+├── decoding/              # decode configs and detector classes, transitions, the fit (fit.py), identifiers and file names, the results.nc reader and load_results, a saved decode's encoding model (encoding_model.py)
 ├── analysis/              # Analysis modules
+│   ├── constants.py       #   analysis constants and defaults
+│   ├── shared_statistics.py #  statistics that know nothing of the task
+│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
+│   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
+│   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
+│   ├── decode_quality/    #   is the decode trustworthy: decoding error, state fractions, calibration, posterior summaries
+│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
+│   ├── event_evidence/    #   are the events real: held-out spike evidence
+│   ├── detector_comparison/ # the inventories compared on the same recordings
+│   ├── event_properties/  #   what the events are like; SWR vs non-SWR
 │   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table), design constants, track lookups
 │   ├── event_tables/      #   the canonical event, arm, patch and stop tables and their contracts
-│   ├── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
-│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
-│   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
-│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
-│   ├── detector_comparison/ # the inventories compared on the same recordings
-│   ├── decode_quality/    #   is the decode trustworthy: decoding error, state fractions, calibration, posterior summaries
-│   ├── event_evidence/    #   are the events real: held-out spike evidence
-│   ├── event_properties/  #   what the events are like; SWR vs non-SWR
-│   ├── constants.py       #   analysis constants and defaults
-│   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
-│   └── shared_statistics.py #  statistics that know nothing of the task
-├── decoding/              # decode configs and detector classes, transitions, the fit (fit.py), identifiers and file names, the results.nc reader and load_results, a saved decode's encoding model (encoding_model.py)
-├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device)
-├── tables/                # canonical tables: schema, row ids, parquet I/O, atomic writes, parity
+│   └── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
 ├── visualization/         # Plotting utilities; palettes.py holds COLORS, figure_utilities.py the publication-figure helpers, simulated_run_panels.py what Figure 1 and its companion share, publication_style.py the paper figures' style, sizes and checks, panel_layout.py where panels and their letters sit
-├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
-├── columns.py             # require_columns, the one check that a table carries the columns a step reads
-├── reported/              # reported numbers: the summary builders (survey and detection, and events/, behavior/ and mpfc/, packages with one module per subject), the question list, values, the code record, rounding, the macro emitter, Table S1
-├── parameters.py          # global parameters
-├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), the pinned runs (*_RUN), canonical table names, table_path()
-└── data_types.py          # shared type definitions
+└── reported/              # reported numbers: the summary builders (survey and detection, and events/, behavior/ and mpfc/, packages with one module per subject), the question list, values, the code record, rounding, the macro emitter, Table S1
 
 scripts/                   # Analysis scripts, grouped by domain — see scripts/README.md
-└── decoding/  detection/  tables/  behavior/  replay_models/{rate,content,mpfc}/  figures/  workflows/  checks/  reported/
+└── decoding/  detection/  detector_comparison/  event_evidence/  event_properties/  behavior/  tables/  replay_models/{rate,content,mpfc}/  reported/  figures/  workflows/  checks/
 paper/                     # The manuscript — see paper/README.md
 ├── main.tex  main.pdf     #   LaTeX source and the built PDF (make manuscript)
 ├── reported/              #   <summary>.json summaries every reported number is read from
@@ -377,8 +377,9 @@ The rate of event starts is modeled on the in-visit time bins
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
 (`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
-B0 to B7, one model for each question, and the joint model; every model builds, and no
-real fit of the series has been read.
+B0 to B7, one model for each question, and the joint model; every model builds, and the
+figures read a pinned draft run of the series on the real data (`paths.RATE_SERIES_RUN`); its
+values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
 each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
 history models, the SWR-contrast and uncertainty rate models) were retired on
