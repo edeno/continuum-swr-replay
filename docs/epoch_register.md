@@ -156,7 +156,6 @@ once its decodes exist and its entry is changed to `analyzed`.
 | Widloski runner (`run_memoryless_detection.py`, `--all` / `--animal`) | `epochs_to_run(args.pending_only)`. An epoch it selects with no decode under `--root` is run and recorded as failed. A decode of any other epoch is left out and recorded as skipped. `--epoch-id` runs what it names. |
 | replay table builders (`scripts/tables/_table_runner.find_sessions`, used by `prepare_replay_content_data.py`) | `analyzed_epochs()`; an analyzed epoch with no decode stops the build |
 | mPFC series plan (`fit_mpfc_series.py`, stage `plan`) | the register's analyzed epochs, then the mPFC-level condition below |
-| HPC raw stats (`scripts/checks/compute_hpc_raw_stats.py`) | `analyzed_epochs()` |
 | decode-folder readers (see below) | `analyzed_decode_files()`, from the register alone |
 
 The decode-folder readers read decode files rather than Spyglass:
@@ -164,7 +163,6 @@ The decode-folder readers read decode files rather than Spyglass:
 - `load_data_over_time` (`analysis/detection/nonlocal_events.py`), used by Figures 2
   and 3 and the decoder validation supplement;
 - `run_state_evidence.py`;
-- `run_quality_metrics.py`;
 - `analyze_event_spike_evidence.py`.
 
 They take `analyzed_decode_files(directory, suffix)`, which names the analyzed

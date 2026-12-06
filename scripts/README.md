@@ -145,8 +145,6 @@ A convenience over steps 1 to 5: it runs the table builders in dependency order.
 Not on the path to a figure: it checks and audits the other steps and writes the generated documents.
 - `_report.py` — not a script: the command line and markdown table several reports share, imported as `scripts.checks._report`.
 - `check_data_availability.py` — tries to load each data component (position, spikes, LFP, events) of every session and epoch from the lab's database (read only) and writes which succeed to a CSV (`--output`, default `data_availability.csv` beside the script; `--animal`).
-- `compute_hpc_raw_stats.py` — per epoch, raw HPC spike counts and rates, waveform amplitudes and the decoder's transition matrix, from `load_data` and the saved detector; writes `hpc_raw_stats.csv` under the data root, which `run_quality_metrics.py` merges in (`--animal`, `--overwrite`, `--limit`).
-- `run_quality_metrics.py` — decoding quality metrics of every epoch from the stored `data_over_time` pickles; writes `quality_summary.csv` and diagnostic plots (`--output`, `--animal`, `--no_plots`).
 - `_memoryless_reference.py` — not a script: an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic.
 - `compare_memoryless_to_reference.py` — the memoryless port beside that reference; writes `paper/reported/inputs/detection/reference_check_summary.csv`.
 - `check_fit_provenance.py` — which fitted artifacts under `models*/` are stale for the tables they read.
