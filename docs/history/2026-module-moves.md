@@ -116,13 +116,6 @@ filters) moved out of `analysis/` into `runs/`. Paths are under
 | `analysis/behavior/tables/prepare_data.run_prepare_data`, `populate_behavioral_context_cache`, `build_stop_table_scope` and the session loop (removed: moved) | `scripts/tables/prepare_replay_content_data.py`; the per-session build and the corpus steps stay in `prepare_data` (`_process_session` renamed `build_session_tables`; `assemble_canonical_tables`, `standardize_event_arm`) |
 | `analysis/behavior/tables/prepare_data.assemble_replay_content_shards`, `assemble_replay_stop_shards` (removed: moved) | `scripts/tables/assemble_replay_content_shards.py` |
 | `analysis/behavior/tables/prepare_data.find_sessions`, `read_disjoint_shards`, `_publish_canonical_tables`; `analysis/contfrag/prepare_data.find_sessions`, `publish_contfrag_tables` (removed: moved) | `scripts/tables/_table_runner.py` (`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`, `find_contfrag_sessions`, `publish_contfrag_tables`) |
-| `scripts/detector_comparison/_report.py` | `analysis/detector_comparison/report_inputs.py` | @report_inputs@ |
-| `scripts/figures/_draft_inputs.py` | `visualization/draft_inputs.py` | @figures@ |
-| `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | @figures@ |
-| `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | @figures@ |
-| `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | @figures@ |
-| `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | @families@ |
-| `scripts/replay_models/rate/launch_rate_series.py` (it launches every family) | `scripts/replay_models/launch_series.py` | @launcher@ |
 | `analysis/contfrag/prepare_data.build_contfrag_tables`, `assemble_contfrag_shards`, `refresh_contfrag_behavioral_covariates` (removed: moved) | `scripts/tables/prepare_contfrag_replay_content_data.py`, `assemble_contfrag_shards.py`, `refresh_contfrag_behavioral_covariates.py`; the per-session builds stay in `contfrag/prepare_data` (`_process_session` renamed `build_contfrag_session_tables`, `_rebuild_session` renamed `rebuild_contfrag_session_tables`; the event-patch projection the three drivers repeated is `contfrag_event_patch_table`) |
 
 ## Calculations moved out of scripts, 2026-11
@@ -1406,16 +1399,23 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 
 | Old place | New place | Commit |
 |---|---|---|
-| `scripts/checks/_report.py` (moved to `runs/report_text.py` in @report_text@, then removed: nothing imported it) | removed | @report_delete@ |
-| `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | @regression@ |
-| `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | @regression@ |
-| `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | @memoryless@ |
-| `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | @memoryless@ |
-| `scripts/event_evidence/_per_event_run.py` (its log format goes to each runner's `main`) | `analysis/event_evidence/per_event_run.py` | @per_event@ |
-| `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | @per_event@ |
-| `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | @per_epoch@ |
-| `scripts/event_properties/_epoch_counts.py` | `analysis/event_tables/epoch_counts_run.py` (`analysis/event_properties/` may import neither `detector_comparison` nor `event_tables`) | @epoch_counts@ |
-| `scripts/tables/_table_runner.py` (its log format goes to each driver's `main`) | `analysis/event_tables/table_runner.py` | @table_runner@ |
+| `scripts/checks/_report.py` (moved to `runs/report_text.py` in d7f75192d, then removed: nothing imported it) | removed | 8b6b4297e |
+| `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | 821e91a5a |
+| `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | 821e91a5a |
+| `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | 95824f50e |
+| `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | 95824f50e |
+| `scripts/event_evidence/_per_event_run.py` (its log format goes to each runner's `main`) | `analysis/event_evidence/per_event_run.py` | c83b98311 |
+| `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | c83b98311 |
+| `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | b92b641e8 |
+| `scripts/event_properties/_epoch_counts.py` | `analysis/event_tables/epoch_counts_run.py` (`analysis/event_properties/` may import neither `detector_comparison` nor `event_tables`) | d6ce84b24 |
+| `scripts/tables/_table_runner.py` (its log format goes to each driver's `main`) | `analysis/event_tables/table_runner.py` | d6f4133e5 |
+| `scripts/detector_comparison/_report.py` | `analysis/detector_comparison/report_inputs.py` | 3d3debfff |
+| `scripts/figures/_draft_inputs.py` | `visualization/draft_inputs.py` | 095e45b05 |
+| `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | 095e45b05 |
+| `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | 095e45b05 |
+| `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | 095e45b05 |
+| `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | 3ae03c3fe |
+| `scripts/replay_models/rate/launch_rate_series.py` (it launches every family) | `scripts/replay_models/launch_series.py` | 45db43c64 |
 
 ## The assistant's working files, removed 2026-12-05
 
