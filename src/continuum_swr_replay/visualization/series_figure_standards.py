@@ -1170,7 +1170,7 @@ def cell_axes(fig: Figure, layout: Sequence[Sequence[str | None]], panel: str) -
 TERM_STEP, KIND_STEP, READING_STEP = 2.6, 1.0, 0.6
 
 
-#: Every held-out panel's axis (Figures 3h, 5f, 6e, S4i, S4p, S5p; the lead,
+#: Every held-out panel's axis (Figures 4d, 5f, 6e, S4i, S4p, S5p; the lead,
 #: 2026-12-04: one scale), as ``(linear part, limits, ticks)`` in nats per
 #: held-out event: linear within 0.001 of zero (the content gains near zero
 #: are not flattened onto the zero line), log beyond; the limits hold every

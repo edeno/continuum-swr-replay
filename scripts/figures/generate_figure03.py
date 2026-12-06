@@ -449,7 +449,7 @@ def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
 
 
 def draw_state_composition(ax, statistics: pd.DataFrame) -> None:
-    """Panel b: the mean probability of the Continuous and of the Fragmented
+    """Panel d: the mean probability of the Continuous and of the Fragmented
     state over an event's time bins (not time classified into a state; the two
     do not sum to 100, the rest being the Local and No-Spike states).
 

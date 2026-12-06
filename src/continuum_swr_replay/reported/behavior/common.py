@@ -8,7 +8,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import BY_ANI
 from continuum_swr_replay.reported.values import Tags
 
 TAGS = {
-    "rate_cohort": Tags(("3.12",), ("6",)),
+    "rate_cohort": Tags(("3.12",), ("4", "6")),
     "rate_reward": Tags(("3.13",), ("4c",)),
     "rate_reward_curve": Tags(("3.13",), ("S4b",)),
     "rate_visit_time": Tags(("3.14",), ("S4c",)),

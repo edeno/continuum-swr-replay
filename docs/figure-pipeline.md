@@ -93,7 +93,7 @@ Supplementary Figure S4's (beam breaks and pump onsets).
 The figures of the events and behavior (Part 3 of the question list) are drawn from draft runs of the rate
 series (`pinned_runs.RATE_SERIES_RUN`) and of the content series (`pinned_runs.CONTENT_SERIES_RUN`): their files are
 tracked, and their values are not reported until the runs are final and the behavior summary is rebuilt from
-them. Since the lead regrouped the figures by subject and split the content figure in two (2026-12-04), the
+them. Since the lead gave each respect in which the text compares the kinds one figure (2026-12-06), the
 rate models are drawn in Figure 4, Figure 6 (a, b and e's first cell) and the supplement S4, and the
 content models in Figure 5 (a to f), Figure 6 (c, d and e's second cell) and the supplement S5. A script takes a
 draft run to draw in place of the pinned one: Figure 4 `--rate-run-dir`, Figure 5 `--content-run-dir`, Figure 6
@@ -160,7 +160,8 @@ A figure takes both from `series_run_reader.series_run`.
   records the run and its tables (`series_run_reader.figure_record`); a
   figure of the event inputs records each input with the sha256 of its file
   or of its folder's manifest (`visualization/draft_inputs.py:stored_input`;
-  Figures 2, 3 and S3), and Figure 1 and S1 the simulated run's settings and
+  Figures 2 and S3; Figure 3 records the event table's sha256 and its two
+  folders' names), and Figure 1 and S1 the simulated run's settings and
   seeds (and S1 the sweep summary's sha256).
 - The kinds' legend: one strip at the top of a figure that draws SWR and No
   SWR events (not Figure 1 and S1). It names each kind

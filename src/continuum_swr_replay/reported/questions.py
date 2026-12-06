@@ -448,7 +448,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "3.12",
         "How common is each kind of event during the well visits, and on how many animals, sessions, visits and events are the rate models fitted?",
-        figures=("6",),
+        figures=("4", "6"),
         note=f"{_RATE_SERIES_NOTE} Holds the cohort of the rate fits, their health (fits planned, made and converged) and the plain rates (events per at-risk second); Figure 5 names each kind's number of events above its panels.",
     ),
     Question(

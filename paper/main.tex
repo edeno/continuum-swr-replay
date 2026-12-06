@@ -242,7 +242,7 @@ animal in \EventsContentDistanceBeyondSwrFraction\% of SWR events and
 no-SWR content is concentrated at the ends of arms at reward wells and SWR
 content along the arms between them.
 
-\subsubsection{Both kinds become frequent at the same time in a visit, but only SWR events increase with reward}
+\subsubsection{Both kinds become frequent in the first seconds of a visit, but only SWR events increase with reward}
 
 SWRs occur mainly when an animal is still at a reward location
 \cite{Joohippocampalsharpwave2018}, and every event analyzed here occurred during such a
@@ -683,8 +683,10 @@ The code for every analysis and figure is at
 \begin{figure}[p]
   \centering
   \paperfigure{figures/figure03/figure03.pdf}{scripts/figures/generate_figure03.py}
-  % Draft legend.
-  \caption{\textbf{SWR events are longer and extend along the arms of the track; no-SWR events are brief and most often represent one remote place, at the end of an arm at a reward well.}
+  % Draft legend. The n's are the events summary's (242 epochs); the committed
+  % render is a draft over the 238 analyzed epochs, so its legend's numbers of
+  % events differ until the table rebuild.
+  \caption{\textbf{SWR events are longer and extend along the arms of the track; no-SWR events are brief, more often represent one place, and their content is concentrated at the ends of arms at the reward wells.}
   \textbf{(a)} Distribution of the duration of no-SWR events (wine) and SWR events (orange).
   \textbf{(b)} Distribution of the spatial extent of the decoded position during an event.
   \textbf{(c)} Top, distribution of the speed of the represented position: the slope of a line fit to the distance of the most probable position from its first position as a function of time; a position that does not move has a speed of 0. Bottom, the percentage of events at or below each speed.
@@ -701,7 +703,7 @@ The code for every analysis and figure is at
   \paperfigure{figures/figure04/figure04.pdf}{scripts/figures/generate_figure04.py}
   % Draft legend. The panels are drawn from a draft run of the rate series
   % (paths.RATE_SERIES_RUN); their numbers of events are pending.
-  \caption{\textbf{Both kinds of event become frequent at the same time in a visit to a well, but only the rate of SWR events increases with reward.}
+  \caption{\textbf{Both kinds of event become frequent in the first seconds of a visit to a well, but only the rate of SWR events increases with reward.}
   \textbf{(a)} Rate of events of each kind as a function of the time since the animal arrived at a well (left) and of the time until it left (right), over all visits. The rate is the number of events that start per second of time in which no event of that kind is in progress.
   \textbf{(b)} Rate of no-SWR events (left) and SWR events (right) as a function of the time since arrival, on rewarded visits from the delivery of reward (solid) and on unrewarded visits (dashed). Few unrewarded visits last longer than 2 s, and the dashed lines beyond that time rest on those visits.
   \textbf{(c)} Effect of reward on the rate of each kind in a model of the rate: the rate after reward was delivered divided by the rate without reward, averaged over the times at which events occurred. Right, the ratio of the SWR effect to the no-SWR effect.

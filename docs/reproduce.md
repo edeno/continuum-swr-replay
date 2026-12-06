@@ -26,7 +26,7 @@ summaries is planned (see `TODO.md`).
 
 - All twelve figures the manuscript includes (Figures 1 to 7 and Supplementary
   Figures S1 to S5) have committed renders under `paper/figures/`.
-- Figures 2, 3, 4 and Supplementary Figures S2 and S3 render only with `--draft`. Their
+- Figures 2, 3 and Supplementary Figures S2 and S3 render only with `--draft`. Their
   per-epoch event inputs (steps 8 and 9 below) were made before a planned rebuild
   of the tables over the analyzed epochs and hold epochs outside the cohort;
   without `--draft` the scripts refuse them. Their committed renders are marked
@@ -249,7 +249,7 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 | 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
-Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state").
+Figures 2, 3, S2 and S3 need `--draft` today (see "Current state").
 
 **11. Part 3 and Part 4, the model series** (each reads the tables of step 4 and
 its session cache; the rate and content series do not depend on each other,
