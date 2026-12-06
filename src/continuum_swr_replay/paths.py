@@ -287,10 +287,12 @@ reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
 RATE_SERIES_RUN = "real-draft6__response-real"
-"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 5,
-the supplement S4 and the behavior summary's rate values read
-(``scripts/figures/generate_figure03.py``, ``generate_figure05.py``,
-``generate_supp_figure04.py``, ``reported/behavior/rate.py``): the folder of
+"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 6,
+the supplements S4 and S5 (S5 reads only its stretch of a session) and the
+behavior summary's rate values read
+(``scripts/figures/generate_figure03.py``, ``generate_figure06.py``,
+``generate_supp_figure04.py``, ``generate_supp_figure05.py``,
+``reported/behavior/rate.py``): the folder of
 the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
 on the real event starts (``<run id>__response-<response>``), made at commit
 e6cc3f52 (clean): 238 sessions of the five animals planned, 4 left out
@@ -301,9 +303,9 @@ tables (``read_rate_series.py summarize``; the ``rates`` stage's observed
 rates among them). A draft run: its values are reported pending."""
 
 CONTENT_SERIES_RUN = "real-draft5__response-real"
-"""The content series run, under :func:`content_series_root`, that Figures 4
-and 5, the supplement S5 and the behavior summary's content series values read
-(``scripts/figures/generate_figure04.py``, ``generate_figure05.py``,
+"""The content series run, under :func:`content_series_root`, that Figures 5
+and 6, the supplement S5 and the behavior summary's content series values read
+(``scripts/figures/generate_figure05.py``, ``generate_figure06.py``,
 ``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
 folder of the run ``real-draft5`` of
 ``scripts/replay_models/content/fit_content_series.py`` on the real shares,
@@ -321,8 +323,8 @@ RATE_SERIES_HELDOUT: tuple[str, str] = (
     "real-draft6__response-real",
     "folds5_block5_reml_models103c7e0c",
 )
-"""The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws and
-whose gains the behavior summary reads: the run folder, under
+"""The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws, whose
+gains Figures 3 and 6 draw, and which the behavior summary reads: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
 ``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
