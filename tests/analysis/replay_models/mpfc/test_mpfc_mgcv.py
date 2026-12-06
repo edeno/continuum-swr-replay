@@ -15,6 +15,7 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
     expected_counts,
 )
@@ -33,7 +34,6 @@ from scripts.checks.compare_mpfc_series_to_mgcv import (
     stacked_agreement,
     worse,
 )
-from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 pytestmark = pytest.mark.slow
 

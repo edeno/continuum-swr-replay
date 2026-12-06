@@ -1,6 +1,8 @@
-"""Synthetic recording days for the mPFC series' tests: the rows, event sets
+"""Synthetic recording days for the mPFC series' tests and its check against
+mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets
 and cells ``mpfc_rows.day_rows`` gives, made by hand, and Poisson spike counts
-drawn from planted terms."""
+drawn from planted terms. No real table is read (the simulated response of a
+run, drawn on the real rows, is ``mpfc_series_simulation``)."""
 
 from __future__ import annotations
 
@@ -9,8 +11,8 @@ from collections.abc import Callable, Sequence
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from .. import series_form as sf
+from . import mpfc_rows as mr
 
 DAY = ("a1", "20200101")
 EPOCHS = ("02_r1", "04_r2")

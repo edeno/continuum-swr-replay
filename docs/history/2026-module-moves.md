@@ -1574,3 +1574,11 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
   `require_requested`: the event-features runner and a test import them.
 - `scripts/event_evidence/analyze_event_spike_evidence.py` no longer ignores every `UserWarning`,
   `FutureWarning` and `DeprecationWarning` from its import on (the last of the blanket warning filters).
+
+## The mPFC series' synthetic days out of the tests, 2026-12-05
+
+`tests/analysis/replay_models/mpfc/mpfc_days.py` is
+`src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py` (the same names: `day_rows`,
+`bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
+`EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
+only from the repository root; the tests and the script now import it from the package.

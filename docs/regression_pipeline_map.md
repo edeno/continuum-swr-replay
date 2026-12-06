@@ -1412,6 +1412,12 @@ Observed firing around the events, with nothing fitted: the model-free companion
 
 `MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `reindex_by`, `build_theta_design`, `fit_theta_modulation`, `theta_phase_modulation`
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py`
+
+Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``mpfc_rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
+
+`day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
 The event-history terms of the visit rate series (``B5``, ``B6``).

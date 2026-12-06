@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
 )
-from tests.analysis.replay_models.mpfc import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 # --- The comparisons ------------------------------------------------------------------
 

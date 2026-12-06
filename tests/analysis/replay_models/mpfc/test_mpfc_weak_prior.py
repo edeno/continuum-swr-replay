@@ -22,7 +22,7 @@ from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from tests.analysis.replay_models.mpfc import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 #: The log penalty of a null-space block "without the prior": the lower bound
 #: of a held log penalty (``regression.constants.LOG_PENALTY_BOUNDS``), a
