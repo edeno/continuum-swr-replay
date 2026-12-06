@@ -17,13 +17,11 @@ it stops drifting; add new docs to the matching home.
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
 | **design spec** (scientific/methodological) | **`docs/design/`** | analysis designs — human-discoverable for collaborators/reviewers |
 | history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited; not current instruction |
-| implementation plan (agent process) | `.claude/docs/plans/` | phased execution plans |
-| review (code/methods output) | `.claude/docs/reviews/` | point-in-time review reports, and the dated audits (before/after refit comparisons, regeneration and parity checks). A decision, validation or limitation a reader needs is copied into `docs/design/` or `docs/known_issues/`, which may link back to the audit as its dated source |
-| exploratory notes + figures | `.claude/research/` | scratch analyses; `*_outputs/` figures. Process scratch, only partly tracked: it is not evidence a reader needs, and no doc or docstring cites it as evidence. A finding a reader needs is written into `docs/design/` or `docs/known_issues/` as a dated measurement |
+| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files are in `.claude/skills/`) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
 | model tables (code) | `visit_rate.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
-Rule of thumb: **published/scientific → `docs/`; agent-process/scratch → `.claude/`.**
+Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.**
 
 ## Terms
 
@@ -193,8 +191,6 @@ each asked and what answers it now, are in
   `figure0N/` and supplements `supp_figure0N/`). No loose files at the top level. Generated
   by `scripts/figures/generate_*.py`; each writes to its folder, `paper/figures/<name>/`,
   by the default of its `--output-dir`, and `--output-dir` writes elsewhere.
-- **`.claude/research/*_outputs/`** — exploratory / scratch figures,
-  not results-of-record.
 
 ## Where results live
 
@@ -237,4 +233,4 @@ Three tiers:
 2. **Results**: the reported values (`paper/reported/<summary>.json`, listed in
    `paper/reported/questions.md`).
 
-3. **Figures**: `paper/figures/<topic>/` (publication) vs `.claude/research/*_outputs/` (exploratory) — see above.
+3. **Figures**: `paper/figures/<topic>/` (publication) — see above.
