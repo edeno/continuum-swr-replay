@@ -1891,3 +1891,24 @@ maps each module that moved whole. The readings over cells, days and animals are
 
 Importers read the four modules of the split as `mpfc_models`, `mpfc_design`, `mpfc_fit` and
 `mpfc_readings`; a module that moved whole keeps the alias each file gave it.
+
+## The two detection-comparison reports leave the scripts, 2026-12-06
+
+The two reports in `scripts/detector_comparison/` kept their tables and figures in the script. What
+computes a table moved whole (name, signature and body unchanged) into a module of
+`analysis/detector_comparison/`, with the tables' and figures' captions; what draws moved into
+`visualization/`. The scripts keep their names and command lines: they read the run, call the two
+modules and write the tables, figures, `report.md` and `captions.md` (`write_report`, `main`,
+`PRODUCED_BY`, `FIGURE_ROOT`, `REPORT_DIR`, and the event features report's `BOUNDARY_TABLES`). The
+two reports' quantile tables keep their own functions: the event features report's `distribution`
+and the inventory report's `_distribution`, now in two modules. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch `report-modules`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detector_comparison/report_event_features.py`: `SESSION`, `POPULATION`, `SESSION_PAIRS`, `FEATURE_GROUPS`, `DERIVED_FEATURES`, `SPIKES_PER_ROW_BINS`, `SPIKES_PER_ROW_LABELS`, `LABELED_FEATURES`, `MISSING_FEATURES`, `UNSCORABLE_REASONS`, `UNKNOWN_REASONS`, `REJECTION_COUNTS`, `REJECTION_FLAGS`, `DISAGREEMENTS`, `COMPOSITION`, `COHORT_COUNTS`, `CONTEXT_CATEGORIES`, `COMPARATOR_COUNTS`, `EVIDENCE_COLUMNS`, `REJECTION_STAGE_COUNTS`, `REJECTION_REASON_COUNTS`, `REJECTION_SUMS`, `TABLE_CAPTIONS`, `FIGURE_CAPTIONS` (and the private caption pieces), `distribution`, `epoch_status`, `context_by_session`, `feature_tables`, `missing_by_session`, `never_missing`, `with_spikes_per_row`, `evidence_coverage_by_session`, `rejection_by_session`, `rejection_by_animal`, `memoryless_cohort_by_session`, `comparator_only_events`, `comparator_only_table`, `stratum_labels`, `report_tables` (and their private helpers) | `analysis/detector_comparison/feature_report.py` |
+| `scripts/detector_comparison/report_event_features.py`: `DISTRIBUTION_FEATURES`, `DECODER_PAIRS`, `draw_figures` (and its private helpers `_subplots`, `_footnote`, `_no_data`, `_detectors_of`, `_stacked`, `_evidence_by`) | `visualization/feature_report_figures.py` |
+| `scripts/detector_comparison/report_inventory_comparison.py`: `SESSION`, `AGREEMENTS`, `TABLE_CAPTIONS`, `FIGURE_CAPTIONS` (and the private caption pieces), `epoch_status`, `_distribution`, `COVERED_FRACTIONS`, `MATCH_IOU`, `MATCH_STRENGTH_COUNTS`, `oriented_pairs`, `match_strength_by_session`, `match_strength_by_animal`, `swr_matrix_by_animal`, `matrix_population`, `paired_labels_by_session`, `definition_disagreement_by_session`, `LABEL_SUMS`, `labels_by_animal`, `report_tables` (and their private helpers) | `analysis/detector_comparison/inventory_report.py` |
+| `scripts/detector_comparison/report_inventory_comparison.py`: `draw_figures` (and its private helpers `_footnote`, `_log_bins`, `_clipped`, `_heatmap_panels`) | `visualization/inventory_report_figures.py` |
+| `tests/scripts/detector_comparison/test_report_event_features.py`, every test but the report written from a run on disk | `tests/analysis/detector_comparison/test_feature_report.py` |
+| `tests/scripts/detector_comparison/test_report_inventory_comparison.py`, the tests of the tables (pools, label tables, pending marks, match strength) | `tests/analysis/detector_comparison/test_inventory_report.py` |
