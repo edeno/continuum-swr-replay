@@ -4,7 +4,7 @@ The models of what a medial-prefrontal cell does around the hippocampal events: 
 and recording day of the cell's spikes in each 2 ms row of the day's well visits. They are built in the rate
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
-`.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`; `mpfc_series.MODELS` is the table the
+`.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`; `models.MODELS` is the table the
 code runs. The series has been fitted to the real spikes once, as a draft: Figure 7 is drawn from a pinned
 draft run on the real data, and every mPFC reported value is pending ("The run the figures read", below).
 
@@ -15,14 +15,14 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 ```
 
 - The rows: the rate series' in-visit stop time of each epoch of the day at the decode's 2 ms bins, outside
-  the reach of excluded time (`mpfc_rows.day_rows`). The outcome is a cell's spikes in a row; the offset is
+  the reach of excluded time (`rows.day_rows`). The outcome is a cell's spikes in a row; the offset is
   the log of the row's length, so a baseline is a log rate per second. Rows come in pieces (runs of rows of
   consecutive bins); before each piece the day also stores each cell's spikes on the up to 75 bins of the
-  epoch's time axis that are not rows (the lead-in, `mpfc_rows.lead_in_bins`: the animal moving between two
+  epoch's time axis that are not rows (the lead-in, `rows.lead_in_bins`: the animal moving between two
   stops, the time before a visit; about 10 % more bins on a real day), counted by the same function as a
-  row's (`mpfc_rows.spike_counts`), for the own history only (`DayRows.lead_in`, `lead_in_counts`). No
+  row's (`rows.spike_counts`), for the own history only (`DayRows.lead_in`, `lead_in_counts`). No
   lead-in bin is in excluded time, and no rule is added for it: a row's left edge is more than 250 ms from
-  excluded time, so the 150 ms before it are outside it (`mpfc_rows.day_rows` refuses a day where a lead-in
+  excluded time, so the 150 ms before it are outside it (`rows.day_rows` refuses a day where a lead-in
   bin comes within one bin of excluded time).
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
@@ -42,7 +42,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   search, where it started and, per cell, whether its search converged and why not, its steps and
   evaluations and its interleaved iteration's stop. A cell whose own search did not converge (each cell's
   own choice) is not kept, whatever its Newton fit at the log penalties where the search stopped: its status
-  is `mpfc_series.SEARCH_NOT_CONVERGED`, its coefficients, covariance and edf are NaN (its log penalties stay
+  is `fit.SEARCH_NOT_CONVERGED`, its coefficients, covariance and edf are NaN (its log penalties stay
   as the record of where the search stopped), every reading has `fit not kept` with the search's reason,
   the summaries count it among the cells without a value, and the fit stage's provenance counts such cells
   (`n_cells_search_not_converged`); a Newton failure keeps the Newton status.
@@ -52,7 +52,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   curve sums to zero over the day's rows.
 - The weak prior (plan row M27; the project lead's option 1 of 2026-12-03 03:41: "a weak prior on every
   direction that no smoothness penalty touches, plus reward and wells, with one SD"): a Normal prior of mean
-  0 and one SD `sigma` (`settings.weak_prior_sd`; the series' default `mpfc_series.MPFC_WEAK_PRIOR_SD` = 3,
+  0 and one SD `sigma` (`settings.weak_prior_sd`; the series' default `models.MPFC_WEAK_PRIOR_SD` = 3,
   the lead's working value, pending the comparison of SD 2, 3 and 4 on the simulated day with the real
   cells' rates) on each coefficient below, held at `log(1 / sigma^2)` (`settings.weak_log_penalty`), not
   chosen by REML. The rate and content series keep SD 2 (`series_form.WEAK_PRIOR_SD`) on their simple
@@ -60,7 +60,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   had no finite maximum in a model with the own history (the likelihood rises without bound along the own
   history's straight line, which its penalty does not touch; the 7 sparsest of 166 cells of the simulated day
   with the real cells' rates). A curve whose penalty has a null space has its coefficients in the
-  eigenbasis of its penalty (`mpfc_series.penalty_eigenbasis`; orthonormal, so the curve and its bands do not
+  eigenbasis of its penalty (`models.penalty_eigenbasis`; orthonormal, so the curve and its bands do not
   change): its null-space coordinate has the weak prior (a held block of its own, named
   `<curve> null space`), its penalized directions keep the smoothness penalty chosen by REML (a block of
   their own, full rank). The two blocks share no column, and the term's edf is the sum of both.
@@ -90,9 +90,9 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   was read about 40 % too small at its peak; the penalty, chosen by REML, does the smoothing. The curve at a lag
   is the log rate ratio of a row with one event of the set at that lag against a row with none within
   250 ms; two events add. `E_swr@lfp` places each `E_swr` event at its matched ripple's start. Which rows
-  an event reaches is one function, `mpfc_series.kernel_pairs`: the design, the simulation's planted truth,
+  an event reaches is one function, `design.kernel_pairs`: the design, the simulation's planted truth,
   the observed rates around events and the folds' boundary counts all read it.
-- The LFP's sets (`mpfc_rows.lfp_event_sets`): `E_lfp` is every SWR of the detector whose first sample is in
+- The LFP's sets (`rows.lfp_event_sets`): `E_lfp` is every SWR of the detector whose first sample is in
   a well visit, at its own start; `E_lfp_only` is the SWRs of `E_lfp` that overlap no non-local event of the
   epoch (of the cohort or not) and no window the analyzed-time rule dropped. `E_lfp_only` is not the
   complement of the SWR events' ripples in `E_lfp`: two kinds of ripple of `E_lfp` are in no kernel of
@@ -108,7 +108,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   per unit of `m`; an event that reaches no kept row (in an epoch the support rule drops, or far from every
   row) is not in the mean. An event without a value
   of `m` leaves that weighted kernel only, and is counted. The weights are one function too,
-  `mpfc_series.centered_weights`, read by the design, the simulation and the folds' training constants.
+  `design.centered_weights`, read by the design, the simulation and the folds' training constants.
 - The own history `s(lag, by = own_spikes)` (B6): a row's term is the sum of a curve over the cell's spikes
   in the 75 bins of the epoch's time axis before the row (bins `t - 75` to `t - 1`, 2 to 150 ms back),
   whatever those bins are (75 at a bin of exactly 2 ms; the count is the whole bins within 150 ms, and a
@@ -120,7 +120,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   the cell's spikes before the piece were recorded. The curve is on `log(lag + 2 ms)`, 10 basis functions,
   held at zero at 150 ms with a second-difference penalty (the rate series' event-history form). Its
   columns are each cell's own, made for a chunk of cells when the fitter asks for them, on the device
-  (`mpfc_series.OwnHistory`): the day's history support (its rows and lead-in bins) is laid out in time
+  (`design.OwnHistory`): the day's history support (its rows and lead-in bins) is laid out in time
   order, and a causal filter of the cell's counts there over lags of 1 to 75 bins adds a lag only when the
   bins between are all in the support (the support holds them for every row; `OwnHistory` refuses a day
   where it does not); the columns are gathered at the rows inside the device function. A row's columns do
@@ -136,8 +136,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   so the cell is fitted without that epoch's rows and baseline, for that cell only
   (`regression.responses.Inactive`; the design stays shared). Its rate in that epoch is recorded as zero
   with the epoch's rows (`DayFit.silent_epochs`, and `silent_epochs` in the record's `model_settings`),
-  and that baseline is NaN (`mpfc_series.SILENT_EPOCH`). A cell with no spike on any row is not fitted
-  (status "no finite maximum", reason `mpfc_series.NO_SPIKE`); a cell whose own-history columns are zero
+  and that baseline is NaN (`fit.SILENT_EPOCH`). A cell with no spike on any row is not fitted
+  (status "no finite maximum", reason `fit.NO_SPIKE`); a cell whose own-history columns are zero
   on every row is not fitted in a model with the own history. Both stay in every table with the reason.
 - A cell whose fit at its starting log penalties does not converge, after up to 5 more rounds of Newton
   steps from where a fit at the step limit stopped (`regression.responses.SCREEN_CONTINUATION_ROUNDS`), is set
@@ -150,7 +150,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - A kernel is judged per cell too: a kernel of the day's design whose columns are zero on every row of a
   cell's fit (its events, or its events with a centered weight other than zero, reach only rows of epochs
   in which the cell is silent) is out of that cell's fit (`DayFit.cell_terms_left_out`, reason
-  `mpfc_series.KERNEL_ZERO_ON_CELL_ROWS`). The fitter refuses an inactive penalized column, so the columns
+  `fit.KERNEL_ZERO_ON_CELL_ROWS`). The fitter refuses an inactive penalized column, so the columns
   stay in its design; with no row of the cell to carry them, its penalty alone holds them at zero and the
   cell's other coefficients are those of the fit without them. Their coefficients, covariance, edf and log
   penalty are NaN for that cell; every reading of the kernel for that cell (its curve, a difference with
@@ -174,8 +174,8 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   value, else mgcv's starting values pooled over the cells or the grid on 16 cells
   ([regression_fitter.md](design/regression_fitter.md), "Many responses on one design").
 
-The author's choices that change what a model is (each listed in the module docstring of
-`mpfc_series`): the lag is measured to the row's center; an event's kernel reaches every row of its epoch
+The author's choices that change what a model is (each listed in the module docstrings of
+`design` and `fit`): the lag is measured to the row's center; an event's kernel reaches every row of its epoch
 within 250 ms, rows of another visit among them; the weighted kernels are centered over the day's events
 that reach a kept row, not per epoch, and not divided by an SD; an `E_swr@lfp` event without a matched ripple start leaves that kernel.
 
@@ -204,28 +204,31 @@ table are on the full base B6.
 | Q-reward | question | Q-kinds | `s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | Does it depend on reward on this visit? |
 | joint | joint | Q-kinds | `s(lag, by = E_lfp_only) + s(lag, by = E_swr:cur) + s(lag, by = E_noswr:cur) + s(lag, by = E_swr:len) + s(lag, by = E_noswr:len) + s(lag, by = E_swr:rew) + s(lag, by = E_noswr:rew)` | What is each with every other term in the model? |
 
-The variants that are fitted beside the table (`mpfc_series.VARIANTS`, made by `on_base`): every question
+The variants that are fitted beside the table (`models.VARIANTS`, made by `on_base`): every question
 model and the joint model on the session base, named `<model> on B0` (B0's terms and the terms the model adds
 to B6), and `Q-kinds on B5` (the visit terms without the own history). Every model that is fitted, the table's
-and the variants, is in `mpfc_series.ALL_MODELS`.
+and the variants, is in `models.ALL_MODELS`.
 
 ## The code
 
 | Part | Where |
 | --- | --- |
-| The rows, the cells and the event sets of a day | `analysis/replay_models/mpfc/mpfc_rows.py` |
-| The model table, the design of a day and model, the fit over the day's cells, the readings of one fit | `analysis/replay_models/mpfc/mpfc_series.py` |
+| The rows, the cells and the event sets of a day | `analysis/replay_models/mpfc/rows.py` |
+| The axes and bases, the terms, the model table | `analysis/replay_models/mpfc/models.py` |
+| A day made ready, the design of a day and model | `analysis/replay_models/mpfc/design.py` |
+| The fit over the day's cells | `analysis/replay_models/mpfc/fit.py` |
+| The readings of one fit | `analysis/replay_models/mpfc/readings.py` |
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
-| The goodness of fit of a day fit | `analysis/replay_models/mpfc/mpfc_series_checks.py` |
+| The goodness of fit of a day fit | `analysis/replay_models/mpfc/checks.py` |
 | The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
-| Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/synthetic_days.py` |
-| The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/mpfc_series_comparison.py` |
+| Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/validation/synthetic_days.py` |
+| The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/comparison.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
-| The cells a run fits, the stored fits, the reading and summary tables of a run, the truth joins | `analysis/replay_models/mpfc/mpfc_series_io.py` |
+| The cells a run fits, the stored fits, the reading and summary tables of a run, the truth joins | `analysis/replay_models/mpfc/io.py` |
 | The runner | `scripts/replay_models/mpfc/` ("How to run", below) |
 
-The readings of one fit, per cell (`mpfc_series`): `kernel_curves` (each kernel on a 10 ms grid from -240 to
+The readings of one fit, per cell (`readings`): `kernel_curves` (each kernel on a 10 ms grid from -240 to
 240 ms), `kernel_difference_curves` (SWR less No SWR, its band from the joint covariance),
 `own_history_curves`, `clock_curves` (the arrival and leaving curves and the reward effect), each with the
 estimate, its standard error, the pointwise band and the simultaneous band (`regression.bands`); and
@@ -301,7 +304,7 @@ REML scores summed over the cells are smallest at the pooled choice (`fit_day(ch
 
 ## The validation
 
-Simulated spikes on the real rows (`analysis/replay_models/mpfc/mpfc_series_simulation.py`): the rows of a
+Simulated spikes on the real rows (`analysis/replay_models/mpfc/simulation.py`): the rows of a
 day, its visits, its event sets and every covariate are the real ones; only each cell's count in each row is
 drawn, from a planted truth, so the design, the fit and the readings are the series' own functions.
 
@@ -315,9 +318,9 @@ drawn, from a planted truth, so the design, the fit and the readings are the ser
   (a refractory dip, optionally a burst bump or a hard refractory period). The events reached and the lags
   are the model's kernel's; responses to overlapping events add on the log scale.
 - **The draw**, forward in time: the own history reads the cell's drawn spikes in the 75 bins before a bin,
-  at the lags of the model's own-history columns (`mpfc_series.OwnHistory`), so each cell's bins of the
+  at the lags of the model's own-history columns (`design.OwnHistory`), so each cell's bins of the
   history support, its rows and the lead-in bins, are drawn in order within each epoch
-  (`mpfc_series_simulation.history_support`; a JAX scan over them, the cells of a chunk at once; chunks of
+  (`simulation.history_support`; a JAX scan over them, the cells of a chunk at once; chunks of
   cells in threads), and the counts drawn on the lead-in bins feed the history of the bins after them as
   the model reads them and are stored with the day. On a lead-in bin the planted rate is the cell's rate of
   the epoch times its own-history effect: the visit terms and the kernels are defined on the rows only. A
@@ -371,7 +374,7 @@ log penalty at the upper bound), a narrow band at zero.
 
 ## Goodness of fit
 
-`analysis/replay_models/mpfc/mpfc_series_checks.py` (`day_checks(fit, prepared)`) checks a stored day fit
+`analysis/replay_models/mpfc/checks.py` (`day_checks(fit, prepared)`) checks a stored day fit
 against the day it was fitted on. Each cell's expected count on each row is rebuilt from the fit: the shared
 columns of the day's design, the cell's own-history columns from its observed spikes, the offset; the rows of
 an epoch in which the cell is silent are out of its fit and out of its checks (`rows_not_in_fit`). Nothing is
@@ -436,7 +439,7 @@ models use:
   it yet: the cohort file does not hold the epochs' time axis, head speed, excluded time, theta phase or the
   units' spike times (the lead, 2026-12-06: theta stays out of the stage for now).
 
-**The `plain` stage** (`read_mpfc_series.py plain`; `mpfc_series_stages.plain_piece`, `plain_tables`): one
+**The `plain` stage** (`read_mpfc_series.py plain`; `stages.plain_piece`, `plain_tables`): one
 piece per day, after the day's cohort piece, from the stored cohort file and with the run's seed (recorded):
 `plain/<animal>__<date>/` holds `windows` (each event's matched window or why it has none), `window_counts`,
 `rates` (each unit's rate per lag on the event side and the control side, by set, reward state and events
@@ -444,7 +447,7 @@ choice) and `differences` (`plain_differences`). The `summarize` stage, when eve
 with `--allow-partial` any; none when the stage was not run), adds `plain_window_counts` and
 `plain_curves__by_day`, `__over_animals` and `__spread_over_days`: `plain_curves` of the difference in Hz and
 of the log ratio, reduced unit -> day -> animal as the fitted curves are
-(`mpfc_series_io.plain_summary_tables`). On the synthetic test day (one day, 3 units, 30 visits),
+(`io.plain_summary_tables`). On the synthetic test day (one day, 3 units, 30 visits),
 `curves_over_animals` over its 96 terms took 24 s of the 34 s the reduction took, with 20 draws.
 
 The control windows: a window lies in the event's visit and in one piece of the series' rows; it keeps clear
@@ -459,7 +462,7 @@ event in 3 s visits).
 
 ## The held-out comparison
 
-`analysis/replay_models/mpfc/mpfc_series_comparison.py` compares the models on held-out visits, cell by cell.
+`analysis/replay_models/mpfc/comparison.py` compares the models on held-out visits, cell by cell.
 It uses the pieces of the shared harness (`analysis/replay_models/series_comparison.py`) that fit a day fit of
 many cells: the folds (`visit_folds`), the settings (`HeldoutSettings`), the comparisons (`Comparison`), the
 reasons a gain does not exist, and the summary over days and animals (`gain_summary`, `day_spread`). The
@@ -472,7 +475,7 @@ reference; in short:
   epoch of 5 visits or more has rows in every fold.
 - **What a training row reads of a held-out visit.** The own history of every row reads the cell's observed
   spikes in the 150 ms before it on the day's history support, whatever fold those bins are in: a fold's
-  training day holds the day's other rows as lead-in bins with their counts (`mpfc_rows.keep_rows`), and a
+  training day holds the day's other rows as lead-in bins with their counts (`rows.keep_rows`), and a
   held-out row's columns are the day's (`OwnHistory.columns` at those rows), so a row's own history is the
   same on the whole day, on the training rows and on the held-out rows (tested). Only the outcome on the
   held-out rows is held out: a training row within 150 ms after a held-out visit's rows (visits that close
@@ -485,7 +488,7 @@ reference; in short:
 - **Training fits.** The training rows of a fold are made ready as a day of their own (`prepare_day`: the
   support rule of the epochs' baselines on them) and each model is fitted for all the cells at once
   (`fit_day`). The design's constants come from the training rows and are applied unchanged to the held-out
-  rows (`mpfc_series.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
+  rows (`design.design_at`): the curves' centering and constraints, a slope's scale, and a weighted
   kernel's centering constant, the mean of the weight over the set's events that reach a kept training row.
   The curves' log penalties are chosen again by REML on the fold's training rows (`penalties="reml"`, this
   series' default, the default of `series_comparison.HeldoutSettings`; the project lead's decision M19, 2026-12-02) with the
@@ -525,7 +528,7 @@ reference; in short:
   example `a1/20200101 fold 0: model 9/10 joint: fit 315.5 s, score 0.5 s, 30 of 30 cells fitted, 0 not
   converged`) and stores the records in the fold piece's provenance (`model_seconds`), from which the cost per
   model is read afterward.
-- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `synthetic_days.day_rows(7, n_visits=30,
+- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `validation.synthetic_days.day_rows(7, n_visits=30,
   visit_s=1.5, epochs=3, events_per_visit=4, n_cells=30)` with `every_effect` drawn, 67,500 rows, 30 cells;
   ten compared models; one CPU process on 8 shared cores, the machine under other load, so a model's seconds
   vary by about 30 % between runs; a scratch script that is not kept in the repository). Seconds of
@@ -587,7 +590,7 @@ reference; in short:
 - **The event window** (`event_window`, the columns `..._event_window` and `..._outside_event_window`). Each
   score is also split in two regions: the held-out rows whose center lies strictly within 250 ms (the kernels'
   reach, `KERNEL_HALF_WIDTH_S`, the rule of `kernel_pairs`) of the start of at least one event of any set of
-  `mpfc_rows.EVENT_SETS` (their union, each set at its own start column: `E_swr@lfp` at its ripple), and the
+  `rows.EVENT_SETS` (their union, each set at its own start column: `E_swr@lfp` at its ripple), and the
   other held-out rows. Per cell, epoch, fold and model the scores hold each region's rows, held-out spikes,
   held-out seconds and log likelihood (`n_rows_event_window`, `n_spikes_event_window`,
   `held_out_s_event_window`, `log_likelihood_event_window`, and the same `..._outside_event_window`); the two
@@ -659,7 +662,7 @@ seeds 31 to 35; mean gain per held-out spike over the cells of the five days, it
 The timing source (Q-kinds against Q-lfp-start) reads something only when the lead of a ripple over its
 event varies from event to event: with the synthetic days' constant 20 ms the gain was within +/-0.0005 under
 both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
-(`synthetic_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
+(`validation.synthetic_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
 numbers from a scratch script that is not kept in the repository), the day mean gain of
 Q-kinds over Q-lfp-start per held-out spike was -0.017 and -0.0015 under `lfp_truth` (seeds 31 and 32; 2 and
 1 of 6 cells above 0) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the
@@ -708,26 +711,26 @@ resume and failure rules, `--overwrite`, `--allow-partial`, the code state and t
 are). The family has no kinds (the two event kinds are terms of one model) and its unit of fit is a recording
 day. A run is one folder, `<data root>/replay_content/models_mpfc_series/<run id>__response-<response>/`
 (`paths.mpfc_series_root()`); the family's entry is `FAMILIES["mpfc"]` of the shared runner, registered by
-`analysis/replay_models/mpfc/mpfc_series_family.py` with the plan, cohort and fit stages; the read, summarize,
-held-out and checks stages are in `mpfc_series_stages.py` beside it, and the scripts below run them.
+`analysis/replay_models/mpfc/family.py` with the plan, cohort and fit stages; the read, summarize,
+held-out and checks stages are in `stages.py` beside it, and the scripts below run them.
 `real` is refused without `--allow-real-response`, at the plan and at every stage, and on a dirty tree.
 
 | Stage | Script | One piece | Writes |
 | --- | --- | --- | --- |
-| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; for a simulated response, the cells' nuisance values (`settings.nuisance`: `--nuisance author`, the default, the author's values of `mpfc_series_simulation.Nuisance`, or `measured`, `mpfc_series_simulation.MEASURED`: the rate distribution measured on the 2,648 real day-cells, median 1.68 Hz, SD of the log rate 1.71, SD across a cell's epochs 0.244); the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
-| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: `format` (`mpfc_series_family.COHORT_FORMAT`, `mpfc_cohort_2` since the lead-in; a file of another format is refused by every stage that reads it, and the cohort stage is run again), the day's `DayRows` (rows, cells, counts on the rows and on the lead-in bins, event sets) restricted to the run's cells, with `counts` (`real`: the units' spikes counted on the rows and the lead-in bins from the one read of the units; or `drawn`), `cell_choice` and the units read; the windows the analyzed-time rule dropped (`DayRows.dropped_windows`: those events are in no event set) and, per epoch, `dropped_reach` (also in the provenance as `dropped_events_reaching_rows`; `mpfc_rows.dropped_reach`): the dropped events, those whose kernel window (start - 250 ms to the later of the end and start + 250 ms, a row in it when its center is strictly inside) covers at least one of the day's rows, and the rows and seconds inside such windows, which the models treat as free of events (the rows before the support rule of the epochs' baselines; a file made before the count, or a day without its dropped windows, reads `not recorded`, `mpfc_series_family.dropped_reach_of`); for a simulated response the counts drawn on the real rows and lead-in bins (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
-| `plain` | `read_mpfc_series.py` | a day, after its cohort piece | `plain/<animal>__<date>/`: `windows`, `window_counts`, `rates`, `differences` of the day's units (`mpfc_series_stages.plain_tables`: `plain_responses.matched_windows` with the run's seed, clear of the dropped events, `peri_event_rates`, `plain_differences`); the provenance records the cohort file, the seed and the dropped windows (`n_dropped_windows`, or `not recorded`). No theta-phase modulation |
-| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`mpfc_series_io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them). With `--collinearity measure` (the default; `skip` is refused for the real response) the day's design's collinearity is measured once for the day and model (`mpfc_series.design_collinearity`: mgcv's concurvity on the shared columns at unit weights, each epoch's baseline projected out first; the own history, each cell's own columns, is not measured, nor `observed`, which reads a cell's coefficients) and stored on the fit (`DayFit.collinearity`): every cell's record holds it in `collinearity` (term -> `r2` and `vif`, or `worst` and `estimate`, the rate and content series' form), with `model_settings["collinearity_pairs"]` (each weighted kernel against its set's unweighted kernel and each other weighted kernel alone) and `collinearity_rule`; the provenance records `collinearity` and `collinearity_seconds`. A fit with `skip`, or stored before, has empty records' `collinearity` |
+| `plan` | `fit_mpfc_series.py` | the run | `run.json`: the response; for a simulated response, the cells' nuisance values (`settings.nuisance`: `--nuisance author`, the default, the author's values of `simulation.Nuisance`, or `measured`, `simulation.MEASURED`: the rate distribution measured on the 2,648 real day-cells, median 1.68 Hz, SD of the log rate 1.71, SD across a cell's epochs 0.244); the smoothness choice and search (`settings`: `--choice` `per_response`, the default, or `pooled`; `--search` `interleaved`, the default, or `nested`; `--finish` for the exact search after the interleaved one, whose answer alone is the default; a plan without them is refused at the fit); the recording days (the epoch register's analyzed epochs of the NWB files with curated cortical sorting, the database read only; 11 days, 74 epochs now; a day's epochs the register leaves out are in `not_analyzed` by reason); the models (default every model of `MODELS` and `VARIANTS`, with their terms); the cells (`settings`); the input tables' hashes; the session cache's and decode frames' record; the code |
+| `cohort` | `fit_mpfc_series.py` | a day | `cohorts/<animal>__<date>.pkl`: `format` (`family.COHORT_FORMAT`, `mpfc_cohort_2` since the lead-in; a file of another format is refused by every stage that reads it, and the cohort stage is run again), the day's `DayRows` (rows, cells, counts on the rows and on the lead-in bins, event sets) restricted to the run's cells, with `counts` (`real`: the units' spikes counted on the rows and the lead-in bins from the one read of the units; or `drawn`), `cell_choice` and the units read; the windows the analyzed-time rule dropped (`DayRows.dropped_windows`: those events are in no event set) and, per epoch, `dropped_reach` (also in the provenance as `dropped_events_reaching_rows`; `rows.dropped_reach`): the dropped events, those whose kernel window (start - 250 ms to the later of the end and start + 250 ms, a row in it when its center is strictly inside) covers at least one of the day's rows, and the rows and seconds inside such windows, which the models treat as free of events (the rows before the support rule of the epochs' baselines; a file made before the count, or a day without its dropped windows, reads `not recorded`, `family.dropped_reach_of`); for a simulated response the counts drawn on the real rows and lead-in bins (`draw_response`) and `truth/<animal>__<date>.parquet`, `.cells.parquet`, `.population.parquet` (`truth_table` of every planned model but B0, over the rows the fit keeps) |
+| `plain` | `read_mpfc_series.py` | a day, after its cohort piece | `plain/<animal>__<date>/`: `windows`, `window_counts`, `rates`, `differences` of the day's units (`stages.plain_tables`: `plain_responses.matched_windows` with the run's seed, clear of the dropped events, `peri_event_rates`, `plain_differences`); the provenance records the cohort file, the seed and the dropped windows (`n_dropped_windows`, or `not recorded`). No theta-phase modulation |
+| `fit` | `fit_mpfc_series.py` | a day and model | `fits/<animal>__<date>__<model>.pkl` (`io.save_day_fit`) and `.records.jsonl` (one `FitRecord` per cell, `vcov` empty); each cell's search starts from its log penalties in the parent model's stored fit of the same day when the plan fits the parent (a variant's parent is in its own chain), with the plan's choice and search; the provenance records the parent, the search (its choice, method, start, rounds and cells converged) and the device's memory limit the fitter sizes its chunks to (`device_bytes_limit`, None on a CPU; the chunk sizes it chose are not recorded: the fit does not carry them). With `--collinearity measure` (the default; `skip` is refused for the real response) the day's design's collinearity is measured once for the day and model (`design.design_collinearity`: mgcv's concurvity on the shared columns at unit weights, each epoch's baseline projected out first; the own history, each cell's own columns, is not measured, nor `observed`, which reads a cell's coefficients) and stored on the fit (`DayFit.collinearity`): every cell's record holds it in `collinearity` (term -> `r2` and `vif`, or `worst` and `estimate`, the rate and content series' form), with `model_settings["collinearity_pairs"]` (each weighted kernel against its set's unweighted kernel and each other weighted kernel alone) and `collinearity_rule`; the provenance records `collinearity` and `collinearity_seconds`. A fit with `skip`, or stored before, has empty records' `collinearity` |
 | `read` | `read_mpfc_series.py` | a day and model | `readings/<piece>/`: `cells` (with each cell's search), `penalties` (one row per cell and block), `design`, and those the model has of `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`, `peak_times`, each with `why_no_value` |
-| `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json`. With `read_mpfc_series.py --min-rate-hz <Hz>` (default none: every unit) every table is over the units whose firing rate over their day's rows (the cohort file's counts per second of rows, `mpfc_series_io.day_cell_rates`) is at or above it (`summary_tables`' `min_rate_hz`, `units_at_rate`), `units_below_rate` counts per day the units read, kept and left out (with their ids), and each table's provenance records `min_rate_hz` and the units left out per day. Such a summary is a piece of its own: its tables go to `summaries__min_rate_<value>hz/` (the value as Python writes the float, `mpfc_series_stages.rate_tag`, which reads back to it) and its status to `pieces/summarize__min_rate_<value>hz/`, so `summaries/`, which the reported values and Figure 7 read, is never replaced by it, and the default summary's piece is not counted as done by it. When the `plain` stage ran, the summary also holds `plain_window_counts` and `plain_curves__by_day`, `__over_animals`, `__spread_over_days` |
-| `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `mpfc_series_comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`, and `--fold-starts` `cold` (the default) or `parent` (this script's own option; recorded in the scores and the provenance); the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. One log line per model as its fold fit and score finish, and the per-model seconds in the provenance (`model_seconds`). Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (the drop-one models, a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
+| `summarize` | `read_mpfc_series.py` | the run | `summaries/`: every reading table in one table; per curve table `__by_day` (mean and SD over the day's cells), `__over_animals`, `__spread_over_days`; `responding_cells`, `responding_share__*`, `peak_times__*`, `simple_values__*`, `penalty_states__*` (per curve, the cells at the flat state and the quartiles of their log penalties); `beside_variants/<table>__<model>`; `cell_counts`; for a simulated response `truth__cells` (each cell's estimate, bands and truth), `truth__population` (each day's mean, SD and share of responding cells beside the truth over the day's cells) and `truth__responses` (each cell's response class and peak beside the truth); `errors.json`. With `read_mpfc_series.py --min-rate-hz <Hz>` (default none: every unit) every table is over the units whose firing rate over their day's rows (the cohort file's counts per second of rows, `io.day_cell_rates`) is at or above it (`summary_tables`' `min_rate_hz`, `units_at_rate`), `units_below_rate` counts per day the units read, kept and left out (with their ids), and each table's provenance records `min_rate_hz` and the units left out per day. Such a summary is a piece of its own: its tables go to `summaries__min_rate_<value>hz/` (the value as Python writes the float, `stages.rate_tag`, which reads back to it) and its status to `pieces/summarize__min_rate_<value>hz/`, so `summaries/`, which the reported values and Figure 7 read, is never replaced by it, and the default summary's piece is not counted as done by it. When the `plain` stage ran, the summary also holds `plain_window_counts` and `plain_curves__by_day`, `__over_animals`, `__spread_over_days` |
+| `heldout` | `assess_mpfc_series.py` | a day and fold; under `held` also a day and compared model the plan does not fit | a fold piece: `heldout/<settings>/<animal>__<date>__fold<k>.parquet`, `comparison.heldout_scores(..., folds=[k])` of the compared models (`--models`, default every model a gain reads) with `--n-folds` (5, the number of fold pieces per day), `--block-visits` (5) and `--penalties` `reml` (the default: no full-day fit is read, each fold chooses with the plan's choice and search) or `held`, and `--fold-starts` `cold` (the default) or `parent` (this script's own option; recorded in the scores and the provenance); the folds are cut from the whole day with the same rotation (starting at 0 on every day) whichever fold a piece scores, so the day's fold files put together are the day's scores. One log line per model as its fold fit and score finish, and the per-model seconds in the provenance (`model_seconds`). Under `held` each full-day fit, whose penalties the folds hold, is the run's stored fit where the plan fits the model, else made once per day by a full-fit piece, `heldout/<settings>/full_fits/<animal>__<date>__<model>.pkl` (the drop-one models, a model the plan leaves out; started from its parent's full-day fit when the parent is compared), which the day's fold pieces wait for; the fold piece's provenance lists those models (`fitted_here`) |
 | `heldout_summary` | `assess_mpfc_series.py` | the run | `heldout/<settings>/summary/`: `scores` (the fold pieces' scores, a day's folds in fold order), `gains` (`heldout_gains` of the comparisons whose two models were scored), `day_gains`, `animal_gains`, `gain_summary` (nats per held-out spike: each day's and each animal's pooled gain over its units; the summary is over the animals' values, the plain t interval over the animals); a day enters with every fold piece read or not at all (with `--allow-partial`, a day with a fold piece not ok is left out whole, `partial` set, and named in the provenance's `days_left_out`) |
-| `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `mpfc_series_checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
+| `checks` | `assess_mpfc_series.py` | a day and checked model (B6, Q-kinds and joint on both bases, among the plan's) | `checks/<piece>/`: `checks.day_checks`' `cells`, `residuals`, `calibration`, `autocorrelation`, `by_epoch`, and `check_values`, `residual_curves`; the shared design matrix, which the stored fit lacks, is built again from the cohort piece's day and refused unless its columns are the stored fit's |
 | `checks_summary` | `assess_mpfc_series.py` | the run | `checks/summary/`: every table in one, `check_values__by_day` and `__over_animals`, `residual_curves__by_day` and `__over_animals` |
 
 The pieces. The fit pieces are ordered by the model's depth in the plan's parent chain, then the day, then
 the table's order. A child model's fit piece depends on its parent's fit piece of the same day when the plan
-fits the parent (`Family.depends_on`, `mpfc_series_family.depends_on`): the shared worker loop runs it only when the
+fits the parent (`Family.depends_on`, `family.depends_on`): the shared worker loop runs it only when the
 parent's piece is `ok`; while the parent is still to run in this worker or runs in a live worker, the worker
 takes other pieces and comes back to it; when the parent failed, has not run with no worker holding it, or
 its worker is gone, the child fails with a message that names the parent piece (`it depends on
@@ -739,7 +742,7 @@ pieces depend on the day's full-fit pieces (none under `reml`).
 
 The cells. By default every cell of a day is fitted. `--cells-per-day N` fits N cells of each day spread
 over their firing rates (the cells ordered by their real spikes per second of the day's rows, cut into N runs
-of near-equal length, one cell drawn from each with `--cells-seed` and the day; `mpfc_series_io.choose_cells`),
+of near-equal length, one cell drawn from each with `--cells-seed` and the day; `io.choose_cells`),
 and `--cells <nwb>:<id>,<id>` the ids given. The choice is made once, at the cohort stage, recorded in the
 cohort file and its provenance, and every later stage reads those cells. Each cell chooses its own
 penalties, so a cell's fit does not depend on which other cells are fitted (under the pooled choice it
@@ -817,7 +820,7 @@ The cost of the cohort stage, measured on 2026-12-02 for chimi 2020-02-23 with 8
 units from the database 17.5 s, the epochs' inputs 4.7 s, `day_rows` 9.0 s, the draw 7.7 s, the truth of 27
 models 6.6 s). The plan takes 13 s. The fit stage's cost is not measured here.
 
-A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`) is refused by
+A stored fit of another format than the current one (`io.FIT_FORMAT`) is refused by
 `load_day_fit`: the day is fitted again.
 
 ## The run the figures read

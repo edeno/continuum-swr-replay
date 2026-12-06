@@ -9,7 +9,7 @@ it stops drifting; add new docs to the matching home.
 |---|---|---|
 | catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
 | catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
-| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
+| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc.models.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
 | results | `paper/reported/questions.md` (generated) | every reported value, under the question it answers, in the paper's outline |
@@ -30,7 +30,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   other methods do not, the events are real, what they are like), Part 3 the events and behavior, Part 4 the events and
   the mPFC. Part 0 is the introduction's survey of published replay studies.
 - **Series**: a set of regression models fitted together to answer a chain of questions: the rate series, the content
-  series and the mPFC series (the tables `visit_rate.MODELS`, `content_series.MODELS`, `mpfc_series.MODELS`).
+  series and the mPFC series (the tables `visit_rate.MODELS`, `content_series.MODELS`, `mpfc.models.MODELS`).
 - **Family**: one series' entry in the runner's `FAMILIES` (`rate`, `content`, `mpfc`; `analysis/replay_models/series_runner.py`),
   which sets what differs between series runs; the stages are shared.
 - **Unit of the fit**: what one fit covers: a session, a recording day or an animal
@@ -187,7 +187,7 @@ series share), `content_cohort.py` (the content series' cohort step, whose rows 
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/rate_series_family.py`, the content
 series from `content/content_series_family.py`, the mPFC series from
-`mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
+`mpfc/family.py`). `families/` is the one place that imports all three, so
 that a script that imports it knows every family; nothing in `src/` imports it. The layering
 test checks these too.
 

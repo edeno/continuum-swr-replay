@@ -1750,3 +1750,32 @@ and those two scripts pass their `--behavior-cache-dir` down.
 | `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
 | `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
 | `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |
+
+## The mPFC series' modules take the role names, 2026-12-06
+
+The rate, content and mPFC series use one naming scheme: the same file name for the same role in
+`analysis/replay_models/rate/`, `content/` and `mpfc/`, without the family prefix (the lead's decision,
+2026-12-06). In `mpfc/`, `mpfc_series.py` is split along its section headers and the other modules lose
+their prefix. No body changed. The pinned runs' pickles still load: `runs/stored_objects.MOVED` maps
+`mpfc_series.MpfcModel`, `DayDesign`, `DaySearch` and `DayFit` to their new modules, and `MOVED_MODULES`
+maps each module that moved whole. `mpfc_series_statistics.py` keeps its name for now: `statistics.py`
+would shadow the standard library (`tests/repository/test_package_dir_shadows_no_stdlib.py`), and its
+name is decided for the three series together.
+
+| Old module (`analysis/replay_models/mpfc/`) | New home |
+|---|---|
+| `mpfc_series.py`, from the top to `# --- A day made ready` (the axes and bases, the terms, the table of models) | `models.py` |
+| `mpfc_series.py`, `# --- A day made ready` and `# --- The design of a day and model` | `design.py` |
+| `mpfc_series.py`, `# --- The fit of a day and model` | `fit.py` |
+| `mpfc_series.py`, `# --- The readings of one fit` | `readings.py` |
+| `mpfc_series_family.py` | `family.py` |
+| `mpfc_series_stages.py` | `stages.py` |
+| `mpfc_series_comparison.py` | `comparison.py` |
+| `mpfc_series_checks.py` | `checks.py` |
+| `mpfc_series_simulation.py` | `simulation.py` |
+| `mpfc_series_io.py` | `io.py` |
+| `mpfc_rows.py` | `rows.py` |
+| `synthetic_days.py` | `validation/synthetic_days.py` |
+
+Importers read the four modules of the split as `mpfc_models`, `mpfc_design`, `mpfc_fit` and
+`mpfc_readings`; a module that moved whole keeps the alias each file gave it.

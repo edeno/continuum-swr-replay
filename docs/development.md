@@ -134,7 +134,7 @@ tests/                     # pytest suite — see tests/README.md
 > `visit_rate.MODELS` (`src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`,
 > mirrored in [docs/rate_series.md](rate_series.md)), the content series' `content_series.MODELS`
 > (`src/continuum_swr_replay/analysis/replay_models/content/content_series.py`,
-> [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/mpfc_series.py`,
+> [docs/content_series.md](content_series.md)) and the mPFC series' (`replay_models/mpfc/models.py`,
 > [docs/mpfc_series.md](mpfc_series.md)). The older behavior model families (the content ladders and
 > contrasts, choice, stay/leave, the ripple-power model, the stop statistics) were retired on 2026-12-05
 > ([docs/history/2026-12-retired-model-families.md](history/2026-12-retired-model-families.md)). Where
@@ -542,7 +542,7 @@ Each builder's statistics:
   (the held-out tetrode score), `participation.py` and `likelihood_advantage.py`;
 - mpfc: the mPFC series' values (`reported/mpfc/series.py`) are read from the stored tables of the
   series' run: `analysis/replay_models/mpfc/mpfc_series_statistics.py` (the readings over units, days
-  and animals) and `mpfc_series_comparison.py` (the held-out comparison);
+  and animals) and `comparison.py` (the held-out comparison);
 - detection: `analysis/detection/memoryless_sequence/sweep_statistics.py` (the replay sweep),
   `controls_statistics.py` (the controls), `recording_statistics.py` and `event_table.py`, and
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
