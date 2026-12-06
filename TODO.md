@@ -94,7 +94,7 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 - [ ] **Refit after the one-owner merge, with the changes that wait for it.** The
   user decided (2026-11-12) to refit once `one-owner` is on master. Land the code changes that can only be proven by a refit
-  (`.claude/research/one-owner/scope.md`, section D and the d2 line): one seed
+  (its scope note is not in the repository): one seed
   module (a changed key format changes the draws). Show every reported
   value that moves before merging. *When:* after `one-owner` is merged into master.
 
@@ -198,8 +198,7 @@ The review of the restriction and held-out tetrode runs before the
   its machine, and are exact everywhere else. A repeat made inside the test
   did not tell the machines apart: on such a runner two calls in a row agreed
   after an earlier one had differed (master d6cce684's slow job). Not done: a reproducer that needs only the
-  library, and an issue on `non_local_detector` or JAX. The script and the
-  runners' reports are in `.claude/research/ci_float_reproducibility/`.
+  library, and an issue on `non_local_detector` or JAX.
 - [ ] **Old session-cache files hold other trials.** Both GPU runners make their
   folds from the trials `load_data` returns (the DIO parse). The current session
   cache (`replay_content/_session_cache/comrie_photogate_trials_v4/`) is a saved
@@ -292,7 +291,7 @@ The review of the restriction and held-out tetrode runs before the
   a GPU run), then `shared_content.SPREAD_COLUMN` set to it (and its x label
   added to `generate_figure02.SHARED_XLABELS`).
   *When:* after the `figure02g-review` branch is merged.
-- [ ] **Is an event's decoded place where silence alone would put it?** Not done and not planned unless a reviewer asks: compare each event's decoded place with the lowest-rate place bins of the saved encoding model (`decoding/encoding_model.py`), where the ground process alone would put it. The split of the held-out tetrode gain into bins with a spike and silent bins (Figure 2's supplement, panel f) and the events' spike rate against matched Local rest (`non_swr_event_spike_rate_hz`, `non_swr_control_spike_rate_hz`) already speak against a silence-driven estimate; events with a wide estimate (a quarter of no-SWR events, `non_swr_shared_content_hundred_cm_or_more_share_of_events`) are where it could still hold.
+- [ ] **Is an event's decoded place where silence alone would put it?** Not done and not planned unless a reviewer asks: compare each event's decoded place with the lowest-rate place bins of the saved encoding model (`decoding/encoding_model.py`), where the ground process alone would put it. The split of the held-out tetrode gain into bins with a spike and silent bins (Figure 2's supplement, panel f) and the events' spike rate against matched Local rest (`non_swr_event_spike_rate_hz`, `non_swr_control_spike_rate_hz`) already speak against a silence-driven estimate; events with a wide estimate (`non_swr_shared_content_hundred_to_two_hundred_cm_share_of_events`, `non_swr_shared_content_two_hundred_cm_or_more_share_of_events`) are where it could still hold.
   *When:* only if a reviewer asks.
 
 - [ ] **`likelihood_advantage._replicates` loops over epochs in Python.** Each
@@ -357,7 +356,7 @@ reviewer's, on a synthetic session of 40,000 rows and 56 columns, 4 threads.
   column whose values are all very small ends a fit at the step limit (a prototype,
   2026-11-21: one N(0,1) column multiplied by 1e-4 on simulated designs of 600 rows;
   a Poisson fit from a far start then ends "no finite maximum" although its maximum is
-  finite). The design check (`analysis/regression/terms.py:check_column_sizes`) refuses such a
+  finite). The design check (`analysis/regression/terms.py`: `ColumnsTooSmall`, `SMALLEST_COLUMN_SIZE`) refuses such a
   column before any fit. Two replacement rules failed the saved failure cases: a cap of
   10 on the change of the linear predictor cannot find a separation along a smooth's line
   and runs out of steps from a saturated start; no cap, with halving alone, overshoots

@@ -4,7 +4,7 @@
 code makes today.
 **Found:** 2026-11-11, while the statistics moved from the summary builders
 (`src/continuum_swr_replay/reported/`) into `analysis/`, and in the review of that
-code the same day (`.claude/docs/reviews/2026-11-11-reported-numbers-review.md`).
+code the same day.
 **What was done with the review's findings:** an obvious error was corrected (a
 text that did not say what the code does, a silent wrong number, duplicated
 code). A choice that belongs to an unsettled analysis was left as it is and

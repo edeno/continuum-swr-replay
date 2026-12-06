@@ -1,7 +1,6 @@
 # The canonical decodes were replaced twice in October 2026
 
-**Status:** done and audited. The final audit passed on 2026-10-12 (17 of 17 checks;
-[report](../../.claude/docs/reviews/2026-10-12-full-pipeline-refresh.md), section 1). Open: a number
+**Status:** done and audited. The final audit passed on 2026-10-12 (17 of 17 checks). Open: a number
 written before the refresh comes from the April decodes, or from tables built on them. It is stale
 until it is rerun or requoted (see [What is stale until rerun](#what-is-stale-until-rerun)).
 **Dates:** first swap 2026-10-05; second swap 2026-10-10 18:33 to 2026-10-11 00:17.
@@ -25,8 +24,7 @@ The canonical decodes, tables and refits now rest on the R11 decodes. The output
 
 ## The backups
 
-Both backups are kept. The refresh's cleanup list leaves them out
-([report](../../.claude/docs/reviews/2026-10-12-full-pipeline-refresh.md), section 8).
+Both backups are kept. The refresh's cleanup list leaves them out.
 
 - **`Processed-Data/_pre_redecode_backup_20261003/`** holds the April decodes of 218 epochs:
   1,744 files, 8 per epoch (NonLocal and ContFrag `results.nc`, `detector.pkl`,
@@ -78,9 +76,7 @@ The cohort is the epoch register's ([../epoch_register.md](../epoch_register.md)
 
 ## Effect on the results
 
-The size and the cause of each change are in the
-[audit report](../../.claude/docs/reviews/2026-10-12-full-pipeline-refresh.md), section 3. In
-short:
+In short:
 
 - The code changed no fitted result. With the same decodes and SWR labels, current code rebuilds
   the golden tables and rate fits exactly. It changed two descriptives: the content-quadrant
@@ -90,29 +86,26 @@ short:
 - The R11 decode loses short, mostly non-SWR events with own-arm content. It moves the
   SWR × current-arm content term (CS1), the current-arm main effect (C1) and the
   Dirichlet-multinomial `log_phi_is_swr`.
-- Several earlier "before" values came from older scripts, not from the pre-refresh bundles
-  (report, section 3, caveat 1).
+- Several earlier "before" values came from older scripts, not from the pre-refresh bundles.
 
 Event ids are not stable across decodes. An old-to-new comparison must match events on
 (epoch, `event_start_s`, `event_end_s`), not on `event_id`.
 
 ## What is stale until rerun
 
-These are the items in the report's section 5 that name an output that was not rerun on the R11
-decodes (item numbers are the report's):
+These are the outputs that were not rerun on the R11 decodes:
 
-- **Hand-maintained docs.** 78 claims quote pre-refresh numbers; 8 change a stated conclusion
-  (item 1, report section 6). They wait for the project lead's review of the report.
+- **Hand-maintained docs.** 78 claims quote pre-refresh numbers; 8 change a stated conclusion. They wait for the project lead's review.
 - **Held-out spike evidence per decoder state (Task 12).** Only a five-epoch pilot on pre-R11
-  decodes exists. Do not quote it as a result of the refresh (item 36).
-- **Half-tetrode held-out labels (Task 13).** The 20 GPU decodes were never run (item 37).
+  decodes exists. Do not quote it as a result of the refresh.
+- **Half-tetrode held-out labels (Task 13).** The 20 GPU decodes were never run.
 - **R13 robustness and sensitivity reruns.** Not run: the sensitivity without epochs over 2 %
   masked, the masked-time table, and the reruns without the mask, with every artifact threshold
-  25 % lower and higher, and with 1 s masked after each step (item 38).
+  25 % lower and higher, and with 1 s masked after each step.
 - **Spike-evidence ("reality") outputs.** They predate the R11 decodes.
   `paper/figures/reality/event_spike_evidence_per_animal.csv` still labels j16 as "j"
-  (item 39).
-- **PFC sigma-sensitivity bundles** (item 20) and **`pfc_marked_model_family/`** (item 29).
+ .
+- **PFC sigma-sensitivity bundles** and **`pfc_marked_model_family/`**.
 
 ## One epoch has no April decode
 
@@ -122,12 +115,11 @@ The placeholders were renamed `*.placeholder_20261003` in `Processed-Data/`. A Z
 2026-10-03 at 00:05 (`/cumulus/.zfs/snapshot/20261003`) predates the damage.
 
 The epoch was not in the earlier 218. It is a first-exposure epoch that was added in the
-refresh, and the report's old-to-new comparisons use the epochs both cohorts share, so none
+refresh, and the old-to-new comparisons use the epochs both cohorts share, so none
 of them involves it. `MISSING_APRIL_DECODES.md` says its April-decode tables are intact in the
 golden baseline.
 
 ## Also recorded here
 
 33 at-well stops in `chimi20200218_06_r3` disagree on reward between `qvals_table` and the stop
-table. They did so before the refresh too, in the old and the new tables alike (report, section 5,
-item 42). The report gives no cause.
+table. They did so before the refresh too, in the old and the new tables alike The audit gave no cause.
