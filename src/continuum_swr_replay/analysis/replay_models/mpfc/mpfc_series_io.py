@@ -56,9 +56,9 @@ __all__ = [
     "HELDOUT_BASE",
     "HELDOUT_TABLES",
     "READING_OF",
+    "UNITS_BELOW_RATE",
     "cell_rates_hz",
     "cell_table",
-    "UNITS_BELOW_RATE",
     "cell_truth",
     "choose_cells",
     "day_cell_rates",
@@ -75,6 +75,7 @@ __all__ = [
     "stored_fit",
     "subset_cells",
     "summary_tables",
+    "units_at_rate",
 ]
 
 #: The format of a stored day fit (:func:`save_day_fit`): each cell's own log
