@@ -998,7 +998,7 @@ FAMILIES["mpfc"] = Family(
     truth_files=truth_files,
     # a worker keeps the last day it made ready (prepared_day)
     affinity=lambda piece: (piece.animal, piece.fit_by),
-    scripts=stage_scripts("mpfc", "mpfc"),
+    scripts=stage_scripts("mpfc"),
     compared_models=lazy(
         "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
         "compared_models",
