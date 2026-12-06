@@ -5,6 +5,15 @@ readings over cells, days and animals, without a new fit.
 Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``;
 the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
 
+- ``plain``: per recording day, after its cohort piece, the observed
+  responses with nothing fitted (``mpfc_series_stages.plain_tables``,
+  ``plain/<piece>/<table>.parquet``): ``windows`` (one matched control
+  window per event of every set, clear of every event, its kernel window and
+  the dropped events, drawn with the run's seed; or why an event has none),
+  ``window_counts``, ``rates`` (each unit's rate at each lag on the event
+  side and the control side) and ``differences`` (event less control, and
+  the log ratio, with bands from the counts). No theta-phase modulation.
+
 - ``read``: per recording day and model, from the stored fit, every reading
   of ``mpfc_series_io.reading_tables`` (``readings/<piece>/<table>.parquet``):
   ``cells`` (each cell's status and reason, spikes, search, silent epochs,
@@ -38,6 +47,7 @@ Usage::
 
     python scripts/replay_models/mpfc/read_mpfc_series.py read --run-dir <run>
     python scripts/replay_models/mpfc/read_mpfc_series.py summarize --run-dir <run>
+    python scripts/replay_models/mpfc/read_mpfc_series.py plain --run-dir <run>
     python scripts/replay_models/mpfc/read_mpfc_series.py --min-rate-hz 0.5 \\
         summarize --run-dir <run> --overwrite
 """
@@ -61,7 +71,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 # isort: on
 
-STAGES = ("read", "summarize")
+STAGES = ("plain", "read", "summarize")
 
 
 def main(argv: Sequence[str] | None = None) -> None:
@@ -89,7 +99,11 @@ def main(argv: Sequence[str] | None = None) -> None:
         rest,
         stages.FAMILY,
         STAGES,
-        {"read": stages.read_piece, "summarize": stages.summarize_piece},
+        {
+            "plain": stages.plain_piece,
+            "read": stages.read_piece,
+            "summarize": stages.summarize_piece,
+        },
         description=__doc__.splitlines()[0],
     )
 

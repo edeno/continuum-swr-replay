@@ -34,6 +34,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
 from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
@@ -176,7 +177,9 @@ def run(tmp_path_factory):
         monkeypatch.setenv("CSR_PROCESSED_DATA_DIR", str(root))
         _setup(monkeypatch, tmp_path_factory.mktemp("register") / "register.csv")
         run_dir = _plan(response="simulated:every_effect:3", models=MODELS)
-        _run(run_dir, fit_script, "cohort", "fit")
+        _run(run_dir, fit_script, "cohort")
+        _run(run_dir, read_script, "plain")
+        _run(run_dir, fit_script, "fit")
         _run(run_dir, read_script, "read", "summarize")
         _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELDOUT)
         _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELD)
@@ -513,6 +516,67 @@ def test_the_cohort_counts_the_dropped_events_that_reach_its_rows(setup):
     assert msf.dropped_reach_of(msf.cohort_file(other)) == msf.NOT_RECORDED
     old = {k: v for k, v in msf.cohort_file(other).items() if k != "dropped_reach"}
     assert msf.dropped_reach_of(old) == msf.NOT_RECORDED
+
+
+def test_the_plain_stage_stores_each_days_observed_responses(run):
+    plan = rs.read_plan(run)
+    for animal, date in DAYS:
+        piece = sp.Piece("plain", animal, fit_by=date)
+        assert _status(run, "plain", piece.name)["status"] == "ok"
+        day = msf.cohort_file(msf.cohort_path(run, animal, date))["day"]
+        folder = run / "plain" / piece.name
+        stored = {
+            p.stem: sp.without_labels(pd.read_parquet(p))
+            for p in folder.glob("*.parquet")
+        }
+        assert set(stored) == set(stages.PLAIN_TABLES)
+        # the functions called directly, with the run's seed
+        windows = pr.matched_windows(day, seed=plan.seed)
+        rates = pr.peri_event_rates(day, windows)
+        pd.testing.assert_frame_equal(stored["windows"], windows.windows)
+        pd.testing.assert_frame_equal(stored["rates"], rates)
+        pd.testing.assert_frame_equal(
+            stored["differences"], pr.plain_differences(rates)
+        )
+        counts = stored["window_counts"]
+        assert set(counts["animal"]) == {animal}
+        pd.testing.assert_frame_equal(
+            counts.drop(columns=["animal", "session_date"]), windows.counts
+        )
+        assert set(stored["rates"]["side"]) == {"event", "control"}
+        record = json.loads(
+            fit_provenance_path(folder / "differences.parquet").read_text()
+        )
+        assert record["seed"] == plan.seed
+        assert record["cohort"] == str(msf.cohort_path(run, animal, date))
+        # the first day keeps its two dropped windows; no window lies on one
+        if animal == "a1":
+            assert record["n_dropped_windows"] == 2
+            dropped = day.dropped_windows
+            placed = windows.windows[windows.windows["why_no_window"] == ""]
+            for w in placed.itertuples(index=False):
+                same = dropped[dropped["epoch"] == w.epoch]
+                assert not (
+                    (same["start_time"] < w.window_end_s)
+                    & (same["end_time"] > w.window_start_s)
+                ).any()
+        else:
+            assert record["n_dropped_windows"] == msf.NOT_RECORDED
+    # the summary reduces them unit -> day -> animal
+    gathered = rs.gathered(run, rs.pieces(plan, "plain"))
+    want = mio.plain_summary_tables(
+        gathered["differences"],
+        gathered["window_counts"],
+        n_draws=plan.n_draws,
+        seed=plan.seed,
+    )
+    for name, table in want.items():
+        stored = _summary(run, name)
+        pd.testing.assert_frame_equal(stored[table.columns], table)
+    assert {"plain_curves__by_day", "plain_curves__over_animals"} <= set(want)
+    # a finished piece is skipped
+    counts = rs.run_stage(run, "plain", lambda plan, piece: pytest.fail("ran again"))
+    assert counts["skipped"] == len(DAYS) and counts["ok"] == 0
 
 
 def test_a_summary_with_a_rate_setting_is_over_the_units_at_or_above_it(setup):

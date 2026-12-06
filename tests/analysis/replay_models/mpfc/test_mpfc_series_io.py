@@ -281,3 +281,42 @@ def test_a_rate_setting_leaves_out_the_units_below_it_and_counts_them(three_rate
         mio.summary_tables(
             tables, n_draws=20, seed=0, min_rate_hz=1.0, cell_rates=rates.iloc[:2]
         )
+
+
+# --- The observed responses over units, days and animals -------------------------------
+
+
+def test_the_plain_summary_is_the_statistics_of_the_plain_curves():
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_statistics as mss,
+    )
+    from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+
+    day = mpfc_days.with_counts(
+        mpfc_days.day_rows(0, n_visits=10, visit_s=3.0, events_per_visit=1),
+        lambda b: np.log(0.02),
+        3,
+        seed=2,
+    )
+    windows = pr.matched_windows(day, seed=4)
+    differences = pr.plain_differences(pr.peri_event_rates(day, windows))
+    made = mio.plain_summary_tables(
+        differences, windows.counts.assign(animal="a1"), n_draws=20, seed=0
+    )
+    curves = pd.concat(
+        [pr.plain_curves(differences, v) for v in ("difference_hz", "log_ratio")],
+        ignore_index=True,
+    )
+    by_day = pd.concat(
+        [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)],
+        ignore_index=True,
+    )
+    pd.testing.assert_frame_equal(made["plain_curves__by_day"], by_day)
+    pd.testing.assert_frame_equal(
+        made["plain_curves__over_animals"],
+        mss.curves_over_animals(by_day, n_draws=20, seed=0),
+    )
+    pd.testing.assert_frame_equal(
+        made["plain_curves__spread_over_days"], mss.spread_of_days(by_day)
+    )
+    assert len(made["plain_window_counts"]) == len(windows.counts)

@@ -68,6 +68,7 @@ __all__ = [
     "heldout_summary",
     "load_day_fit",
     "penalty_table",
+    "plain_summary_tables",
     "population_truth",
     "reading_tables",
     "response_truth",
@@ -693,6 +694,54 @@ def summary_tables(
     if below is not None:
         out[UNITS_BELOW_RATE] = below
     return out, errors
+
+
+def plain_summary_tables(
+    differences: pd.DataFrame,
+    window_counts: pd.DataFrame,
+    *,
+    n_draws: int,
+    seed: int,
+) -> dict[str, pd.DataFrame]:
+    """The observed responses of a run (the ``plain`` stage's tables) over
+    units, days and animals.
+
+    The per-unit curves are ``plain_responses.plain_curves`` of the
+    differences, the difference in Hz and the log ratio, each term one set,
+    reward state and events choice; they are reduced as the fitted curves are
+    (:func:`summary_tables`): ``plain_curves__by_day`` (the mean and the SD
+    over the day's units, ``cell_curves_by_day``, ``cell_sd_by_day``),
+    ``plain_curves__over_animals`` (``curves_over_animals``) and
+    ``plain_curves__spread_over_days`` (``spread_of_days``); with
+    ``plain_window_counts``, the days' matched-window counts as they are.
+
+    Parameters
+    ----------
+    differences : pd.DataFrame
+        ``plain_responses.plain_differences`` of the days.
+    window_counts : pd.DataFrame
+        ``plain_responses.MatchedWindows.counts`` of the days, with the day.
+    n_draws, seed : int
+        The bootstrap over the animals.
+    """
+    from . import plain_responses as pr
+
+    curves = pd.concat(
+        [pr.plain_curves(differences, v) for v in ("difference_hz", "log_ratio")],
+        ignore_index=True,
+    )
+    by_day = pd.concat(
+        [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)],
+        ignore_index=True,
+    )
+    return {
+        "plain_window_counts": window_counts,
+        "plain_curves__by_day": by_day,
+        "plain_curves__over_animals": mss.curves_over_animals(
+            by_day, n_draws=n_draws, seed=seed
+        ),
+        "plain_curves__spread_over_days": mss.spread_of_days(by_day),
+    }
 
 
 # --- The readings joined to their truth ------------------------------------------------
