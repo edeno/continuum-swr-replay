@@ -8,6 +8,7 @@ import pytest
 from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
 )
+from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
 from scripts.event_evidence import analyze_event_spike_evidence
 
 
@@ -46,18 +47,18 @@ def test_spike_evidence_main_propagates_event_contract_error(monkeypatch, tmp_pa
 def test_spike_evidence_validates_dot_before_encoding_load(monkeypatch, tmp_path):
     # The frame as the SWR source hands it over (stubbed: no inventory here).
     monkeypatch.setattr(
-        analyze_event_spike_evidence,
+        spike_evidence_epoch,
         "read_dot_with_swr_source",
         lambda _path, **_kwargs: _noncontiguous_dot(),
     )
     monkeypatch.setattr(
-        analyze_event_spike_evidence,
+        spike_evidence_epoch,
         "load_encoding",
         lambda _epoch_id: pytest.fail("encoding loaded before event validation"),
     )
 
     with pytest.raises(EventDefinitionError, match="noncontiguous"):
-        analyze_event_spike_evidence.analyze_session(
+        spike_evidence_epoch.analyze_session(
             "a_01_r1_HPC",
             tmp_path,
             n_sample=1,

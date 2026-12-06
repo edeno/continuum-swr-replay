@@ -275,14 +275,16 @@ def test_the_stop_only_bootstrap_builds_on_the_sources_labels(
 def test_the_spike_evidence_scan_reads_the_sources_labels(
     source, monkeypatch, tmp_path
 ):
-    import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
+    from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
 
     decode_frame().to_pickle(tmp_path / f"{EPOCH_ID}_80_data_over_time.pkl")
     seen: list = []
-    monkeypatch.setattr(spike_evidence, "validate_dot_event_contract", recorder(seen))
+    monkeypatch.setattr(
+        spike_evidence_epoch, "validate_dot_event_contract", recorder(seen)
+    )
 
     with pytest.raises(_Stop):
-        spike_evidence.analyze_session(EPOCH_ID, tmp_path, n_sample=1)
+        spike_evidence_epoch.analyze_session(EPOCH_ID, tmp_path, n_sample=1)
 
     assert_source_labels(seen[0])
 
@@ -500,7 +502,7 @@ DECODE_FRAME_READERS = {
         "decode_marks: the grid's first and last time, the span the marks are "
         "loaded over"
     ),
-    "scripts/detector_comparison/run_event_features.py": (
+    "src/continuum_swr_replay/analysis/detector_comparison/feature_epoch.py": (
         "reads it through with_swr_source; its events are the comparison's tables"
     ),
     "scripts/event_properties/measure_event_start_and_rest_theta.py": (

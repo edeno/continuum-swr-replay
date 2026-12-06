@@ -250,6 +250,12 @@ Spike evidence of non-local events: does the prior-excluded spike likelihood fav
 
 `build_session_events`, `stored_likelihood_columns`, `stored_event_likelihood`, `window_spike_counts`, `event_metrics`, `with_event_ids`, `in_analyzed_subset`
 
+### `src/continuum_swr_replay/analysis/event_evidence/spike_evidence_epoch.py`
+
+One epoch's spike-evidence metrics: its sampled events, each scored.
+
+`load_marks`, `events_with_map_in_left_out_bins`, `analyze_session`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/tetrode_holdout.py`
 
 Held-out tetrode score of each non-local event: does the rest of the population's position estimate predict a tetrode left out of the decoder better than local coding does?
@@ -932,7 +938,7 @@ Report one inventory comparison run: its counts per session and per animal.
 
 Event features of every compared event, one epoch per task.
 
-`memoryless_input_mismatch`, `epoch_tables`, `run_epoch`, `summary`, `run_settings`, `main`, `run`
+`run_epoch`, `summary`, `run_settings`, `main`, `run`
 
 ### `scripts/detector_comparison/run_inventory_comparison.py`
 
@@ -950,7 +956,7 @@ Does each detector's content reproduce in cells it never saw?
 
 Spike-evidence reality analysis for non-SWR non-local events.
 
-`find_sessions`, `load_marks`, `events_with_map_in_left_out_bins`, `analyze_session`, `render_session_figures`, `summarize`, `per_animal_medians`, `main`
+`find_sessions`, `main`
 
 ### `scripts/event_evidence/detect_heldout_events.py`
 

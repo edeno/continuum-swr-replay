@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.detection.nonlocal_events import (
 )
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.decoding.files import non_local_threshold_percent
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from tests.support._swr_inventory_fixtures import use_swr_source, write_swr_inventory
 
 ANALYZED = ("a20200101_02_r1_HPC", "b20200102_04_r2_HPC")
@@ -131,6 +132,6 @@ def test_a_scan_names_the_file_its_threshold_validates(script, tmp_path):
         (folder / f"{ANALYZED[0]}{suffix}").touch()
 
     assert script.find_sessions(None) == []
-    percent = non_local_threshold_percent(script.DEFAULT_NON_LOCAL_THRESHOLD)
+    percent = non_local_threshold_percent(DEFAULT_NON_LOCAL_THRESHOLD)
     (folder / f"{ANALYZED[0]}_{percent}_data_over_time.pkl").touch()
     assert script.find_sessions(None) == [ANALYZED[0]]
