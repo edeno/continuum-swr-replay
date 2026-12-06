@@ -97,7 +97,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.tables._table_runner import (  # noqa: E402
+from continuum_swr_replay.analysis.event_tables.table_runner import (  # noqa: E402
     find_sessions,
     publish_replay_tables,
 )
@@ -543,6 +543,11 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
     run_prepare_data(args)

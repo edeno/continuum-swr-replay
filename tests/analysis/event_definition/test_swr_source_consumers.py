@@ -323,7 +323,7 @@ def _stop_frame(stamp: str | None = None) -> pd.DataFrame:
 def test_the_replay_tables_are_published_with_the_sources_stamp(
     source, monkeypatch, tmp_path, offline
 ):
-    script = offline("scripts.tables._table_runner")
+    script = offline("continuum_swr_replay.analysis.event_tables.table_runner")
     published: dict = {}
     monkeypatch.setattr(
         script,

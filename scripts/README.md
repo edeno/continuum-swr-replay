@@ -86,7 +86,6 @@ Step 5: it builds the canonical event, arm, patch, sequence and stop tables from
 - `prepare_replay_content_data.py` — build the canonical replay-content tables (event / event-arm / event-patch / event-sequence / stop).
 - `assemble_replay_content_shards.py` — assemble per-animal table shards into one bundle.
 - `write_regeneration_manifest.py` — validate candidate covariate bundles and write the release manifest.
-- `_table_runner.py` — not a script: the session selection, shard reading and publishing the drivers above share.
 
 ## `behavior/` — what the animal did and what the behavioral model says
 Step 5's input: it fetches the behavior files and builds the behavioral covariate table the table builder joins to the stops.

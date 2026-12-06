@@ -1408,6 +1408,7 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 | `tests/scripts/event_evidence/test_per_event_run.py` | `tests/analysis/event_evidence/test_per_event_run.py` | @per_event@ |
 | `scripts/event_properties/_per_epoch_run.py` | `runs/per_epoch_run.py` | @per_epoch@ |
 | `scripts/event_properties/_epoch_counts.py` | `analysis/event_tables/epoch_counts_run.py` (`analysis/event_properties/` may import neither `detector_comparison` nor `event_tables`) | @epoch_counts@ |
+| `scripts/tables/_table_runner.py` (its log format goes to each driver's `main`) | `analysis/event_tables/table_runner.py` | @table_runner@ |
 
 ## The assistant's working files, removed 2026-12-05
 

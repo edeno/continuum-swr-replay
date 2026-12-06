@@ -1,6 +1,6 @@
 """The table builders take their sessions from the epoch register, not the disk.
 
-``_table_runner.find_sessions`` serves ``prepare_replay_content_data.py`` and
+``analysis.event_tables.table_runner.find_sessions`` serves ``prepare_replay_content_data.py`` and
 ``build_timebin_tables.py``. It lists the register's analyzed
 epochs, and refuses to start when one of them has no decode, rather than
 building tables that silently cover fewer epochs than the register.
@@ -16,8 +16,8 @@ from pathlib import Path
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_tables import table_runner as runner
 from continuum_swr_replay.paths import PROCESSED_DATA_DIR_ENV
-from scripts.tables import _table_runner as runner
 
 
 def _analyzed(*keys: tuple[str, str]):
@@ -43,7 +43,7 @@ def _decode(root: Path, identifier: str, dot_suffix: str, *, results: bool) -> N
 
 
 # --------------------------------------------------------------------------
-# _table_runner.find_sessions
+# table_runner.find_sessions
 # --------------------------------------------------------------------------
 
 

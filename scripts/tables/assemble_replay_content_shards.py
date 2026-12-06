@@ -48,7 +48,7 @@ from continuum_swr_replay.tables.covariate_registry import stamp_covariate_schem
 # Sibling-script import: run as a script, only this file's directory is on
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.tables._table_runner import (  # noqa: E402
+from continuum_swr_replay.analysis.event_tables.table_runner import (  # noqa: E402
     publish_replay_tables,
     read_disjoint_shards,
 )
@@ -235,6 +235,11 @@ def assemble_replay_stop_shards(
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%H:%M:%S",
+    )
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("shard_dirs", nargs="+", type=Path)
     parser.add_argument("--output-dir", required=True, type=Path)

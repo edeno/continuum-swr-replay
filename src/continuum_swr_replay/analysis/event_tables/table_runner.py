@@ -1,14 +1,13 @@
 """The runner parts the table drivers share.
 
-Not a script. The drivers in ``scripts/tables`` import it as
-``scripts.tables._table_runner``, after putting the repo root on ``sys.path``.
+The drivers in ``scripts/tables`` import it.
 It selects the sessions a build covers (:func:`find_sessions`), reads the
 per-animal shards a split build writes (:func:`read_disjoint_shards`) and
 publishes a finished table set (:func:`publish_replay_tables`). The tables
 themselves are built by ``continuum_swr_replay.analysis.event_tables.prepare_data``.
 (The ContFrag table build that shared these was retired on 2026-12-05.)
 
-Importing it sets the drivers' log format.
+It sets no log format: each driver's ``main`` does.
 """
 
 from __future__ import annotations
@@ -33,12 +32,6 @@ from continuum_swr_replay.decoding.identifiers import (
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.tables.io import read_table
 from continuum_swr_replay.tables.session_keys import session_key_set
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(message)s",
-    datefmt="%H:%M:%S",
-)
 
 
 def find_sessions(max_per_animal: int | None = None) -> list[dict]:

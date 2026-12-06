@@ -716,12 +716,6 @@ Not a script, and it holds no family: it imports the three series' family module
 
 _No module-level public symbols._
 
-### `scripts/tables/_table_runner.py`
-
-The runner parts the table drivers share.
-
-`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
-
 ### `scripts/tables/assemble_replay_content_shards.py`
 
 Assemble disjoint Replay table shards into one canonical candidate bundle.
@@ -1255,6 +1249,12 @@ Read the stored fits of a rate series run: the unit tables and the readings over
 The skeleton the per-epoch counts runners share.
 
 `run`
+
+### `src/continuum_swr_replay/analysis/event_tables/table_runner.py`
+
+The runner parts the table drivers share.
+
+`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 
