@@ -146,8 +146,7 @@ Not on the path to a figure: it checks and audits the other steps and writes the
 - `check_data_availability.py` — tries to load each data component (position, spikes, LFP, events) of every session and epoch from the lab's database (read only) and writes which succeed to a CSV (`--output`, default `data_availability.csv` beside the script; `--animal`).
 - `compute_hpc_raw_stats.py` — per epoch, raw HPC spike counts and rates, waveform amplitudes and the decoder's transition matrix, from `load_data` and the saved detector; writes `hpc_raw_stats.csv` under the data root, which `run_quality_metrics.py` merges in (`--animal`, `--overwrite`, `--limit`).
 - `run_quality_metrics.py` — decoding quality metrics of every epoch from the stored `data_over_time` pickles; writes `quality_summary.csv` and diagnostic plots (`--output`, `--animal`, `--no_plots`).
-- `_memoryless_reference.py` — not a script: an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic.
-- `compare_memoryless_to_reference.py` — the memoryless port beside that reference; writes `paper/reported/inputs/detection/reference_check_summary.csv`.
+- `compare_memoryless_to_reference.py` — the memoryless port beside an independent re-implementation of the Widloski & Foster reference's sorted-cell arithmetic (`analysis/detection/memoryless_sequence/matlab_reference.py`); writes `paper/reported/inputs/detection/reference_check_summary.csv`.
 - `check_fit_provenance.py` — which fitted artifacts under `models*/` are stale for the tables they read.
 - `american_spelling.py` — finds British spellings in the repository's tracked text (code names included) and reports them with the American spelling; `--fix` rewrites them in place; `tests/repository/test_american_spelling.py` runs the report.
 - `mutation_check.py` — AST mutation check on the covariate builders (`docs/design/builder_test_floor.md`).

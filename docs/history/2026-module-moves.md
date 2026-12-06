@@ -1402,6 +1402,8 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 | `scripts/checks/_report.py` | `runs/report_text.py` | @report_text@ |
 | `scripts/checks/_regression_reference.py` | `analysis/regression/reference_cases.py` | @regression@ |
 | `scripts/checks/_mgcv_data_sets.py` | `analysis/regression/mgcv_data_sets.py` | @regression@ |
+| `scripts/checks/_memoryless_reference.py` | `analysis/detection/memoryless_sequence/matlab_reference.py` | @memoryless@ |
+| `tests/scripts/checks/test_memoryless_reference.py` | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | @memoryless@ |
 
 ## The assistant's working files, removed 2026-12-05
 

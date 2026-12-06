@@ -754,12 +754,6 @@ Per-event replay-trajectory rollups, shared by both event-table builders.
 
 Artifact I/O, provenance gating, and the diagnostics that check the tables and the fits.
 
-### `scripts/checks/_memoryless_reference.py`
-
-The Widloski & Foster detector as its MATLAB computes it, for a sorted 1-D track.
-
-`ReferenceThresholds`, `decode_windows`, `center_and_spread`, `forward_jumps`, `runs_of_kept`, `merge_runs`, `dispersion_bins`, `ReferenceDetection`, `detect`, `set_aside_pairs`, `shuffle_statistics`, `shuffle_p_values`
-
 ### `scripts/checks/american_spelling.py`
 
 Find, or fix, British spellings in the repository's tracked text.
