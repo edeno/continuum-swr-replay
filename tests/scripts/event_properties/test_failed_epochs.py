@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.paths import (
     CONTENT_ALONG_ARMS_DIR,
     CONTENT_MASS_ALONG_ARMS_DIR,
@@ -136,3 +137,18 @@ def test_a_complete_run_removes_the_files_of_epochs_outside_the_cohort(
     if has_manifest:
         manifest = json.loads((output / "manifest.json").read_text())
         assert "failed" not in manifest
+
+
+def test_the_manifest_records_the_pinned_features_run_when_called(runner, monkeypatch):
+    """The event features run is read from ``pinned_runs`` at the call, so a pin
+    replaced after the import is the run the manifest records."""
+    module, argv, output, has_manifest = runner
+    if not has_manifest:
+        pytest.skip("this step writes no manifest")
+    monkeypatch.setattr(module, "epochs_to_measure", lambda *args: [(GOOD, "d")])
+    monkeypatch.setattr(pinned_runs, "STATE_SPACE_FEATURES_RUN", "patched_run")
+
+    module.main(argv)
+
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["event_features_run"] == "patched_run"
