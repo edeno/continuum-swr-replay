@@ -58,6 +58,9 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator, NullLocator
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
     HIGH_CUT,
     animal_probability_distribution,
@@ -131,7 +134,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_no_spike_trace,
     stored_windows_of,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import well_visit_times
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import (
     require_analyzed_epochs,
