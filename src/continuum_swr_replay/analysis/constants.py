@@ -10,8 +10,7 @@ Colors are in ``visualization.palettes.COLORS``.
 
 import numpy as np
 
-# Histogram bin edges (read by visualization/figure_panels.py).
-
+# Histogram bin edges, read by ``visualization/figure_panels.py``.
 BINS_DURATION_MS = np.arange(0, 250, 10)
 """Bin edges for event duration histograms (milliseconds)."""
 
