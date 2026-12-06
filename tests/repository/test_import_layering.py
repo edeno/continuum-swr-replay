@@ -48,8 +48,8 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
   ``spatial_mapping``) does not import the ``covariates`` subpackage, which
   reads them.
 - ``replay_models_subpackages_import_no_other``: inside
-  ``analysis.replay_models`` the subpackages ``rate``, ``content``,
-  ``coupling``, ``choice`` and ``mpfc`` (:data:`REPLAY_MODELS_SUBPACKAGES`) do not
+  ``analysis.replay_models`` the subpackages ``rate``, ``content`` and
+  ``mpfc`` (:data:`REPLAY_MODELS_SUBPACKAGES`) do not
   import one another.
 - ``replay_models_top_level_imports_no_subpackage``: a module at the top level
   of ``analysis.replay_models`` (the ladders, the per-bin design, the fitters,
@@ -114,7 +114,7 @@ DATA_FLOW_RANK = {
 }
 
 #: The ``analysis.replay_models`` subpackages; none imports another.
-REPLAY_MODELS_SUBPACKAGES = frozenset({"rate", "content", "coupling", "choice", "mpfc"})
+REPLAY_MODELS_SUBPACKAGES = frozenset({"rate", "content", "mpfc"})
 
 
 def package_graph(root: Path = SRC) -> dict[str, set[str]]:
@@ -431,7 +431,7 @@ def test_data_flow_and_reporting_rules_see_a_planted_import(tmp_path: Path) -> N
     inside a function), a top-level ``replay_models`` module importing a
     subpackage, and ``analysis`` and ``visualization`` importing ``reported``.
     Allowed, so not reported: ``event_tables`` importing ``behavior``,
-    ``choice`` importing ``event_tables``, ``rate`` importing ``covariates``,
+    ``mpfc`` importing ``event_tables``, ``rate`` importing ``covariates``,
     ``cohort_audit`` importing ``covariates``, a top-level module importing a
     top-level module, ``covariates`` importing a top-level ``behavior`` module,
     and ``reported`` importing ``analysis``.
@@ -443,7 +443,7 @@ def test_data_flow_and_reporting_rules_see_a_planted_import(tmp_path: Path) -> N
         "behavior/covariates",
         "event_tables",
         "replay_models",
-        "replay_models/choice",
+        "replay_models/mpfc",
         "replay_models/rate",
         "replay_models/content",
     )
@@ -466,9 +466,9 @@ def test_data_flow_and_reporting_rules_see_a_planted_import(tmp_path: Path) -> N
     )
     (analysis / "event_tables" / "t.py").write_text(
         f"from {base}.behavior.covariates import c\n"
-        f"from {base}.replay_models.choice import k\n"
+        f"from {base}.replay_models.mpfc import k\n"
     )
-    (analysis / "replay_models" / "choice" / "k.py").write_text(
+    (analysis / "replay_models" / "mpfc" / "k.py").write_text(
         f"from {base}.event_tables import t\n"
     )
     (analysis / "replay_models" / "rate" / "r.py").write_text(
@@ -498,7 +498,7 @@ def test_data_flow_and_reporting_rules_see_a_planted_import(tmp_path: Path) -> N
     found = rule_violations(root)
     assert found["data_flow_packages_import_one_way"] == {
         ("analysis.behavior.covariates.c", "analysis.event_tables.t"),
-        ("analysis.event_tables.t", "analysis.replay_models.choice.k"),
+        ("analysis.event_tables.t", "analysis.replay_models.mpfc.k"),
     }
     assert found["behavior_top_level_imports_no_covariates"] == {
         ("analysis.behavior.spatial_mapping", "analysis.behavior.covariates.c"),
