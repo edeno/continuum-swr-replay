@@ -145,7 +145,9 @@ tests/
 imports for that purpose; a test of a rule several modules share (every SWR consumer
 reads one source) goes beside the rule's module (`tests/analysis/event_definition/`). A test of
 the repository itself rather than of a module goes in `tests/repository/`. Shared
-helpers are in `tests/support/`, imported as `tests.support._name`.
+helpers are in `tests/support/`, imported as `tests.support._name`. A test may import a
+script (`scripts.<dir>.<script>`); a script imports no other script
+([`test_no_new_script_imports.py`](repository/test_no_new_script_imports.py)).
 
 ## Fixtures
 

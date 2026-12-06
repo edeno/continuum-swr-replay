@@ -6,15 +6,15 @@ import the package (`continuum_swr_replay`) and read and write under the data ro
 (`$CSR_PROCESSED_DATA_DIR`, else `Processed-Data/`). Each script's docstring and
 `--help` give its options, inputs and outputs; this index says what it is for.
 
-**Only `_`-prefixed modules are importable by other scripts.** Shared code belongs in
-the package, or in a `_`-prefixed module beside the scripts that share it
-(`decoding/_decode_runner.py`, `detector_comparison/_report.py`, `checks/_report.py`, `checks/_memoryless_reference.py`). A script that is not `_`-prefixed is
-never imported by another script or by `src/`; tests may import any script.
+**No script imports `scripts`.** Shared code belongs in the package, which a script
+imports without putting the repository root on `sys.path`. Nothing under `scripts/` or
+`src/` imports a module of `scripts/`; tests may import any script.
 [`tests/repository/test_no_new_script_imports.py`](../tests/repository/test_no_new_script_imports.py)
 enforces this for scripts, and
 [`tests/repository/test_import_layering.py`](../tests/repository/test_import_layering.py) for `src/`.
-The first test's `ALLOWED` table is the exception list, and it only shrinks; it
-is empty.
+The first test's `ALLOWED` table is the exception list, and it only shrinks; its one
+entry is `decoding/_decode_runner.py`, which `run_decoding_bandit.py` imports (its
+home in the package is not decided).
 
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
