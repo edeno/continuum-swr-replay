@@ -78,6 +78,7 @@ from matplotlib.ticker import NullLocator
 from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -171,7 +172,6 @@ from continuum_swr_replay.paths import (
     default_inputs,
     event_features_root,
 )
-from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.runs.io import (
     ok_epochs,
@@ -827,7 +827,7 @@ def detector_comparison(events: pd.DataFrame, draft: bool = False) -> dict:
         ``kay_content_animals``, each animal's share of Kay's SWRs in each
         content class (c).
     """
-    run = event_features_root() / EVENT_FEATURES_RUN
+    run = event_features_root() / pinned_runs.EVENT_FEATURES_RUN
     visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
     comparison = nonlocal_comparison.read_comparison(run, visits)
     others, directional = comparison.others, comparison.directional

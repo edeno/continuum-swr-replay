@@ -27,6 +27,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_events_in,
@@ -43,7 +44,6 @@ from continuum_swr_replay.paths import (
     EventsInputs,
     event_features_root,
 )
-from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     ok_epochs,
     read_complete_run,
@@ -197,7 +197,9 @@ def restriction_inputs_note(
     The figures that draw the restriction run refuse it then
     (:func:`heldout_restriction_refusal`)."""
     if features_manifest is None:
-        features_manifest = read_manifest(event_features_root() / EVENT_FEATURES_RUN)
+        features_manifest = read_manifest(
+            event_features_root() / pinned_runs.EVENT_FEATURES_RUN
+        )
     return restriction_input_staleness(
         read_output_manifest(restriction_dir),
         {
@@ -261,7 +263,7 @@ def restriction_input_staleness(
     if differ:
         notes.append(
             f"{len(differ)} of its epochs record another decode frame than the "
-            f"one event features run {EVENT_FEATURES_RUN} records (e.g. "
+            f"one event features run {pinned_runs.EVENT_FEATURES_RUN} records (e.g. "
             f"{differ[:3]})"
         )
     if not notes:

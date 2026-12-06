@@ -9,6 +9,7 @@ import pandas as pd
 import pytest
 
 import scripts.event_properties.measure_ripple_class_structure as structure
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     stamp_swr_source,
 )
@@ -114,6 +115,22 @@ def test_load_events_reads_the_features_of_the_ok_epochs_only(processed_data_roo
     assert record["checks"]["n_events"] == 1
     counts = record["checks"]["visit_context_counts"]
     assert counts["in_visit"] == 1 and counts["track_center"] == 1
+
+
+def test_load_events_reads_the_pinned_features_run_when_called(
+    processed_data_root, monkeypatch
+):
+    """The event features run is read from ``pinned_runs`` at the call, so a pin
+    replaced after the import is the run read and recorded."""
+    _lay_out_inputs()
+    run = event_features_root() / STATE_SPACE_FEATURES_RUN
+    run.rename(run.with_name("patched_run"))
+    monkeypatch.setattr(pinned_runs, "STATE_SPACE_FEATURES_RUN", "patched_run")
+
+    events, record = structure.load_events()
+
+    assert events["features_z_max"].tolist() == [2.0]
+    assert record["inputs"]["event_features_run"]["run"] == "patched_run"
 
 
 def test_measure_refuses_a_features_run_without_an_epochs_record(

@@ -7,6 +7,7 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_properties import epoch_measurements
 from tests.support._analyzed_epochs import analyze
 
@@ -62,3 +63,25 @@ def test_the_draft_reads_the_analyzed_epochs_rows_only(current, tmp_path):
         epoch_measurements.read_checked(tmp_path, "counts")
     read = epoch_measurements.read_checked(tmp_path, "counts", draft=True)
     assert sorted(set(read["epoch_id"])) == ["a", "b"] and len(read) == 4
+
+
+def test_the_decodes_are_the_pinned_features_runs_when_called(
+    current, tmp_path, monkeypatch
+):
+    """The event features run is read from ``pinned_runs`` at the call, so a pin
+    replaced after the import is the one whose decodes are compared."""
+    monkeypatch.setattr(pinned_runs, "EVENT_FEATURES_RUN", "patched_features_run")
+    read = []
+    monkeypatch.setattr(
+        epoch_measurements,
+        "read_manifest",
+        lambda folder: (
+            read.append(folder)
+            or {"epochs": {e: {"decode": {"sha256": "other"}} for e in ("a", "b")}}
+        ),
+    )
+    reference = _counts(tmp_path, ["a", "b"], 1)
+
+    with pytest.raises(ValueError, match="features run patched_features_run"):
+        epoch_measurements.checked_reference(reference, tmp_path, "reference")
+    assert [folder.name for folder in read] == ["patched_features_run"]
