@@ -1389,6 +1389,18 @@ start with `scripts/` or `tests/`. Branch `mpfc-family`. No body changed but the
 | `scripts/replay_models/mpfc/read_mpfc_series.py`: `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 | `scripts/replay_models/mpfc/assess_mpfc_series.py`: `FOLD_STARTS`, `CHECK_TABLES`, the held-out and checks pieces and tables, `WORK` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
 
+## The scripts' shared modules join the package, 2026-12-05
+
+The modules the scripts shared were `_`-prefixed files under `scripts/`, which a script
+imported only after putting the repository root on `sys.path`. Each moved whole into the
+package it serves, so that a script imports only `continuum_swr_replay`. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch
+`script-imports`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `scripts/checks/_report.py` | `runs/report_text.py` | @report_text@ |
+
 ## The assistant's working files, removed 2026-12-05
 
 The assistant's review reports (`.claude/docs/reviews/`), research notes (`.claude/research/`), memory

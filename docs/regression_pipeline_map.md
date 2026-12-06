@@ -760,12 +760,6 @@ Reference cases of the shared regression fitter, and the rule that compares them
 
 `plain`, `differences`, `run`
 
-### `scripts/checks/_report.py`
-
-Report helpers shared by the QA and PFC audit scripts: the run's command line, markdown tables.
-
-_No module-level public symbols._
-
 ### `scripts/checks/american_spelling.py`
 
 Find, or fix, British spellings in the repository's tracked text.

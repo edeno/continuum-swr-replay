@@ -1,8 +1,5 @@
 """Report helpers shared by the QA and PFC audit scripts: the run's command line,
 markdown tables.
-
-Not a script. The scripts import it as ``scripts.checks._report``, after putting
-the repo root on ``sys.path``.
 """
 
 from __future__ import annotations
@@ -14,7 +11,7 @@ from pathlib import Path
 
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[2]
+REPO = Path(__file__).resolve().parents[3]
 
 
 def _invocation(argv: Sequence[str]) -> str:
