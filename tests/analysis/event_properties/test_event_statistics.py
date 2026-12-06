@@ -383,24 +383,6 @@ def test_event_signal_statistics_compare_each_animal_s_epochs_with_their_levels(
     assert swr["reaches_running_fraction"] == 0.0
 
 
-def test_animal_signal_levels_are_the_values_the_statistics_compare():
-    events, reference = _signal_tables()
-    levels = stats.animal_signal_levels(events, reference, "theta", "theta_z")
-    # a, no SWR: the median of its epochs' medians 1.1 (e1) and 1.2 (e2); the
-    # median of e1's and e2's levels: running (1 + 2) / 2, rest (-1 + 0) / 2
-    assert levels.loc[(False, "a")].to_dict() == pytest.approx(
-        {"event": 1.15, "running": 1.5, "rest": -0.5}
-    )
-    # b, no SWR: one epoch, median event 1.0, its levels 1.0 and -0.5
-    assert levels.loc[(False, "b")].to_dict() == pytest.approx(
-        {"event": 1.0, "running": 1.0, "rest": -0.5}
-    )
-    # a, SWR: the median of -0.8 (e1) and -0.85 (e2)
-    assert levels.loc[(True, "a"), "event"] == pytest.approx(-0.825)
-    assert levels.index.names == ["is_swr", "animal"]
-    assert len(levels) == 4
-
-
 def _matched_reference() -> pd.DataFrame:
     """The epochs of ``_signal_tables`` with, for each class, the level of rest
     and of running windows as long as the class's events: the SWR events are the
@@ -411,24 +393,6 @@ def _matched_reference() -> pd.DataFrame:
         theta_rest_matched_swr=[-0.7, -0.9, 0.2],
         theta_running_matched_non_swr=[1.2, 2.2, 1.2],
         theta_running_matched_swr=[1.4, 2.4, 1.4],
-    )
-
-
-def test_matched_levels_are_each_class_s_own_windows():
-    events, _ = _signal_tables()
-    levels = stats.animal_signal_levels(
-        events, _matched_reference(), "theta", "theta_z", matched=True
-    )
-    # a, no SWR: the medians over its two epochs of the no-SWR windows' levels
-    assert levels.loc[(False, "a")].to_dict() == pytest.approx(
-        {"event": 1.15, "running": 1.7, "rest": -0.4}
-    )
-    # a, SWR: the SWR windows' levels, not the no-SWR ones
-    assert levels.loc[(True, "a")].to_dict() == pytest.approx(
-        {"event": -0.825, "running": 1.9, "rest": -0.8}
-    )
-    assert levels.loc[(True, "b")].to_dict() == pytest.approx(
-        {"event": 0.0, "running": 1.4, "rest": 0.2}
     )
 
 

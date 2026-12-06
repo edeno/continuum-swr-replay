@@ -84,7 +84,6 @@ __all__ = [
     "SwrSourceError",
     "artifact_intervals",
     "artifact_intervals_dir",
-    "artifact_run_of",
     "classify",
     "epoch_source",
     "inventory_manifest",
@@ -170,19 +169,6 @@ def swr_source_name() -> str:
     """
     artifacts = paths.ARTIFACT_INTERVALS_RUN or "none"
     return f"{SWR_DETECTOR}@{paths.SWR_INVENTORY_RUN}+artifacts@{artifacts}"
-
-
-def artifact_run_of(source_name: str) -> str | None:
-    """The artifact run a source name (:func:`swr_source_name`) was built under.
-
-    ``None`` for ``artifacts@none``, and for a name with no ``+artifacts@``
-    part (written before the name recorded the artifact run): neither was
-    built under a run.
-    """
-    _, separator, run = str(source_name).partition("+artifacts@")
-    if not separator or run == "none":
-        return None
-    return run
 
 
 def swr_epoch_id(nwb_file_name: str, epoch_name: str) -> str:

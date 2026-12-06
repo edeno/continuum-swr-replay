@@ -201,20 +201,6 @@ def test_other_detector_events_keep_the_known_memberships_against_the_nonlocal_e
     assert list(events[LOCAL]) == [0.0, 0.7, 0.1]
 
 
-def test_a_run_without_a_readable_manifest_is_refused(tmp_path):
-    _write_memberships(tmp_path / "run")
-    manifest = tmp_path / "run" / "manifest.json"
-    for text in ("{not json", '{"settings": {}}'):
-        manifest.write_text(text)
-        with pytest.raises(ValueError, match="no readable run manifest"):
-            comparison.other_detector_events(tmp_path / "run")
-    manifest.unlink()
-    with pytest.raises(ValueError, match="no readable run manifest"):
-        comparison.other_detector_events(tmp_path / "run")
-    with pytest.raises(ValueError, match="no readable run manifest"):
-        comparison.left_out_seconds(tmp_path / "run", [], {})
-
-
 def test_a_run_with_no_ok_epoch_is_refused(tmp_path):
     _write_memberships(tmp_path / "run")
     (tmp_path / "run" / "manifest.json").write_text(
@@ -404,34 +390,6 @@ def _exposure() -> pd.DataFrame:
             "exposure_in_visit_s": [3600.0, 999.0],
         }
     )
-
-
-def test_left_out_seconds_subtract_each_covering_from_the_selected_nonlocal_time(
-    tmp_path,
-):
-    _write_run(tmp_path / "run", tmp_path / "inventory")
-    seconds = comparison.left_out_seconds(tmp_path / "run", SELECTED, VISITS)
-    # event 99's 5 s are not selected; the Kay SWR at 10 s starts after the
-    # visit, so Kay's time is the first SWR's 0.5 s
-    assert seconds == {
-        "nonlocal": 2.0,
-        "kay": 0.5,
-        "outside_kay": 1.5,
-        "outside_swr": 1.25,
-        "outside_trigger": 1.0,
-        "outside_widloski": 1.75,
-    }
-
-
-def test_left_out_seconds_refuse_an_ok_epoch_without_its_features_table_or_visits(
-    tmp_path,
-):
-    _write_run(tmp_path / "run", tmp_path / "inventory")
-    with pytest.raises(ValueError, match="no well visits for 1 epochs"):
-        comparison.left_out_seconds(tmp_path / "run", SELECTED, {})
-    (tmp_path / "run" / "a_features.parquet").unlink()
-    with pytest.raises(FileNotFoundError, match="a_features.parquet"):
-        comparison.left_out_seconds(tmp_path / "run", SELECTED, VISITS)
 
 
 def test_left_out_statistics_count_the_selected_events_time_and_rates(tmp_path):

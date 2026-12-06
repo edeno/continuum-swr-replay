@@ -1604,3 +1604,17 @@ only from the repository root; the tests and the script now import it from the p
 (the same body, its mean now taken with `shared_statistics.animal_mean`): the drawer of a cumulative distribution, a thin
 line per animal and their mean, which Figure 4c and Supplementary Figure S3b call. `heldout_gain_panels` keeps only the
 held-out gain drawing.
+
+## Definitions removed because nothing called them, 2026-12-06
+
+A syntax-tree pass found these without a caller in `src/` or `scripts/`; each was re-checked by grep and
+its tests went with it. Paths are under `src/continuum_swr_replay/`.
+
+| Place | Removed |
+|---|---|
+| `analysis/shared_statistics.py` | `benjamini_hochberg`, `akaike_information_criterion`, `bayesian_information_criterion`, `mcfadden_pseudo_r2`, `session_median_statistics`, `day_level_test`, `session_mean_curve`, `animal_balanced_curve`, `animal_curve_sem` (`signed_rank_p` stays: `estimand_summary` calls it) |
+| `analysis/behavior/` | `covariates/context.trial_context_at_times`, `covariates/definitions.QVALS_SOURCED_COVARIATES`, `QVALS_ROW_GATED_COVARIATES`, `design_constants.ARM_FE_PREDICTORS`, `spatial_mapping.map_estimate_to_patch`, the four ContFrag products of `covariates/interactions.INTERACTION_FACTORS` and `LEGACY_PRODUCT_NAMES` |
+| `analysis/constants.py` | `OUTCOME_TIME_SEMANTICS`, `BINS_PROBABILITY`, `BINS_DISTANCE_CM`, `BINS_HPD_CM`, `BINS_SPEED_CM_PER_SEC`, `DEFAULT_WINDOW_EVENT_TRIGGERED_SEC` |
+| `analysis/` (others) | `decode_quality/quality_metrics.compute_non_local_event_context`, `detection/memoryless_sequence/encoding.run_encoding`, `event_table.observed_intervals`, `detector_comparison/nonlocal_comparison.left_out_seconds`, `event_definition/swr_source.artifact_run_of`, `classified_table.assert_drawn_class_matches_ripples`, `event_evidence/nonlocal_restriction.STORED_FIT_KEYS`, `event_properties/content_along_arms.log2_density_ratio`, `event_statistics.animal_signal_levels`, `triggered_analysis.animal_window_medians`, `triggering_events_in`, `TRIGGERING_EVENT_TYPES`, `event_tables/_common.strict_mean`, `trajectory.uncertainty_extra`, `replay_models/rate/event_history._LIST_TYPE` |
+| `visualization/` | `figure_utilities`: `SLIDE_WIDTH`, `SLIDE_HEIGHT`, `PANEL_SINGLE_SQUARE`, `PANEL_SINGLE_TALL`, `PANEL_WIDE`, `PANEL_HALF`, the five `FIGURE_*_PANEL_*` sizes, `PAPER_PANEL_LABEL`, `figure_size_from_panels`, `validate_figure_quality`; `palettes`: `CONTFRAG_COLORS`, `build_arm_color_map`, `patch_grouped_arm_palette`, `_LEAF_ARMS` |
+| elsewhere | `runs/cli.fit_figure_parser`, `tables/standardization.z_reference_path`, `tables/versions.VERSION_TRIPLE`, `tables/session_keys.session_key_frame`; the `hash_stop_id` keywords `brain_area` and `event_source`; the `cache_key` parameter of `prepare_data.behavioral_context_cache_path` and `load_behavioral_context` |

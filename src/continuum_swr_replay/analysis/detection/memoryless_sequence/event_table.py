@@ -77,7 +77,6 @@ from continuum_swr_replay.data_loaders.constants import BRAIN_AREAS
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 
 # the canonical matched-SWR rule itself, not a copy that could drift from it
-from continuum_swr_replay.intervals import contiguous_true_runs
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
 __all__ = [
@@ -88,7 +87,6 @@ __all__ = [
     "build_memoryless_event_table",
     "build_shuffle_draw_table",
     "canonical_swr_intervals",
-    "observed_intervals",
     "outside_window_call_statistics",
     "shuffle_eligible",
 ]
@@ -490,26 +488,6 @@ def canonical_swr_intervals(
         data_over_time, ["SWR_event"], speed_threshold=speed_threshold
     )
     return intervals_from_labels(qualified, "SWR_event")
-
-
-def observed_intervals(data_over_time: pd.DataFrame, column: str) -> NDArray:
-    """Closed intervals over which ``column`` holds a finite value.
-
-    Not for SWR labels: ``SWR_event`` is an integer and never NaN, so a
-    stretch of missing LFP would read as observed and not an SWR. Where SWR
-    detection was observed is the SWR source's
-    (``analyzed_time.swr_observed_stretches``), which the runner passes.
-
-    Returns
-    -------
-    observed : ndarray, shape (n_intervals, 2)
-        First and last sample time of each run of observed samples.
-
-    """
-    time = data_over_time.index.to_numpy(dtype=np.float64)
-    observed = np.isfinite(data_over_time[column].to_numpy(dtype=np.float64))
-    first, last = (contiguous_true_runs(observed) - [0, 1]).T
-    return np.column_stack([time[first], time[last]]).reshape(-1, 2)
 
 
 def build_memoryless_event_table(

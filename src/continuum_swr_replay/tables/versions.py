@@ -26,13 +26,6 @@ COVARIATE_SCHEMA_VERSION = "covariate_contract_v5_dio_poke_trials"
 BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v4"
 MANIFEST_SCHEMA = "covariate_regeneration_bundle_v1"
 
-#: The three versions as one record, for the manifest and for logging.
-VERSION_TRIPLE: dict[str, str] = {
-    "covariate_schema_version": COVARIATE_SCHEMA_VERSION,
-    "behavioral_context_cache_version": BEHAVIORAL_CONTEXT_CACHE_VERSION,
-    "manifest_schema": MANIFEST_SCHEMA,
-}
-
 
 def assert_versions_compatible(
     *,

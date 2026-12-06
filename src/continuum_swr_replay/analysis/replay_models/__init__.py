@@ -19,8 +19,14 @@ Modules shared by the subpackages (none of them imports a subpackage):
 
 - ``series_form``, ``series_readings``, ``series_comparison``: the form the
   series share, their readings and their held-out comparison.
+- ``series_io``, ``series_run_reader``, ``series_runner``: a stored fit of a
+  series, the one reader of a series run, and the runner's plan and stages
+  that every family shares.
 - ``visit_design``, ``visit_covariates``, ``visit_influence``: the in-visit
   time bins, the visit covariates and the influence of a visit.
+- ``visit_tables``, ``visit_cohort``, ``content_cohort``: the series' input
+  tables under the data root, one session's in-visit rows of one kind, and
+  the content series' rows (one per event and track arm).
 - ``covariate_timing``: the pre/post-outcome timing check.
 - ``declared_tests``: the kinds of event a reading is tested for (SWR, No SWR)
   and the name of their difference.

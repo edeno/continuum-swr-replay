@@ -21,7 +21,6 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.encoding import
     RUNNING_SPEED_CM_PER_S,
     encoding_settings,
     epoch_encoding_model,
-    run_encoding,
     running_encoding_model,
     running_training_mask,
 )
@@ -253,11 +252,3 @@ def test_the_papers_settings_are_recorded():
 
     assert settings["running_speed_cm_per_s"] == RUNNING_SPEED_CM_PER_S == 10.0
     assert settings["position_std_cm"] == POSITION_STD_CM == 8.0
-
-
-def test_a_run_records_its_rule_and_an_older_run_read_the_decoders():
-    assert run_encoding({"encoding": encoding_settings(PAPER)}) == PAPER
-    assert run_encoding({"encoding": encoding_settings(DECODER)}) == DECODER
-    assert run_encoding({}) == DECODER
-    with pytest.raises(ValueError, match="not one of"):
-        run_encoding({"encoding": {"rule": "other"}})

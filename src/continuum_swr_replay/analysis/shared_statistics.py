@@ -2,14 +2,6 @@
 
 - :func:`signed_rank_p`: the Wilcoxon signed-rank p of a set of differences
   against zero.
-- :func:`benjamini_hochberg`: Benjamini-Hochberg adjusted p-values of a family
-  of tests.
-- :func:`akaike_information_criterion`, :func:`bayesian_information_criterion`
-  and :func:`mcfadden_pseudo_r2`: a fit's information criteria and pseudo-R²
-  from its log-likelihood.
-- :func:`session_median_statistics`: the animal-balanced summary of one number
-  per session: the median over sessions with the sessions' signs, and the
-  median over animals of each animal's own median with the animals' signs.
 - :func:`animal_session_values`: each animal's value of a per-row number (an
   event's, a unit's), row -> session -> animal: a median of session medians or
   a mean of session means.
@@ -26,9 +18,8 @@
 - :func:`animal_balanced_bootstrap`: a per-session number (or curve) taken
   session -> recording day -> animal as a mean of means, with its nested
   bootstrap draws (animals, then their sessions; the days are not resampled).
-- :func:`animal_day_session_values`, :func:`day_level_test` and
-  :func:`estimand_summary`: each animal's value row -> session -> day ->
-  animal; the signed-rank p over recording days; and a scalar estimand's
+- :func:`animal_day_session_values` and :func:`estimand_summary`: each
+  animal's value row -> session -> day -> animal; and a scalar estimand's
   summary over sessions (the animal-balanced estimate, its interval, the
   animals with its sign and the day-level p).
 - :func:`animal_mean_interval`: the mean of one value per animal with the t
@@ -37,10 +28,6 @@
 - :func:`animal_mean`: at each level of a per-animal table (a bin, a lag), the
   mean over animals of the animals' values: the bold line beside one thin line
   per animal.
-- :func:`session_mean_curve`, :func:`animal_balanced_curve` and
-  :func:`animal_curve_sem`: a curve (one value per lag) taken unit -> session
-  -> animal, the mean over animals of each animal's mean over its sessions, and
-  its standard error over animals.
 
 A signed-rank p over sessions treats the sessions as independent, which
 sessions of one animal are not: it describes consistency across sessions and is
@@ -49,7 +36,6 @@ not a test on the animals.
 
 from __future__ import annotations
 
-from collections import defaultdict
 from collections.abc import Callable
 from typing import NamedTuple
 
@@ -88,95 +74,6 @@ def signed_rank_p(differences: ArrayLike) -> float:
     if np.count_nonzero(values) < MIN_SIGNED_RANK_DIFFERENCES:
         return float("nan")
     return float(wilcoxon(values).pvalue)
-
-
-def benjamini_hochberg(p_values: ArrayLike) -> NDArray[np.float64]:
-    """Benjamini-Hochberg adjusted p-values (the step-up false discovery rate).
-
-    A missing or infinite p is not a test: it is left out of the family and its
-    adjusted value is NaN.
-
-    Parameters
-    ----------
-    p_values : array_like, shape (n_tests,)
-        The family's p-values.
-
-    Returns
-    -------
-    adjusted : numpy.ndarray, shape (n_tests,)
-        In the order of ``p_values``. For the ``m`` finite p-values sorted
-        ascending, the k-th is ``p / (k / m)``, then the smallest of that over
-        it and every larger p (the step-up), at most 1. The arithmetic is that
-        of statsmodels' ``multipletests(method="fdr_bh")``.
-    """
-    p = np.asarray(p_values, dtype=float)
-    tested = np.isfinite(p)
-    adjusted = np.full(p.shape, np.nan)
-    m = int(tested.sum())
-    order = np.argsort(p[tested])
-    stepped = p[tested][order] / (np.arange(1, m + 1) / m)
-    stepped = np.minimum(np.minimum.accumulate(stepped[::-1])[::-1], 1.0)
-    in_family = np.empty(m)
-    in_family[order] = stepped
-    adjusted[tested] = in_family
-    return adjusted
-
-
-def akaike_information_criterion(llf: ArrayLike, n_params: ArrayLike) -> ArrayLike:
-    """AIC of a fit: ``2 k - 2 llf``.
-
-    Parameters
-    ----------
-    llf : float or array_like
-        The fit's maximized log-likelihood (one per fit for an array).
-    n_params : int or array_like
-        Its number of estimated parameters, ``k``.
-
-    Returns
-    -------
-    aic : float or numpy.ndarray
-        Same shape as the broadcast inputs.
-    """
-    return 2 * n_params - 2 * llf
-
-
-def bayesian_information_criterion(
-    llf: ArrayLike, n_params: ArrayLike, n_observations: ArrayLike
-) -> ArrayLike:
-    """BIC of a fit: ``k log(n) - 2 llf``.
-
-    Parameters
-    ----------
-    llf : float or array_like
-        The fit's maximized log-likelihood.
-    n_params : int or array_like
-        Its number of estimated parameters, ``k``.
-    n_observations : int or array_like
-        The ``n`` of the penalty: the likelihood's independent units, which
-        the caller names (events for a fit conditioned on events).
-
-    Returns
-    -------
-    bic : float or numpy.ndarray
-        Same shape as the broadcast inputs; NaN when ``n`` is 0.
-    """
-    return n_params * np.log(n_observations) - 2 * llf
-
-
-def mcfadden_pseudo_r2(llf: float, llf_null: float) -> float:
-    """McFadden's pseudo-R² of a fit against its null: ``1 - llf / llf_null``.
-
-    Parameters
-    ----------
-    llf, llf_null : float
-        The fit's and its null model's log-likelihoods, on one scale.
-
-    Returns
-    -------
-    pseudo_r2 : float
-        NaN when the null log-likelihood is not finite or is zero.
-    """
-    return 1.0 - llf / llf_null if np.isfinite(llf_null) and llf_null != 0 else np.nan
 
 
 def animal_medians(values: pd.Series, animal: pd.Series) -> pd.Series:
@@ -282,60 +179,6 @@ def animal_range(per_epoch: pd.DataFrame) -> pd.DataFrame:
             "n_epochs": len(per_epoch),
         }
     )
-
-
-def session_median_statistics(values: pd.Series, animal: pd.Series) -> dict[str, float]:
-    """The median of a per-session number, with the sessions' and animals' signs.
-
-    Parameters
-    ----------
-    values : pd.Series, shape (n_sessions,)
-        One number per session. A missing value is left out: its session
-        counts in nothing. An infinite value is a value.
-    animal : pd.Series, shape (n_sessions,)
-        Each session's animal, indexed as ``values``. An animal (a category of
-        a categorical) with no session that has a value is not an animal of
-        the summary.
-
-    Returns
-    -------
-    statistics : dict
-        - ``n_sessions``: the sessions with a value.
-        - ``median``: the median over sessions.
-        - ``n_positive``, ``n_negative``: sessions above and below zero.
-        - ``positive_fraction``, ``negative_fraction``: their shares of the
-          sessions.
-        - ``n_animals``: the animals with a session.
-        - ``animal_median``: the median over animals of each animal's median
-          over its sessions.
-        - ``n_animals_positive``, ``n_animals_negative``: animals whose own
-          median is above and below zero.
-        - ``n_animals_same_sign``: animals whose own median has the sign of
-          ``median``. Zero has its own sign: when ``median`` is exactly zero,
-          these are the animals whose own median is exactly zero.
-
-    Raises
-    ------
-    ValueError
-        If ``animal`` is not indexed as ``values`` (a session without an
-        animal would be left out of the animals' medians).
-    """
-    per_animal = animal_medians(values, animal)
-    known = values.dropna()
-    median = float(known.median())
-    return {
-        "n_sessions": len(known),
-        "median": median,
-        "n_positive": int((known > 0).sum()),
-        "n_negative": int((known < 0).sum()),
-        "positive_fraction": float((known > 0).mean()),
-        "negative_fraction": float((known < 0).mean()),
-        "n_animals": len(per_animal),
-        "animal_median": float(per_animal.median()),
-        "n_animals_positive": int((per_animal > 0).sum()),
-        "n_animals_negative": int((per_animal < 0).sum()),
-        "n_animals_same_sign": int((np.sign(per_animal) == np.sign(median)).sum()),
-    }
 
 
 def nested_codes(
@@ -997,7 +840,7 @@ def _day_and_animal_means(
     """Each day's mean over its sessions and each animal's mean over its days.
 
     The one reduction session -> day -> animal behind :func:`estimand_summary`,
-    :func:`animal_day_session_values` and :func:`day_level_test`.
+    and :func:`animal_day_session_values`.
 
     Parameters
     ----------
@@ -1021,7 +864,7 @@ def _day_and_animal_means(
 
 RANK_SIGN_DIGITS = 12
 """The significant digits, relative to the largest absolute value, that the
-day-level test and the animals' signs read (:func:`_snapped`)."""
+day-level signed-rank p and the animals' signs read (:func:`_snapped`)."""
 
 
 def _snapped(values: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -1029,7 +872,7 @@ def _snapped(values: NDArray[np.float64]) -> NDArray[np.float64]:
     largest absolute value among them.
 
     The rule behind every rank and sign the session -> day -> animal reduction
-    reports: the day values :func:`day_level_test` ranks, and the animals'
+    reports: the day values :func:`estimand_summary` ranks, and the animals'
     values :func:`estimand_summary` compares with the estimate's sign. Means
     that are equal in exact arithmetic can come out a bit apart, depending on
     the order of a sum; that makes or breaks a tie of the signed-rank test (and
@@ -1146,41 +989,6 @@ def _n_same_sign(animal_values: NDArray[np.float64], estimate: float) -> int:
     return int(((signs != 0) & (signs == np.sign(estimate))).sum())
 
 
-def day_level_test(values: pd.Series, animal: pd.Series, day: pd.Series) -> float:
-    """The signed-rank p over recording days of a per-session number.
-
-    Each recording day's value is the mean of its sessions' values; the test
-    is :func:`signed_rank_p` of those day values against zero, read to
-    :data:`RANK_SIGN_DIGITS` significant digits (:func:`_snapped`).
-
-    Parameters
-    ----------
-    values : pd.Series, shape (n_sessions,)
-        One number per session. A value that is not finite (missing or
-        infinite) is left out.
-    animal, day : pd.Series, shape (n_sessions,)
-        Each session's animal and recording day within its animal, indexed as
-        ``values``.
-
-    Returns
-    -------
-    p : float
-        NaN when fewer than :data:`MIN_SIGNED_RANK_DIFFERENCES` day values are
-        non-zero.
-
-    Raises
-    ------
-    ValueError
-        If the labels are not indexed as ``values`` or have missing values.
-    """
-    values, (animal, day) = _finite_rows(values, {"animal": animal, "day": day})
-    day_values, _ = _day_and_animal_means(
-        values.to_numpy(dtype=float),
-        *_animal_day_codes(animal.to_numpy(), day.to_numpy()),
-    )
-    return signed_rank_p(_snapped(day_values))
-
-
 def estimand_summary(
     values: pd.Series,
     animal: pd.Series,
@@ -1197,7 +1005,8 @@ def estimand_summary(
     their sessions), as :func:`animal_balanced_bootstrap` gives them. Its 95 %
     interval is :func:`bootstrap_interval` over those draws. Beside it stand
     the animals whose own value (:func:`animal_day_session_values`) has the
-    estimate's sign and the recording-day-level test (:func:`day_level_test`),
+    estimate's sign and the recording-day-level test (:func:`signed_rank_p` of
+    the day values),
     both read from the same day and animal means. No claim rests on a p over
     five animals.
 
@@ -1224,7 +1033,8 @@ def estimand_summary(
           value; every entry is computed on those sessions only.
         - ``n_animals_same_sign``: animals whose own value has the sign of
           ``estimate``; an animal at zero has no sign (:func:`_snapped`).
-        - ``day_p``: the day-level signed-rank p (:func:`day_level_test`).
+        - ``day_p``: the day-level signed-rank p (:func:`signed_rank_p` of the
+          day values).
         - ``n_draws``, ``seed``: the bootstrap's.
 
     Raises
@@ -1345,78 +1155,3 @@ def animal_mean(table: pd.DataFrame, index: str, value: str) -> pd.Series:
         If an animal has two rows at one level.
     """
     return table.pivot(index=index, columns="animal", values=value).mean(axis=1)
-
-
-def session_mean_curve(unit_curves: NDArray) -> NDArray:
-    """One session's curve: the mean over its units whose curve is finite.
-
-    Parameters
-    ----------
-    unit_curves : NDArray, shape (n_lags, n_units)
-        The session's per-unit curves.
-
-    Returns
-    -------
-    NDArray, shape (n_lags,)
-        The mean over the units whose curve is finite at every lag; a unit
-        with a non-finite value at any lag is left out whole.
-
-    Raises
-    ------
-    ValueError
-        If no unit's curve is finite at every lag.
-    """
-    finite = np.isfinite(unit_curves).all(axis=0)
-    if not finite.any():
-        raise ValueError("no unit's curve is finite at every lag")
-    return unit_curves[:, finite].mean(axis=1)
-
-
-def animal_balanced_curve(
-    by_session: dict[str, np.ndarray], animal_of: dict[str, str]
-) -> tuple[np.ndarray, dict[str, np.ndarray]]:
-    """Unit-mean session curves -> per-animal means -> mean over animals.
-
-    Parameters
-    ----------
-    by_session : dict
-        ``session -> array``; the last axis is lag (a curve, or draws x lags).
-    animal_of : dict
-        ``session -> animal``.
-
-    Returns
-    -------
-    population : NDArray
-        Mean over animals of each animal's mean over its sessions.
-    per_animal : dict
-        ``animal -> that animal's mean over its sessions``.
-    """
-    grouped: dict[str, list[np.ndarray]] = defaultdict(list)
-    for session, curve in by_session.items():
-        grouped[animal_of[session]].append(np.asarray(curve, dtype=float))
-    per_animal = {
-        animal: np.mean(np.stack(group), axis=0)
-        for animal, group in sorted(grouped.items())
-    }
-    return np.mean(np.stack(list(per_animal.values())), axis=0), per_animal
-
-
-def animal_curve_sem(per_animal: dict[str, np.ndarray]) -> np.ndarray:
-    """Standard error over animals of the animals' mean curves, at each lag.
-
-    Parameters
-    ----------
-    per_animal : dict
-        ``animal -> curve``, shape (n_lags,), as :func:`animal_balanced_curve`
-        returns them.
-
-    Returns
-    -------
-    NDArray, shape (n_lags,)
-        The sample standard deviation over animals (``ddof=1``) over the
-        square root of the number of animals; NaN with one animal.
-    """
-    stack = np.stack(list(per_animal.values()))  # (n_animals, n_lags)
-    if len(stack) < 2:
-        return np.full(stack.shape[1], np.nan)
-    return stack.std(axis=0, ddof=1) / np.sqrt(len(stack))
