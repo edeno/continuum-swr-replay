@@ -84,10 +84,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_checks as mc,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
-from tests.analysis.replay_models.mpfc import mpfc_days as md
 
 REPO = Path(__file__).resolve().parents[2]
 R_SCRIPT = Path(__file__).with_suffix(".R")

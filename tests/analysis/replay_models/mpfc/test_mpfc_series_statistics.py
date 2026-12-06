@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from tests.analysis.replay_models.mpfc import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 GRID = np.array([-0.01, 0.0, 0.01])
 NOT_KEPT = sf.no_value(sf.FIT_NOT_KEPT, "no finite maximum")

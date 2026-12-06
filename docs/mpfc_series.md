@@ -218,6 +218,7 @@ and the variants, is in `mpfc_series.ALL_MODELS`.
 | The readings over cells, days and animals | `analysis/replay_models/mpfc/mpfc_series_statistics.py` |
 | The goodness of fit of a day fit | `analysis/replay_models/mpfc/mpfc_series_checks.py` |
 | The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
+| Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/synthetic_days.py` |
 | The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/mpfc_series_comparison.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
@@ -507,7 +508,7 @@ reference; in short:
   example `a1/20200101 fold 0: model 9/10 joint: fit 315.5 s, score 0.5 s, 30 of 30 cells fitted, 0 not
   converged`) and stores the records in the fold piece's provenance (`model_seconds`), from which the cost per
   model is read afterward.
-- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `mpfc_days.day_rows(7, n_visits=30,
+- **What a fold costs, per model** (one fold, fold 0, of a synthetic day: `synthetic_days.day_rows(7, n_visits=30,
   visit_s=1.5, epochs=3, events_per_visit=4, n_cells=30)` with `every_effect` drawn, 67,500 rows, 30 cells;
   ten compared models; one CPU process on 8 shared cores, the machine under other load, so a model's seconds
   vary by about 30 % between runs; a scratch script that is not kept in the repository). Seconds of
@@ -641,7 +642,7 @@ seeds 31 to 35; mean gain per held-out spike over the cells of the five days, it
 The timing source (Q-kinds against Q-lfp-start) reads something only when the lead of a ripple over its
 event varies from event to event: with the synthetic days' constant 20 ms the gain was within +/-0.0005 under
 both truths. With each SWR event's ripple lead drawn uniform over -40 to +80 ms
-(`mpfc_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
+(`synthetic_days.day_rows(ripple_lead_s=...)`; 6 cells all responding, B0, each fold's own choice; simulation
 numbers from a scratch script that is not kept in the repository), the day mean gain of
 Q-kinds over Q-lfp-start per held-out spike was -0.017 and -0.0015 under `lfp_truth` (seeds 31 and 32; 2 and
 1 of 6 cells above 0) and +0.010 and +0.002 under `nonlocal_truth` (4 of 6 cells above 0 on each); the

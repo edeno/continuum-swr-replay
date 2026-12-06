@@ -20,8 +20,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mst,
 )
-
-from . import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 #: No visit term planted: the session base is the correct base.
 FLAT = dict.fromkeys(("arrival", "rew", "reward_curve", "leaving", "well"), 0.0)

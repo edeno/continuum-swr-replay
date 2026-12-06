@@ -1488,3 +1488,11 @@ parameter or a local where it is used: `interleaved._pass`, `reml._search`, `rem
 same (a test file in one process), and the full suite took the same 22 minutes with either on about
 50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
 `tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.
+
+## The mPFC series' synthetic days out of the tests, 2026-12-05
+
+`tests/analysis/replay_models/mpfc/mpfc_days.py` is
+`src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py` (the same names: `day_rows`,
+`bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
+`EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
+only from the repository root; the tests and the script now import it from the package.

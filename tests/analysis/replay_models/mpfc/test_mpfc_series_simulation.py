@@ -16,7 +16,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_simulation as sim,
 )
-from tests.analysis.replay_models.mpfc import mpfc_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 #: Cells with no base, no own history and a known rate.
 QUIET = sim.Nuisance(
