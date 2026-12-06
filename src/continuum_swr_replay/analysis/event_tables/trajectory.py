@@ -146,7 +146,7 @@ def brain_state_means(
     state_probs : dict[str, np.ndarray]
         Per-timebin state posteriors to average, keyed by output column name
         (e.g. ``local_prob_mean`` -> ``Local_prob`` column). The Non-Local
-        table passes all four states; ContFrag passes Continuous/Fragmented.
+        table passes all four states.
     extra_means : dict[str, np.ndarray]
         Other per-timebin signals to average per event, keyed by output column
         name (e.g. ``ripple_power``, ``ripple_power_z``, ``mua_rate`` ...).
@@ -173,8 +173,7 @@ def brain_state_means(
 
     out = {col: _mean(v) for col, v in {**state_probs, **extra_means}.items()}
 
-    # ``nonlocal_fraction`` only applies to the 4-state Non-Local model;
-    # the 2-state ContFrag model has no ``w_t`` (both states are non-local).
+    # ``nonlocal_fraction`` needs ``w_t``, the Non-Local model's per-bin probability.
     if nonlocal_prob is not None:
         out["nonlocal_fraction"] = _mean(
             np.asarray(nonlocal_prob, float) > non_local_threshold
@@ -590,8 +589,8 @@ def compute_trajectory_rollups(
     continuous_col, fragmented_col : str
         ``nl`` columns for the continuous / fragmented state probability.
     nonlocal_prob : np.ndarray | None
-        Per-bin ``w_t`` for ``nonlocal_fraction`` (Non-Local only; ``None``
-        for ContFrag).
+        Per-bin ``w_t`` for ``nonlocal_fraction`` (``None`` when the
+        caller has none).
     arm_posterior : np.ndarray | None
         Arm-marginal posterior for ``multimodal_fraction``; when ``None`` the
         HPD-set-based columns are ``NaN``.

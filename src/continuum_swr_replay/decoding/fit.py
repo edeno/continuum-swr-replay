@@ -2,8 +2,8 @@
 
 ``scripts/decoding/run_decoding_bandit.py`` (the NonLocal 4-state detector)
 holds a :class:`DecodeRunner` naming its detector and files (the ContFrag
-2-state classifier's runner held another until it was retired on 2026-12-05). :func:`perform_decoding`
-builds that runner's detector (:func:`create_detector`) and fits it on one
+2-state classifier's runner held another until it was retired on 2026-12-05).
+:func:`perform_decoding` builds that runner's detector (:func:`create_detector`) and fits it on one
 epoch's spikes and position. What an epoch's decode does around the fit
 (loading the session, the HPC decode's masks from the SWR source, a resume,
 ``data_over_time``, writing the files) reads ``analysis.event_definition`` and

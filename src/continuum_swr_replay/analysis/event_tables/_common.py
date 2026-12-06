@@ -9,8 +9,8 @@
   (``safe_mode``, ``first_row_floats``, ``strict_sum``) and the
   response-matrix alignment (``align_count_matrix``,
   ``assert_event_label_alignment``, ``assert_single_session_alignment``) that
-  the NonLocal builders here and the ContFrag builder (``contfrag/tables.py``)
-  both run; the choice analyses read the strict reducers too.
+  the NonLocal builders here run; the choice analyses read the strict reducers
+  too.
 """
 
 from __future__ import annotations
@@ -178,7 +178,7 @@ _EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "matched_swr_event",
     "matched_swr_start",
     "matched_swr_end",
-    # Trajectory rollups (shared with ContFrag) + Non-Local-only state means.
+    # Trajectory rollups + Non-Local-only state means.
     *SHARED_TRAJECTORY_COLUMNS,
     *NONLOCAL_ONLY_COLUMNS,
 )

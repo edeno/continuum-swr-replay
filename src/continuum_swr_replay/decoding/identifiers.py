@@ -2,9 +2,10 @@
 
 An epoch identifier is ``{animal}{date}_{epoch}_{brain_area}`` (the NWB file's
 stem, the epoch name, the brain area) followed by a decode's run suffixes, in
-this order: ``_contfrag`` for the ContFrag classifier, a ripple detector other
-than :data:`DEFAULT_SWR_DEFINITION`, ``_non_stationary``, and a training type
-other than :data:`DEFAULT_TRAINING_TYPE`. Every file of a decode is named for
+this order: ``_contfrag`` for the ContFrag classifier (retired on 2026-12-05;
+its stored decodes keep the suffix, so it is still read), a ripple detector
+other than :data:`DEFAULT_SWR_DEFINITION`, ``_non_stationary``, and a training
+type other than :data:`DEFAULT_TRAINING_TYPE`. Every file of a decode is named for
 it (``decoding.files.decode_paths``).
 
 Both directions live here, with the defaults they share:

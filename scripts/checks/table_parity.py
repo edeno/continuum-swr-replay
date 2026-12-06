@@ -7,9 +7,9 @@ event-patch, event-sequence) -- into a new root, with the same
 builders, flags and order as the 2026-10-11 rebuild the live tables come from:
 stop bootstrap -> qvals -> one replay shard per animal -> assemble. (The
 event-onset table, built beside the shards, and the ContFrag SWR and MUA tables,
-built last, went when their code was retired on 2026-12-05.) ``diff`` compares two roots table by table: values exactly on
-each table's row key (``tables.parity.diff_table`` with ``atol=0``), and also
-the column list and order, every dtype, the on-disk row order and the attrs. It
+built last, went when their code was retired on 2026-12-05.) ``diff`` compares
+two roots table by table: values exactly on each table's row key
+(``tables.parity.diff_table`` with ``atol=0``), and also the column list and order, every dtype, the on-disk row order and the attrs. It
 reports every missing, extra or differing table before failing.
 
 ``--sessions`` restricts ``regen`` to a few epochs. Every builder takes its

@@ -289,8 +289,7 @@ def visit_timebins(
         the reward outcomes.
     kind : {"SWR", "No SWR"} or None
         The events modeled, by ``is_swr`` (:data:`EVENT_KINDS`); None models
-        every event (an event source with one stream, such as the ContFrag
-        SWR or MUA events).
+        every event.
     bin_s : float
         Bin width (s); default ``RATE_BIN_S``.
     excluded_intervals : pd.DataFrame, optional

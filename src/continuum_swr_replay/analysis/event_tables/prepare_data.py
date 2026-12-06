@@ -12,7 +12,7 @@ loops, the shard assembly and the publishing) call these.
 
 Also the home of the behavioral-context cache (:func:`load_behavioral_context`,
 :func:`session_cache_dir`), the per-session pickle of the Spyglass trials,
-port experiences and track graph that the replay and ContFrag builds share,
+port experiences and track graph,
 and of :func:`well_visit_times`, an epoch's well visits read from it, with
 the record a time-masked output keeps of them (:func:`session_cache_record`,
 checked by :func:`session_cache_staleness` and :func:`time_mask_staleness`).
@@ -122,14 +122,12 @@ OUTCOME_CLOCK_TRIAL_COLUMNS = (
 )
 
 
-def behavioral_context_cache_path(
-    session: dict, *, cache_key: str | None = None
-) -> Path:
+def behavioral_context_cache_path(session: dict) -> Path:
     """Return the versioned cache path without mutating an older cache bundle."""
     return (
         session_cache_dir()
         / BEHAVIORAL_CONTEXT_CACHE_VERSION
-        / f"{cache_key or session['session_id']}.pkl"
+        / f"{session['session_id']}.pkl"
     )
 
 
@@ -197,7 +195,7 @@ def _cache_entry_problem(cached: dict) -> str | None:
 
 
 def load_behavioral_context(
-    session: dict, *, from_cache: bool, cache_key: str | None = None
+    session: dict, *, from_cache: bool
 ) -> tuple[pd.DataFrame | None, pd.DataFrame | None, object | None, bool]:
     """Return trials, port experiences, graph, and cache status.
 
@@ -219,11 +217,7 @@ def load_behavioral_context(
     are treated as cache misses and re-fetched from Spyglass; they are never
     silently interpreted under the current covariate definition.
     """
-    # ``cache_key`` lets a sibling pipeline share this cache. trials and
-    # track_graph are session facts, independent of which decoder produced the
-    # posteriors, so the ContFrag prep reuses these entries under the NonLocal
-    # session_id rather than paying for (or duplicating) its own Spyglass fetch.
-    cache_path = behavioral_context_cache_path(session, cache_key=cache_key)
+    cache_path = behavioral_context_cache_path(session)
     if from_cache and cache_path.exists():
         cached = _read_cache_entry(cache_path)
         problem = _cache_entry_problem(cached)

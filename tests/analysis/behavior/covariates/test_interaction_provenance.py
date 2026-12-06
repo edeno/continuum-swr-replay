@@ -34,7 +34,6 @@ from pathlib import Path
 
 from continuum_swr_replay.analysis.behavior.covariates.interactions import (
     INTERACTION_FACTORS,
-    LEGACY_PRODUCT_NAMES,
     UNFITTED_PRODUCTS,
     factor_source,
 )
@@ -107,9 +106,6 @@ _ABBREVIATIONS = {"is_swr": "swr", "is_mua": "mua"}
 
 def test_each_product_name_spells_its_declared_factors():
     for name, factors in INTERACTION_FACTORS.items():
-        if name in LEGACY_PRODUCT_NAMES:
-            assert factors[0] == "continuous_prob_mean", name
-            continue
         spelled = "_x_".join(_ABBREVIATIONS.get(f, f) for f in factors)
         assert spelled == name
 

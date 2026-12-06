@@ -235,9 +235,9 @@ def build_event_patch_table(
         Canonical event table (for ``last_rewarded_arm`` → patch mapping and
         the ``patch_fraction`` denominator). The denominator is the event's
         bin total minus ``n_undecoded_bins``. The bin total is
-        ``n_nonlocal_bins`` for non-local tables and ``n_timebins`` for
-        ContFrag tables (``n_nonlocal_bins`` wins when both exist). Either way
-        it is the same denominator as that table's ``arm_fraction``.
+        ``n_nonlocal_bins`` (or ``n_timebins``, which the retired ContFrag
+        event tables carried; ``n_nonlocal_bins`` wins when both exist). Either
+        way it is the same denominator as that table's ``arm_fraction``.
     event_arm_table : pd.DataFrame
         Canonical event-arm table (9 rows per event).
 
@@ -318,8 +318,8 @@ def build_event_patch_table(
     # the in-event timebins whose MAP landed on a real arm -- so a patch
     # fraction is exactly the sum of its three arms' fractions and an event's
     # three patch fractions sum to one. NaN when the event has no real-arm bin.
-    # The bin total is ``n_nonlocal_bins`` on a non-local event table and
-    # ``n_timebins`` on a ContFrag event table; either way it is the total that
+    # The bin total is ``n_nonlocal_bins`` (or ``n_timebins``, as the
+    # retired ContFrag event tables carried); either way it is the total that
     # table's own ``arm_fraction`` divides by. Both bin counts are event-grain,
     # so the denominator is carried from event_table rather than reconstructed
     # from the response's own total.
