@@ -69,6 +69,26 @@ def test_crowded_texts_names_the_texts_that_run_into_each_other():
     plt.close(fig)
 
 
+def test_an_empty_line_of_a_text_is_no_rectangle():
+    """A label with an empty line ("one\\n\\ntwo") has a line of zero width,
+    which draws nothing: it is measured against no text (it gave a rectangle
+    with no sides, and a division by zero), and the label's other lines are."""
+    import warnings
+
+    from continuum_swr_replay.visualization.publication_style import crowded_texts
+
+    fig, ax = plt.subplots(figsize=(3, 2), layout="none")
+    ax.axis("off")
+    ax.text(0.50, 0.5, "one\n\ntwo", ha="left")
+    ax.text(0.53, 0.5, "second", ha="left")
+    ax.text(0.05, 0.9, "apart")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        gaps = crowded_texts(fig)
+    assert _texts(gaps) == {frozenset({"one\n\ntwo", "second"})}
+    plt.close(fig)
+
+
 def test_slanted_labels_that_do_not_touch_are_not_overlapping():
     """Two slanted tick labels side by side: their upright bounding boxes
     overlap, the texts do not. Slanted the other way into each other, they do."""
