@@ -90,6 +90,7 @@ from scipy.stats import norm
 
 from continuum_swr_replay.intervals import get_spikecount_per_time_bin, interval_mask
 from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     SAMPLING_FREQUENCY,
 )
@@ -160,7 +161,9 @@ def _occupied(day: mr.DayRows, half_width_s: float) -> dict[int, np.ndarray]:
         if not len(events):
             continue
         epoch = mr.event_epochs(events, sessions)
-        end = events["event_end_s"].to_numpy(dtype=float)
+        # an event's end is its last sample's time, so the event covers the
+        # sample interval after it too
+        end = events["event_end_s"].to_numpy(dtype=float) + DECODE_SAMPLE_S
         for column in {"event_start_s", ms.start_column_of(event_set)}:
             s = events[column].to_numpy(dtype=float)
             ok = np.isfinite(s)
@@ -249,9 +252,11 @@ def matched_windows(
         events = day.events[event_set]
         column = ms.start_column_of(event_set)
         start = events[column].to_numpy(dtype=float)
-        duration = (events["event_end_s"] - events["event_start_s"]).to_numpy(
-            dtype=float
-        )
+        # the event's duration: its samples times the sample interval, one
+        # interval more than its end (its last sample) less its start
+        duration = (
+            events["event_end_s"] - events["event_start_s"] + DECODE_SAMPLE_S
+        ).to_numpy(dtype=float)
         epoch = mr.event_epochs(events, sessions)
         ev_visit = events[sf.UNIT].to_numpy(dtype=float)
         reasons = []
@@ -659,7 +664,7 @@ THETA_FORMULA = "1 + np.cos(theta_phase) + np.sin(theta_phase)"
 
 def build_theta_design(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    is_running: pd.Series,
     sampling_frequency: float = SAMPLING_FREQUENCY,
 ) -> tuple[NDArray, NDArray]:
     """The running-bin mask and theta design the theta fit reads.
@@ -671,8 +676,10 @@ def build_theta_design(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians), on its own clock.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+    is_running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin: its speed is at or above
+        the immobility threshold. A bin with no speed is not running (and
+        not immobile).
     sampling_frequency : float
         Sampling frequency in Hz, used to set the reindex tolerance.
 
@@ -685,12 +692,12 @@ def build_theta_design(
     """
     reindexed_theta = reindex_by(
         theta_phase,
-        is_immobile.index,
+        is_running.index,
         tolerance=1.0 / sampling_frequency,
     )
     # Joint mask: running AND theta phase available
     valid = reindexed_theta.notna().to_numpy().ravel()
-    joint_mask = (~is_immobile).to_numpy() & valid
+    joint_mask = is_running.to_numpy(dtype=bool) & valid
 
     design_matrix = dmatrix(
         THETA_FORMULA,
@@ -702,7 +709,7 @@ def build_theta_design(
 
 def fit_theta_modulation(
     theta_phase: pd.Series,
-    is_immobile: pd.Series,
+    is_running: pd.Series,
     neuron_spike_count: NDArray,
     sampling_frequency: float = SAMPLING_FREQUENCY,
     *,
@@ -720,11 +727,11 @@ def fit_theta_modulation(
     ----------
     theta_phase : pd.Series, shape (n_lfp_samples,)
         Theta phase timeseries (radians). May have different sampling
-        rate from ``is_immobile``; reindexed internally.
-    is_immobile : pd.Series, shape (n_time,)
-        Boolean series indicating immobility at each time bin.
+        rate from ``is_running``; reindexed internally.
+    is_running : pd.Series, shape (n_time,)
+        Whether the animal runs in each time bin (:func:`build_theta_design`).
     neuron_spike_count : NDArray, shape (n_time,)
-        Binned spike counts aligned to ``is_immobile.index``.
+        Binned spike counts aligned to ``is_running.index``.
     sampling_frequency : float
         Sampling frequency in Hz, used to set reindex tolerance.
     design : tuple, optional
@@ -742,7 +749,7 @@ def fit_theta_modulation(
     """
     if design is None:
         design = build_theta_design(
-            theta_phase, is_immobile, sampling_frequency=sampling_frequency
+            theta_phase, is_running, sampling_frequency=sampling_frequency
         )
     joint_mask, design_matrix = design
 
@@ -779,7 +786,7 @@ def theta_phase_modulation(
     binned on the epoch's time axis
     (``intervals.get_spikecount_per_time_bin``), a Poisson GLM of the counts
     on ``1 + cos(phase) + sin(phase)`` over the running bins with a theta
-    phase (``head_speed`` not below the immobility threshold; the phase
+    phase (``head_speed`` at or above the immobility threshold; the phase
     reindexed onto the time axis within one sample), its modulation the
     length of the cos and sin coefficients and its preferred phase their
     angle. The theta phase is set to NaN inside
@@ -822,12 +829,14 @@ def theta_phase_modulation(
         phase.loc[
             interval_mask(phase.index.to_numpy(dtype=float), excluded_intervals)
         ] = np.nan
-    is_immobile = pd.Series(
-        np.asarray(head_speed, dtype=float) < immobility_threshold, index=time
+    # running is at or above the threshold; a NaN speed compares False, so a
+    # bin with no speed is in neither state
+    is_running = pd.Series(
+        np.asarray(head_speed, dtype=float) >= immobility_threshold, index=time
     )
     sampling_frequency = 1.0 / float(np.median(np.diff(time)))
     design = build_theta_design(
-        phase, is_immobile, sampling_frequency=sampling_frequency
+        phase, is_running, sampling_frequency=sampling_frequency
     )
     mask = design[0]
     out = []
@@ -838,7 +847,7 @@ def theta_phase_modulation(
         why = sf.no_value(sf.VALUE_NOT_FINITE, "no spike in the running bins")
         if n_spikes:
             mod, preferred = fit_theta_modulation(
-                phase, is_immobile, counts, sampling_frequency, design=design
+                phase, is_running, counts, sampling_frequency, design=design
             )
             why = ""
         out.append(

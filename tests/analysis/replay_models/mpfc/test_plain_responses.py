@@ -21,6 +21,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
 from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 H = ms.KERNEL_HALF_WIDTH_S
 FLAT = dict.fromkeys(("arrival", "rew", "reward_curve", "leaving", "well"), 0.0)
@@ -69,6 +70,20 @@ def test_matched_windows_keep_their_rules():
             lo = s[ok] - H
             hi = np.maximum(same["event_end_s"].to_numpy(dtype=float)[ok], s[ok] + H)
             assert not np.any((lo < w.window_end_s) & (hi > w.window_start_s))
+
+
+def test_a_matched_window_is_as_long_as_its_event():
+    """An event's end is its last sample, so its duration, and its window's,
+    is one sample interval more than its end less its start."""
+    day = _sparse_day(0)
+    windows = pr.matched_windows(day, seed=3, sets=["E_swr"]).windows
+    placed = windows[windows["why_no_window"] == ""]
+    events = day.events["E_swr"].set_index("event_id")
+    span = (events["event_end_s"] - events["event_start_s"]).reindex(placed["event_id"])
+    np.testing.assert_allclose(
+        placed["window_end_s"] - placed["window_start_s"],
+        span.to_numpy() + DECODE_SAMPLE_S,
+    )
 
 
 def test_matched_windows_are_seeded_and_reproducible():
@@ -328,6 +343,26 @@ def test_theta_phase_modulation_of_phase_locked_spikes():
 _THETA_FS = 500.0
 
 
+def test_a_bin_with_no_speed_is_not_a_running_bin():
+    """Running is a speed at or above the threshold; a bin whose speed is
+    missing is neither running nor immobile, and a speed exactly at the
+    threshold is running."""
+    time = np.arange(0, 20, md.STEP)
+    speed = np.full(time.size, 1.0)
+    speed[2000:4000] = 20.0
+    speed[4000:5000] = np.nan
+    speed[5000:5500] = 4.0
+    lfp_time = np.arange(0, 20, 1 / 1000)
+    theta = pd.Series(np.angle(np.exp(1j * 2 * np.pi * 8.0 * lfp_time)), index=lfp_time)
+    cells = pd.DataFrame(
+        {mr.CELL: [0], "sort_group_id": 0, "unit_id": [0], "n_spikes_day": 0}
+    )
+    out = pr.theta_phase_modulation(
+        cells, [time[::7]], (*md.DAY, md.EPOCHS[0]), time, speed, theta
+    )
+    assert out["n_running_bins"].tolist() == [2500]
+
+
 @pytest.fixture
 def theta_time_axis():
     """10-second epoch at 500 Hz."""
@@ -335,11 +370,11 @@ def theta_time_axis():
 
 
 @pytest.fixture
-def theta_is_immobile(theta_time_axis):
+def theta_is_running(theta_time_axis):
     """Immobile most of the time, running from 4 s to 5 s."""
     speed = np.ones(len(theta_time_axis)) * 2.0
     speed[2000:2500] = 10.0
-    return pd.Series(speed, index=theta_time_axis) < 4.0
+    return pd.Series(speed, index=theta_time_axis) >= 4.0
 
 
 @pytest.fixture
@@ -362,18 +397,18 @@ def theta_spike_count(theta_time_axis):
 
 class TestFitThetaModulation:
     def test_returns_a_depth_and_a_phase(
-        self, theta_phase, theta_is_immobile, theta_spike_count
+        self, theta_phase, theta_is_running, theta_spike_count
     ):
         mod, phase = pr.fit_theta_modulation(
             theta_phase,
-            theta_is_immobile,
+            theta_is_running,
             theta_spike_count,
         )
         assert mod >= 0
         assert -np.pi <= phase <= np.pi
 
     def test_unmodulated_neuron_has_low_modulation(
-        self, theta_is_immobile, theta_time_axis
+        self, theta_is_running, theta_time_axis
     ):
         """A neuron with uniform firing should show weak theta modulation."""
         rng = np.random.default_rng(123)
@@ -386,7 +421,7 @@ class TestFitThetaModulation:
 
         mod, phase = pr.fit_theta_modulation(
             theta_phase,
-            theta_is_immobile,
+            theta_is_running,
             spike_count,
         )
         # A function returning a constant 0 would pass ``mod < 0.5`` on its
@@ -395,7 +430,7 @@ class TestFitThetaModulation:
         assert np.isfinite(phase)
 
     def test_the_regularized_theta_fit_is_statsmodels(
-        self, theta_phase, theta_is_immobile, theta_spike_count
+        self, theta_phase, theta_is_running, theta_spike_count
     ):
         """``theta_mod`` comes from the elastic net.
 
@@ -407,9 +442,9 @@ class TestFitThetaModulation:
         import statsmodels.api as sm
 
         modulation, preferred_phase = pr.fit_theta_modulation(
-            theta_phase, theta_is_immobile, theta_spike_count
+            theta_phase, theta_is_running, theta_spike_count
         )
-        joint_mask, design = pr.build_theta_design(theta_phase, theta_is_immobile)
+        joint_mask, design = pr.build_theta_design(theta_phase, theta_is_running)
         regularized = sm.GLM(
             theta_spike_count[joint_mask], design, family=sm.families.Poisson()
         ).fit_regularized(alpha=1e-20, L1_wt=0.0)

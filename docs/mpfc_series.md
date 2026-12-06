@@ -415,7 +415,8 @@ models use:
   each. Also split by the event's reward state (that of its visit's row nearest its start); the two kinds are
   the sets `E_swr` and `E_noswr`.
 - **The same around matched control windows** (`matched_windows`): one window per event, of the event's
-  duration, at a row's left edge in the event's own visit, inside one piece of the visit's rows, overlapping
+  duration (its samples times 2 ms: an event's end is its last sample, so one sample interval more than its
+  end less its start), at a row's left edge in the event's own visit, inside one piece of the visit's rows, overlapping
   no event of any set and no kernel window of one (each event's start - 250 ms to the later of its end and
   start + 250 ms). The onset is drawn uniformly over the legal row edges from a stream keyed by the seed, the
   day, the set, the epoch and the event. An event with no legal window is counted and listed with its reason;
@@ -427,7 +428,8 @@ models use:
   crowd or responses vary. No lag is dropped for few events. Reduced cell -> day -> animal by
   `mpfc_series_statistics`.
 - **Theta-phase modulation** (`theta_phase_modulation`): per cell of a day and epoch, a Poisson GLM on the
-  cosine and sine of the theta phase over the running bins, theta phase set to NaN in excluded time (the
+  cosine and sine of the theta phase over the running bins (head speed at or above 4 cm/s; a bin with no
+  speed is neither running nor immobile), theta phase set to NaN in excluded time (the
   design and its test are in `plain_responses.py`), keyed by the cell's day identity.
 
 The control windows: a window lies in the event's visit and in one piece of the series' rows; it keeps clear

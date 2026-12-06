@@ -12,6 +12,7 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.intervals import interval_mask
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from tests.support._content_series_tables import (
     event_arm_rows,
     port_experiences,
@@ -225,7 +226,11 @@ def _nonlocal_session():
     pe = s.port_experiences.copy()
     pe.loc[0, ["reward_on_time", "outcome_known_time"]] = 10.3
     pe.loc[2, ["reward_on_time", "outcome_known_time"]] = 30.7
-    listed = [(v, start, end - start, swr) for start, end, swr, v in events]
+    # an event's end is its last sample, so its duration is one sample
+    # interval more than end - start
+    listed = [
+        (v, start, end - start + DECODE_SAMPLE_S, swr) for start, end, swr, v in events
+    ]
     wells = pe["port"].astype(int).tolist()
     table = event_arm_rows(KEY, wells, pe["is_reward"].to_numpy(bool), pe, listed)
     # the current arm (the visit's well's arm) holds 0.6 of each event, the
@@ -287,13 +292,15 @@ def test_the_event_weights_are_the_content_and_rate_series_values():
     # rew at the start: pump of visit 0 at 10.3, of visit 2 at 30.7
     assert swr["rew"].tolist() == [1.0, 1.0, 0.0]
     assert noswr["rew"].tolist() == [1.0, 0.0]
-    # len: log duration less the median log duration of all six events (0.1 s)
-    np.testing.assert_allclose(
-        swr["len"], np.log(np.array([0.1, 0.15, 0.05]) / 0.1), atol=1e-6
-    )
-    np.testing.assert_allclose(
-        noswr["len"], np.log(np.array([0.1, 0.2]) / 0.1), atol=1e-6
-    )
+
+    # len: log duration less the median log duration of all six events; a
+    # duration is one sample interval more than end - start (the median
+    # event's is 0.1 s + a sample)
+    def length(spans):
+        return np.log((np.array(spans) + DECODE_SAMPLE_S) / (0.1 + DECODE_SAMPLE_S))
+
+    np.testing.assert_allclose(swr["len"], length([0.1, 0.15, 0.05]), atol=1e-6)
+    np.testing.assert_allclose(noswr["len"], length([0.1, 0.2]), atol=1e-6)
 
 
 def test_an_event_without_its_current_arm_row_is_refused():
