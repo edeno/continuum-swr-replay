@@ -18,7 +18,7 @@ THE DRAW (:func:`draw_response`). Each row's linear predictor is::
 
 and each event's expected shares are its softmax over the nine arms. The
 shares are drawn about them by the calibrated noise
-(``content_series_noise.CALIBRATED_NOISE`` of the kind, by event length).
+(``noise.CALIBRATED_NOISE`` of the kind, by event length).
 
 - The baseline of each session and arm is fit-free: the log of the arm's
   mean real share over the session's events in which it is another leaf arm
@@ -42,12 +42,12 @@ shares are drawn about them by the calibrated noise
   animal's rows where it applies (so that at the animal unit a role level's
   truth is its planted level plus the mean of the day deviations).
 - A slope is planted on its column's deviation within the event
-  (``content_series.within_event_deviation``: each leaf row less the mean of
+  (``design.within_event_deviation``: each leaf row less the mean of
   its event's leaf rows with a value; 0 on a trunk row and on a leaf row
   without a value), per SD of that deviation over the animal's leaf rows,
   ``size / SD * deviation``, as the model reads it; the uncertainty slope of
   ``joint:unc-visited`` the same over the visited other-leaf rows
-  (``content_series.WITHIN_EVENT_SLOPES``).
+  (``models.WITHIN_EVENT_SLOPES``).
 
 THE RANDOM STREAMS: the day deviations from the seed, the animal, the day and
 the kind; each session's visit deviations and its draws from the seed, the
@@ -109,10 +109,12 @@ from continuum_swr_replay.analysis.regression.support import MIN_UNITS
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from .. import content_cohort
 from .. import series_form as sf
-from . import content_series as cs
-from . import content_series_noise as cn
 from . import content_series_statistics as css
+from . import design as content_design
+from . import models as content_models
+from . import noise as cn
 
 __all__ = [
     "ANY_VARIANT",
@@ -299,33 +301,33 @@ def _rule_change(n: np.ndarray) -> np.ndarray:
 #: brief of 2026-12-02; not a measurement made here).
 UNCERTAINTY_VISITED_SIZE: dict[str, float] = {"SWR": 0.40, "No SWR": 0.20}
 
-#: Each planted question term, by its key in ``content_series.TERMS``: a
+#: Each planted question term, by its key in ``models.TERMS``: a
 #: level (``rew:cur``; the reward-effect curve over time since arrival is
 #: added to it), a slope per SD of the animal's leaf
 #: rows (value, uncertainty), a slope of a size per kind (the uncertainty on
 #: the visited other leaf arms) or a curve.
 EFFECTS: dict[str, float | dict[str, float] | Callable[[np.ndarray], np.ndarray]] = {
-    cs.REW_X_CUR_KEY: MODERATE,
-    cs.REWARD_EFFECT_KEY: _reward_curve,
-    cs.FAMILIARITY_KEY: _familiarity,
-    cs.HISTORY_KEY: _history,
-    cs.VALUE_KEY: -MODERATE,
-    cs.RECENCY_KEY: _recency,
-    cs.DRIFT_KEY: _drift,
-    cs.UNCERTAINTY_KEY: MODERATE,
-    cs.PATCH_SWITCH_KEY: _patch_switch,
-    cs.RULE_CHANGE_KEY: _rule_change,
-    cs.UNCERTAINTY_VISITED_KEY: UNCERTAINTY_VISITED_SIZE,
+    content_models.REW_X_CUR_KEY: MODERATE,
+    content_models.REWARD_EFFECT_KEY: _reward_curve,
+    content_models.FAMILIARITY_KEY: _familiarity,
+    content_models.HISTORY_KEY: _history,
+    content_models.VALUE_KEY: -MODERATE,
+    content_models.RECENCY_KEY: _recency,
+    content_models.DRIFT_KEY: _drift,
+    content_models.UNCERTAINTY_KEY: MODERATE,
+    content_models.PATCH_SWITCH_KEY: _patch_switch,
+    content_models.RULE_CHANGE_KEY: _rule_change,
+    content_models.UNCERTAINTY_VISITED_KEY: UNCERTAINTY_VISITED_SIZE,
 }
 
 #: Each count curve: its key -> its count column and where it applies
-#: (``content_series.COUNT_CURVES``).
-_COUNTS = {key: (count, applies) for key, count, applies in cs.COUNT_CURVES}
+#: (``models.COUNT_CURVES``).
+_COUNTS = {key: (count, applies) for key, count, applies in content_models.COUNT_CURVES}
 #: The slopes: their key -> the source column, the design column (the key of
 #: ``AnimalContext.slope_sd``) and the rows the deviation is over.
 _SLOPES = {
     key: (source, column, where)
-    for key, source, column, where in cs.WITHIN_EVENT_SLOPES
+    for key, source, column, where in content_models.WITHIN_EVENT_SLOPES
 }
 
 
@@ -363,43 +365,43 @@ SCENARIOS: dict[str, Scenario] = {
         "curve zero",
     ),
     "every_effect": Scenario(
-        tuple(k for k in EFFECTS if k in cs.MODELS["joint"].terms),
+        tuple(k for k in EFFECTS if k in content_models.MODELS["joint"].terms),
         "every term of the joint model (not the uncertainty: the lead's "
         "decision of 2026-12-03)",
     ),
     "familiarity_only": Scenario(
-        (cs.FAMILIARITY_KEY,),
+        (content_models.FAMILIARITY_KEY,),
         "the familiarity curve alone: do the recency curve, the patch-switch "
         "curve, the uncertainty slope, the history curve or the value slope "
         "show an effect that is not there?",
     ),
     "recency_only": Scenario(
-        (cs.RECENCY_KEY,),
+        (content_models.RECENCY_KEY,),
         "the recency curve alone: do the familiarity or the patch-switch curve "
         "show an effect that is not there?",
     ),
     "patch_switch_only": Scenario(
-        (cs.PATCH_SWITCH_KEY,),
+        (content_models.PATCH_SWITCH_KEY,),
         "the patch-switch curve alone: does the recency curve or the previous "
         "arm's level show an effect that is not there?",
     ),
     "history_only": Scenario(
-        (cs.HISTORY_KEY,),
+        (content_models.HISTORY_KEY,),
         "the reward-history curve alone: which of history and value does each "
         "model credit?",
     ),
     "value_only": Scenario(
-        (cs.VALUE_KEY,),
+        (content_models.VALUE_KEY,),
         "the value slope alone: which of history and value does each model credit?",
     ),
     "reward_curve_only": Scenario(
-        (cs.REWARD_EFFECT_KEY,),
+        (content_models.REWARD_EFFECT_KEY,),
         "the reward-effect curve alone, centered (the reward level zero): does "
         "the curve show its fall, the reward level stay at zero, and the "
         "arrival curve take none of it?",
     ),
     "uncertainty_only": Scenario(
-        (cs.UNCERTAINTY_VISITED_KEY,),
+        (content_models.UNCERTAINTY_VISITED_KEY,),
         "the uncertainty slope on the visited other leaf arms alone, of the size "
         "the real fits would need if uncertainty were the cause "
         "(UNCERTAINTY_VISITED_SIZE): does joint:unc-visited recover it, and how "
@@ -433,21 +435,23 @@ def _clip(values: np.ndarray, lo: float, hi: float) -> np.ndarray:
 
 
 def _arrival(t: np.ndarray) -> np.ndarray:
-    return arrival_curve(_clip(t, *sf.CLOCK_BASES[cs.ARRIVAL][:2]))
+    return arrival_curve(_clip(t, *sf.CLOCK_BASES[content_cohort.ARRIVAL][:2]))
 
 
 def _leaving(t: np.ndarray) -> np.ndarray:
-    return leaving_curve(_clip(t, *sf.CLOCK_BASES[cs.LEAVING][:2]))
+    return leaving_curve(_clip(t, *sf.CLOCK_BASES[content_cohort.LEAVING][:2]))
 
 
 def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
     """A planted curve on its raw axis, flat beyond the basis range."""
-    if key == cs.DRIFT_KEY:
+    if key == content_models.DRIFT_KEY:
         return lambda x: EFFECTS[key](_clip(x, *sf.DRIFT_BASIS[:2]))
-    if key == cs.REWARD_EFFECT_KEY:
-        return lambda x: EFFECTS[key](_clip(x, *sf.CLOCK_BASES[cs.ARRIVAL][:2]))
-    if key == cs.RECENCY_KEY:
-        return lambda x: EFFECTS[key](_clip(x, *cs.RECENCY_TRIALS))
+    if key == content_models.REWARD_EFFECT_KEY:
+        return lambda x: EFFECTS[key](
+            _clip(x, *sf.CLOCK_BASES[content_cohort.ARRIVAL][:2])
+        )
+    if key == content_models.RECENCY_KEY:
+        return lambda x: EFFECTS[key](_clip(x, *content_cohort.RECENCY_TRIALS))
     if key in _COUNTS:
         count = _COUNTS[key][0]
         return lambda x: EFFECTS[key](_clip(x, *sf.COUNT_BASES[count][:2]))
@@ -458,23 +462,31 @@ def _curve_of(key: str) -> Callable[[np.ndarray], np.ndarray]:
 #: row, the curve). Each is centered over the animal's rows where it applies,
 #: as the model's curve sums to zero over the unit's.
 _CENTERED: dict[str, tuple[str, Callable[[pd.DataFrame], np.ndarray], Callable]] = {
-    "arrival": (cs.CUR, lambda r: r[cs.ARRIVAL].to_numpy(dtype=float), _arrival),
-    "leaving": (cs.CUR, lambda r: r[cs.LEAVING].to_numpy(dtype=float), _leaving),
-    cs.REWARD_EFFECT_KEY: (
-        cs.REW_X_CUR,
-        lambda r: r[cs.ARRIVAL].to_numpy(dtype=float),
-        _curve_of(cs.REWARD_EFFECT_KEY),
+    "arrival": (
+        content_cohort.CUR,
+        lambda r: r[content_cohort.ARRIVAL].to_numpy(dtype=float),
+        _arrival,
     ),
-    cs.DRIFT_KEY: (
-        cs.CUR,
-        lambda r: r[cs.TRIAL].to_numpy(dtype=float),
-        _curve_of(cs.DRIFT_KEY),
+    "leaving": (
+        content_cohort.CUR,
+        lambda r: r[content_cohort.LEAVING].to_numpy(dtype=float),
+        _leaving,
+    ),
+    content_models.REWARD_EFFECT_KEY: (
+        content_cohort.REW_X_CUR,
+        lambda r: r[content_cohort.ARRIVAL].to_numpy(dtype=float),
+        _curve_of(content_models.REWARD_EFFECT_KEY),
+    ),
+    content_models.DRIFT_KEY: (
+        content_cohort.CUR,
+        lambda r: r[content_cohort.TRIAL].to_numpy(dtype=float),
+        _curve_of(content_models.DRIFT_KEY),
     ),
     # the visited other leaf arms only (decision C11)
-    cs.RECENCY_KEY: (
-        cs.OTH_VISITED,
-        lambda r: np.exp(r[cs.SINCE_VISIT].to_numpy(dtype=float)),
-        _curve_of(cs.RECENCY_KEY),
+    content_models.RECENCY_KEY: (
+        content_cohort.OTH_VISITED,
+        lambda r: np.exp(r[content_cohort.SINCE_VISIT].to_numpy(dtype=float)),
+        _curve_of(content_models.RECENCY_KEY),
     ),
 }
 
@@ -529,8 +541,12 @@ def _session_rng(seed: int, key: SessionKey, kind: str) -> np.random.Generator:
 
 def _baselines(rows: pd.DataFrame) -> np.ndarray:
     """One session's arm baselines (module docstring), shape (9,)."""
-    free = rows[cs.ROLE].isin((cs.REFERENCE_ROLE, "trunk")).to_numpy()
-    means = rows.loc[free].groupby(cs.ARM)[cs.RESPONSE].mean()
+    free = (
+        rows[content_cohort.ROLE]
+        .isin((content_cohort.REFERENCE_ROLE, "trunk"))
+        .to_numpy()
+    )
+    means = rows.loc[free].groupby(content_cohort.ARM)[content_cohort.RESPONSE].mean()
     share = np.full(len(ALL_ARMS), 1.0 / len(ALL_ARMS))
     share[means.index.to_numpy(dtype=int)] = means.to_numpy()
     return np.log(np.maximum(share, BASELINE_FLOOR))
@@ -545,10 +561,12 @@ def _one(sessions: Mapping[SessionKey, pd.DataFrame], column: str) -> str:
 
 def _slope_sd(sessions: Sequence[pd.DataFrame], key: str) -> float:
     """The SD (``ddof = 0``) over the rows a slope acts on in the sessions
-    of its column's deviation within the event (``content_series.unit_rows``)."""
+    of its column's deviation within the event (``design.unit_rows``)."""
     source, _, where = _SLOPES[key]
     on_leaf = [
-        cs.within_event_deviation(rows, source, where)[rows[where].to_numpy() == 1]
+        content_design.within_event_deviation(rows, source, where)[
+            rows[where].to_numpy() == 1
+        ]
         for rows in sessions
     ]
     on_leaf = np.concatenate(on_leaf) if on_leaf else np.array([])
@@ -573,7 +591,7 @@ def animal_context(
         If the sessions hold more than one animal or kind.
     """
     animal = _one(sessions, "animal")
-    kind = _one(sessions, cs.KIND)
+    kind = _one(sessions, content_cohort.KIND)
     pooled = pd.concat(list(sessions.values()), ignore_index=True)
     days = sorted({key[1] for key in sessions})
     deviation = {}
@@ -620,12 +638,14 @@ def term_values(
     ``arrival``, ``leaving`` and each planted key (the visit's deviation is
     drawn in :func:`draw_response`), shape ``(n_rows,)`` each."""
     key = tuple(str(rows[c].iloc[0]) for c in SESSION_COLUMNS)
-    role = rows[cs.ROLE].to_numpy()
+    role = rows[content_cohort.ROLE].to_numpy()
     deviation = context.day_deviation[key[1]]
     out = {
-        "baseline": context.baselines[key][rows[cs.ARM].to_numpy(dtype=int)],
+        "baseline": context.baselines[key][
+            rows[content_cohort.ARM].to_numpy(dtype=int)
+        ],
         "role": sum(ROLE_LEVELS[r] * (role == r) for r in ROLE_LEVELS),
-        "length": rows[cs.LEN].to_numpy(dtype=float)
+        "length": rows[content_cohort.LEN].to_numpy(dtype=float)
         * sum(
             LENGTH_SLOPES[context.kind][r] * (role == r)
             for r in LENGTH_SLOPES[context.kind]
@@ -640,20 +660,22 @@ def term_values(
             out[name] = _centered(name, rows, context)
         elif name in _SLOPES:
             source, _, where = _SLOPES[name]
-            deviation = cs.within_event_deviation(rows, source, where)
+            deviation = content_design.within_event_deviation(rows, source, where)
             out[name] = context.slope(name) * deviation
         elif name in _COUNTS:
             count, applies = _COUNTS[name]
             on = rows[applies].to_numpy() == 1
             n = rows[count].fillna(0.0).to_numpy(dtype=float)
             out[name] = np.where(on, _curve_of(name)(n), 0.0)
-        elif name == cs.HISTORY_KEY:
-            lags = rows[list(cs.ARM_REWARD_LAGS)].to_numpy(dtype=float)
+        elif name == content_models.HISTORY_KEY:
+            lags = rows[list(content_cohort.ARM_REWARD_LAGS)].to_numpy(dtype=float)
             out[name] = lags @ EFFECTS[name](np.asarray(sf.LAGS, dtype=float))
-        elif name == cs.REW_X_CUR_KEY:
-            out[name] = EFFECTS[name] * rows[cs.REW_X_CUR].to_numpy(dtype=float)
-        elif name == cs.FAMILIARITY_KEY:
-            visited = rows[list(cs.ARM_VISIT_LAGS)].to_numpy(dtype=float)
+        elif name == content_models.REW_X_CUR_KEY:
+            out[name] = EFFECTS[name] * rows[content_cohort.REW_X_CUR].to_numpy(
+                dtype=float
+            )
+        elif name == content_models.FAMILIARITY_KEY:
+            visited = rows[list(content_cohort.ARM_VISIT_LAGS)].to_numpy(dtype=float)
             out[name] = visited @ EFFECTS[name](np.asarray(sf.LAGS, dtype=float))
     return out
 
@@ -675,8 +697,8 @@ def _events(rows: pd.DataFrame) -> int:
         If the rows are not nine per event in the arms' order.
     """
     n = len(rows) // len(ALL_ARMS)
-    arms = rows[cs.ARM].to_numpy(dtype=int)
-    events = rows[cs.UNIT].to_numpy()
+    arms = rows[content_cohort.ARM].to_numpy(dtype=int)
+    events = rows[content_cohort.UNIT].to_numpy()
     if (
         len(rows) != n * len(ALL_ARMS)
         or not np.array_equal(arms, np.tile(ALL_ARMS, n))
@@ -715,9 +737,11 @@ def visit_deviation(rows: pd.DataFrame, *, seed: int, kind: str) -> np.ndarray:
     session's own stream (the same in every scenario)."""
     key = tuple(str(rows[c].iloc[0]) for c in SESSION_COLUMNS)
     rng = np.random.default_rng([int(seed), _hash(*key), _hash(kind), 2])
-    visits, visit = np.unique(rows[cs.VISIT].to_numpy(dtype=float), return_inverse=True)
+    visits, visit = np.unique(
+        rows[content_cohort.VISIT].to_numpy(dtype=float), return_inverse=True
+    )
     v = rng.normal(0.0, VISIT_SD[kind], (visits.size, len(ALL_ARMS)))
-    return v[visit, rows[cs.ARM].to_numpy(dtype=int)]
+    return v[visit, rows[content_cohort.ARM].to_numpy(dtype=int)]
 
 
 def draw_response(
@@ -742,7 +766,7 @@ def draw_response(
         The cohort's ``L0`` (``ContentCohort.reference_log_duration``): an
         event's duration is ``exp(len + L0)``.
     noise : NoiseParameters, optional
-        ``content_series_noise.CALIBRATED_NOISE`` of the kind when None.
+        ``noise.CALIBRATED_NOISE`` of the kind when None.
 
     Returns
     -------
@@ -762,12 +786,12 @@ def draw_response(
             deviation = visit_deviation(rows, seed=seed, kind=context.kind)
             eta = linear_predictor(rows, scenario, context) + deviation
             p = _softmax(eta)
-        log_length = rows[cs.LEN].to_numpy(dtype=float)[:: len(ALL_ARMS)]
+        log_length = rows[content_cohort.LEN].to_numpy(dtype=float)[:: len(ALL_ARMS)]
         duration = np.exp(log_length + reference_log_duration)
         shares = cn.draw_shares(
             p, duration, noise, _session_rng(seed, key, context.kind)
         )
-        out[key] = rows.assign(**{cs.RESPONSE: shares.ravel()})
+        out[key] = rows.assign(**{content_cohort.RESPONSE: shares.ravel()})
     return out
 
 
@@ -821,15 +845,15 @@ def _unit_truth(
             return 0.0
         return _mean_where(rows, _CENTERED[name][0], _centered(name, rows, context))
 
-    on_cur = sum(remainder(n) for n in ("arrival", "leaving", cs.DRIFT_KEY))
+    on_cur = sum(remainder(n) for n in ("arrival", "leaving", content_models.DRIFT_KEY))
     # the recency curve's remainder is a level of the visited other arms:
     # the familiarity curve holds it at lag 1 (every visited arm has a visit
     # 1 back, a never-visited arm none), not the role levels
-    on_visited = remainder(cs.RECENCY_KEY)
+    on_visited = remainder(content_models.RECENCY_KEY)
     values: dict[str, dict[str, float]] = {}
-    role = rows[cs.ROLE].to_numpy()
+    role = rows[content_cohort.ROLE].to_numpy()
     day_of = rows["session_date"].astype(str).to_numpy()
-    unit_of = rows[cs.UNIT].to_numpy()
+    unit_of = rows[content_cohort.UNIT].to_numpy()
     for name in ROLE_LEVELS:
         remainder_of_role = on_cur if name == "current" else 0.0
         # the days whose copy of the level the fit keeps (the support rule:
@@ -852,22 +876,26 @@ def _unit_truth(
             for d, level in by_day.items():
                 add_on_length_rows("day_levels", f"role_{name}", level, day=d)
     reward_level = (
-        float(EFFECTS[cs.REW_X_CUR_KEY]) if cs.REW_X_CUR_KEY in planted else 0.0
+        float(EFFECTS[content_models.REW_X_CUR_KEY])
+        if content_models.REW_X_CUR_KEY in planted
+        else 0.0
     )
     # rew:cur is the mean reward effect over the unit's rows with rew:cur 1:
     # the planted level plus the unit's mean of the curve centered over the
     # animal's rows (zero at the animal)
     values["rew:cur"] = dict.fromkeys(
-        css.SCALES, reward_level + remainder(cs.REWARD_EFFECT_KEY)
+        css.SCALES, reward_level + remainder(content_models.REWARD_EFFECT_KEY)
     )
     # the reward effect at each event's time since arrival, averaged over the
     # unit's events (each event's current-arm row once)
-    current_rows = rows[cs.CUR].to_numpy() == 1
+    current_rows = rows[content_cohort.CUR].to_numpy() == 1
     at_events = np.full(int(current_rows.sum()), reward_level)
-    if cs.REWARD_EFFECT_KEY in planted:
-        curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
-        at_events += curve(rows.loc[current_rows, cs.ARRIVAL].to_numpy(dtype=float))
-        at_events -= context.curve_center[cs.REWARD_EFFECT_KEY]
+    if content_models.REWARD_EFFECT_KEY in planted:
+        curve = _CENTERED[content_models.REWARD_EFFECT_KEY][2]
+        at_events += curve(
+            rows.loc[current_rows, content_cohort.ARRIVAL].to_numpy(dtype=float)
+        )
+        at_events -= context.curve_center[content_models.REWARD_EFFECT_KEY]
     values[css.REWARD_AT_EVENT_TIMES] = dict.fromkeys(
         css.SCALES, float(at_events.mean()) if at_events.size else np.nan
     )
@@ -876,13 +904,13 @@ def _unit_truth(
     # other's model is not the planted one, and its slope has no closed form
     # (NaN)
     other_form = {
-        cs.UNCERTAINTY_KEY: cs.UNCERTAINTY_VISITED_KEY,
-        cs.UNCERTAINTY_VISITED_KEY: cs.UNCERTAINTY_KEY,
+        content_models.UNCERTAINTY_KEY: content_models.UNCERTAINTY_VISITED_KEY,
+        content_models.UNCERTAINTY_VISITED_KEY: content_models.UNCERTAINTY_KEY,
     }
     for estimand, key in (
-        ("value_arm", cs.VALUE_KEY),
-        ("uncert_arm", cs.UNCERTAINTY_KEY),
-        ("uncert_visited_arm", cs.UNCERTAINTY_VISITED_KEY),
+        ("value_arm", content_models.VALUE_KEY),
+        ("uncert_arm", content_models.UNCERTAINTY_KEY),
+        ("uncert_visited_arm", content_models.UNCERTAINTY_VISITED_KEY),
     ):
         raw = context.slope(key) if key in planted else 0.0
         if other_form.get(key) in planted:
@@ -893,8 +921,8 @@ def _unit_truth(
     # every term, its truth is the same in every model that has it
     values["evidence_visited_arm"] = dict.fromkeys(css.SCALES, 0.0)
     for estimand, key in (
-        ("after_patch_switch", cs.PATCH_SWITCH_KEY),
-        ("after_rule_change", cs.RULE_CHANGE_KEY),
+        ("after_patch_switch", content_models.PATCH_SWITCH_KEY),
+        ("after_rule_change", content_models.RULE_CHANGE_KEY),
     ):
         count, applies = _COUNTS[key]
         on = rows[applies].to_numpy() == 1
@@ -908,8 +936,8 @@ def _unit_truth(
     # and the visit deviation drawn per kind), so the other kind's previous
     # event carries nothing; within a kind, events of a visit are
     # independent given the model only without a visit deviation
-    values[cs.PREV_OTHER] = dict.fromkeys(css.SCALES, 0.0)
-    values[cs.PREV_SELF] = dict.fromkeys(
+    values[content_models.PREV_OTHER] = dict.fromkeys(css.SCALES, 0.0)
+    values[content_models.PREV_SELF] = dict.fromkeys(
         css.SCALES, 0.0 if VISIT_SD[context.kind] == 0 else np.nan
     )
     # the leaving contrast: the planted leaving curve at the two times (its
@@ -926,11 +954,11 @@ def _unit_truth(
             )
 
     for clock, name, curve in (
-        (cs.ARRIVAL, "arrival", _arrival),
-        (cs.LEAVING, "leaving", _leaving),
+        (content_cohort.ARRIVAL, "arrival", _arrival),
+        (content_cohort.LEAVING, "leaving", _leaving),
     ):
         grid = sf.clock_grid(clock, settings)
-        mean = _mean_where(rows, cs.CUR, curve(_CENTERED[name][1](rows)))
+        mean = _mean_where(rows, content_cohort.CUR, curve(_CENTERED[name][1](rows)))
         add_on_length_rows("clock_curves", clock, curve(grid) - mean, grid)
         # the current arm's level plus the curve (each on the length rows)
         add_on_length_rows(
@@ -939,50 +967,58 @@ def _unit_truth(
             current_level + curve(grid) - mean,
             grid,
         )
-    grid = sf.clock_grid(cs.ARRIVAL, settings)
+    grid = sf.clock_grid(content_cohort.ARRIVAL, settings)
     effect = np.full(grid.size, reward_level)
-    if cs.REWARD_EFFECT_KEY in planted:
-        curve = _CENTERED[cs.REWARD_EFFECT_KEY][2]
-        effect += curve(grid) - context.curve_center[cs.REWARD_EFFECT_KEY]
-    add_on_length_rows("reward_effect_curves", cs.ARRIVAL, effect, grid)
+    if content_models.REWARD_EFFECT_KEY in planted:
+        curve = _CENTERED[content_models.REWARD_EFFECT_KEY][2]
+        effect += curve(grid) - context.curve_center[content_models.REWARD_EFFECT_KEY]
+    add_on_length_rows("reward_effect_curves", content_cohort.ARRIVAL, effect, grid)
     # joint:value-smooth's curve against value 0.5: the planted value slope
     # is a straight line on the value (its event's mean cancels)
     value_grid = np.asarray(sf.VALUE_GRID, dtype=float)
-    value_slope = context.slope(cs.VALUE_KEY) if cs.VALUE_KEY in planted else 0.0
+    value_slope = (
+        context.slope(content_models.VALUE_KEY)
+        if content_models.VALUE_KEY in planted
+        else 0.0
+    )
     add_on_length_rows(
         "value_curves",
-        cs.VALUE_ARM,
+        content_cohort.VALUE_ARM,
         value_slope * (value_grid - sf.VALUE_REFERENCE),
         value_grid,
     )
     trials = sf.drift_grid()
     drift = np.zeros(trials.size)
-    if cs.DRIFT_KEY in planted:
-        curve = _curve_of(cs.DRIFT_KEY)
+    if content_models.DRIFT_KEY in planted:
+        curve = _curve_of(content_models.DRIFT_KEY)
         drift = curve(trials) - _mean_where(
-            rows, cs.CUR, curve(rows[cs.TRIAL].to_numpy(dtype=float))
+            rows,
+            content_cohort.CUR,
+            curve(rows[content_cohort.TRIAL].to_numpy(dtype=float)),
         )
-    add_on_length_rows("drift_curves", cs.TRIAL, drift, trials)
+    add_on_length_rows("drift_curves", content_cohort.TRIAL, drift, trials)
     lags = np.asarray(sf.LAGS, dtype=float)
     history = (
-        EFFECTS[cs.HISTORY_KEY](lags)
-        if cs.HISTORY_KEY in planted
+        EFFECTS[content_models.HISTORY_KEY](lags)
+        if content_models.HISTORY_KEY in planted
         else np.zeros(lags.size)
     )
     familiar = (
-        EFFECTS[cs.FAMILIARITY_KEY](lags)
-        if cs.FAMILIARITY_KEY in planted
+        EFFECTS[content_models.FAMILIARITY_KEY](lags)
+        if content_models.FAMILIARITY_KEY in planted
         else np.zeros(lags.size)
     )
     familiar = familiar + np.where(lags == 1.0, on_visited, 0.0)
     add("familiarity_curves", "lag", familiar, lags)
     add_on_length_rows("lag_curves", "lag", history, lags)
-    grid = np.asarray(cs.RECENCY_GRID, dtype=float)
+    grid = np.asarray(content_design.RECENCY_GRID, dtype=float)
     recency = np.zeros(grid.size)
-    if cs.RECENCY_KEY in planted:
-        curve = _curve_of(cs.RECENCY_KEY)
+    if content_models.RECENCY_KEY in planted:
+        curve = _curve_of(content_models.RECENCY_KEY)
         recency = curve(grid) - _mean_where(
-            rows, cs.OTH_VISITED, curve(_CENTERED[cs.RECENCY_KEY][1](rows))
+            rows,
+            content_cohort.OTH_VISITED,
+            curve(_CENTERED[content_models.RECENCY_KEY][1](rows)),
         )
     add("recency_curves", "trials_since_last_visit", recency, grid)
     counts = np.asarray(sf.COUNT_GRID[:-1], dtype=float)
@@ -1127,7 +1163,7 @@ def truth_table(
         context = animal_context(sessions, seed=seed)
     elif (context.animal, context.kind) != (
         _one(sessions, "animal"),
-        _one(sessions, cs.KIND),
+        _one(sessions, content_cohort.KIND),
     ):
         raise ValueError("the context is of another animal or kind")
     parts = []

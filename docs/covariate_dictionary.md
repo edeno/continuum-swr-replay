@@ -3,7 +3,7 @@
 Single source of truth for how each behavioral covariate of the canonical tables is
 defined, and which model reads it. The models that read these covariates are the
 rate series (`visit_rate.MODELS`, [rate_series.md](rate_series.md)) and the content
-series (`content_series.MODELS`, [content_series.md](content_series.md)); the mPFC
+series (`content.models.MODELS`, [content_series.md](content_series.md)); the mPFC
 series' terms are in [mpfc_series.md](mpfc_series.md). A covariate that no model
 reads is marked "not used by a model now; kept in the table". Agreed decisions D1–D5 (2026-06-29) are
 recorded at the end.
@@ -74,7 +74,7 @@ never-visited leaf arms are `0.0` plus
 | `task_reward_probability_patch_mean_gap_best_vs_second` | nominal **patch**-level best-minus-second-best: the gap between the highest and second-highest patch mean p(reward). Always >= 0; a global scalar per trial, entered as a main effect only (never `× is_current_patch`) | scalar | `qvals_table` (nominal schedule) | not used by a model now; kept in the table |
 | `task_reward_probability_candidate_arm` | nominal contingency p(reward) of each candidate arm | candidate arm | `qvals_table` | not used by a model now; kept in the table |
 | `reward_belief_mean_chosen_arm_preoutcome` | Beta-model reward-probability belief selected at the realized destination arm; the belief state itself precedes the outcome, but selecting this scalar requires the choice to be known | scalar | behavior model (`qvals_table`, `beta_stable_withleaf`) | the rate series' `value`, `rew:value` and `s(value)` (`visit_rate.MODELS`; its variance, `reward_belief_variance_chosen_arm_preoutcome`, is `uncert`) |
-| `reward_belief_mean_candidate_arm_preoutcome` | Beta-model reward-probability belief mean for each candidate arm | candidate arm | behavior model (`beta_stable_withleaf`) | the content series' `value_arm` and `s(value_arm)` (`content_series.MODELS`; its variance, `reward_belief_variance_candidate_arm_preoutcome`, is `uncert_arm` and `uncert_visited_arm`) |
+| `reward_belief_mean_candidate_arm_preoutcome` | Beta-model reward-probability belief mean for each candidate arm | candidate arm | behavior model (`beta_stable_withleaf`) | the content series' `value_arm` and `s(value_arm)` (`content.models.MODELS`; its variance, `reward_belief_variance_candidate_arm_preoutcome`, is `uncert_arm` and `uncert_visited_arm`) |
 | `leaky_q_value_diff` | pre-update leaky-Q best-minus-second **margin** at the most recently arrived physical movement destination (α=0.3); every earlier observed port outcome updates the state | scalar | `canonical_port_value_history` | not used by a model now; kept in the table |
 
 Migration note: the two event-arm value columns were renamed 2026-08-21 to
@@ -217,7 +217,7 @@ interaction when a within-stop content effect is tested.
 
 ## C. The covariates the series read
 
-| covariate | rate series (`visit_rate.MODELS`) | content series (`content_series.MODELS`) |
+| covariate | rate series (`visit_rate.MODELS`) | content series (`content.models.MODELS`) |
 |---|---|---|
 | `reward_belief_mean_chosen_arm_preoutcome` | `value`, `rew:value`, `s(value)` | — |
 | `reward_belief_variance_chosen_arm_preoutcome` | `uncert` | — |
@@ -780,7 +780,7 @@ clock; both are NaN for a bout with no completed trial, e.g. a pre-trial stop):
   non-SWR events. Cataloged in `definitions.py`; no table or model makes them
   now (the choice dataset that did was retired on 2026-12-05).
 
-`arm_fraction` is the content series' response (`content_series.py`): each
+`arm_fraction` is the content series' response (`content/models.py`): each
 event contributes one observation of unit mass. `arm_count_hard` /
 `patch_count_hard` weight an event by its number of decoded timebins; no model
 reads them now.

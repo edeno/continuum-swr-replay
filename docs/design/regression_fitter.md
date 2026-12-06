@@ -453,7 +453,7 @@ their terms by this rule.
 
 **Baselines.** A model declares its baseline terms to `build_design` (`baseline`): the
 intercept or a category (the rate models' intercept, the content models' arm category;
-stated in each series' module, `visit_rate` and `content_series`). In a fit of several sessions
+stated in each series' module, `visit_rate` and `content.models`). In a fit of several sessions
 (`Design.for_sessions`) each is copied for each session, zero on the other sessions' rows:
 the intercept becomes one 0/1 column per session, each coded level of a category one
 column per session, so each session keeps the reference level. A copy is named
@@ -1607,7 +1607,7 @@ runner `run_simulations.py` and the declared-penalty scenario list
 were retired on 2026-12-05 (`docs/history/2026-12-retired-model-families.md`). The
 series are simulated by their own runners, on the real rows and by the real fit: the rate
 series by `replay_models/rate/simulated_response.py` and `forward_draw.py`, the content
-series by `replay_models/content/content_series_simulation.py`, the mPFC series by
+series by `replay_models/content/simulation.py`, the mPFC series by
 `replay_models/mpfc/mpfc_series_simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
 coverage of the interval rule over animals is checked by

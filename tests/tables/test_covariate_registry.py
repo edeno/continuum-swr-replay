@@ -133,13 +133,15 @@ def test_fitted_model_specs_do_not_reference_legacy_names() -> None:
     (Until 2026-12-05 this read the retired content, patch and choice ladders.)"""
     import re
 
-    from continuum_swr_replay.analysis.replay_models.content import content_series
+    from continuum_swr_replay.analysis.replay_models.content import (
+        models as content_models,
+    )
     from continuum_swr_replay.analysis.replay_models.rate import visit_rate
 
     settings = visit_rate.VisitRateSettings()
     executable = [
         column
-        for series in (visit_rate, content_series)
+        for series in (visit_rate, content_models)
         for model in series.MODELS
         for column in visit_rate.timing_atoms(series.model_terms(model, settings))
     ]

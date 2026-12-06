@@ -1274,47 +1274,17 @@ Reference cases of the shared regression fitter, and the rule that compares them
 
 `plain`, `differences`, `run`
 
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series.py`
-
-The content series: which arms a non-local event represents, one model for each question.
-
-`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `recency_grid_cells`, `axis_counts`, `ContentSeriesFit`, `fit_content_series`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_checks.py`
+### `src/continuum_swr_replay/analysis/replay_models/content/checks.py`
 
 The goodness-of-fit checks of a fitted model of the content series.
 
 `fitted_rows`, `clustered_ratio`, `CellAxis`, `residual_axes`, `cell_differences`, `calibration`, `dispersion`, `event_dependence`, `successive_overlap`, `summarize_successive_overlap`, `pair_class`, `arm_dependence`, `ContentChecks`, `content_checks`
 
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_comparison.py`
+### `src/continuum_swr_replay/analysis/replay_models/content/comparison.py`
 
 The held-out log likelihood of the models of the content series, and the gains.
 
 `compared_models`, `event_folds`, `score_events`, `heldout_scores`, `heldout_gains`, `gain_summary`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_family.py`
-
-The content series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["content"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/content/``) run.
-
-`make_plan`, `cohort_piece`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_noise.py`
-
-The noise of the content series' simulated shares, calibrated to the real events' concentration.
-
-`NoiseParameters`, `n_bins`, `draw_shares`, `length_bin_labels`, `concentration_statistics`, `concentration_sd`, `calibrate_noise`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_readings.py`
-
-The read stage's tables of a stored content series fit, and the comparison of the two full models over the summaries: the content series' readings that its runner (``series_runner``, ``scripts/replay_models/content/``) reaches.
-
-`reading_tables`, `fitted_share_tables`, `share_tables`, `model_comparisons`
-
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_simulation.py`
-
-A simulated response for the content series: each event's nine shares drawn on the real rows from a planted truth.
-
-`arrival_curve`, `leaving_curve`, `Scenario`, `AnimalContext`, `animal_context`, `term_values`, `linear_predictor`, `expected_shares`, `visit_deviation`, `draw_response`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_statistics.py`
 
@@ -1328,11 +1298,53 @@ Content-weighted rates: the observed event rate split by what the events represe
 
 `match_events_to_bins`, `content_weighted_rates`, `summarize_content_weighted_rates`
 
+### `src/continuum_swr_replay/analysis/replay_models/content/design.py`
+
+The content series' rows and design: what turns the cohort rows into one unit's rows and columns and its design (the models are ``models``, the fit ``fit``).
+
+`previous_event_shares`, `with_previous_events`, `FittedCohort`, `fitted_cohort`, `within_event_deviation`, `value_within_event`, `event_columns`, `unit_rows`, `refuse_event_level_columns`, `reference_arms`, `build_content_design`, `recency_grid_cells`, `axis_counts`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/family.py`
+
+The content series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["content"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/content/``) run.
+
+`make_plan`, `cohort_piece`, `content_fit`, `content_fit_family`, `save_content_fit`, `load_content_fit`, `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `rate_summaries`, `summaries`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/fit.py`
+
+The content series' fit: one model of one kind in every unit of the fit (:func:`fit_content_series`, :class:`ContentSeriesFit`), by the shared fitter.
+
+`ContentSeriesFit`, `fit_content_series`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/models.py`
+
+The content series: which arms a non-local event represents, one model for each question.
+
+`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/noise.py`
+
+The noise of the content series' simulated shares, calibrated to the real events' concentration.
+
+`NoiseParameters`, `n_bins`, `draw_shares`, `length_bin_labels`, `concentration_statistics`, `concentration_sd`, `calibrate_noise`
+
 ### `src/continuum_swr_replay/analysis/replay_models/content/plain_shares.py`
 
 Observed content shares over a visit's clocks: the model-free companion of the reward-effect curve.
 
 `arm_classes`, `event_class_shares`, `share_cells`, `observed_shares`, `summarize_observed_shares`, `first_cell_ends`, `merge_first_cells`, `stacked_class_shares`, `mean_class_arms`, `even_class_share`, `drawn_first_cell_ends`, `merge_drawn_first_cells`, `class_share_in_cell`, `recency_cells`, `observed_recency_shares`, `summarize_observed_recency_shares`, `previous_arm_ratio`, `summarize_previous_arm_ratio`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/readings.py`
+
+The read stage's tables of a stored content series fit, and the comparison of the two full models over the summaries: the content series' readings that its runner (``series_runner``, ``scripts/replay_models/content/``) reaches.
+
+`reading_tables`, `fitted_share_tables`, `share_tables`, `model_comparisons`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/simulation.py`
+
+A simulated response for the content series: each event's nine shares drawn on the real rows from a planted truth.
+
+`arrival_curve`, `leaving_curve`, `Scenario`, `AnimalContext`, `animal_context`, `term_values`, `linear_predictor`, `expected_shares`, `visit_deviation`, `draw_response`, `truth_table`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content_cohort.py`
 
@@ -1534,7 +1546,7 @@ The held-out comparison of a series' models: one harness for every family.
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
-The form both behavior model series share: the rate series (``rate.visit_rate``) and the content series (``content.content_series``).
+The form both behavior model series share: the rate series (``rate.visit_rate``) and the content series (``content.models``).
 
 `VisitRateSettings`, `TermDefinition`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 

@@ -99,7 +99,7 @@ The Part 3 model runners are under `replay_models/`, one folder per subpackage o
 `analysis/replay_models/`. Their scripts run the stages of the series' runner
 (`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`). Each family registers itself from its analysis package
 (`analysis/replay_models/rate/rate_series_family.py`,
-`analysis/replay_models/content/content_series_family.py`,
+`analysis/replay_models/content/family.py`,
 `analysis/replay_models/mpfc/mpfc_series_family.py`); `analysis/replay_models/families/`
 imports the three, so that every series script, which imports it, knows every family.
 - `launch_series.py` — runs a run's stages in tmux, for every family (rate, content, mPFC), with a number of CPU workers (each pinned to its cores) or one worker per listed GPU; prints what it will run and starts only with `--go`.

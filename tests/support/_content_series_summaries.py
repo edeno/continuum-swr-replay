@@ -16,14 +16,16 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_checks as checks,
+    checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import (
     content_weighted_rates as cwr,
 )
+from continuum_swr_replay.analysis.replay_models.content import design as content_design
+from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENCE
 from tests.support._rate_series_summaries import (
@@ -265,9 +267,11 @@ def summary_tables() -> dict[str, pd.DataFrame]:
 
     arrival = np.geomspace(0.1, 20, 8)
     leaving = np.geomspace(0.01, 3, 8)
-    clocks = _curve_tables("clock_curves", "point", arrival, kinds(axis=cs.ARRIVAL))
+    clocks = _curve_tables(
+        "clock_curves", "point", arrival, kinds(axis=content_cohort.ARRIVAL)
+    )
     for name, table in _curve_tables(
-        "clock_curves", "point", leaving, kinds(axis=cs.LEAVING)
+        "clock_curves", "point", leaving, kinds(axis=content_cohort.LEAVING)
     ).items():
         clocks[name] = pd.concat([clocks[name], table], ignore_index=True)
     shares, rates, recency = _observed_shares(), _content_rates(), _recency()
@@ -277,10 +281,10 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     # the level plus the clock's curve), each clock named in ``axis``, as
     # ``clock_curves``
     current = _curve_tables(
-        "current_arm_clock_curves", "point", arrival, kinds(axis=cs.ARRIVAL)
+        "current_arm_clock_curves", "point", arrival, kinds(axis=content_cohort.ARRIVAL)
     )
     for name, table in _curve_tables(
-        "current_arm_clock_curves", "point", leaving, kinds(axis=cs.LEAVING)
+        "current_arm_clock_curves", "point", leaving, kinds(axis=content_cohort.LEAVING)
     ).items():
         current[name] = pd.concat([current[name], table], ignore_index=True)
     tables = {
@@ -305,8 +309,8 @@ def summary_tables() -> dict[str, pd.DataFrame]:
                 ("role_current", "per_raw_unit", "joint"),
                 ("role_previous", "per_raw_unit", "joint"),
                 ("rew_at_event_times", "per_raw_unit", "joint"),
-                (cs.PREV_SELF, "per_raw_unit", "joint:prev"),
-                (cs.PREV_OTHER, "per_raw_unit", "joint:prev"),
+                (content_models.PREV_SELF, "per_raw_unit", "joint:prev"),
+                (content_models.PREV_OTHER, "per_raw_unit", "joint:prev"),
                 ("leaving_quarter_s_vs_2_s", "per_raw_unit", "joint"),
                 ("value_arm", "per_raw_unit", "joint"),
                 ("value_arm", "per_raw_unit", "Q-value"),
@@ -337,7 +341,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
         **_curve_tables(
             "recency_curves",
             "point",
-            np.asarray(cs.RECENCY_GRID, dtype=float),
+            np.asarray(content_design.RECENCY_GRID, dtype=float),
             kinds(axis="trials_since_last_visit"),
         ),
         "observed_recency_shares__over_animals__animal": (
@@ -349,7 +353,7 @@ def summary_tables() -> dict[str, pd.DataFrame]:
     }
     # the recency curve's rows per point, as the real table has them: no
     # visited other-leaf arm is 2 trials since its last visit (the current arm
-    # is 1, the previous arm 2; ``content_series.RECENCY_GRID``)
+    # is 1, the previous arm 2; ``content.design.RECENCY_GRID``)
     recency_units = tables["recency_curves"]
     tables["recency_curves"] = recency_units.assign(
         rows=np.where(recency_units["point"] == 2, 0, 100)
@@ -384,10 +388,10 @@ def heldout_tables(terms) -> dict[str, pd.DataFrame]:
     """The held-out gains of each comparison of ``terms`` (label and its
     comparisons, each with its marker), each animal's ``0.002 (i + 1)`` nats
     per event, and their summary over the animals with the question the
-    series declares for it (``content_series_comparison.COMPARISONS``); the
+    series declares for it (``content.comparison.COMPARISONS``); the
     stage marked partial."""
     from continuum_swr_replay.analysis.replay_models.content import (
-        content_series_comparison as csc,
+        comparison as csc,
     )
 
     questions = {c.name: c.question for c in csc.COMPARISONS}

@@ -1,5 +1,5 @@
 """The ``read`` stage's fitted shares: the model's predicted share of each
-row made into the observed shares' cells (``content_series_readings
+row made into the observed shares' cells (``content.readings
 .fitted_share_tables``)."""
 
 from __future__ import annotations
@@ -7,13 +7,14 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_checks as checks,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_readings as read,
+    checks,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
+from continuum_swr_replay.analysis.replay_models.content import (
+    readings as read,
+)
 from tests.analysis.replay_models.content.test_plain_shares import _hand_session
 
 
@@ -22,14 +23,11 @@ def _with_recency(rows):
     carry: every other leaf arm is another well arm (``oth`` 1), visited 3
     trials before (``log`` of it), the arm 2 never."""
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
 
-    oth = (rows[cs.ROLE] == "other_leaf").to_numpy(dtype=float)
-    never = oth * (rows[cs.ARM] == 2).to_numpy(dtype=float)
+    oth = (rows[cc.ROLE] == "other_leaf").to_numpy(dtype=float)
+    never = oth * (rows[cc.ARM] == 2).to_numpy(dtype=float)
     return rows.assign(
-        **{cc.OTH: oth, cc.NEVER_X_OTH: never, cs.SINCE_VISIT: oth * np.log(3.0)}
+        **{cc.OTH: oth, cc.NEVER_X_OTH: never, cc.SINCE_VISIT: oth * np.log(3.0)}
     )
 
 
@@ -41,11 +39,7 @@ def _fitted(predicted):
 
 
 def test_the_fitted_tables_equal_the_observed_when_the_prediction_is_the_share():
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
-
-    tables = read.fitted_share_tables(_fitted(lambda r: r[cs.RESPONSE]))
+    tables = read.fitted_share_tables(_fitted(lambda r: r[content_cohort.RESPONSE]))
     key = ("a1", "20200101", "02_r1")
     rows = _with_recency(_hand_session()).assign(
         animal="a1", session_date="20200101", epoch="02_r1"
@@ -82,9 +76,6 @@ def test_the_fitted_recency_shares_are_the_recency_cells_of_the_prediction():
     the fit's rows with the predicted share in place of the observed one
     (the same cells, rows and minimum), ``fit_by`` "animal"; with the
     prediction the observed share, the observed table."""
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
 
     key = ("a1", "20200101", "02_r1")
     rows = _with_recency(_hand_session()).assign(
@@ -92,11 +83,11 @@ def test_the_fitted_recency_shares_are_the_recency_cells_of_the_prediction():
     )
     observed = ps.observed_recency_shares({key: rows}).assign(fit_by="animal")
     assert observed["rows"].sum() > 0
-    same = read.fitted_share_tables(_fitted(lambda r: r[cs.RESPONSE]))
+    same = read.fitted_share_tables(_fitted(lambda r: r[content_cohort.RESPONSE]))
     pd.testing.assert_frame_equal(same["fitted_recency_shares"], observed)
-    half = read.fitted_share_tables(_fitted(lambda r: 0.5 * r[cs.RESPONSE]))
+    half = read.fitted_share_tables(_fitted(lambda r: 0.5 * r[content_cohort.RESPONSE]))
     expected = ps.observed_recency_shares(
-        {key: rows.assign(**{checks.PREDICTED: 0.5 * rows[cs.RESPONSE]})},
+        {key: rows.assign(**{checks.PREDICTED: 0.5 * rows[content_cohort.RESPONSE]})},
         share=checks.PREDICTED,
     ).assign(fit_by="animal")
     pd.testing.assert_frame_equal(half["fitted_recency_shares"], expected)

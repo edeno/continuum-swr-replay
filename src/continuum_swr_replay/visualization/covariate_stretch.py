@@ -16,7 +16,7 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay import paths
-from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
@@ -201,7 +201,7 @@ def read_content_stretch(
             swr, no_swr = cohort(key[0])
             stretch = diagram.stretch_of(swr[key].rows, no_swr[key].rows, window)
             rows = inputs[key][0]
-            rows = rows[rows[cs.VISIT].isin(window[diagram.vr.UNIT])]
+            rows = rows[rows[content_cohort.VISIT].isin(window[diagram.vr.UNIT])]
             record = {
                 "criteria": settings.criteria(),
                 "relaxed": relaxed,
