@@ -10,8 +10,8 @@ import pickle
 import numpy as np
 import pytest
 
+from continuum_swr_replay.analysis.regression import design as regression_design
 from continuum_swr_replay.analysis.regression import sessions as fitter
-from continuum_swr_replay.analysis.regression import terms
 from continuum_swr_replay.analysis.regression.collinearity import NOT_ASKED
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
@@ -95,14 +95,14 @@ def test_fits_on_a_prepared_cohort_are_those_of_the_plain_cohort(
     cache = rate_models.DesignCache()
     prepared = {k: rate_fit.prepare_cohort(cohorts[k], cache=cache) for k in KINDS}
     computed = []
-    values = terms._Built._values
+    values = regression_design._Built._values
 
     def counted(self, *a, **k):
         computed.append(self.name)
         return values(self, *a, **k)
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(terms._Built, "_values", counted)
+        patch.setattr(regression_design._Built, "_values", counted)
         for model in order:
             for kind in KINDS:
                 start = len(computed)

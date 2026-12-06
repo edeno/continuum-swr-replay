@@ -8,7 +8,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.regression.terms import Slope, build_design
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
+from continuum_swr_replay.analysis.regression.terms import (
+    Slope,
+)
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 

@@ -139,12 +139,14 @@ def test_unit_values_and_estimate_of_records() -> None:
     """The records of a fit at each unit give their values indexed by the
     unit key (``FitRecord.unit_key``); the estimate alone equals the
     summary's."""
+    from continuum_swr_replay.analysis.regression.design import (
+        build_design,
+    )
     from continuum_swr_replay.analysis.regression.likelihoods import Poisson
     from continuum_swr_replay.analysis.regression.sessions import fit_sessions
     from continuum_swr_replay.analysis.regression.terms import (
         Offset,
         Slope,
-        build_design,
     )
 
     from .conftest import rate_rows

@@ -17,7 +17,8 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
 | `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
-| `terms.py` | the model terms, the design they build on the pooled rows (a smooth's constraint on those rows), the names of terms and coefficients, the standardization and the design check |
+| `terms.py` | the model terms (the specifications a model is written with), the names of terms and coefficients, and the columns a term reads |
+| `design.py` | the design the terms build on the pooled rows (bases, a smooth's constraint on those rows, the penalty blocks, the copies of baselines and per-day levels), the standardization and the design check |
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
 | `support.py` | the support rule (the row rule for an inactive level is applied in `sessions.py`) and the guard that a tested coefficient carries a penalty |
 | `sessions.py` | the fitting loop, one fit for each unit of the fit, and the row rule for an inactive level |
@@ -432,7 +433,7 @@ rate.
 ## Terms and their names
 
 A model is a list of terms (`terms.py`: `Smooth`, `LinearFunctional`, `Category`, `Slope`,
-`Offset`) and, for the diagonal families, an intercept. `build_design` computes once,
+`Offset`) and, for the diagonal families, an intercept. `build_design` (`design.py`) computes once,
 from the pooled rows of the model and kind, what every session shares: the knots, the
 sum-to-zero constraints, the penalty blocks and the standardizations. `Design.build`
 maps a set of rows to its design matrix and offset, with NaN where a value read is
@@ -502,7 +503,7 @@ coefficient is in the unit the convention reports: a 0/1 column enters as it is 
 from 0 to 1), and a continuous column enters divided by its pooled SD (centered first
 when it is by a category), so its coefficient is per pooled SD and the prior SD is too.
 A covariate given in units 1000 times larger builds the same column
-(`test_terms.py::test_the_penalty_acts_in_the_reported_unit`). Under the Gaussian the
+(`test_design.py::test_the_penalty_acts_in_the_reported_unit`). Under the Gaussian the
 penalty is on the scale of the residual sum of squares, so the prior SD is in units of
 the residual SD. There a penalized category, a penalized slope of a covariate of mean near 100 and SD
 near 50, a penalized slope by the category and a penalized 0/1 slope equal the ridge
@@ -537,7 +538,7 @@ visits; `test_sessions.py`):
 
 Each covariate has one scale and one centering reference, computed once over the pooled
 rows of every level on which any slope of the design reads it, so that "per SD" means
-the same for every term of the covariate. The rule is in `terms.py`'s docstring
+the same for every term of the covariate. The rule is in `design.py`'s docstring
 (`standardization`); the record holds, per covariate, its SD, `ddof` (0), its reference
 and the terms centered at it.
 
@@ -548,7 +549,7 @@ whose values are all very small ends at the step limit. A term's size is its lar
 absolute value over the rows, a smooth's columns measured together; the threshold is
 `SMALLEST_COLUMN_SIZE = 1e-2`. On the pooled rows that are not missing, a term below it is
 the caller's error and `build_design` refuses it; in one session it fails the support
-rule there. The rule, and which terms are measured, is in `terms.py`'s docstring.
+rule there. The rule, and which terms are measured, is in `design.py`'s docstring.
 
 Measured results:
 
@@ -557,15 +558,15 @@ Measured results:
   N(0,1) column multiplied in turn by 1e-4 to 1e-2 and fitted at log penalty 2: every
   case whose column was at most 3.3e-3 ended at the step limit in at least one fit, and
   every case at 6.0e-3 or more converged. The threshold is three times the largest that
-  failed (`terms.SMALLEST_COLUMN_SIZE`).
+  failed (`design.SMALLEST_COLUMN_SIZE`).
 - A smooth is measured as one term because one of its columns can be tiny in a session
   that covers a small part of its range (0.0015 on the synthetic fixtures) while the term
-  is not (`test_terms.py::test_a_smooth_is_measured_as_one_term`).
+  is not (`test_design.py::test_a_smooth_is_measured_as_one_term`).
 - A 0/1 slope and a level hold only 0 and 1 and are not measured. A continuous slope is,
   although standardized: two constructed cases are below the threshold on the pooled
   rows that are not missing, a slope sharing its scale with a slope of the covariate on
   another level (3.4e-6) and a plain slope whose spread lies on rows missing for another
-  term (8.2e-4) (`test_terms.py::test_a_slope_is_measured_after_its_standardization`).
+  term (8.2e-4) (`test_design.py::test_a_slope_is_measured_after_its_standardization`).
 
 ## Collinearity
 
@@ -723,7 +724,7 @@ fitter's, for every model family:
   `sessions.UnitNotFitted`: the unit gets a record with no coefficients, status "not fitted"
   and the message in `no_fit`; the other units are fitted. `fit_units` returns, for each unit,
   a `sessions.UnitFit`: the record, the design the unit was fitted with (its held and start
-  penalties set, `terms.Design.with_log_penalties`), the rows it read, the held and start
+  penalties set, `design.Design.with_log_penalties`), the rows it read, the held and start
   penalties and the animal record they were held from. (`calibration.log_penalty_for_edf`
   still takes one design for every unit.)
 - *The penalty rule* (`sessions.PENALTY_RULES`: the lead's "Animal stiffness",
@@ -743,7 +744,7 @@ fitter's, for every model family:
   reads an entry as a `record.PenaltyEntry`, `FitRecord.kept` says whether the fit is kept and
   `FitRecord.session_keys` gives the sessions' keys; `record.reml_outcomes` counts how the REML
   choices of a fit ended.
-- *Prediction.* `terms.Design.linear_predictor(record, rows, session)` is a unit's fit at
+- *Prediction.* `design.Design.linear_predictor(record, rows, session)` is a unit's fit at
   rows of one of its sessions (the session's own baseline copy and the other coefficients);
   a coefficient the record lists as left out is read as 0, and any other coefficient that is
   not finite is an error. Each family's `log_likelihood(y, eta, aux)` is each row's full log
@@ -753,7 +754,7 @@ fitter's, for every model family:
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
   penalty; `Design.column_terms` gives each coefficient's design term;
   `Design.column_sd(column)` is the SD by which a slope's column is divided (1 for a 0/1
-  column, which enters as it is); `terms.smooth_basis(term, x)` is a smooth's constrained
+  column, which enters as it is); `design.smooth_basis(term, x)` is a smooth's constrained
   basis on rows `x`. Every log penalty given to the fitter passes
   `constants.check_log_penalty`.
 - *The reduction over units.* `units.unit_series(frame, fit_by, column)` indexes a table of
@@ -1679,11 +1680,11 @@ row count. It is not a proof: XLA can write the same copy as a `copy` to another
 see if the `transpose` went away, and a form whose copy appears only in some programs is
 caught only in those it compiles.
 
-**A design built once for many fits.** `terms.build_design` and `Design.build` take a
-`terms.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
+**A design built once for many fits.** `design.build_design` and `Design.build` take a
+`design.DesignCache`: each smooth's sum-to-zero constraint on the pooled rows, and each term's columns
 at the rows they are computed on, are kept, keyed by the term without its penalty (which neither
 reads), its level, constraint and scale, and a digest of the values of the columns the term reads at
-those rows (`terms._column_digest`: the bytes of a numeric column, the lengths, missing lists and
+those rows (`design._column_digest`: the bytes of a numeric column, the lengths, missing lists and
 values of a column of lists). A piece is read again only for the same term at rows of the same values
 in the same order, so a design built with the cache is the design built without it, to the bit; the
 pieces kept are read-only arrays, and a design does not keep the cache. Within one fit the cache makes
@@ -1807,7 +1808,7 @@ The rotation of the design into the penalties' eigenbasis is a NumPy product, `X
 `Q` the block-diagonal rotation (identity off the blocks). Assigning each block's columns
 by index, as it was, cost 140 to 160 ms at 39,792 x 56 (two blocks); the product 24 ms.
 The two are equal to the bit when each block's columns are contiguous and ascending, as the
-designs of `terms` make them; with a block's columns permuted or interleaved with another's
+designs of `design` make them; with a block's columns permuted or interleaved with another's
 they differed by up to 8.9e-16 in 6 of 28 layouts tried (an independent review,
 2026-11-24), far inside the references' rule. A value of the design that is not finite
 would be spread by the product over its row's columns of the block, so the design is
@@ -2001,8 +2002,8 @@ make the count the number of row buckets.
 
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
-`terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `rate.fit` and `rate.summaries`). `folds`,
+`design`, `support`, `collinearity`, `simulation`) and the modules that import those (the
+rate model's `rate.fit` and `rate.summaries`). `terms`, `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 

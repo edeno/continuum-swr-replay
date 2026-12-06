@@ -1861,3 +1861,30 @@ new modules read from each other became public (same module, same body).
 | `content/models._model` (read by `design` and `fit`) | `content/models.model_spec` (`model` is taken: every caller's parameter) |
 | `content/models._previous_event_columns` (read by `design`) | `content/models.previous_event_columns` |
 | `content/models._length_product` (read by `design`) | `content/models.length_product` |
+
+## The shared fitter's terms and REML modules split by role, 2026-12-06
+
+`analysis/regression/terms.py` (2,283 lines) held what a term is (the specifications a model
+table is written with) and how a design is built from terms and rows. It is cut in two that
+import in one order, `terms` then `design`: `terms.py` keeps the term specifications, their
+names and the columns they read; the new `design.py` holds the bases, columns, constraints,
+penalty blocks, standardization, copies, the design check and the design object. Functions and
+classes moved whole, names and bodies unchanged. Four classes the pinned runs store moved, with
+their rows in `runs/stored_objects.MOVED`: `Design`, `DesignTerm`, `Standardization` and
+`_Built`. `terms.py` no longer imports JAX. `regression.sessions` imports `SessionKey` from
+`tables.session_keys`, its home, not through `terms`, which no longer exports it.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/terms.py`: `INTERCEPT`, `Penalty`, `_check_penalty`, `log_penalty_from_prior_sd`, `Category`, `_by_levels`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Term`, `_reads`, `term_reads`, `_coded`, `term_name`, `design_names`, `with_penalty` | stay (with the module docstring's terms and names) |
+| `analysis/regression/terms.py`: `SMALLEST_COLUMN_SIZE`, `copy_name`, `Standardization`, `standardization`, `Kind`, `_MEASURED`, `DesignTerm`, `_Built`, `_column_digest`, `DesignCache`, `_summed_basis`, `_Levels`, `_level_index`, `smooth_basis`, `_build_term`, `_build_category`, `_build_lag`, `_build_smooth`, `_build_slope`, `_identity`, `_covariate_scales`, `_finite`, `_column_sizes`, `_small_terms`, `_below_smallest`, `_check_order`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `_refuse_small`, `build_design` | `analysis/regression/design.py` (new; with the module docstring's design, standardization, design check, baselines and day copies) |
+| `tests/analysis/regression/test_terms.py`: the tests of the design (35) | `tests/analysis/regression/test_design.py` |
+| `tests/analysis/regression/test_terms.py`: the tests of the term specifications alone (7) | stay |
+
+The two private names of `terms.py` that `design.py` reads became public (same module, same
+body); the bare names are taken (`reads` is a `DesignTerm` property and a common local).
+
+| Old | New |
+|---|---|
+| `regression/terms._coded` | `regression/terms.coded_levels` |
+| `regression/terms._reads` | `regression/terms.columns_read` |

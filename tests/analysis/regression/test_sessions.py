@@ -16,6 +16,12 @@ from scipy.optimize import brentq
 from continuum_swr_replay.analysis.regression import reml, runtime
 from continuum_swr_replay.analysis.regression import sessions as sessions_module
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
+from continuum_swr_replay.analysis.regression.design import (
+    SMALLEST_COLUMN_SIZE,
+    ColumnsTooSmall,
+    UnitFitRefused,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Gaussian,
     GroupedSoftmax,
@@ -38,14 +44,10 @@ from continuum_swr_replay.analysis.regression.sessions import (
 )
 from continuum_swr_replay.analysis.regression.support import Removed
 from continuum_swr_replay.analysis.regression.terms import (
-    SMALLEST_COLUMN_SIZE,
     Category,
-    ColumnsTooSmall,
     Offset,
     Slope,
     Smooth,
-    UnitFitRefused,
-    build_design,
     log_penalty_from_prior_sd,
 )
 

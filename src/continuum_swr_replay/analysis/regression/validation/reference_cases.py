@@ -49,6 +49,10 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
 from continuum_swr_replay.analysis.regression.constants import NEWTON_DECREMENT_TOL
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     Gaussian,
@@ -76,11 +80,9 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
-    Design,
     Offset,
     Slope,
     Smooth,
-    build_design,
     log_penalty_from_prior_sd,
 )
 

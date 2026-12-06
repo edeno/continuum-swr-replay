@@ -58,7 +58,7 @@ class PenaltySet(StrEnum):
     back from a file compares equal.
     """
 
-    #: A fixed log penalty of the design (:meth:`.terms.Design.log_penalty_record`).
+    #: A fixed log penalty of the design (:meth:`.design.Design.log_penalty_record`).
     FIXED = "fixed"
     #: No penalty.
     NONE = "none"
@@ -194,7 +194,7 @@ class FitRecord:
         Term -> its entry, a dict with the fields of :class:`PenaltyEntry`
         (``set`` a :class:`PenaltySet`; :meth:`penalty` reads it typed):
         ``{"set": "fixed" or "none", "log_penalty": value or None}`` for
-        every term (:meth:`.terms.Design.log_penalty_record`); a term whose
+        every term (:meth:`.design.Design.log_penalty_record`); a term whose
         penalty REML chose in the fit (``sessions.fit_sessions``,
         ``reml_terms``) ``{"set": "reml", "log_penalty": value,
         "at_boundary": bool, "search", "warm_start", "score"}``; a held term
@@ -210,7 +210,7 @@ class FitRecord:
         sum of its levels' entries, so a total over all entries counts those
         levels twice: sum the model terms only (the entries that are not a
         level's coefficient name). A day copy of a per-day level
-        (:mod:`.terms`, "Day copies") is such a level: it has its own entry,
+        (:mod:`.design`, "Day copies") is such a level: it has its own entry,
         by its copy's name, and the category's entry sums the copies.
     status : str
         The last fit's ``NewtonFit.status``; only "converged" is a kept fit.

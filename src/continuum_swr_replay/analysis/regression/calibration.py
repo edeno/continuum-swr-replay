@@ -40,10 +40,12 @@ from .constants import (
     CALIBRATION_LOG_PENALTY_TOL,
     LOG_PENALTY_BOUNDS,
 )
+from .design import (
+    Design,
+)
 from .likelihoods import Likelihood
 from .newton import CONVERGED
 from .sessions import SessionKey, fit_sessions
-from .terms import Design
 
 __all__ = ["EdfCalibration", "log_penalty_for_edf"]
 
@@ -133,7 +135,7 @@ def log_penalty_for_edf(
     lik : Likelihood
     term : str
         The name of a smooth or a lag functional with a fixed penalty, as
-        :class:`.terms.DesignTerm` names it. A penalized simple term (a
+        :class:`.design.DesignTerm` names it. A penalized simple term (a
         slope, a level of a category) is refused.
     target_edf : float
         The term's edf counts its penalty's null space (for a constrained

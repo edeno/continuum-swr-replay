@@ -580,6 +580,12 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 `Contrast`, `range_grid`, `range_mean_contrast`, `coefficient_contrast`, `used_coefficients`, `evaluate_contrast`
 
+### `src/continuum_swr_replay/analysis/regression/design.py`
+
+The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
+
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
 Folds of whole trials, balanced by destination well, long stays cut into pieces.
@@ -672,9 +678,9 @@ The support rule: whether a session's design can estimate a simple term.
 
 ### `src/continuum_swr_replay/analysis/regression/terms.py`
 
-Model terms and the design they build, the same for every session.
+The model terms: the specifications a model is written with, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `columns_read`, `term_reads`, `coded_levels`, `term_name`, `design_names`, `with_penalty`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 

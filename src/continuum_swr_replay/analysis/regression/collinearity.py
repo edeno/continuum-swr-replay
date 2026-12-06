@@ -11,7 +11,7 @@ the information ``H`` (:func:`weighted_design`):
 
 When the design has an intercept it is projected out of every other column
 first (in a fit of several sessions, the baseline copies of each session,
-``terms.py``, in its place; a day copy of a per-day level is not projected
+``design.py``, in its place; a day copy of a per-day level is not projected
 out: it is an ordinary column of its category's term, one of the shared
 columns of each session's block), so a term's measures are about the
 variation the intercept does not explain (else a 0/1 column whose mean is

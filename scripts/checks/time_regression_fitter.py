@@ -65,6 +65,9 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.calibration import log_penalty_for_edf
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     Gaussian,
@@ -82,7 +85,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
-    build_design,
     log_penalty_from_prior_sd,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms

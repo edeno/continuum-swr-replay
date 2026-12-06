@@ -1,6 +1,6 @@
 """The fitting loop: one design, one fit for each unit of the fit.
 
-:func:`fit_sessions` takes a :class:`.terms.Design`, each session's rows, a
+:func:`fit_sessions` takes a :class:`.design.Design`, each session's rows, a
 likelihood, the names of the response and unit columns and the unit of the fit
 (``fit_by``: ``"session"``, ``"day"`` or ``"animal"``,
 :data:`continuum_swr_replay.tables.session_keys.FitBy`), and returns one
@@ -47,9 +47,9 @@ sessions:
   unit in each session;
 - each baseline term of the design is copied for each session, and each
   coded level of a per-day category for each day when the sessions span two
-  days or more (:meth:`.terms.Design.for_sessions`). A copy is a level, so the
+  days or more (:meth:`.design.Design.for_sessions`). A copy is a level, so the
   steps below judge and drop it as a level; what that drops is stated once, in
-  :mod:`.terms` ("Baselines", "Day copies"). A copy's dropped rows are counted
+  :mod:`.design` ("Baselines", "Day copies"). A copy's dropped rows are counted
   under ``rows_dropped`` by the copy's name.
 
 The fit's design is built once, on all its rows; from then on one mask over
@@ -143,10 +143,22 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.tables.session_keys import FitBy, unit_fields, unit_key
+from continuum_swr_replay.tables.session_keys import (
+    FitBy,
+    SessionKey,
+    unit_fields,
+    unit_key,
+)
 
 from .collinearity import NOT_ASKED, not_measured, term_collinearity
 from .constants import LOG_PENALTY_BOUNDS
+from .design import (
+    ColumnsTooSmall,
+    Design,
+    DesignCache,
+    DesignTerm,
+    UnitFitRefused,
+)
 from .likelihoods import Bernoulli, GroupedSoftmax, Likelihood, Poisson
 from .newton import CONVERGED, NO_FINITE_MAXIMUM, NOT_IDENTIFIED
 from .record import FitRecord, NoFit, PenaltyEntry, PenaltySet
@@ -162,14 +174,6 @@ from .reml import (
     select_penalties,
 )
 from .support import Removed, Support, design_support
-from .terms import (
-    ColumnsTooSmall,
-    Design,
-    DesignCache,
-    DesignTerm,
-    SessionKey,
-    UnitFitRefused,
-)
 
 __all__ = [
     "NOT_FITTED",
@@ -441,7 +445,7 @@ class _Session:
         """Refuse a category without rows of its reference level on the rows
         kept: in the fit, and, for a category whose levels are copied, in
         each group of its copies with rows kept (each session for a baseline
-        category, each day for a per-day category; :mod:`.terms`).
+        category, each day for a per-day category; :mod:`.design`).
 
         Raises
         ------
@@ -1269,7 +1273,7 @@ def fit_units(
     cache : DesignCache, optional
         Each unit's design columns are read from it where computed before at
         rows of the same values (and kept there): the same numbers
-        (``terms.DesignCache``).
+        (``design.DesignCache``).
     collinearity : bool
         Measure each term's collinearity at the fit (the record's
         ``collinearity``). False for a fit whose readers do not read it (a

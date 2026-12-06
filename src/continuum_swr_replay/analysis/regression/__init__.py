@@ -18,8 +18,11 @@ package may import it.
   ``per_response``, whose searches it runs.
 - ``pspline``: the cubic B-spline basis on fixed, equally spaced knots, its
   second-order difference penalty and the sum-to-zero constraint.
-- ``terms``: the model terms, the design they build on the pooled rows, the
-  names of terms and coefficients, the standardization and the design check.
+- ``terms``: the model terms (the specifications a model is written with),
+  the names of terms and coefficients and the columns a term reads.
+- ``design``: the design the terms build on the pooled rows (bases,
+  constraints, penalty blocks, the standardization, the copies of baselines
+  and of per-day levels) and the design check.
 - ``collinearity``: how well the other terms explain each term, on the
   information-weighted design (VIF, mgcv's concurvity).
 - ``support``: the support rule of a simple term and the guard that a

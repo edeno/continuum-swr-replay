@@ -13,10 +13,15 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
-from continuum_swr_replay.analysis.regression.terms import Offset, build_design
+from continuum_swr_replay.analysis.regression.terms import (
+    Offset,
+)
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit

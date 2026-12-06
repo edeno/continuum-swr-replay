@@ -125,7 +125,9 @@ layer above:
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
-   `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
+   `regression/` is the shared fitter (arrays in, fits out; its modules, from the term specifications
+   (`terms.py`) and the design they build (`design.py`) to the fitting loop, are listed in
+   [design/regression_fitter.md](design/regression_fitter.md)), which knows nothing of the task and
    which any `analysis/` package may import; `regression/validation/` and
    `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
    reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published

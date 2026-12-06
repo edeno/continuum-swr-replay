@@ -103,7 +103,7 @@ The score (:func:`score_rows`): the log likelihood of each held-out bin
 (``Likelihood.log_likelihood``), Poisson with the exposure offset (the full
 probability, with ``-log y!``), summed. A coefficient the training fit left
 out adds nothing; any other coefficient that is not finite is an error
-(``terms.Design.linear_predictor``). A gain (:func:`heldout_gains`) is summed over the
+(``design.Design.linear_predictor``). A gain (:func:`heldout_gains`) is summed over the
 session-folds with a gain and given in nats and in nats per held-out event,
 with the counts (held-out events, at-risk seconds, bins, visits). A
 session-fold has a gain when both models are scored there, the larger
@@ -144,13 +144,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     Bernoulli,
     Likelihood,
     Poisson,
 )
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design, Term
+from continuum_swr_replay.analysis.regression.terms import (
+    Term,
+)
 from continuum_swr_replay.tables.session_keys import SessionKey
 
 from .. import series_comparison as sc
@@ -373,7 +378,7 @@ def score_rows(
     """Each held-out row's log likelihood under one unit's fit.
 
     The linear predictor is the fit's at the rows
-    (``terms.Design.linear_predictor``): the design built on the unit's
+    (``design.Design.linear_predictor``): the design built on the unit's
     training rows (so its centering, scales and constraints are the training
     rows'), the row's session's baseline and the fit's other coefficients. A
     coefficient the fit left out (``record.left_out``) adds nothing: the fit
