@@ -51,7 +51,7 @@ def keyed_rng(seed: Seed, *keys: int | str) -> np.random.Generator:
     )
 
 
-def _with_keys(seed: Seed, *keys: int | str) -> tuple[int | str, ...]:
+def with_keys(seed: Seed, *keys: int | str) -> tuple[int | str, ...]:
     """``seed`` as a tuple, extended by ``keys``."""
     return (*((seed,) if isinstance(seed, int | np.integer) else tuple(seed)), *keys)
 
@@ -104,7 +104,7 @@ def analyzed_regimes(
     return regime, in_excluded
 
 
-def _valid_starts(mask: NDArray, length: int) -> NDArray[np.int64]:
+def valid_starts(mask: NDArray, length: int) -> NDArray[np.int64]:
     """Every s with ``mask[s : s + length]`` all True."""
     if length > mask.size:
         return np.zeros(0, dtype=np.int64)
@@ -227,7 +227,7 @@ def matched_windows(
             length = int(lengths[row])
             if length not in orders:
                 stream = keyed_rng(seed, name, length, "baseline")
-                orders[length] = stream.permutation(_valid_starts(mask, length))
+                orders[length] = stream.permutation(valid_starts(mask, length))
             k = used.get(length, 0)
             if k >= orders[length].size:
                 raise ValueError(f"not enough {name} windows of {length} bins")
@@ -266,7 +266,7 @@ def calibration_windows(
     regime = np.asarray(regime)
     frames = []
     for name in REGIMES:
-        starts = _valid_starts(regime == name, n_bins)
+        starts = valid_starts(regime == name, n_bins)
         n = min(n_per_regime, starts.size)
         chosen = (
             np.sort(keyed_rng(seed, name, "calib").choice(starts, n, replace=False))
@@ -333,7 +333,7 @@ def build_windows(
             min_bins=min_bins,
             max_scored_bins=max_scored_bins,
             cap=cap,
-            seed=_with_keys(seed, state),
+            seed=with_keys(seed, state),
         )
         bouts.append(found.assign(kind="bout", state=state))
         matched.append(

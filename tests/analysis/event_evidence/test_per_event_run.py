@@ -213,3 +213,18 @@ def test_a_gpu_worker_is_set_on_its_card_without_claiming_it(monkeypatch, tmp_pa
         }
     ]
     assert not (tmp_path / "claims").exists()
+
+
+def test_the_trials_digest_is_the_sha256_of_the_little_endian_float64_rows():
+    """The digest is the sha256 of the sorted trials' fold columns as
+    little-endian float64 bytes, as it was before ``runs.io.array_sha256`` made
+    it (a stored run's digest is compared with a new one)."""
+    import hashlib
+
+    from continuum_swr_replay.runs.io import array_sha256
+
+    ordered = TRIALS.sort_values("movement_start_time", kind="stable")
+    values = ordered[per_event.TRIAL_FOLD_COLUMNS].to_numpy(dtype="<f8")
+    old = hashlib.sha256(np.ascontiguousarray(values, dtype="<f8").tobytes())
+    assert per_event.trials_input(TRIALS)["sha256"] == old.hexdigest()
+    assert array_sha256(values) == old.hexdigest()

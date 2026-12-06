@@ -82,7 +82,6 @@ from continuum_swr_replay.runs.series_pieces import (
     Piece,
     SourceNotReady,
     _status,
-    _without_times,
     analyzed_sessions,
     clear_claims,
     code_state,
@@ -99,6 +98,7 @@ from continuum_swr_replay.runs.series_pieces import (
     spread_sessions,
     stage_parser,
     without_labels,
+    without_times,
     write_pickle,
 )
 from continuum_swr_replay.tables.io import write_parquet_atomically
@@ -559,7 +559,7 @@ def write_plan(run_dir: Path, plan: Plan) -> None:
     record = json_ready(dataclasses.asdict(plan))
     if path.exists():
         old = json_ready(dataclasses.asdict(Plan(**json.loads(path.read_text()))))
-        if _without_times(old) != _without_times(record):
+        if without_times(old) != without_times(record):
             raise SystemExit(
                 f"{path} holds another plan; a new plan is a new run (another --run-id)"
             )

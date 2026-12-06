@@ -1582,3 +1582,25 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 `bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
 `EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
 only from the repository root; the tests and the script now import it from the package.
+
+## Private names other modules import became public, 2026-12-06
+
+- `reported/behavior/common.py` helpers `_rows_where`, `_one_row`, `_finite`, `_without_value_note`,
+  `_not_stored_value`, `_summary_values`, `_bounded` are `rows_where`, `one_row`, `finite`, `without_value_note`,
+  `not_stored_value`, `summary_values`, `bounded` in the new `reported/series_values.py`; the rate, content and
+  mPFC builders import them from there.
+- `reported/events/common.py`: `_animal_range_values`, `_RUN_GROUPS`, `_per_spike_interval`, `_share_interval`,
+  `_interval_and_animals_positive` lost their underscore.
+- `detector_comparison/features`: `_grid_rows`, `_over_rows`; `memoryless_sequence/detect._is_above`;
+  `memoryless_sequence/likelihood._drop_the_unreachable_row`; `data_loaders/lfp._ripple_keys`;
+  `event_evidence/restriction_windows`: `_window_bounds`, `_check_facts_time`;
+  `event_evidence/state_evidence/windows`: `_valid_starts`, `_with_keys`;
+  `event_tables/_common._EVENT_SEQUENCE_TABLE_COLUMNS`; `runs/series_pieces._without_times`: all lost their underscore.
+  `series_pieces._status`, `_CURRENT` and `_DEVICE` stay private (see the commit message).
+
+## The cumulative drawer out of the held-out gain panels, 2026-12-06
+
+`visualization/heldout_gain_panels.draw_cumulative_by_animal` is `visualization/distribution_panels.draw_cumulative_by_animal`
+(the same body, its mean now taken with `shared_statistics.animal_mean`): the drawer of a cumulative distribution, a thin
+line per animal and their mean, which Figure 4c and Supplementary Figure S3b call. `heldout_gain_panels` keeps only the
+held-out gain drawing.

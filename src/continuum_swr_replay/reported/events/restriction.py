@@ -49,15 +49,15 @@ from continuum_swr_replay.paths import (
     ROOT_DIR,
 )
 from continuum_swr_replay.reported.events.common import (
-    _RUN_GROUPS,
     CANONICAL_WINDOWS_SUBSET,
     EVENTS_SUBSET,
     HELDOUT_EVENTS_SUBSET,
+    RUN_GROUPS,
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _interval_and_animals_positive,
-    _share_interval,
+    interval_and_animals_positive,
+    share_interval,
 )
 from continuum_swr_replay.reported.events.tetrode_holdout import ParticipationReads
 from continuum_swr_replay.reported.inputs import (
@@ -181,8 +181,8 @@ _EPOCH_REDUCTION = (
 )
 
 
-#: Each SWR group's word in a key (the inverse of ``_RUN_GROUPS``).
-_GROUP_WORDS = {group: word for word, group in _RUN_GROUPS.items()}
+#: Each SWR group's word in a key (the inverse of ``RUN_GROUPS``).
+_GROUP_WORDS = {group: word for word, group in RUN_GROUPS.items()}
 
 
 #: The full decoder's score minus the SWR-only decoder's, in words.
@@ -204,11 +204,11 @@ def _full_minus_swr_values(
 ) -> list[Value]:
     """The full minus the SWR-only decoder (or another ``difference``, in
     words) over ``time``, per ``unit`` (an entry of ``_RESTRICTION_UNITS``):
-    :func:`_interval_and_animals_positive`, and per second also the epochs
+    :func:`interval_and_animals_positive`, and per second also the epochs
     whose value is above zero (``positive``) and the epochs with a value
     (``epochs``, what they have)."""
     name, divided, words = unit
-    values = _interval_and_animals_positive(
+    values = interval_and_animals_positive(
         make,
         f"{key}_{name}",
         row,
@@ -269,7 +269,7 @@ def restriction_window_values(windows: pd.DataFrame, source: str) -> WindowValue
             row = statistics.loc[(family, contrast, "per_spike", kind, group)]
             kind_word, label = _RESTRICTION_KINDS[kind]
             a, b = restriction_windows.CONTRASTS[contrast]
-            values += _interval_and_animals_positive(
+            values += interval_and_animals_positive(
                 make,
                 f"restriction_canonical_{_GROUP_WORDS[group]}_{kind_word}_{contrast}"
                 f"{suffix}_per_spike",
@@ -296,7 +296,7 @@ def restriction_window_values(windows: pd.DataFrame, source: str) -> WindowValue
             for group in OUTSIDE_SWR_EVENT_WINDOW_GROUPS:
                 row = outside.loc[(family, unit, group)]
                 word = _GROUP_WORDS[group]
-                values += _interval_and_animals_positive(
+                values += interval_and_animals_positive(
                     make,
                     f"restriction_canonical_{word}_events_outside_swr_full_minus_swr"
                     f"{suffix}_{unit}",
@@ -351,7 +351,7 @@ def restriction_window_values(windows: pd.DataFrame, source: str) -> WindowValue
         )
     # the windows and those with spikes are the same for every contrast and family
     for kind, (kind_word, label) in _RESTRICTION_KINDS.items():
-        for word, group in _RUN_GROUPS.items():
+        for word, group in RUN_GROUPS.items():
             row = statistics.loc[("filter", "full_minus_swr", "per_spike", kind, group)]
             values += [
                 make(
@@ -407,7 +407,7 @@ def restriction_heldout_event_values(windows: pd.DataFrame, source: str) -> list
         row = statistics.loc[group]
         word = _GROUP_WORDS[group]
         make = make_figure if group == RESTRICTION_FIGURE_EVENT_GROUP else make_text
-        values += _interval_and_animals_positive(
+        values += interval_and_animals_positive(
             make,
             f"restriction_heldout_{word}_events_outside_swr_full_minus_swr_per_spike",
             row,
@@ -575,7 +575,7 @@ def restriction_outside_swr_values(
                 _OUTSIDE_SWR_BINS,
             )
             row = statistics.loc[(family, f"outside_events_gain_{name}")]
-            outside_events += _interval_and_animals_positive(
+            outside_events += interval_and_animals_positive(
                 make_figure
                 if figure
                 and f"outside_events_gain_{name}" == RESTRICTION_FIGURE_OUTSIDE_EVENTS
@@ -605,7 +605,7 @@ def restriction_outside_swr_values(
                 "rest of the time)",
             ),
         ):
-            values += _share_interval(
+            values += share_interval(
                 make_text,
                 f"{key}_{name}",
                 statistics.loc[(family, measure)],
@@ -863,7 +863,7 @@ def restriction_immobile_values(
                     and unit == "per_spike"
                     and contrast in restriction_totals.IMMOBILE_DECODER_GAINS
                 )
-                values += _interval_and_animals_positive(
+                values += interval_and_animals_positive(
                     make_figure if drawn else make_text,
                     f"restriction_immobile_{contrast}{suffix}_{unit}",
                     statistics.loc[(family, measure)],
@@ -885,7 +885,7 @@ def restriction_immobile_values(
                 f"{_RESTRICTION_MODELS['swr']}",
             )
         )
-        values += _share_interval(
+        values += share_interval(
             make_text,
             f"restriction_immobile_share_captured_by_swr_only{suffix}",
             statistics.loc[(family, "share_captured_by_swr_only")],
@@ -981,7 +981,7 @@ def restriction_swr_allowed_values(
     row = statistics.events.loc[group]
     word = _GROUP_WORDS[group]
     a, b = ALL_CONTRASTS[restriction_totals.SWR_ALLOWED_FIGURE_EVENT_CONTRAST]
-    values += _interval_and_animals_positive(
+    values += interval_and_animals_positive(
         make_figure,
         f"restriction_heldout_{word}_events_outside_swr_full_minus_swr_allowed"
         "_per_spike",

@@ -16,7 +16,7 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.reported.values import (
@@ -108,7 +108,7 @@ def calibration_values(calibration: pd.DataFrame, source: str) -> list[Value]:
             f"non-local states, at {where}"
         )
         key = f"calibration_error_bin_{word}"
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             key,
             (row["animal_mean"], row["animal_min"], row["animal_max"]),

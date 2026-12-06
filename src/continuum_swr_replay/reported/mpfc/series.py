@@ -67,14 +67,16 @@ from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
-    _finite,
-    _one_row,
-    _summary_values,
-    _without_value_note,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.mpfc.common import TAGS
+from continuum_swr_replay.reported.series_values import (
+    finite,
+    one_row,
+    summary_values,
+    without_value_note,
+)
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
@@ -230,7 +232,7 @@ def share_values(run: SeriesRun) -> list[Value]:
     over = run.tables[SHARES_OVER_ANIMALS]
 
     def row(model: str, term: str, estimand: str = RESPONDING) -> pd.Series:
-        return _one_row(
+        return one_row(
             over, SHARES_OVER_ANIMALS, model=model, term=term, estimand_id=estimand
         )
 
@@ -259,7 +261,7 @@ def share_values(run: SeriesRun) -> list[Value]:
     for word, term, what in shares:
         r = row(KINDS_MODEL, term)
         described = text(KINDS_MODEL, term, what)
-        _finite(r, ("estimate", "low", "high"), described)
+        finite(r, ("estimate", "low", "high"), described)
         values += pend(
             [
                 make(f"series_{word}", r["estimate"], "fraction", "pct", described),
@@ -268,7 +270,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 make(f"series_{word}_high", r["high"], "fraction", "pct",
                      f"{described}: upper bound of {_SHARE_INTERVAL}"),
             ],
-            _without_value_note(r, described),
+            without_value_note(r, described),
         )  # fmt: skip
     for word, estimand, what in (
         ("increase", "share_above_only", "an increase only (above zero, never below)"),
@@ -278,7 +280,7 @@ def share_values(run: SeriesRun) -> list[Value]:
         described = text(
             KINDS_MODEL, KERNELS["swr"], f"whose response to SWR events is {what}"
         )
-        _finite(r, ("estimate",), described)
+        finite(r, ("estimate",), described)
         values.append(
             make(
                 f"series_{word}_share_swr",
@@ -287,7 +289,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 "pct",
                 described,
                 tags=TAGS["series_signs"],
-                pending=_without_value_note(r, described),
+                pending=without_value_note(r, described),
             )
         )
     r = row(LFP_ONLY_MODEL, LFP_ONLY_KERNEL)
@@ -296,7 +298,7 @@ def share_values(run: SeriesRun) -> list[Value]:
         LFP_ONLY_KERNEL,
         "with a response to SWRs without a non-local event",
     )
-    _finite(r, ("estimate",), described)
+    finite(r, ("estimate",), described)
     spread = run.tables[SHARES_SPREAD]
     animals = spread[
         (spread["model"] == LFP_ONLY_MODEL)
@@ -308,7 +310,7 @@ def share_values(run: SeriesRun) -> list[Value]:
             f"{described}: the animals' values are of {sorted(animals.index)}, not "
             f"every planned animal ({sorted(run.planned)}) with a value."
         )
-    note = _without_value_note(r, described)
+    note = without_value_note(r, described)
     tags = TAGS["series_without_nonlocal"]
     values += [
         make("series_responding_share_swr_without_nonlocal", r["estimate"],
@@ -331,7 +333,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 weighted,
                 f"whose response to {_KIND_TEXT[kind_word]} changes with {what}",
             )
-            _finite(r, ("estimate",), described)
+            finite(r, ("estimate",), described)
             values.append(
                 make(
                     f"series_depends_share_{word}_{kind_word}",
@@ -340,7 +342,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                     "pct",
                     described,
                     tags=TAGS["series_dependence"],
-                    pending=_without_value_note(r, described),
+                    pending=without_value_note(r, described),
                 )
             )
     return values
@@ -375,7 +377,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
         "animals, then their days)"
     )
     values = []
-    rho = _one_row(over, "the similarity", estimand_id="peak_rank_correlation")
+    rho = one_row(over, "the similarity", estimand_id="peak_rank_correlation")
     cohort = "of Q-kinds' fits with a peak for both SWR and No SWR events"
     values += [
         make("series_units", rho["n_cells"], "count", "count",
@@ -406,9 +408,9 @@ def similarity_values(run: SeriesRun) -> list[Value]:
             "for SWR events and for No SWR events (Q-kinds)",
         ),
     ):
-        r = _one_row(over, "the similarity", estimand_id=estimand)
+        r = one_row(over, "the similarity", estimand_id=estimand)
         described = f"{what}; per recording day, then the animal-balanced mean"
-        _finite(r, ("estimate", "low", "high"), described)
+        finite(r, ("estimate", "low", "high"), described)
         values += pend(
             [
                 make(key, r["estimate"], kind, style, described),
@@ -417,7 +419,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
                 make(f"{key}_high", r["high"], kind, style,
                      f"{described}: upper bound of {interval}"),
             ],
-            _without_value_note(r, described),
+            without_value_note(r, described),
         )  # fmt: skip
     _, medians = mss.peak_time_histogram(peaks, calls, _ONE_BIN)
     for kind_word, term in KERNELS.items():
@@ -489,7 +491,7 @@ def heldout_values(run: SeriesRun) -> list[Value]:
                 f"animals {sorted(gains.index)}, not every planned animal "
                 f"({sorted(run.planned)}) with a gain."
             )
-        values += _summary_values(
+        values += summary_values(
             make,
             f"series_heldout_{word}",
             row,

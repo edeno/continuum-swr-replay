@@ -78,7 +78,7 @@ def _is_below(value: NDArray, threshold: float) -> NDArray:
     )
 
 
-def _is_above(value: NDArray, threshold: float) -> NDArray:
+def is_above(value: NDArray, threshold: float) -> NDArray:
     """Strictly above ``threshold``, treating a value within tolerance as equal.
 
     NaN and ``-inf`` are never above a threshold.
@@ -577,9 +577,9 @@ def replay_mask(
     """
     runs = np.asarray(runs, dtype=int).reshape(-1, 2)
     n_strides = runs[:, 1] - runs[:, 0]
-    mask: NDArray = _is_above(
+    mask: NDArray = is_above(
         n_strides, config.minimum_duration_s / config.stride_s
-    ) & _is_above(dispersion_cm, config.dispersion_threshold_cm)
+    ) & is_above(dispersion_cm, config.dispersion_threshold_cm)
     return mask
 
 

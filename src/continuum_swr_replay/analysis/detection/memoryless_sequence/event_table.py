@@ -52,7 +52,7 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.detection.memoryless_sequence.detect import (
     CandidateSequences,
-    _is_above,
+    is_above,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import (
     ShuffleResult,
@@ -713,7 +713,7 @@ def outside_window_call_statistics(
     replay = table[table["is_replay"]]
     decided = replay[
         (replay["n_kept_windows_outside_pieces"] > 0)
-        & ~_is_above(replay["pieces_dispersion_cm"], dispersion_threshold_cm)
+        & ~is_above(replay["pieces_dispersion_cm"], dispersion_threshold_cm)
     ]
     return {
         "n_replay_calls": len(replay),

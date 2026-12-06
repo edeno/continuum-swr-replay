@@ -105,6 +105,7 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported.events.content import content_mass_along_arms
+from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
@@ -245,6 +246,7 @@ def draw_track_row(
     draw_profiles(
         ax_b, events["profiles"], events["place_shares"], events["even"],
         events["animal_profiles"],
+        percent_text=lambda share: format_number(share, "pctnum"),
     )  # fmt: skip
     ax_c = fig.add_subplot(b_c_grid[1])
     draw_content_distance(ax_c, events["distance"])
