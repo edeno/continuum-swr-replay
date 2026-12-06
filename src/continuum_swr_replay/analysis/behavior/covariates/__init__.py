@@ -38,7 +38,6 @@ from .context import (
     add_trial_context,
     behavioral_location_from_port_experiences,
     summarize_behavioral_location,
-    trial_context_at_times,
 )
 from .definitions import (
     COVARIATE_DEFINITIONS,
@@ -111,7 +110,6 @@ __all__ = [
     "spline_visit_recency_within_event",
     "summarize_behavioral_location",
     "trial_arrival_times",
-    "trial_context_at_times",
     "trial_outcome_times",
     "visit_recency_all_events",
     "visit_recency_and_never_visited_all_events",

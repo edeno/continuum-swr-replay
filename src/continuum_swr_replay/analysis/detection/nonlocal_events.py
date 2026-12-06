@@ -183,8 +183,7 @@ def theta_power_zscore(theta_power: np.ndarray) -> np.ndarray:
     where no LFP sample fell within tolerance. The default
     ``scipy.stats.zscore(...)`` would propagate that NaN and zero out
     the entire session's z-score, silently suppressing theta event
-    classification downstream in
-    :func:`quality_metrics.compute_non_local_event_context`. Pass
+    classification downstream. Pass
     ``nan_policy="omit"`` so finite values keep finite z-scores.
     Shared between :func:`get_data_over_time` (this module) and the
     ContFrag aggregator so a regression in either path fails the

@@ -13,7 +13,6 @@ this module can sit at the bottom of the import graph.
 from __future__ import annotations
 
 __all__ = [
-    "ARM_FE_PREDICTORS",
     "RATE_BIN_S",
     "N_REWARD_LAGS",
     "RECENCY_SPLINE_BOUNDS",
@@ -24,17 +23,6 @@ __all__ = [
     "REWARD_HISTORY_N_BASIS",
     "REWARD_HISTORY_N_LAGS",
 ]
-
-
-# ── Arm fixed effects ──
-#
-# Eight indicator columns ``is_candidate_arm_0`` … ``is_candidate_arm_7`` (``arm_fe_k`` =
-# 1 iff ``arm == k``). Arm 8 is the dropped reference category — with
-# all nine dummies the set is collinear with the conditional
-# likelihood's per-event normalization. They are not stored in the
-# canonical event-arm table, and no model reads them since 2026-12-05
-# (docs/history/2026-12-retired-model-families.md).
-ARM_FE_PREDICTORS: tuple[str, ...] = tuple(f"is_candidate_arm_{a}" for a in range(8))
 
 
 # ── Visit-recency spline ──

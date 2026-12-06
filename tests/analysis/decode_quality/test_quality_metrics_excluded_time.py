@@ -34,11 +34,7 @@ RUN_LABELING = {
     "compute_state_fraction_during_movement": {},  # B4
 }
 
-EVERY_COMPUTE = [
-    *POINT_WISE,
-    *RUN_LABELING,
-    "compute_non_local_event_context",  # C7
-]
+EVERY_COMPUTE = [*POINT_WISE, *RUN_LABELING]
 
 
 def test_every_compute_function_is_covered():
@@ -85,20 +81,6 @@ def test_a_collapse_run_across_excluded_time_is_two_episodes():
     assert result.loc["a", "n_moving_bins"] == 700 - 150
     assert result.loc["b", "n_collapse_episodes"] == 1
     assert result.loc["b", "max_collapse_duration_sec"] == pytest.approx(140 / FS)
-
-
-def test_the_event_context_inherits_the_rule_from_the_labels():
-    """C7 is event-based. The read zeroes every event label in excluded time
-    and renormalizes the theta z it classifies on (task 26a), so rows in
-    excluded time hold no event and do not change it."""
-    frame = two_sessions()
-
-    result = qm.compute_non_local_event_context(frame)
-
-    pd.testing.assert_frame_equal(
-        result, qm.compute_non_local_event_context(rows_removed(frame))
-    )
-    assert result["n_events"].tolist() == [1, 1]
 
 
 @pytest.mark.parametrize("name", EVERY_COMPUTE)

@@ -58,7 +58,7 @@ SHARED_TRAJECTORY_COLUMNS: tuple[str, ...] = (
     "remote_fraction",
     "ab_slope_cm_s",
     "is_outbound",
-    # uncertainty_extra
+    # decode uncertainty
     "hpd_coverage_cm",
     "multimodal_fraction",
     # path_continuity
@@ -342,43 +342,6 @@ def _count_ab_reversals(ahead_behind: np.ndarray, delta: float) -> int:
     return n_reversals
 
 
-def uncertainty_extra(
-    *,
-    event_id: np.ndarray,
-    hpd: np.ndarray,
-    arm_posterior: np.ndarray,
-    arm_adjacency: dict[int, set[int]],
-    coverage: float = 0.95,
-) -> RollupResult:
-    """Per-event decode-uncertainty extras.
-
-    Columns:
-
-    - ``hpd_coverage_cm`` — per-event mean of the per-timebin spatial HPD
-      coverage column (cm) already in ``data_over_time``.
-    - ``multimodal_fraction`` — fraction of in-event timebins whose ``coverage``
-      HPD arm set spans **more than one connected component** on the track graph
-      (threshold-free in the sense that adjacency is binary track topology). A
-      contiguous chain of arms is one component (unimodal).
-
-    Parameters
-    ----------
-    arm_posterior : np.ndarray, shape (T, n_arms)
-        Arm-marginal posterior (rows sum to 1); columns ordered by arm id.
-    arm_adjacency : dict[int, set[int]]
-        Arm -> set of graph-adjacent arms, from ``spatial.arm_adjacency``.
-    """
-    return _group_by_event(event_id)[0], {
-        "hpd_coverage_cm": _hpd_coverage_mean(event_id, hpd),
-        "multimodal_fraction": _multimodal_fraction(
-            event_id=event_id,
-            arm_posterior=arm_posterior,
-            arm_adjacency=arm_adjacency,
-            coverage=coverage,
-        ),
-    }
-
-
 def _multimodal_fraction(
     *,
     event_id: np.ndarray,
@@ -388,7 +351,7 @@ def _multimodal_fraction(
 ) -> np.ndarray:
     """Per-event fraction of timebins whose HPD arm set spans >1 component.
 
-    Split out from :func:`uncertainty_extra` because it is the *only* rollup
+    Split out from the other uncertainty rollup because it is the *only* rollup
     that needs the arm posterior -- ``hpd_coverage_cm`` reads the per-bin
     ``hpd`` column alone. Keeping them fused forced every caller without a
     posterior into a parallel branch that recomputed ``hpd_coverage_cm``.
@@ -610,8 +573,8 @@ def compute_trajectory_rollups(
     """Orchestrate all trajectory rollups into one ``{column: per_event_array}``.
 
     Shared by both event-table builders. The truly-shared families
-    (``trajectory_dynamics``, ``ahead_behind_summary``, ``uncertainty_extra``,
-    ``path_continuity``, neural-signal means, continuous/fragmented state means)
+    (``trajectory_dynamics``, ``ahead_behind_summary``, the decode-uncertainty
+    rollups, ``path_continuity``, neural-signal means, continuous/fragmented state means)
     produce :data:`SHARED_TRAJECTORY_COLUMNS` identically across scenarios; the
     extra state means / fractions in :data:`NONLOCAL_ONLY_COLUMNS` are emitted
     only when ``state_prob_cols`` includes the 4-state model's columns. All

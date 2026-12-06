@@ -43,7 +43,7 @@ Modules
 constants
     Shared analysis constants and default parameters.
 shared_statistics
-    Task-agnostic statistics (signed-rank p, Benjamini-Hochberg) any package
+    Task-agnostic statistics (signed-rank p, the nested bootstrap) any package
     may use.
 literature_survey
     Statistics of the published replay studies surveyed in Supplementary

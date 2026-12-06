@@ -314,7 +314,7 @@ def compute_triggered_average_curves(
         quartiles "{class}_q25", "{class}_median", "{class}_q75"}}`` with
         numpy-array values. The mean and SEM are over every event; each
         quartile is event -> epoch -> animal (:func:`animal_balanced_quartiles`),
-        so the median is the mean of :func:`animal_window_medians`' lines. A
+        so the median is the mean of each animal's median line. A
         lag where no event has a value is NaN.
 
     """
@@ -417,30 +417,6 @@ def _window_animals_and_epochs(
     )
 
 
-def animal_window_medians(windows: xr.DataArray, signal: str) -> pd.DataFrame:
-    """Each animal's median window of one signal, at each lag: the median over
-    its epochs of each epoch's median over its events (:func:`animal_quartiles`'
-    median).
-
-    Parameters
-    ----------
-    windows : xr.DataArray, dims (event, time, signal)
-        :func:`get_signal_windows`' windows, the event index carrying
-        ``animal``.
-    signal : str
-        The signal.
-
-    Returns
-    -------
-    pd.DataFrame, shape (n_lags, n_animals)
-        Indexed by lag (s), a column per animal (sorted): the median over the
-        animal's epochs with a value at that lag (NaN where none has one).
-    """
-    return animal_quartiles(
-        windows.sel(signal=signal).values, *_window_animals_and_epochs(windows)
-    )["median"].set_axis(windows["time"].values)
-
-
 #: Figure 2g's signals around event starts, in its rows' order, and its window
 #: (s, in all: half on each side), which Figure 2's supplement draws per animal.
 TRIGGERED_SIGNALS = ("SWR_zscore", "MUA_zscore", "theta_power_zscore", "head_speed")
@@ -448,64 +424,6 @@ TRIGGERED_WINDOW_S = 0.3
 WINDOW_KINDS = {"overlap": True, "no_overlap": False}
 """The keys of :func:`triggered_windows`' windows and each one's ``is_swr``, in
 the figures' drawing order (the SWR events first, under the no-SWR events)."""
-
-#: The ``get_event_types`` entries :func:`compute_triggered_average_curves` reads:
-#: the immobile non-local events that do and do not overlap an SWR.
-TRIGGERING_EVENT_TYPES = (
-    "non_local_event_immobile_no_overlap_SWR_event",
-    "non_local_event_immobile_overlap_SWR_event",
-)
-
-
-def triggering_events_in(event_types: dict, events: pd.DataFrame) -> dict:
-    """``event_types`` with its triggering non-local events limited to ``events``.
-
-    The decode frames label every immobile non-local event; the triggered
-    averages are over the events of the event table's selection
-    (``cohort_selection.select_visit_context``). An event of the frames is kept
-    when its session and label are those of a row of ``events``.
-
-    Parameters
-    ----------
-    event_types : dict of str to pd.DataFrame
-        ``get_event_types`` of the aggregated frames, whose rows carry
-        ``animal``, ``day``, ``epoch`` and ``non_local_event``.
-    events : pd.DataFrame
-        The selected events, with ``animal``, ``session_date``, ``epoch`` and
-        ``non_local_event`` (the frame label of each).
-
-    Returns
-    -------
-    dict
-        A copy of ``event_types`` whose :data:`TRIGGERING_EVENT_TYPES` hold the
-        rows of the selected events only; the other entries are unchanged.
-    """
-    require_columns(
-        events,
-        ["animal", "session_date", "epoch", "non_local_event"],
-        "the selected events",
-    )
-    keys = pd.MultiIndex.from_arrays(
-        [
-            events["animal"].astype(str),
-            events["session_date"].astype(np.int64),
-            events["epoch"].astype(str),
-            events["non_local_event"].astype(np.int64),
-        ]
-    )
-    kept = dict(event_types)
-    for name in TRIGGERING_EVENT_TYPES:
-        frame = event_types[name]
-        rows = pd.MultiIndex.from_arrays(
-            [
-                frame["animal"].astype(str),
-                frame["day"].astype(np.int64),
-                frame["epoch"].astype(str),
-                frame["non_local_event"].astype(np.int64),
-            ]
-        )
-        kept[name] = frame.loc[rows.isin(keys)]
-    return kept
 
 
 QUARTILES = (("q25", 0.25), ("median", 0.5), ("q75", 0.75))
@@ -785,8 +703,8 @@ def _stored(
 
 def stored_windows_of(windows: pd.DataFrame, events: pd.DataFrame) -> pd.DataFrame:
     """The stored windows of the selected events: an event's rows are kept when
-    its session and label are those of a row of ``events`` (as
-    :func:`triggering_events_in` keeps them); the No-Spike periods' rows are
+    its session and label are those of a row of ``events`` (the
+    events a run selected for triggering); the No-Spike periods' rows are
     kept whole.
 
     Parameters
@@ -847,7 +765,7 @@ def stored_triggered_curves(
 def stored_animal_window_medians(windows: pd.DataFrame) -> dict:
     """Figure 2's supplement's traces from the stored windows: by SWR-overlap
     kind, each signal's per-animal median windows (``pd.DataFrame (n_lags,
-    n_animals)``, as :func:`animal_window_medians` gives them: the median over
+    n_animals)``: the median over
     the animal's epochs of each epoch's median window), with ``time`` (s).
 
     Parameters

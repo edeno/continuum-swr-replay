@@ -46,7 +46,6 @@ CONTEXT_NAMES = [
     "add_trial_context",
     "behavioral_location_from_port_experiences",
     "summarize_behavioral_location",
-    "trial_context_at_times",
 ]
 
 CLOCK_NAMES = ["trial_arrival_times", "trial_outcome_times"]

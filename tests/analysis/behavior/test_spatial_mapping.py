@@ -21,10 +21,8 @@ import pytest
 from continuum_swr_replay.analysis.behavior.spatial_mapping import (
     arm_to_well,
     map_estimate_to_arm,
-    map_estimate_to_patch,
     well_to_arm_set,
 )
-from continuum_swr_replay.data_loaders.constants import TRACK_SEGMENT_TO_PATCH
 
 # ── Test environment fixture ──
 
@@ -53,8 +51,8 @@ class _StubEnv:
 
 class _AllJunctionEnv:
     """Pathological env where every place bin is a junction bin
-    (edge_id = -1). map_estimate_to_arm / map_estimate_to_patch must
-    return NaN — there is no real arm to fall back to."""
+    (edge_id = -1). map_estimate_to_arm must return NaN: there is no real
+    arm to fall back to."""
 
     def __init__(self):
         self.place_bin_centers_nodes_df_ = pd.DataFrame(
@@ -126,60 +124,6 @@ class TestMapEstimateToArm:
         env = _StubEnv()
         out = map_estimate_to_arm(np.array([], dtype=float), env)
         assert out.shape == (0,)
-
-
-# ── map_estimate_to_patch ──
-
-
-class TestMapEstimateToPatch:
-    @pytest.mark.parametrize(
-        "linear_position,expected_patch",
-        [
-            (0.0, 1),  # arm 0 → patch 1
-            (3.0, 1),  # arm 1 → patch 1
-            (4.0, 2),  # arm 2 → patch 2
-            (7.0, 2),  # arm 3 → patch 2
-            (8.0, 3),  # arm 4 → patch 3
-            (11.0, 3),  # arm 5 → patch 3
-            (12.0, 1),  # arm 6 (trunk for patch 1) → patch 1
-            (14.0, 2),  # arm 7 (trunk for patch 2) → patch 2
-            (16.0, 3),  # arm 8 (trunk for patch 3) → patch 3
-        ],
-    )
-    def test_each_arm_maps_to_correct_patch(self, linear_position, expected_patch):
-        """Both leaf and trunk arms map to their patch via
-        TRACK_SEGMENT_TO_PATCH."""
-        env = _StubEnv()
-        out = map_estimate_to_patch(np.array([linear_position]), env)
-        assert int(out[0]) == expected_patch
-
-    def test_junction_bin_routes_to_nearest_real_patch(self):
-        env = _StubEnv()
-        out = map_estimate_to_patch(np.array([100.0]), env)
-        # nearest real bin is lp=17 (arm 8) which is patch 3
-        assert int(out[0]) == 3
-
-    def test_nan_input_yields_nan_output(self):
-        env = _StubEnv()
-        out = map_estimate_to_patch(np.array([np.nan, 0.0]), env)
-        assert np.isnan(out[0])
-        assert out[1] == 1
-
-    def test_all_junction_env_returns_nan(self):
-        env = _AllJunctionEnv()
-        out = map_estimate_to_patch(np.array([0.0, 50.0]), env)
-        assert np.isnan(out).all()
-
-    def test_patch_values_match_constants(self):
-        """The patch IDs returned must come from
-        TRACK_SEGMENT_TO_PATCH — no hardcoded duplicates."""
-        env = _StubEnv()
-        # Sample one bin per arm.
-        bin_positions = [0.0, 2.0, 4.0, 6.0, 8.0, 10.0, 12.0, 14.0, 16.0]
-        arms = [0, 1, 2, 3, 4, 5, 6, 7, 8]
-        out = map_estimate_to_patch(np.array(bin_positions), env)
-        for arm, patch in zip(arms, out, strict=True):
-            assert int(patch) == TRACK_SEGMENT_TO_PATCH[arm]
 
 
 # ── arm_to_well ──
