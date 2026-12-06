@@ -51,8 +51,8 @@ uses the locked versions and does not re-solve them.
 ### Code Quality Tools
 
 - **ruff** formats and lints `src/`, `scripts/` and `tests/` (`make format`).
-  CI fails on unformatted code. Notebooks and the vendored `.claude/skills/`
-  are not formatted.
+  CI fails on unformatted code. The vendored `.claude/skills/` are not
+  formatted.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full
