@@ -14,8 +14,11 @@ events inside and outside SWRs throughout.
 
 ## Build the manuscript
 
-The reported-value macros and the finished figures (so far Figure 1) are
-committed; a figure not yet committed builds as a placeholder box. With LaTeX and
+The reported-value macros and all twelve figures the manuscript includes
+(Figures 1 to 7 and Supplementary Figures S1 to S5) are committed. Several are
+drafts: Figures 3, 5, 6, 7, S4 and S5 are drawn from draft runs of the model
+series, and Figures 2, 3, 4 and S3 render only with `--draft`, so their values
+are pending ([reproduce.md](docs/reproduce.md#current-state)). With LaTeX and
 `latexmk` installed, run from the repository root:
 
 ```bash
@@ -37,6 +40,8 @@ make help       # list every task
 The analyses read the Frank lab's Spyglass database and its processed data, so
 they currently run only on lab machines. [Reproduction](docs/reproduce.md) lists
 what each step needs, and gives the full rebuild from the recordings to the PDF.
+The events summary cannot be rebuilt until the planned rebuild of the tables over
+the analyzed epochs; the survey and detection summaries can.
 
 ## Find your way around
 
@@ -47,6 +52,9 @@ what each step needs, and gives the full rebuild from the recordings to the PDF.
 | `scripts/` | Command-line entry points, grouped by domain ([index](scripts/README.md)) |
 | `docs/` | Methods, design specs, and guides ([index](docs/README.md)) |
 | `tests/` | The test suite ([guide](tests/README.md)) |
+| `reference/` | Code and notes of two published methods the project compares against (`widloski_foster_2025/`, `yu_2017_franklab/`); each folder has its own README |
+| `notebooks/` | `2024_05_25_UW_CNC_talk.ipynb`, the notebook of a 2024 talk, kept on purpose |
+| `.claude/` | The assistant's working plans and the skill files it loads; not needed to read or run the analysis |
 
 | Guide | Purpose |
 | --- | --- |
