@@ -249,9 +249,7 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 | 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
-Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state"). Not included in
-the manuscript: `generate_supp_decoder_validation.py` (the decoder's 0.8
-threshold, state fractions, calibration and event durations; reads the decodes).
+Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state").
 
 **11. Part 3 and Part 4, the model series** (each reads the tables of step 4 and
 its session cache; the rate and content series do not depend on each other,

@@ -8,7 +8,7 @@ import pytest
 
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     STATE_PROBABILITY_COLUMNS,
-    calibration_curve_statistics,
+    animal_state_fractions,
     local_decoding_error_statistics,
     session_decoder_quality,
     session_state_fractions,
@@ -32,24 +32,6 @@ def test_decoding_error_is_each_animals_median_session_then_the_mean():
     statistics = local_decoding_error_statistics(error_df)
 
     assert statistics == {"n_sessions": 4, "median_error_cm": 8.0}
-
-
-def test_calibration_curve_is_median_and_quartiles_over_sessions_per_bin():
-    # Bin 0.15: three sessions 1, 2, 9 (median 2, not the mean 4). Bin 0.95:
-    # four sessions 0, 0, 2, 4 (median 1; linear quartiles 0 and 2.5).
-    calibration = pd.DataFrame(
-        {
-            "prob_bin_center": [0.95, 0.15, 0.95, 0.15, 0.95, 0.15, 0.95],
-            "median_error_cm": [0.0, 1.0, 4.0, 9.0, 2.0, 2.0, 0.0],
-        }
-    )
-
-    curve = calibration_curve_statistics(calibration)
-
-    assert curve.index.tolist() == [0.15, 0.95]
-    np.testing.assert_allclose(curve["median"], [2.0, 1.0])
-    np.testing.assert_allclose(curve["q25"], [1.5, 0.0])
-    np.testing.assert_allclose(curve["q75"], [5.5, 2.5])
 
 
 def _session(animal: str, speed: list[float], local: list[float]) -> pd.DataFrame:
@@ -196,3 +178,12 @@ def test_state_fractions_weigh_an_animals_sessions_then_the_animals():
     statistics = state_fraction_statistics(rows)
 
     assert statistics.loc["moving", "Local_prob"] == pytest.approx(0.5)
+    # the statistics are the mean of each animal's fractions
+    animals = animal_state_fractions(rows)
+    assert animals.index.tolist() == ["a", "b"]
+    np.testing.assert_allclose(animals[("moving", "Local_prob")], [0.8, 0.2])
+    assert animals.columns.tolist() == [
+        (movement, column)
+        for movement in ("moving", "immobile")
+        for column in STATE_PROBABILITY_COLUMNS
+    ]

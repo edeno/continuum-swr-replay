@@ -98,15 +98,15 @@ def test_tetrode_holdout_values_name_each_estimate_and_group():
     values = tetrode_holdout.tetrode_holdout_values(pd.DataFrame(rows), "s")
     numbers = _numbers(values)
     by_key = _by_key(values)
-    # Figure 2i and the supplement's panel S2f draw the events' gain, S2f
+    # Figure 2i and the supplement's panel S2g draw the events' gain, S2g
     # alone its parts in the bins with and without a spike; no figure draws
     # the controls' gain or the agreement
     agreement = {k for k in by_key if "agreement" in k or "control" in k}
     assert {by_key[k].figures for k in agreement} == {()}
     parts = {k for k in by_key if "spiking" in k or "silent" in k}
-    assert {by_key[k].figures for k in parts} == {("S2h",)}
+    assert {by_key[k].figures for k in parts} == {("S2i",)}
     assert {v.figures for k, v in by_key.items() if k not in agreement | parts} == {
-        ("2j", "S2h")
+        ("2j", "S2i")
     }
     assert {v.questions for v in values} == {("2c.3",)}
     assert numbers["non_swr_heldout_gain_per_spike"] == pytest.approx(0.6)

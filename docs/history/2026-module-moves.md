@@ -2167,3 +2167,22 @@ functions; the same 51 tests):
 |---|---|
 | `tests/reported/events/test_reported_events_values.py` (removed: emptied) | `tests/reported/events/test_<module>.py` for `class_structure`, `cohort`, `content`, `decoder`, `detectors`, `properties`, `restriction`, `signals`, `spike_evidence`, `tetrode_holdout` and `validation` (the two tests of `common`'s tags with another builder's are in that builder's file; the test of two builders' pending keys is in `test_signals.py`) |
 | its helpers that more than one file reads (`NAN`, `_by_key`, `_numbers`, `_events`, `_signal_tables`, `_property_events`, `_state_calibration`, `step_fits`, `_restriction_windows`, `_immobile_time_sums`, `_swr_allowed_inputs`) | `tests/support/_events_values.py` (new) |
+
+## The decoder-validation figure retired into Figure S2, 2026-12-06
+
+The decoder-validation figure was the supplement of no main figure (convention 11) and was not in the
+manuscript. Four of its five panels were already drawn elsewhere from stored outputs: the non-local
+probability over immobile time (S2c), the decoding error against Local probability (S2d), the event
+durations (Figure 3a) and the traces around event starts (Figure 2g and S2k). The fifth, the decoder's
+state fractions while the animal moves and while it is still, is now Figure S2e, a dot per animal from the
+decoder-quality run's sessions (`quality_metrics.animal_state_fractions`), and S2's later panels moved one
+letter on (e to m became f to n). The lead approved it on 2026-12-06. Branch `supp-figure02-state-fractions`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_decoder_validation.py` (removed: retired) | panel e of `scripts/figures/generate_supp_figure02.py` |
+| `visualization/figure_panels.py` (removed: only that script called it) | `draw_state_fractions` in `generate_supp_figure02.py`; the other three panels have no successor |
+| `tests/visualization/test_excluded_time_plots.py` (removed: its panels are gone) | `tests/scripts/figures/test_generate_supp_figure02.py` |
+| `analysis/constants.BINS_DURATION_MS` (removed: only `figure_panels.py` read it) | |
+| the figure `decoder_validation` of `reported/questions.py` | `S2e` (the moving and the immobile state fractions) |
+| `nonlocal_events.load_data_over_time`, `quality_metrics.calibration_curve_statistics`, `triggered_analysis.compute_triggered_average_curves`, `event_analysis.get_event_durations_ms` (removed, with their tests: only the retired figure called them; the lead, 2026-12-06) | a frame is read with `analyzed_time.read_dot_with_swr_source`; the stored statistics are `quality_metrics.animal_distance_by_local_probability` and `triggered_analysis.stored_triggered_curves` |

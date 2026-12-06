@@ -44,7 +44,7 @@ Analysis of decoded posterior distributions.
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `animal_distance_by_local_probability`, `session_state_fractions`, `animal_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -80,7 +80,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The paper's non-local event detector applied to a decode, on one time-indexed frame.
 
-`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`
+`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `get_event_types`
 
 ### `src/continuum_swr_replay/analysis/detection/observed_stretches.py`
 
@@ -314,7 +314,7 @@ The readers of the per-epoch measurements checked against the decodes: the brain
 
 Analysis functions for manipulating and characterizing detected events.
 
-`get_event_start_end_times`, `get_event_durations_ms`
+`get_event_start_end_times`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_speed.py`
 
@@ -380,7 +380,7 @@ Ripple power and MUA of confident Local time against confident non-local time.
 
 Event-triggered analysis: signal windows around events, and their averages.
 
-`get_signal_windows`, `compute_triggered_average_curves`, `triggered_windows`, `epoch_labels`, `animal_quartiles`, `animal_balanced_quartiles`, `lag_column`, `frame_event_counts`, `event_start_windows`, `epoch_trigger_windows`, `stored_windows_of`, `stored_triggered_curves`, `stored_animal_window_medians`, `stored_no_spike_trace`
+`get_signal_windows`, `triggered_windows`, `epoch_labels`, `animal_quartiles`, `animal_balanced_quartiles`, `lag_column`, `frame_event_counts`, `event_start_windows`, `epoch_trigger_windows`, `stored_windows_of`, `stored_triggered_curves`, `stored_animal_window_medians`, `stored_no_spike_trace`
 
 ### `src/continuum_swr_replay/analysis/event_tables/_common.py`
 

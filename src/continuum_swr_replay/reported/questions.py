@@ -128,16 +128,14 @@ FIGURES: dict[str, Figure] = {
         "scripts/figures/generate_figure07.py",
         "abcdefgh",
     ),
-    "decoder_validation": Figure(
-        "Decoder validation", "scripts/figures/generate_supp_decoder_validation.py"
-    ),
     "S1": Figure(
         "Our detector and the Widloski & Foster detector on simulated replays",
         "scripts/figures/generate_supp_figure01.py",
         "abcd",
     ),
     "S2": Figure(
-        "The decoder's states and MUA in No-Spike; the event rule's sensitivity and "
+        "The decoder's states, MUA in No-Spike and the time in each state; the "
+        "event rule's sensitivity and "
         "the timing of events against their SWRs; non-local time against MUA, the "
         "left-out tetrode's first comparison looked at more closely (over the "
         "animal's place by bins with and without a spike), and the gain outside "
@@ -147,7 +145,7 @@ FIGURES: dict[str, Figure] = {
         "decoder; the share of each detector's events that each other "
         "detector's events overlap",
         "scripts/figures/generate_supp_figure02.py",
-        "abcdefghijklm",
+        "abcdefghijklmn",
     ),
     "S3": Figure(
         "Example SWR and no-SWR events, how fast their position distribution "
@@ -184,8 +182,7 @@ FIGURES: dict[str, Figure] = {
 }
 """Every figure a value may name, by id: the main figures (``"2"``) and the
 supplement of each (``"S2"``, ``scripts/figures/generate_supp_figure02.py``),
-with the panel letters their scripts draw now, and the other supplementary
-figures by their output folder's name (``"decoder_validation"``). A value names
+with the panel letters their scripts draw now. A value names
 one by its id or, for a lettered panel, its id and the letter (``"2b"``,
 ``"S2b"``). A value placed in a main
 figure whose panel is not designed yet names the figure without a letter
@@ -270,7 +267,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Is the decoder accurate, in sample and on held-out data?",
         status="partly computed",
         reason="in sample only: no script measures the held-out decoding error",
-        figures=("S2d", "decoder_validation"),
+        figures=("S2d",),
     ),
     Question(
         "2a.3",
@@ -282,13 +279,13 @@ QUESTIONS: tuple[Question, ...] = (
         "How do the non-SWR fraction and the close/remote split change across the non-local and SWR-z thresholds?",
         status="partly computed",
         reason="the non-SWR fraction is swept over the non-local threshold, the minimum duration and the SWR threshold; the close/remote split is not",
-        figures=("S2e",),
+        figures=("S2f",),
     ),
     Question(
         "2a.6",
         "How does the decoder divide time among its four states while the animal moves and while it is still?",
-        figures=("2a", "S2c", "decoder_validation"),
-        note="Added with the decoder-validation figure's state-fraction values; check its wording and place. Figure 2's supplement, panel S2c, draws how the immobile time inside the well visits is spread over non-local probability (the nonlocal_probability_* shares).",
+        figures=("2a", "S2c", "S2e"),
+        note="Figure 2's supplement, panel S2e, draws each animal's state fractions, moving and still inside a well visit; panel S2c draws how the immobile time inside the well visits is spread over non-local probability (the nonlocal_probability_* shares).",
     ),
     Question(
         "2a.7",
@@ -312,26 +309,26 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2b.3",
         "How do SWR detection and non-local detection overlap: for each other detector, what share of its events overlaps no non-local event, how do those divide by decoder state, and, for the ones that do overlap, what share of their time bins does each state take?",
-        figures=("2", "2c", "2e", "S2m"),
-        note="Figure 2's supplement, panel S2m, draws Figure 2e's two shares for every ordered pair of detectors (agreement_matrix.agreement_matrix); only the non-local detector's row and column are values (the nonlocal_events_found_by_*_fraction and *_with_nonlocal_fraction values), the other pairs are drawn and not reported.",
+        figures=("2", "2c", "2e", "S2n"),
+        note="Figure 2's supplement, panel S2n, draws Figure 2e's two shares for every ordered pair of detectors (agreement_matrix.agreement_matrix); only the non-local detector's row and column are values (the nonlocal_events_found_by_*_fraction and *_with_nonlocal_fraction values), the other pairs are drawn and not reported.",
     ),
     Question(
         "2b.4",
         "How do non-local event starts and ends differ from those of the matched SWR?",
-        figures=("2f", "S2f"),
-        note="Figure 2f draws each bound's offset; Figure 2's supplement, panel S2f, is the timing_* values: the share of events in each combination of start and end against the SWR's (earlier, together within 10 ms, later).",
+        figures=("2f", "S2g"),
+        note="Figure 2f draws each bound's offset; Figure 2's supplement, panel S2g, is the timing_* values: the share of events in each combination of start and end against the SWR's (earlier, together within 10 ms, later).",
     ),
     Question(
         "2b.5",
         "How is SWR z-score distributed at immobile Local and Non-Local time points, and how much of the non-local mass lies below the SWR-detection threshold?",
-        figures=("2g", "2i", "S2g"),
-        note="Figure 2i's top strip and that of Figure 2's supplement, panel S2g, draw the ripple power and the MUA of confident Local time against confident non-local time (each class's time over the signal). The ripple_* and mua_* values of state_by_signal give the share of each class at or above the detection level (*_nonlocal_share_at_detection_level, *_local_share_at_detection_level); they are for the text.",
+        figures=("2g", "2i", "S2h"),
+        note="Figure 2i's top strip and that of Figure 2's supplement, panel S2h, draw the ripple power and the MUA of confident Local time against confident non-local time (each class's time over the signal). The ripple_* and mua_* values of state_by_signal give the share of each class at or above the detection level (*_nonlocal_share_at_detection_level, *_local_share_at_detection_level); they are for the text.",
     ),
     Question(
         "2c.3",
         "Do an event's spikes favor its decoded location over the animal's position (against matched windows and on held-out tetrodes), and do held-out spikes favor a decoder that may be non-local outside SWRs over one that is non-local only in SWRs or never?",
-        figures=("2", "2j", "2k", "S2h", "S2i", "S2l"),
-        note="Two lines of evidence. The spike evidence: the matched-window, likelihood-advantage and held-out tetrode values (Figure 2j draws the left-out tetrode's better fit to the decoded place than to the animal's place, the events' *_heldout_gain_per_spike values, and than to another event's decoded place of the same width, the *_heldout_agreement_minus_reference_per_spike values; Figure 2's supplement, panel S2h, splits the first into the bins with a spike and the silent bins (*_heldout_spiking_gain_*, *_heldout_silent_gain_*); the second by the width of the decoded place (the 95 % HPD length of the other tetrodes' estimate), with the shares of events by width and the two fits it is the difference of, is for the text (the *_shared_content_* values); the controls' gain *_heldout_control_gain_* is for the text). The held-out tetrode run also gives what the evidence is made of: the gain and the agreement split into their firing-rate and mark parts (*_heldout_gain_rate_*, *_heldout_gain_mark_*, *_heldout_agreement_rate_*, *_heldout_agreement_mark_*), the shuffled-event reference over every donor and the agreement minus it (*_heldout_agreement_reference_*, *_heldout_agreement_minus_reference_*), and the place information of the scored spikes in events and controls (*_heldout_mark_information_*, *_heldout_spike_information_*, *_heldout_control_*_information_*, *_minus_control_*); and the events decoded at low-rate places, their shares (*_low_rate_share_*, *_place_rate_*_tenth_share), the share with no SWR without them (non_swr_fraction_animal_mean_without_low_rate) and the evidence split by place (*_low_rate_heldout_*, *_other_place_heldout_*; no figure). The decoder comparison: the restriction_* values compare the local-only, SWR-only and full decoders by held-out predictive score, over immobile time (restriction_immobile_* and restriction_outside_swr_*; Figure 2k draws the full minus the SWR-only decoder inside SWRs (restriction_inside_swr_*) and outside SWRs, and, on its own axis, that difference outside SWRs in the no-SWR events detected from the held-out decode and outside every held-out event; the gains over the local-only decoder and over all immobile time are for the text; Figure 2's supplement draws the gain outside SWRs away from the SWRs (S2i); its shares in the held-out events and the gain at well-sampled places are for the text) and over the events detected from the held-out decode (restriction_heldout_*) or the canonical events (restriction_canonical_non_swr_* and restriction_canonical_swr_*). A fourth decoder, SWR-allowed (every state inside SWRs, only the local states outside), scored with the other three in the restriction run, is compared with them in the *_swr_allowed_* values (*_full_minus_swr_allowed_*, *_swr_allowed_minus_swr_*, *_swr_allowed_minus_none_*); Figure 2's supplement draws them (S2l); the *_found_again and *_with_canonical values say how those two sets of events agree. The held-out test split by SWR (the values whose keys start heldout_swr_ or heldout_non_swr_) was made by the tracked scripts/event_evidence/split_state_evidence_by_swr.py at commit e78273b5 (the run's provenance file, read 2026-11-11); the retired claims table called these values pending.",
+        figures=("2", "2j", "2k", "S2i", "S2j", "S2m"),
+        note="Two lines of evidence. The spike evidence: the matched-window, likelihood-advantage and held-out tetrode values (Figure 2j draws the left-out tetrode's better fit to the decoded place than to the animal's place, the events' *_heldout_gain_per_spike values, and than to another event's decoded place of the same width, the *_heldout_agreement_minus_reference_per_spike values; Figure 2's supplement, panel S2i, splits the first into the bins with a spike and the silent bins (*_heldout_spiking_gain_*, *_heldout_silent_gain_*); the second by the width of the decoded place (the 95 % HPD length of the other tetrodes' estimate), with the shares of events by width and the two fits it is the difference of, is for the text (the *_shared_content_* values); the controls' gain *_heldout_control_gain_* is for the text). The held-out tetrode run also gives what the evidence is made of: the gain and the agreement split into their firing-rate and mark parts (*_heldout_gain_rate_*, *_heldout_gain_mark_*, *_heldout_agreement_rate_*, *_heldout_agreement_mark_*), the shuffled-event reference over every donor and the agreement minus it (*_heldout_agreement_reference_*, *_heldout_agreement_minus_reference_*), and the place information of the scored spikes in events and controls (*_heldout_mark_information_*, *_heldout_spike_information_*, *_heldout_control_*_information_*, *_minus_control_*); and the events decoded at low-rate places, their shares (*_low_rate_share_*, *_place_rate_*_tenth_share), the share with no SWR without them (non_swr_fraction_animal_mean_without_low_rate) and the evidence split by place (*_low_rate_heldout_*, *_other_place_heldout_*; no figure). The decoder comparison: the restriction_* values compare the local-only, SWR-only and full decoders by held-out predictive score, over immobile time (restriction_immobile_* and restriction_outside_swr_*; Figure 2k draws the full minus the SWR-only decoder inside SWRs (restriction_inside_swr_*) and outside SWRs, and, on its own axis, that difference outside SWRs in the no-SWR events detected from the held-out decode and outside every held-out event; the gains over the local-only decoder and over all immobile time are for the text; Figure 2's supplement draws the gain outside SWRs away from the SWRs (S2j); its shares in the held-out events and the gain at well-sampled places are for the text) and over the events detected from the held-out decode (restriction_heldout_*) or the canonical events (restriction_canonical_non_swr_* and restriction_canonical_swr_*). A fourth decoder, SWR-allowed (every state inside SWRs, only the local states outside), scored with the other three in the restriction run, is compared with them in the *_swr_allowed_* values (*_full_minus_swr_allowed_*, *_swr_allowed_minus_swr_*, *_swr_allowed_minus_none_*); Figure 2's supplement draws them (S2m); the *_found_again and *_with_canonical values say how those two sets of events agree. The held-out test split by SWR (the values whose keys start heldout_swr_ or heldout_non_swr_) was made by the tracked scripts/event_evidence/split_state_evidence_by_swr.py at commit e78273b5 (the run's provenance file, read 2026-11-11); the retired claims table called these values pending.",
     ),
     Question(
         "2c.4",
@@ -367,8 +364,8 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2d.5",
         "How concentrated is the posterior (peak, HPD coverage, multimodality), SWR against non-SWR?",
-        figures=("S2k",),
-        note="Figure 2's supplement, panel S2k, draws the distribution of the events' HPD coverage, with the share of events with a tight posterior (the hpd_tight_* values); the pooled class medians (hpd_median_*) are for the text.",
+        figures=("S2l",),
+        note="Figure 2's supplement, panel S2l, draws the distribution of the events' HPD coverage, with the share of events with a tight posterior (the hpd_tight_* values); the pooled class medians (hpd_median_*) are for the text.",
     ),
     Question(
         "2d.6",
@@ -378,7 +375,7 @@ QUESTIONS: tuple[Question, ...] = (
     Question(
         "2d.8",
         "How do theta z-score and speed compare across SWR events, non-SWR events and running?",
-        figures=("2g", "S3", "decoder_validation"),
+        figures=("2g", "S3"),
         note="Was question 2c.1: the state the events occur in, not evidence that their content is real.",
     ),
     Question(

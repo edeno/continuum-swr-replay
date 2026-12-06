@@ -379,7 +379,7 @@ def test_restriction_immobile_values_are_each_decoders_gain_and_the_share():
         for end in ("", "_ci_low", "_ci_high", "_animals_positive")
     }
     for name, value in values.items():
-        assert value.figures == (("S2l",) if name in drawn else ()), name
+        assert value.figures == (("S2m",) if name in drawn else ()), name
     assert {v.questions for v in values.values()} == {("2c.3",)}
     # the summary says what they are over (``over``), once
     assert not any("inside a well visit" in v.description for v in values.values())
@@ -463,7 +463,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
     each time, per spike and per second, both families, with the statistic,
     interval and epoch counts of the gain inside SWRs; and the full minus the
     SWR-allowed decoder in the held-out no-SWR events. Figure 2's supplement
-    (S2l) draws the filter family's gains per spike of
+    (S2m) draws the filter family's gains per spike of
     ``SWR_ALLOWED_FIGURE_*`` and the held-out events' value."""
     sums, bin_s, events = _swr_allowed_inputs()
     values = _by_key(
@@ -528,7 +528,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
     )
     for name, value in values.items():
         assert value.questions == ("2c.3",)
-        assert value.figures == (("S2l",) if name in drawn else ()), name
+        assert value.figures == (("S2m",) if name in drawn else ()), name
     # no key of the canonical builders is made again
     canonical_keys = set(canonical) | set(
         _numbers(restriction.restriction_inside_swr_values(sums, bin_s, "s"))
@@ -538,7 +538,7 @@ def test_restriction_swr_allowed_values_compare_the_fourth_decoder():
 
 
 def test_swr_allowed_statistics_are_the_tagged_values():
-    """Figure 2's supplement, panel l, draws the rows the S2l values are made
+    """Figure 2's supplement, panel m, draws the rows the S2m values are made
     from."""
     sums, bin_s, events = _swr_allowed_inputs()
     statistics = restriction_totals.swr_allowed_statistics(events, sums, bin_s)
@@ -647,7 +647,7 @@ def test_restriction_outside_swr_part_values_are_the_gain_over_each_part():
     # share with the animals' lowest; and the two counts left out
     assert len(numbers) == 5 * (2 * (2 * 4 + 2) + 2) + 2
     # Figure 2's supplement draws the gain per spike away from the SWRs in the
-    # filter family (panel S2e); the gain at well-sampled places is for the text
+    # filter family (panel S2f); the gain at well-sampled places is for the text
     drawn = {
         k
         for k in values

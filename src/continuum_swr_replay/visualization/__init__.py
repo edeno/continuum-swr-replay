@@ -34,8 +34,6 @@ series_figure_standards
     The standards every figure of the model series shares
 draft_inputs
     The reading of a figure's stored inputs, in full or as a marked draft
-figure_panels
-    Reusable panel-level plotting functions for composite figures
 example_event_panels
     An example event drawn as a column: ripple trace, spike raster, decode,
     states

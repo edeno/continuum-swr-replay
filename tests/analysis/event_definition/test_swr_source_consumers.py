@@ -177,23 +177,6 @@ def offline(monkeypatch):
 
 
 # --------------------------------------------------------------------------
-# The pooled loaders (Figures 2 and 3, the decoder-validation supplement)
-# --------------------------------------------------------------------------
-
-
-def test_the_nonlocal_loader_returns_the_sources_labels(tmp_path, source, register):
-    from continuum_swr_replay.analysis.detection.nonlocal_events import (
-        load_data_over_time,
-    )
-
-    folder = tmp_path / "decodes"
-    folder.mkdir()
-    decode_frame().to_pickle(folder / f"{EPOCH_ID}_80_data_over_time.pkl")
-
-    assert_source_labels(load_data_over_time(folder))
-
-
-# --------------------------------------------------------------------------
 # The canonical event table's is_swr
 # --------------------------------------------------------------------------
 

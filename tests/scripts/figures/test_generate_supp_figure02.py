@@ -240,12 +240,34 @@ def _agreement() -> pd.DataFrame:
     )
 
 
+def _state_fractions() -> pd.DataFrame:
+    """``animal_state_fractions`` of two animals: Local most of the moving
+    time, No-Spike a third of the still time."""
+    from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
+        MOVEMENT_STATES,
+        STATE_PROBABILITY_COLUMNS,
+    )
+
+    values = {"moving": (0.8, 0.02, 0.17, 0.01), "immobile": (0.6, 0.3, 0.07, 0.03)}
+    return pd.DataFrame(
+        {
+            (movement, column): [value, value / 2]
+            for movement in MOVEMENT_STATES
+            for column, value in zip(
+                STATE_PROBABILITY_COLUMNS, values[movement], strict=True
+            )
+        },
+        index=["a", "b"],
+    )
+
+
 def _statistics() -> dict:
     return {
         "state_calibration": _calibration(),
         "no_spike_mua": _no_spike_trace(),
         "nonlocal_probability": _probability(),
         "decoded_distance": _decoded_distance(),
+        "state_fractions": _state_fractions(),
         "rule_sweep": _sweep(),
         "boundary_timing": _timing(),
         "nonlocal_mua": (_mua_shares(), _mua_states()),
@@ -292,16 +314,18 @@ def test_the_figure_is_saved_at_the_full_width_with_the_kinds_named_once(drawn):
 
 
 def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
-    """In six rows, each a group the text cites in turn: the decoder (a to d),
-    the count is robust (e, f), the held-out tests (g to i), the animals agree
-    and the posterior's spread (j, k), the fourth decoder (l), the detectors'
-    agreement (m); each row's
-    letters at one height; the letters in four columns, each at one left edge
-    (the rows' first letters; b, h; c, f, i; d, k), where the column's panels'
-    drawings start; no heading; within the common 20 cm height."""
+    """In six rows, each a group the text cites in turn: the decoder (a to e),
+    the count is robust (f, g), the held-out tests (h to j), the animals agree
+    and the posterior's spread (k, l), the fourth decoder (m), the detectors'
+    agreement (n); each row's
+    letters at one height; the letters that share a column at one left edge
+    (the rows' first letters; g, j), where the column's panels' drawings start
+    (the first row's five panels share no column with the rows below); no
+    heading; within the common 20 cm height."""
     assert figure.PANELS == (
         "state_calibration", "no_spike_mua", "nonlocal_probability",
-        "decoded_distance", "rule_sweep", "boundary_timing", "nonlocal_mua",
+        "decoded_distance", "state_fractions", "rule_sweep", "boundary_timing",
+        "nonlocal_mua",
         "left_out_split", "outside_distance",
         "event_traces", "hpd", "four_decoders", "detector_agreement",
     )  # fmt: skip
@@ -314,13 +338,13 @@ def test_the_figure_draws_its_panels_in_the_cited_order(drawn):
     letters = {
         t.get_text(): t.get_position() for t in fig.texts if len(t.get_text()) == 1
     }
-    assert sorted(letters) == list("abcdefghijklm")
-    rows = ("abcd", "ef", "ghi", "jk", "l", "m")
+    assert sorted(letters) == list("abcdefghijklmn")
+    rows = ("abcde", "fg", "hij", "kl", "m", "n")
     for row in rows:
         assert len({letters[k][1] for k in row}) == 1, row
     heights = [letters[row[0]][1] for row in rows]
     assert heights == sorted(heights, reverse=True)
-    columns = ("aegjlm", "bh", "cfi", "dk")
+    columns = ("afhkmn", "gj")
     for column in columns:
         assert len({letters[k][0] for k in column}) == 1, column
     edges = [letters[column[0]][0] for column in columns]
@@ -378,6 +402,7 @@ def test_each_panels_values_carry_its_letter():
         "boundary_timing": "boundary_timing",
         "nonlocal_probability": "nonlocal_probability",
         "calibration": "decoded_distance",
+        "state_fractions": "state_fractions",
         "nonlocal_mua": "nonlocal_mua",
         "tetrode_holdout_split": "left_out_split",
         "nonlocal_restriction_distance": "outside_distance",
@@ -390,6 +415,11 @@ def test_each_panels_values_carry_its_letter():
     assert TAGS["tetrode_holdout"].figures == (
         "2j",
         f"S2{figure.LETTERS['left_out_split']}",
+    )
+    # the immobile fractions are cited beside Figure 2a too
+    assert TAGS["state_fractions_immobile"].figures == (
+        "2a",
+        f"S2{figure.LETTERS['state_fractions']}",
     )
     # the traces and the detectors' agreement have no value of their own
     assert set(panels.values()) == set(figure.PANELS) - {
@@ -808,7 +838,7 @@ def test_the_agreement_panel_reads_the_features_run_as_figure_2e_does(monkeypatc
 
 def test_the_figure_is_the_question_lists_s2_figure():
     """Values tagged ``S2`` (by panel) name this script."""
-    assert FIGURES["S2"].panels == "abcdefghijklm"
+    assert FIGURES["S2"].panels == "abcdefghijklmn"
     assert FIGURES["S2"].script == ("scripts/figures/generate_supp_figure02.py")
 
 
@@ -843,6 +873,7 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
         ),
         "read_nonlocal_probability": lambda folder, reading: "probability",
         "read_decoded_distance": lambda folder, reading: "distance",
+        "read_state_fractions": lambda folder, reading: "fractions",
         "outside_swr_statistics": lambda sums, bin_s, events: seen.setdefault(
             "restriction", (sums, bin_s, events)
         ),
@@ -958,7 +989,7 @@ def test_the_figure_refuses_a_held_out_event_run_that_is_not_current(
         monkeypatch, stored, {}, heldout=_HeldoutRestriction(**notes), note=inputs_note
     )
     monkeypatch.setattr(figure, "outside_swr_statistics", refuse)
-    with pytest.raises(ValueError, match="panel i is not drawn") as refused:
+    with pytest.raises(ValueError, match="panel j is not drawn") as refused:
         figure.read_inputs()
     assert rerun in str(refused.value)
 
@@ -978,7 +1009,7 @@ def test_the_figure_refuses_a_held_out_run_not_on_trial_folds(
     monkeypatch, settings, message
 ):
     """A held-out tetrode run of an older fold design is refused by the
-    reader, as the events summary refuses it, and panel h is not drawn."""
+    reader, as the events summary refuses it, and panel i is not drawn."""
     stored = {
         "table": figure02_events().assign(event_id=range(8)),
         "scores": pd.DataFrame({"event_id": [0]}),
@@ -989,7 +1020,7 @@ def test_the_figure_refuses_a_held_out_run_not_on_trial_folds(
     )
 
     def drawn(*args):
-        raise AssertionError("panel h was computed from a run off trial folds")
+        raise AssertionError("panel i was computed from a run off trial folds")
 
     monkeypatch.setattr(figure, "window_scores", drawn)
     monkeypatch.setattr(figure, "holdout_statistics", drawn)
@@ -1098,7 +1129,7 @@ def test_a_draft_keeps_why_an_input_is_stale_instead_of_refusing_it(monkeypatch)
     monkeypatch.setattr(figure, "output_staleness", lambda folder, **kwargs: "stale")
     figure._refuse_stale(reading, Path("sweep"), "rule_sweep", "sweep.py")
     assert reading.stale_reasons[-1] == "stale"
-    with pytest.raises(ValueError, match="panel e is not drawn: stale"):
+    with pytest.raises(ValueError, match="panel f is not drawn: stale"):
         figure._refuse_stale(DraftReading(), Path("sweep"), "rule_sweep", "sweep.py")
 
 
@@ -1180,3 +1211,62 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(monkeypatch, tmp_p
     assert record["produced_by"] == "scripts/figures/generate_supp_figure02.py"
     assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["e_HPC"] and record["stale"] == ["a reason"]
+
+
+def test_the_state_fractions_panel_draws_each_animals_time_in_each_state(drawn):
+    """Per state, a filled dot per animal for the moving time and an open one
+    for the still time at a well, each with the animals' mean as a bar; the
+    states named under the axis, the two kinds of dot above it."""
+    (ax,) = figure.panel_axes(drawn, "state_fractions")
+    assert [t.get_text() for t in ax.get_xticklabels()] == [
+        "Local", "No-Spike", "Cont.", "Frag.",
+    ]  # fmt: skip
+    dots = [line for line in ax.get_lines() if line.get_marker() == "o"]
+    bars = [line for line in ax.get_lines() if line.get_marker() != "o"]
+    assert len(dots) == len(bars) == 8
+    # Local: moving (filled) 80 % and 40 %, mean 60 %; still (open) 60 % and 30 %
+    np.testing.assert_allclose(dots[0].get_ydata(), [80.0, 40.0])
+    np.testing.assert_allclose(bars[0].get_ydata(), [60.0, 60.0])
+    np.testing.assert_allclose(dots[1].get_ydata(), [60.0, 30.0])
+    assert dots[0].get_markerfacecolor() != "white"
+    assert dots[1].get_markerfacecolor() == "white"
+    assert dots[0].get_xdata()[0] < dots[1].get_xdata()[0]
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == [
+        "moving", "still, at a well",
+    ]  # fmt: skip
+    assert ax.get_ylabel() == "% of time"
+
+
+def test_the_state_fractions_are_read_as_the_summary_reads_them(monkeypatch, tmp_path):
+    """The decoder-quality run's sessions, over the analyzed epochs: a stale
+    run is refused in full and kept as a reason in a draft, and a missing
+    analyzed epoch is refused."""
+    from continuum_swr_replay.visualization.draft_inputs import DraftReading
+
+    sessions = pd.DataFrame(
+        {
+            "animal": ["a", "a", "b"],
+            "day": [1, 1, 1],
+            "epoch": ["02_r1", "04_r2", "02_r1"],
+            "epoch_id": ["a1", "a2", "b1"],
+        }
+    )
+    for movement in ("moving", "immobile"):
+        for column in figure.STATE_PROBABILITY_COLUMNS:
+            sessions[f"{movement}_{column}"] = 0.0
+    sessions["moving_Local_prob"] = [1.0, 0.5, 0.2]
+    sessions.to_parquet(tmp_path / "sessions.parquet")
+    monkeypatch.setattr(figure, "analyzed_epoch_ids", lambda: ["a1", "b1"])
+    seen = {}
+    monkeypatch.setattr(
+        figure,
+        "require_analyzed_epochs",
+        lambda epochs, source: seen.setdefault("epochs", list(epochs)),
+    )
+    monkeypatch.setattr(figure, "output_staleness", lambda folder, **kwargs: "stale")
+    with pytest.raises(ValueError, match="panel e is not drawn: stale"):
+        figure.read_state_fractions(tmp_path, DraftReading())
+    reading = DraftReading(draft=True)
+    animals = figure.read_state_fractions(tmp_path, reading)
+    assert seen["epochs"] == ["a1", "b1"] and reading.stale_reasons == ["stale"]
+    np.testing.assert_allclose(animals[("moving", "Local_prob")], [1.0, 0.2])

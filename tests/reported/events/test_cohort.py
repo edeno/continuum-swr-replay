@@ -102,7 +102,7 @@ def test_boundary_timing_values_are_the_nine_shares_with_the_animals_range():
     # pooled shares and the share with both bounds apart no figure
     for key, value in values.items():
         drawn = not key.endswith("_share") and "both_ends" not in key
-        assert value.figures == (("S2f",) if drawn else ()), key
+        assert value.figures == (("S2g",) if drawn else ()), key
     assert {v.questions for v in values.values()} == {("2b.4",)}
     assert "more than 10 ms later than the matched SWR's start" in (
         values["timing_start_later_end_earlier_share"].description

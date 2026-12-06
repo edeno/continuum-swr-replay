@@ -42,14 +42,14 @@ Every output folder a paper figure or summary reads, with its writer (under
 | `replay_detection_comparison/inventory/<run id>/` | `detector_comparison/run_inventory_comparison.py` (5c) | the event features run, `measure_exposure_in_well_visits.py` |
 | `replay_detection_comparison/event_features/<run id>/` (and `*_state_shares.parquet`) | `detector_comparison/run_event_features.py` (5d), `add_state_shares.py` (5e) | Figure 2 c and e (pin `EVENT_FEATURES_RUN`); the per-epoch measurements of step 9 (they check each decode against it; pin `STATE_SPACE_FEATURES_RUN` or flag `--event-features-run`); the events summary |
 | `nonlocal_exposure_in_well_visits/` | `detector_comparison/measure_exposure_in_well_visits.py` (5f) | the events summary |
-| `decoder_quality/` | `decoding/measure_decoder_quality.py` (6) | S2 d; the events summary |
+| `decoder_quality/` | `decoding/measure_decoder_quality.py` (6) | S2 d, S2 e; the events summary |
 | `paper/reported/inputs/detection/detection_{sweep,controls,heldout}_summary.csv` (tracked) | `detection/sweep_memoryless_detection.py`, `sweep_memoryless_controls.py`, `detector_comparison/sweep_memoryless_heldout.py` (7) | S1 b to d (the sweep); the detection summary |
 | `paper/reported/inputs/detection/memoryless_comparison_recording.json` (tracked) | `figures/generate_supp_figure01.py` (7) | the detection summary |
-| `event_nonlocal_restriction/` | `event_evidence/score_nonlocal_restriction.py` (8.1) | `measure_bin_facts.py`, `detect_heldout_events.py`, `sum_nonlocal_restriction_windows.py`; Figure 2 k, S2 i and l; the events summary |
+| `event_nonlocal_restriction/` | `event_evidence/score_nonlocal_restriction.py` (8.1) | `measure_bin_facts.py`, `detect_heldout_events.py`, `sum_nonlocal_restriction_windows.py`; Figure 2 k, S2 j and m; the events summary |
 | `event_bin_facts/` | `event_evidence/measure_bin_facts.py` (8.2) | `detect_heldout_events.py`, `sum_nonlocal_restriction_windows.py`; Figure 2; the events summary |
 | `event_participation/` | `event_evidence/measure_event_participation.py` (8.3) | `score_tetrode_holdout.py`, `score_event_likelihood_advantage.py`, `sum_nonlocal_restriction_windows.py`; Figure 2 h; the events summary |
-| `event_nonlocal_restriction_heldout_events/` | `event_evidence/detect_heldout_events.py` (8.4) | Figure 2 k, S2 i and l; the events summary |
-| `event_tetrode_holdout/` | `event_evidence/score_tetrode_holdout.py` (8.5) | `sum_nonlocal_restriction_windows.py`; Figure 2 j, S2 h; the events summary |
+| `event_nonlocal_restriction_heldout_events/` | `event_evidence/detect_heldout_events.py` (8.4) | Figure 2 k, S2 j and m; the events summary |
+| `event_tetrode_holdout/` | `event_evidence/score_tetrode_holdout.py` (8.5) | `sum_nonlocal_restriction_windows.py`; Figure 2 j, S2 i; the events summary |
 | `event_nonlocal_restriction_windows/` | `event_evidence/sum_nonlocal_restriction_windows.py` (8.6) | the events summary |
 | `event_likelihood_advantage/` | `event_evidence/score_event_likelihood_advantage.py` (8.7) | the events summary |
 | `_refresh_<date>/state_evidence/` (pin `STATE_EVIDENCE_RUN`; the split `nl_bouts_by_swr*`) | `event_evidence/run_state_evidence.py`, `split_state_evidence_by_swr.py` (8.8) | `summarize_state_calibration_in_visits.py`; the detection and events summaries |
@@ -57,9 +57,9 @@ Every output folder a paper figure or summary reads, with its writer (under
 | `event_spike_evidence/<epoch>/` | `event_evidence/run_event_spike_evidence.sh`, `analyze_event_spike_evidence.py` (8.9) | `measure_ripple_class_structure.py analyze`; the events summary |
 | `example_session/<epoch_id>/` | `decoding/store_example_session.py` (9) | Figure 2 a and b, S3 a |
 | `event_trigger_windows/` | `event_properties/measure_trigger_windows.py` (9) | Figure 2 g, S2 b and j; the events summary |
-| `nonlocal_by_signal/`, `state_by_signal/` | `event_properties/measure_nonlocal_by_signal.py`, `measure_state_by_signal.py` (9) | Figure 2 i, S2 g; the events summary |
+| `nonlocal_by_signal/`, `state_by_signal/` | `event_properties/measure_nonlocal_by_signal.py`, `measure_state_by_signal.py` (9) | Figure 2 i, S2 h; the events summary |
 | `brain_state_reference/` | `event_properties/measure_brain_state_reference.py` (9) | Figure 2 g; the events summary |
-| `nonlocal_probability/`, `event_rule_sweep/` | `decoding/measure_nonlocal_probability.py`, `event_properties/sweep_event_rule.py` (9) | S2 c, S2 e; the events summary |
+| `nonlocal_probability/`, `event_rule_sweep/` | `decoding/measure_nonlocal_probability.py`, `event_properties/sweep_event_rule.py` (9) | S2 c, S2 f; the events summary |
 | `event_speed/` | `event_properties/measure_event_speed.py` (9) | Figure 3 a to d, S3 b; the events summary |
 | `content_along_arms/` | `event_properties/measure_content_along_arms.py` (9) | S3 g; the events summary |
 | `content_mass_along_arms/` | `event_properties/measure_content_mass_along_arms.py` (9) | Figure 4, S3 c to f and h; the events summary |

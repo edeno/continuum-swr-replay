@@ -13,14 +13,6 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 ## Figures
 
-- [ ] **Figures that are the supplement of no main figure.** Each supplementary
-  figure is the supplement of one main figure (`docs/development.md`, convention
-  11). This one is not in `paper/main.tex` and is named for no main figure; it needs
-  a main figure, or a place as panels in a main figure's supplement, before it
-  enters the paper: in `reported/questions.py`, `decoder_validation`
-  (`scripts/figures/generate_supp_decoder_validation.py`).
-  *When:* before it enters the paper.
-
 - [ ] **Panel letters are written in four places.** The supplement's letters follow
   from its layout (`LAYOUT`), but they are also written in the question list
   (`FIGURES["S2"].panels`), in the events summary's tags (`TAGS`, `"S2a"` and so on)
