@@ -893,8 +893,11 @@ summary does: the held-out summary optional (placeholders without one) and the h
 compared with the run's fits, where the summary requires both; what was read is the provenance's `read`. It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
-cohort files, and calls `event_rasters`, `example_cells` and `summaries`; the drawing is
-`visualization/mpfc_series_panels.py`. Panels (the script's docstring has the details):
+cohort files, and calls `event_rasters`, `example_cells` and `summaries`. The script reads (`read_inputs`,
+`read_run`, the cohort files and checks of each day) and lays the figure out (`generate_figure`: the grid, sizes,
+letters, legend and checks); every panel is drawn by a function of `visualization/mpfc_series_panels.py`
+(`draw_example` for each column of a, `draw_images`, `draw_similarity`, `draw_population_panel`, `draw_shares`,
+`draw_heldout` and `draw_dependence` for b to h), which reads no file. Panels (the script's docstring has the details):
 
 | Panel | What it reads |
 | --- | --- |
