@@ -22,15 +22,18 @@ Figures it covers (``FIGURE_SCRIPTS``):
 - figure07 (``generate_figure07.py``): mPFC units around SWR and no-SWR
   events (the mPFC series run ``pinned_runs.MPFC_SERIES_RUN``)
 
+With ``--include-supp`` it then draws the supplementary figures S1 to S5
+(``SUPPLEMENTARY_FIGURE_SCRIPTS``, ``generate_supp_figure01.py`` to
+``generate_supp_figure05.py``), each given the options its script takes.
 It does not draw the other figure scripts in ``scripts/figures/`` (the
-supplementary, gallery and diagnostic figures, such as
-``generate_supp_decoder_validation.py`` or
-``generate_supp_figure01.py``); run those directly.
+gallery and diagnostic figures, such as
+``generate_supp_decoder_validation.py``); run those directly.
 
 Usage:
     uv run python scripts/figures/generate_all_figures.py
     uv run python scripts/figures/generate_all_figures.py --skip figure01 figure07
     uv run python scripts/figures/generate_all_figures.py --only figure02 figure03
+    uv run python scripts/figures/generate_all_figures.py --include-supp
 """
 
 import argparse
@@ -82,6 +85,35 @@ FIGURE_SCRIPTS = {
     "figure07": {
         "script": "scripts/figures/generate_figure07.py",
         "output_dir": "paper/figures/figure07",
+    },
+}
+
+# The supplementary figures, run after the main ones with --include-supp
+SUPPLEMENTARY_FIGURE_SCRIPTS = {
+    "supp_figure01": {
+        "script": "scripts/figures/generate_supp_figure01.py",
+        "output_dir": "paper/figures/supp_figure01",
+    },
+    "supp_figure02": {
+        "script": "scripts/figures/generate_supp_figure02.py",
+        "output_dir": "paper/figures/supp_figure02",
+        # as S3: its inputs were made before the table rebuild
+        "args": ["--draft"],
+    },
+    "supp_figure03": {
+        "script": "scripts/figures/generate_supp_figure03.py",
+        "output_dir": "paper/figures/supp_figure03",
+        # its event inputs were made before the table rebuild: without the
+        # option the script refuses them
+        "args": ["--draft"],
+    },
+    "supp_figure04": {
+        "script": "scripts/figures/generate_supp_figure04.py",
+        "output_dir": "paper/figures/supp_figure04",
+    },
+    "supp_figure05": {
+        "script": "scripts/figures/generate_supp_figure05.py",
+        "output_dir": "paper/figures/supp_figure05",
     },
 }
 
@@ -167,24 +199,30 @@ def main(argv: Sequence[str] | None = None) -> None:
         default=[],
         help="Only generate specific figure(s) (e.g., --only figure02 figure03)",
     )
+    parser.add_argument(
+        "--include-supp",
+        action="store_true",
+        help="After the main figures, also generate Supplementary Figures S1 to S5 "
+        "(names supp_figure01 to supp_figure05 for --skip and --only)",
+    )
 
     args = parser.parse_args(argv)
 
+    scripts = dict(FIGURE_SCRIPTS)
+    if args.include_supp:
+        scripts.update(SUPPLEMENTARY_FIGURE_SCRIPTS)
+
     # Determine which figures to generate
     if args.only:
-        figures_to_generate = {
-            k: v for k, v in FIGURE_SCRIPTS.items() if k in args.only
-        }
+        figures_to_generate = {k: v for k, v in scripts.items() if k in args.only}
     else:
-        figures_to_generate = {
-            k: v for k, v in FIGURE_SCRIPTS.items() if k not in args.skip
-        }
+        figures_to_generate = {k: v for k, v in scripts.items() if k not in args.skip}
 
     # Validate figure names
-    invalid_names = set(args.skip + args.only) - set(FIGURE_SCRIPTS.keys())
+    invalid_names = set(args.skip + args.only) - set(scripts.keys())
     if invalid_names:
         logging.error(f"Invalid figure name(s): {', '.join(invalid_names)}")
-        logging.error(f"Valid names: {', '.join(FIGURE_SCRIPTS.keys())}")
+        logging.error(f"Valid names: {', '.join(scripts.keys())}")
         sys.exit(1)
 
     # Print summary

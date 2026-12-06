@@ -1,5 +1,7 @@
 # Inventory comparison: eight detectors over one substrate
 
+Status: implemented
+
 *Design spec. Status: approved; the accounting — schema, availability, overlap, components,
 fragment-merge recount, cells and SWR label matrix — is implemented in
 `src/continuum_swr_replay/analysis/detector_comparison/` and tested on synthetic

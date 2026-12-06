@@ -74,7 +74,8 @@ graphics options, the text width by default; `[]` draws a small figure at the
 size its script made it. A figure that does not exist yet is drawn as a framed
 box naming the file and the script that makes it, so the PDF always builds.
 `make figures` from the repository root regenerates the main figures (it needs
-the lab's processed data); each supplementary figure is made by its own script.
+the lab's processed data); `make figures-all` regenerates them and then Supplementary
+Figures S1 to S5, and each supplementary figure is also made by its own script.
 
 Git ignores the figure files under `figures/` by default. A figure is kept in
 the repository when `.gitignore` lists its files with a

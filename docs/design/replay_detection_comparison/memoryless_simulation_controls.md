@@ -1,5 +1,7 @@
 # Timing, false positives, multi-part events and held-out evidence in the memoryless comparison
 
+Status: implemented
+
 Design for extending the simulated comparison of the memoryless sliding-window
 detector (spec 02) and our state-space detector. Agreed 2026-09-25.
 

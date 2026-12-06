@@ -2,7 +2,7 @@
 
 Every Part 3 number the reported-values migration took out of a doc rather than
 replacing, and why. Replacements (an old typed number swapped for a computed
-one) are in [changes.md](changes.md). The rule (lead, 2026-10-26): a number or
+one) are in [changes.md](../../paper/reported/changes.md). The rule (lead, 2026-10-26): a number or
 analysis that no tracked output produces is removed; one read from an untracked
 script's output or a stale fit is kept with a `pending` note.
 

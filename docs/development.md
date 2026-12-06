@@ -40,6 +40,9 @@ make sync-dev   # the locked environment (uv.lock) with the development tools
 make check      # what CI runs: format check, lint, the full test suite
 ```
 
+`make check` and `make check-fast` (the same without the tests marked `slow`, as CI's fast
+job) run the tests in parallel with `pytest -n auto --dist loadfile`.
+
 `make help` lists every target. `make sync` installs the analysis environment
 without the development tools; the GPU build is `uv sync --frozen --inexact --extra gpu`
 (Linux only). Commands run inside the environment with `uv run --frozen`, which
@@ -48,8 +51,7 @@ uses the locked versions and does not re-solve them.
 ### Code Quality Tools
 
 - **ruff** formats and lints `src/`, `scripts/` and `tests/` (`make format`).
-  CI fails on unformatted code. Notebooks and the vendored `.claude/skills/`
-  are not formatted.
+  CI fails on unformatted code.
 - **pre-commit** runs ruff and the basic file checks on each commit. Install the
   hook once with `uv run pre-commit install`.
 - **pytest** runs the suite in `tests/` (`uv run --frozen pytest`). The full

@@ -249,6 +249,8 @@ scratch/
 # Session run logs (regenerable) and the assistant's local research scratch
 logs/
 .claude/research/
+# The assistant's skill files, kept on disk, not in the repository
+.claude/skills/
 
 # External reference materials (paper PDFs)
 references/

@@ -25,9 +25,7 @@ A path written with a placeholder (``scripts/qa/<name>.py``) or a glob
 Historical records are not checked: implementation plans
 (``.claude/docs/plans/``), the known-issues log (``docs/known_issues/``), the dated design specs
 (``docs/design/YYYY-MM-DD-*.md``) and the record of moved code
-(``docs/history/``) describe the tree as it was when they were written. Nor
-are the vendored agent skills (``.claude/skills/``), which name files relative
-to the skill's own directory.
+(``docs/history/``) describe the tree as it was when they were written.
 """
 
 from __future__ import annotations
@@ -49,7 +47,6 @@ assert (SRC / PACKAGE / "__init__.py").is_file(), f"package not found under {SRC
 HISTORICAL_PREFIXES = (
     ".claude/docs/plans/",
     "docs/known_issues/",
-    ".claude/skills/",
     "docs/history/",
 )
 
