@@ -42,6 +42,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     register_entry,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
@@ -73,7 +74,7 @@ def read_cohort(run_dir: Path, animal: str, kind: str) -> dict:
     key = (path, path.stat().st_mtime_ns)
     if _COHORT.get("key") != key:
         _COHORT.clear()
-        _COHORT.update(key=key, value=pd.read_pickle(path))
+        _COHORT.update(key=key, value=stored_objects.load(path))
     return _COHORT["value"]
 
 

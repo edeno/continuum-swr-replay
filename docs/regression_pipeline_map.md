@@ -850,6 +850,12 @@ Freeze the current canonical tables as a read-only baseline.
 
 `freeze`, `main`
 
+### `scripts/checks/list_stored_classes.py`
+
+List the classes of this package that the model series' stored pickles name.
+
+`main`
+
 ### `scripts/checks/mutation_check.py`
 
 Objective AST mutation check for value-critical builder logic.

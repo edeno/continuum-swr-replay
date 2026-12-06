@@ -42,6 +42,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.regression.record import PenaltySet
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 
@@ -273,7 +274,7 @@ def load_day_fit(path: Path) -> ms.DayFit:
         terms are not the model's in the code now.
     """
     with open(path, "rb") as handle:
-        header = pickle.load(handle)
+        header = stored_objects.load(handle)
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored day fit of format {FIT_FORMAT}")
         now = list(ms.model_of(header["model"]).terms)
@@ -282,7 +283,7 @@ def load_day_fit(path: Path) -> ms.DayFit:
                 f"{path}: the terms of {header['model']} differ from the table now; "
                 "read it with the code of its commit (its provenance), or fit it again"
             )
-        fit = pickle.load(handle)
+        fit = stored_objects.load(handle)
     if not isinstance(fit, ms.DayFit):
         raise ValueError(f"{path} is not a stored day fit")
     return fit

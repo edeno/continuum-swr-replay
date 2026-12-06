@@ -1723,3 +1723,13 @@ importer) got a name that says what the thing is:
 `series_pieces.current_piece()` and `device_record()`. Left as they are: `ripple_detection`'s `_valid_blocks`
 and neurospatial's `_glm`, `_glm_numpy` (another library's private names, commented at the import), and
 `mpfc_series._epoch_slices` (read by `mpfc_series_comparison`; the mPFC series' file).
+
+## Stored classes that move, 2026-12-06
+
+The series' stored cohorts and fits are pickles, which name each class by its module. From
+2026-12-06 every reader of them reads through `runs/stored_objects.load`, which looks each stored
+address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole module) first. A
+commit that moves a class whose instances the pinned runs store adds its row there, and
+`tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
+in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
+are deleted at the next refit of the series. No class has moved yet.

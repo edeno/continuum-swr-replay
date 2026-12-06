@@ -17,6 +17,7 @@ import pandas as pd
 
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
@@ -59,7 +60,7 @@ def _animals(run_dir: Path) -> list[str]:
 
 @cache
 def _read_cohort_file(path: Path, mtime_ns: int) -> dict:
-    return pd.read_pickle(path)["cohort"]
+    return stored_objects.load(path)["cohort"]
 
 
 def _read_cohort(path: Path) -> dict:
