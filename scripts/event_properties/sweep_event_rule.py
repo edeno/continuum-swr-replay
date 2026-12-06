@@ -36,6 +36,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
@@ -52,10 +55,6 @@ from continuum_swr_replay.analysis.event_properties.rule_sweep import (
     epoch_sweep_counts,
     rule_rows,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.paths import (
     EVENT_RULE_SWEEP_DIR,
     event_features_root,
@@ -69,6 +68,9 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 

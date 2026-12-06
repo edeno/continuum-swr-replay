@@ -908,8 +908,8 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     every reader before the held-out tetrode run's stubbed, a held-out tetrode
     run held out in folds of whole trials, and a per-bin facts run made from
     the current session cache, all under the data root ``root``."""
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_evidence import heldout_runs
-    from continuum_swr_replay.analysis.event_tables import prepare_data
     from continuum_swr_replay.paths import (
         EVENT_BIN_FACTS_DIR,
         EVENT_TETRODE_HOLDOUT_DIR,
@@ -919,7 +919,7 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     outside = inside.iloc[[3]].assign(event_id=99, visit_context="track_leaf_arm")
     _write_event_table(pd.concat([inside, outside]))
     _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
-    entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
+    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")
     (root / EVENT_TETRODE_HOLDOUT_DIR).mkdir(parents=True)
@@ -930,7 +930,7 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     (root / EVENT_BIN_FACTS_DIR / "manifest.json").write_text(
         json.dumps(
             {
-                "inputs": {"session_cache": prepare_data.session_cache_record(["e"])},
+                "inputs": {"session_cache": session_cache.session_cache_record(["e"])},
                 "epochs": {"e": {"status": "ok"}},
             }
         )

@@ -142,10 +142,10 @@ def cached_experiences(
     key: Sequence[str], *, cache_dir: Path | None = None
 ) -> pd.DataFrame:
     """One session's port experiences, from the session cache only (``cache_dir``,
-    default ``prepare_data.session_cache_dir``)."""
-    from continuum_swr_replay.analysis.event_tables import prepare_data
+    default ``session_cache.session_cache_dir``)."""
+    from continuum_swr_replay import session_cache
 
-    return prepare_data.cached_port_experiences(epoch_id(key), cache_dir=cache_dir)
+    return session_cache.cached_port_experiences(epoch_id(key), cache_dir=cache_dir)
 
 
 @functools.cache
@@ -153,10 +153,10 @@ def load_tables() -> Tables:
     """The canonical stop, event and qvals tables under the data root, with
     the excluded time of each session and its port experiences from the
     session cache only (no database); read once per process."""
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.analyzed_time import (
         excluded_intervals_by_session,
     )
-    from continuum_swr_replay.analysis.event_tables import prepare_data
     from continuum_swr_replay.paths import table_path
     from continuum_swr_replay.tables.io import read_table
 
@@ -176,7 +176,7 @@ def load_tables() -> Tables:
         experiences_of=cached_experiences,
         inputs=inputs,
         source={
-            "session_cache": prepare_data.session_cache_record(
+            "session_cache": session_cache.session_cache_record(
                 [epoch_id(k) for k in by_session]
             ),
             WITHOUT_STOP_ROWS: analyzed_without_rows(by_session),

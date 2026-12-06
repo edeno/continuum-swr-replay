@@ -37,7 +37,7 @@ row per parameterization, scope and covariate) and
 and pair), each with its ``.provenance.json`` sidecar: the input tables'
 SHA-256, the commit and command line, the subset
 (``cohort_selection.ANALYZED_SUBSET``), the session-cache digest
-(``prepare_data.session_cache_record``), the visits with a missing covariate
+(``session_cache.session_cache_record``), the visits with a missing covariate
 by animal and reason with their rewarded share, the visits whose reward
 disagrees with ``qvals_table``, and each covariate's mean and SD over the
 analyzed visits (the project's rule; the tables keep the raw units). With
@@ -60,6 +60,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
@@ -67,7 +68,6 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
     DAY,
@@ -368,7 +368,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "read) kept by select_visit_context, in the analyzed epochs of "
                 "the canonical stop table"
             ),
-            "session_cache": prepare_data.session_cache_record(
+            "session_cache": session_cache.session_cache_record(
                 [epoch_id(tuple(row)) for row in sessions.itertuples(index=False)],
                 cache_dir=cache_dir,
             ),

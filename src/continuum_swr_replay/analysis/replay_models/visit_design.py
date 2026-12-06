@@ -286,7 +286,7 @@ def visit_timebins(
     port_experiences : pd.DataFrame
         The session's port experiences (one per visit, ``experience_id`` 0, 1,
         ... in time order), as the table builders take them
-        (``event_tables.prepare_data.load_behavioral_context``): the visits and
+        (``session_cache.load_behavioral_context``): the visits and
         the reward outcomes.
     kind : {"SWR", "No SWR"} or None
         The events modeled, by ``is_swr`` (:data:`EVENT_KINDS`); None models

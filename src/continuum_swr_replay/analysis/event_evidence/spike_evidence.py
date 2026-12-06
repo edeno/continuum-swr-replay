@@ -365,7 +365,7 @@ def in_analyzed_subset(
         The selected events' ``event_id``.
     visits : Mapping
         Each epoch's id to its visits' ``(arrival_times, departure_times)``
-        (``event_tables.prepare_data.well_visit_times``).
+        (``behavior.covariates.visit_intervals.well_visit_times``).
 
     Returns
     -------

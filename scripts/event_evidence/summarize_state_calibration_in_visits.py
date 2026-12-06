@@ -5,7 +5,7 @@ tetrodes over all of each epoch's immobile time, before the analyses were
 restricted to the time inside a well visit. This runner reads its stored
 per-epoch windows, keeps the immobile calibration windows that start inside a
 well visit (``state_evidence.calibration_windows_in_well_visits``, each epoch's
-visits from ``event_tables.prepare_data.well_visit_times``), and summarizes
+visits from ``behavior.covariates.visit_intervals.well_visit_times``), and summarizes
 them with the module's own statistics (``state_evidence.calibration_statistics``
 over ``IN_VISIT_CALIBRATION_METRICS``: the animal-level estimate and its nested
 bootstrap interval per probability bin). Nothing is decoded or scored again.
@@ -16,7 +16,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes to
 - ``calibration_bins.csv`` and ``calibration_trends.csv``: the statistics;
 - ``manifest.json``: the run read (its folder and the sha256 of its manifest),
   the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
-  the visits were read from (``prepare_data.session_cache_record``) and each
+  the visits were read from (``session_cache.session_cache_record``) and each
   epoch's immobile calibration windows kept and left out, and the kept ones
   with no scored spike for each metric (per spike, those have no value).
 
@@ -35,6 +35,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     ANALYZED_SUBSET,
 )
@@ -42,10 +45,6 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     IN_VISIT_CALIBRATION_METRICS,
     calibration_statistics,
     calibration_windows_in_well_visits,
-)
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
 )
 from continuum_swr_replay.paths import (
     STATE_CALIBRATION_IN_VISITS_DIR,
@@ -60,6 +59,9 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 
 METRICS = sorted(
     {metric for metrics in IN_VISIT_CALIBRATION_METRICS.values() for metric in metrics}

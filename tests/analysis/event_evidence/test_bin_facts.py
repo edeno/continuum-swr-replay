@@ -41,7 +41,7 @@ def test_time_must_ascend():
 
 
 def test_bin_facts_flags_bins_inside_a_visit():
-    """Visits [0.5, 2.0) and [2.5, 3.0), as ``prepare_data.well_visit_times``
+    """Visits [0.5, 2.0) and [2.5, 3.0), as ``visit_intervals.well_visit_times``
     gives them: bins at 1 and 2.5 are inside (arrival inclusive), 2 and 3 are
     not (departure exclusive)."""
     time = np.array([0.0, 1.0, 2.0, 2.5, 3.0])

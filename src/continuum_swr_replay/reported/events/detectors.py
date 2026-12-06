@@ -12,9 +12,6 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-)
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
     DETECTOR_SUBSET,
@@ -33,6 +30,9 @@ from continuum_swr_replay.reported.values import (
     value_factory,
 )
 from continuum_swr_replay.runs.io import ok_table_paths
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
+)
 
 #: The other detectors of question 2b.3, by the word their keys use. Kay is the main
 #: figure's; the rest go to the supplement.

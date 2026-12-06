@@ -35,9 +35,6 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-)
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
@@ -45,6 +42,9 @@ from continuum_swr_replay.paths import (
     processed_data_dir,
 )
 from continuum_swr_replay.runs.io import output_path, read_manifest
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
+)
 
 RECORD_KEYS = ("n_segments", "n_groups", "trial_bin_share", "margin_bins")
 """The fold records the two runs must share."""

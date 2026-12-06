@@ -12,7 +12,7 @@ counts when its first sample is inside a well visit, a running bout wherever it
 happens (running is counted wherever it happens: the animal does not run inside
 a visit), and its matched window goes with it
 (:func:`~continuum_swr_replay.analysis.event_evidence.state_evidence.mark_bouts_in_well_visits`,
-each epoch's visits from ``event_tables.prepare_data.well_visit_times``).
+each epoch's visits from ``behavior.covariates.visit_intervals.well_visit_times``).
 ``bout_statistics`` then runs on each subset of those bouts as on any state
 (animal-level interval, the paired bout - matched-window difference) over the
 primary metrics, their per-held-out-spike versions and MAP_S's distance from the
@@ -30,7 +30,7 @@ Reads every epoch the run's ``manifest.json`` marks ``ok``. Writes, beside the r
   it, question 2c.3);
 - ``nl_bouts_by_swr.provenance.json``: the commit, the SWR source, the epochs,
   the subset (``cohort_selection.ANALYZED_SUBSET``), the session-cache entries
-  the visits were read from (``prepare_data.session_cache_record``) and the
+  the visits were read from (``session_cache.session_cache_record``) and the
   bouts kept and left out per state, SWR label and regime (``bouts``, from
   ``bout_visit_counts``).
 
@@ -48,6 +48,9 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
 )
@@ -61,10 +64,6 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     mark_bouts_in_well_visits,
     split_non_local_by_swr,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, processed_data_dir
@@ -75,6 +74,9 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import read_table, write_table
 
 PRODUCED_BY = produced_by(__file__)

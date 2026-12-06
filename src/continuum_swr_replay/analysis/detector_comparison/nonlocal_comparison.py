@@ -605,7 +605,7 @@ def exposure_in_well_visits(
         The decode frame's grid (s) and head speed (cm/s)
         (``inventory_run.speed_trace``).
     arrival_times, departure_times : NDArray, shape (n_visits,)
-        The epoch's well visits (``event_tables.prepare_data.well_visit_times``).
+        The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
 
     Returns
     -------

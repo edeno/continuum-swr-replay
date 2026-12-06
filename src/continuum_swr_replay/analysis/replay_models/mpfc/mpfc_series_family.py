@@ -345,14 +345,14 @@ def _decode_frame_record(keys: Sequence[tuple]) -> dict:
 def source_record(keys: Sequence[tuple]) -> dict:
     """The session cache's record of the epochs (``session_cache_record``) and
     each epoch's decode frame file (:func:`_decode_frame_record`)."""
-    from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
 
     ids = [
         format_epoch_identifier(nwb_file_name(k[0], k[1]), k[2], "HPC") for k in keys
     ]
     return {
-        "session_cache": prepare_data.session_cache_record(ids),
+        "session_cache": session_cache.session_cache_record(ids),
         "session_data_over_time": _decode_frame_record(keys),
     }
 
@@ -428,8 +428,8 @@ def real_day_rows(
     import numpy as np
     import pandas as pd
 
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition import analyzed_time
-    from continuum_swr_replay.analysis.event_tables import prepare_data
     from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
@@ -470,7 +470,7 @@ def real_day_rows(
         stops = of(tables["stop_table"], key)
         events = of(tables["event_table"], key)
         excluded = of(loaded["excluded"], key)
-        experiences = prepare_data.cached_port_experiences(
+        experiences = session_cache.cached_port_experiences(
             format_epoch_identifier(nwb, key[2], "HPC")
         )
         bins = vc.cohort_rows(

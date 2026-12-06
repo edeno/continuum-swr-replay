@@ -80,7 +80,6 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     assemble_canonical_tables,
     build_session_tables,
-    load_behavioral_context,
     standardize_event_arm,
 )
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
@@ -93,6 +92,9 @@ from continuum_swr_replay.paths import (
     STANDARDIZATION_REFERENCE,
     replay_content_dir,
     table_path,
+)
+from continuum_swr_replay.session_cache import (
+    load_behavioral_context,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 

@@ -500,18 +500,18 @@ def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
     visits than the current one, is refused."""
     import dataclasses
 
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         ANALYZED_SUBSET,
     )
-    from continuum_swr_replay.analysis.event_tables import prepare_data
     from tests.support._analyzed_epochs import analyze
 
     figure = offline("scripts.figures.generate_supp_figure03")
     analyze(monkeypatch, ["e"])
-    entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
+    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")
-    current = prepare_data.session_cache_record(["e"])
+    current = session_cache.session_cache_record(["e"])
     folder = tmp_path / "event_gamma"
     folder.mkdir()
     inputs = dataclasses.replace(figure.default_inputs(), event_gamma=folder)

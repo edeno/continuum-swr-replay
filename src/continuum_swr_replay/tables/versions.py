@@ -10,7 +10,7 @@ not enforce that the three move in lockstep, and they legitimately do not.
   onto every table (``covariate_registry.stamp_covariate_schema``).
 - ``BEHAVIORAL_CONTEXT_CACHE_VERSION`` -- the versioned behavioral-context cache
   key; a change forces a cache rebuild rather than silently reinterpreting old
-  pickles (``prepare_data.load_behavioral_context``).
+  pickles (``session_cache.load_behavioral_context``).
 - ``MANIFEST_SCHEMA`` -- the regeneration-manifest format
   (``write_regeneration_manifest``).
 

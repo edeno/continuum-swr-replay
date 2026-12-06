@@ -28,6 +28,7 @@ FOUNDATION = frozenset(
         "parameters",
         "paths",
         "runs",
+        "session_cache",
         "data_types",
         "tables",
     }
