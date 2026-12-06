@@ -4,10 +4,11 @@ events, read from the stored tables of a run of the mPFC model series
 cross-validation (``pinned_runs.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
 (``scripts/figures/generate_figure07.py``).
 
-Every number is read from a table the runs already hold, with the run-reading
-discipline of the behavior summary's series values
-(:mod:`~continuum_swr_replay.reported.behavior.rate`: every table whole and
-over every planned animal, the held-out stage's run made with the same fits).
+Every number is read from a table the runs already hold, through the mPFC
+run reader that Figure 7 reads through too
+(:mod:`~continuum_swr_replay.analysis.replay_models.mpfc.run_reader`: every
+table whole and over every planned animal, the held-out stage's run made with
+the same fits).
 The statistics are functions of ``analysis.replay_models.mpfc``, called as
 the figure calls them: ``summaries`` (``responding_cells``,
 ``kind_similarity_by_day``, ``values_over_animals``,
@@ -36,10 +37,8 @@ and so is one whose summary row has a unit without a value.
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -51,6 +50,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    run_reader as mrr,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
@@ -58,10 +60,6 @@ from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     KINDS_MODEL,
     LFP_ONLY_KERNEL,
     LFP_ONLY_MODEL,
-)
-from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    check_complete,
-    check_same_fits,
 )
 from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
@@ -92,10 +90,10 @@ KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 ``summaries``, as Figure 7 reads them)."""
 RESPONDING = "share_responding"
 
-KERNEL_CURVES, PEAK_TIMES = "kernel_curves", "peak_times"
-SHARES_OVER_ANIMALS = "responding_share__over_animals"
-SHARES_SPREAD = "responding_share__spread_over_days"
-#: The summary tables read, with the models read of each (None: every model).
+KERNEL_CURVES, PEAK_TIMES = mrr.KERNEL_CURVES, mrr.PEAK_TIMES
+SHARES_OVER_ANIMALS, SHARES_SPREAD = mrr.SHARES_OVER_ANIMALS, mrr.SHARES_SPREAD
+#: The summary tables read, with the models read of each (None: every model),
+#: asked of the run reader (``mpfc.run_reader``).
 TABLE_MODELS: dict[str, list[str] | None] = {
     KERNEL_CURVES: [KINDS_MODEL],
     PEAK_TIMES: [KINDS_MODEL],
@@ -130,8 +128,6 @@ class SeriesRun:
 
     Attributes
     ----------
-    plan : dict
-        The run's ``run.json``.
     tables : dict of str to pd.DataFrame
         The summary tables read (:data:`TABLE_MODELS`), by name.
     heldout : dict of str to pd.DataFrame
@@ -139,13 +135,12 @@ class SeriesRun:
     planned : list of str
         The run's planned animals.
     paths : tuple of Path
-        Every file read.
+        Every file read (``run_reader.RunReading.files``).
     source, heldout_source : str
         The run's summaries folder and the held-out summary, for the values'
         sources.
     """
 
-    plan: dict[str, Any]
     tables: dict[str, pd.DataFrame]
     heldout: dict[str, pd.DataFrame]
     planned: list[str]
@@ -157,7 +152,9 @@ class SeriesRun:
 def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
     """Read the summary tables of the mPFC series run ``run_dir`` and the
     held-out summary of the stage ``heldout_dir``
-    (``<cross-validation run>/heldout/<settings>``).
+    (``<cross-validation run>/heldout/<settings>``) through the run reader
+    (``run_reader.read_run``: the held-out summary required, the stage's run
+    checked to have the same fits).
 
     Raises
     ------
@@ -168,45 +165,22 @@ def read_series_run(run_dir: Path, heldout_dir: Path) -> SeriesRun:
         held-out stage's run has other fits than ``run_dir`` (days, models,
         settings, response or input tables).
     """
-    run_dir, heldout_dir = Path(run_dir), Path(heldout_dir)
-    folder, summary = run_dir / "summaries", heldout_dir / "summary"
-    heldout_run = heldout_dir.parents[1]
-    files = {name: folder / f"{name}.parquet" for name in TABLE_MODELS}
-    heldout_files = {name: summary / f"{name}.parquet" for name in msio.HELDOUT_TABLES}
-    needed = [
-        run_dir / "run.json",
-        heldout_run / "run.json",
-        *files.values(),
-        *heldout_files.values(),
-    ]
-    missing = [str(p) for p in needed if not p.is_file()]
-    if missing:
-        raise FileNotFoundError(
-            "The mPFC series values cannot be read: the run "
-            f"{run_dir.name!r} or its held-out stage lacks {', '.join(missing)}."
-        )
-    plan = json.loads((run_dir / "run.json").read_text())
-    check_same_fits(run_dir, heldout_run)
-    tables = {
-        name: pd.read_parquet(
-            path,
-            filters=[("model", "in", TABLE_MODELS[name])]
-            if TABLE_MODELS[name]
-            else None,
-        )
-        for name, path in files.items()
-    }
-    heldout = msio.heldout_summary(heldout_dir)
-    for name, table in [*tables.items(), *heldout.items()]:
-        check_complete(table, name)
+    reading = mrr.read_run(
+        run_dir,
+        heldout_dir,
+        {name: mrr.Table(name, models) for name, models in TABLE_MODELS.items()},
+        heldout="required",
+        same_fits=True,
+    )
+    tables = reading.tables
     (planned,) = tables[SHARES_OVER_ANIMALS]["animals_planned"].unique()
+    summary = reading.heldout_summary_dir
     return SeriesRun(
-        plan=plan,
         tables=tables,
-        heldout=heldout,
+        heldout=reading.heldout,
         planned=planned.split(","),
-        paths=tuple(needed),
-        source=f"{rel(folder)} (the mPFC series run's summaries)",
+        paths=reading.files,
+        source=f"{rel(reading.summaries_dir)} (the mPFC series run's summaries)",
         heldout_source=(
             f"{rel(summary / 'gain_summary.parquet')} and "
             f"{rel(summary / 'animal_gains.parquet')} (the held-out gains at the "
