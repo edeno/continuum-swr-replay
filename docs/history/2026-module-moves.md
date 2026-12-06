@@ -1647,3 +1647,13 @@ Five functions of `runs/` served the model families retired on 2026-12-05 and ha
 `fit_provenance.load_per_sd_scale` (the per-SD units of a contrast table), `staleness.table_hashes`
 and `staleness.stale_counts` (the records of a PFC bundle). The series write no bundle. Read them at
 commit 6d2b7fa7a.
+
+## Paths of one machine leave the code, 2026-12-06
+
+- `analysis/regression/mgcv_data_sets.RSCRIPT` (a path under a home directory) is `find_rscript()`:
+  `$CSR_MGCV_RSCRIPT`, else the `Rscript` on `PATH`. The scripts' `--rscript` defaults to it.
+- `mgcv_data_sets.FIXTURE_DIR` (a `tests/` path inside the package) is defined by the two scripts that
+  write there, `scripts/checks/compare_regression_to_mgcv.py` and `compare_interleaved_to_bam.py`.
+- `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
+  the imported package lives in, not from a fixed folder.
+- `scripts/checks/table_parity.py` no longer edits `sys.path`.

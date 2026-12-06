@@ -602,7 +602,7 @@ Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
 The synthetic data sets of the mgcv comparisons, shared by ``compare_regression_to_mgcv.py``, ``compare_interleaved_to_bam.py`` and the tests: each is built from a fixed seed (:func:`make_data`).
 
-`stop_bins`, `bins_of`, `make_data`
+`find_rscript`, `stop_bins`, `bins_of`, `make_data`
 
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 

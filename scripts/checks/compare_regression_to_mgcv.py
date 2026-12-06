@@ -59,16 +59,15 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
 from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: F401
     BIN_S,
     DATA_SETS,
-    FIXTURE_DIR,
     GRID,
     HI,
     LO,
     N_BASIS,
     N_STOPS,
-    REPO,
-    RSCRIPT,
+    RSCRIPT_ENV,
     SMOOTHS,
     bins_of,
+    find_rscript,
     make_data,
     stop_bins,
 )
@@ -81,6 +80,16 @@ from continuum_swr_replay.analysis.regression.reml import (
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
+
+FIXTURE_DIR = (
+    Path(__file__).resolve().parents[2]
+    / "tests"
+    / "analysis"
+    / "regression"
+    / "data"
+    / "mgcv"
+)
+"""Where the comparison's outputs are stored: the tests' fixtures."""
 
 R_SCRIPT = Path(__file__).with_suffix(".R")
 
@@ -217,8 +226,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=FIXTURE_DIR,
         help="Where mgcv's outputs are written (default: the test fixtures).",
     )
-    parser.add_argument("--rscript", type=Path, default=RSCRIPT)
+    parser.add_argument(
+        "--rscript",
+        type=Path,
+        default=None,
+        help=f"The Rscript of an R environment with mgcv (default: ${RSCRIPT_ENV}, else the Rscript on PATH).",
+    )
     args = parser.parse_args(argv)
+    args.rscript = args.rscript or find_rscript()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         for name in DATA_SETS:

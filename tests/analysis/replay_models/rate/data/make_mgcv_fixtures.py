@@ -31,6 +31,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.mgcv_data_sets import find_rscript
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
@@ -39,7 +40,6 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     history_curves,
 )
 
-RSCRIPT = "/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript"
 HERE = Path(__file__).resolve().parent
 COMMAND = (
     "env -u CSR_PROCESSED_DATA_DIR PYTHONPATH=src:. JAX_PLATFORMS=cpu "
@@ -301,9 +301,11 @@ def make_kind(rscript: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("fixture", choices=("b5", "kind"))
-    parser.add_argument("--rscript", default=RSCRIPT)
+    parser.add_argument("--rscript", default=None)
     args = parser.parse_args()
-    (make_b5 if args.fixture == "b5" else make_kind)(args.rscript)
+    (make_b5 if args.fixture == "b5" else make_kind)(
+        str(args.rscript or find_rscript())
+    )
 
 
 if __name__ == "__main__":
