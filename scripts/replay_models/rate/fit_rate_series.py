@@ -30,9 +30,9 @@ Commands:
 - ``fit``: the runner's shared stage (``series_runner.fit_piece``): per
   animal, kind and model, the fit at each unit of the run, the animal first:
   a day's fit holds the penalties of the animal fit of the same run
-  (``family.rate_fit``: ``visit_rate.fit_visit_rate`` with
+  (``family.rate_fit``: ``fit.fit_visit_rate`` with
   ``animal_fit``). A worker keeps one design cache for the animal it fits
-  (``visit_rate.PreparedCohort``, both rate kinds,
+  (``fit.PreparedCohort``, both rate kinds,
   ``family.design_cohort``): the pieces of one animal that it takes
   one after another compute each design column once, with the same numbers.
   One worker per animal shares the most. Stored as

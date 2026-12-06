@@ -49,11 +49,20 @@ PACKAGE = "continuum_swr_replay"
 #: A class (or function) moved since it was stored: ``(old module, old name)``
 #: -> ``(new module, new name)``.
 MOVED: dict[tuple[str, str], tuple[str, str]] = {
-    # the rate series' table of models left visit_rate (2026-12-06)
-    (
-        "continuum_swr_replay.analysis.replay_models.rate.visit_rate",
-        "SeriesModel",
-    ): ("continuum_swr_replay.analysis.replay_models.rate.models", "SeriesModel"),
+    # the rate series' visit_rate split into models, fit and readings
+    # (2026-12-06); axis_counts is named by the rate family's digest
+    **{
+        ("continuum_swr_replay.analysis.replay_models.rate.visit_rate", name): (
+            f"continuum_swr_replay.analysis.replay_models.rate.{module}",
+            name,
+        )
+        for name, module in (
+            ("SeriesModel", "models"),
+            ("SeriesFamily", "fit"),
+            ("VisitRateFit", "fit"),
+            ("axis_counts", "fit"),
+        )
+    },
     # stored when it was defined in visit_rate; its home is the shared cohort step
     (
         "continuum_swr_replay.analysis.replay_models.rate.visit_rate",

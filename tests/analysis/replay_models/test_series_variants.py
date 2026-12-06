@@ -30,8 +30,8 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     evidence_count,
 )
@@ -68,7 +68,9 @@ def _content_sessions() -> dict:
 def fitted(model: str) -> dict[str, dict]:
     """The coefficients of ``model``'s fit at the animal in each family, by
     family."""
-    rate = vr.fit_visit_rate(_rate_cohort(), model=model, kind="SWR", settings=ANIMAL)
+    rate = rate_fit.fit_visit_rate(
+        _rate_cohort(), model=model, kind="SWR", settings=ANIMAL
+    )
     content = cs.fit_content_series(
         _content_sessions(), model=model, kind="No SWR", settings=ANIMAL
     )
@@ -180,7 +182,7 @@ def test_the_variants_of_each_family():
         assert smooth.terms.index(smooth.added(models)[0]) == joint.terms.index(value)
     assert cs.UNCERTAINTY_VISITED["joint"] is cs.VARIANTS["joint:unc-visited"]
     # the rate's family resolves a variant by name (its fits are of ALL_MODELS)
-    assert vr.RATE_FAMILY.models is rate_models.ALL_MODELS
+    assert rate_fit.RATE_FAMILY.models is rate_models.ALL_MODELS
 
 
 def test_the_value_smooth_is_a_curve_reml_chooses_in_both_families():

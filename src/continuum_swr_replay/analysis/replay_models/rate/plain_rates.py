@@ -95,7 +95,7 @@ def plain_rates(cohort: Mapping[SessionKey, CohortRows]) -> pd.DataFrame:
     ----------
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         Each session's rows of one kind (``visit_cohort.cohort_rows``), as
-        ``visit_rate.fit_visit_rate`` takes them.
+        ``fit.fit_visit_rate`` takes them.
 
     Returns
     -------

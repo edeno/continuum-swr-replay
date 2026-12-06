@@ -25,9 +25,9 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
@@ -71,7 +71,7 @@ VALUE_AND_WELL_ON_B4 = rate_models.SeriesModel(
 LEVELS = np.array([0.5, -0.4, 0.2, -0.3, 0.1, -0.1])
 
 
-def _levels(fit: vr.VisitRateFit) -> pd.DataFrame:
+def _levels(fit: rate_fit.VisitRateFit) -> pd.DataFrame:
     """Each well's reading (per raw unit, the 0/1 step), indexed by well."""
     table = pd.concat(
         [
@@ -104,7 +104,7 @@ def test_each_bin_carries_its_visits_well() -> None:
     port = session.port_experiences["port"].to_numpy()
     visit = rows[rate_models.UNIT].to_numpy(dtype=int)
     np.testing.assert_array_equal(rows[rate_models.WELL].to_numpy(), port[visit])
-    kept, counts = vr.model_rows(rows, "B7", rate_models.VisitRateSettings())
+    kept, counts = rate_fit.model_rows(rows, "B7", rate_models.VisitRateSettings())
     assert counts["bins_missing"][rate_models.WELL] == 0 and len(kept) == len(rows)
     for w, column in rate_models.WELL_COLUMNS.items():
         np.testing.assert_array_equal(
@@ -115,7 +115,7 @@ def test_each_bin_carries_its_visits_well() -> None:
 def test_the_well_term_is_one_weakly_penalized_column_per_well() -> None:
     """Six 0/1 columns, no reference well, each with the weak penalty."""
     rows = synthetic_visit_rows(KEYS[0], n_visits=24, seed=1)
-    kept, _ = vr.model_rows(rows, WELL_ON_B0, rate_models.VisitRateSettings())
+    kept, _ = rate_fit.model_rows(rows, WELL_ON_B0, rate_models.VisitRateSettings())
     design = rate_models.build_visit_rate_design(
         WELL_ON_B0, kept, rate_models.VisitRateSettings()
     )
@@ -169,7 +169,7 @@ def test_the_levels_by_hand() -> None:
     rows[rate_models.RESPONSE] = rng.poisson(rate * rows[rate_models.EXPOSURE]).astype(
         float
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         {KEYS[0]: synthetic_cohort_rows(rows, "SWR")},
         model=WELL_ON_B0,
         kind="SWR",
@@ -215,7 +215,7 @@ def _one_session_fit(levels: np.ndarray, seed: int):
     rows[rate_models.RESPONSE] = rng.poisson(rate * rows[rate_models.EXPOSURE]).astype(
         float
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         {KEYS[0]: synthetic_cohort_rows(rows, "SWR")},
         model=WELL_ON_B0,
         kind="SWR",
@@ -282,7 +282,7 @@ def test_a_well_with_too_few_visits_is_left_out_with_its_reason() -> None:
     rows[rate_models.RESPONSE] = rng.poisson(0.8 * rows[rate_models.EXPOSURE]).astype(
         float
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         {KEYS[0]: synthetic_cohort_rows(rows, "SWR")},
         model=WELL_ON_B0,
         kind="SWR",
@@ -327,7 +327,7 @@ def test_a_left_out_well_leaves_the_others_read_against_their_own_mean() -> None
             rate * rows[rate_models.EXPOSURE]
         ).astype(float)
         cohort[key] = synthetic_cohort_rows(rows, "SWR")
-    fit = vr.fit_visit_rate(cohort, model=WELL_ON_B0, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=WELL_ON_B0, kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.status == CONVERGED and record.n_units > 1
     assert record.left_out == {rate_models.WELL_COLUMNS[5]: "support"}
@@ -380,7 +380,7 @@ def test_b7_fits_on_bins_whose_events_are_drawn_forward() -> None:
         )
         for s in sessions
     }
-    fit = vr.fit_visit_rate(cohort, model="B7", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B7", kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.status == CONVERGED
     readings = _levels(fit)
@@ -415,7 +415,7 @@ def test_planted_well_levels_are_recovered_with_calibrated_intervals() -> None:
     for planted in (LEVELS, np.zeros(6)):
         hits, errors = [], []
         for s in range(N_SETS):
-            fit = vr.fit_visit_rate(
+            fit = rate_fit.fit_visit_rate(
                 _cohort(_well_effect(planted), seed=500 + s),
                 model=WELL_ON_B4,
                 kind="SWR",
@@ -464,10 +464,10 @@ def test_a_value_slope_with_wells_of_different_value_needs_the_well_term() -> No
         prepare=value_by_well,
         bin_s=0.1,
     )
-    with_well = vr.fit_visit_rate(
+    with_well = rate_fit.fit_visit_rate(
         cohort, model=VALUE_AND_WELL_ON_B4, kind="SWR", settings=ANIMAL
     )
-    without = vr.fit_visit_rate(
+    without = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=ANIMAL
     )
     (adjusted,) = rate_readings.slope_readings(with_well, VALUE).itertuples()
@@ -494,7 +494,8 @@ def test_a_planted_well_effect_is_seen_along_the_well_axis() -> None:
     cohort = _cohort(_well_effect(LEVELS), seed=71)
     residuals = {
         spec.name: series_checks(
-            vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL), cohort
+            rate_fit.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL),
+            cohort,
         ).residuals
         for spec in (rate_models.MODELS["B4"], WELL_ON_B4)
     }

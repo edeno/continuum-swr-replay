@@ -3,7 +3,7 @@
 A fit of a model of the series gives one record per unit of the fit
 (``fit_by``: a recording day or an animal, or a session for the validation
 and comparison; ``series_form.VisitRateSettings.fit_by``), each with its own
-design (``visit_rate.VisitRateFit.designs``). The series has no declared time
+design (``fit.VisitRateFit.designs``). The series has no declared time
 window and no single reading point: a curve is read as the curve with its
 variability and the counts along its axis. No unit is left out for few data:
 a unit with few data stays, with its counts.
@@ -124,6 +124,7 @@ from ..series_readings import (
     value_curve_rows,
 )
 from . import event_history as eh
+from .fit import VisitRateFit, model_rows
 from .models import (
     APPLIES,
     ARRIVAL,
@@ -178,7 +179,6 @@ from .models import (
     unit_columns,
 )
 from .readings import count_effect_rows, history_curve_rows, probe, reward_effect_rows
-from .visit_rate import VisitRateFit, model_rows
 
 __all__ = [
     "COUNT_COLUMNS",
@@ -323,12 +323,12 @@ SCALES: tuple[str, ...] = ("per_bin_sd", "per_raw_unit", "per_visit_sd")
 
 def axis_count_table(fit: VisitRateFit) -> pd.DataFrame:
     """The data counts along each curve's axis in each unit of the fit
-    (``visit_rate.axis_counts``, held in each record's ``cohort_counts``).
+    (``fit.axis_counts``, held in each record's ``cohort_counts``).
 
     Parameters
     ----------
     fit : VisitRateFit
-        A fit of one kind (``visit_rate.fit_visit_rate``).
+        A fit of one kind (``fit.fit_visit_rate``).
 
     Returns
     -------
@@ -682,7 +682,7 @@ def _unit_events(
     on the curve's log axis and its events, for the bins with an event.
 
     The fitted rows are the model's rows of each of the unit's sessions
-    (``visit_rate.model_rows``, the rows the fit reads). A row of the rate
+    (``fit.model_rows``, the rows the fit reads). A row of the rate
     holds its bin's event starts (its response); a row of the kind model is
     one event.
 

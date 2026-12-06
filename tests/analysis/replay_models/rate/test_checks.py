@@ -15,8 +15,8 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.checks import (
     REWARD_STATE,
     ResidualAxis,
@@ -79,7 +79,7 @@ def test_the_expected_counts_are_the_fits_own():
     expected counts are rebuilt with the fit's coefficients, the session's
     own intercept and the offset. Every row of the fit is there once."""
     cohort = _engine_cohort(log_ratio=np.log(1.5))
-    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.status == CONVERGED
     (bins,) = fitted_bins(fit, cohort).values()
@@ -100,7 +100,7 @@ def test_a_day_fit_gives_one_frame_per_day():
         k: rate_models.CohortRows("SWR", v.rows.assign(session_date=k[1]), v.counts)
         for k, v in zip(keys, sessions, strict=True)
     }
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B1",
         kind="SWR",
@@ -115,7 +115,7 @@ def test_a_day_fit_gives_one_frame_per_day():
 
 def test_the_tables_hold_every_bin_once_per_axis_and_name_the_models_terms():
     cohort = _engine_cohort()
-    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
     checks = series_checks(fit, cohort)
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["model"] == "B2" and row["kind"] == "SWR" and row["status"] == CONVERGED
@@ -146,7 +146,7 @@ def test_a_unit_without_a_kept_fit_has_a_row_and_no_residuals():
     cohort = _engine_cohort()
     for c in cohort.values():
         c.rows["count"] = 0.0
-    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
     checks = series_checks(fit, cohort)
     (row,) = checks.time_rescaling.to_dict("records")
     assert row["status"] != CONVERGED
@@ -161,7 +161,7 @@ def test_a_cohort_of_the_other_kind_is_refused():
     No SWR cohort given with an SWR fit would pass the row check and compare
     the wrong events: the kind is checked."""
     cohort = _engine_cohort(n_visits=40)
-    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
     other = {
         k: rate_models.CohortRows("No SWR", c.rows, c.counts) for k, c in cohort.items()
     }
@@ -181,10 +181,10 @@ def test_a_planted_reward_effect_is_seen_along_the_reward_state_by_b1():
     (the reward level) leaves the reward state within the band."""
     cohort = _engine_cohort(log_ratio=np.log(2.0), seed=3)
     b1 = series_checks(
-        vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL), cohort
+        rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL), cohort
     ).residuals
     b2 = series_checks(
-        vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL), cohort
+        rate_fit.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL), cohort
     ).residuals
     after = _axis(b1, REWARD_STATE).set_index("cell").loc["rewarded_after_pump"]
     assert after["standardized"] > 5
@@ -201,10 +201,10 @@ def test_a_planted_value_slope_is_seen_along_value_by_the_base():
         log_ratio=np.log(1.5), effect=lambda r: 1.5 * (r[VALUE] - 0.5), seed=4
     )
     base = series_checks(
-        vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
+        rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
     ).residuals
     with_value = series_checks(
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=ANIMAL
         ),
         cohort,
@@ -247,10 +247,10 @@ def test_a_planted_history_is_seen_by_the_time_rescaling_check_of_b4():
         seed=7,
     )
     b4 = series_checks(
-        vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
+        rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
     b5 = series_checks(
-        vr.fit_visit_rate(cohort, model="B5", kind="SWR", settings=ANIMAL), cohort
+        rate_fit.fit_visit_rate(cohort, model="B5", kind="SWR", settings=ANIMAL), cohort
     ).time_rescaling.iloc[0]
     assert b4["ks_statistic"] > 1.5 * b4["ks_band"]
     assert b5["ks_statistic"] < b5["ks_band"]
@@ -271,7 +271,7 @@ def test_a_correct_model_is_inside_the_bands_at_about_the_nominal_share():
     beyond, cells, cells_beyond = 0, 0, 0
     for seed in range(8):
         cohort = _history_cohort(Planted(), seed=100 + 10 * seed)
-        fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+        fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
         checks = series_checks(fit, cohort)
         row = checks.time_rescaling.iloc[0]
         beyond += row["ks_statistic"] > row["ks_band"]
@@ -425,7 +425,7 @@ def test_the_value_cells_are_the_same_with_and_without_the_term():
     cohort = _with_missing_values(_engine_cohort(seed=5))
     tables = []
     for model in ("B4", rate_models.on_b4("Q-value")):
-        fit = vr.fit_visit_rate(cohort, model=model, kind="SWR", settings=ANIMAL)
+        fit = rate_fit.fit_visit_rate(cohort, model=model, kind="SWR", settings=ANIMAL)
         tables.append(
             _axis(series_checks(fit, cohort).residuals, VALUE)[
                 ["cell", "lo", "hi", "bins", "pieces"]
@@ -449,7 +449,7 @@ def test_the_fitted_rows_are_in_time_order_whatever_the_cohort_order():
     }
     results = []
     for cohort in (forward, backward):
-        fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+        fit = rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
         (bins,) = fitted_bins(fit, cohort).values()
         for _, session in bins.groupby("epoch"):
             assert np.all(np.diff(session["bin_start_s"].to_numpy()) > 0)
@@ -462,7 +462,7 @@ def test_a_missing_coefficient_that_the_fit_did_not_leave_out_is_refused():
     import dataclasses
 
     cohort = _engine_cohort(seed=7)
-    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     j = next(i for i, n in enumerate(record.coef_names) if "Intercept" not in n)
     coef = list(record.coef)
@@ -481,13 +481,13 @@ def test_the_time_rescaling_row_counts_the_starts_not_at_risk():
     not count (a start with no at-risk time before it in its bin), from the
     cohort step's counts; NaN where the cohort has no such count."""
     cohort = _history_cohort(Planted(), seed=11, n_visits=40)
-    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
     (row,) = series_checks(fit, cohort).time_rescaling.to_dict("records")
     assert row["starts_not_at_risk"] == sum(
         c.counts["starts_not_at_risk"] for c in cohort.values()
     )
     engine = _engine_cohort()
-    fit = vr.fit_visit_rate(engine, model="B1", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(engine, model="B1", kind="SWR", settings=ANIMAL)
     (row,) = series_checks(fit, engine).time_rescaling.to_dict("records")
     assert np.isnan(row["starts_not_at_risk"])
 
@@ -498,7 +498,7 @@ def test_a_fit_of_the_kind_model_is_refused():
     )
 
     cohort = _engine_cohort()
-    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="rate"):
         series_checks(fit._replace(family=KIND_FAMILY), cohort)
     with pytest.raises(ValueError, match="rate"):
@@ -569,7 +569,7 @@ def test_a_fit_of_any_model_is_checked_by_its_model() -> None:
     spec = rate_models.SeriesModel(
         "joint without everything", "joint", "q", ("session", "s(t_arr)"), "joint"
     )
-    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     assert fit.spec == spec and fit.model == spec.name
     checks = series_checks(fit, cohort)
     in_model = checks.residuals.groupby("axis")["in_model"].first()
@@ -657,7 +657,7 @@ def test_the_visit_influence_table_holds_every_visit_and_term():
     at-risk seconds are the fit's, and their leverages sum to the fit's edf
     (the record's)."""
     cohort = _engine_cohort(n_visits=40)
-    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     table = series_checks(fit, cohort).visit_influence
     full = fit.design_of(record).for_sessions(record.session_keys)
@@ -680,7 +680,7 @@ def test_a_unit_without_a_kept_fit_has_one_visit_influence_row():
     cohort = _engine_cohort(n_visits=40)
     for c in cohort.values():
         c.rows["count"] = 0.0
-    fit = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL)
     (row,) = series_checks(fit, cohort).visit_influence.to_dict("records")
     assert row["reason"].startswith("fit not kept")
     assert np.isnan(row["leverage"]) and row["model"] == "B1"
@@ -690,7 +690,7 @@ def test_a_model_without_terms_has_one_visit_influence_row_per_visit():
     """B0 has only the sessions' baselines: one row per visit, its leverage
     and distance, with no term and no shift."""
     cohort = _engine_cohort(n_visits=40)
-    fit = vr.fit_visit_rate(cohort, model="B0", kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model="B0", kind="SWR", settings=ANIMAL)
     table = series_checks(fit, cohort).visit_influence
     assert len(table) == sum(
         c.rows[rate_models.UNIT].nunique() for c in cohort.values()

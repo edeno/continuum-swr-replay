@@ -1790,3 +1790,14 @@ rate family's digest (`rate/io.family_digest`) reads each address through
 `runs/stored_objects.stored_address`, the inverse of `MOVED`, so a move entered there does not
 change the digest and `load_fit` still reads the pinned run's fits
 (`tests/analysis/replay_models/rate/test_io.py` holds the pinned run's digests).
+
+The fit side followed: `rate/visit_rate.py` moved whole to `rate/fit.py` (`git mv`; its test
+`test_visit_rate.py` to `test_fit.py`), importers read it as `rate_fit` (`rate_fitting` in
+`rate/family.py`, whose function `rate_fit` takes that name). The counts along each curve's axis
+stay beside the fit, because `RATE_FAMILY` holds `axis_counts`. `runs/stored_objects.MOVED` maps
+the stored `visit_rate.SeriesFamily`, `visit_rate.VisitRateFit` and `visit_rate.axis_counts` to
+`rate.fit`, so the stored fits load and the family digest is unchanged.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | `rate/fit.py` |

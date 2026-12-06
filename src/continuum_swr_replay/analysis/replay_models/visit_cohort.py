@@ -7,7 +7,7 @@ columns (``series_form.outcome_columns``) and each bin's past events
 (:func:`history_columns`) -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``), as :class:`CohortRows`, with the counts of what was
 kept and dropped. :func:`not_at_risk_starts` lists the event starts the design
-does not count. The rate series fits these rows (``rate.visit_rate``); the
+does not count. The rate series fits these rows (``rate.fit``); the
 content series leaves out the same starts and reads the bins' at-risk time
 (``content.content_series``, ``content.content_weighted_rates``); the mPFC
 series reads the bins of a session with no event (``mpfc.mpfc_rows``). So the
@@ -171,7 +171,7 @@ def history_columns(
 
 def _require_int_counts(counts: Mapping, where: str) -> None:
     """Refuse cohort counts whose values are not whole numbers or flags (a
-    nested mapping is read the same way): ``visit_rate._summed`` sums them."""
+    nested mapping is read the same way): ``rate.fit._summed`` sums them."""
     for name, value in counts.items():
         if isinstance(value, Mapping):
             _require_int_counts(value, f"{where}[{name!r}]")
@@ -296,7 +296,7 @@ def cohort_rows(
         ``events_selected`` (by ``select_visit_context``);
         ``bins_selected_split_at_risk`` (the selected bins whose at-risk
         time is in two pieces, ``visit_timebins``' ``split_at_risk``). A
-        model's rows are counted at the fit (``visit_rate.model_rows``).
+        model's rows are counted at the fit (``rate.fit.model_rows``).
     """
     _kind(kind)
     bins = visit_timebins(

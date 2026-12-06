@@ -13,8 +13,8 @@ import pytest
 from continuum_swr_replay.analysis.regression import sessions as fitter
 from continuum_swr_replay.analysis.regression import terms
 from continuum_swr_replay.analysis.regression.collinearity import NOT_ASKED
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._event_history_simulation import simulate_session
 
 from .test_event_kind_model import _rate_cohort, visit_covariates
@@ -34,15 +34,17 @@ def cohorts() -> dict[str, dict]:
     return {k: _rate_cohort(sessions, k, covariates) for k in KINDS}
 
 
-def _fit(cohort, model: str, kind: str) -> tuple[vr.VisitRateFit, vr.VisitRateFit]:
+def _fit(
+    cohort, model: str, kind: str
+) -> tuple[rate_fit.VisitRateFit, rate_fit.VisitRateFit]:
     """The model's fit at the animal, then at its days (held)."""
-    animal = vr.fit_visit_rate(
+    animal = rate_fit.fit_visit_rate(
         cohort,
         model=model,
         kind=kind,
         settings=rate_models.VisitRateSettings(fit_by="animal"),
     )
-    day = vr.fit_visit_rate(
+    day = rate_fit.fit_visit_rate(
         cohort,
         model=model,
         kind=kind,
@@ -91,7 +93,7 @@ def test_fits_on_a_prepared_cohort_are_those_of_the_plain_cohort(
     its fit on the plain cohort, to the bit, and the cache holds the columns
     the second model shares with the first (they are not computed again)."""
     cache = rate_models.DesignCache()
-    prepared = {k: vr.prepare_cohort(cohorts[k], cache=cache) for k in KINDS}
+    prepared = {k: rate_fit.prepare_cohort(cohorts[k], cache=cache) for k in KINDS}
     computed = []
     values = terms._Built._values
 
@@ -117,7 +119,7 @@ def test_a_failed_fit_leaves_nothing_that_changes_the_next(cohorts, alone) -> No
     its penalty search) leaves the cache with columns that are right: the
     next fits on the prepared cohort equal their plain fits, to the bit."""
     cache = rate_models.DesignCache()
-    prepared = vr.prepare_cohort(cohorts["SWR"], cache=cache)
+    prepared = rate_fit.prepare_cohort(cohorts["SWR"], cache=cache)
 
     def fails(*a, **k):
         raise ValueError("the search failed")
@@ -133,7 +135,7 @@ def test_a_failed_fit_leaves_nothing_that_changes_the_next(cohorts, alone) -> No
 
 def test_a_prepared_cohort_reads_as_its_cohort(cohorts) -> None:
     """A prepared cohort is a mapping of the same sessions, in order."""
-    prepared = vr.prepare_cohort(cohorts["SWR"])
+    prepared = rate_fit.prepare_cohort(cohorts["SWR"])
     assert list(prepared) == list(cohorts["SWR"])
     assert len(prepared) == len(cohorts["SWR"])
     key = next(iter(prepared))
@@ -149,8 +151,10 @@ def test_a_fit_without_collinearity_records_why_and_nothing_else_changes(
     collinearity is NaN with the reason ``NOT_ASKED``; every other field of
     the record is the full fit's, to the bit."""
     settings = rate_models.VisitRateSettings(fit_by="animal")
-    full = vr.fit_visit_rate(cohorts["SWR"], model="B4", kind="SWR", settings=settings)
-    bare = vr.fit_visit_rate(
+    full = rate_fit.fit_visit_rate(
+        cohorts["SWR"], model="B4", kind="SWR", settings=settings
+    )
+    bare = rate_fit.fit_visit_rate(
         cohorts["SWR"], model="B4", kind="SWR", settings=settings, collinearity=False
     )
     for a, b in zip(full.records, bare.records, strict=True):

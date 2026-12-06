@@ -1,7 +1,7 @@
 """The visit rate series: event starts during the well visits, one model for each question.
 
 This module holds the columns the models read, the term keys and the table of
-models, and builds a model's terms and design. The fit is ``visit_rate``
+models, and builds a model's terms and design. The fit is ``fit.py``
 (with the family of a fit, the rows of a model and of a unit, and the counts
 along each curve's axis that each record keeps); what is read from one fit is
 ``readings``.
@@ -70,7 +70,7 @@ simple coefficient that is read (``rew``) carries the weak penalty (a Normal
 prior of mean 0 and SD :data:`WEAK_PRIOR_SD`); the intercepts are not
 penalized. The bands are conditional on the chosen penalties.
 
-Each unit's design is built on that unit's own rows (``visit_rate.fit_visit_rate``;
+Each unit's design is built on that unit's own rows (``fit.fit_visit_rate``;
 a unit with no row of ``rew`` 1 leaves out the reward-effect curve), so its
 curves are centered on its own rows and, with its penalties given, its fit
 does not depend on the other units in the run.
@@ -80,9 +80,9 @@ kind -> ``select_visit_context`` (the only filter of the bins) -> the outcome
 columns -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``: value, uncertainty, the trials since the rule change,
 the visits since the patch entry and their flags, one to one). At the fit, a
-model's rows are the bins with every column it reads (``visit_rate.model_rows``),
+model's rows are the bins with every column it reads (``fit.model_rows``),
 counted; a missing visit covariate does not drop a bin
-(:data:`NEUTRAL_FILLED`): the unit step (``visit_rate.unit_rows``) sets it to the
+(:data:`NEUTRAL_FILLED`): the unit step (``fit.unit_rows``) sets it to the
 neutral value and counts it, so every model of the series reads every
 in-visit bin. No bin is dropped for its time since arrival.
 
@@ -129,8 +129,8 @@ path for a question's own terms on bins without event times (the simulation
 engine's), which cannot carry the history terms. Every term's predictors pass
 the timing check when it is built (:func:`terms_of`).
 
-The fit's family (``visit_rate.SeriesFamily``) says what is fitted: the rate of a
-kind (``visit_rate.RATE_FAMILY``, the default), or the kind given an event, a
+The fit's family (``fit.SeriesFamily``) says what is fitted: the rate of a
+kind (``fit.RATE_FAMILY``, the default), or the kind given an event, a
 Bernoulli model on the events with the same terms and rules
 (``event_kind_model``).
 

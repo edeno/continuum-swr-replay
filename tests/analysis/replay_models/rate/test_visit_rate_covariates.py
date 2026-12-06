@@ -22,9 +22,9 @@ from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import Slope, build_design
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     SCALES,
     axis_count_table,
@@ -97,17 +97,21 @@ def _coef(fit, name: str) -> tuple[float, float]:
 
 
 def test_each_question_term_builds_on_b4_and_adds_its_columns():
-    rows = vr.unit_rows(
-        {KEYS[0]: vr.model_rows(_cohort(n_visits=60)[KEYS[0]].rows, "B4", NEUTRAL)[0]},
+    rows = rate_fit.unit_rows(
+        {
+            KEYS[0]: rate_fit.model_rows(
+                _cohort(n_visits=60)[KEYS[0]].rows, "B4", NEUTRAL
+            )[0]
+        },
         rate_models.on_b4("Q-rule-change"),
         NEUTRAL,
     )[0][KEYS[0]]
-    rows = vr.unit_rows({KEYS[0]: rows}, rate_models.on_b4("Q-patch-switch"), NEUTRAL)[
-        0
-    ][KEYS[0]]
-    rows = vr.unit_rows({KEYS[0]: rows}, rate_models.on_b4("Q-surprise"), NEUTRAL)[0][
-        KEYS[0]
-    ]
+    rows = rate_fit.unit_rows(
+        {KEYS[0]: rows}, rate_models.on_b4("Q-patch-switch"), NEUTRAL
+    )[0][KEYS[0]]
+    rows = rate_fit.unit_rows(
+        {KEYS[0]: rows}, rate_models.on_b4("Q-surprise"), NEUTRAL
+    )[0][KEYS[0]]
     b4 = list(rate_models.build_visit_rate_design("B4", rows, NEUTRAL).coef_names)
     names = {
         "value": [VALUE],
@@ -149,8 +153,8 @@ def _history_cohort(n_visits: int = 60, seed: int = 5) -> dict:
 
 
 def _unit_design(cohort: dict, model: str):
-    own = {k: vr.model_rows(c.rows, model, NEUTRAL)[0] for k, c in cohort.items()}
-    rows = pd.concat(list(vr.unit_rows(own, model, NEUTRAL)[0].values()))
+    own = {k: rate_fit.model_rows(c.rows, model, NEUTRAL)[0] for k, c in cohort.items()}
+    rows = pd.concat(list(rate_fit.unit_rows(own, model, NEUTRAL)[0].values()))
     return rate_models.build_visit_rate_design(
         model, rows.reset_index(drop=True), NEUTRAL
     )
@@ -199,7 +203,7 @@ def test_the_joint_model_fits_on_a_small_synthetic_cohort():
     are drawn with a constant rate and no history): every read coefficient
     (``rew``, ``value``, ``rew:value`` and the two levels after a change) is
     within 3 SE of 0."""
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _history_cohort(n_visits=80), model="joint", kind="SWR", settings=NEUTRAL
     )
     (record,) = fit.records
@@ -227,7 +231,7 @@ def test_a_count_curve_builds_with_the_default_settings(question):
     rate_models.model_terms(
         rate_models.on_b4(question), rate_models.VisitRateSettings()
     )
-    assert not hasattr(vr, "UNDECIDED")
+    assert not hasattr(rate_fit, "UNDECIDED")
     assert "first_segment" not in rate_models.VisitRateSettings.__dataclass_fields__
 
 
@@ -278,10 +282,10 @@ def test_every_built_terms_columns_map_to_a_timing_class():
 
 def _unit(cohort, question, settings=NEUTRAL):
     own = {
-        k: vr.model_rows(c.rows, rate_models.on_b4(question), settings)[0]
+        k: rate_fit.model_rows(c.rows, rate_models.on_b4(question), settings)[0]
         for k, c in cohort.items()
     }
-    return own, vr.unit_rows(own, rate_models.on_b4(question), settings)
+    return own, rate_fit.unit_rows(own, rate_models.on_b4(question), settings)
 
 
 def test_a_missing_value_is_the_units_mean_and_is_counted():
@@ -420,17 +424,19 @@ SLOPES = {
 def test_a_planted_slope_is_recovered_and_nothing_planted_is_flat(question):
     column, effect, truth = SLOPES[question]
     spec = rate_models.on_b4(question)
-    planted = vr.fit_visit_rate(
+    planted = rate_fit.fit_visit_rate(
         _cohort(effect, seed=21), model=spec, kind="SWR", settings=NEUTRAL
     )
     estimate, se = _coef(planted, column)
     assert abs(estimate - truth) < 3 * se
     null_cohort = _cohort(seed=22)
-    null = vr.fit_visit_rate(null_cohort, model=spec, kind="SWR", settings=NEUTRAL)
+    null = rate_fit.fit_visit_rate(
+        null_cohort, model=spec, kind="SWR", settings=NEUTRAL
+    )
     estimate, se = _coef(null, column)
     assert abs(estimate) < 3 * se
     # The covariate is independent of the outcome: rew does not move.
-    b4 = vr.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    b4 = rate_fit.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
     rew, rew_se = _coef(null, rate_models.REWARD)
     rew_b4, _ = _coef(b4, rate_models.REWARD)
     assert abs(rew - rew_b4) < rew_se
@@ -441,7 +447,7 @@ def test_a_planted_surprise_is_recovered():
     """``log mu += 0.8 rew (value - 0.5)``: the product's coefficient is 0.8
     within three standard errors; with nothing planted it is 0."""
     spec = rate_models.on_b4("Q-surprise")
-    planted = vr.fit_visit_rate(
+    planted = rate_fit.fit_visit_rate(
         _cohort(lambda r: 0.8 * r[rate_models.REWARD] * (r[VALUE] - 0.5), seed=31),
         model=spec,
         kind="SWR",
@@ -449,7 +455,9 @@ def test_a_planted_surprise_is_recovered():
     )
     estimate, se = _coef(planted, rate_models.REW_X_VALUE)
     assert abs(estimate - 0.8) < 3 * se
-    null = vr.fit_visit_rate(_cohort(seed=32), model=spec, kind="SWR", settings=NEUTRAL)
+    null = rate_fit.fit_visit_rate(
+        _cohort(seed=32), model=spec, kind="SWR", settings=NEUTRAL
+    )
     estimate, se = _coef(null, rate_models.REW_X_VALUE)
     assert abs(estimate) < 3 * se
 
@@ -485,7 +493,7 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
         return _planted(rows[count].fillna(0.0)) * (rows[after] == 1)
 
     spec = rate_models.on_b4(question)
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(effect, n_visits=120, seed=41, **kwargs),
         model=spec,
         kind="SWR",
@@ -495,10 +503,12 @@ def test_a_planted_count_effect_is_recovered_and_nothing_planted_is_flat(questio
     near = curve[curve[count] <= 20]
     assert np.max(np.abs(near["estimate"] - _planted(near[count]))) < 0.15
     null_cohort = _cohort(n_visits=120, seed=42, **kwargs)
-    null = vr.fit_visit_rate(null_cohort, model=spec, kind="SWR", settings=NEUTRAL)
+    null = rate_fit.fit_visit_rate(
+        null_cohort, model=spec, kind="SWR", settings=NEUTRAL
+    )
     flat = _count_effect(null, count)
     assert np.max(np.abs(flat.loc[flat[count] <= 20, "estimate"])) < 0.15
-    b4 = vr.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    b4 = rate_fit.fit_visit_rate(null_cohort, model="B4", kind="SWR", settings=NEUTRAL)
     rew, rew_se = _coef(null, rate_models.REWARD)
     assert abs(rew - _coef(b4, rate_models.REWARD)[0]) < rew_se
     (record,) = null.records
@@ -510,7 +520,7 @@ def test_a_lasting_step_after_the_change_is_the_level():
     """A constant +0.5 on every visit after the first rule change: the level
     is 0.5 within three standard errors and the total effect is flat at it."""
     count = SINCE_RULE_CHANGE
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(lambda r: 0.5 * (r[AFTER_RULE_CHANGE] == 1), n_visits=120, seed=41),
         model=rate_models.on_b4("Q-rule-change"),
         kind="SWR",
@@ -530,7 +540,7 @@ def test_a_value_slope_is_recovered_with_missing_visits():
     mean the slope is recovered; filled at 0 it would not be."""
     missing = tuple(range(0, 100, 6))
     cohort = _cohort(lambda r: 1.0 * r["true_value"], seed=51, missing=missing)
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
     )
     estimate, se = _coef(fit, VALUE)
@@ -561,7 +571,7 @@ def test_rew_is_the_reward_effect_at_the_units_mean_visit_value():
         value_from_length=True,
         keys=keys,
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         planted, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
     rew, rew_se = _coef(fit, rate_models.REWARD)
@@ -574,10 +584,10 @@ def test_rew_is_the_reward_effect_at_the_units_mean_visit_value():
 def test_an_independent_covariate_does_not_move_rew_in_q_surprise():
     """With nothing planted on value, Q-surprise's rew is B4's within one SE."""
     cohort = _cohort(seed=71)
-    surprise = vr.fit_visit_rate(
+    surprise = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
-    b4 = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=NEUTRAL)
+    b4 = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=NEUTRAL)
     rew, rew_se = _coef(surprise, rate_models.REWARD)
     assert abs(rew - _coef(b4, rate_models.REWARD)[0]) < rew_se
 
@@ -631,10 +641,10 @@ def test_a_drift_correlated_with_uncertainty_biases_it_without_the_drift(truth):
     truth 0 and 21.0 to 21.5 with truth 10; Q-uncertainty-drift within 1.8 SE
     of the truth in all six)."""
     cohort = _drifting_cohort(truth, seed=101)
-    without = vr.fit_visit_rate(
+    without = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-uncertainty"), kind="SWR", settings=NEUTRAL
     )
-    with_drift = vr.fit_visit_rate(
+    with_drift = rate_fit.fit_visit_rate(
         cohort,
         model=rate_models.on_b4("Q-uncertainty-drift"),
         kind="SWR",
@@ -658,7 +668,7 @@ def test_a_unit_that_cannot_be_fitted_for_a_term_gets_a_reason():
     cohort[keys[1]] = cohorts.synthetic_cohort_rows(
         other.rows.assign(**{VALUE: 0.5}), "SWR"
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-value"), kind="SWR", settings=NEUTRAL
     )
     by_animal = {r.animal: r for r in fit.records}
@@ -675,7 +685,7 @@ def test_the_readings_of_a_slope_by_hand():
     per visit SD = per raw unit x the SD over the unit's visits; the product
     has no visit SD."""
     cohort = _cohort(n_visits=40, seed=91, keys=KEYS[:1])
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-surprise"), kind="SWR", settings=NEUTRAL
     )
     (record,) = fit.records
@@ -695,7 +705,7 @@ def test_the_readings_of_a_slope_by_hand():
 def test_a_slope_is_read_on_each_scale():
     """The value of Q-value in each unit on each scale is the slope of
     ``slope_readings`` on that scale, with its standard error (simulation)."""
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(seed=61),
         model=rate_models.on_b4("Q-value"),
         kind="SWR",
@@ -733,7 +743,7 @@ def test_the_lag_drift_and_count_curves_carry_their_counts(question, read, axis,
     of its cell in each state, as the count table has them, and the curve
     has a value in the unit (simulation). Nothing is planted on the curve's
     covariate: its simultaneous band holds zero at every point."""
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(seed=62),
         model=rate_models.on_b4(question),
         kind="SWR",
@@ -758,7 +768,7 @@ def test_a_continuous_slope_without_its_sd_is_refused(monkeypatch):
     """Only a 0/1 column has SD 1 by rule: a continuous slope whose SD is not
     in the design's standardization record is an error, on every scale but
     the fitted one, and in ``slope_readings``."""
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         _cohort(seed=61),
         model=rate_models.on_b4("Q-value"),
         kind="SWR",

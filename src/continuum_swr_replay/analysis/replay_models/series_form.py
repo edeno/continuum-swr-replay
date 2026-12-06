@@ -1,5 +1,5 @@
 """The form both behavior model series share: the rate series
-(``rate.visit_rate``) and the content series (``content.content_series``).
+(``rate.models``) and the content series (``content.content_series``).
 
 What a series is made of, whatever its response: the visit's columns and
 their log axes, the curves' bases and the grids they are read on, the

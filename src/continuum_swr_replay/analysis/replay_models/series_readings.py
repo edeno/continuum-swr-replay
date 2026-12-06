@@ -1,7 +1,7 @@
 """The readings both behavior model series share: each unit's curve with its
 bands, and every reading over the units.
 
-A fit of the rate series (``rate.visit_rate.VisitRateFit``) or of the content
+A fit of the rate series (``rate.fit.VisitRateFit``) or of the content
 series (``content.content_series.ContentSeriesFit``) gives one record per unit
 of the fit. Its tables are read here by one written contract
 (:data:`UNIT_KEY_COLUMNS`, :data:`CURVE_IDENTITY_COLUMNS` or
@@ -141,7 +141,7 @@ __all__ = [
 
 
 class FitOfASeries(Protocol):
-    """A fit of either series: ``rate.visit_rate.VisitRateFit`` or
+    """A fit of either series: ``rate.fit.VisitRateFit`` or
     ``content.content_series.ContentSeriesFit``."""
 
     kind: str

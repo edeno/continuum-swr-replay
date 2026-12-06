@@ -19,11 +19,11 @@ from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as
 from continuum_swr_replay.analysis.replay_models.rate import (
     family as rate_family,
 )
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from scripts.replay_models import launch_series as launch
@@ -111,7 +111,7 @@ def test_a_worker_keeps_one_design_cache_for_the_animal_it_fits(
 
     swr = prepared("chimi", "swr")
     no_swr = prepared("chimi", "no_swr")
-    assert isinstance(swr, vr.PreparedCohort) and swr.cache is no_swr.cache
+    assert isinstance(swr, rate_fit.PreparedCohort) and swr.cache is no_swr.cache
     stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))["cohort"]
     assert list(no_swr) == list(stored)
     assert prepared("j16", "swr").cache is not swr.cache
@@ -684,7 +684,7 @@ ON_VALUE_SCALES = (
 
 
 @pytest.fixture(scope="module")
-def value_fits() -> tuple[dict[str, vr.VisitRateFit], dict]:
+def value_fits() -> tuple[dict[str, rate_fit.VisitRateFit], dict]:
     """Q-value and Q-surprise (on B4) fitted at the animal on three sessions
     with synthetic visit covariates, and the cohort rows (simulation)."""
     from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
@@ -693,7 +693,7 @@ def value_fits() -> tuple[dict[str, vr.VisitRateFit], dict]:
         KEYS, n_visits=60, total=2000.0, seed=7, covariates={}, bin_s=0.1
     )
     fits = {
-        model: vr.fit_visit_rate(
+        model: rate_fit.fit_visit_rate(
             cohort, model=rate_models.on_b4(model), kind="SWR", settings=ANIMAL
         )
         for model in ("Q-value", "Q-surprise")
@@ -835,7 +835,7 @@ def test_the_well_readings_are_stored_and_summarized():
         (*rate_models.MODELS["B4"].terms, rate_models.WELL_KEY),
         "B4",
     )
-    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     values = rate_family.reading_tables(fit, 0, cohort)["values"]
     ids = [*vst.WELL_LEVEL_ESTIMANDS.values(), vst.WELL_SD, vst.WELL_SD_NOISE_FLOOR]
     wells = values[values["estimand_id"].isin(ids)]

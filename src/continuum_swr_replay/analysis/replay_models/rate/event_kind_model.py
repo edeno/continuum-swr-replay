@@ -10,7 +10,7 @@ series' terms (``models.TERMS``) and its rules: one fit per unit
 curves' penalties chosen by REML at the animal and held at a day, the weak
 penalty (Normal prior, SD 2) on every simple coefficient that is read, the
 neutral filling of a missing visit covariate (:func:`fit_event_kind`, which
-runs ``visit_rate.fit_visit_rate`` with :data:`KIND_FAMILY`). In mgcv
+runs ``fit.fit_visit_rate`` with :data:`KIND_FAMILY`). In mgcv
 notation::
 
     gam(is_swr ~ <terms>, family = binomial)
@@ -149,8 +149,8 @@ from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from .. import visit_cohort as vc
 from ..declared_tests import KINDS
 from ..visit_design import KIND_GIVEN_AN_EVENT
+from . import fit as rate_fit
 from . import models as rate_models
-from . import visit_rate as vr
 
 __all__ = [
     "KIND",
@@ -345,7 +345,7 @@ def kind_axis_counts(
     """The data counts along each curve's axis in one unit of the kind
     model: the events of each kind and the visits. No response is fitted.
 
-    The axes and cells are those of ``visit_rate.axis_counts``. At each grid
+    The axes and cells are those of ``fit.axis_counts``. At each grid
     point and state: ``visits`` (the visits with an event in the cell),
     ``swr_events`` and ``no_swr_events`` (the events of each kind whose start
     bin is in the cell). For a count curve, ``events_not_applied`` (by kind).
@@ -368,9 +368,9 @@ def kind_axis_counts(
     dict
         Axis -> its counts, JSON-ready.
     """
-    every = vr.axis_counts(sessions, model, settings)
-    swr = vr.axis_counts(_of_kind(sessions, 1.0), model, settings)
-    no_swr = vr.axis_counts(_of_kind(sessions, 0.0), model, settings)
+    every = rate_fit.axis_counts(sessions, model, settings)
+    swr = rate_fit.axis_counts(_of_kind(sessions, 1.0), model, settings)
+    no_swr = rate_fit.axis_counts(_of_kind(sessions, 0.0), model, settings)
     history = {rate_models.HISTORY_SELF_TERM, rate_models.HISTORY_OTHER_TERM}
     out = {}
     for axis, counted in every.items():
@@ -443,7 +443,7 @@ KIND_MODELS: dict[str, rate_models.SeriesModel] = _kind_models()
 
 
 #: The kind given an event: Bernoulli on the events, no offset.
-KIND_FAMILY = vr.SeriesFamily(
+KIND_FAMILY = rate_fit.SeriesFamily(
     name="event kind",
     likelihood=Bernoulli(),
     response=KIND_RESPONSE,
@@ -459,7 +459,7 @@ KIND_FAMILY = vr.SeriesFamily(
 )
 
 
-def support_actions(fits: Mapping[str, vr.VisitRateFit]) -> pd.DataFrame:
+def support_actions(fits: Mapping[str, rate_fit.VisitRateFit]) -> pd.DataFrame:
     """What the fitter's rules before the fit did in each unit of several
     fits, side by side (for example a kind fit and the two rate fits of the
     same units): where the support rule left a term out or dropped rows in
@@ -530,12 +530,12 @@ def fit_event_kind(
     model: str | rate_models.SeriesModel,
     settings: rate_models.VisitRateSettings,
     table_sha256: Mapping[str, str] | None = None,
-    animal_fit: vr.VisitRateFit | None = None,
+    animal_fit: rate_fit.VisitRateFit | None = None,
     collinearity: bool = True,
-) -> vr.VisitRateFit:
+) -> rate_fit.VisitRateFit:
     """Fit one model of the series to the kind given an event, in every unit.
 
-    ``visit_rate.fit_visit_rate`` with :data:`KIND_FAMILY`: the same units,
+    ``fit.fit_visit_rate`` with :data:`KIND_FAMILY`: the same units,
     penalty rules (REML at the animal; a day holds its animal's penalties,
     ``animal_fit`` or fitted first), neutral filling and records. Each
     record's ``cohort_counts`` holds the unit's ``rows``, ``starts_swr`` and
@@ -557,14 +557,14 @@ def fit_event_kind(
         the penalties from.
     collinearity : bool
         Measure the terms' collinearity in each record
-        (``visit_rate.fit_visit_rate``).
+        (``fit.fit_visit_rate``).
 
     Returns
     -------
     VisitRateFit
         ``kind`` :data:`KIND`, ``family`` :data:`KIND_FAMILY`.
     """
-    return vr.fit_visit_rate(
+    return rate_fit.fit_visit_rate(
         cohort,
         model=model,
         kind=KIND,

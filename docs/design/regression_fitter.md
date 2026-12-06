@@ -762,7 +762,7 @@ fitter's, for every model family:
   a closed set, one count column per reason (`units.without_value_column`:
   `n_without_value_<reason>`); with no finite value it has every key, NaN, the counts 0.
 
-**The rate series' use of the loop** (`analysis/replay_models/rate/visit_rate.py`, the
+**The rate series' use of the loop** (`analysis/replay_models/rate/fit.py`, the
 thirty-second round of the convention, 2026-11-29). `VisitRateSettings.fit_by` holds one unit
 for each run: a value of `fit_by.BEHAVIOR_FIT_BY` (the day, the default, or the animal; the
 twenty-fourth round), or the session, the earlier design, for the validation and comparison.
@@ -777,7 +777,7 @@ term not built yet.
 The rate series builds each unit's design on the unit's own rows (`fit_visit_rate` gives
 `fit_units` a builder that prepares the unit's rows and builds the design on them), so a unit's curves are centered on its rows and its fit
 does not depend on the other units in the run
-(`test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
+(`test_fit.py::test_an_animals_fit_does_not_depend_on_the_other_animals`, and, its
 penalties given, a day's: `test_a_day_holds_its_animals_stiffness`, with the weak penalty on: coefficients, covariance and chosen
 penalties the same to 1e-10). `VisitRateFit.designs` holds each unit's design, and the
 readers map a contrast onto a record through its unit's design. A unit with no row of `rew` 1
@@ -807,7 +807,7 @@ weak prior SD and the rows the design is centered on.
 The reward effect of B3 and the steps after it is `rew`'s coefficient plus the reward-effect
 curve `s(t_arr, by = rew)` (`rate.readings.reward_effect_rows`), shown with its band; no window
 of it is tested (the thirty-first round). Beside every curve each record holds the data
-counts along the curve's axis (`visit_rate.axis_counts`, `cohort_counts["axis_counts"]`):
+counts along the curve's axis (`rate.fit.axis_counts`, `cohort_counts["axis_counts"]`):
 the visits, bins and at-risk seconds of each state (a visit with no reward, a rewarded visit
 before its pump onset, after it) in the cell of each point of a clock, the points even on the
 log axis (on the visit index for the drift, and for each past outcome at each lag for the
@@ -2002,7 +2002,7 @@ make the count the number of row buckets.
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
 `terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `visit_rate` and `visit_rate_statistics`). `folds`,
+rate model's `rate.fit` and `visit_rate_statistics`). `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 

@@ -621,7 +621,7 @@ bins, visits), where a value can exist.
   event", else "value not finite"), the units whose value comes from only a part of their
   session-folds, and the session-folds and rows not used.
 
-- The fold fits: every model of a fold is fitted on one design cache (`visit_rate.prepare_cohort`;
+- The fold fits: every model of a fold is fitted on one design cache (`rate.fit.prepare_cohort`;
   each design column of the fold's training rows is computed once, for all the models that have its
   term, with the same numbers), dropped with the fold. A fold fit is made without the record's
   collinearity (`fit_visit_rate(..., collinearity=False)`): the score reads a fit's coefficients,
@@ -650,7 +650,7 @@ bins, visits), where a value can exist.
 - The event history counts past events of the same visit only, so no history crosses a fold
   boundary; the outcomes of earlier visits (the reward-history curve) are observed covariates and are
   used as they are, also when that visit is in another fold.
-- Each training fit is the series' fit (`visit_rate.fit_visit_rate`): the same designs, weak penalty
+- Each training fit is the series' fit (`rate.fit.fit_visit_rate`): the same designs, weak penalty
   and per-unit centering. All the models of a comparison are trained and scored on the same rows: the
   rows every compared model reads (the others are counted, `n_bins_not_common` and
   `n_train_bins_not_common`). The constants of the design and of the unit step (the curves' centering,
@@ -709,7 +709,7 @@ gam(is_swr ~ <terms>, family = binomial)
 
 - The rules are the series': one fit per unit (each session with its own baseline), the stiffness by REML
   at the animal and held at a day, the weak penalty (SD 2) on every simple coefficient that is read, the
-  neutral filling of a missing visit covariate (`fit_event_kind`, which runs `visit_rate.fit_visit_rate`
+  neutral filling of a missing visit covariate (`fit_event_kind`, which runs `rate.fit.fit_visit_rate`
   with the family `KIND_FAMILY`: Bernoulli, no offset).
 - The rows (`kind_cohort_rows`): one row for each event start that the two rate models count, with its
   start bin's columns (the same cohort step and the same bins). So `rew` and the clocks are those of the
@@ -724,7 +724,7 @@ gam(is_swr ~ <terms>, family = binomial)
 - The design's constants are the rate models' (the author's decision, R19 of the plan, 2026-11-30): each unit's
   design is built on the unit's BIN rows, the rows of its two rate fits (`CohortRows.design_rows`; the
   kind family refuses a cohort without them), and applied to its event rows
-  (`visit_rate.unit_rows(covariate_scale=...)` applies the bins' unit constants to the events, as the
+  (`rate.fit.unit_rows(covariate_scale=...)` applies the bins' unit constants to the events, as the
   held-out score applies the training rows'). So every curve sums to zero over the unit's bins (the
   reward-effect curve over its bins with `rew` 1, a count curve over those where it applies), a missing
   value or uncertainty is filled with the unit's mean over its visits with bins, `rew:value` is centered
@@ -790,7 +790,7 @@ gam(is_swr ~ <terms>, family = binomial)
   (Poisson with the exposure offset, session baselines, both clock curves, the weakly penalized `rew`,
   the same-kind history sum held at zero at 5 s) fitted by mgcv (`gam(..., family = poisson, method =
   "REML")`) gives the same edf, `rew` and curves to 1e-5
-  (`test_visit_rate.py::test_the_rate_model_matches_mgcv`; the fixture is made by
+  (`test_fit.py::test_the_rate_model_matches_mgcv`; the fixture is made by
   `tests/analysis/replay_models/rate/data/make_mgcv_fixtures.py b5`, the command in its `made_by`).
 - Not built here: the held-out score of the kind model.
 
@@ -1301,7 +1301,7 @@ reading, summary, check or held-out score of the series reads it. A run of the r
 What is built once, and what at each fit. A fit's design is built on each unit's own rows (the
 standardizations, the sum-to-zero constraints and the knots are the unit's), so a day's or a fold's
 design is not rows of the animal's. Within one set of rows, a design column depends only on its term
-and on the values of the columns it reads: `visit_rate.PreparedCohort` (`prepare_cohort`) carries a
+and on the values of the columns it reads: `rate.fit.PreparedCohort` (`prepare_cohort`) carries a
 design cache (`terms.DesignCache`) that keeps each smooth's constraint and each term's columns, keyed
 by the term and a digest of those values, so a column is computed once for all the models that have
 its term, for both kinds where it does not read the kind (the two kinds' rows are the same bins; the

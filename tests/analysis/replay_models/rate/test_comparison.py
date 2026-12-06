@@ -32,8 +32,8 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_RULE_CHANGE,
     SINCE_PATCH_SWITCH,
@@ -224,9 +224,9 @@ def test_a_session_with_fewer_visits_than_folds_keeps_each_visit_whole():
 def test_unit_rows_applies_the_constants_it_is_given():
     rows = _cohort(n_visits=20, missing=(4,))[KEYS[0]].rows
     spec = rate_models.on_b4("Q-surprise")
-    model_rows, _ = vr.model_rows(rows, spec, ANIMAL)
+    model_rows, _ = rate_fit.model_rows(rows, spec, ANIMAL)
     scale = {VALUE: {"visit_mean": 0.9, "visit_sd": 0.1, "rew_x_value_center": 0.7}}
-    out, record = vr.unit_rows(
+    out, record = rate_fit.unit_rows(
         {KEYS[0]: model_rows}, spec, ANIMAL, covariate_scale=scale
     )
     got = out[KEYS[0]]
@@ -256,7 +256,7 @@ def test_held_out_rows_are_scored_on_the_training_constants_not_their_own():
         key: dataclasses.replace(c, rows=c.rows.loc[folds[key] != k])
         for key, c in cohort.items()
     }
-    fit = vr.fit_visit_rate(train, model=spec, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(train, model=spec, kind="SWR", settings=ANIMAL)
     (record,) = fit.records
     assert record.status == CONVERGED
     held = cohort[key].rows.loc[folds[key] == k].reset_index(drop=True)
@@ -293,8 +293,8 @@ def _history_cohort(n_visits=60, seed=5) -> dict:
 
 
 def _names(cohort, model) -> list[str]:
-    own = {k: vr.model_rows(c.rows, model, ANIMAL)[0] for k, c in cohort.items()}
-    rows = pd.concat(list(vr.unit_rows(own, model, ANIMAL)[0].values()))
+    own = {k: rate_fit.model_rows(c.rows, model, ANIMAL)[0] for k, c in cohort.items()}
+    rows = pd.concat(list(rate_fit.unit_rows(own, model, ANIMAL)[0].values()))
     design = rate_models.build_visit_rate_design(
         model, rows.reset_index(drop=True), ANIMAL
     )
@@ -879,7 +879,7 @@ def test_the_scores_carry_the_settings_that_ran():
 def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
     start = {rate_models.ARRIVAL_TERM: 3.0}
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B4",
         kind="SWR",
@@ -888,7 +888,7 @@ def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
     (record,) = fit.records
     assert record.log_penalty[rate_models.ARRIVAL_TERM]["set"] == "reml"
     assert record.model_settings["start_log_penalties"] == start
-    cold = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
+    cold = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL)
     (cold_record,) = cold.records
     assert record.log_penalty[rate_models.ARRIVAL_TERM]["log_penalty"] == pytest.approx(
         cold_record.log_penalty[rate_models.ARRIVAL_TERM]["log_penalty"], abs=0.05
@@ -901,7 +901,7 @@ def test_a_start_penalty_starts_the_search_and_reml_still_chooses():
 
 def test_a_full_fit_of_another_model_is_refused():
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
-    full = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL)
+    full = rate_fit.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="same model, kind and settings"):
         sc.fold_fit(cohort, B4, "SWR", ANIMAL, "held", full, rc.RATE)
 
@@ -931,12 +931,12 @@ def test_the_held_out_responses_do_not_reach_the_training_fit(penalties):
         )
         for key, c in cohort.items()
     }
-    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    full = rate_fit.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
     before = _fold_coefficients(cohort, folds, k, penalties, full)
     after = _fold_coefficients(changed, folds, k, penalties, full)
     np.testing.assert_array_equal(before, after)
     if penalties == "reml":
-        refit = vr.fit_visit_rate(changed, model=B4, kind="SWR", settings=ANIMAL)
+        refit = rate_fit.fit_visit_rate(changed, model=B4, kind="SWR", settings=ANIMAL)
         again = _fold_coefficients(changed, folds, k, penalties, refit)
         np.testing.assert_allclose(again, before, atol=1e-3)
 
@@ -1215,7 +1215,9 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
     cohort = _rule_change_cohort(
         lambda key, visit: (key == KEYS[0]) & np.isin(visit, [3, 4, 5])
     )
-    fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(
+        cohort, model=RULE_CHANGE, kind="SWR", settings=ANIMAL
+    )
     (record,) = fit.records
     assert record.model_settings["terms_left_out"] == {}
     assert rate_models.APPLIES[SINCE_RULE_CHANGE] in record.left_out
@@ -1224,7 +1226,7 @@ def test_terms_left_out_names_a_term_whose_coefficient_the_fitter_left_out():
             f"coefficient {rate_models.APPLIES[SINCE_RULE_CHANGE]} left out: support"
         )
     }
-    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    full = rate_fit.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
     assert (
         rc.RATE.terms_left_out(full, full.records[0], full.records[0].session_keys[0])
         == {}
@@ -1240,7 +1242,7 @@ def test_terms_left_out_of_a_fit_with_held_penalties():
     )
     arrival = sr.curve_name(rate_models.TERMS, rate_models.ARRIVAL_KEY)
     held = dataclasses.replace(ANIMAL, held_log_penalties={arrival: 2.0})
-    fit = vr.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
+    fit = rate_fit.fit_visit_rate(cohort, model=RULE_CHANGE, kind="SWR", settings=held)
     (record,) = fit.records
     assert record.log_penalty[arrival]["log_penalty"] == 2.0
     assert rc.RATE.terms_left_out(fit, record, record.session_keys[0]) == {
@@ -1562,7 +1564,7 @@ def test_the_settings_refuse_a_count_that_is_not_an_int_and_an_unknown_penalty()
     with pytest.raises(ValueError, match="penalties must be one of"):
         rc.HeldoutSettings(penalties="Held")
     cohort = _cohort(n_visits=25, keys=KEYS[:1])
-    full = vr.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
+    full = rate_fit.fit_visit_rate(cohort, model=B4, kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="penalties must be one of"):
         sc.fold_fit(cohort, B4, "SWR", ANIMAL, "Held", full, rc.RATE)
 

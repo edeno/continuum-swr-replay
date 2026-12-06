@@ -46,11 +46,11 @@ from . import comparison as rsc
 from . import event_kind_model as ekm
 from . import event_rasters as er
 from . import event_rule_drop as erd
+from . import fit as rate_fitting
 from . import io as rate_io
 from . import models as rate_models
 from . import plain_rates as pr
 from . import simulation as sr
-from . import visit_rate as vr
 from . import visit_rate_statistics as vst
 
 #: The design cache of the last animal a rate fit was made for (both rate
@@ -58,17 +58,17 @@ from . import visit_rate_statistics as vst
 _DESIGNS: dict = {}
 
 
-def design_cohort(animal: str, cohort: Mapping) -> vr.PreparedCohort:
+def design_cohort(animal: str, cohort: Mapping) -> rate_fitting.PreparedCohort:
     """A rate kind's cohort rows with the animal's design cache: the fits of
     one animal that a worker makes one after another (:func:`pieces` orders
     them so) compute each design column once. The cache is dropped when the
     worker moves to another animal. The fits are those of the plain cohort,
-    to the bit (``visit_rate.PreparedCohort``); the columns are keyed by
+    to the bit (``fit.PreparedCohort``); the columns are keyed by
     their values, so nothing of an older cohort file is read for them."""
     if _DESIGNS.get("animal") != animal:
         _DESIGNS.clear()
         _DESIGNS.update(animal=animal, cache=rate_models.DesignCache())
-    return vr.prepare_cohort(cohort, cache=_DESIGNS["cache"])
+    return rate_fitting.prepare_cohort(cohort, cache=_DESIGNS["cache"])
 
 
 def rate_fit(
@@ -76,13 +76,13 @@ def rate_fit(
     piece: Piece,
     settings: rate_models.VisitRateSettings,
     table_sha256: Mapping,
-    animal_fit: vr.VisitRateFit | None,
+    animal_fit: rate_fitting.VisitRateFit | None,
     collinearity: bool = True,
-) -> vr.VisitRateFit:
+) -> rate_fitting.VisitRateFit:
     """One rate series model's fit of one kind at one unit (the rate family's
     :attr:`Family.fit`): the kind given an event
     (``event_kind_model.fit_event_kind``) or a rate
-    (``visit_rate.fit_visit_rate``, with the animal's design cache)."""
+    (``fit.fit_visit_rate``, with the animal's design cache)."""
     if piece.kind == "kind":
         return ekm.fit_event_kind(
             cohort,
@@ -92,7 +92,7 @@ def rate_fit(
             animal_fit=animal_fit,
             collinearity=collinearity,
         )
-    return vr.fit_visit_rate(
+    return rate_fitting.fit_visit_rate(
         design_cohort(piece.animal, cohort),
         model=piece.model,
         kind=KINDS[piece.kind],
@@ -248,7 +248,9 @@ CURVE_TABLES = {
 
 
 def reading_tables(
-    fit: vr.VisitRateFit, seed: int, cohort: dict[tuple, rate_models.CohortRows]
+    fit: rate_fitting.VisitRateFit,
+    seed: int,
+    cohort: dict[tuple, rate_models.CohortRows],
 ) -> dict[str, pd.DataFrame]:
     """Every unit table of one fit (module docstring), by name; ``cohort``:
     the cohort rows the fit was made from (session key -> ``CohortRows``)."""

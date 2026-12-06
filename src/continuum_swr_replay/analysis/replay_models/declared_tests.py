@@ -5,7 +5,7 @@ on its own, and an estimand is read for each kind and for their difference
 (the difference of the two kinds' unit estimates, reduced like any other
 estimand). The content series declares its estimands in
 ``content.content_series_statistics``; the rate series has no declared test
-(its reward effect is a curve, shown with its band, ``rate.visit_rate``).
+(its reward effect is a curve, shown with its band, ``rate.readings``).
 """
 
 from __future__ import annotations

@@ -10,8 +10,8 @@ import pandas as pd
 import pytest
 from scipy.stats import t as student_t
 
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     plain_rates,
     summarize_plain_rates,
@@ -123,7 +123,7 @@ def test_the_rate_of_a_session_is_the_baseline_of_b0(make_visit_rows, cohort_of)
             0.4 * rows[rate_models.EXPOSURE]
         ).astype(float)
         cohort[key] = cohort_of(rows, "No SWR")
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B0",
         kind="No SWR",

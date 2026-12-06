@@ -1,7 +1,7 @@
 """Make the two mgcv fixtures of the rate tests (simulation; no real row).
 
 ``b5`` writes ``mgcv_rate_b5.json`` (read by
-``test_visit_rate.py::test_the_rate_model_matches_mgcv``): mgcv's REML fit of
+``test_fit.py::test_the_rate_model_matches_mgcv``): mgcv's REML fit of
 ``MGCV_B5_MODEL`` on ``mgcv_rate_unit()``. ``kind`` writes
 ``mgcv_event_kind.json`` (read by
 ``test_event_kind_model.py::test_the_kind_model_matches_mgcv``): mgcv's fit of
@@ -36,8 +36,8 @@ from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
 )
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     history_curves,
@@ -130,7 +130,7 @@ def make_b5(rscript: str) -> None:
     cohort = mgcv_rate_unit()
     parts = []
     for i, (_, rows) in enumerate(cohort.items()):
-        kept, _ = vr.model_rows(rows.rows, MGCV_B5_MODEL, ANIMAL_FIT)
+        kept, _ = rate_fit.model_rows(rows.rows, MGCV_B5_MODEL, ANIMAL_FIT)
         parts.append(kept.assign(session=i))
     rows = pd.concat(parts, ignore_index=True)
     c = ANIMAL_FIT.history_axis_constant_s
@@ -185,7 +185,7 @@ def make_b5(rscript: str) -> None:
         },
     }
     _write(MGCV_B5, reference)
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
     )
     (record,) = fit.records
@@ -212,7 +212,7 @@ def _kind_attempt(seed: int, rscript: str) -> tuple[dict, dict]:
     (record,) = fit.records
     parts = []
     for i, (_, rows) in enumerate(cohort.items()):
-        kept, _ = vr.model_rows(rows.rows, MGCV_MODEL, ANIMAL_FIT, ek.KIND_FAMILY)
+        kept, _ = rate_fit.model_rows(rows.rows, MGCV_MODEL, ANIMAL_FIT, ek.KIND_FAMILY)
         parts.append(kept.assign(session=i))
     rows = pd.concat(parts, ignore_index=True)
     c = ANIMAL_FIT.history_axis_constant_s

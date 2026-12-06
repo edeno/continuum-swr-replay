@@ -1,6 +1,6 @@
 """The goodness-of-fit checks of a fitted model of the visit rate series.
 
-For each unit of a fit (``visit_rate.VisitRateFit``: one model, one kind, one
+For each unit of a fit (``fit.VisitRateFit``: one model, one kind, one
 record per recording day or animal) with a kept fit, the checks a reader
 expects of a point-process model (the point-process math is in
 :mod:`.model_checks`):
@@ -20,8 +20,8 @@ expects of a point-process model (the point-process math is in
 
 The fitted expected count of a bin is ``exp(linear predictor) * exposure``,
 the exposure the shared risk set's at-risk seconds (:func:`fitted_bins`): the
-unit's rows are those of the fit (``visit_rate.model_rows`` and
-``visit_rate.unit_rows``, as ``visit_rate.fit_visit_rate`` makes them), the
+unit's rows are those of the fit (``fit.model_rows`` and
+``fit.unit_rows``, as ``fit.fit_visit_rate`` makes them), the
 design is the unit's own and each session's intercept is its own copy. A
 column the fit left out adds nothing, as in the fit.
 
@@ -114,8 +114,8 @@ from ..visit_covariates import (
 )
 from ..visit_design import TIME_TOLERANCE_S
 from . import event_history as eh
+from . import fit as rate_fit
 from . import models as rate_models
-from . import visit_rate as vr
 from .model_checks import (
     GRID_HAZARD_KEYS,
     RESIDUAL_BAND,
@@ -212,7 +212,7 @@ class SeriesChecks(NamedTuple):
     visit_influence: pd.DataFrame
 
 
-def _spec(fit: vr.VisitRateFit) -> rate_models.SeriesModel:
+def _spec(fit: rate_fit.VisitRateFit) -> rate_models.SeriesModel:
     """The fit's model (``VisitRateFit.spec``: a model of the table, a
     question on B4, a drop-one model, any model given whole).
 
@@ -223,7 +223,7 @@ def _spec(fit: vr.VisitRateFit) -> rate_models.SeriesModel:
         (``event_kind_model``) has events for rows, not at-risk bins, and its
         checks are not built.
     """
-    if fit.family is not vr.RATE_FAMILY:
+    if fit.family is not rate_fit.RATE_FAMILY:
         raise ValueError(
             f"the checks take a fit of the rate family; this fit is of the "
             f"{fit.family.name!r} family (the kind model's checks are not built)"
@@ -232,7 +232,7 @@ def _spec(fit: vr.VisitRateFit) -> rate_models.SeriesModel:
 
 
 def _check_kind(
-    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
+    fit: rate_fit.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
 ) -> None:
     """Refuse a cohort whose rows are not of the fit's kind.
 
@@ -255,19 +255,22 @@ def _check_kind(
 
 
 def _unit_sessions(
-    fit: vr.VisitRateFit,
+    fit: rate_fit.VisitRateFit,
     spec: rate_models.SeriesModel,
     cohort: Mapping[SessionKey, rate_models.CohortRows],
     record: FitRecord,
 ) -> dict[SessionKey, pd.DataFrame]:
     """The rows of each session of a record's fit, as the fit made them."""
     keys = record.session_keys
-    rows = {key: vr.model_rows(cohort[key].rows, spec, fit.settings)[0] for key in keys}
+    rows = {
+        key: rate_fit.model_rows(cohort[key].rows, spec, fit.settings)[0]
+        for key in keys
+    }
     for part in rows.values():
         for column, before in BEFORE_FILL.items():
             if column in part:
                 part[before] = part[column]
-    rows, _ = vr.unit_rows(rows, spec, fit.settings)
+    rows, _ = rate_fit.unit_rows(rows, spec, fit.settings)
     for entry, key in zip(record.sessions, keys, strict=True):
         if entry["n_rows"] != len(rows[key]):
             raise ValueError(
@@ -278,7 +281,7 @@ def _unit_sessions(
 
 
 def fitted_bins(
-    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
+    fit: rate_fit.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
 ) -> dict[tuple, pd.DataFrame]:
     """Each kept unit's fitted rows with their expected counts.
 
@@ -286,7 +289,7 @@ def fitted_bins(
     ----------
     fit : VisitRateFit
     cohort : mapping of (animal, session_date, epoch) to CohortRows
-        The rows the fit was made from (``visit_rate.fit_visit_rate``).
+        The rows the fit was made from (``fit.fit_visit_rate``).
 
     Returns
     -------
@@ -618,12 +621,12 @@ def _starts_not_at_risk(
     return np.nan if None in counts else float(sum(counts))
 
 
-def _key(record: FitRecord, fit: vr.VisitRateFit) -> dict:
+def _key(record: FitRecord, fit: rate_fit.VisitRateFit) -> dict:
     return rate_models.unit_columns(record) | {"model": fit.model, "kind": fit.kind}
 
 
 def _visit_influence(
-    fit: vr.VisitRateFit, record: FitRecord, rows: pd.DataFrame, key: dict
+    fit: rate_fit.VisitRateFit, record: FitRecord, rows: pd.DataFrame, key: dict
 ) -> pd.DataFrame:
     """The visit-influence table of a kept unit (``visit_influence``) on its
     fitted rows (:func:`fitted_bins`), the design rebuilt on them."""
@@ -650,7 +653,7 @@ def _visit_influence(
 
 
 def series_checks(
-    fit: vr.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
+    fit: rate_fit.VisitRateFit, cohort: Mapping[SessionKey, rate_models.CohortRows]
 ) -> SeriesChecks:
     """The time-rescaling test, the residual tables and the visit influence of
     every unit of a fit.
@@ -658,7 +661,7 @@ def series_checks(
     Parameters
     ----------
     fit : VisitRateFit
-        One model's fit of one kind (``visit_rate.fit_visit_rate``).
+        One model's fit of one kind (``fit.fit_visit_rate``).
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         The rows the fit was made from.
 

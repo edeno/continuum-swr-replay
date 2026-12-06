@@ -28,11 +28,11 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.rate import (
     comparison as rc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
     simulation as sr,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
@@ -128,7 +128,7 @@ def _gains(cohort: dict) -> dict[str, float]:
 def test_the_smooth_of_a_planted_straight_line_is_that_line_and_gains_nothing():
     slope = 2.0  # per unit of value
     cohort = _cohort(lambda rows: slope * (rows[VALUE] - 0.5))
-    fit = vr.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
     curve = vst.value_curves(fit, seed=0)
     truth = slope * (curve["point"] - sf.VALUE_REFERENCE)
     assert ((curve["low"] <= truth) & (truth <= curve["high"])).all()
@@ -152,7 +152,7 @@ def test_with_an_inverted_u_the_uncertainty_gains_beside_a_line_and_not_a_smooth
     gains, and once the value is a smooth it no longer does."""
     size = 8.0
     cohort = _cohort(lambda rows: size * rows[VALUE] * (1.0 - rows[VALUE]))
-    fit = vr.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=SMOOTH, kind="SWR", settings=ANIMAL)
     curve = vst.value_curves(fit, seed=0)
     v = curve["point"].to_numpy()
     truth = size * (v * (1 - v) - 0.25)
@@ -176,14 +176,17 @@ def test_the_evidence_column_is_made_from_the_belief_and_filled_at_the_unit():
         bin_s=0.1,
     )
     (key,) = cohort
-    rows, _ = vr.model_rows(cohort[key].rows, EVIDENCE, ANIMAL)
+    rows, _ = rate_fit.model_rows(cohort[key].rows, EVIDENCE, ANIMAL)
     expected = np.log1p(evidence_count(rows[VALUE], rows[UNCERTAINTY]))
     np.testing.assert_allclose(rows[rate_models.EVIDENCE], expected)
     missing = rows["well_visit_id"].isin([5, 6]).to_numpy()
     assert np.isnan(rows.loc[missing, rate_models.EVIDENCE]).all()
     # a model without the slope has no such column
-    assert rate_models.EVIDENCE not in vr.model_rows(cohort[key].rows, LINE, ANIMAL)[0]
-    out, record = vr.unit_rows({key: rows}, EVIDENCE, ANIMAL)
+    assert (
+        rate_models.EVIDENCE
+        not in rate_fit.model_rows(cohort[key].rows, LINE, ANIMAL)[0]
+    )
+    out, record = rate_fit.unit_rows({key: rows}, EVIDENCE, ANIMAL)
     scale = record["covariate_scale"][rate_models.EVIDENCE]
     visits = rows.drop_duplicates("well_visit_id")[rate_models.EVIDENCE].dropna()
     assert scale["visit_mean"] == pytest.approx(visits.mean())
@@ -193,7 +196,7 @@ def test_the_evidence_column_is_made_from_the_belief_and_filled_at_the_unit():
     assert record["neutral_filled"][rate_models.EVIDENCE]["visits"] == 2
     # held-out rows take the training rows' mean
     given = {**scale, "visit_mean": 1.5}
-    held, _ = vr.unit_rows(
+    held, _ = rate_fit.unit_rows(
         {key: rows},
         EVIDENCE,
         ANIMAL,
@@ -219,7 +222,7 @@ def test_a_planted_evidence_slope_is_recovered_and_read_on_every_scale():
         prepare=_with_belief,
         bin_s=0.1,
     )
-    fit = vr.fit_visit_rate(cohort, model=EVIDENCE, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=EVIDENCE, kind="SWR", settings=ANIMAL)
     values = pd.concat(
         [vst.unit_estimands(fit, rate_models.EVIDENCE, scale=s) for s in vst.SCALES]
     ).set_index("scale")
@@ -370,7 +373,7 @@ def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
     cohort = planted_cohort(
         KEYS, n_visits=80, total=2500.0, seed=6, covariates={}, bin_s=0.1
     )
-    fit = vr.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
+    fit = rate_fit.fit_visit_rate(cohort, model=spec, kind="SWR", settings=ANIMAL)
     names = vst.model_estimands(fit)
     assert (
         vst.VALUE_REWARDED_LESS_UNREWARDED in names and rate_models.REW_X_VALUE in names
@@ -407,6 +410,6 @@ def test_a_smooth_value_beside_rew_value_gives_only_the_rew_value_readings():
     assert per_bin["why_no_value"].startswith("not in the model: ")
     assert VALUE not in design.coef_names
     # a model with the straight-line slope and no rew:value keeps its message
-    line = vr.fit_visit_rate(cohort, model=LINE, kind="SWR", settings=ANIMAL)
+    line = rate_fit.fit_visit_rate(cohort, model=LINE, kind="SWR", settings=ANIMAL)
     with pytest.raises(ValueError, match="without rew:value"):
         vst.unit_estimands(line, vst.VALUE_IN_REWARDED_TIME)

@@ -1472,6 +1472,12 @@ The rate series' part of the series' runner (``series_runner``): its family (:da
 
 `design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/fit.py`
+
+The fit of the visit rate series: one model of one kind in every unit of the fit.
+
+`axis_counts`, `SeriesFamily`, `model_reads`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
 Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
@@ -1526,12 +1532,6 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 `GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate.py`
-
-The fit of the visit rate series: one model of one kind in every unit of the fit.
-
-`axis_counts`, `SeriesFamily`, `model_reads`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate`
-
 ### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_statistics.py`
 
 The visit rate series' curves and values, per unit of the fit and over units.
@@ -1546,7 +1546,7 @@ The held-out comparison of a series' models: one harness for every family.
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
-The form both behavior model series share: the rate series (``rate.visit_rate``) and the content series (``content.content_series``).
+The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.content_series``).
 
 `VisitRateSettings`, `TermDefinition`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 

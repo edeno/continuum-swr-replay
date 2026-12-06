@@ -90,7 +90,7 @@ __all__ = [
 
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind``: the odds that an event is a SWR event
-(``visit_rate.KIND_GIVEN_AN_EVENT``)."""
+(``rate.fit.KIND_GIVEN_AN_EVENT``)."""
 
 
 #: The event counts' column prefix of each kind on the kind model's rows of

@@ -19,9 +19,9 @@ from continuum_swr_replay.analysis.regression.reml import SessionData, select_pe
 from continuum_swr_replay.analysis.regression.terms import Offset, build_design
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     curve_over_animals,
     history_curves,
@@ -130,7 +130,7 @@ def _session_rows(model: str, seed: int = 3, n_visits: int = 40) -> pd.DataFrame
         ("rat", "20200101", "02_r1"), n_visits=n_visits, seed=seed
     )
     (rows,) = simulated_cohort([session], "SWR").values()
-    return vr.model_rows(rows.rows, model, ANIMAL_FIT)[0]
+    return rate_fit.model_rows(rows.rows, model, ANIMAL_FIT)[0]
 
 
 def test_a_bin_with_two_past_events_gets_the_sum_of_the_two_curve_values() -> None:
@@ -327,7 +327,7 @@ def _cohort(
 
 
 def _fit(cohort, model="B6", settings=ANIMAL_FIT, kind="SWR"):
-    fit = vr.fit_visit_rate(cohort, model=model, kind=kind, settings=settings)
+    fit = rate_fit.fit_visit_rate(cohort, model=model, kind=kind, settings=settings)
     assert all(r.status == CONVERGED and not r.no_fit for r in fit.records)
     return fit
 
@@ -416,7 +416,7 @@ def test_with_nothing_planted_the_curves_are_flat() -> None:
 #: The history term alone with the session baselines: the term whose design
 #: (the basis and its zero at 5 s) the unit tests read, without the clock
 #: curves, whose independence of other units is bound at B3
-#: (``test_visit_rate.py::test_an_animals_fit_does_not_depend_on_the_other_animals``).
+#: (``test_fit.py::test_an_animals_fit_does_not_depend_on_the_other_animals``).
 HISTORY_ONLY = rate_models.SeriesModel(
     "history only", "base", "", ("session", "s(lag, by = H_self)"), None
 )

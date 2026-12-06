@@ -21,9 +21,9 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     axis_count_table,
     clock_curves,
@@ -123,7 +123,7 @@ def _rate_cohort(
     return out
 
 
-def _converged(fit) -> vr.VisitRateFit:
+def _converged(fit) -> rate_fit.VisitRateFit:
     assert all(r.status == CONVERGED and not r.no_fit for r in fit.records), [
         (r.status, r.no_fit) for r in fit.records
     ]
@@ -178,7 +178,7 @@ def test_the_rows_are_the_two_kinds_counted_starts() -> None:
                 rows[column].iloc[i],
                 by_start.loc[rows["bin_start_s"].iloc[i], column],
             )
-    model_rows, _ = vr.model_rows(rows, "B6", ANIMAL_FIT, ek.KIND_FAMILY)
+    model_rows, _ = rate_fit.model_rows(rows, "B6", ANIMAL_FIT, ek.KIND_FAMILY)
     counts = ek.kind_axis_counts([model_rows], "B6", ANIMAL_FIT)
     arrival = counts[rate_models.ARRIVAL]
     assert sum(sum(v) for v in arrival["swr_events"].values()) == n_swr
@@ -356,7 +356,7 @@ def test_the_lags_start_at_the_dead_time_and_every_row_has_the_blocked_exposure(
 def test_a_kind_other_than_the_kind_models_is_refused() -> None:
     session = simulate_session(KEY, n_visits=10, seed=1)
     with pytest.raises(ValueError, match="kind must be one of"):
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             _kind_cohort([session]),
             model="B0",
             kind="SWR",
@@ -364,7 +364,7 @@ def test_a_kind_other_than_the_kind_models_is_refused() -> None:
             family=ek.KIND_FAMILY,
         )
     with pytest.raises(ValueError, match="rows of SWR given an event, not SWR"):
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             _kind_cohort([session]), model="B0", kind="SWR", settings=ANIMAL_FIT
         )
     with pytest.raises(ValueError, match=r"must be one of \['B0'.*'B4', 'B6'"):
@@ -452,7 +452,7 @@ def test_a_day_refuses_an_animal_fit_of_another_family() -> None:
     ]
     cohort = _kind_cohort(sessions)
     animal = ek.fit_event_kind(cohort, model="B0", settings=ANIMAL_FIT)
-    other = animal._replace(family=vr.RATE_FAMILY)
+    other = animal._replace(family=rate_fit.RATE_FAMILY)
     with pytest.raises(ValueError, match="animal_fit must be the animal fit"):
         ek.fit_event_kind(cohort, model="B0", settings=DAY_FIT, animal_fit=other)
     days = ek.fit_event_kind(cohort, model="B0", settings=DAY_FIT, animal_fit=animal)
@@ -515,7 +515,7 @@ def test_a_session_with_events_of_one_kind_only_is_dropped_by_the_fitter() -> No
     assert record.cohort_counts["rows_dropped"][baseline] == dropped
     assert record.n_rows == len(cohort[both.key].rows)
     assert record.cohort_counts["rows"] == record.n_rows + dropped
-    swr = vr.fit_visit_rate(
+    swr = rate_fit.fit_visit_rate(
         _rate_cohort([both, only], "SWR"), model="B0", kind="SWR", settings=ANIMAL_FIT
     )
     table = ek.support_actions({"kind": fit, "SWR": swr})
@@ -572,8 +572,11 @@ def test_every_kind_model_is_built_with_the_rate_designs_constants() -> None:
         fit = ek.fit_event_kind(kind, model=model, settings=ANIMAL_FIT)
         (record,) = fit.records
         design = fit.design_of(record)
-        own = {k: vr.model_rows(c.rows, model, ANIMAL_FIT)[0] for k, c in rate.items()}
-        prepared, unit = vr.unit_rows(own, model, ANIMAL_FIT)
+        own = {
+            k: rate_fit.model_rows(c.rows, model, ANIMAL_FIT)[0]
+            for k, c in rate.items()
+        }
+        prepared, unit = rate_fit.unit_rows(own, model, ANIMAL_FIT)
         bins = pd.concat(list(prepared.values()), ignore_index=True)
         reference = rate_models.build_visit_rate_design(model, bins, ANIMAL_FIT)
         assert design.offset is None and reference.offset is not None, model
@@ -741,7 +744,7 @@ def test_the_readings_over_animals_and_the_scales_of_a_kind_fit() -> None:
             _kind_cohort(sessions, covariates), model="Q-value", settings=ANIMAL_FIT
         )
     )
-    rate = vr.fit_visit_rate(
+    rate = rate_fit.fit_visit_rate(
         _rate_cohort(sessions, "SWR", covariates),
         model="Q-value",
         kind="SWR",
@@ -859,16 +862,16 @@ def centering_identities(fit, cohort) -> dict[str, tuple[float, float, float]]:
 
     def prepared(which: str) -> pd.DataFrame:
         own = {
-            k: vr.model_rows(
+            k: rate_fit.model_rows(
                 getattr(c, which),
                 spec,
                 settings,
-                ek.KIND_FAMILY if which == "rows" else vr.RATE_FAMILY,
+                ek.KIND_FAMILY if which == "rows" else rate_fit.RATE_FAMILY,
             )[0]
             for k, c in cohort.items()
         }
         scale = record.model_settings["covariate_scale"]
-        rows, _ = vr.unit_rows(own, spec, settings, covariate_scale=scale)
+        rows, _ = rate_fit.unit_rows(own, spec, settings, covariate_scale=scale)
         return pd.concat(list(rows.values()), ignore_index=True)
 
     def reward(t):
@@ -921,10 +924,10 @@ def planted_rate_terms(swr_fit, sessions, covariates) -> dict[str, tuple]:
     (record,) = swr_fit.records
     cohort = _rate_cohort(sessions, "SWR", covariates)
     own = {
-        k: vr.model_rows(c.rows, swr_fit.spec, swr_fit.settings)[0]
+        k: rate_fit.model_rows(c.rows, swr_fit.spec, swr_fit.settings)[0]
         for k, c in cohort.items()
     }
-    prepared, _ = vr.unit_rows(
+    prepared, _ = rate_fit.unit_rows(
         own,
         swr_fit.spec,
         swr_fit.settings,
@@ -1041,13 +1044,13 @@ def gaps(kind_fit, swr_fit, no_swr_fit) -> dict[str, np.ndarray]:
     return out
 
 
-def fits_of(sessions, covariates, settings) -> tuple[vr.VisitRateFit, ...]:
+def fits_of(sessions, covariates, settings) -> tuple[rate_fit.VisitRateFit, ...]:
     """The joint model of the kind and of each kind's rate."""
     kind = ek.fit_event_kind(
         _kind_cohort(sessions, covariates), model="joint", settings=settings
     )
     rate = tuple(
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             _rate_cohort(sessions, k, covariates),
             model="joint",
             kind=k,
@@ -1215,7 +1218,7 @@ def test_the_records_hold_the_row_count_identity_and_the_readings_count_events()
     )
     rate = {
         k: _converged(
-            vr.fit_visit_rate(
+            rate_fit.fit_visit_rate(
                 _rate_cohort(sessions, k), model="B1", kind=k, settings=DAY_FIT
             )
         )

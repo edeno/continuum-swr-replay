@@ -481,7 +481,7 @@ def scales_of(rows: Mapping[tuple, pd.DataFrame]) -> Scales:
     count of the real covariates); NaN where no visit has the column. The
     center is the mean over the animal's visits with a value: the neutral
     value the unit step gives a missing value at the animal unit
-    (``visit_rate.unit_rows``); at a day unit the unit step uses the day's
+    (``fit.unit_rows``); at a day unit the unit step uses the day's
     mean, so a missing value there gets a small effect the draw did not give
     it (4,359 of 2,047,020 bins of j16 have no value)."""
     visits = _visits(rows)
@@ -783,7 +783,7 @@ def _event_table(
 
 def _unit_visit_mean(rows: pd.DataFrame, column: str) -> float:
     """The unit's mean of a covariate over its visits (each once, those with
-    a value): the center the unit step uses (``visit_rate.unit_rows``)."""
+    a value): the center the unit step uses (``fit.unit_rows``)."""
     keys = [*SESSION_COLUMNS, rate_models.UNIT]
     return float(rows.drop_duplicates(keys)[column].dropna().mean())
 

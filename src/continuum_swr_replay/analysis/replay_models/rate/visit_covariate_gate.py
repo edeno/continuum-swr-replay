@@ -31,7 +31,7 @@ out of the measures of its scope and counted (``counts``); a scope where every
 visit lacks a covariate is skipped and counted.
 
 :func:`model_curve_bases` gives each curve covariate's basis as the model
-builds it (``visit_rate``: the drift's P-spline on the visit index, the
+builds it (``models``: the drift's P-spline on the visit index, the
 count curves' on ``log(1 + n)``), with the sum-to-zero constraint on the
 scope's visits.
 """

@@ -11,9 +11,9 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     unit_estimands,
@@ -43,7 +43,7 @@ def _both_kinds(session):
 
 def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     cohort = {s.key: _both_kinds(s)[0] for s in sessions}
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B4",
         kind="SWR",
@@ -55,7 +55,10 @@ def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
     assert back.model == fit.model and back.kind == fit.kind
     assert back.settings == fit.settings
     assert back.animal_fit is not None
-    assert back.family is vr.RATE_FAMILY and back.animal_fit.family is vr.RATE_FAMILY
+    assert (
+        back.family is rate_fit.RATE_FAMILY
+        and back.animal_fit.family is rate_fit.RATE_FAMILY
+    )
     assert [r.coef for r in back.records] == [r.coef for r in fit.records]
     pd.testing.assert_frame_equal(clock_curves(back, seed=0), clock_curves(fit, seed=0))
     pd.testing.assert_frame_equal(unit_estimands(back), unit_estimands(fit))
@@ -79,7 +82,7 @@ def test_a_file_that_is_not_a_stored_fit_is_refused(tmp_path):
 
 def _stored(sessions, tmp_path):
     cohort = {s.key: _both_kinds(s)[0] for s in sessions}
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B0",
         kind="SWR",

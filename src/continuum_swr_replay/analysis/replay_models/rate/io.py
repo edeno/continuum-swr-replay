@@ -1,13 +1,13 @@
 """What a runner of the visit rate series needs beside the models: a fit on
 disk, and the rows of the kind model from the two kinds' cohort rows.
 
-A fit (``visit_rate.VisitRateFit``: the model, the kind, the settings, each
+A fit (``fit.VisitRateFit``: the model, the kind, the settings, each
 unit's design and record, and at a day the animal fit whose penalties it
 holds) is stored whole by the store every series shares
 (``replay_models.series_io``), so that every reading of
 ``visit_rate_statistics`` runs on a stored fit without a new fit
 (:func:`save_fit`, :func:`load_fit`). Its header names the fit's family
-(``visit_rate.RATE_FAMILY``, ``event_kind_model.KIND_FAMILY``) and the digest
+(``fit.RATE_FAMILY``, ``event_kind_model.KIND_FAMILY``) and the digest
 of its definition (:func:`family_digest`; :func:`rate_fit_family`). The family
 is read back as the module's own object, since readers test it by identity,
 and only when the code's definition of that family has the digest the header
@@ -27,7 +27,7 @@ from continuum_swr_replay.runs.stored_objects import stored_address
 from .. import series_io as store
 from ..series_io import FitFamily
 from . import event_kind_model as ekm
-from . import visit_rate as vr
+from . import fit as rate_fit
 from .event_kind_model import kind_cohort_from
 
 __all__ = [
@@ -52,7 +52,7 @@ def _qualified(value: object) -> str | None:
     return f"{module}.{name}"
 
 
-def family_digest(family: vr.SeriesFamily) -> str:
+def family_digest(family: rate_fit.SeriesFamily) -> str:
     """A digest of what defines a family of the series: its name, likelihood,
     response, offset, kinds, the functions that count and check its rows, its
     measures and the terms and parent of each of its models."""
@@ -76,13 +76,13 @@ def family_digest(family: vr.SeriesFamily) -> str:
     return hashlib.sha256(repr(defined).encode()).hexdigest()
 
 
-def rate_fit_family(family: vr.SeriesFamily) -> FitFamily:
+def rate_fit_family(family: rate_fit.SeriesFamily) -> FitFamily:
     """A family of the rate series as the store's header names it: its name,
     :func:`family_digest`, ``VisitRateFit``."""
-    return FitFamily(family.name, family_digest(family), vr.VisitRateFit)
+    return FitFamily(family.name, family_digest(family), rate_fit.VisitRateFit)
 
 
-def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
+def save_fit(fit: rate_fit.VisitRateFit, path: Path) -> Path:
     """Store a fit whole, and its records as JSON lines beside it
     (``series_io.save_fit`` with the fit's own family, ``fit.family``).
 
@@ -94,7 +94,7 @@ def save_fit(fit: vr.VisitRateFit, path: Path) -> Path:
     return store.save_fit(fit, path, rate_fit_family(fit.family))
 
 
-def load_fit(path: Path) -> vr.VisitRateFit:
+def load_fit(path: Path) -> rate_fit.VisitRateFit:
     """A fit stored by :func:`save_fit`, of a family of the rate series, read
     back as the module's own family object (``series_io.load_fit``).
 
@@ -113,10 +113,10 @@ def load_fit(path: Path) -> vr.VisitRateFit:
 
 
 #: The families of the series, by name: a fit read back takes these objects.
-_FAMILIES = {family.name: family for family in (vr.RATE_FAMILY, ekm.KIND_FAMILY)}
+_FAMILIES = {family.name: family for family in (rate_fit.RATE_FAMILY, ekm.KIND_FAMILY)}
 
 
-def _with_module_family(fit: vr.VisitRateFit) -> vr.VisitRateFit:
+def _with_module_family(fit: rate_fit.VisitRateFit) -> rate_fit.VisitRateFit:
     """The fit (and its animal fit) with the module's family object of the
     same name in place of the copy the pickle made."""
     if fit.family.name not in _FAMILIES:

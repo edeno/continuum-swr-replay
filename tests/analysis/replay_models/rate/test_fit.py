@@ -1,4 +1,4 @@
-"""The visit rate series (``replay_models/rate/visit_rate.py``): the table of
+"""The visit rate series (``replay_models/rate/fit.py``): the table of
 models, the design builder, the outcome, the cohort step and the fit.
 
 The fits run on synthetic in-visit bins
@@ -39,9 +39,9 @@ from continuum_swr_replay.analysis.regression.terms import (
 )
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
     history_curves,
@@ -92,7 +92,7 @@ def _history_rows(model: str, n_visits: int = 60, seed: int = 1) -> pd.DataFrame
         ("rat", "20200101", "02_r1"), n_visits=n_visits, seed=seed
     )
     (rows,) = simulated_cohort([session], "SWR").values()
-    return vr.model_rows(rows.rows, model, SESSION_FIT)[0]
+    return rate_fit.model_rows(rows.rows, model, SESSION_FIT)[0]
 
 
 def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
@@ -100,7 +100,7 @@ def _rows_of(model: str, n_visits: int = 30, seed: int = 1) -> pd.DataFrame:
     rows = cohorts.synthetic_visit_rows(
         ("rat", "20200101", "02_r1"), n_visits=n_visits, seed=seed, bin_s=0.1
     )
-    return vr.model_rows(rows, model, SESSION_FIT)[0]
+    return rate_fit.model_rows(rows, model, SESSION_FIT)[0]
 
 
 # --- The table of models ---------------------------------------------------------
@@ -191,7 +191,7 @@ def test_every_model_builds_and_a_term_not_built_is_refused(monkeypatch) -> None
         with pytest.raises(rate_models.NotBuiltError, match="value: not built yet: x"):
             rate_models.model_terms(name, SESSION_FIT)
         with pytest.raises(rate_models.NotBuiltError):
-            vr.fit_visit_rate({}, model=name, kind="SWR", settings=SESSION_FIT)
+            rate_fit.fit_visit_rate({}, model=name, kind="SWR", settings=SESSION_FIT)
 
 
 def _builds(model: str) -> bool:
@@ -407,12 +407,12 @@ def test_cohort_counts_on_the_hand_built_session() -> None:
     assert (counts["bins_selected"], counts["events_selected"]) == (48, 4)
     assert counts["events_on_stop_first_sample"] == 0
     assert (swr.rows["visit_context"] == "in_visit").all()
-    rows, model = vr.model_rows(swr.rows, "B4", SESSION_FIT)
+    rows, model = rate_fit.model_rows(swr.rows, "B4", SESSION_FIT)
     assert (model["bins_model"], model["events_model"]) == (48, 4)
     assert model["bins_missing_any"] == 0 and len(rows) == 48
-    assert set(model["bins_missing"]) == set(vr.model_reads("B4"))
+    assert set(model["bins_missing"]) == set(rate_fit.model_reads("B4"))
     assert (model["visits_rewarded"], model["visits_omission"]) == (1, 1)
-    _, history = vr.model_rows(swr.rows, "Q-history", SESSION_FIT)
+    _, history = rate_fit.model_rows(swr.rows, "Q-history", SESSION_FIT)
     assert (history["bins_model"], history["bins_missing_any"]) == (48, 0)
     assert not any("ten_lags" in name for name in history)
     no_swr = _cohort("No SWR").counts
@@ -438,7 +438,7 @@ def test_no_bin_is_dropped_for_its_time_since_arrival() -> None:
         time_until_visit_end_s=1.5,
     )
     events = pd.concat([events, late], ignore_index=True)
-    rows, counts = vr.model_rows(
+    rows, counts = rate_fit.model_rows(
         _cohort("SWR", stops=stops, events=events, port=port).rows, "B4", SESSION_FIT
     )
     late_rows = rows[rows[rate_models.ARRIVAL] >= 10.0]
@@ -453,9 +453,9 @@ def test_a_missing_arrival_time_is_a_missing_covariate() -> None:
     a model that reads the clock, not of B0."""
     rows = _cohort("SWR").rows
     rows.loc[rows.index[-1], rate_models.ARRIVAL] = np.nan
-    _, b1 = vr.model_rows(rows, "B1", SESSION_FIT)
+    _, b1 = rate_fit.model_rows(rows, "B1", SESSION_FIT)
     assert b1["bins_missing"][rate_models.ARRIVAL] == 1 and b1["bins_model"] == 47
-    _, b0 = vr.model_rows(rows, "B0", SESSION_FIT)
+    _, b0 = rate_fit.model_rows(rows, "B0", SESSION_FIT)
     assert b0["bins_model"] == 48
 
 
@@ -474,7 +474,7 @@ def test_the_clocks_are_on_the_log_axis(c) -> None:
     rows = cohorts.synthetic_visit_rows(
         ("rat", "20200101", "02_r1"), n_visits=30, seed=1
     )
-    kept, _ = vr.model_rows(rows, "B4", settings)
+    kept, _ = rate_fit.model_rows(rows, "B4", settings)
     np.testing.assert_allclose(
         kept[rate_models.LOG_ARRIVAL], np.log(kept[rate_models.ARRIVAL] + c)
     )
@@ -521,7 +521,7 @@ def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
     cohort = planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=300.0, seed=3, bin_s=0.1
     )
-    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL_FIT)
+    fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=ANIMAL_FIT)
     (record,) = fit.records
     assert record.status == CONVERGED and fit.animal_fit is None
     curves = (
@@ -548,7 +548,7 @@ def test_reml_chooses_every_curve_and_the_weak_penalty_stays() -> None:
     held = dataclasses.replace(
         ANIMAL_FIT, held_log_penalties={rate_models.ARRIVAL_TERM: 3.0}
     )
-    (with_held,) = vr.fit_visit_rate(
+    (with_held,) = rate_fit.fit_visit_rate(
         cohort, model="B4", kind="SWR", settings=held
     ).records
     assert with_held.log_penalty[rate_models.ARRIVAL_TERM] == {
@@ -585,9 +585,9 @@ def test_an_animals_fit_does_not_depend_on_the_other_animals() -> None:
     fitted alone and beside the other animal: its design is built on its own
     rows."""
     cohort = _units_cohort()
-    every = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    every = rate_fit.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
     own = {k: v for k, v in cohort.items() if k[0] == "rat0"}
-    alone = vr.fit_visit_rate(own, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    alone = rate_fit.fit_visit_rate(own, model="B3", kind="SWR", settings=ANIMAL_FIT)
     a, b = alone.records[0], every.records[0]
     assert a.unit_key == b.unit_key and a.status == b.status == CONVERGED
     np.testing.assert_allclose(a.coef, b.coef, rtol=0, atol=1e-10)
@@ -609,8 +609,10 @@ def test_a_day_holds_its_animals_stiffness(fit_by) -> None:
     given, a day's fit does not depend on the other days."""
     cohort = _units_cohort()
     settings = rate_models.VisitRateSettings(fit_by=fit_by)
-    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=settings)
-    direct = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    fit = rate_fit.fit_visit_rate(cohort, model="B3", kind="SWR", settings=settings)
+    direct = rate_fit.fit_visit_rate(
+        cohort, model="B3", kind="SWR", settings=ANIMAL_FIT
+    )
     for a, b in zip(fit.animal_fit.records, direct.records, strict=True):
         np.testing.assert_array_equal(a.coef, b.coef)
         assert a.log_penalty == b.log_penalty
@@ -634,13 +636,13 @@ def test_a_day_holds_its_animals_stiffness(fit_by) -> None:
     own = {
         k: v for k, v in cohort.items() if k[: len(first.unit_key)] == first.unit_key
     }
-    alone = vr.fit_visit_rate(
+    alone = rate_fit.fit_visit_rate(
         own, model="B3", kind="SWR", settings=settings, animal_fit=direct
     )
     np.testing.assert_allclose(alone.records[0].coef, first.coef, rtol=0, atol=1e-10)
     np.testing.assert_allclose(alone.records[0].vcov, first.vcov, rtol=0, atol=1e-10)
     with pytest.raises(ValueError, match="same model, kind and settings"):
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             own, model="B2", kind="SWR", settings=settings, animal_fit=direct
         )
 
@@ -650,7 +652,9 @@ def test_a_day_whose_animal_has_no_chosen_value_chooses_its_own() -> None:
     (here the animal's fit is replaced by one not converged) is chosen by
     REML in the day's own fit, and the record says why; nothing is dropped."""
     cohort = _units_cohort()
-    direct = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL_FIT)
+    direct = rate_fit.fit_visit_rate(
+        cohort, model="B1", kind="SWR", settings=ANIMAL_FIT
+    )
     broken = direct._replace(
         records=[
             dataclasses.replace(r, status="step limit reached")
@@ -659,7 +663,7 @@ def test_a_day_whose_animal_has_no_chosen_value_chooses_its_own() -> None:
             for r in direct.records
         ]
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B1",
         kind="SWR",
@@ -694,7 +698,9 @@ def test_a_day_does_not_hold_a_penalty_reml_did_not_choose(entry) -> None:
     day does not hold that entry's value; REML chooses the curve in the
     day's own fit, and the record says why. The other animal's days hold."""
     cohort = _units_cohort()
-    direct = vr.fit_visit_rate(cohort, model="B1", kind="SWR", settings=ANIMAL_FIT)
+    direct = rate_fit.fit_visit_rate(
+        cohort, model="B1", kind="SWR", settings=ANIMAL_FIT
+    )
     rat0 = next(r for r in direct.records if r.animal == "rat0")
     changed = dataclasses.replace(
         rat0, log_penalty={**rat0.log_penalty, rate_models.ARRIVAL_TERM: entry}
@@ -712,7 +718,7 @@ def test_a_day_does_not_hold_a_penalty_reml_did_not_choose(entry) -> None:
     animal_fit = direct._replace(
         records=[changed if r is rat0 else r for r in direct.records]
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B1",
         kind="SWR",
@@ -742,7 +748,7 @@ def test_a_unit_without_a_reward_leaves_out_the_reward_effect_curve() -> None:
     )
     lone = {keys[0]: cohort[keys[0]]}
     for run in (lone, cohort):
-        fit = vr.fit_visit_rate(run, model="B3", kind="SWR", settings=ANIMAL_FIT)
+        fit = rate_fit.fit_visit_rate(run, model="B3", kind="SWR", settings=ANIMAL_FIT)
         for record in fit.records:
             assert record.model_settings["terms_left_out"] == {
                 "s(t_arr, by = rew)": "the unit has no row with rew 1"
@@ -766,7 +772,7 @@ def test_a_unit_with_no_omission_visit_is_fitted_and_counted() -> None:
         bin_s=0.1,
         p_reward=1.0,
     )
-    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    fit = rate_fit.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
     (record,) = fit.records
     assert record.status == CONVERGED
     assert record.cohort_counts["visits_omission"] == 0
@@ -790,10 +796,12 @@ def test_rew_is_the_mean_reward_effect_over_the_rewarded_bins() -> None:
     cohort = planted_cohort(
         [("rat", "20200101", "02_r1")], n_visits=40, total=400.0, seed=9, bin_s=0.1
     )
-    fit = vr.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
+    fit = rate_fit.fit_visit_rate(cohort, model="B3", kind="SWR", settings=ANIMAL_FIT)
     (record,) = fit.records
     design = fit.design_of(record)
-    rows = vr.model_rows(cohort[("rat", "20200101", "02_r1")].rows, "B3", ANIMAL_FIT)[0]
+    rows = rate_fit.model_rows(
+        cohort[("rat", "20200101", "02_r1")].rows, "B3", ANIMAL_FIT
+    )[0]
     columns = design.by_name[rate_models.REWARD_EFFECT_TERM].columns
     X = design.build(rows).X[:, columns]
     rewarded = rows[rate_models.REWARD].to_numpy() == 1.0
@@ -834,7 +842,7 @@ def test_the_history_code_is_the_0_1_code_up_to_the_intercept() -> None:
             * np.exp(1.5 + 0.4 * rows[rate_models.PAST_OUTCOME_COLUMNS[0]])
         ).astype(float)
     )
-    rows = vr.model_rows(rows, "B2", ANIMAL_FIT)[0]
+    rows = rate_fit.model_rows(rows, "B2", ANIMAL_FIT)[0]
     keys = (*rate_models.MODELS["B2"].terms, "s(log(lag), by = R_past)")
     out = []
     for shift in (0.0, 0.5):
@@ -898,7 +906,7 @@ def test_the_planted_curves_are_recovered() -> None:
         keys, n_visits=120, total=3000.0, seed=11, length_s=(1.5, 12.0)
     )
     settings = rate_models.VisitRateSettings(fit_by="animal")
-    fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=settings)
+    fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=settings)
     (record,) = fit.records
     assert record.status == CONVERGED
     value = unit_estimands(fit).iloc[0]
@@ -949,7 +957,7 @@ def test_a_later_start_of_the_reward_effect_shows_in_its_curve() -> None:
         scenario=scenario,
         length_s=(1.5, 12.0),
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B4",
         kind="SWR",
@@ -1029,7 +1037,7 @@ def test_a_sharp_rise_and_drop_need_the_log_axis_and_reml() -> None:
     )
 
     def recovered(settings) -> list[bool]:
-        fit = vr.fit_visit_rate(cohort, model="B4", kind="SWR", settings=settings)
+        fit = rate_fit.fit_visit_rate(cohort, model="B4", kind="SWR", settings=settings)
         clocks = clock_curves(fit, seed=0)
         effect = reward_effect_curves(fit, seed=0)
         on = clocks["axis"]
@@ -1114,7 +1122,7 @@ def test_the_rate_model_matches_mgcv() -> None:
     than 1e-7 and the clock curves by at most 1.4e-11; the edf were 2.61
     (arrival), 1.98 (leaving) and 4.34 (history)."""
     reference = json.loads(MGCV_B5.read_text())
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         mgcv_rate_unit(), model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
     )
     (record,) = fit.records
@@ -1146,7 +1154,7 @@ def test_the_cohort_counts_join_each_record() -> None:
     model's counts and the counts along each axis."""
     keys = [("rat", "20200101", "02_r1"), ("rat", "20200101", "04_r2")]
     cohort = planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort,
         model="B2",
         kind="SWR",
@@ -1165,9 +1173,9 @@ def test_the_lag_curve_needs_outcomes_that_vary() -> None:
     past outcomes are all the same cannot identify its curve; the check says
     so, and outcomes that vary pass."""
     rows = _rows_of("B4", n_visits=30)
-    assert vr._lag_curve_identified([rows])
+    assert rate_fit._lag_curve_identified([rows])
     same = rows.assign(**dict.fromkeys(rate_models.PAST_OUTCOME_COLUMNS, 0.5))
-    assert not vr._lag_curve_identified([same])
+    assert not rate_fit._lag_curve_identified([same])
 
 
 def test_a_unit_that_cannot_identify_the_lag_curve_is_not_fitted() -> None:
@@ -1181,7 +1189,7 @@ def test_a_unit_that_cannot_identify_the_lag_curve_is_not_fitted() -> None:
     cohort[keys[0]] = cohorts.synthetic_cohort_rows(
         same.rows.assign(**dict.fromkeys(rate_models.PAST_OUTCOME_COLUMNS, 0.5)), "SWR"
     )
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=rate_models.on_b4("Q-history"), kind="SWR", settings=ANIMAL_FIT
     )
     first, second = fit.records
@@ -1211,17 +1219,17 @@ def test_a_model_name_is_read_from_the_familys_table() -> None:
             excluded_intervals=session.excluded_intervals,
         )
     }
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model="B6", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
     )
     assert fit.spec == ek.KIND_MODELS["B6"] and fit.spec.parent == "B4"
     assert fit.records[0].model_settings["parent"] == "B4"
     with pytest.raises(ValueError, match="must be one of"):
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             cohort, model="B5", kind=ek.KIND, settings=ANIMAL_FIT, family=ek.KIND_FAMILY
         )
     with pytest.raises(ValueError, match="another model in this table"):
-        vr.fit_visit_rate(
+        rate_fit.fit_visit_rate(
             cohort,
             model=rate_models.MODELS["B6"],
             kind=ek.KIND,
@@ -1294,7 +1302,7 @@ def test_a_slope_the_model_lacks_reads_as_no_value() -> None:
     every unit (with the reason), as its docstring says, not an error."""
     keys = [("rat", "20200101", "02_r1")]
     cohort = planted_cohort(keys, n_visits=20, total=100.0, seed=5, bin_s=0.1)
-    fit = vr.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL_FIT)
+    fit = rate_fit.fit_visit_rate(cohort, model="B2", kind="SWR", settings=ANIMAL_FIT)
     table = rate_readings.slope_readings(fit, rate_models.VALUE)
     assert len(table) == 1
     assert np.isnan(table["per_bin_sd"]).all() and np.isnan(table["bin_sd"]).all()
@@ -1315,7 +1323,7 @@ def test_no_old_name_remains() -> None:
     )
 
     removed = {
-        vr: (
+        rate_fit: (
             "MODEL_NAMES",
             "REWARD_FORMS",
             "CLOCK_LOG_PENALTIES",
@@ -1406,7 +1414,7 @@ def test_one_real_session_of_each_kind() -> None:
             counts["events_selected"] + counts["events_not_at_risk_in_default_set"]
         )
         for model in CLOCK_STEPS:
-            fit = vr.fit_visit_rate(
+            fit = rate_fit.fit_visit_rate(
                 {key: rows}, model=model, kind=kind, settings=SESSION_FIT
             )
             (record,) = fit.records

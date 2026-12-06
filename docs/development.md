@@ -373,7 +373,7 @@ Task-relevant derived variables:
 
 The rate of event starts is modeled on the in-visit time bins
 (`analysis/replay_models/visit_design.py`) by the visit rate model
-(`analysis/replay_models/rate/models.py`, fitted by `rate/visit_rate.py`): Poisson with a `log(exposure)`
+(`analysis/replay_models/rate/models.py`, fitted by `rate/fit.py`): Poisson with a `log(exposure)`
 offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
 (`rate.models.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base

@@ -78,10 +78,10 @@ Two rules make the held-out rows independent of the training rows:
   covariates and are used as they are, also when the earlier visit is in
   another fold.
 
-Each training fit is the fit of the series (``visit_rate.fit_visit_rate``)
+Each training fit is the fit of the series (``fit.fit_visit_rate``)
 with the same design rules and weak penalty. All the models compared are
 trained and scored on the same rows: the rows with every column any of the
-compared models reads (``visit_rate.model_reads``, less the covariates the
+compared models reads (``fit.model_reads``, less the covariates the
 unit step sets to a neutral value); the rows that one of the models could
 not read are counted (``n_bins_not_common``, ``n_train_bins_not_common``).
 The constants of the design (the centering of each curve, the SD by which a
@@ -177,11 +177,11 @@ from ..series_run_reader import (
     check_same_fits,
     read_heldout_scores,
 )
+from . import fit as rate_fit
 from . import models as rate_models
-from . import visit_rate as vr
+from .fit import VisitRateFit
 from .models import MODELS, TERMS, CohortRows, SeriesModel, VisitRateSettings
 from .plain_rates import session_counts
-from .visit_rate import VisitRateFit
 
 __all__ = [
     "heldout_tables",
@@ -441,8 +441,8 @@ def heldout_rows(
     record: FitRecord,
 ) -> pd.DataFrame:
     """Held-out cohort rows of one session as a model's fit reads them: the
-    model's columns (``visit_rate.model_rows``) and the unit step's on the
-    TRAINING fit's constants (``visit_rate.unit_rows`` with the record's
+    model's columns (``fit.model_rows``) and the unit step's on the
+    TRAINING fit's constants (``fit.unit_rows`` with the record's
     ``covariate_scale``).
 
     Raises
@@ -452,13 +452,13 @@ def heldout_rows(
         the rows every compared model reads).
     """
     spec = RATE.resolve(model)
-    kept, _ = vr.model_rows(rows, spec, settings)
+    kept, _ = rate_fit.model_rows(rows, spec, settings)
     if len(kept) != len(rows):
         raise ValueError(
             f"{len(rows) - len(kept)} held-out rows lack a column {spec.name} reads"
         )
     key = ("", "", "")
-    out, _ = vr.unit_rows(
+    out, _ = rate_fit.unit_rows(
         {key: kept},
         spec,
         settings,
@@ -475,7 +475,7 @@ def _common(
     """True for a row with every column any of the models reads (less those
     the unit step sets to a neutral value); the columns read do not depend on
     ``settings``."""
-    reads = {c for spec in specs for c in vr.model_reads(spec)}
+    reads = {c for spec in specs for c in rate_fit.model_reads(spec)}
     required = [c for c in reads if c not in rate_models.NEUTRAL_FILLED]
     absent = [c for c in required if c not in rows.columns]
     if absent:
@@ -584,11 +584,11 @@ RATE = sc.HeldoutFamily(
     common=_common,
     training=_training,
     size=len,
-    prepare=vr.prepare_cohort,
-    fit_series=vr.fit_visit_rate,
+    prepare=rate_fit.prepare_cohort,
+    fit_series=rate_fit.fit_visit_rate,
     model_terms=rate_models.model_terms,
     # a fit of the rate's likelihood (not the kind given an event)
-    is_own_fit=lambda fit: fit.family == vr.RATE_FAMILY,
+    is_own_fit=lambda fit: fit.family == rate_fit.RATE_FAMILY,
     score=_score,
     counts=_counts,
     terms_left_out=lambda fit, record, key: sc.terms_left_out(
