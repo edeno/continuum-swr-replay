@@ -11,12 +11,17 @@ import pytest
 from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.units import unit_series, unit_summary
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 
 GRID = np.array([-0.01, 0.0, 0.01])
 NOT_KEPT = sf.no_value(sf.FIT_NOT_KEPT, "no finite maximum")
@@ -26,7 +31,7 @@ LEFT_OUT = sf.no_value(sf.TERM_LEFT_OUT, "k(E_swr): support")
 def _curves(
     cells: list[dict], term: str = "k(E_swr)", model: str = "Q-kinds"
 ) -> pd.DataFrame:
-    """A per-cell curve table in ``mpfc_series.kernel_curves``' columns: one
+    """A per-cell curve table in ``readings.kernel_curves``' columns: one
     entry per cell with ``animal``, ``day``, ``cell``, and ``estimate`` (one
     per grid point, or None for a cell without a value, then ``why``),
     optionally ``se``, ``low``, ``high``."""
@@ -49,7 +54,7 @@ def _curves(
                     "epoch": "",
                     "fit_by": "day",
                     mr.CELL: c["cell"],
-                    "kind": ms.KIND,
+                    "kind": mpfc_models.KIND,
                     "model": model,
                     "settings": "s0",
                     "term": term,
@@ -278,7 +283,7 @@ def test_the_sd_over_animals_reads_each_reading_apart():
 
 
 def _bump_curve(height: float):
-    grid = ms.KERNEL_GRID_S
+    grid = mpfc_models.KERNEL_GRID_S
     curve = height * np.exp(-0.5 * ((grid - 0.05) / 0.04) ** 2)
     return grid, curve
 
@@ -317,7 +322,7 @@ def _peaks(rows: list[tuple]) -> pd.DataFrame:
                 "epoch": "",
                 "fit_by": "day",
                 mr.CELL: cell,
-                "kind": ms.KIND,
+                "kind": mpfc_models.KIND,
                 "model": "Q-kinds",
                 "settings": "s0",
                 "term": "k(E_swr)",
@@ -379,7 +384,7 @@ def test_the_simple_values_of_a_day_are_the_mean_of_its_cells():
                 "epoch": "",
                 "fit_by": "day",
                 mr.CELL: cell,
-                "kind": ms.KIND,
+                "kind": mpfc_models.KIND,
                 "model": "B5",
                 "settings": "s0",
                 "estimand_id": sf.REWARD,
@@ -437,19 +442,19 @@ def test_a_reading_of_one_model_only_stays_with_nan_beside_it():
 
 
 @pytest.fixture(scope="module")
-def planted_fit() -> ms.DayFit:
+def planted_fit() -> mpfc_fit.DayFit:
     f = md.bump(0.05, 0.04, 1.0)
     day = md.day_rows(41, n_visits=20, visit_s=1.0, events_per_visit=4)
     term = md.summed_kernel(day, "E_nonlocal", f)
     rng = np.random.default_rng(141)
     rates = rng.uniform(10.0, 30.0, 6)
     day = md.with_counts(day, lambda b: np.log(rates[b] * md.STEP) + term, 6, 241)
-    return ms.fit_day("Q-event on B0", ms.prepare_day(day))
+    return mpfc_fit.fit_day("Q-event on B0", mpfc_design.prepare_day(day))
 
 
 def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
     peaks = mss.peak_times(planted_fit, n_draws=400, seed=2)
-    curves = ms.kernel_curves(planted_fit)
+    curves = mpfc_readings.kernel_curves(planted_fit)
     assert len(peaks) == planted_fit.cell_ids.size
     for cell, curve in curves.groupby(mr.CELL):
         mine = peaks[peaks[mr.CELL] == cell].iloc[0]
@@ -473,7 +478,7 @@ def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
 
 
 def _penalty_rows(animal, day, cells) -> pd.DataFrame:
-    """A penalty table (``mpfc_series_io.penalty_table``'s columns) of one
+    """A penalty table (``io.penalty_table``'s columns) of one
     day: ``cells`` is a list of (cell, block, log penalty, in null space,
     why_no_value)."""
     return pd.DataFrame(
@@ -483,7 +488,7 @@ def _penalty_rows(animal, day, cells) -> pd.DataFrame:
                 "session_date": day,
                 "epoch": "",
                 "fit_by": "day",
-                "kind": ms.KIND,
+                "kind": mpfc_models.KIND,
                 "model": "Q-kinds",
                 "settings": "s",
                 mr.CELL: cell,
@@ -493,7 +498,7 @@ def _penalty_rows(animal, day, cells) -> pd.DataFrame:
                 "log_penalty": lam,
                 "at_boundary": False,
                 "in_null_space": null,
-                "choice": ms.PER_CELL,
+                "choice": mpfc_fit.PER_CELL,
                 "search": "initial start",
                 "why_no_value": why,
             }
@@ -586,7 +591,7 @@ def _kind_rows(cells: list[tuple]) -> tuple[pd.DataFrame, pd.DataFrame]:
                 "epoch": "",
                 "fit_by": "day",
                 mr.CELL: cell,
-                "kind": ms.KIND,
+                "kind": mpfc_models.KIND,
                 "model": "Q-kinds",
                 "settings": "s0",
                 "term": term,

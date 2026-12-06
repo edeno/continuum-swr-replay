@@ -1,6 +1,6 @@
 """The three series' families, registered: it holds no family, and importing it
 imports the three family modules (``rate/family.py``,
-``content/family.py``, ``mpfc/mpfc_series_family.py``), each
+``content/family.py``, ``mpfc/family.py``), each
 of which registers its family in the series' runner's
 :data:`~continuum_swr_replay.analysis.replay_models.series_runner.FAMILIES`
 on import, so that a script that imports it knows every family.
@@ -17,6 +17,6 @@ series imports it.
 # isort: off
 import continuum_swr_replay.analysis.replay_models.rate.family
 import continuum_swr_replay.analysis.replay_models.content.family
-import continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_family  # noqa: F401
+import continuum_swr_replay.analysis.replay_models.mpfc.family  # noqa: F401
 
 # isort: on

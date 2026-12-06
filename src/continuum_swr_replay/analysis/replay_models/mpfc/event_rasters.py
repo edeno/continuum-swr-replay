@@ -4,7 +4,7 @@ Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
 - :func:`event_raster`: for each event of a set, the cell's spikes in each
   2 ms lag cell from -250 to +250 ms around the event's start, and whether
   a row of the cell's fit lies there. Which rows an event reaches is the
-  model's one rule, ``mpfc_series.kernel_pairs`` (the rows of the event's
+  model's one rule, ``design.kernel_pairs`` (the rows of the event's
   epoch whose center is strictly within 250 ms of its start), so a raster
   row shows exactly the spikes a kernel reads. A lag with no row (the
   animal was not at a well, the time was excluded, the epoch is out of the
@@ -16,7 +16,7 @@ Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
   a row (a cell's count is the sum over the epochs of its fit).
 - :func:`lag_rates`: the observed and the model's expected firing rate at
   each 10 ms lag cell of an event set's axis, from the goodness-of-fit
-  residual table (``mpfc_series_checks``: a row is in the lag cell of its
+  residual table (``checks``: a row is in the lag cell of its
   NEAREST event of the set, so a row near two events counts once).
 
 - :func:`joined_lag_rates`: the observed rate in bins of neighboring lag
@@ -37,9 +37,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
     OUT_OF_REACH,
 )
 from continuum_swr_replay.columns import require_columns
@@ -107,7 +107,7 @@ def rows_in_cell_fit(
     Parameters
     ----------
     rows : pd.DataFrame
-        The day's rows (``mpfc_series.PreparedDay.rows``), with the session
+        The day's rows (``design.PreparedDay.rows``), with the session
         columns.
     silent : list of tuple
         :func:`silent_epochs`.
@@ -125,7 +125,7 @@ def cell_fit_slices(
     slices: Mapping[tuple, slice], silent: Iterable[tuple[str, str, str]]
 ) -> dict[tuple, slice]:
     """Each epoch's rows among the rows of a cell's fit (:func:`rows_in_cell_fit`),
-    from each epoch's rows of the day (``mpfc_series.PreparedDay.slices``):
+    from each epoch's rows of the day (``design.PreparedDay.slices``):
     the epochs the cell is silent in left out, the others moved up in place
     of them (each epoch's rows lie together, in the day's order).
 
@@ -139,7 +139,7 @@ def cell_fit_slices(
     Returns
     -------
     dict of tuple to slice
-        As ``mpfc_series.kernel_pairs`` takes them for the rows of the fit.
+        As ``design.kernel_pairs`` takes them for the rows of the fit.
     """
     silent = set(silent)
     out, start = {}, 0
@@ -184,14 +184,14 @@ def event_raster(
     start_column : str, optional
     slices : mapping of tuple to slice, optional
         Each epoch's rows of ``rows`` (:func:`cell_fit_slices`), when the
-        caller has them (``mpfc_series.kernel_pairs``); made from ``rows``
+        caller has them (``design.kernel_pairs``); made from ``rows``
         when None. The result is the same.
 
     Returns
     -------
     EventRaster
         A row of the cell's fit in the reach of an event
-        (``mpfc_series.kernel_pairs``) is put in the lag cell of its center
+        (``design.kernel_pairs``) is put in the lag cell of its center
         less the event's start; the lag cells are one row long, so each holds
         at most one row of an event.
 
@@ -215,7 +215,7 @@ def event_raster(
     edges = -half + step * np.arange(n_lags + 1)
     events = events.sort_values(start_column, kind="stable").reset_index(drop=True)
     starts = events[start_column].to_numpy(dtype=float)
-    row, event, lag = ms.kernel_pairs(rows, events, starts, slices=slices)
+    row, event, lag = mpfc_design.kernel_pairs(rows, events, starts, slices=slices)
     reached = np.bincount(event, minlength=len(events))
     keep = np.flatnonzero(reached > 0)
     place = np.full(len(events), -1)
@@ -245,7 +245,7 @@ def events_reaching_by_epoch(
     slices: Mapping[tuple, slice] | None = None,
 ) -> pd.Series:
     """The events of a set that reach at least one row
-    (``mpfc_series.kernel_pairs``), per epoch.
+    (``design.kernel_pairs``), per epoch.
 
     Parameters
     ----------
@@ -254,7 +254,7 @@ def events_reaching_by_epoch(
     events : pd.DataFrame
         The set's events (session columns, ``event_start_s``).
     slices : mapping of tuple to slice, optional
-        Each epoch's rows (``mpfc_series.PreparedDay.slices``), when the
+        Each epoch's rows (``design.PreparedDay.slices``), when the
         caller has them; their epochs are ``rows``' epochs. Made from
         ``rows`` when None. The result is the same.
 
@@ -265,7 +265,7 @@ def events_reaching_by_epoch(
     """
     rows = rows.reset_index(drop=True)
     starts = events["event_start_s"].to_numpy(float)
-    _, event, _ = ms.kernel_pairs(rows, events, starts, slices=slices)
+    _, event, _ = mpfc_design.kernel_pairs(rows, events, starts, slices=slices)
     reached = events.iloc[np.unique(event)]
     if slices is not None:
         epochs = list(slices)

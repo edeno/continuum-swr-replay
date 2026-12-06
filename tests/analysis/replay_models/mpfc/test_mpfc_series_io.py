@@ -11,13 +11,18 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as mc,
+    comparison as mc,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as mpfc_days,
+)
 
 
 def _day(log_rates):
@@ -61,16 +66,16 @@ def test_a_subset_keeps_its_cells_counts_and_every_row():
 
 def test_a_stored_fit_reads_back_without_its_design_matrix(tmp_path):
     day = _day([0.02, 0.03])
-    fit = ms.fit_day("B1", ms.prepare_day(day))
+    fit = mpfc_fit.fit_day("B1", mpfc_design.prepare_day(day))
     path = tmp_path / "fit.pkl"
     records = mio.save_day_fit(fit, path)
     back = mio.load_day_fit(path)
     assert back.design.X.shape == (0, fit.design.n_shared)
     np.testing.assert_array_equal(back.covariance, fit.covariance)
     assert len(records.read_text().splitlines()) == 2
-    curves = ms.clock_curves(back, seed=0)
+    curves = mpfc_readings.clock_curves(back, seed=0)
     np.testing.assert_allclose(
-        curves["estimate"], ms.clock_curves(fit, seed=0)["estimate"]
+        curves["estimate"], mpfc_readings.clock_curves(fit, seed=0)["estimate"]
     )
     # a fit whose model's terms are not the table's now is refused
     with open(path, "rb") as handle:
@@ -87,13 +92,13 @@ def test_a_stored_fit_reads_back_without_its_design_matrix(tmp_path):
 
 def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_path):
     day = _day([0.02, 0.03, 0.04])
-    fit = ms.fit_day("B1", ms.prepare_day(day))
+    fit = mpfc_fit.fit_day("B1", mpfc_design.prepare_day(day))
     path = tmp_path / "fit.pkl"
     mio.save_day_fit(fit, path)
     back = mio.load_day_fit(path)
     np.testing.assert_array_equal(back.rho, fit.rho)
     assert back.rho.shape == (3, len(fit.design.blocks))
-    assert back.search.choice == ms.PER_CELL
+    assert back.search.choice == mpfc_fit.PER_CELL
     penalties = mio.penalty_table(back)
     assert len(penalties) == 3 * len(fit.design.blocks)
     for (cell, block), row in penalties.set_index([mr.CELL, "block"]).iterrows():
@@ -101,7 +106,7 @@ def test_a_stored_fit_holds_each_cells_penalties_and_an_old_one_is_refused(tmp_p
         j = fit.design.block_names.index(block)
         assert row["log_penalty"] == fit.rho[b, j]
     cells = mio.cell_table(back)
-    assert set(cells["search_choice"]) == {ms.PER_CELL}
+    assert set(cells["search_choice"]) == {mpfc_fit.PER_CELL}
     assert cells["search_converged"].all()
     # a fit stored in another format (the earlier one-vector form) is refused
     with open(path, "rb") as handle:
@@ -135,32 +140,38 @@ def test_a_partly_kept_term_reads_the_same_in_the_design_records_and_scores():
         3,
         seed=3,
     )
-    model = ms.MpfcModel("wells", "question", "x", (ms.SESSION_KEY, ms.WELL_KEY), None)
-    fit = ms.fit_day(model, ms.prepare_day(day))
-    reason = f"{ms.WELL_COLUMNS[5]}: support"
-    assert fit.design.left_out == {ms.WELL_COLUMNS[5]: "support"}
-    assert fit.design.terms_left_out == {ms.WELL_KEY: reason}
+    model = mpfc_models.MpfcModel(
+        "wells", "question", "x", (mpfc_models.SESSION_KEY, mpfc_models.WELL_KEY), None
+    )
+    fit = mpfc_fit.fit_day(model, mpfc_design.prepare_day(day))
+    reason = f"{mpfc_models.WELL_COLUMNS[5]}: support"
+    assert fit.design.left_out == {mpfc_models.WELL_COLUMNS[5]: "support"}
+    assert fit.design.terms_left_out == {mpfc_models.WELL_KEY: reason}
     design = mio.design_table(fit).set_index("term")
-    assert json.loads(design.loc[ms.WELL_KEY, "terms_left_out"]) == {
-        ms.WELL_KEY: reason
+    assert json.loads(design.loc[mpfc_models.WELL_KEY, "terms_left_out"]) == {
+        mpfc_models.WELL_KEY: reason
     }
-    assert design.loc[ms.WELL_KEY, "left_out"] == reason
-    assert design.loc[ms.WELL_KEY, "n_columns"] == 5
-    assert design.loc[ms.SESSION_KEY, "left_out"] == ""
-    assert json.loads(design.loc[ms.WELL_KEY, "pieces_left_out"]) == {
-        ms.WELL_COLUMNS[5]: "support"
+    assert design.loc[mpfc_models.WELL_KEY, "left_out"] == reason
+    assert design.loc[mpfc_models.WELL_KEY, "n_columns"] == 5
+    assert design.loc[mpfc_models.SESSION_KEY, "left_out"] == ""
+    assert json.loads(design.loc[mpfc_models.WELL_KEY, "pieces_left_out"]) == {
+        mpfc_models.WELL_COLUMNS[5]: "support"
     }
     record = fit.records()[0]
-    assert record.model_settings["terms_left_out"] == {ms.WELL_KEY: reason}
-    assert sf.term_left_out(record, ms.WELL_KEY, "well") == sf.no_value(
-        sf.TERM_LEFT_OUT, f"{ms.WELL_KEY}: {reason}"
+    assert record.model_settings["terms_left_out"] == {mpfc_models.WELL_KEY: reason}
+    assert sf.term_left_out(record, mpfc_models.WELL_KEY, "well") == sf.no_value(
+        sf.TERM_LEFT_OUT, f"{mpfc_models.WELL_KEY}: {reason}"
     )
     scores = mc.heldout_scores(day, [model])
     # the same key in every fold (the first piece left out names the reason:
     # in fold 3 well 2 too has too few training visits)
     left = scores["terms_left_out"].map(json.loads)
-    assert all(set(t) == {ms.WELL_KEY} for t in left)
-    assert left[scores["fold"] == 0].map(lambda t: t == {ms.WELL_KEY: reason}).all()
+    assert all(set(t) == {mpfc_models.WELL_KEY} for t in left)
+    assert (
+        left[scores["fold"] == 0]
+        .map(lambda t: t == {mpfc_models.WELL_KEY: reason})
+        .all()
+    )
 
 
 def _heldout_tables():
@@ -221,7 +232,7 @@ def test_a_heldout_summary_is_read_and_one_without_animals_refused(tmp_path):
 def three_rates():
     """A day of cells at about 1, 5 and 15 Hz, Q-event on B0's readings."""
     day = _day([0.002, 0.01, 0.03])
-    fit = ms.fit_day("Q-event on B0", ms.prepare_day(day))
+    fit = mpfc_fit.fit_day("Q-event on B0", mpfc_design.prepare_day(day))
     return day, mio.reading_tables(fit, seed=0, peak_draws=20)
 
 
@@ -287,10 +298,10 @@ def test_a_rate_setting_leaves_out_the_units_below_it_and_counts_them(three_rate
 
 
 def test_the_plain_summary_is_the_statistics_of_the_plain_curves():
-    from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_statistics as mss,
-    )
     from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        summaries as mss,
+    )
 
     day = mpfc_days.with_counts(
         mpfc_days.day_rows(0, n_visits=10, visit_s=3.0, events_per_visit=1),

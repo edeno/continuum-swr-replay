@@ -14,11 +14,11 @@ examples; not committed).
 Nothing is fitted here. The script reads the run's summaries, its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
 events), and calls the analysis functions of ``analysis/replay_models/mpfc``
-(``event_rasters``, ``example_cells``, ``mpfc_series_statistics``) on them;
+(``event_rasters``, ``example_cells``, ``summaries``) on them;
 the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
 with each kind's events: over all the run's days, the events of the set that
-reach a kept row of the day (the rows ``mpfc_series.prepare_day`` keeps;
+reach a kept row of the day (the rows ``design.prepare_day`` keeps;
 ``event_rasters.events_reaching_by_epoch``), counted when the cohort files
 are read. A rate change is drawn as the firing rate relative to the
 baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
@@ -53,7 +53,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         for SWR events against No SWR events (``peak_times``, ``Q-kinds``; a
         point per unit), and per animal the share of the units responding to
         both whose peaks have one sign and the rank correlation of the two
-        peaks (``mpfc_series_statistics.kind_similarity_by_day``, a dot per
+        peaks (``summaries.kind_similarity_by_day``, a dot per
         animal: the mean of its days; the mean over the animals with its
         interval, ``values_over_animals``). A unit responds when its
         simultaneous band excludes zero at some lag (``responding_cells``
@@ -69,7 +69,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         has no peak time), in 20 ms bins (two points of the 10 ms reading
         grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
         its days' shares, then averaged over the animals
-        (``mpfc_series_statistics.peak_time_histogram``); above it a dot per
+        (``summaries.peak_time_histogram``); above it a dot per
         animal at its median peak time (the mean of its days' medians) and a
         bar at the mean of the animals' medians.
         The units counted per kind are in the cell's title and the
@@ -149,25 +149,25 @@ from matplotlib.figure import Figure
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    comparison as msc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    design as mpfc_design,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     example_cells as ex,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series as ms,
+    family as msf,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
+    io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as msf,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as msio,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
@@ -220,7 +220,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 
 #: The model of the kinds (panels a to e), of the weighted terms (g) and of
 #: the SWRs without a non-local event (e), declared in
-#: ``mpfc_series_statistics`` with the terms (the mpfc summary reads them too).
+#: ``summaries`` with the terms (the mpfc summary reads them too).
 KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
 #: Each kind's kernel term and event set.
 KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
@@ -267,7 +267,7 @@ SHARE_GROUPS = (
     ),
 )
 #: Panel g's pairs: label and the weight of the weighted kernels
-#: (``mpfc_series_statistics.weighted_term``: ``k(E_swr:<weight>)`` and
+#: (``summaries.weighted_term``: ``k(E_swr:<weight>)`` and
 #: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
 #: the previous well, the arms of the other patches) is one more line.
 DEPENDENCE_PAIRS = (
@@ -275,7 +275,7 @@ DEPENDENCE_PAIRS = (
     ("Reward on\nthis visit", mss.REWARD_WEIGHT),
 )
 #: The held-out panels' comparisons when the held-out summary exists:
-#: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
+#: ``comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
 #: ``HELDOUT_DEPENDENCE_ENTRIES`` (panel h), declared there because the
 #: mpfc summary reads the same entries.
 HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
@@ -379,7 +379,7 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
     """The cross-validation run's held-out summary of one settings folder
-    (``<run>/heldout/<settings>``; ``mpfc_series_io.heldout_summary``:
+    (``<run>/heldout/<settings>``; ``io.heldout_summary``:
     ``gain_summary`` and ``animal_gains``), each checked whole
     (``check_complete``), or None while the folder has no summary.
 
@@ -435,15 +435,15 @@ class Inputs:
     figure_units: pd.DataFrame = field(default_factory=pd.DataFrame)
 
 
-def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
+def _load_day(run_dir: Path, animal: str, date: str) -> mpfc_design.PreparedDay:
     """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
     which refuses a file of another format), made ready as its models were
-    (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
+    (the support rule on the epochs' baselines, ``design.prepare_day``)."""
     stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
-    return ms.prepare_day(stored["day"])
+    return mpfc_design.prepare_day(stored["day"])
 
 
-def _reaching_by_epoch(day: ms.PreparedDay) -> dict[str, pd.Series]:
+def _reaching_by_epoch(day: mpfc_design.PreparedDay) -> dict[str, pd.Series]:
     """Each kind's events that reach a row of the day, per epoch
     (``event_rasters.events_reaching_by_epoch``)."""
     return {
@@ -530,7 +530,7 @@ def example_table(
 
 
 def make_example(
-    day: ms.PreparedDay,
+    day: mpfc_design.PreparedDay,
     row: pd.Series,
     summaries: Mapping[str, pd.DataFrame],
     residuals: pd.DataFrame,
@@ -1083,7 +1083,7 @@ def draw_heldout(
 ) -> None:
     """A held-out panel (f or h), a horizontal dot plot: a row per comparison
     of ``entries``, top to bottom, named at the axis' left, with a dot per
-    animal (its gain per held-out spike, ``mpfc_series_io.heldout_comparison``)
+    animal (its gain per held-out spike, ``io.heldout_comparison``)
     and the mean over the animals with its
     interval in black (``heldout_gain_panels.draw_animal_gain`` on its side),
     the gain on the symmetric log x axis ``axis`` with a dashed line at zero;

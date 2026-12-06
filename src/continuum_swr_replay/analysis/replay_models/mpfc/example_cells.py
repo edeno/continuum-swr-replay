@@ -11,7 +11,7 @@ event (``Q-kinds``), per cell:
    reach a row of its fit.
 2. **Patterns** (:data:`PATTERNS`, a cell can match several): a kernel
    "responds" when its simultaneous band excludes zero at some lag
-   (``mpfc_series_statistics.responding_cells``' ``call`` other than
+   (``summaries.responding_cells``' ``call`` other than
    ``none``); its peak is its value at the lag of its largest absolute value
    (``peak_times``' ``peak_value``, log rate change).
 

@@ -86,11 +86,42 @@ MOVED: dict[tuple[str, str], tuple[str, str]] = {
         )
         for name in ("Design", "DesignTerm", "Standardization", "_Built")
     },
+    # the mPFC series' mpfc_series.py split into models, design, fit and
+    # readings (2026-12-06)
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "MpfcModel"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.models",
+        "MpfcModel",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DayDesign"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.design",
+        "DayDesign",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DaySearch"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.fit",
+        "DaySearch",
+    ),
+    ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "DayFit"): (
+        "continuum_swr_replay.analysis.replay_models.mpfc.fit",
+        "DayFit",
+    ),
 }
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
-#: every name kept. Empty: no stored module has moved.
-MOVED_MODULES: dict[str, str] = {}
+#: every name kept.
+MOVED_MODULES: dict[str, str] = {
+    # the mPFC series' modules take the role names (2026-12-06)
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_rows": "continuum_swr_replay.analysis.replay_models.mpfc.rows",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_family": "continuum_swr_replay.analysis.replay_models.mpfc.family",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_stages": "continuum_swr_replay.analysis.replay_models.mpfc.stages",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison": "continuum_swr_replay.analysis.replay_models.mpfc.comparison",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks": "continuum_swr_replay.analysis.replay_models.mpfc.checks",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_simulation": "continuum_swr_replay.analysis.replay_models.mpfc.simulation",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_io": "continuum_swr_replay.analysis.replay_models.mpfc.io",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics": (
+        "continuum_swr_replay.analysis.replay_models.mpfc.summaries"
+    ),
+    "continuum_swr_replay.analysis.replay_models.mpfc.synthetic_days": "continuum_swr_replay.analysis.replay_models.mpfc.validation.synthetic_days",
+}
 
 
 class StoredClassError(ImportError):
