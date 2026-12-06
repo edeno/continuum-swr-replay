@@ -8,7 +8,7 @@ and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
 functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
-``summarize_plain_rates``; ``rate_series_comparison``: ``gain_summary``). This
+``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
@@ -32,7 +32,7 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   (``series_readings.as_ratio``): the reward on this visit, the highest
   point of each history curve and the kind model's first point;
 - :func:`heldout_values`: the held-out gains of Figure S4p's terms
-  (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
+  (``rate.comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
   ``SUPPLEMENT_HELDOUT_TERMS``).
 
@@ -61,6 +61,10 @@ import pandas as pd
 from continuum_swr_replay.analysis.replay_models.content.content_series_statistics import (
     LEAVING_CONTRAST_TIMES_S,
 )
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    HELDOUT_TERMS,
+    SUPPLEMENT_HELDOUT_TERMS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
@@ -69,10 +73,6 @@ from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     cell_rate_ratios,
     visits_at_risk_shares,
     window_rates,
-)
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    HELDOUT_TERMS,
-    SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
@@ -1417,7 +1417,7 @@ def ratio_values(run: RateRun) -> list[Value]:
 
 
 def heldout_values(run: RateRun) -> list[Value]:
-    """The held-out gain of each term of ``rate_series_comparison.HELDOUT_TERMS``,
+    """The held-out gain of each term of ``rate.comparison.HELDOUT_TERMS``,
     of the rival reading and of each variant of the joint model against it
     (``SUPPLEMENT_HELDOUT_TERMS``), for each kind: the mean over the animals
     of the animal fits' gains, its interval, the animals with a positive gain

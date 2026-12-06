@@ -21,15 +21,15 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
+from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate_statistics as vst,
 )
-from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+from continuum_swr_replay.analysis.replay_models.rate.checks import (
     series_checks,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE

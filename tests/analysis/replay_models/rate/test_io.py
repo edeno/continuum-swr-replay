@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-from continuum_swr_replay.analysis.replay_models.rate import series_io
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     clock_curves,
@@ -46,8 +46,8 @@ def test_a_stored_fit_reads_back_whole(sessions, tmp_path):
         cohort, model="B4", kind="SWR", settings=vr.VisitRateSettings(fit_by="day")
     )
     path = tmp_path / "fit.pkl"
-    records = series_io.save_fit(fit, path)
-    back = series_io.load_fit(path)
+    records = rate_io.save_fit(fit, path)
+    back = rate_io.load_fit(path)
     assert back.model == fit.model and back.kind == fit.kind
     assert back.settings == fit.settings
     assert back.animal_fit is not None
@@ -70,7 +70,7 @@ def test_a_file_that_is_not_a_stored_fit_is_refused(tmp_path):
     path = tmp_path / "other.pkl"
     pd.to_pickle({"format": 0}, path)
     with pytest.raises(ValueError, match="not a stored fit"):
-        series_io.load_fit(path)
+        rate_io.load_fit(path)
 
 
 def _stored(sessions, tmp_path):
@@ -79,7 +79,7 @@ def _stored(sessions, tmp_path):
         cohort, model="B0", kind="SWR", settings=vr.VisitRateSettings(fit_by="animal")
     )
     path = tmp_path / "fit.pkl"
-    series_io.save_fit(fit, path)
+    rate_io.save_fit(fit, path)
     return path
 
 
@@ -92,7 +92,7 @@ def test_a_fit_of_another_family_definition_is_refused(sessions, tmp_path):
     header["family_digest"] = "another"
     path.write_bytes(pickle.dumps(header) + body)
     with pytest.raises(ValueError, match="family"):
-        series_io.load_fit(path)
+        rate_io.load_fit(path)
 
 
 def test_a_fit_whose_class_moved_is_refused_with_a_message(sessions, tmp_path):
@@ -102,4 +102,4 @@ def test_a_fit_whose_class_moved_is_refused_with_a_message(sessions, tmp_path):
     # a pickle that names a class of a module that is gone
     path.write_bytes(pickle.dumps(header) + b"cno_such_module_now\nVisitRateFit\n.")
     with pytest.raises(ValueError, match="moved"):
-        series_io.load_fit(path)
+        rate_io.load_fit(path)

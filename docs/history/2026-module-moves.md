@@ -1750,3 +1750,23 @@ and those two scripts pass their `--behavior-cache-dir` down.
 | `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
 | `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
 | `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |
+
+## The rate series' modules named by their role, 2026-12-06
+
+In each series' folder (`analysis/replay_models/rate/`, `content/`, `mpfc/`) a file name says one
+role: `models.py` (the columns, the term keys, the table of models), `fit.py`, `readings.py` (what
+is read from one fit), `family.py` (the family's entry for the runner), `comparison.py` (the
+held-out comparison), `checks.py`, `simulation.py`, `io.py`. The rate series' modules moved whole
+(`git mv`); names and bodies are unchanged. `rate/visit_rate_statistics.py` keeps its name:
+`statistics` is a standard-library module that a module of the package may not shadow
+(`tests/repository/test_package_dir_shadows_no_stdlib.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/rate_series_family.py` | `analysis/replay_models/rate/family.py` |
+| `analysis/replay_models/rate/rate_series_comparison.py` | `analysis/replay_models/rate/comparison.py` |
+| `analysis/replay_models/rate/series_checks.py` | `analysis/replay_models/rate/checks.py` |
+| `analysis/replay_models/rate/simulated_response.py` | `analysis/replay_models/rate/simulation.py` |
+| `analysis/replay_models/rate/series_io.py` | `analysis/replay_models/rate/io.py` |
+| `tests/analysis/replay_models/rate/test_rate_series_comparison.py`, `test_rate_series_comparison_unchanged.py` | `test_comparison.py`, `test_comparison_unchanged.py` |
+| `tests/analysis/replay_models/rate/test_series_checks.py`, `test_simulated_response.py`, `test_series_io.py` | `test_checks.py`, `test_simulation.py`, `test_io.py` |

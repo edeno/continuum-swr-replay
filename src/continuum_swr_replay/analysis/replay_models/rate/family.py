@@ -42,13 +42,13 @@ from ..series_runner import (
     lazy,
     stage_scripts,
 )
+from . import comparison as rsc
 from . import event_kind_model as ekm
 from . import event_rasters as er
 from . import event_rule_drop as erd
+from . import io as rate_io
 from . import plain_rates as pr
-from . import rate_series_comparison as rsc
-from . import series_io
-from . import simulated_response as sr
+from . import simulation as sr
 from . import visit_rate as vr
 from . import visit_rate_statistics as vst
 
@@ -131,7 +131,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
 def simulated_cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     """The cohort piece of a simulated response: every kind's cohort rows of
     one animal made from events drawn on its real visits
-    (``simulated_response.simulated_cohort``), the bins' rooms, the drawn
+    (``simulation.simulated_cohort``), the bins' rooms, the drawn
     events' durations, and the planted truth (``truth/<animal>.parquet``).
     No real event is read."""
     tables = vt.load_tables()
@@ -189,14 +189,14 @@ def write_cohorts(
 ) -> list[Path]:
     """Store one animal's cohort of every kind of the run: the two rates'
     rows (``rate``: ``"SWR"`` and ``"No SWR"`` -> session key -> CohortRows),
-    the kind model's rows made from them (``series_io.kind_cohort_from``),
+    the kind model's rows made from them (``rate_io.kind_cohort_from``),
     and with a rate kind's the bins' rooms and the events' durations
     (``durations``: session key -> kind -> durations)."""
     by_kind = {
         "swr": rate["SWR"],
         "no_swr": rate["No SWR"],
         "kind": {
-            key: series_io.kind_cohort_from(rate["SWR"][key], rate["No SWR"][key])
+            key: rate_io.kind_cohort_from(rate["SWR"][key], rate["No SWR"][key])
             for key in rate["SWR"]
         },
     }
@@ -377,25 +377,25 @@ FAMILIES["rate"] = Family(
     lambda: sr.SCENARIOS,
     lambda: rate_series_root(),
     "visit_rate_series",
-    "simulated_response.draw_session",
-    "events drawn forward on the real visits from a planted truth (simulated_response)",
+    "simulation.draw_session",
+    "events drawn forward on the real visits from a planted truth (simulation)",
     ("weak_prior_sd", "axis_constant_s", "history_axis_constant_s"),
     # the rate's table and the variants of its joint model; the kind model
     # has the table's models only
     kind_models=lambda kind: ekm.KIND_MODELS if kind == "kind" else vr.ALL_MODELS,
     plan_models=lambda: vr.ALL_MODELS,
     heldout=lambda: rsc.RATE,
-    load_fit=series_io.load_fit,
+    load_fit=rate_io.load_fit,
     scripts=stage_scripts("rate"),
     compared_models=lambda: rsc.RATE.compared_models(),
     fit=rate_fit,
     depends_on=heldout_parents,
     fit_record=fit_statuses,
-    save_fit=series_io.save_fit,
+    save_fit=rate_io.save_fit,
     reading_tables=reading_tables,
     summaries=summaries,
     checks=lazy(
-        "continuum_swr_replay.analysis.replay_models.rate.series_checks",
+        "continuum_swr_replay.analysis.replay_models.rate.checks",
         "series_checks",
     ),
     check_tables=lambda: ("time_rescaling", "residuals", "visit_influence"),

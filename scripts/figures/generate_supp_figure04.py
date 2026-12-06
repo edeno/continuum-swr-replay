@@ -77,14 +77,14 @@ The summary panels follow:
         well number is the same place in every animal's rig
         (``docs/rate_series.md``, "The well").
     i — prediction of held-out visits by the variants of the joint model
-        (``rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS``): the gain of
+        (``rate.comparison.SUPPLEMENT_HELDOUT_TERMS``): the gain of
         each variant against ``joint`` (the uncertainty slope,
         ``joint:unc``; the value as a smooth in place of its straight line,
         ``joint:value-smooth``; the slope on the log evidence count,
         ``joint:evidence``), in nats per held-out event, No SWR then SWR, a
         dot per animal and the mean over the animals with its interval, on
         panel p's axis and from its held-out stage
-        (``rate_series_comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not
+        (``rate.comparison.heldout_tables``, ``draw_term_gains``); a variant the stage did not
         score (a run made before 2026-12-03) keeps its place and label with
         nothing drawn.
 
@@ -125,7 +125,7 @@ Figure 4d's model cell and 4h to j before), drawn by
     n — reward on earlier visits, by visits back.
     o — over the session, by the visit number, to visit 180.
     p — prediction of held-out visits across the page's width: each term's
-        gain (``rate_series_comparison.HELDOUT_TERMS``), in nats per held-out
+        gain (``rate.comparison.HELDOUT_TERMS``), in nats per held-out
         event, No SWR then SWR, a dot per animal and the mean over the
         animals with its interval, read from the run's held-out stage.
 
@@ -152,13 +152,13 @@ from matplotlib.transforms import ScaledTranslation
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
-    choose_example_session,
-)
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     HELDOUT_TERMS,
     SUPPLEMENT_HELDOUT_TERMS,
     read_rate_heldout,
+)
+from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
+    choose_example_session,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
     series_run,

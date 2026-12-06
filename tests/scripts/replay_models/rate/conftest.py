@@ -13,7 +13,7 @@ import pytest
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_family as rate_family,
+    family as rate_family,
 )
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp

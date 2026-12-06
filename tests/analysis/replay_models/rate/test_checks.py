@@ -16,16 +16,16 @@ import pytest
 
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
-    GRID_HAZARD_KEYS,
-    TIME_RESCALING_KEYS,
-)
-from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+from continuum_swr_replay.analysis.replay_models.rate.checks import (
     REWARD_STATE,
     ResidualAxis,
     fitted_bins,
     residual_table,
     series_checks,
+)
+from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+    GRID_HAZARD_KEYS,
+    TIME_RESCALING_KEYS,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import VALUE
 from tests.support._event_history_simulation import (
@@ -331,7 +331,7 @@ def _hand_rows() -> pd.DataFrame:
 
 
 def _axis_of(rows: pd.DataFrame, name: str):
-    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+    from continuum_swr_replay.analysis.replay_models.rate.checks import (
         residual_axes,
     )
 
@@ -348,7 +348,7 @@ def test_the_end_of_an_event_in_a_bin_is_an_axis():
     events 4 ms apart, the second history only of the bins after it). Each
     end
     is that of a past event, its first at-risk instant less its lag."""
-    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+    from continuum_swr_replay.analysis.replay_models.rate.checks import (
         END_IN_BIN,
     )
 
@@ -519,13 +519,13 @@ def test_the_true_history_model_passes_under_continuous_time_draws(seed):
     beyond its band in 0.56, the z mean +9.0, beyond 3 in 98 of 100; that
     mutant fails this test on each seed."""
     from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
-    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
-        time_rescaling_check,
-    )
-    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+    from continuum_swr_replay.analysis.replay_models.rate.checks import (
         END_IN_BIN,
         residual_axes,
         residual_table,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling_check,
     )
     from tests.support._continuous_time_simulation import (
         continuous_cohort,
@@ -595,12 +595,12 @@ def test_the_true_cross_kind_history_passes_under_continuous_time_draws(seed):
     edge (an end inside the bin is not yet history), with ``other_kind`` z
     of +14.8 to +17.6 on these seeds."""
     from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
-    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
-        time_rescaling_check,
-    )
-    from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+    from continuum_swr_replay.analysis.replay_models.rate.checks import (
         END_IN_BIN,
         residual_axes,
+    )
+    from continuum_swr_replay.analysis.replay_models.rate.model_checks import (
+        time_rescaling_check,
     )
     from tests.support._continuous_time_simulation import (
         continuous_cohort,

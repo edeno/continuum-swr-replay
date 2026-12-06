@@ -49,7 +49,7 @@ coefficient). Nothing is fitted here.
         (``series_figure_standards.draw_value_cell``).
     e — prediction of held-out data by the terms a to d test (the lead,
         2026-12-04): the rate models' clustering of a kind and the other
-        kind's events (``rate_series_comparison.FIGURE6_HELDOUT_TERMS``,
+        kind's events (``rate.comparison.FIGURE6_HELDOUT_TERMS``,
         held-out visits; ``rate_series_panels.draw_heldout``) and the content
         model's previous event (``content_series_comparison.FIGURE6_HELDOUT_ENTRIES``,
         held-out events; ``draw_heldout_entries``), each family in its own
@@ -92,7 +92,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
     FIGURE6_HELDOUT_ENTRIES,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     FIGURE6_HELDOUT_TERMS,
     read_rate_heldout,
 )
@@ -187,7 +187,7 @@ def read_inputs(
     :data:`CONTENT_TABLES` (``series_comparison.series_run``) with
     :data:`CONTENT_RATE_TABLES` from ``rates_dir``'s ``summaries/`` (None:
     the content run's), and each run's held-out gains of panel e
-    (``rate_series_comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
+    (``rate.comparison.FIGURE6_HELDOUT_TERMS`` from the rate run's
     held-out stage ``rate_heldout``, whose run must have the same fits;
     ``content_series_comparison.FIGURE6_HELDOUT_ENTRIES`` from the content
     run's held-out stage ``content_heldout``), as two mappings: both runs

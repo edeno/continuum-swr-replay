@@ -738,7 +738,7 @@ MODELS: dict[str, SeriesModel] = sf.series_models(
 )
 
 #: The variants of the joint model (``series_form.variant``), alternative
-#: models compared against it (``rate_series_comparison``), not models of
+#: models compared against it (``comparison``), not models of
 #: :data:`MODELS`, by name:
 #:
 #: - ``joint:unc``: the joint model with the uncertainty slope, in its place

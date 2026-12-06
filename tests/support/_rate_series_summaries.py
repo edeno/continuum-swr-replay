@@ -612,7 +612,7 @@ HELDOUT_SETTINGS = "folds5_block5_held_modelsx"
 
 
 def heldout_scores() -> pd.DataFrame:
-    """Held-out scores of every compared model (``rate_series_comparison``)
+    """Held-out scores of every compared model (``rate.comparison``)
     at the animal unit, in the columns ``heldout_scores`` writes: one session,
     5 folds of 10 held-out events each. A model with ``n`` terms has the
     log likelihood ``-100 + 0.01 n (i + 1) (k + 1)`` in each fold, for animal
@@ -620,7 +620,7 @@ def heldout_scores() -> pd.DataFrame:
     positive and differs by animal and kind. Every unit also has a day
     fit, which the figure must not draw."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        rate_series_comparison as rsc,
+        comparison as rsc,
     )
 
     rows = []

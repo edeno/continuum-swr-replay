@@ -93,7 +93,7 @@ def drawn(figure):
 
 def _rates(figure):
     """The made-up rate tables with h's held-out gains."""
-    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    from continuum_swr_replay.analysis.replay_models.rate.comparison import (
         heldout_tables,
     )
 
@@ -219,7 +219,7 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     """h: the subset of the rate series' terms, in the text's order (timing,
     then reward), drawn as S4p draws its terms (a dot per animal and kind)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        rate_series_comparison as rsc,
+        comparison as rsc,
     )
 
     assert figure.FIGURE3_HELDOUT_TERMS is rsc.FIGURE3_HELDOUT_TERMS

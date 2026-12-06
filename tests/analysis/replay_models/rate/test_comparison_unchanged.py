@@ -6,7 +6,7 @@ The expected tables (``data/heldout_aed5a2ea/*.parquet``) were made once by
 ``replay_models/series_comparison.py`` existed), with::
 
     PYTHONPATH=src JAX_PLATFORMS=cpu python -c "from tests.analysis.\\
-    replay_models.rate.test_rate_series_comparison_unchanged import \\
+    replay_models.rate.test_comparison_unchanged import \\
     write_baseline; write_baseline()"
 
 The cohort: four synthetic sessions of one animal on two days (25 visits
@@ -29,7 +29,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._visit_rate_cohorts import planted_cohort

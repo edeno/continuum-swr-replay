@@ -2,12 +2,12 @@
 
 Every number these functions give is a SIMULATION number: each data set is a
 run of the rate series runner with a simulated response
-(``--response simulated:<scenario>:<seed>``, ``simulated_response``), whose
+(``--response simulated:<scenario>:<seed>``, ``simulation``), whose
 planted truth is stored beside it (``truth/<animal>.parquet``). Nothing is
 fitted here: the functions read a run's stored readings (``readings/<piece>/``,
 the two rates and the kind given an event) and its summaries over the animals
 (``summaries/``), and join them to the truth. The truth is that of the planted
-hazard before the event rule (``simulated_response.TRUTH_OF``).
+hazard before the event rule (``simulation.TRUTH_OF``).
 
 The measures (D4: both), each per scenario, model, kind, unit of the fit and
 term, never pooled over models; ``n`` counts data sets x units (a unit's

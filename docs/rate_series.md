@@ -107,7 +107,7 @@ uncertainty within a session on the fifth draft's rows, a diagnostic count). `Q-
 `series_form.series_models` leaves the terms that only they add out of `joint`). Three variants of `joint`
 (`visit_rate.VARIANTS`, built by `series_form.variant`; `ALL_MODELS` holds the table and the variants), each
 compared with `joint` on held-out data (`series_comparison.variant_comparisons`,
-`rate_series_comparison.SUPPLEMENT_HELDOUT_TERMS`):
+`rate.comparison.SUPPLEMENT_HELDOUT_TERMS`):
 
 | Variant | Against `joint` | Question |
 | --- | --- | --- |
@@ -560,9 +560,9 @@ are counts and correlations of the design, not results.
 
 The harness (the folds, the loop over folds, the rule for a gain, the summaries) is
 `analysis/replay_models/series_comparison.py`, shared with the content series;
-`rate/rate_series_comparison.py` is the rate series' part (`RATE`).
+`rate/comparison.py` is the rate series' part (`RATE`).
 
-`analysis/replay_models/rate/rate_series_comparison.py` gives each model's held-out log likelihood in
+`analysis/replay_models/rate/comparison.py` gives each model's held-out log likelihood in
 each unit (an animal or a day) and kind, and from it the gains a reader needs to judge each term
 (`COMPARISONS`). A gain is the larger model's held-out log likelihood less the smaller model's: a
 positive gain means the larger model predicts the held-out bins better. Each gain is the gain of one
@@ -692,7 +692,7 @@ day holds its animal's fit on the fold's training rows. Until 2026-12-02 a fold'
 full-data fit's values, to save steps. The fitter does not let such a start hold a curve flat against the
 training rows (a warm start that ends at the upper bound with the score rising toward it is rejected and the
 grid is searched, `sessions._choose_penalties`), and on the pinned cohort the two starts give the same gains to
-1.6e-9 (`test_rate_series_comparison_unchanged.py`); the start was removed so that the claim does not rest on
+1.6e-9 (`test_comparison_unchanged.py`); the start was removed so that the claim does not rest on
 that rule (the mPFC family's review found the leak in a search without it). `n_curves_reml_in_unit_fit` counts the curves
 whose penalty REML chose in the unit's own fold fit (0 at a day under both settings).
 
@@ -817,7 +817,7 @@ gam(is_swr ~ <terms>, family = binomial)
 
 ## Goodness of fit
 
-`analysis/replay_models/rate/series_checks.py` (`series_checks(fit, cohort)`) gives, for every unit
+`analysis/replay_models/rate/checks.py` (`series_checks(fit, cohort)`) gives, for every unit
 of a fit of a model of the series, the time-rescaling test over the at-risk time of the unit's visits
 joined end to end (no discrete-time correction) and the
 residuals (observed less expected event starts) in cells along each covariate of the series
@@ -930,7 +930,7 @@ counts.
   the stored fit with the penalties held
   ([design/regression_fitter.md](design/regression_fitter.md), "Influence").
 
-`rate/series_checks.py` binds these checks to a fit of the rate series
+`rate/checks.py` binds these checks to a fit of the rate series
 (`series_checks(fit, cohort)`, the fit and the cohort rows it was made from):
 for every unit of the fit, one row of the time-rescaling test, and the
 residuals along the series' covariates (the two clocks, also split by the
@@ -944,7 +944,7 @@ term the model lacks is seen. The cells are the curve tables' cells where the
 series has a grid.
 
 How to read the residual tables (simulation, 200 data sets of a fitted correct
-model; the numbers are in the docstring of `series_checks.py`): the cells
+model; the numbers are in the docstring of `rate/checks.py`): the cells
 are under-dispersed (mean squared standardized residual about 0.85), because
 the fit estimates the levels the cells sum over, so fewer than 5 % of the
 cells are beyond +/- 1.96 and the shares of different axes are not
@@ -1028,7 +1028,7 @@ How to read it:
 - The rule before 2026-11-30 (history at the bins' left edges) fails clearly
   where the kernel is strong at lag 0 (0.495 to 0.930); with a weak kernel
   or the 4 ms dead time it is not seen by the KS statistic. The slow test
-  `test_series_checks.py::test_the_true_history_model_passes_under_continuous_time_draws`
+  `test_checks.py::test_the_true_history_model_passes_under_continuous_time_draws`
   pins the present rule on three continuous-time sessions (`a` = 1.5): the KS
   statistic and the end-bin cell, which that older rule fails on each seed (its
   end-bin z had mean +9.0 over 100 sessions, against -0.53 for the present
@@ -1061,7 +1061,7 @@ the `other_kind` cell does, on each session at `b` = 2.0. As for the
 self-kernel, the true model's form is above the nominal KS share where the
 kernels are strong (0.105 and 0.125): the kernel is held over the bin. The
 slow test
-`test_series_checks.py::test_the_true_cross_kind_history_passes_under_continuous_time_draws`
+`test_checks.py::test_the_true_cross_kind_history_passes_under_continuous_time_draws`
 pins the rule at `r, a, b` = 0.3, 0.0, 2.0 on three of these sessions.
 
 
@@ -1138,7 +1138,7 @@ folder, `<data root>/replay_content/models_rate_series/<run id>__response-<respo
 `$CSR_PROCESSED_DATA_DIR` (see the development guide).
 
 THE RESPONSE. `--response simulated:<scenario>:<seed>` fits events drawn forward in time on the real
-visits from a planted truth (`simulated_response`): in each visit, through its bins, the two kinds start
+visits from a planted truth (`rate.simulation`): in each visit, through its bins, the two kinds start
 at a rate that is a baseline, an arrival curve, the reward, the planted effects of the visit covariates, a
 visit term and the history of the visit's drawn events (smooth kernels through the band values, a visit
 SD and event durations of each animal and kind from the nuisance-structure study), drawn on the 2 ms
@@ -1168,8 +1168,8 @@ differ only where their rates differ.
 
 No scenario plants a well effect: each well's level and their SD have the truth 0, so that the
 measures count how often a level looks real with nothing planted. The scenarios are
-`simulated_response.SCENARIOS`: `nothing_planted`; `all_planted` (the effect of every term of the joint model, so not the uncertainty,
-at a rate ratio of 1.25, both kinds; `simulated_response.JOINT_EFFECTS`); `alone_<term>` (one effect; the rows of the confusion
+`rate.simulation.SCENARIOS`: `nothing_planted`; `all_planted` (the effect of every term of the joint model, so not the uncertainty,
+at a rate ratio of 1.25, both kinds; `rate.simulation.JOINT_EFFECTS`); `alone_<term>` (one effect; the rows of the confusion
 table); `nothing_planted_no_event_rule` and `all_planted_no_event_rule`; `kind_difference` (the joint model's effects
 for SWR only, so that the difference between the kinds and the kind model's terms have a truth); and
 `nothing_planted_independent` and `all_planted_independent` (no history and no visit term; not in the
@@ -1361,7 +1361,7 @@ checked on simulated data, so `make release-check` fails if the manuscript cites
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points
 (`rate.CURVES`, with the reason for each set): places to read a curve, not analysis windows; the bounds are
 those of the simultaneous band. The held-out terms of S4p (Figure 4j until the figures were regrouped on 2026-12-04) are declared once
-(`rate_series_comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
+(`rate.comparison.HELDOUT_TERMS`; the variants of `joint` against `joint` in
 `SUPPLEMENT_HELDOUT_TERMS`, for the supplement), for the figure and the summary; Figure 3h and Figure 6e
 (Figure 5e until 2026-12-04) draw the terms their text tests (`FIGURE3_HELDOUT_TERMS`, `FIGURE6_HELDOUT_TERMS`). Two numbers the text will need are
 not in a stored table yet: the event rule's drop over the animals (`event_rule_drop.drop_over_animals`, to be

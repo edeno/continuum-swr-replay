@@ -29,13 +29,13 @@ from matplotlib.axes import Axes
 from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    HELDOUT_TERMS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import ALL_VISITS
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    HELDOUT_TERMS,
-)
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
     WELL_LEVEL_ESTIMANDS,
 )
@@ -709,7 +709,7 @@ def draw_heldout(
     terms: Sequence[tuple[str, str]] = HELDOUT_TERMS,
 ) -> None:
     """Each term of ``terms`` (by default :data:`HELDOUT_TERMS`, S4p; a
-    figure's subset, ``rate_series_comparison.FIGURE3_HELDOUT_TERMS``,
+    figure's subset, ``rate.comparison.FIGURE3_HELDOUT_TERMS``,
     ``FIGURE6_HELDOUT_TERMS``), No SWR then SWR, a dot per animal at its
     gain per held-out event in the kind's color and the mean over the
     animals with its interval in black (:func:`draw_term_gains`), on the

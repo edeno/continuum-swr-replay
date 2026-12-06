@@ -1430,6 +1430,18 @@ Synthetic recording days for the mPFC series' tests and its check against mgcv (
 
 `day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/checks.py`
+
+The goodness-of-fit checks of a fitted model of the visit rate series.
+
+`SeriesChecks`, `fitted_bins`, `ResidualAxis`, `residual_axes`, `residual_table`, `series_checks`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/comparison.py`
+
+The held-out log likelihood of the models of the rate series, and the gains.
+
+`compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`, `heldout_tables`, `read_rate_heldout`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/event_history.py`
 
 The event-history terms of the visit rate series (``B5``, ``B6``).
@@ -1454,11 +1466,23 @@ The drop of the rate before leaving that the event rule alone gives.
 
 `bin_rooms`, `event_durations`, `lost_share`, `expected_drop`, `drop_over_animals`, `drop_contrast`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/family.py`
+
+The rate series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/rate/``) run.
+
+`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/forward_draw.py`
 
 Non-local events of the two kinds drawn forward in time, on the decode's 2 ms grid, with history and a shared risk set.
 
 `Planted`, `lognormal_duration`, `quantile_duration`, `draw_events`
+
+### `src/continuum_swr_replay/analysis/replay_models/rate/io.py`
+
+What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
+
+`family_digest`, `rate_fit_family`, `save_fit`, `load_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/rate/model_checks.py`
 
@@ -1472,31 +1496,7 @@ Plain rates of each kind: events per at-risk second inside the well visits.
 
 `session_counts`, `plain_rates`, `summarize_plain_rates`, `observed_rates`, `summarize_observed_rates`, `window_rates`, `cell_rate_ratios`, `visits_at_risk_shares`
 
-### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_comparison.py`
-
-The held-out log likelihood of the models of the rate series, and the gains.
-
-`compared_models`, `score_rows`, `heldout_rows`, `heldout_gains`, `gain_summary`, `heldout_tables`, `read_rate_heldout`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/rate_series_family.py`
-
-The rate series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["rate"]``, registered here) and its own stages, which its scripts (``scripts/replay_models/rate/``) run.
-
-`design_cohort`, `rate_fit`, `cohort_piece`, `simulated_cohort_piece`, `write_cohorts`, `reading_tables`, `drop_table`, `rates_piece`, `summaries`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/series_checks.py`
-
-The goodness-of-fit checks of a fitted model of the visit rate series.
-
-`SeriesChecks`, `fitted_bins`, `ResidualAxis`, `residual_axes`, `residual_table`, `series_checks`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/series_io.py`
-
-What a runner of the visit rate series needs beside the models: a fit on disk, and the rows of the kind model from the two kinds' cohort rows.
-
-`family_digest`, `rate_fit_family`, `save_fit`, `load_fit`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/simulated_response.py`
+### `src/continuum_swr_replay/analysis/replay_models/rate/simulation.py`
 
 A simulated response for the rate series: events of both kinds drawn forward in time on the real visits, with a planted truth.
 

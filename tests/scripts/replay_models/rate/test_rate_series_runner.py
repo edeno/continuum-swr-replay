@@ -17,10 +17,10 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_family as rate_family,
+    family as rate_family,
 )
-from continuum_swr_replay.analysis.replay_models.rate import series_io
-from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
+from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
@@ -71,7 +71,7 @@ def test_the_chain_reads_back_what_the_fit_in_memory_gives(simulated, tmp_path):
                     table.reset_index(drop=True),
                     check_dtype=False,
                 )
-            stored_fit = series_io.load_fit(
+            stored_fit = rate_io.load_fit(
                 sp.fit_path(run_dir, "j16", kind, "B2", fit_by)
             )
             np.testing.assert_array_equal(
@@ -339,7 +339,7 @@ def test_a_planted_effect_is_in_the_stored_truth(simulated, tmp_path):
     assert (truths["nothing_planted"] == 0).all()
     assert truths["alone_drift"].abs().max() > 0.1
     # the draws differ (that the data carry the planted effect is tested
-    # with a large draw: test_simulated_response)
+    # with a large draw: test_simulation)
     counts = [
         sum(
             c.counts["events_selected"]
@@ -394,10 +394,10 @@ def test_the_day_fits_hold_the_penalties_of_the_animal_fit_of_the_run(
     fit_script.main(["fit", "--run-dir", str(run_dir)])
     for kind in ("swr", "kind"):
         for animal in ("chimi", "j16"):
-            stored = series_io.load_fit(
+            stored = rate_io.load_fit(
                 sp.fit_path(run_dir, animal, kind, "B2", "animal")
             )
-            day = series_io.load_fit(sp.fit_path(run_dir, animal, kind, "B2", "day"))
+            day = rate_io.load_fit(sp.fit_path(run_dir, animal, kind, "B2", "day"))
             (record,) = stored.records
             chosen = {
                 curve: entry["log_penalty"]
@@ -651,7 +651,7 @@ def test_the_fit_stage_can_skip_the_collinearity_record(simulated, tmp_path):
             path = sp.fit_path(run_dir, "chimi", "swr", "B2", fit_by)
             sidecar = json.loads(path.with_suffix(".provenance.json").read_text())
             assert sidecar["collinearity"] == choice
-            stored[choice, fit_by] = series_io.load_fit(path)
+            stored[choice, fit_by] = rate_io.load_fit(path)
     for fit_by in ("animal", "day"):
         full, bare = stored["measure", fit_by], stored["skip", fit_by]
         for a, b in zip(full.records, bare.records, strict=True):

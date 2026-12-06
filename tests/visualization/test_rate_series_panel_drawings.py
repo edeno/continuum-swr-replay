@@ -22,7 +22,7 @@ from continuum_swr_replay.analysis.replay_models import (
     series_run_reader as reader,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rsc,
+    comparison as rsc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,

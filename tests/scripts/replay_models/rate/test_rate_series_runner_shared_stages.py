@@ -16,11 +16,11 @@ import pandas as pd
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ekm
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_family as rate_family,
+    family as rate_family,
 )
-from continuum_swr_replay.analysis.replay_models.rate import series_io
+from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.series_checks import (
+from continuum_swr_replay.analysis.replay_models.rate.checks import (
     series_checks,
 )
 from continuum_swr_replay.runs import series_pieces as sp
@@ -79,7 +79,7 @@ def _old_fit_piece(plan, piece, run_dir):
         seconds = time.perf_counter() - clock
         path = sp.fit_path(run_dir, piece.animal, piece.kind, piece.model, fit_by)
         path.parent.mkdir(parents=True, exist_ok=True)
-        series_io.save_fit(fit, path)
+        rate_io.save_fit(fit, path)
         rs.provenance(
             plan,
             piece,
@@ -103,7 +103,7 @@ def _old_read_piece(plan, piece, run_dir):
     sp.require_source(
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), path
     )
-    fit = series_io.load_fit(path)
+    fit = rate_io.load_fit(path)
     rows = sp.cohort_path(run_dir, piece.animal, piece.kind)
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), rows)
     cohort = pd.read_pickle(rows)["cohort"]
@@ -154,7 +154,7 @@ def _old_checks_piece(plan, piece, run_dir):
         run_dir, sp.Piece("fit", piece.animal, piece.kind, piece.model), fit_file
     )
     sp.require_source(run_dir, sp.Piece("cohort", piece.animal), cohort_file)
-    fit = series_io.load_fit(fit_file)
+    fit = rate_io.load_fit(fit_file)
     cohort = pd.read_pickle(cohort_file)["cohort"]
     checks = series_checks(fit, cohort)
     outputs = []

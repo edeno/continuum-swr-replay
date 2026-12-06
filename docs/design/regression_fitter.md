@@ -747,8 +747,8 @@ fitter's, for every model family:
   rows of one of its sessions (the session's own baseline copy and the other coefficients);
   a coefficient the record lists as left out is read as 0, and any other coefficient that is
   not finite is an error. Each family's `log_likelihood(y, eta, aux)` is each row's full log
-  probability. The rate series' held-out score (`rate_series_comparison.score_rows`) and its
-  checks (`series_checks.fitted_bins`) read both.
+  probability. The rate series' held-out score (`rate.comparison.score_rows`) and its
+  checks (`rate.checks.fitted_bins`) read both.
 - *Names.* `terms.term_name` and `terms.design_names` name every kind of term as
   `build_design` names its design terms; `terms.with_penalty` gives a term at another
   penalty; `Design.column_terms` gives each coefficient's design term;
@@ -1606,7 +1606,7 @@ runner `run_simulations.py` and the declared-penalty scenario list
 `simulate_declared_penalty.py` (both in `scripts/checks/`), with their tests and fixed-seed fixtures,
 were retired on 2026-12-05 (`docs/history/2026-12-retired-model-families.md`). The
 series are simulated by their own runners, on the real rows and by the real fit: the rate
-series by `replay_models/rate/simulated_response.py` and `forward_draw.py`, the content
+series by `replay_models/rate/simulation.py` and `forward_draw.py`, the content
 series by `replay_models/content/content_series_simulation.py`, the mPFC series by
 `replay_models/mpfc/mpfc_series_simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The

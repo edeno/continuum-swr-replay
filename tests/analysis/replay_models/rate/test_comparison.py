@@ -30,7 +30,7 @@ from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (

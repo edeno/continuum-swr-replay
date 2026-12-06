@@ -1,6 +1,6 @@
 """The held-out comparison of a series' models: one harness for every family.
 
-The rate series (``rate.rate_series_comparison``) and the content series
+The rate series (``rate.comparison``) and the content series
 (``content.content_series_comparison``) compare their models the same way.
 This module holds what does not depend on the family; a family supplies its
 part through a :class:`HeldoutFamily`.

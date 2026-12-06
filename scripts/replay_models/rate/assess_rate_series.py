@@ -7,12 +7,12 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
 - ``heldout``: per animal, rate kind, unit of the fit and fold, the held-out
   log likelihood of each model in each unit and session of the fold
   (``series_comparison.heldout_fold_scores`` on
-  ``rate_series_comparison.RATE``), with the settings ``--n-folds`` (default
+  ``comparison.RATE``), with the settings ``--n-folds`` (default
   5), ``--block-visits`` (default 5 visits, the lead's decision; ``none`` for
   one part of each session per fold) and ``--penalties`` (``reml``, default,
   the lead's decision C13, or ``held``). The models are ``--models``
   (default: every model a gain reads,
-  ``rate_series_comparison.compared_models``: the series and the joint
+  ``comparison.compared_models``: the series and the joint
   model's drop-one models). Under ``reml`` a fold's fit reads no full-data
   fit (its penalties are chosen on its training rows alone). Under ``held``
   each model's full-data animal fit, whose penalties the folds hold, is the
@@ -31,7 +31,7 @@ Commands (each runs the pieces of one stage, as ``fit_rate_series.py``):
   ``series_comparison``).
 - ``checks``: per animal, rate kind, model and unit, the time-rescaling test,
   the residual tables and the influence of each well visit
-  (``series_checks.series_checks``) of the stored fit on the stored cohort
+  (``checks.series_checks``) of the stored fit on the stored cohort
   rows: ``checks/<piece>/{time_rescaling,residuals,visit_influence}.parquet``.
 - ``checks_summary``: every piece's checks in one table each:
   ``checks/summary/``.

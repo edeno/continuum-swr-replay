@@ -18,7 +18,7 @@ from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     heldout_tables,
 )
 from continuum_swr_replay.visualization.palettes import COLORS

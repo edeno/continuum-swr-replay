@@ -11,7 +11,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-from continuum_swr_replay.analysis.replay_models.rate import simulated_response as sr
+from continuum_swr_replay.analysis.replay_models.rate import simulation as sr
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.event_history import (
     OTHER_KIND_LAGS,

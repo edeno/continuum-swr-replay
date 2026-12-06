@@ -41,7 +41,7 @@ from tests.support._rate_series_summaries import (
 
 @pytest.fixture(scope="module")
 def tables():
-    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    from continuum_swr_replay.analysis.replay_models.rate.comparison import (
         heldout_tables,
     )
 

@@ -385,7 +385,7 @@ each curve's stiffness by REML, and a day's fit holds its animal's. The old rate
 history models, the SWR-contrast and uncertainty rate models) were retired on
 2026-11-29 (`docs/history/2026-module-moves.md`). See
 [docs/rate_series.md](rate_series.md) for the models and their point-process checks
-(`rate/model_checks.py`, bound to a fit of the series by `rate/series_checks.py`), and
+(`rate/model_checks.py`, bound to a fit of the series by `rate/checks.py`), and
 [docs/content_series.md](content_series.md) for the content series. Both series are launched by
 `scripts/replay_models/launch_series.py`.
 
@@ -550,7 +550,7 @@ Each builder's statistics:
   (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
   (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
   (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
-  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/rate_series_comparison.py`:
+  one cell over another, `cell_rate_ratios`), the held-out gains (`rate/comparison.py`:
   `gain_summary`), and a stored summary on the log scale read as a ratio and a curve's highest point
   (`series_readings.py`: `as_ratio`, `curve_peak`). The content series' values
   (`reported/behavior/content_series.py`) are read the same way from the content run, with the observed

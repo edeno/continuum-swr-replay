@@ -627,7 +627,7 @@ def heldout_tables(
 ) -> dict[str, pd.DataFrame]:
     """The gains of the comparisons of ``terms`` whose two models the scores
     hold, in each animal
-    unit (``rate_series_comparison.heldout_gains``) and over the animals
+    unit (``comparison.heldout_gains``) and over the animals
     (``gain_summary``). A comparison of a model the run did not score (a
     variant of the joint model in a run made before 2026-12-03) has no row:
     panel j refuses its term, the supplement's held-out panel draws it
@@ -641,7 +641,7 @@ def heldout_tables(
     n_draws, seed : int
         The held-out run's (``run.json``), for ``gain_summary``.
     terms : sequence of (str, str)
-        Each term's label and comparison (``rate_series_comparison``'s
+        Each term's label and comparison (``comparison``'s
         ``HELDOUT_TERMS``, S4p's; ``SUPPLEMENT_HELDOUT_TERMS``, S4i's).
 
     Returns

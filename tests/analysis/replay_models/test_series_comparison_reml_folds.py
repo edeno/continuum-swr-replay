@@ -19,7 +19,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._visit_rate_cohorts import planted_cohort
