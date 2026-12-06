@@ -1548,3 +1548,21 @@ reports' identical detector label became one function in the module they share. 
 | `THREAD_VARIABLES`, `available_cpus`, `worker_thread_environ`, `environment_holding`, `cuda_cluster` | `scripts/detection/run_memoryless_detection.py` | `runs/gpu_cluster.py` |
 | `TestWorkerThreads`, `TestWorkerXlaFlags` | `tests/scripts/detection/test_run_memoryless_detection.py` | `tests/runs/test_gpu_cluster.py` |
 | `_label` (identical in both reports; now `label`) | `scripts/detector_comparison/report_event_features.py`, `report_inventory_comparison.py` | `analysis/detector_comparison/report_inputs.py` |
+
+## The state-evidence runner leaves the scripts, 2026-12-05
+
+`scripts/event_evidence/run_state_evidence.py` kept the driver (arguments, the loop over the
+epochs, their reuse, the records, the pooled summary, the README); what computes one epoch went to
+`analysis/event_evidence/state_evidence/epoch.py` and the run's diagnostic figures to
+`visualization/state_evidence_panels.py`, the same names. `LabelSet`, `label_probabilities` and
+`checked_halves`, which only served the removed runner of Task 13's half decodes, were removed (the
+lead's decision); `epoch_table`, `label_set_table` and `run_epoch` lost their label-set argument,
+and their default output is unchanged. Paths are under `src/continuum_swr_replay/` unless they
+start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
+
+| Old place | New place |
+|---|---|
+| `scripts/event_evidence/run_state_evidence.py`: `SEED`, `N_STORED_CHECK_BINS`, `LIBRARY_CHECK_BINS`, `STORED_MAX_REL`, `LIBRARY_MAX_REL`, `PROBABILITY_SUM_TOLERANCE`, `PROBABILITY_COLUMNS`, `SHARED_COLUMNS`, `ENCODINGS`, `decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `label_set_table` | `analysis/event_evidence/state_evidence/epoch.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `OKABE_ITO`, `BOUT_FIGURE`, `CALIBRATION_FIGURE`, `BIN_CENTERS`, `figure_bouts`, `figure_calibration`, `figure_silence`, `_error_bars`, `_plot_estimates` | `visualization/state_evidence_panels.py` |
+| `scripts/event_evidence/run_state_evidence.py`: `LabelSet`, `label_probabilities`, `checked_halves` | removed |
+| `tests/scripts/event_evidence/test_run_state_evidence.py::test_points_without_an_interval_get_no_bar` | `tests/visualization/test_state_evidence_panels.py` |

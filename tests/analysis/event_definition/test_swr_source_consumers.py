@@ -483,7 +483,7 @@ STORED_RIPPLE_READERS = {
 #: Files that unpickle a decode frame without the source, and why none of them reads its SWRs.
 DECODE_FRAME_READERS = {
     "src/continuum_swr_replay/analysis/event_definition/analyzed_time.py": "the reader",
-    "scripts/event_evidence/run_state_evidence.py": (
+    "src/continuum_swr_replay/analysis/event_evidence/state_evidence/epoch.py": (
         "reads it through with_swr_source, and keeps the decoder's own non-local "
         "labels so every decoded event stays out of the running-only encodings"
     ),

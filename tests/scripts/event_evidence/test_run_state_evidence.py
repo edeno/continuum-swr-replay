@@ -43,6 +43,9 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     interior_bin_mask,
     nearest_interior_bins,
 )
+from continuum_swr_replay.analysis.event_evidence.state_evidence import (
+    epoch as state_evidence_epoch,
+)
 from continuum_swr_replay.decoding.encoding_model import CLUSTERLESS_LIKELIHOOD_KEYS
 from continuum_swr_replay.decoding.results import ENCODING_KEY
 from continuum_swr_replay.intervals import interval_mask
@@ -195,7 +198,7 @@ def simulate_decode(directory: Path) -> dict:
             "non_local_event": 0,
             **{
                 column: probabilities[:, j]
-                for j, column in enumerate(runner.PROBABILITY_COLUMNS)
+                for j, column in enumerate(state_evidence_epoch.PROBABILITY_COLUMNS)
             },
         },
         index=pd.Index(time, name="time"),
@@ -213,6 +216,7 @@ def simulate_decode(directory: Path) -> dict:
 @pytest.fixture(autouse=True)
 def short_blocks(monkeypatch):
     """2 s time-held-out blocks: the simulated epoch is 12 s long."""
+    monkeypatch.setattr(state_evidence_epoch, "CV_BLOCK_S", 2.0)
     monkeypatch.setattr(runner, "CV_BLOCK_S", 2.0)
 
 
@@ -440,7 +444,7 @@ def test_the_stored_likelihood_check_fails_as_before_when_the_bins_are_not_left_
     simulated, tmp_path, monkeypatch
 ):
     decode_dir, _, _ = underflowing_copy(simulated, tmp_path)
-    monkeypatch.setattr(runner, "UNDERFLOW_OCCUPANCY_FLOOR", 0.0)
+    monkeypatch.setattr(state_evidence_epoch, "UNDERFLOW_OCCUPANCY_FLOOR", 0.0)
 
     record = run(decode_dir, tmp_path / "out", simulated[1])
 
@@ -528,16 +532,6 @@ def test_the_runner_holds_jax_to_the_cpu(monkeypatch):
         runner.require_cpu()
     with pytest.raises(RuntimeError, match="CPU only"):
         runner.run_epoch(EPOCH, decode_dir=Path("."), output_dir=Path("."))
-
-
-def test_points_without_an_interval_get_no_bar():
-    estimate = np.array([1.0, 2.0, 3.0])
-    has, (below, above) = runner._error_bars(
-        estimate, np.array([0.5, np.nan, 2.0]), np.array([1.5, np.nan, 4.0])
-    )
-
-    assert has.tolist() == [True, False, True]
-    assert below.tolist() == [0.5, 1.0] and above.tolist() == [0.5, 1.0]
 
 
 def test_the_window_level_flag_is_off_by_default():
