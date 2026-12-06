@@ -11,7 +11,9 @@ and ``figure07.provenance.json``, which names the units drawn). With
 chosen units are written into that folder too (an aid for choosing the
 examples; not committed).
 
-Nothing is fitted here. The script reads the run's summaries, its checks
+Nothing is fitted here. The script reads the run's summaries and the held-out
+summary through the mPFC run reader (``analysis/replay_models/mpfc/run_reader``,
+which the mpfc summary reads through too), its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
 events), and calls the analysis functions of ``analysis/replay_models/mpfc``
 (``event_rasters``, ``example_cells``, ``summaries``) on them;
@@ -134,7 +136,7 @@ from __future__ import annotations
 
 import argparse
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
@@ -147,7 +149,6 @@ from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     comparison as msc,
 )
@@ -167,10 +168,10 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    summaries as mss,
+    run_reader as mrr,
 )
-from continuum_swr_replay.analysis.replay_models.series_run_reader import (
-    check_complete,
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mss,
 )
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.io import write_json
@@ -320,54 +321,44 @@ HELDOUT_GROUP_GAP = 0.5
 # --- Reading -----------------------------------------------------------------------
 
 
-def _read(
-    run_dir: Path,
-    name: str,
-    models: Sequence[str] | None = None,
-    terms: Iterable[str] | None = None,
-) -> pd.DataFrame:
-    """A summary table of the run, its rows of ``models`` and ``terms`` only
-    (every one when None), checked whole."""
-    path = Path(run_dir) / "summaries" / f"{name}.parquet"
-    filters = [("model", "in", list(models))] if models else []
-    if terms is not None:
-        filters.append(("term", "in", list(terms)))
-    table = pd.read_parquet(path, filters=filters or None)
-    check_complete(table, name)
-    return table.drop(columns=["response", "run_id"], errors="ignore")
+#: The run's summary tables the figure reads (``run_reader.read_run``), by
+#: name: a table read for another model than ``Q-kinds`` is named for it
+#: (``joint_cells``, ...).
+SUMMARY_TABLES = {
+    "cells": mrr.Table(mrr.CELLS, [KINDS_MODEL]),
+    "joint_cells": mrr.Table(mrr.CELLS, [JOINT]),
+    "joint_kernel_curves": mrr.Table(
+        mrr.KERNEL_CURVES, [JOINT], list(RIPPLE_KERNELS.values())
+    ),
+    "joint_peak_times": mrr.Table(
+        mrr.PEAK_TIMES, [JOINT], list(RIPPLE_KERNELS.values())
+    ),
+    "kernel_curves": mrr.Table(mrr.KERNEL_CURVES, [KINDS_MODEL]),
+    "kernel_difference_curves": mrr.Table(mrr.KERNEL_DIFFERENCE_CURVES, [KINDS_MODEL]),
+    "peak_times": mrr.Table(mrr.PEAK_TIMES, [KINDS_MODEL]),
+    "kernel_curves__over_animals": mrr.Table(
+        mrr.KERNEL_CURVES_OVER_ANIMALS, [KINDS_MODEL]
+    ),
+    "kernel_curves__spread_over_days": mrr.Table(
+        mrr.KERNEL_CURVES_SPREAD, [KINDS_MODEL]
+    ),
+    "responding_share__over_animals": mrr.Table(
+        mrr.SHARES_OVER_ANIMALS, [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
+    ),
+    "responding_share__spread_over_days": mrr.Table(
+        mrr.SHARES_SPREAD, [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
+    ),
+}
 
 
-def read_summaries(run_dir: Path) -> dict[str, pd.DataFrame]:
-    """The run's summary tables the figure reads, by name (a table read for
-    another model than ``Q-kinds`` is named for it: ``joint_cells``, ...)."""
-    models = [KINDS_MODEL, JOINT, LFP_ONLY_MODEL]
-    return {
-        "cells": _read(run_dir, "cells", [KINDS_MODEL]),
-        "joint_cells": _read(run_dir, "cells", [JOINT]),
-        "joint_kernel_curves": _read(
-            run_dir, "kernel_curves", [JOINT], RIPPLE_KERNELS.values()
-        ),
-        "joint_peak_times": _read(
-            run_dir, "peak_times", [JOINT], RIPPLE_KERNELS.values()
-        ),
-        "kernel_curves": _read(run_dir, "kernel_curves", [KINDS_MODEL]),
-        "kernel_difference_curves": _read(
-            run_dir, "kernel_difference_curves", [KINDS_MODEL]
-        ),
-        "peak_times": _read(run_dir, "peak_times", [KINDS_MODEL]),
-        "kernel_curves__over_animals": _read(
-            run_dir, "kernel_curves__over_animals", [KINDS_MODEL]
-        ),
-        "kernel_curves__spread_over_days": _read(
-            run_dir, "kernel_curves__spread_over_days", [KINDS_MODEL]
-        ),
-        "responding_share__over_animals": _read(
-            run_dir, "responding_share__over_animals", models
-        ),
-        "responding_share__spread_over_days": _read(
-            run_dir, "responding_share__spread_over_days", models
-        ),
-    }
+def read_run(run_dir: Path, heldout_dir: Path | None) -> mrr.RunReading:
+    """The run's summary tables (:data:`SUMMARY_TABLES`, each checked whole)
+    and the held-out summary of ``heldout_dir``, through the run reader: the
+    summary is optional (panels f and h are placeholders without it), and the
+    held-out stage's run is not compared with the run's fits."""
+    return mrr.read_run(
+        run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional", same_fits=False
+    )
 
 
 def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) -> Path:
@@ -375,28 +366,6 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
     (``assess_mpfc_series.py``)."""
     piece = sp.Piece("checks", animal, model=model, fit_by=date)
     return Path(run_dir) / "checks" / piece.name
-
-
-def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
-    """The cross-validation run's held-out summary of one settings folder
-    (``<run>/heldout/<settings>``; ``io.heldout_summary``:
-    ``gain_summary`` and ``animal_gains``), each checked whole
-    (``check_complete``), or None while the folder has no summary.
-
-    Raises
-    ------
-    ValueError
-        If the summary has no ``animal_gains`` (made before the animal unit,
-        2026-12-04) or a table is partial.
-    """
-    if settings_dir is None:
-        return None
-    if not (Path(settings_dir) / "summary" / "gain_summary.parquet").exists():
-        return None
-    tables = msio.heldout_summary(settings_dir)
-    for name, table in tables.items():
-        check_complete(table, f"heldout {name}")
-    return tables
 
 
 # --- The example cells ---------------------------------------------------------------
@@ -632,7 +601,11 @@ def strong_table(
 
 def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     """Read the run and compute what the figure draws (nothing fitted)."""
-    summaries = read_summaries(run_dir)
+    reading = read_run(run_dir, heldout_dir)
+    summaries = {
+        name: table.drop(columns=["response", "run_id"], errors="ignore")
+        for name, table in reading.tables.items()
+    }
     calls = pd.concat(
         [
             mss.responding_cells(summaries["kernel_curves"]),
@@ -731,6 +704,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
     ]
     figure = _pick(columns, False) + _pick(ripple_figure, True)
     record = {
+        "read": reading.record(),
         "days": [f"{a}/{d}" for a, d in days],
         "days_with_checks": [f"{a}/{d}" for a, d in with_checks],
         "days_without_checks": [
@@ -795,7 +769,7 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
         figure_examples=figure,
         gallery=gallery,
         events_by_kind=events_by_kind,
-        heldout=read_heldout(heldout_dir),
+        heldout=reading.heldout,
         record=record,
         candidates=pd.concat([groups, chosen, ripple_chosen], ignore_index=True),
         figure_units=pd.concat([columns, ripple_figure], ignore_index=True),
@@ -1338,9 +1312,10 @@ def main(argv: Sequence[str] | None = None) -> None:
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
-    parser.add_argument("--run-dir", type=Path, default=paths.mpfc_series_run_dir())
+    run_dir, heldout_dir = mrr.pinned_folders()
+    parser.add_argument("--run-dir", type=Path, default=run_dir)
     parser.add_argument(
-        "--heldout-dir", type=Path, default=paths.series_heldout_dir("mpfc"),
+        "--heldout-dir", type=Path, default=heldout_dir,
         help="The settings folder of the cross-validation run "
         "(<run>/heldout/<settings>) whose held-out summary panels f and h read "
         "(placeholders while it has none).",
