@@ -122,8 +122,8 @@ analyzed epochs and those epochs' files only
 ``publication_style.draw_draft_mark`` draws under everything, and records the
 mark's sentence and the epochs read in its provenance file. The figure saves
 beside itself what it read (``figure03.provenance.json``: the event table's
-sha256, the content-mass folder, the track's epoch, and a draft's sentence
-and epochs).
+sha256, the content-mass and the speed folders, the track's epoch, and a
+draft's sentence and epochs).
 """
 
 from __future__ import annotations
@@ -675,6 +675,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "produced_by": produced_by(__file__),
         "git_commit": described_commit(),
         **content["record"],
+        "event_speed": Path(default_inputs().event_speed).name,
     }
     fig = generate_figure(inputs, content)
     reading.finish(fig, record)

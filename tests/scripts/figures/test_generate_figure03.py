@@ -270,6 +270,7 @@ def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure03.py"
     assert record["event_table"] == {"path": "event_table.parquet"}
+    assert record["event_speed"] == "event_speed"
     assert "git_commit" in record and "draft" not in record
 
 
