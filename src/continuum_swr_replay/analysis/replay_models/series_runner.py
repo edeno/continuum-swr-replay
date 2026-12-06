@@ -455,9 +455,9 @@ _SERIES_STAGES = (
 #: The families a run can be of, by the plan's ``family``. Each family
 #: registers itself from its own module: the rate series from
 #: ``rate/rate_series_family.py``, the content series from
-#: ``content/content_series_family.py``; the mPFC series from
-#: ``scripts/replay_models/_series_families.py`` (its pieces are its
-#: scripts'), which imports the other two.
+#: ``content/content_series_family.py``, the mPFC series from
+#: ``mpfc/mpfc_series_family.py``; ``scripts/replay_models/_series_families.py``
+#: imports the three.
 FAMILIES: dict[str, Family] = {}
 
 

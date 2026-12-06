@@ -164,6 +164,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+    mpfc_series_family as msf,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
     mpfc_series_io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
@@ -217,7 +220,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (  # noqa
     draw_kind_legend,
     set_title,
 )
-from scripts.replay_models.mpfc import _mpfc_run as mrun  # noqa: E402
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -443,7 +445,7 @@ def _load_day(run_dir: Path, animal: str, date: str) -> ms.PreparedDay:
     """A day's cohort file (the runner's ``cohort_path`` and ``cohort_file``,
     which refuses a file of another format), made ready as its models were
     (the support rule on the epochs' baselines, ``mpfc_series.prepare_day``)."""
-    stored = mrun.cohort_file(mrun.cohort_path(run_dir, animal, date))
+    stored = msf.cohort_file(msf.cohort_path(run_dir, animal, date))
     return ms.prepare_day(stored["day"])
 
 
