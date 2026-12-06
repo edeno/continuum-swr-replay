@@ -1,7 +1,7 @@
 """The mPFC series' stages that read and assess a run's stored fits, which
 its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py``
 (``scripts/replay_models/mpfc/``) run on the shared runner's pieces
-(``series_runner``, the family ``mpfc`` of ``mpfc_series_family``):
+(``series_runner``, the family ``mpfc`` of ``family``):
 
 - ``plain`` (:func:`plain_piece`), ``read`` (:func:`read_piece`) and
   ``summarize`` (:func:`summarize_piece`; with a firing-rate setting, its own
@@ -32,14 +32,14 @@ from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs import stored_objects
 
 from .. import series_runner as rs
-from . import mpfc_rows as mr
+from . import checks as chk
+from . import comparison as cmp
+from . import io as mio
 from . import mpfc_series as ms
-from . import mpfc_series_checks as chk
-from . import mpfc_series_comparison as cmp
-from . import mpfc_series_io as mio
 from . import mpfc_series_statistics as mss
 from . import plain_responses as pr
-from .mpfc_series_family import (
+from . import rows as mr
+from .family import (
     NAME,
     NOT_RECORDED,
     TRUTH_PARTS,
@@ -58,7 +58,7 @@ FAMILY = NAME
 #: The prefix of a summary's settings tag (:func:`rate_tag`).
 _RATE_TAG = "min_rate_"
 #: Where each fold's REML search starts (``--fold-starts``, set by
-#: ``assess_mpfc_series.py``'s ``main``; ``mpfc_series_comparison.FOLD_STARTS``).
+#: ``assess_mpfc_series.py``'s ``main``; ``comparison.FOLD_STARTS``).
 FOLD_STARTS = {"value": "cold"}
 
 
@@ -188,7 +188,7 @@ def cell_counts(cells: pd.DataFrame) -> pd.DataFrame:
 
 def cell_rates_of(run_dir: Path, read: Sequence[sp.Piece]) -> pd.DataFrame:
     """Each unit's firing rate over its day's rows
-    (``mpfc_series_io.day_cell_rates``) for the days of the pieces read, from
+    (``io.day_cell_rates``) for the days of the pieces read, from
     each day's cohort file (its cohort piece must be ok and unchanged)."""
     return pd.concat(
         [
@@ -236,7 +236,7 @@ def plain_summary(
     run_dir: Path, plan: rs.Plan, args, min_rate_hz: float | None
 ) -> tuple[dict, dict, dict | None]:
     """The ``plain`` stage's tables over units, days and animals
-    (``mpfc_series_io.plain_summary_tables``), the errors by name, and their
+    (``io.plain_summary_tables``), the errors by name, and their
     completeness (``series_runner.completeness`` of the stage); nothing when
     no ``plain`` piece is ok (the stage was not run). With a firing-rate
     setting, over the units at or above it."""
@@ -267,7 +267,7 @@ def summarize_piece(
     the ``plain`` stage's when it ran (:func:`plain_summary`); with a
     firing-rate setting (the tag, :func:`rate_tag`), over the units at or
     above it, the units left out counted per day
-    (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting and those counts in
+    (``io.UNITS_BELOW_RATE``) and the setting and those counts in
     each table's provenance."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
     min_rate_hz = rate_of_tag(tag)
@@ -390,7 +390,7 @@ def heldout_full_fit_piece(
     seconds = time.perf_counter() - clock
     path = heldout_full_fit_path(run_dir, tag, piece)
     # a drop-one model is not in mpfc_series.ALL_MODELS, which
-    # mpfc_series_io.load_day_fit reads: the fit is pickled whole but its
+    # io.load_day_fit reads: the fit is pickled whole but its
     # shared design matrix
     sp.write_pickle(path, mio.stored_fit(fit))
     rs.provenance(

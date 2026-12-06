@@ -2,7 +2,7 @@
 real rows of a recording day from a planted truth.
 
 Only the outcome is drawn. The rows, the visits, the event sets and every
-covariate are the day's own (``mpfc_rows.DayRows``), so the design, the fit
+covariate are the day's own (``rows.DayRows``), so the design, the fit
 and the readings are the series' real functions (``mpfc_series``). Every
 reading of every model has a truth (:func:`truth_table`), or a stated reason
 why it has none.
@@ -45,7 +45,7 @@ and :func:`forward_counts`), in log spikes per row::
   lags the model's own-history columns use (``mpfc_series.OwnHistory``: lag
   ``k`` bins of one row length, ``k`` = 1 to ``OwnHistory.n_lags``, over the
   history support: the rows and the day's lead-in bins,
-  ``mpfc_rows.lead_in_bins``, never before the epoch's first bin).
+  ``rows.lead_in_bins``, never before the epoch's first bin).
 - On a lead-in bin (not a row) the planted log rate is the log of its length,
   the cell's log rate of the epoch and the own history: the visit terms and
   the responses are defined on the rows only, so they are not planted there.
@@ -114,8 +114,8 @@ from continuum_swr_replay.analysis.regression.runtime import float64_kernel, in_
 from continuum_swr_replay.analysis.regression.terms import term_name
 
 from .. import series_form as sf
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from . import rows as mr
 
 __all__ = [
     "ARRIVAL_TAU_S",
@@ -307,7 +307,7 @@ class PlantedResponse:
     Attributes
     ----------
     event_set : str
-        One of ``mpfc_rows.EVENT_SETS``.
+        One of ``rows.EVENT_SETS``.
     weight : str or None
         One of ``mpfc_series.WEIGHTS``.
     width_range_s : tuple of float or None
@@ -550,7 +550,7 @@ class PlantedDay:
     scenario : Scenario
     seed : int
     cell_ids : np.ndarray of int, shape (n_cells,)
-        ``mpfc_rows.CELL``, in the day's order.
+        ``rows.CELL``, in the day's order.
     sessions : list of tuple
         The day's epochs, in the order of their rows.
     log_rate_hz : np.ndarray, shape (n_cells, n_epochs)
@@ -617,7 +617,7 @@ def plant_day(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     scenario : Scenario or str
     seed : int
         The data set's seed.
@@ -827,7 +827,7 @@ def log_rate_without_history(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     planted : PlantedDay
         Of the same day.
     cells : sequence of int, optional
@@ -1048,7 +1048,7 @@ class SimulatedDay:
 
     Attributes
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
         The real rows, lead-in bins and events with the drawn counts on the
         rows and the lead-in bins; ``cells``' ``n_spikes_day`` the drawn
         spikes on the rows.
@@ -1091,7 +1091,7 @@ def draw_response(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
         The real rows, lead-in bins and event sets; its counts are not read.
     scenario : Scenario or str
     seed : int
@@ -1353,7 +1353,7 @@ def truth_table(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     planted : PlantedDay
         Of the same day (:func:`plant_day` or :attr:`SimulatedDay.planted`).
     models : sequence, optional

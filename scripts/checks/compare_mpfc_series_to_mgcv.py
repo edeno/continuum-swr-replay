@@ -81,12 +81,14 @@ from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
     find_rscript,
 )
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_checks as mc,
+    checks as mc,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -188,7 +190,7 @@ def make_day(seed: int = SEED) -> mr.DayRows:
 
     Returns
     -------
-    mpfc_rows.DayRows
+    rows.DayRows
     """
     day = md.day_rows(
         seed,

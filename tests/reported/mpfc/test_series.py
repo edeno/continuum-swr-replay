@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
+    comparison as msc,
 )
 from continuum_swr_replay.reported.emit import macro_name
 from continuum_swr_replay.reported.formatting import formatted

@@ -16,7 +16,7 @@ Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
   a row (a cell's count is the sum over the epochs of its fit).
 - :func:`lag_rates`: the observed and the model's expected firing rate at
   each 10 ms lag cell of an event set's axis, from the goodness-of-fit
-  residual table (``mpfc_series_checks``: a row is in the lag cell of its
+  residual table (``checks``: a row is in the lag cell of its
   NEAREST event of the set, so a row near two events counts once).
 
 - :func:`joined_lag_rates`: the observed rate in bins of neighboring lag
@@ -37,9 +37,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
     OUT_OF_REACH,
 )
 from continuum_swr_replay.columns import require_columns

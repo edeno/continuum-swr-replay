@@ -2,7 +2,7 @@
 family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the
 stages that make its days and fits, which its scripts
 (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in
-``mpfc_series_stages``.
+``stages``.
 
 - the days and pieces (:func:`pieces`, :func:`depends_on`), where the outputs
   are (:func:`cohort_path`, :func:`fit_path`, the truth files), the prepared
@@ -20,7 +20,7 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 
 - ``cohort``: one recording day (``Piece("cohort", animal, fit_by=date)``);
 - ``plain``: one recording day, after its cohort piece (the observed
-  responses, ``mpfc_series_stages.plain_piece``);
+  responses, ``stages.plain_piece``);
 - ``fit``: one day and model (``Piece("fit", animal, model=model,
   fit_by=date)``), ordered by the model's depth in the plan's parent chain,
   then the day, then the table's order, so that a model's piece comes after
@@ -75,11 +75,11 @@ from continuum_swr_replay.runs.fit_provenance import record_inputs
 from .. import series_readings as srd
 from .. import series_runner as rs
 from ..series_runner import FAMILIES, SERIES_STAGES, Family, lazy, stage_scripts
-from . import mpfc_rows as mr
+from . import comparison as cmp
+from . import io as mio
 from . import mpfc_series as ms
-from . import mpfc_series_comparison as cmp
-from . import mpfc_series_io as mio
-from . import mpfc_series_simulation as sim
+from . import rows as mr
+from . import simulation as sim
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
@@ -226,7 +226,7 @@ NOT_RECORDED = "not recorded"
 
 def dropped_reach_of(stored: dict) -> dict | str:
     """A cohort file's count of the dropped events whose kernel window covers
-    fitted rows, per epoch (``mpfc_rows.dropped_reach``, the cohort stage's
+    fitted rows, per epoch (``rows.dropped_reach``, the cohort stage's
     ``dropped_reach``); :data:`NOT_RECORDED` for a file made without it."""
     return stored.get("dropped_reach", NOT_RECORDED)
 
@@ -273,14 +273,14 @@ def truth_files(piece: sp.Piece) -> list[Path]:
 
 
 def truth_path(run_dir: Path, animal: str, date: str, part: str = "readings") -> Path:
-    """A simulated day's planted truth (``mpfc_series_simulation.truth_table``):
+    """A simulated day's planted truth (``simulation.truth_table``):
     its ``readings``, ``cells`` or ``population`` table (:func:`truth_files`)."""
     files = truth_files(sp.Piece("cohort", animal, fit_by=date))
     return Path(run_dir) / files[list(TRUTH_PARTS).index(part)]
 
 
 def fit_path(run_dir: Path, animal: str, date: str, model: str) -> Path:
-    """A day and model's stored fit (``mpfc_series_io.save_day_fit``)."""
+    """A day and model's stored fit (``io.save_day_fit``)."""
     return Path(run_dir) / "fits" / f"{sp.safe(animal)}__{date}__{sp.safe(model)}.pkl"
 
 
@@ -326,7 +326,7 @@ class Inputs:
         () -> the NWB files with curated cortical spike sorting.
     day_rows : callable
         A day's session keys (its analyzed epochs, in time order) -> the day's
-        ``mpfc_rows.DayRows`` with the real counts, and a record of what was
+        ``rows.DayRows`` with the real counts, and a record of what was
         read (JSON-ready).
     """
 
@@ -417,7 +417,7 @@ def real_day_rows(
     keys: Sequence[tuple], cache: dict, brain_area: str = "mPFC"
 ) -> tuple[mr.DayRows, dict]:
     """A recording day's rows, real spike counts, cells and event sets
-    (``mpfc_rows.day_rows``) from the canonical tables, the session cache,
+    (``rows.day_rows``) from the canonical tables, the session cache,
     the cached decode frames and the cortical sorting (``get_pfc_units``, the
     database read only).
 
@@ -433,7 +433,7 @@ def real_day_rows(
 
     Returns
     -------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     record : dict
         The units read (count, a SHA-256 over their sort groups, ids and
         spike times) and the seconds of each step.
@@ -718,7 +718,7 @@ def planned_days(
 def search_settings(args) -> dict:
     """The plan's settings of the smoothness choice and its search, as
     ``mpfc_series.fit_day`` takes them, and the name of a simulated
-    response's nuisance values (``mpfc_series_simulation.NUISANCES``)."""
+    response's nuisance values (``simulation.NUISANCES``)."""
     return {
         "choice": args.choice,
         "search": args.search,
@@ -995,16 +995,16 @@ def _mpfc_models() -> Mapping:
 
 def _mpfc_scenarios() -> Mapping:
     from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_simulation,
+        simulation,
     )
 
-    return mpfc_series_simulation.SCENARIOS
+    return simulation.SCENARIOS
 
 
 def _mpfc_load_fit(path: Path) -> object:
-    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
+    from continuum_swr_replay.analysis.replay_models.mpfc import io as mpfc_io
 
-    return mpfc_series_io.load_day_fit(path)
+    return mpfc_io.load_day_fit(path)
 
 
 #: The mPFC series (the plan's ``family`` ``mpfc``).
@@ -1045,7 +1045,7 @@ FAMILIES["mpfc"] = Family(
     affinity=lambda piece: (piece.animal, piece.fit_by),
     scripts=stage_scripts("mpfc"),
     compared_models=lazy(
-        "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
+        "continuum_swr_replay.analysis.replay_models.mpfc.comparison",
         "compared_models",
     ),
 )

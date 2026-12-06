@@ -14,7 +14,7 @@ the same cells), chosen by ordering the cells by that rate (ties by id),
 cutting the order into ``n`` runs of near-equal length and drawing one cell of
 each run with the plan's seed and the day; or the ids the plan gives. A drawn
 response's counts of a cell do not depend on which other cells are drawn
-(``mpfc_series_simulation``: the streams are the cell's), so a run of fewer
+(``simulation``: the streams are the cell's), so a run of fewer
 cells draws each of its cells as a run of the whole day does.
 
 **A stored fit** (:func:`stored_fit`, :func:`save_day_fit`,
@@ -46,9 +46,9 @@ from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
 from . import mpfc_series_statistics as mss
+from . import rows as mr
 
 __all__ = [
     "CURVE_TABLES",
@@ -98,7 +98,7 @@ CURVE_TABLES: tuple[str, ...] = (
 )
 
 #: Each per-cell reading table and its ``reading`` in the truth
-#: (``mpfc_series_simulation.truth_table``).
+#: (``simulation.truth_table``).
 READING_OF: dict[str, str] = {
     "kernel_curves": "kernel",
     "kernel_difference_curves": "kernel_difference",
@@ -118,7 +118,7 @@ class CellChoice:
     Attributes
     ----------
     cell_ids : np.ndarray of int
-        ``mpfc_rows.CELL``, ascending.
+        ``rows.CELL``, ascending.
     record : dict
         How they were chosen (JSON-ready): ``rule``, the day's cells, and for a
         choice spread over the rates its seed, each run's rates and the chosen
@@ -162,7 +162,7 @@ def choose_cells(day: mr.DayRows, n: int, *, seed: int) -> CellChoice:
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
         With the real counts.
     n : int
         At least 1.
@@ -789,7 +789,7 @@ def cell_truth(tables: Mapping[str, pd.DataFrame], truth: pd.DataFrame) -> pd.Da
         The per-cell reading tables (:data:`READING_OF`), of any days and
         models.
     truth : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).readings`` of the same days
+        ``simulation.truth_table(...).readings`` of the same days
         and models.
 
     Returns
@@ -857,7 +857,7 @@ def population_truth(
         ``responding_share__by_day`` (its ``share_responding`` rows), of
         :func:`summary_tables`.
     population : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).population`` of the same
+        ``simulation.truth_table(...).population`` of the same
         days and models.
 
     Returns
@@ -938,7 +938,7 @@ def response_truth(
     peaks : pd.DataFrame or None
         ``mpfc_series_statistics.peak_times`` (kernels only).
     cells : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).cells``.
+        ``simulation.truth_table(...).cells``.
 
     Returns
     -------

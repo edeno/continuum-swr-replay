@@ -11,13 +11,15 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as mc,
+    comparison as mc,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
+from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as mpfc_days,
+)
 
 
 def _day(log_rates):

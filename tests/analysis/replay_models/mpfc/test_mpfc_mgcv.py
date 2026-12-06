@@ -13,11 +13,13 @@ import json
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
-from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks import (
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
     expected_counts,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
 )
 from scripts.checks.compare_mpfc_series_to_mgcv import (
     FIXTURE,

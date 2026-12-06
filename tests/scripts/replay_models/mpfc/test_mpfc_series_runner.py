@@ -14,29 +14,31 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    checks as chk,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    comparison as cmp,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    family as msf,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_checks as chk,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as msf,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_stages as stages,
-)
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    stages as stages,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as mpfc_days,
+)
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -86,7 +88,7 @@ def write_register(path):
 
 
 def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
-    """A day of ``synthetic_days`` under the keys' animal and date, with real
+    """A day of ``validation.synthetic_days`` under the keys' animal and date, with real
     counts of four cells at different rates."""
     animal, date = keys[0][0], keys[0][1]
     seed = DAYS[(animal, date)]
@@ -1213,7 +1215,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
 
 def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
     """``--nuisance measured`` draws the cells with the rate distribution
-    measured on the real cells (``mpfc_series_simulation.MEASURED``); the
+    measured on the real cells (``simulation.MEASURED``); the
     default is the author's values, and the plan and the cohort record which."""
     default = rs.read_plan(_plan(models=("B1",)))
     assert default.settings["nuisance"] == "author"

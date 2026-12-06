@@ -14,17 +14,19 @@ from scipy.special import gammaln
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    comparison as mc,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series as ms,
 )
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as mc,
+    simulation as sim,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
 
 # --- The comparisons ------------------------------------------------------------------
 
@@ -818,7 +820,7 @@ def test_a_cell_whose_screen_fit_stays_at_the_step_limit_is_set_aside_in_the_fol
         per_response,
         responses,
     )
-    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
+    from continuum_swr_replay.analysis.replay_models.mpfc import io as mpfc_io
 
     monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
     real = per_response._fit_each
@@ -854,7 +856,7 @@ def test_a_cell_whose_screen_fit_stays_at_the_step_limit_is_set_aside_in_the_fol
     others = scores[scores[mr.CELL] != 2].reset_index(drop=True)
     assert others["scored"].all()
     without = mc.heldout_scores(
-        mpfc_series_io.subset_cells(small_day, [0, 1]), model, folds=[2]
+        mpfc_io.subset_cells(small_day, [0, 1]), model, folds=[2]
     )
     np.testing.assert_allclose(
         others["log_likelihood"], without["log_likelihood"], rtol=1e-9, atol=0

@@ -50,8 +50,18 @@ PACKAGE = "continuum_swr_replay"
 MOVED: dict[tuple[str, str], tuple[str, str]] = {}
 
 #: A module moved whole since it was stored: ``old module`` -> ``new module``,
-#: every name kept. Empty: no stored module has moved.
-MOVED_MODULES: dict[str, str] = {}
+#: every name kept.
+MOVED_MODULES: dict[str, str] = {
+    # the mPFC series' modules take the role names (2026-12-06)
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_rows": "continuum_swr_replay.analysis.replay_models.mpfc.rows",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_family": "continuum_swr_replay.analysis.replay_models.mpfc.family",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_stages": "continuum_swr_replay.analysis.replay_models.mpfc.stages",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison": "continuum_swr_replay.analysis.replay_models.mpfc.comparison",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_checks": "continuum_swr_replay.analysis.replay_models.mpfc.checks",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_simulation": "continuum_swr_replay.analysis.replay_models.mpfc.simulation",
+    "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_io": "continuum_swr_replay.analysis.replay_models.mpfc.io",
+    "continuum_swr_replay.analysis.replay_models.mpfc.synthetic_days": "continuum_swr_replay.analysis.replay_models.mpfc.validation.synthetic_days",
+}
 
 
 class StoredClassError(ImportError):

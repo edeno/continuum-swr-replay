@@ -22,7 +22,7 @@ boundary, :func:`fold_boundary_counts` counts them):
   before it on the day's history support (its rows and lead-in bins,
   ``mpfc_series.OwnHistory``), whatever fold those bins belong to: a fold's
   training rows and its held-out rows take their own-history columns from
-  the day's counts (``mpfc_rows.keep_rows`` makes the other fold's rows
+  the day's counts (``rows.keep_rows`` makes the other fold's rows
   lead-in bins of the training day), so a row's columns are the same on the
   whole day, on the training rows and on the held-out rows. Only the outcome
   on the held-out rows is held out: a training row's history can read a spike
@@ -176,8 +176,8 @@ from ..series_comparison import (
     visit_folds,
 )
 from ..series_readings import settings_id
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from . import rows as mr
 
 __all__ = [
     "ADJUSTED",
@@ -450,7 +450,7 @@ def day_folds(
     Parameters
     ----------
     rows : pd.DataFrame
-        A day's rows (``mpfc_rows.DayRows.rows``).
+        A day's rows (``rows.DayRows.rows``).
     heldout : HeldoutSettings, optional
     offset : int
         The day's start of the rotation.
@@ -495,7 +495,7 @@ def fold_boundary_counts(
     rows : pd.DataFrame
         The day's rows.
     events : mapping of str to pd.DataFrame
-        The day's event sets (``mpfc_rows.DayRows.events``), with the visit
+        The day's event sets (``rows.DayRows.events``), with the visit
         each event starts in (``well_visit_id``).
     folds : np.ndarray of int, shape (n_rows,)
         :func:`day_folds`.
@@ -552,7 +552,7 @@ REGIONS: tuple[str, ...] = ("_event_window", "_outside_event_window")
 
 def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.ndarray:
     """Each row: whether it lies within a kernel's reach of at least one event
-    of any event set a compared model can use (``mpfc_rows.EVENT_SETS``, their
+    of any event set a compared model can use (``rows.EVENT_SETS``, their
     union): its center strictly within ``KERNEL_HALF_WIDTH_S`` (250 ms) of the
     start of an event of its epoch (the set's start column,
     ``mpfc_series.start_column_of``; ``mpfc_series.kernel_pairs``, the rule of
@@ -568,7 +568,7 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
     rows : pd.DataFrame
         A day's rows (each epoch's rows together, in time order).
     events : mapping of str to pd.DataFrame
-        The day's event sets, each of ``mpfc_rows.EVENT_SETS`` among them.
+        The day's event sets, each of ``rows.EVENT_SETS`` among them.
 
     Returns
     -------
@@ -577,7 +577,7 @@ def event_window(rows: pd.DataFrame, events: Mapping[str, pd.DataFrame]) -> np.n
     Raises
     ------
     KeyError
-        If an event set of ``mpfc_rows.EVENT_SETS`` is missing.
+        If an event set of ``rows.EVENT_SETS`` is missing.
     """
     near = np.zeros(len(rows), dtype=bool)
     slices = ms._epoch_slices(rows)
@@ -597,7 +597,7 @@ def _training_day(prepared: ms.PreparedDay, train: np.ndarray) -> ms.PreparedDay
     the epochs' baselines on them; the day's events; a weighted kernel
     centered over the events that reach a kept training row,
     ``mpfc_series.centered_weights``). The day's other rows are lead-in bins
-    of the training day with their counts (``mpfc_rows.keep_rows``), so a
+    of the training day with their counts (``rows.keep_rows``), so a
     training row's own history is its history on the whole day."""
     day = mr.DayRows(
         cells=prepared.cells,
@@ -897,7 +897,7 @@ def heldout_scores(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     models : sequence of str or MpfcModel
         The models compared (:func:`models_of` of the comparisons read).
     settings : VisitRateSettings, optional
@@ -914,7 +914,7 @@ def heldout_scores(
         The day's start of the folds' rotation (:func:`day_folds`).
     fit_settings : mapping, optional
         ``fit_day``'s ``choice``, ``search`` and ``finish`` (a run's plan's,
-        ``mpfc_series_family.fit_settings``) of the folds' REML fits and of the
+        ``family.fit_settings``) of the folds' REML fits and of the
         full-day fits fitted here; :data:`FIT_SETTINGS` when None.
     folds : sequence of int, optional
         Fit and score only these folds (each of ``0 .. n_folds - 1``); every

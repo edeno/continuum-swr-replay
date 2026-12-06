@@ -17,7 +17,7 @@ statistic, its usual band and the counts:
    ``in_model`` when the model has a term on it, whether it has or not, so
    that a term the model lacks is seen:
 
-   - ``lag_<set>`` for every event set of ``mpfc_rows.EVENT_SETS``, the sets
+   - ``lag_<set>`` for every event set of ``rows.EVENT_SETS``, the sets
      the model has no kernel for among them: a row's lag from the start of
      the NEAREST event of the set in its epoch whose start lies within the
      kernel's half-width of the row's center (the kernel's reach,
@@ -139,8 +139,8 @@ import pandas as pd
 from scipy.stats import norm
 
 from .. import series_form as sf
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from . import rows as mr
 from .mpfc_series import lag_cells
 
 __all__ = [

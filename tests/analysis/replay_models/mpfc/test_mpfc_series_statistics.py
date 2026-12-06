@@ -11,12 +11,14 @@ import pytest
 from continuum_swr_replay.analysis.regression.bands import BAND_LEVEL
 from continuum_swr_replay.analysis.regression.units import unit_series, unit_summary
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 
 GRID = np.array([-0.01, 0.0, 0.01])
 NOT_KEPT = sf.no_value(sf.FIT_NOT_KEPT, "no finite maximum")
@@ -473,7 +475,7 @@ def test_the_peaks_of_a_fit_read_its_kernel_curves(planted_fit):
 
 
 def _penalty_rows(animal, day, cells) -> pd.DataFrame:
-    """A penalty table (``mpfc_series_io.penalty_table``'s columns) of one
+    """A penalty table (``io.penalty_table``'s columns) of one
     day: ``cells`` is a list of (cell, block, log penalty, in null space,
     why_no_value)."""
     return pd.DataFrame(

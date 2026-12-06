@@ -92,8 +92,8 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.columns import require_columns
 
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from . import rows as mr
 
 __all__ = [
     "CELL_COUNT_COLUMNS",
@@ -1080,7 +1080,7 @@ def penalty_states_by_day(penalties: pd.DataFrame) -> pd.DataFrame:
     Parameters
     ----------
     penalties : pd.DataFrame
-        ``mpfc_series_io.penalty_table`` of day fits (one row per cell and
+        ``io.penalty_table`` of day fits (one row per cell and
         block).
 
     Returns

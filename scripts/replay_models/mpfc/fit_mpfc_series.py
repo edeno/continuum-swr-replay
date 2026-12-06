@@ -6,7 +6,7 @@ The series is ``mpfc_series.MODELS`` and its variants on the other bases
 recording day. The run folder, the plan, the pieces' claims and status, the
 response switch, the code state, the manifest and the launcher are the shared
 series runner's (``analysis/replay_models/series_runner.py``; the
-family ``mpfc`` of ``analysis/replay_models/mpfc/mpfc_series_family.py``,
+family ``mpfc`` of ``analysis/replay_models/mpfc/family.py``,
 where this script's stages are); this script makes the days and the fits,
 and ``read_mpfc_series.py`` the readings.
 
@@ -28,18 +28,18 @@ Commands:
   record, and the code. The run folder is
   ``<data root>/replay_content/models_mpfc_series/<run id>__response-<...>``.
 - ``cohort``: per recording day, the day's rows, cells, counts and event sets
-  (``mpfc_rows.day_rows`` on the real inputs, ``mpfc_series_family.real_day_rows``),
+  (``rows.day_rows`` on the real inputs, ``family.real_day_rows``),
   with each cell's real spikes on the rows and on the lead-in bins (the bins
   within 150 ms before each stretch of rows that the own history reads),
-  restricted to the plan's cells (``mpfc_series_io.choose_cells`` or
+  restricted to the plan's cells (``io.choose_cells`` or
   ``given_cells``, recorded). With ``simulated:<scenario>:<seed>`` each cell's
   counts are drawn on the real rows and lead-in bins
-  (``mpfc_series_simulation.draw_response``) and the planted truth of every
+  (``simulation.draw_response``) and the planted truth of every
   planned model's readings is stored beside
   (``truth/<animal>__<date>.parquet``, ``.cells.parquet``,
   ``.population.parquet``; ``truth_table`` over the rows the fit keeps).
   Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``format``
-  (``mpfc_series_family.COHORT_FORMAT``; a file of another format is refused by every
+  (``family.COHORT_FORMAT``; a file of another format is refused by every
   stage that reads it), ``day`` (the ``DayRows``, with the real or drawn
   counts on the rows and the lead-in bins), ``counts`` (``"real"`` or
   ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
@@ -48,10 +48,10 @@ Commands:
   the search started from the parent model's stored fit of the same day when
   the plan fits the parent, with the plan's choice and search (a variant's
   parent is in its own chain: ``Q-kinds on B0`` after ``B0``). The piece
-  depends on the parent's fit piece (``mpfc_series_family.depends_on``): the shared
+  depends on the parent's fit piece (``family.depends_on``): the shared
   worker loop waits while another worker runs the parent, and fails the
   piece, naming the parent, when the parent is not ``ok``. Stored as
-  ``fits/<animal>__<date>__<model>.pkl`` (``mpfc_series_io.save_day_fit``:
+  ``fits/<animal>__<date>__<model>.pkl`` (``io.save_day_fit``:
   the fit without its shared design matrix) and its records as JSON lines
   beside it (without the covariance); the provenance records the parent,
   the search's start and the device's memory limit (``device_bytes_limit``,
@@ -83,7 +83,7 @@ from continuum_swr_replay.analysis.replay_models import (
 # the order of registration, which series_runner.read_plan's message lists)
 from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as mpfc,
+    family as mpfc,
 )
 # isort: on
 

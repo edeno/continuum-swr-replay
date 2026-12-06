@@ -4,7 +4,7 @@ The series is built in the rate and content series' form
 (``docs/rate_series.md``, ``docs/content_series.md``): a base in steps
 (``B0`` to ``B6``), one model for each question, and one model with every
 term (:data:`MODELS`, the one table of its models). The outcome is a cell's
-spike count in each 2 ms row of a recording day (``mpfc_rows.day_rows``), with
+spike count in each 2 ms row of a recording day (``rows.day_rows``), with
 the offset ``log`` of the row's length, so a baseline is a log rate per
 second. Hundreds of cells share one design: the shared columns (the epochs'
 baselines, the visit's curves and levels, the event kernels) are built once
@@ -34,7 +34,7 @@ content series derives its length-adjusted variant from a model of the table.
   and on each well's level; one 0/1 column per well with no reference well).
   Each curve sums to zero over the day's rows (the reward-effect curve over
   those with ``rew`` 1), as the rate series' curves over their unit's rows.
-- ``s(lag, by = E_x)``: a kernel on an event set of ``mpfc_rows.EVENT_SETS``.
+- ``s(lag, by = E_x)``: a kernel on an event set of ``rows.EVENT_SETS``.
   A row's term is the sum of the curve ``f`` over the set's events whose
   start lies within :data:`KERNEL_HALF_WIDTH_S` of the row, at the lag from
   the event's start to the row's center (:func:`kernel_columns`). ``f`` is a
@@ -60,7 +60,7 @@ content series derives its length-adjusted variant from a model of the table.
   cell's spikes in the bins of the epoch's time axis within
   :data:`OWN_MAX_LAG_S` before the row, whatever those bins are: rows of the
   same piece or of another, or bins that are not rows (the lead-in the day
-  stores, ``mpfc_rows.lead_in_bins``: the animal moving between two stops,
+  stores, ``rows.lead_in_bins``: the animal moving between two stops,
   the time before a visit); never a bin before the epoch's first, nor of
   another epoch (the project lead's decision M22, 2026-12-03). It is on the
   log axis ``log(lag + OWN_AXIS_CONSTANT_S)``, held at zero at
@@ -190,7 +190,7 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
 from ..series_readings import settings_id
-from . import mpfc_rows as mr
+from . import rows as mr
 
 __all__ = [
     "ALL_MODELS",
@@ -257,7 +257,7 @@ KIND = "mPFC cell"
 # --- The axes and bases --------------------------------------------------------
 
 #: The kernel's half-width (s): its lags run over ``[-0.25, 0.25]``
-#: (``mpfc_rows.KERNEL_HALF_WIDTH_S``, the rows' margin from excluded time).
+#: (``rows.KERNEL_HALF_WIDTH_S``, the rows' margin from excluded time).
 KERNEL_HALF_WIDTH_S = mr.KERNEL_HALF_WIDTH_S
 #: The kernel's knot spacing (s): 20 intervals over the lags, 23 cubic basis
 #: functions, 21 coefficients after the two ends are held at zero; the
@@ -287,7 +287,7 @@ def lag_cells() -> tuple[np.ndarray, np.ndarray]:
 
 
 #: The own history's longest lag (s): a spike more than 150 ms before a row
-#: has no effect in the model (``mpfc_rows.OWN_HISTORY_REACH_S``, the reach
+#: has no effect in the model (``rows.OWN_HISTORY_REACH_S``, the reach
 #: of the lead-in the day stores).
 OWN_MAX_LAG_S = mr.OWN_HISTORY_REACH_S
 #: The constant ``c`` of the own history's log axis ``log(lag + c)`` (s): one
@@ -304,10 +304,10 @@ OWN_GRID_S: np.ndarray = np.round(np.arange(1, 75) * 0.002, 10)
 #: the own history's lags are counted in rows of one length.
 _STEP_TOLERANCE = 0.01
 
-#: The start column of each event set (``mpfc_rows``): ``E_swr@lfp`` is
+#: The start column of each event set (``rows``): ``E_swr@lfp`` is
 #: placed at each event's matched ripple start.
 _START_COLUMN = {"E_swr@lfp": "lfp_start_s"}
-#: The weights of a weighted kernel (``mpfc_rows.nonlocal_event_sets``).
+#: The weights of a weighted kernel (``rows.nonlocal_event_sets``).
 WEIGHTS: tuple[str, ...] = ("cur", "len", "rew")
 
 
@@ -406,7 +406,7 @@ class KernelTerm:
     Attributes
     ----------
     event_set : str
-        One of ``mpfc_rows.EVENT_SETS``.
+        One of ``rows.EVENT_SETS``.
     weight : str or None
         One of :data:`WEIGHTS`; None for the unweighted kernel.
     """
@@ -1001,7 +1001,7 @@ def kernel_columns(
     Parameters
     ----------
     rows : pd.DataFrame
-        The day's rows (``mpfc_rows.DayRows.rows``): the session columns,
+        The day's rows (``rows.DayRows.rows``): the session columns,
         ``bin_start_s`` and ``bin_end_s``; each epoch's rows together, in time
         order.
     events : pd.DataFrame
@@ -1059,7 +1059,7 @@ class OwnHistory:
     for a chunk of cells at a time (the ``own_block`` of ``responses``).
 
     The history support of an epoch is its rows and its lead-in bins
-    (``mpfc_rows.lead_in_bins``), laid out in time order, the epochs in the
+    (``rows.lead_in_bins``), laid out in time order, the epochs in the
     order of the rows. A run is a stretch of support bins of consecutive bins
     of one epoch. Row ``j`` (at support position ``p``) of cell ``b``'s block
     is ``sum_k y_b[p - k] G[k]`` over the lags ``k`` = 1 to ``K`` bins (``K``
@@ -1073,7 +1073,7 @@ class OwnHistory:
 
     The columns of a row do not depend on which other rows are rows: a row
     that is not among them is a lead-in bin with its counts
-    (``mpfc_rows.keep_rows``), so the rows of a fold read the day's spikes
+    (``rows.keep_rows``), so the rows of a fold read the day's spikes
     (:meth:`columns` at any rows).
 
     Parameters
@@ -1084,7 +1084,7 @@ class OwnHistory:
     counts : np.ndarray, shape (n_rows, n_cells)
         The spike counts on the rows.
     lead_in : pd.DataFrame
-        The lead-in bins (``mpfc_rows.LEAD_IN_COLUMNS``), any order; none a
+        The lead-in bins (``rows.LEAD_IN_COLUMNS``), any order; none a
         row.
     lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
         The spike counts on the lead-in bins.
@@ -1359,7 +1359,7 @@ class PreparedDay:
         rule), with the log clocks and the wells' columns.
     counts : np.ndarray, shape (n_rows, n_cells)
     cells : pd.DataFrame
-        ``mpfc_rows.day_cells``.
+        ``rows.day_cells``.
     events : dict of str to pd.DataFrame
     sessions : list of tuple
         The epochs kept, in the order of their rows.
@@ -1374,7 +1374,7 @@ class PreparedDay:
         A baseline copy that failed the support rule -> its epoch's rows.
     settings : VisitRateSettings
     lead_in : pd.DataFrame
-        The lead-in bins of the epochs kept (``mpfc_rows.DayRows.lead_in``).
+        The lead-in bins of the epochs kept (``rows.DayRows.lead_in``).
     lead_in_counts : np.ndarray, shape (n_lead_in, n_cells)
     cache : DesignCache
         The shared terms' pieces, reused by every model of the day.
@@ -1448,7 +1448,7 @@ def prepare_day(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     settings : VisitRateSettings, optional
         :func:`default_settings` when None.
 
@@ -1916,7 +1916,7 @@ class RowsAt:
     prepared : PreparedDay
         The day the designs are built on.
     rows : pd.DataFrame
-        Rows of the day (``mpfc_rows.DayRows.rows``' columns) of epochs of
+        Rows of the day (``rows.DayRows.rows``' columns) of epochs of
         ``prepared.sessions``, each epoch's rows together in time order and
         the epochs in that order.
 
@@ -2223,7 +2223,7 @@ class DayFit:
     day : tuple of str
         ``(animal, session_date)``.
     cell_ids : np.ndarray of int, shape (B,)
-        ``mpfc_rows.CELL`` of each cell, in the order of the day's cells.
+        ``rows.CELL`` of each cell, in the order of the day's cells.
     design : DayDesign
     beta : np.ndarray, shape (B, P)
         NaN for a cell not fitted.

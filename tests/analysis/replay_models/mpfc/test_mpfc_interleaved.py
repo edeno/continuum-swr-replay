@@ -9,7 +9,9 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 from tests.analysis.replay_models.mpfc.test_mpfc_series import _planted_day
 
 

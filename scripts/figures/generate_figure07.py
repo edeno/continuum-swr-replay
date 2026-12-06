@@ -149,22 +149,22 @@ from matplotlib.figure import Figure
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    comparison as msc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     example_cells as ex,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    family as msf,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    io as msio,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series as ms,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as msf,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
@@ -275,7 +275,7 @@ DEPENDENCE_PAIRS = (
     ("Reward on\nthis visit", mss.REWARD_WEIGHT),
 )
 #: The held-out panels' comparisons when the held-out summary exists:
-#: ``mpfc_series_comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
+#: ``comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
 #: ``HELDOUT_DEPENDENCE_ENTRIES`` (panel h), declared there because the
 #: mpfc summary reads the same entries.
 HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
@@ -379,7 +379,7 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 def read_heldout(settings_dir: Path | None) -> dict[str, pd.DataFrame] | None:
     """The cross-validation run's held-out summary of one settings folder
-    (``<run>/heldout/<settings>``; ``mpfc_series_io.heldout_summary``:
+    (``<run>/heldout/<settings>``; ``io.heldout_summary``:
     ``gain_summary`` and ``animal_gains``), each checked whole
     (``check_complete``), or None while the folder has no summary.
 
@@ -1083,7 +1083,7 @@ def draw_heldout(
 ) -> None:
     """A held-out panel (f or h), a horizontal dot plot: a row per comparison
     of ``entries``, top to bottom, named at the axis' left, with a dot per
-    animal (its gain per held-out spike, ``mpfc_series_io.heldout_comparison``)
+    animal (its gain per held-out spike, ``io.heldout_comparison``)
     and the mean over the animals with its
     interval in black (``heldout_gain_panels.draw_animal_gain`` on its side),
     the gain on the symmetric log x axis ``axis`` with a dashed line at zero;

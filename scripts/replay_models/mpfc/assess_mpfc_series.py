@@ -3,15 +3,15 @@
 the goodness-of-fit checks.
 
 Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``;
-the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
+the stages are in ``analysis/replay_models/mpfc/stages.py``):
 
 - ``heldout``: per recording day, the held-out log likelihood of each
   compared model, cell, epoch and fold
-  (``mpfc_series_comparison.heldout_scores`` on the day's stored rows and
+  (``comparison.heldout_scores`` on the day's stored rows and
   counts), with the settings ``--n-folds`` (default 5), ``--block-visits``
   (default 5 visits; ``none`` for one part of each epoch per fold),
   ``--penalties`` (``reml``, the shared default, or ``held``) and ``--models`` (default:
-  every model a gain of ``mpfc_series_comparison.COMPARISONS`` reads). Under
+  every model a gain of ``comparison.COMPARISONS`` reads). Under
   ``reml`` each fold chooses its penalties on its training rows with the
   plan's choice and search, and takes nothing from a full-day fit: no stored
   fit is read. Under ``held`` each model's full-day fit, whose penalties a
@@ -21,7 +21,7 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   that is among them; listed in the provenance as ``fitted_here``). The
   folds' rotation starts at 0 on every day. Written to
   ``heldout/<settings>/<piece>.parquet``. As each model's fold fit and score
-  finish, one line goes to the log (``mpfc_series_comparison.progress_line``:
+  finish, one line goes to the log (``comparison.progress_line``:
   the day, the fold, the model and its place, the seconds of the fit and of
   the score, the cells fitted and not converged), and the same records are
   in the piece's provenance (``model_seconds``). ``--fold-starts`` (this
@@ -40,7 +40,7 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   ``heldout/<settings>/summary/``.
 - ``checks``: per day and checked model (the family's ``check_models``: the
   base B6, Q-kinds and the joint model on both bases, those the plan fits),
-  ``mpfc_series_checks.day_checks`` of the stored fit on the day it was
+  ``checks.day_checks`` of the stored fit on the day it was
   fitted on. The stored fit has no shared design matrix: it is built again
   from the cohort piece's day (``mpfc_series.build_day_design``) and refused
   unless its column names are the stored fit's. Written to
@@ -82,12 +82,12 @@ from continuum_swr_replay.analysis.replay_models import (
 # the order of registration, which series_runner.read_plan's message lists)
 from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_stages as stages,
+    stages as stages,
 )
 
 # isort: on
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
+    comparison as cmp,
 )
 
 STAGES = ("heldout", "heldout_summary", "checks", "checks_summary")

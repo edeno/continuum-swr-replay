@@ -5,7 +5,7 @@ The rate series shows its curves beside the observed rates
 (``rate.plain_rates``) and the content series beside the observed shares
 (``content.plain_shares``, the pattern here; the families do not import each
 other). This module gives, per cell of a day and event set
-(``mpfc_rows.EVENT_SETS``), on the rows the models use (``mpfc_rows.DayRows``:
+(``rows.EVENT_SETS``), on the rows the models use (``rows.DayRows``:
 inside a well visit, in a stop, outside the reach of excluded time):
 
 **The observed rate around the events** (:func:`peri_event_rates`): at each
@@ -102,8 +102,8 @@ from continuum_swr_replay.parameters import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
-from . import mpfc_rows as mr
 from . import mpfc_series as ms
+from . import rows as mr
 
 __all__ = [
     "MatchedWindows",
@@ -235,7 +235,7 @@ def matched_windows(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
         The rows (each epoch's together, in time order), and the event sets.
     seed : int
         The draws' seed; an event's draw is keyed by the seed, the day, the
@@ -428,7 +428,7 @@ def peri_event_rates(
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
     windows : MatchedWindows
         :func:`matched_windows` of the same day.
     sets : sequence of str, optional
@@ -825,7 +825,7 @@ def theta_phase_modulation(
     Parameters
     ----------
     cells : pd.DataFrame
-        The day's cells (``mpfc_rows.day_cells``), in the order of
+        The day's cells (``rows.day_cells``), in the order of
         ``spike_times``.
     spike_times : sequence of np.ndarray
         Each cell's spike times (s), the day's list.

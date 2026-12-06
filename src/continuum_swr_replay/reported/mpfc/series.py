@@ -12,7 +12,7 @@ The statistics are functions of ``analysis.replay_models.mpfc``, called as
 the figure calls them: ``mpfc_series_statistics`` (``responding_cells``,
 ``kind_similarity_by_day``, ``values_over_animals``,
 ``peak_time_histogram``) and the held-out entries of
-``mpfc_series_comparison`` (``HELDOUT_KIND_ENTRIES``,
+``comparison`` (``HELDOUT_KIND_ENTRIES``,
 ``HELDOUT_DEPENDENCE_ENTRIES``). This module selects rows and names the
 values.
 
@@ -45,10 +45,10 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
+    comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as msio,
+    io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
@@ -468,7 +468,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
 
 def heldout_values(run: SeriesRun) -> list[Value]:
     """The held-out gain of each entry of Figure 7f and 7h
-    (``mpfc_series_comparison.HELDOUT_KIND_ENTRIES``,
+    (``comparison.HELDOUT_KIND_ENTRIES``,
     ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
     spike: the mean over the animals of each animal's gain (its units' summed
     gain over their summed held-out spikes, every day), its interval, the

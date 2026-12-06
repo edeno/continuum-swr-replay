@@ -22,18 +22,20 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.responses import fit_responses
 from continuum_swr_replay.analysis.regression.runtime import in_float64
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    io as mio,
+)
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as mio,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
-)
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 
 BASELINE = float(np.log(20.0 * md.STEP))
 
@@ -831,7 +833,7 @@ def test_why_a_fit_is_not_kept_is_one_text_for_the_fit_and_the_held_out_score():
     a search that did not converge; ``why_no_value`` and the held-out score's
     reason are that text with their own prefixes."""
     from continuum_swr_replay.analysis.replay_models.mpfc import (
-        mpfc_series_comparison as mc,
+        comparison as mc,
     )
 
     prepared = _small_day(seed=22, n_cells=4)
