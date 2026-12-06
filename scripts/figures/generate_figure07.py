@@ -16,8 +16,10 @@ summary through the mPFC run reader (``analysis/replay_models/mpfc/run_reader``,
 which the mpfc summary reads through too), its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
 events), and calls the analysis functions of ``analysis/replay_models/mpfc``
-(``event_rasters``, ``example_cells``, ``summaries``) on them;
-the drawing is ``visualization/mpfc_series_panels``. The two kinds in their
+(``event_rasters``, ``example_cells``, ``summaries``) on them. The script
+reads its inputs and lays the figure out (the grid, sizes, letters, legend
+and checks); every panel is drawn by a function of
+``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
 with each kind's events: over all the run's days, the events of the set that
 reach a kept row of the day (the rows ``design.prepare_day`` keeps;
@@ -44,7 +46,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         kind as the firing rate relative to baseline with its simultaneous
         band (``Q-kinds``). Every event is drawn (no subsampling). No titles:
         the units' identities are in the examples table and the provenance.
-        The rows are :data:`EXAMPLE_ROWS`; any one can be left out.
+        The rows are ``mpfc_series_panels.EXAMPLE_ROWS``; any one can be left out.
     b — every unit's kernel as a rate change, SWR and No SWR images on one
         diverging scale centered at 1 (its ends hold the values beyond), the
         units in ONE order for both images: by the sign, then the lag of the
@@ -69,7 +71,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
         times (``peak_times``' ``peak_lag_s``) over the units that respond to
         that kind (band excludes zero somewhere; a unit without a response
         has no peak time), in 20 ms bins (two points of the 10 ms reading
-        grid, :data:`PEAK_EDGES`), computed per day, an animal's the mean of
+        grid, ``mpfc_series_panels.PEAK_EDGES``), computed per day, an animal's the mean of
         its days' shares, then averaged over the animals
         (``summaries.peak_time_histogram``); above it a dot per
         animal at its median peak time (the mean of its days' medians) and a
@@ -99,7 +101,7 @@ baseline, its ticks ``0.5×``, ``1×``, ``2×`` (2× is twice the baseline).
     g — the share of units whose response depends on the content on the
         current arm and on reward on this visit, per kind (``joint``:
         ``k(E_swr:cur)``, ``k(E_noswr:cur)``, ``:rew``), drawn as e; the
-        weights drawn are :data:`DEPENDENCE_PAIRS` (event length is in the
+        weights drawn are ``mpfc_series_panels.DEPENDENCE_PAIRS`` (event length is in the
         model, not drawn: the lead, 2026-12-03).
     h — the held-out gains of what the response depends on
         (:data:`HELDOUT_DEPENDENCE_ENTRIES`: the content on the current arm
@@ -141,7 +143,6 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import matplotlib.ticker as mticker
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
@@ -165,9 +166,6 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     family as msf,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    io as msio,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
     run_reader as mrr,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
@@ -179,63 +177,49 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
 )
-from continuum_swr_replay.visualization.heldout_gain_panels import (
-    MEAN_OFFSET,
-    NEUTRAL_DOTS,
-    draw_animal_gain,
-    draw_zero_line,
-)
 from continuum_swr_replay.visualization.mpfc_series_panels import (
+    DIFFERENCE,
+    EXAMPLE_ROWS,
+    JOINT,
+    KERNELS,
     KIND_COLORS,
+    KINDS_MODEL,
+    LFP_ONLY_MODEL,
     RIPPLE_ONLY,
-    animal_mark,
-    draw_animal_shares,
-    draw_kernel_image,
-    draw_kernels,
-    draw_lag_rates,
-    draw_peak_scatter,
-    draw_peak_times,
-    draw_population,
-    draw_raster,
-    image_norm,
-    lag_axis,
+    Example,
+    HeldoutAxis,
+    _label_below,
+    draw_dependence,
+    draw_example,
+    draw_heldout,
+    draw_images,
+    draw_population_panel,
+    draw_shares,
+    draw_similarity,
 )
-from continuum_swr_replay.visualization.palettes import REFERENCE_COLOR
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
-    SMALL_SIZE,
     check_full_width,
     check_placement,
     set_publication_style,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
-    KINDS,
-    check_drawn_summary,
     draw_kind_legend,
-    set_title,
 )
 
-#: The model of the kinds (panels a to e), of the weighted terms (g) and of
-#: the SWRs without a non-local event (e), declared in
-#: ``summaries`` with the terms (the mpfc summary reads them too).
-KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
-#: Each kind's kernel term and event set.
-KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
+#: The models (``KINDS_MODEL``, ``JOINT``, ``LFP_ONLY_MODEL``), each kind's
+#: kernel term (``KERNELS``) and the kinds' difference (``DIFFERENCE``) are
+#: the panels module's (``mpfc_series_panels``), which draws them. Each kind's
+#: event set:
 EVENT_SETS = {"No SWR": "E_noswr", "SWR": "E_swr"}
-DIFFERENCE = mss.KIND_DIFFERENCE
 #: The three kinds of the ripple-only examples (model ``joint``): each one's
 #: event set and kernel.
 RIPPLE_SETS = {**EVENT_SETS, RIPPLE_ONLY: "E_lfp_only"}
 RIPPLE_KERNELS = {**KERNELS, RIPPLE_ONLY: mss.LFP_ONLY_KERNEL}
-#: The curves of panel d's spread: (model, term) -> kind.
-SPREAD_KINDS = {
-    (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
-    (KINDS_MODEL, KERNELS["SWR"]): "SWR",
-}
 
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
 #: ``--gallery-dir``, when one is given).
@@ -251,52 +235,12 @@ HISTOGRAM_CELLS = 2
 #: Candidates per pattern in the gallery, and per group of the figure's
 #: strongest examples (pages of :data:`PER_PATTERN`).
 PER_PATTERN, STRONG_PER_GROUP = 5, 10
-#: The bootstrap of the similarity summary over the animals (the mpfc
-#: summary's too).
-N_DRAWS, SEED = mss.SIMILARITY_DRAWS, mss.SIMILARITY_SEED
-
-#: Panel e's groups: label, model, term, color.
-SHARE_GROUPS = (
-    ("No\nSWR", KINDS_MODEL, KERNELS["No SWR"], KINDS["No SWR"]),
-    ("SWR", KINDS_MODEL, KERNELS["SWR"], KINDS["SWR"]),
-    ("SWR \u2260\nNo SWR", KINDS_MODEL, DIFFERENCE, NEUTRAL_DOTS),
-    (
-        "SWR without\na non-local\nevent",
-        LFP_ONLY_MODEL,
-        mss.LFP_ONLY_KERNEL,
-        REFERENCE_COLOR,
-    ),
-)
-#: Panel g's pairs: label and the weight of the weighted kernels
-#: (``summaries.weighted_term``: ``k(E_swr:<weight>)`` and
-#: ``k(E_noswr:<weight>)`` of ``joint``). A weight the model gains (the arm of
-#: the previous well, the arms of the other patches) is one more line.
-DEPENDENCE_PAIRS = (
-    ("Content on the\ncurrent arm", mss.CONTENT_WEIGHT),
-    ("Reward on\nthis visit", mss.REWARD_WEIGHT),
-)
 #: The held-out panels' comparisons when the held-out summary exists:
 #: ``comparison.HELDOUT_KIND_ENTRIES`` (panel f) and
 #: ``HELDOUT_DEPENDENCE_ENTRIES`` (panel h), declared there because the
 #: mpfc summary reads the same entries.
 HELDOUT_KIND_ENTRIES = msc.HELDOUT_KIND_ENTRIES
 HELDOUT_DEPENDENCE_ENTRIES = msc.HELDOUT_DEPENDENCE_ENTRIES
-
-
-@dataclass(frozen=True)
-class HeldoutAxis:
-    """A held-out panel's symmetric log x axis (nats per held-out spike):
-    linear within ``linear`` of zero, its limits, labeled ticks and unlabeled
-    ``minor`` ticks (labels there would run into their neighbors on a narrow
-    axis); its rows at 0, 1, ... down the y axis, with
-    :data:`HELDOUT_GROUP_GAP` more room after row ``group_end`` (none when
-    ``None``)."""
-
-    limits: tuple[float, float]
-    ticks: tuple[float, ...]
-    minor: tuple[float, ...]
-    linear: float = 0.001
-    group_end: int | None = None
 
 
 #: Panel f's axis and panel h's, chosen from the draft run (``draft2cv``'s
@@ -315,7 +259,6 @@ HELDOUT_F_AXIS = HeldoutAxis(
 HELDOUT_H_AXIS = HeldoutAxis(
     limits=(-0.03, 0.03), ticks=(-0.01, 0, 0.01), minor=(-0.001, 0.001)
 )
-HELDOUT_GROUP_GAP = 0.5
 
 
 # --- Reading -----------------------------------------------------------------------
@@ -368,21 +311,6 @@ def checks_dir(run_dir: Path, animal: str, date: str, model: str = KINDS_MODEL) 
 
 
 # --- The example cells ---------------------------------------------------------------
-
-
-@dataclass
-class Example:
-    """One cell as panel a draws it."""
-
-    animal: str
-    session_date: str
-    cell_id: int
-    pattern: str
-    n_spikes: int
-    rasters: dict[str, er.EventRaster]
-    observed: dict[str, pd.DataFrame]
-    rates: dict[str, pd.DataFrame]
-    curves: dict[str, pd.DataFrame]
 
 
 @dataclass
@@ -788,7 +716,7 @@ def _pattern_order(column: pd.Series) -> pd.Series:
     return column
 
 
-# --- Drawing ---------------------------------------------------------------------------
+# --- Layout ----------------------------------------------------------------------------
 
 #: The figure's width (in), its parts' heights and gaps (in).
 WIDTH = 6.5
@@ -798,9 +726,9 @@ TITLE_IN = 0.42
 #: The room above panel a's columns: none in the figure (no titles), the
 #: gallery's labels there.
 FIGURE_TITLE_IN = 0.05
-#: Panel a's rows, top to bottom, and each one's height (in): any one can be
-#: left out of :data:`EXAMPLE_ROWS` and the column is laid out without it.
-EXAMPLE_ROWS = ("raster", "rate", "kernel")
+#: The height (in) of each of panel a's rows (``mpfc_series_panels.EXAMPLE_ROWS``,
+#: top to bottom: any one can be left out there and the column is laid out
+#: without it).
 ROW_HEIGHTS = {"raster": 0.76, "rate": 0.39, "kernel": 0.39}
 STACK_GAP = 0.05
 ROW_B_IN, ROW_C_IN, ROW_D_IN, ROW_E_IN = 0.9, 0.66, 0.62, 0.62
@@ -809,15 +737,8 @@ GAP_AB, GAP_BC, GAP_CD, GAP_DE = 0.72, 0.74, 0.61, 0.49
 #: held-out panels' row labels (and the gap from e and g); the held-out axes
 #: of f and h.
 LOWER_COLUMNS = (1.9, 2.0, 1.9)
-#: Panel d's peak-time bins (s): two points of the 10 ms reading grid a bin
-#: (20 ms), the last bin holding the grid's last point alone.
-PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
 #: The gap between example columns (a share of a column's width).
 EXAMPLE_GAP = 0.5
-#: The y label of every rate change, and its ticks' unit (``times_formatter``).
-RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
-#: The same words along panel b's color bar, in two lines.
-BAR_LABEL = "Firing rate relative\nto baseline"
 
 
 def _stack_height() -> float:
@@ -846,43 +767,8 @@ def _example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
     return out
 
 
-def draw_example(
-    axes: Mapping[str, Axes], example: Example, title: str | None, first: bool
-) -> None:
-    """One example column (panel a's): its rows of :data:`EXAMPLE_ROWS`; a
-    title only when ``title`` is given (the gallery); y labels on the first
-    column only; time tick labels on the last row only."""
-    draw = {
-        "raster": lambda ax: draw_raster(ax, example.rasters),
-        "rate": lambda ax: draw_lag_rates(ax, example.observed, example.rates),
-        "kernel": lambda ax: draw_kernels(ax, example.curves),
-    }
-    labels = {
-        "raster": "Events",
-        "rate": "Firing\nrate\n(Hz)",
-        "kernel": RELATIVE_LABEL,
-    }
-    for row, ax in axes.items():
-        draw[row](ax)
-        if first:
-            ax.set_ylabel(labels[row], labelpad=18 if row == "raster" else None)
-    top, last = axes[EXAMPLE_ROWS[0]], axes[EXAMPLE_ROWS[-1]]
-    if title is not None:
-        set_title(top, f"{title}\n{example.n_spikes:,} spikes")
-    lag_axis(last, label=False)
-    last.tick_params(labelbottom=True)
-
-
 def _example_title(example: Example) -> str:
     return f"{example.animal} {example.session_date}\nunit {example.cell_id}"
-
-
-def _with_kind(table: pd.DataFrame) -> pd.DataFrame:
-    """Panel d's rows of :data:`SPREAD_KINDS`, each with its ``kind_label``."""
-    labels = [
-        SPREAD_KINDS.get(k) for k in zip(table["model"], table["term"], strict=True)
-    ]
-    return table.assign(kind_label=labels).dropna(subset=["kind_label"])
 
 
 def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
@@ -892,229 +778,6 @@ def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
     (``series_figure_standards.draw_kind_legend``). Call it last, after the
     letters."""
     draw_kind_legend(fig, events, {k: c for k, c in KIND_COLORS.items() if k in events})
-
-
-def draw_images(axes: Sequence[Axes], inputs: Inputs) -> None:
-    """Panel b: each kind's kernels of every cell in one order (the SWR
-    peak's sign, then lag), a shared diverging scale and its color bar."""
-    curves = inputs.summaries["kernel_curves"]
-    peaks = inputs.summaries["peak_times"]
-    order = ex.image_order(peaks[peaks["term"] == KERNELS["SWR"]])
-    key = ["animal", "session_date", "cell_id"]
-    lags = np.sort(curves["lag_s"].unique())
-    limit = np.log(2.0)
-    norm = image_norm(limit)
-    image = None
-    for ax, kind in zip(axes[:2], ("No SWR", "SWR"), strict=True):
-        wide = curves[curves["term"] == KERNELS[kind]].pivot_table(
-            index=key, columns="lag_s", values="estimate", dropna=False
-        )
-        matrix = wide.reindex(pd.MultiIndex.from_frame(order[key]))[lags].to_numpy()
-        image = draw_kernel_image(ax, lags, matrix, norm)
-        set_title(ax, f"{kind} events")
-        ax.set_yticks([])
-        ax.title.set_color(KINDS[kind])
-    axes[0].set_ylabel(f"Units ({len(order):,}), by SWR peak", labelpad=10)
-    axes[1].set_xlabel("")
-    bar = axes[0].figure.colorbar(image, cax=axes[2])
-    ticks = np.log([0.5, 0.71, 1, 1.41, 2])
-    bar.set_ticks(ticks, labels=["≤0.5×", "0.7×", "1×", "1.4×", "≥2×"])
-    bar.set_label(BAR_LABEL, fontsize=SMALL_SIZE)
-    bar.ax.tick_params(labelsize=SMALL_SIZE)
-    _label_below(axes[0], 1.14)
-
-
-def _label_below(ax: Axes, x: float) -> None:
-    """Place an x label shared by neighboring axes at ``x`` (axes fraction),
-    as far below the axis as an x label's own place: the tick length, the
-    tick pad, the tick label's size and the label pad (``rcParams``)."""
-    rc = plt.rcParams
-    size = rc["xtick.labelsize"]
-    size = size if isinstance(size, int | float) else SMALL_SIZE
-    drop_pt = (
-        rc["xtick.major.size"] + rc["xtick.major.pad"] + size + rc["axes.labelpad"]
-    )
-    height_in = ax.get_position().height * ax.figure.get_figheight()
-    ax.xaxis.set_label_coords(x, -drop_pt / 72 / height_in)
-
-
-def _per_animal(spread: pd.DataFrame) -> pd.Series:
-    return spread.set_index("animal")["day_mean"].sort_index()
-
-
-def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
-    """Panel c: the peaks' scatter and, per animal, the share of cells
-    responding to both with peaks of one sign and the peaks' rank correlation."""
-    peaks = inputs.summaries["peak_times"]
-    wide = peaks.pivot_table(
-        index=["animal", "session_date", "cell_id"], columns="term", values="peak_value"
-    ).dropna()
-    over = mss.values_over_animals(inputs.similarity_days, n_draws=N_DRAWS, seed=SEED)
-    spread = mss.spread_of_days(inputs.similarity_days)
-    draw_peak_scatter(
-        axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy()
-    )
-    set_title(axes[0], f"Each unit ({len(wide):,})")
-    for ax, estimand, label, title in (
-        (axes[1], "same_sign_share", "Share, same sign", "Units responding\nto both"),
-        (axes[2], "peak_rank_correlation", "Rank correlation", "All units"),
-    ):
-        summary = over[over["estimand_id"] == estimand].iloc[0]
-        animals = _per_animal(spread[spread["estimand_id"] == estimand])
-        draw_animal_shares(ax, [("", animals, summary, NEUTRAL_DOTS)])
-        ax.set_xticks([])
-        ax.set_ylabel(label)
-        set_title(ax, title)
-    axes[1].set_ylim(0, 1)
-    axes[1].axhline(0.5, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
-    axes[2].set_ylim(-1, 1)
-    axes[2].axhline(0, color=REFERENCE_COLOR, lw=0.6, ls="--", zorder=0)
-
-
-def draw_population_panel(axes: Sequence[Axes], inputs: Inputs) -> None:
-    """Panel d: the SD over cells with its noise floor, and the mean over
-    cells, by lag, both kinds."""
-    over = _with_kind(inputs.summaries["kernel_curves__over_animals"])
-    spread = _with_kind(inputs.summaries["kernel_curves__spread_over_days"])
-    draw_population(
-        axes[0], over, spread, "cell_sd", floor="cell_sd_noise_floor",
-    )  # fmt: skip
-    axes[0].set_ylabel("Spread over units\n(SD of log firing-\nrate change)")
-    set_title(axes[0], "Spread over units\n(dashed: noise floor)")
-    axes[0].set_ylim(bottom=0)
-    draw_population(axes[1], over, spread, "cell_mean", ratio=True)
-    axes[1].set_ylabel(RELATIVE_LABEL)
-    set_title(axes[1], "Mean over units\n(of the log change)")
-    # one time label under the two curve cells
-    axes[1].set_xlabel("")
-    gap = axes[1].get_position().x0 - axes[0].get_position().x1
-    _label_below(axes[0], 1 + gap / 2 / axes[0].get_position().width)
-    hist, medians = mss.peak_time_histogram(
-        inputs.summaries["peak_times"], inputs.calls, PEAK_EDGES,
-        terms=tuple(KERNELS.values()),
-    )  # fmt: skip
-    draw_peak_times(axes[2], hist, medians, KERNELS)
-    axes[2].set_ylabel("Share of units\n(mean over animals)")
-    counts = hist.groupby("term")["n_cells"].first()
-    set_title(
-        axes[2],
-        "When: units with a response\n"
-        + ", ".join(f"{counts[KERNELS[k]]:,} {k}" for k in KINDS),
-    )
-    inputs.record["peak_time_cells"] = {k: int(counts[t]) for k, t in KERNELS.items()}
-
-
-def _share(inputs: Inputs, model: str, term: str) -> tuple[pd.Series, pd.Series]:
-    """A share of responding cells: per animal and over the animals."""
-    over = inputs.summaries["responding_share__over_animals"]
-    spread = inputs.summaries["responding_share__spread_over_days"]
-    pick = {"model": model, "term": term, "estimand_id": "share_responding"}
-    rows = over.loc[(over[list(pick)] == pd.Series(pick)).all(axis=1)]
-    if len(rows) != 1:
-        raise ValueError(f"{len(rows)} summary rows of {pick}")
-    animals = spread.loc[(spread[list(pick)] == pd.Series(pick)).all(axis=1)]
-    return _per_animal(animals), rows.iloc[0]
-
-
-def draw_shares(ax: Axes, inputs: Inputs) -> None:
-    """Panel e: the share of cells with a response."""
-    groups = [
-        (label, *_share(inputs, model, term), color)
-        for label, model, term, color in SHARE_GROUPS
-    ]
-    draw_animal_shares(ax, groups)
-    ax.tick_params(axis="x", labelsize=SMALL_SIZE)
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("Share of units\nwith a response")
-    set_title(ax, "Units with a response")
-
-
-def draw_dependence(ax: Axes, inputs: Inputs) -> None:
-    """Panel g: the share of cells whose response depends on each weight,
-    per kind (``joint``)."""
-    groups = []
-    for _, weight in DEPENDENCE_PAIRS:
-        for kind, color in KINDS.items():
-            term = mss.weighted_term(KERNELS[kind], weight)
-            groups.append(("", *_share(inputs, JOINT, term), color))
-    draw_animal_shares(ax, groups)
-    ax.set_xticks(
-        [2 * k + 0.5 for k in range(len(DEPENDENCE_PAIRS))],
-        [label for label, _ in DEPENDENCE_PAIRS],
-        fontsize=SMALL_SIZE,
-    )
-    ax.set_ylim(0, 1)
-    ax.set_ylabel("Share of units")
-    set_title(ax, "Response depends on")
-
-
-def draw_heldout(
-    ax: Axes,
-    inputs: Inputs,
-    entries: Sequence[tuple[str, str, str]],
-    axis: HeldoutAxis,
-) -> None:
-    """A held-out panel (f or h), a horizontal dot plot: a row per comparison
-    of ``entries``, top to bottom, named at the axis' left, with a dot per
-    animal (its gain per held-out spike, ``io.heldout_comparison``)
-    and the mean over the animals with its
-    interval in black (``heldout_gain_panels.draw_animal_gain`` on its side),
-    the gain on the symmetric log x axis ``axis`` with a dashed line at zero;
-    or a labeled placeholder without a summary.
-    The dots carry ``gid`` ``"<label>|animals"``.
-
-    Raises
-    ------
-    ValueError
-        If the summary has not one row of an entry, it is not over the
-        animals drawn (``check_drawn_summary``), or a dot or a bound of an
-        interval is outside the axis.
-    """
-    set_title(ax, "Prediction of held-out spikes")
-    # right-aligned to the axis, under its rows' labels
-    ax.set_xlabel("Held-out gain (nats per spike)", loc="right")
-    if inputs.heldout is None:
-        ax.set_xticks([])
-        ax.set_yticks([])
-        ax.text(
-            0.5, 0.5, "cross-validation\nstill running", transform=ax.transAxes,
-            ha="center", va="center", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
-        )  # fmt: skip
-        return
-    low, high = axis.limits
-    ys = [
-        k + HELDOUT_GROUP_GAP * (axis.group_end is not None and k > axis.group_end)
-        for k in range(len(entries))
-    ]
-    for y, (label, model, against) in zip(ys, entries, strict=True):
-        rows, animals = msio.heldout_comparison(inputs.heldout, model, against)
-        check_drawn_summary(rows, len(animals), "gain_summary", "animal_gains")
-        row = rows.iloc[0]
-        values = [*animals, row["low"], row["high"]]
-        if min(values) < low or max(values) > high:
-            raise ValueError(
-                f"A held-out gain of {model} against {against} is outside the "
-                f"axis {axis.limits}: {min(values):.3g} to {max(values):.3g}."
-            )
-        n_collections = len(ax.collections)
-        draw_animal_gain(
-            ax, y, animal_mark(animals, row), NEUTRAL_DOTS, spread=True,
-            horizontal=True,
-        )  # fmt: skip
-        ax.collections[n_collections].set_gid(f"{label}|animals")
-    draw_zero_line(ax, vertical=True)
-    ax.set_xscale("symlog", linthresh=axis.linear, linscale=1.0)
-    ax.set_xlim(*axis.limits)
-    ax.xaxis.set_major_locator(mticker.FixedLocator(axis.ticks))
-    ax.xaxis.set_major_formatter(mticker.FormatStrFormatter("%g"))
-    ax.xaxis.set_minor_locator(mticker.FixedLocator(axis.minor))
-    ax.set_ylim(ys[-1] + MEAN_OFFSET + 0.6, -0.6)
-    ax.set_yticks(
-        [y + MEAN_OFFSET / 2 for y in ys],
-        [label for label, *_ in entries],
-        fontsize=SMALL_SIZE,
-    )
-    ax.tick_params(axis="y", length=0)
 
 
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:

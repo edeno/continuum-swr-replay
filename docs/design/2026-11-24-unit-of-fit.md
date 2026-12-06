@@ -1,5 +1,7 @@
 # The unit of the fit: session, day or animal, one setting for the behavior models
 
+Status: implemented
+
 2026-11-24. Status: **decided by the lead (09:55): design C, fitted at the day and the animal unit; the
 task-free mechanism is being built** (section 11 has what the simulations and the lead settled after
 sections 1 to 10 were written, and where it and an earlier section disagree, section 11 holds). The implementation plan is

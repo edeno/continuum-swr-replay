@@ -1688,6 +1688,8 @@ Branch `validation-package`. Nothing in the package outside a `validation` subpa
 | `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
 | `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
 | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |
+| `analysis/replay_models/rate/validation_measures.py` (2026-12-06, branch `review-cleanup`) | `analysis/replay_models/rate/validation/measures.py` |
+| `tests/analysis/replay_models/rate/test_validation_measures.py` | `tests/analysis/replay_models/rate/validation/test_measures.py` |
 
 ## The last private names other modules import became public, 2026-12-06
 

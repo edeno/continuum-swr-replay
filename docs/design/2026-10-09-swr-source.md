@@ -1,5 +1,7 @@
 # One SWR source: the direct ripple_detection 2.0 Kay inventory
 
+Status: implemented
+
 **Status (2026-10-09):** decided by the project lead on 2026-10-05; implemented in
 `src/continuum_swr_replay/analysis/events/swr_source.py`, the only place the source is
 configured, and read through

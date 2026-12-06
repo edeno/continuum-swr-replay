@@ -1,5 +1,7 @@
 # Corrections to the literature parameter sheet
 
+Status: historical record
+
 *Record of what was checked in `literature_detection_parameters.csv`, what was
 changed, and what remains unverified. Checked 2026-09-21 against the papers' Methods.*
 
