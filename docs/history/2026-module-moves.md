@@ -1534,3 +1534,17 @@ Removed, on the lead's decision (2026-12-05): `summarize` and `per_animal_median
 and their medians pooled the rows of an animal, while the reported statistic
 (`analysis/event_properties/event_statistics.py:spike_evidence_statistics`, which the script
 still prints) takes rows, then epochs, then animals.
+
+## The runners' shared pieces leave the scripts, 2026-12-05
+
+The memoryless runner's GPU cluster (a `LocalCUDACluster` whose workers each get their share of
+the CPUs for BLAS and OpenMP) moved whole into `runs/`, beside the decoders' batch loop; `dask` is
+imported inside `cuda_cluster`, so importing `runs` loads no dask. The two detection-comparison
+reports' identical detector label became one function in the module they share. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch `runner-reports`.
+
+| Function | From | To |
+|---|---|---|
+| `THREAD_VARIABLES`, `available_cpus`, `worker_thread_environ`, `environment_holding`, `cuda_cluster` | `scripts/detection/run_memoryless_detection.py` | `runs/gpu_cluster.py` |
+| `TestWorkerThreads`, `TestWorkerXlaFlags` | `tests/scripts/detection/test_run_memoryless_detection.py` | `tests/runs/test_gpu_cluster.py` |
+| `_label` (identical in both reports; now `label`) | `scripts/detector_comparison/report_event_features.py`, `report_inventory_comparison.py` | `analysis/detector_comparison/report_inputs.py` |

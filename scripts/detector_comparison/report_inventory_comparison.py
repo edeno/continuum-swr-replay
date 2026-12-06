@@ -44,6 +44,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
+    report_inputs,
 )
 from continuum_swr_replay.analysis.detector_comparison.pooling import (
     cells_by_animal,
@@ -838,10 +839,6 @@ def report_tables(
     }
 
 
-def _label(detector: str) -> str:
-    return f"{detector}†" if detector in PENDING_DETECTORS else detector
-
-
 def _footnote(fig: plt.Figure, run_id: str) -> None:
     """The pending note and the run, below the panels."""
     fig.get_layout_engine().set(rect=(0, 0.07, 1, 0.93))
@@ -920,7 +917,7 @@ def draw_figures(
                 label=column,
             )
         ax.set_xscale("log")
-        ax.set_title(f"{_label(detector)} (n = {len(events)})", fontsize=7)
+        ax.set_title(f"{report_inputs.label(detector)} (n = {len(events)})", fontsize=7)
         ax.tick_params(labelsize=6)
     for ax in list(axes.flat)[len(roster) :]:
         ax.axis("off")
@@ -953,9 +950,14 @@ def draw_figures(
         )
         image = ax.imshow(grid.to_numpy(np.float64), vmin=0, vmax=1, cmap=cmap)
         ax.set_xticks(
-            range(len(roster)), [_label(d) for d in roster], rotation=90, fontsize=6
+            range(len(roster)),
+            [report_inputs.label(d) for d in roster],
+            rotation=90,
+            fontsize=6,
         )
-        ax.set_yticks(range(len(roster)), [_label(d) for d in roster], fontsize=6)
+        ax.set_yticks(
+            range(len(roster)), [report_inputs.label(d) for d in roster], fontsize=6
+        )
         ax.set_xlabel("target", fontsize=7)
         ax.set_ylabel("source", fontsize=7)
         ax.set_title(animal, fontsize=8)
@@ -998,7 +1000,10 @@ def draw_figures(
         ax.tick_params(which="both", labelsize=6)
     axes[0].set_yticks(
         range(len(groups)),
-        [f"{_label(a)} + {_label(b)} (n = {len(rows)})" for (a, b), rows in groups],
+        [
+            f"{report_inputs.label(a)} + {report_inputs.label(b)} (n = {len(rows)})"
+            for (a, b), rows in groups
+        ],
     )
     axes[0].invert_yaxis()
     if not groups:
@@ -1034,7 +1039,9 @@ def draw_figures(
                 )
         image = ax.imshow(grid, vmin=0, vmax=1, cmap=cmap)
         ax.set_xticks(range(len(definitions)), definitions, rotation=90, fontsize=6)
-        ax.set_yticks(range(len(cohorts)), [_label(c) for c in cohorts], fontsize=6)
+        ax.set_yticks(
+            range(len(cohorts)), [report_inputs.label(c) for c in cohorts], fontsize=6
+        )
         ax.set_title(animal, fontsize=8)
     if image is None:
         axes[0, 0].text(0.5, 0.5, "no matrix rows", ha="center", fontsize=7)

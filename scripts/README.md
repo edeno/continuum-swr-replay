@@ -30,18 +30,18 @@ Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated re
 - `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`): reads each epoch's inputs, cuts them to the position span (`detection_inputs.position_span_samples`), calls `artifacts.detect.detect_artifacts` and writes the cores; the reference electrodes' LFP is read by `artifacts/lfp_inputs.py`.
 - `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs: the driver and the Spyglass reads; the detection is `analysis/detection/swr_epoch.py` (`detect_swr_epoch`) and the Kay version check `analysis/detector_comparison/kay_version.py` (`epoch_kay_check`).
 - `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch: the driver; the detection is `analysis/detection/carey_epoch.py` (`detect_carey_epoch`).
-- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode.
+- `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode (the detector is `analysis/detection/memoryless_sequence/`; its GPU cluster, whose workers share the CPUs, `runs/gpu_cluster.py`).
 - `sweep_memoryless_detection.py` — injected replays scored by both detectors; writes `paper/reported/inputs/detection/detection_sweep_summary.csv`.
 - `sweep_memoryless_controls.py` — the detectors on activity that is not one clean replay; writes `detection_controls_summary.csv` beside it.
 
 ## `detector_comparison/` — the inventories compared (Part 1)
 Step 3: it compares the event inventories of the detectors on the same recordings, reading the detection and decode outputs.
 - `run_inventory_comparison.py` — compares the nine event inventories of each analyzed epoch on one substrate.
-- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures.
+- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures (what it shares with `report_event_features.py` is `analysis/detector_comparison/report_inputs.py`).
 - `run_event_features.py` — the features of every compared event of the nine inventories: the driver (epochs, workers, outputs, manifest); one epoch's tables are made by `analysis/detector_comparison/feature_epoch.py`.
 - `add_state_shares.py` — adds each compared event's decoder-state shares to an event features run.
 - `measure_exposure_in_well_visits.py` — each epoch's non-local detector exposure, rebuilt from an inventory comparison run's tables, and its part inside the well visits (the events summary's left-out rates).
-- `report_event_features.py` — the features of one event features run, per session and per animal, with figures.
+- `report_event_features.py` — the features of one event features run, per session and per animal, with figures (what it shares with `report_inventory_comparison.py` is `analysis/detector_comparison/report_inputs.py`).
 - `sweep_memoryless_heldout.py` — held-out content of both detectors on simulated data; writes `detection_heldout_summary.csv` beside the sweep summaries.
 
 ## `event_evidence/` — are the events real (Part 2)

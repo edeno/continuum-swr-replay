@@ -86,7 +86,7 @@ src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/READ
 ├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
 ├── columns.py             # require_columns (its home), the one check that a table carries the columns a step reads
 ├── tables/                # canonical tables: schema, row ids, parquet I/O, atomic writes, parity
-├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device)
+├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device), a GPU cluster whose workers share the CPUs (gpu_cluster)
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
 ├── decoding/              # decode configs and detector classes, transitions, the fit (fit.py), identifiers and file names, the results.nc reader and load_results, a saved decode's encoding model (encoding_model.py)
 ├── analysis/              # Analysis modules
