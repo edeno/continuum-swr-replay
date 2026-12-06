@@ -512,7 +512,7 @@ def test_the_run_s_epochs_are_named_as_the_register_names_them():
 
 def test_the_heldout_terms_are_the_figure_s_and_their_tags_are_known():
     assert rate.HELDOUT_TERMS is rsc.HELDOUT_TERMS
-    # a word for each term of Figure 4j and each variant of Figure S4i, and
+    # a word for each term of S4p and each variant of Figure S4i, and
     # for no other comparison (the uncertainty's old adjusted reading left
     # with it, the lead's decision of 2026-12-03)
     assert set(rate.HELDOUT_WORDS) == {
