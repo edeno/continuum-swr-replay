@@ -109,9 +109,23 @@ def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
     lead = np.random.default_rng(seed + 20).poisson(
         np.exp(log_rates), (len(day.lead_in), N_CELLS)
     )
-    return dataclasses.replace(day, lead_in_counts=lead.astype(np.uint16)), {
-        "synthetic": True
-    }
+    day = dataclasses.replace(day, lead_in_counts=lead.astype(np.uint16))
+    if animal == "a1":
+        # the first day's dropped windows: one next to the first visit's rows
+        # of its first epoch (1.0 to 2.2 s), one far from any row
+        day = dataclasses.replace(
+            day,
+            dropped_windows=pd.DataFrame(
+                {
+                    "animal": animal,
+                    "session_date": date,
+                    "epoch": keys[0][2],
+                    "start_time": [2.3005, 3.5],
+                    "end_time": [2.35, 3.6],
+                }
+            ),
+        )
+    return day, {"synthetic": True}
 
 
 def fake_inputs() -> msf.Inputs:
@@ -469,6 +483,36 @@ def test_a_fit_stage_run_with_collinearity_skip_leaves_the_records_empty(setup):
         )
         assert provenance["collinearity"] == "skip"
         assert provenance["collinearity_seconds"] is None
+
+
+def test_the_cohort_counts_the_dropped_events_that_reach_its_rows(setup):
+    run_dir = _plan(models=("B0",))
+    _run(run_dir, fit_script, "cohort")
+    path = msf.cohort_path(run_dir, "a1", "20200101")
+    reach = msf.dropped_reach_of(msf.cohort_file(path))
+    assert reach == {
+        "a1/20200101/02_r1": {
+            "n_dropped": 2,
+            "n_dropped_reaching_rows": 1,
+            "n_rows_in_reach": 75,
+            "seconds_in_reach": pytest.approx(0.15),
+        },
+        "a1/20200101/04_r2": {
+            "n_dropped": 0,
+            "n_dropped_reaching_rows": 0,
+            "n_rows_in_reach": 0,
+            "seconds_in_reach": 0.0,
+        },
+    }
+    record = json.loads(fit_provenance_path(path).read_text())
+    assert record["dropped_events_reaching_rows"] == reach
+    # the stored day keeps its dropped windows (the drawn response's too)
+    assert len(msf.cohort_file(path)["day"].dropped_windows) == 2
+    # a day without its dropped windows, and a file made before the count
+    other = msf.cohort_path(run_dir, "a2", "20200102")
+    assert msf.dropped_reach_of(msf.cohort_file(other)) == msf.NOT_RECORDED
+    old = {k: v for k, v in msf.cohort_file(other).items() if k != "dropped_reach"}
+    assert msf.dropped_reach_of(old) == msf.NOT_RECORDED
 
 
 def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):

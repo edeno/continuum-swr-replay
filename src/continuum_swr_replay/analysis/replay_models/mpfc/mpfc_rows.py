@@ -138,6 +138,7 @@ __all__ = [
     "day_cells",
     "day_of",
     "day_rows",
+    "dropped_reach",
     "epoch_codes",
     "epoch_rows",
     "event_epochs",
@@ -681,6 +682,67 @@ def artifact_dropped_events(drops: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def dropped_reach(
+    rows: pd.DataFrame,
+    dropped_windows: pd.DataFrame,
+    half_width_s: float = KERNEL_HALF_WIDTH_S,
+) -> dict[str, dict]:
+    """The dropped events whose kernel window covers rows, per epoch.
+
+    A dropped event (:func:`artifact_dropped_events`) is in no event set, so a
+    model treats the rows near it as free of events. Its kernel window is
+    ``(start - half_width_s, max(end, start + half_width_s))``, open at both
+    ends (the kernel's reach: a row is in it when its center lies strictly
+    inside, ``mpfc_series.kernel_pairs``), extended to the event's end.
+
+    Parameters
+    ----------
+    rows : pd.DataFrame
+        The day's rows: the session columns, ``bin_start_s``, ``bin_end_s``.
+    dropped_windows : pd.DataFrame
+        The session columns, ``start_time`` and ``end_time`` (s).
+    half_width_s : float
+
+    Returns
+    -------
+    dict
+        ``"animal/session_date/epoch"`` of each epoch of the rows ->
+        ``n_dropped`` (its dropped events), ``n_dropped_reaching_rows`` (those
+        whose window covers at least one row), ``n_rows_in_reach`` (the rows
+        inside at least one window, each counted once) and
+        ``seconds_in_reach`` (their seconds).
+    """
+    sessions, codes = epoch_codes(rows)
+    center = row_centers(rows)
+    seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
+    epoch = event_epochs(dropped_windows, sessions)
+    start = dropped_windows["start_time"].to_numpy(dtype=float)
+    lo = start - half_width_s
+    hi = np.maximum(
+        dropped_windows["end_time"].to_numpy(dtype=float), start + half_width_s
+    )
+    out = {}
+    for k, key in enumerate(sessions):
+        mine = np.flatnonzero(codes == k)
+        t = center[mine]
+        order = np.argsort(t, kind="stable")
+        events = epoch == k
+        first = np.searchsorted(t[order], lo[events], side="right")
+        last = np.searchsorted(t[order], hi[events], side="left")
+        cover = np.zeros(t.size + 1, dtype=np.int64)
+        np.add.at(cover, first, 1)
+        np.add.at(cover, last, -1)
+        inside = np.zeros(t.size, dtype=bool)
+        inside[order] = np.cumsum(cover[:-1]) > 0
+        out["/".join(key)] = {
+            "n_dropped": int(events.sum()),
+            "n_dropped_reaching_rows": int(np.sum(last > first)),
+            "n_rows_in_reach": int(inside.sum()),
+            "seconds_in_reach": float(seconds[mine[inside]].sum()),
+        }
+    return out
+
+
 def swr_without_non_local(
     swr_intervals: pd.DataFrame,
     non_local_events: pd.DataFrame,
@@ -975,6 +1037,11 @@ class DayRows:
     event_counts : dict
         Session key -> the events of each set and :func:`lfp_event_sets`'
         counts.
+    dropped_windows : pd.DataFrame or None
+        The windows the analyzed-time rule dropped (:func:`artifact_dropped_events`)
+        of every epoch: the session columns, ``start_time`` and ``end_time``.
+        Those events are in no event set. None when not recorded (a day made
+        by hand, or stored before the field).
     """
 
     cells: pd.DataFrame
@@ -985,6 +1052,7 @@ class DayRows:
     lead_in_counts: NDArray
     left_out: dict = field(default_factory=dict)
     event_counts: dict = field(default_factory=dict)
+    dropped_windows: pd.DataFrame | None = None
 
 
 def keep_rows(day: DayRows, keep: NDArray) -> DayRows:
@@ -1158,4 +1226,14 @@ def day_rows(
         lead_in_counts=np.vstack(all_lead_counts),
         left_out=left_out,
         event_counts=event_counts,
+        dropped_windows=pd.DataFrame(
+            [
+                {**dict(zip(SESSION_COLUMNS, e.session, strict=True)), **w}
+                for e in epochs
+                for w in e.dropped_windows[["start_time", "end_time"]].to_dict(
+                    "records"
+                )
+            ],
+            columns=[*SESSION_COLUMNS, "start_time", "end_time"],
+        ),
     )

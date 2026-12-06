@@ -215,6 +215,19 @@ def cohort_path(run_dir: Path, animal: str, date: str) -> Path:
 COHORT_FORMAT = "mpfc_cohort_2"
 
 
+#: What a cohort file, or its provenance, holds for a count it was made
+#: without (a file made before the count was recorded, or a day without its
+#: dropped windows).
+NOT_RECORDED = "not recorded"
+
+
+def dropped_reach_of(stored: dict) -> dict | str:
+    """A cohort file's count of the dropped events whose kernel window covers
+    fitted rows, per epoch (``mpfc_rows.dropped_reach``, the cohort stage's
+    ``dropped_reach``); :data:`NOT_RECORDED` for a file made without it."""
+    return stored.get("dropped_reach", NOT_RECORDED)
+
+
 def cohort_file(path: Path) -> dict:
     """A cohort file's contents (``day``, ``counts``, ``cell_choice``, ...).
 
@@ -838,7 +851,19 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
     choice = cell_choice(plan, day, nwb)
     day = mio.subset_cells(day, choice.cell_ids)
     response = plan.parsed_response
-    stored = {"cell_choice": choice.record, "read": read, "counts": "real"}
+    # the dropped events in no event set whose kernel window covers the day's
+    # rows: the models treat those rows as free of events
+    reach = (
+        NOT_RECORDED
+        if day.dropped_windows is None
+        else mr.dropped_reach(day.rows, day.dropped_windows)
+    )
+    stored = {
+        "cell_choice": choice.record,
+        "read": read,
+        "counts": "real",
+        "dropped_reach": reach,
+    }
     outputs = []
     if response.simulated:
         clock = time.perf_counter()
@@ -886,6 +911,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Pa
             "cell_ids": choice.record["cell_ids"],
             "counts": stored["counts"],
             "events": {name: int(len(e)) for name, e in day.events.items()},
+            "dropped_events_reaching_rows": reach,
             "read": read,
             "seconds": seconds,
         },

@@ -1191,6 +1191,7 @@ def draw_response(
         lead_in_counts=lead_in_counts,
         left_out=day.left_out,
         event_counts=day.event_counts,
+        dropped_windows=day.dropped_windows,
     )
     return SimulatedDay(drawn, planted, likelihood, at_max, own)
 
