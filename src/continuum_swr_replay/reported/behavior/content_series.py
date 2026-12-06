@@ -145,7 +145,7 @@ class Estimand:
 SCALE_TEXT = {
     "per_raw_unit": "per raw unit",
     "per_row_sd": (
-        "per SD (content_series_statistics.SCALES: per SD of its column over the "
+        "per SD (content.summaries.SCALES: per SD of its column over the "
         "unit's rows where it is read)"
     ),
 }
