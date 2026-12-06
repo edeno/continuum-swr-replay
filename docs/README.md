@@ -174,7 +174,7 @@ allowlist: any violation fails.
 | Join | `analysis/event_tables/` | events, behavior and the decode | the canonical event, arm, patch and stop tables and their contracts | `scripts/tables/` |
 | Model | `analysis/replay_models/` | the tables | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), the form, readings and held-out comparison they share, their runner (`series_runner.py`) and the run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) | `scripts/replay_models/{rate,content,mpfc}/` |
 | Report | `reported/` | the stored outputs | the summaries `paper/reported/<summary>.json`, the question list, the macros | `scripts/reported/` |
-| Draw | `visualization/` | the stored outputs | the figures' panels and style, and the inventory comparison report's figures (`inventory_report_figures.py`) | `scripts/figures/`, the inventory comparison report in `scripts/detector_comparison/` |
+| Draw | `visualization/` | the stored outputs | the figures' panels and style | `scripts/figures/` |
 
 `scripts/workflows/` and `scripts/checks/` run across stages. The run's bookkeeping that needs no
 model is in `runs/series_pieces.py`, not in `replay_models/`.

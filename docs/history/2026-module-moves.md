@@ -2215,3 +2215,19 @@ unchanged. The removed code is in the git history before `c8c33c56a`.
 | `tests/analysis/detector_comparison/test_feature_report.py`, `tests/scripts/detector_comparison/test_report_event_features.py` (removed) | |
 | `feature_run.read_inputs`, `feature_run.CANDIDATE_COLUMNS` (removed: only the report read them) | |
 | `populations.event_populations`, `populations.without_baseline_rows`, `populations.BASELINE` (removed: only the report used them) | |
+
+## The inventory comparison report writes tables only, 2026-12-06
+
+The inventory comparison report drew five diagnostic figures into
+`paper/figures/inventory_comparison/<run id>/` with a `captions.md`, and listed them in a "Figures"
+section of `report.md`. No paper figure or summary read them. The lead removed the reports' figures on
+2026-12-06. The report writes the same tables and the same `report.md`, less that section; the events
+summary and Figure S2 still read its `directional_by_animal.csv`. The removed code is in the git history
+before `c8c33c56a`.
+
+| Old | New |
+|---|---|
+| `visualization/inventory_report_figures.py` (removed) | |
+| `inventory_report.FIGURE_CAPTIONS` (removed) | |
+| `report_inventory_comparison.report_figure_root` (removed); `write_report(run_dir, figure_root)` | `write_report(run_dir)`, which returns the tables written |
+| `report_inputs.label` (removed: only the figures used it) | |

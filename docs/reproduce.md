@@ -129,7 +129,7 @@ do not depend on each other.
 - 5c. `detector_comparison/run_inventory_comparison.py --carey-run-id <carey run id> --memoryless-run-id <memoryless run id>`:
   the nine inventories compared epoch by epoch, `replay_detection_comparison/inventory/<run id>/`.
   `detector_comparison/report_inventory_comparison.py --run-id <inventory run id>`
-  writes its report tables and figures (not a paper figure).
+  writes its report tables (`directional_by_animal.csv` is read by the events summary).
 - 5d. `detector_comparison/run_event_features.py --inventory-run-id <inventory run id>`
   (needs the stop table of step 4): each compared event's features,
   `replay_detection_comparison/event_features/<run id>/`. Then set

@@ -63,7 +63,7 @@ Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated re
 ## `detector_comparison/` — the inventories compared (Part 1)
 Step 3: it compares the event inventories of the detectors on the same recordings, reading the detection and decode outputs.
 - `run_inventory_comparison.py` — compares the nine event inventories of each analyzed epoch on one substrate.
-- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures: it reads the run and writes the report; the tables are made by `analysis/detector_comparison/inventory_report.py` and the figures drawn by `visualization/inventory_report_figures.py` (what it reads beside them is `analysis/detector_comparison/report_inputs.py`).
+- `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal: it reads the run and writes the report's tables and `report.md`; the tables are made by `analysis/detector_comparison/inventory_report.py` (what it uses beside them is `analysis/detector_comparison/report_inputs.py`).
 - `run_event_features.py` — the features of every compared event of the nine inventories: the driver (epochs, workers, outputs, manifest); one epoch's tables are made by `analysis/detector_comparison/feature_epoch.py`.
 - `add_state_shares.py` — adds each compared event's decoder-state shares to an event features run.
 - `measure_exposure_in_well_visits.py` — each epoch's non-local detector exposure, rebuilt from an inventory comparison run's tables, and its part inside the well visits (the events summary's left-out rates).

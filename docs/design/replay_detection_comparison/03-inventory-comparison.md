@@ -246,6 +246,9 @@ counts, missing features, and skipped epochs. Rates use counts qualified for the
 corresponding observation exposure; availability within epochs also defines the paired
 population.
 
+*The report's figures were removed on 2026-12-06 and are in the git history before
+`c8c33c56a`; the report writes its tables and `report.md` only.*
+
 ## Testing
 
 | test | what it protects |

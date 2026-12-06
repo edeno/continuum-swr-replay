@@ -60,9 +60,9 @@ def test_a_run_with_no_ok_epoch_gives_empty_tables(tmp_path, monkeypatch):
     )
     monkeypatch.setattr(report, "analyzed_epoch_ids", lambda: [])
 
-    written = report.write_report(run_dir, tmp_path / "figures")
+    written = report.write_report(run_dir)
 
-    assert len(written["figures"]) == len(inventory_report.FIGURE_CAPTIONS)
+    assert len(written) == len(inventory_report.TABLE_CAPTIONS)
     for name in inventory_report.TABLE_CAPTIONS:
         table = pd.read_csv(run_dir / "report" / f"{name}.csv")
         assert len(table) == (1 if name == "epochs" else 0), name
@@ -78,36 +78,29 @@ def written(run, tmp_path_factory, module_monkeypatch):  # noqa: F811
         "analyzed_epoch_ids",
         lambda: [*EPOCHS.values(), SHIFTED, NO_DECODE, "sim20200101_10_r5_HPC"],
     )
-    figure_root = tmp_path_factory.mktemp("figures")
-    report.write_report(run, figure_root)
-    return run / "report", figure_root / run.name
+    report.write_report(run)
+    return run / "report"
 
 
 @pytest.mark.slow
 class TestTheReportOnTheRunnersTables:
-    def test_every_table_figure_and_caption_is_written(self, written):
-        report_dir, figure_dir = written
+    def test_every_table_and_the_report_are_written(self, written):
+        report_dir = written
 
         for name in inventory_report.TABLE_CAPTIONS:
             assert (report_dir / f"{name}.csv").exists(), name
-        for name in inventory_report.FIGURE_CAPTIONS:
-            assert (figure_dir / name).exists(), name
         assert (report_dir / "report.md").exists()
-        assert (figure_dir / "captions.md").exists()
+        assert "## Figures" not in (report_dir / "report.md").read_text()
 
     def test_every_caption_carries_the_pending_note(self, written):
-        report_dir, figure_dir = written
+        report_dir = written
 
-        for caption in [
-            *inventory_report.TABLE_CAPTIONS.values(),
-            *inventory_report.FIGURE_CAPTIONS.values(),
-        ]:
+        for caption in inventory_report.TABLE_CAPTIONS.values():
             assert inventory_report.PENDING in caption
         assert inventory_report.PENDING in (report_dir / "report.md").read_text()
-        assert inventory_report.PENDING in (figure_dir / "captions.md").read_text()
 
     def test_failed_epochs_are_listed_and_unrun_ones_counted(self, written):
-        report_dir, _ = written
+        report_dir = written
 
         epochs = pd.read_csv(report_dir / "epochs.csv").set_index("epoch_id")
         assert epochs.status.to_dict() == {
@@ -135,7 +128,7 @@ class TestTheReportOnTheRunnersTables:
         """Every row's mark follows the rule: a cell row is marked when its own
         detector or the cell's against set has a memoryless inventory, and a
         comparison when it holds one, the same on all its rows."""
-        report_dir, _ = written
+        report_dir = written
         settings = json.loads((run / "manifest.json").read_text())["settings"]
 
         def expected(detectors) -> str:
@@ -180,7 +173,7 @@ class TestTheReportOnTheRunnersTables:
         """The components leave memoryless_criteria out, but its compared
         events keep their duration rows, and it is a source of the sequences
         cell, pooled apart from memoryless."""
-        report_dir, _ = written
+        report_dir = written
         inventory = pd.read_parquet(run / f"{EPOCHS['02_r1']}_inventory.parquet")
 
         durations = pd.read_csv(
@@ -206,7 +199,7 @@ class TestTheReportOnTheRunnersTables:
         assert sources.pending["memoryless_criteria"] == inventory_report.PENDING
 
     def test_the_label_tables_list_the_session_without_memoryless(self, written):
-        report_dir, _ = written
+        report_dir = written
 
         paired = pd.read_csv(report_dir / "paired_labels_by_animal.csv")
         disagreement = pd.read_csv(
@@ -218,7 +211,7 @@ class TestTheReportOnTheRunnersTables:
         assert pd.isna(disagreement.unavailable_sessions["state_space"])
 
     def test_the_animal_counts_are_the_session_counts_summed(self, run, written):  # noqa: F811
-        report_dir, _ = written
+        report_dir = written
 
         sessions = pd.concat(
             pd.read_parquet(run / f"{identifier}_counts.parquet")
@@ -242,7 +235,7 @@ class TestTheReportOnTheRunnersTables:
         run,  # noqa: F811
         written,
     ):
-        report_dir, _ = written
+        report_dir = written
 
         cells = pd.concat(
             pd.read_parquet(run / f"{identifier}_cells.parquet")
@@ -257,12 +250,10 @@ class TestTheReportOnTheRunnersTables:
             assert row.n_unknown == (source.membership == "unknown").sum()
         assert by_animal.n_unknown.sum() > 0
 
-    def test_main_reads_the_run_named(self, run, tmp_path, monkeypatch):  # noqa: F811
+    def test_main_reads_the_run_named(self, run, capsys):  # noqa: F811
         # ``run``'s data root is the one in use, so main finds the run by name
-        monkeypatch.setattr(report, "report_figure_root", lambda: tmp_path / "figures")
-
         report.main(["--run-id", run.name])
 
         manifest = json.loads((run / "manifest.json").read_text())
         assert manifest["run_id"] == run.name
-        assert (tmp_path / "figures" / run.name / "native_durations.png").exists()
+        assert f"tables -> {run / 'report'}" in capsys.readouterr().out

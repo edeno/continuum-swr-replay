@@ -286,6 +286,8 @@ tables carry a reason per stretch, but nothing joins them to `Coverage`.
 
 ### Task 7 — Per-session and per-animal report
 
+> **Figures removed 2026-12-06:** the report's figures were removed and are in the git history before `c8c33c56a`; it writes its tables only.
+
 - **Files.** Create `scripts/qa/report_inventory_comparison.py`; figures go to
   `paper/figures/inventory_comparison/`, tables to `<inventory run>/report/`. Tests in
   `tests/unit/test_report_inventory_comparison.py` on synthetic per-epoch tables.

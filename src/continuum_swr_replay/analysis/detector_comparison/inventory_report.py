@@ -1,9 +1,8 @@
 """The inventory comparison report's tables: a run's counts per session and per animal.
 
 ``scripts/detector_comparison/report_inventory_comparison.py`` reads the run and writes
-what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`
-and :data:`FIGURE_CAPTIONS`; the figures are drawn by
-``visualization/inventory_report_figures.py``. Design:
+what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`.
+Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``
 (Reporting).
 
@@ -255,46 +254,6 @@ TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
     }
 )
 """Every report table, in the order ``report.md`` lists it, with its caption."""
-
-FIGURE_CAPTIONS: Mapping[str, str] = MappingProxyType(
-    {
-        "native_durations.png": caption_with_pending(
-            "Native duration distributions per detector, before any view split "
-            "by duration: interval_span_s and native_duration_s of each "
-            "detector's compared events, pooled over every session, on "
-            "logarithmic bins from 1 ms to 10 s; values outside that range are "
-            "drawn in the edge bins. n is the number of compared events."
-        ),
-        "directional_agreement.png": caption_with_pending(
-            "Directional agreement per animal: the proportion of the source "
-            "detector's eligible events (rows) that overlap any event of the "
-            "target detector (columns), n_matched over n_eligible summed over "
-            "the animal's available sessions. Gray: no eligible events. "
-            "Counts in directional_by_animal.csv."
-        ),
-        "overlap_distributions.png": caption_with_pending(
-            "Overlap length (intersection_s) and IoU of every overlapping pair "
-            "of events, by detector pair, pooled over every session: the median "
-            "(dot) and the 10th to 90th percentiles (bar); n is the number of "
-            "pairs, which describe the matching relation, not events."
-        ),
-        "swr_matrix.png": caption_with_pending(
-            "The SWR label matrix per animal: non_swr_fraction of each sequence "
-            "cohort (rows) under each SWR definition (columns), n_non_swr over "
-            "n_eligible summed over the animal's available sessions, printed in "
-            "each cell to two places; the counts are in "
-            "swr_matrix_by_animal.csv. Gray: no eligible events."
-        ),
-        "components.png": caption_with_pending(
-            "Overlap-graph components over the eight inventories without "
-            "memoryless_criteria, pooled over every session: the number of "
-            "events in each (left) and its span, first onset to last offset "
-            "(right, logarithmic bins from 1 ms to 10 s, values outside drawn in "
-            "the edge bins)."
-        ),
-    }
-)
-"""Every figure, by file name, with its caption."""
 
 
 def epoch_status(manifest: Mapping) -> pd.DataFrame:
