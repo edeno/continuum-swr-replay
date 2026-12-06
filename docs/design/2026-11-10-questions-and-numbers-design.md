@@ -706,7 +706,8 @@ and `tests/reported/test_manuscript_macros.py` are updated.
 
 Plans and reviews under `.claude/docs/` are records and keep their links.
 `paper/reported/changes.md` and `removed_part{1..4}.md` record the earlier
-migration and stay.
+migration and stay (the four `removed_part` files are now
+`docs/history/2026-10-26-removed-reported-values-part{1..4}.md`).
 
 ## Decisions for the lead
 
