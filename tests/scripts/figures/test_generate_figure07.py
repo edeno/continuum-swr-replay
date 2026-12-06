@@ -21,6 +21,9 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
+    run_reader as mrr,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
 from scripts.figures import generate_figure07 as fig6
@@ -312,10 +315,15 @@ def _write_heldout(run, settings: str, partial: bool = False):
     return folder.parent
 
 
+def _read_heldout(settings):
+    """The held-out summary as the figure reads it (optional)."""
+    return mrr.read_heldout(settings, "optional")
+
+
 def test_the_heldout_summary_is_read_when_whole(tmp_path):
-    assert fig6.read_heldout(None) is None
-    assert fig6.read_heldout(tmp_path / "heldout" / "folds5_a") is None
-    heldout = fig6.read_heldout(_write_heldout(tmp_path, "folds5_a"))
+    assert _read_heldout(None) is None
+    assert _read_heldout(tmp_path / "heldout" / "folds5_a") is None
+    heldout = _read_heldout(_write_heldout(tmp_path, "folds5_a"))
     assert set(heldout) == {"animal_gains", "gain_summary"}
 
 
@@ -325,13 +333,13 @@ def test_a_heldout_summary_without_the_animal_table_is_refused(tmp_path):
     settings = _write_heldout(tmp_path, "folds5_a")
     (settings / "summary" / "animal_gains.parquet").unlink()
     with pytest.raises(ValueError, match="animal_gains.*heldout_summary"):
-        fig6.read_heldout(settings)
+        _read_heldout(settings)
 
 
 def test_a_partial_heldout_summary_is_refused(tmp_path):
     settings = _write_heldout(tmp_path, "folds5_a", partial=True)
     with pytest.raises(ValueError, match="partial"):
-        fig6.read_heldout(settings)
+        _read_heldout(settings)
 
 
 EXPECTED_HELDOUT_F = [
@@ -553,4 +561,26 @@ def test_a_summary_not_read_whole_is_refused(tmp_path):
         }
     ).to_parquet(folder / "cells.parquet")
     with pytest.raises(ValueError, match="partial"):
-        fig6._read(tmp_path, "cells", ["Q-kinds"])
+        mrr.read_run(
+            tmp_path,
+            None,
+            {"cells": fig6.SUMMARY_TABLES["cells"]},
+            heldout="optional",
+        )
+
+
+def test_the_figure_refuses_a_heldout_stage_made_on_other_fits(tmp_path):
+    """The held-out gains of panels f and h must come from the fits the
+    other panels draw: a stage whose run planned other fits is refused, as
+    the summary builder refuses it."""
+    from tests.analysis.replay_models.mpfc import test_run_reader as stored
+
+    tables = {name: stored._summary() for name in mrr.SUMMARY_TABLES}
+    run_dir, stage = stored.write_runs(tmp_path / "same", found=tables)
+    assert fig6.read_run(run_dir, stage).heldout is not None
+    other = {**stored.PLAN, "models": ["B6"]}
+    run_dir, stage = stored.write_runs(
+        tmp_path / "other", found=tables, heldout_plan=other
+    )
+    with pytest.raises(ValueError, match="models"):
+        fig6.read_run(run_dir, stage)

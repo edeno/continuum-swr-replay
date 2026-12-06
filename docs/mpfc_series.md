@@ -226,6 +226,7 @@ and the variants, is in `models.ALL_MODELS`.
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
 | The cells a run fits, the stored fits, the reading and summary tables of a run, the truth joins | `analysis/replay_models/mpfc/io.py` |
+| The one reader of a run and its held-out stage, for Figure 7 and the mPFC summary: the pinned folders, the tables by name, the checks, the record of what was read | `analysis/replay_models/mpfc/run_reader.py` |
 | The runner | `scripts/replay_models/mpfc/` ("How to run", below) |
 
 The readings of one fit, per cell (`readings`): `kernel_curves` (each kernel on a 10 ms grid from -240 to
@@ -833,6 +834,11 @@ pinned in `pinned_runs.py`. Both are drafts on the real spikes, so every value r
 | `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `draft1__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
 | `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
 
+Both are read through one reader, `analysis/replay_models/mpfc/run_reader.py`: `pinned_folders` gives the two
+folders, `read_run` the tables each caller asks for by name, refusing a missing file (every one named), a table
+not read whole over the planned animals, and (for the summary) a held-out stage made on other fits;
+`RunReading.record` and `files` say what was read.
+
 What the stored plans record (`run.json` of each folder; the two plans are the same but for the run id and
 the commit): the response `real`; every recording day with sorted mPFC units, 11 days of the five animals,
 74 analyzed epochs (chimi 4, j16 27, peanut 7, senor 13, wilbur 23; four more epochs of those days are not
@@ -881,7 +887,10 @@ run, pin its two folders in `pinned_runs.py`.
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
 `draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
 gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
-folder for them (an aid for choosing the examples, not committed). It replaced
+folder for them (an aid for choosing the examples, not committed). It reads the summaries and the held-out
+summary through the mPFC run reader (`analysis/replay_models/mpfc/run_reader.py`, `read_run`), as the mPFC
+summary does: the held-out summary optional (placeholders without one) and the held-out stage's run not
+compared with the run's fits, where the summary requires both; what was read is the provenance's `read`. It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `summaries`; the drawing is

@@ -130,7 +130,7 @@ from continuum_swr_replay.paths import (
     inventory_comparison_root,
     memoryless_root,
 )
-from continuum_swr_replay.runs.batch import RunManifest, run_lock
+from continuum_swr_replay.runs.batch import RunManifest, record_epochs, run_lock
 from continuum_swr_replay.runs.cli import (
     add_epoch_filters,
     add_run_id_argument,
@@ -399,25 +399,25 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
     manifest.write()
     print(f"{len(to_run)} epochs to run, one at a time", flush=True)
 
-    failed = []
-    for number, identifier in enumerate(to_run, start=1):
-        record = run_epoch(
-            identifier,
-            output_dir=output_dir,
-            carey_dir=carey_dir,
-            memoryless_dir=memoryless_dir,
-            provenance=provenance,
-        )
-        manifest.records[identifier] = record
-        print(f"[{number}/{len(to_run)}] {identifier}: {summary(record)}", flush=True)
-        if record["status"] != "ok":
-            failed.append(identifier)
-        manifest.write()
-    print(f"manifest -> {manifest_path}", flush=True)
-    if failed:
-        sys.exit(
-            f"{len(failed)} epochs failed: {', '.join(failed)}; see {manifest_path}"
-        )
+    record_epochs(
+        manifest,
+        (
+            (
+                identifier,
+                run_epoch(
+                    identifier,
+                    output_dir=output_dir,
+                    carey_dir=carey_dir,
+                    memoryless_dir=memoryless_dir,
+                    provenance=provenance,
+                ),
+            )
+            for identifier in to_run
+        ),
+        len(to_run),
+        describe=summary,
+        failed=lambda record: record["status"] != "ok",
+    )
 
 
 if __name__ == "__main__":

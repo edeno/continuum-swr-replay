@@ -12,6 +12,8 @@ The modules, by role (the same names as the rate and content series'):
 - ``checks``: the goodness-of-fit checks of one fit.
 - ``simulation``: spikes drawn from a planted truth.
 - ``io``: the stored fits and the reading tables.
+- ``run_reader``: the one reader of a run and its held-out stage (Figure 7
+  and the mpfc summary).
 - ``family``, ``stages``: the series' family and stages on the shared runner.
 - ``plain_responses``, ``event_rasters``, ``example_cells``: the observed
   responses with nothing fitted, and the rasters and example cells of Figure 7.

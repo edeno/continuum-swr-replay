@@ -111,7 +111,7 @@ from continuum_swr_replay.runs.batch import (
     RunManifest,
     raise_open_file_limit,
     run_epoch_task,
-    run_epochs,
+    run_epochs_on_cluster,
     run_lock,
 )
 from continuum_swr_replay.runs.cli import (
@@ -429,50 +429,24 @@ def run(args: argparse.Namespace, output_dir: Path) -> None:
             "settings": settings,
         },
     )
-    by_identifier = {
-        swr_epoch_id(nwb_file_name, epoch_name): (nwb_file_name, epoch_name)
-        for nwb_file_name, epoch_name in epochs
-    }
-    to_run = [
-        by_identifier[identifier]
-        for identifier in manifest.to_redo(by_identifier, args.overwrite)
-    ]
-    manifest.write()
-    print(
-        f"{len(to_run)} epochs to run on {args.n_workers} worker processes, each "
-        f"logging to {Path.cwd() / 'logs' / '<epoch_id>_artifacts.log'}",
-        flush=True,
+    run_epochs_on_cluster(
+        manifest,
+        {
+            swr_epoch_id(nwb_file_name, epoch_name): (nwb_file_name, epoch_name)
+            for nwb_file_name, epoch_name in epochs
+        },
+        overwrite=args.overwrite,
+        n_workers=args.n_workers,
+        cluster_factory=functools.partial(
+            LocalCluster, n_workers=args.n_workers, processes=True, threads_per_worker=1
+        ),
+        task=_run_epoch_logged,
+        run_epoch_kwargs={"output_dir": output_dir, "run_id": run_id},
+        log_tag="artifacts",
+        key_prefix="artifacts",
+        describe=summary,
+        failed=lambda record: record["status"] == "failed",
     )
-
-    cluster_factory = functools.partial(
-        LocalCluster, n_workers=args.n_workers, processes=True, threads_per_worker=1
-    )
-    failed = []
-    run_epoch_kwargs = {"output_dir": output_dir, "run_id": run_id}
-    log_directory = Path.cwd() / "logs"
-    tasks = {
-        swr_epoch_id(nwb_file_name, epoch_name): (
-            nwb_file_name,
-            epoch_name,
-            run_epoch_kwargs,
-            log_directory,
-        )
-        for nwb_file_name, epoch_name in to_run
-    }
-    for number, (identifier, record) in enumerate(
-        run_epochs(tasks, _run_epoch_logged, cluster_factory, key_prefix="artifacts"),
-        start=1,
-    ):
-        manifest.records[identifier] = record
-        print(f"[{number}/{len(to_run)}] {identifier}: {summary(record)}", flush=True)
-        if record["status"] == "failed":
-            failed.append(identifier)
-        manifest.write()
-    print(f"manifest -> {manifest_path}", flush=True)
-    if failed:
-        sys.exit(
-            f"{len(failed)} epochs failed: {', '.join(failed)}; see {manifest_path}"
-        )
 
 
 if __name__ == "__main__":
