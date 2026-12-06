@@ -212,20 +212,27 @@ def test_fit_full_width_widens_a_figure_to_the_journals_full_width():
         FULL_WIDTH_CM,
         check_full_width,
         saved_size_cm,
+        set_publication_style,
     )
 
-    fig, axes = plt.subplots(1, 3, figsize=(6.0, 2.0), layout="none")
-    for ax in axes:
-        ax.set_ylabel("a label")
-    shares = [ax.get_position().bounds for ax in axes]
-    panel_layout.fit_full_width(fig)
-    assert fig.get_figheight() == 2.0 and fig.get_figwidth() > 6.0
-    assert [ax.get_position().bounds for ax in axes] == shares
-    fig.draw_without_rendering()
-    place_letters(fig, {k: [ax] for k, ax in zip("abc", axes, strict=True)}, ["abc"])
-    assert saved_size_cm(fig)[0] == pytest.approx(FULL_WIDTH_CM, abs=0.02)
-    check_full_width(fig)
-    plt.close(fig)
+    # the paper figures' style, set here and undone after: check_full_width
+    # also holds the journal's text sizes, which the default style breaks
+    with plt.rc_context():
+        set_publication_style()
+        fig, axes = plt.subplots(1, 3, figsize=(6.0, 2.0), layout="none")
+        for ax in axes:
+            ax.set_ylabel("a label")
+        shares = [ax.get_position().bounds for ax in axes]
+        panel_layout.fit_full_width(fig)
+        assert fig.get_figheight() == 2.0 and fig.get_figwidth() > 6.0
+        assert [ax.get_position().bounds for ax in axes] == shares
+        fig.draw_without_rendering()
+        place_letters(
+            fig, {k: [ax] for k, ax in zip("abc", axes, strict=True)}, ["abc"]
+        )
+        assert saved_size_cm(fig)[0] == pytest.approx(FULL_WIDTH_CM, abs=0.02)
+        check_full_width(fig)
+        plt.close(fig)
 
 
 def test_fit_full_width_reruns_the_relayout_at_each_width():
