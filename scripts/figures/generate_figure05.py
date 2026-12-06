@@ -32,7 +32,9 @@ the track segments; the wells are their end points.
             thin line per animal and the mean over the animals thick, both
             kinds overlaid; the even share of the class dashed, its mean number of
             arms over nine (``plain_shares.mean_class_arms``), named "even" at
-            each new level; the first second after arrival shaded ("few
+            each new level (right of the first group's cell until leaving,
+            on the line; in the last group's cell since arrival, above the
+            line at its right end); the first second after arrival shaded ("few
             events", named once); each group's title in the class's color of
             a; one y axis from 0 to at least 0.75.
         c — the current well's arm, the model (``joint``, animal fits): two
