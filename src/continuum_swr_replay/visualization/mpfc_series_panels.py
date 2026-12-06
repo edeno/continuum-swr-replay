@@ -282,7 +282,9 @@ def draw_peak_scatter(
     ax.axhline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
     ax.axvline(1, color=REFERENCE_COLOR, lw=0.5, zorder=0)
     for axis in (ax.xaxis, ax.yaxis):
-        axis.set_major_locator(mticker.FixedLocator([0.3, 1, 3]))
+        # 0.2 and 5, not 0.3 and 3: on this small square the labels of 0.3
+        # and 1 touch
+        axis.set_major_locator(mticker.FixedLocator([0.2, 1, 5]))
         axis.set_major_formatter(times_formatter())
         axis.set_minor_locator(mticker.NullLocator())
     ax.set_xlabel("Largest change in firing rate\naround No SWR events")

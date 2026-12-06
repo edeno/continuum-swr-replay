@@ -892,7 +892,7 @@ def draw_example(
     }
     labels = {
         "raster": "Events",
-        "rate": "Firing\nrate (Hz)",
+        "rate": "Firing\nrate\n(Hz)",
         "kernel": RELATIVE_LABEL,
     }
     for row, ax in axes.items():
@@ -988,8 +988,8 @@ def draw_similarity(axes: Sequence[Axes], inputs: Inputs) -> None:
     rho_animals = _per_animal(spread[spread["estimand_id"] == "peak_rank_correlation"])
     note = (
         f"rank correlation {rho['estimate']:.2f}\n"
-        f"({rho_animals.min():.2f}\u2013{rho_animals.max():.2f} over "
-        f"{len(rho_animals)} animals)"
+        f"({len(rho_animals)} animals: "
+        f"{rho_animals.min():.2f}\u2013{rho_animals.max():.2f})"
     )
     draw_peak_scatter(
         axes[0], wide[KERNELS["SWR"]].to_numpy(), wide[KERNELS["No SWR"]].to_numpy(),
@@ -1227,7 +1227,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     fit_full_width(fig)
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
     draw_legend(fig, inputs.events_by_kind)
-    check_placement(fig, panels, strict=False)
+    check_placement(fig, panels)
     return fig, panels
 
 
