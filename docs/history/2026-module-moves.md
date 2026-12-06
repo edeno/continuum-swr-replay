@@ -1671,3 +1671,38 @@ Branch `validation-package`. Nothing in the package outside a `validation` subpa
 | `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
 | `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
 | `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |
+
+## The last private names other modules import became public, 2026-12-06
+
+A name another module imports is public. These lost their underscore (same module, same body):
+`event_tables/_common`: `EVENT_TABLE_BUILD_COLUMNS`, `EVENT_ARM_TABLE_BUILD_COLUMNS`,
+`EVENT_SEQUENCE_TABLE_BUILD_COLUMNS`, `STOP_TABLE_BUILD_COLUMNS`, `prepare_dot`;
+`event_tables/summaries.group_by_event`;
+`regression/newton`: `Problem`, `Iteration`, `check_design_finite`, `fit_one`, `rounding_slack`;
+`regression/likelihoods`: `mirrored`, `upper_pairs`;
+`replay_models/content_cohort.missing_counts`;
+`content_series_readings.share_tables`.
+
+Names whose public spelling was taken (a keyword, or a parameter or local of that name in the module or in an
+importer) got a name that says what the thing is:
+
+| Old | New |
+|---|---|
+| `event_tables/_common._in_event_mask` | `complete_event_mask` |
+| `regression/newton._factored` | `factor_is_finite` |
+| `regression/newton._reach` | `column_reach` |
+| `regression/newton._running_away` | `running_away_from_reach` |
+| `regression/newton._fit` (read as `newton._fit`) | `fit_batch` |
+| `regression/likelihoods._gram` | `weighted_gram` |
+| `regression/reml._log_pdet` | `log_pseudo_determinant` |
+| `regression/reml._rotate` | `rotate_by_eigenvectors` |
+| `regression/reml._search` | `search_log_penalties` |
+| `regression/interleaved._pass` | `coefficient_step_and_row_pass` |
+| `replay_models/visit_cohort._counted` | `bins_and_events` |
+| `runs/series_pieces._status` | `piece_status` |
+| `replay_models/series_runner._SERIES_STAGES` | `SERIES_STAGES` |
+
+`series_pieces._CURRENT` and `_DEVICE` stay private mutable state; `series_runner` reads them through
+`series_pieces.current_piece()` and `device_record()`. Left as they are: `ripple_detection`'s `_valid_blocks`
+and neurospatial's `_glm`, `_glm_numpy` (another library's private names, commented at the import), and
+`mpfc_series._epoch_slices` (read by `mpfc_series_comparison`; the mPFC series' file).

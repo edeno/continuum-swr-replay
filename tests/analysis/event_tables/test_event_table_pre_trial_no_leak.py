@@ -67,7 +67,7 @@ def _two_well_track_graph() -> nx.Graph:
 def _pre_trial_event_dot() -> pd.DataFrame:
     """Single non-local event spanning t=0..2.0 — entirely before the
     first trial start at t=2.5. Every bin is immobile and has high
-    Non-Local_Continuous_prob so it passes ``_in_event_mask``.
+    Non-Local_Continuous_prob so it passes ``complete_event_mask``.
     Modal ``track_segment_id`` is NaN (no spatial info), so the
     ``current_arm`` fallback drops to ``current_well``, which is
     derived from the trial context — exactly the leak path under test.

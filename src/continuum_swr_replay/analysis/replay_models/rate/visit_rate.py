@@ -236,7 +236,7 @@ from ..series_form import (
     term_left_out,
     unit_columns,
 )
-from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows, _counted
+from ..visit_cohort import EXPOSURE, RESPONSE, CohortRows, bins_and_events
 from ..visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -1571,7 +1571,7 @@ def model_rows(
     dropped_for = [c for c in read if c not in NEUTRAL_FILLED]
     any_missing = missing[dropped_for].any(axis=1).to_numpy()
     counts: dict = {"bins_missing": {c: int(missing[c].sum()) for c in read}}
-    counts |= _counted(rows.loc[any_missing], "missing_any", family.event_count)
+    counts |= bins_and_events(rows.loc[any_missing], "missing_any", family.event_count)
     kept = rows.loc[~any_missing].reset_index(drop=True)
     for clock, column in LOG_CLOCK.items():
         if clock in read:
@@ -1588,7 +1588,7 @@ def model_rows(
                 kept[UNCERTAINTY].to_numpy(dtype=float),
             )
         )
-    counts |= _counted(kept, "model", family.event_count)
+    counts |= bins_and_events(kept, "model", family.event_count)
     visits = kept.groupby(UNIT)[VISIT_REWARDED].first()
     counts["visits_rewarded"] = int((visits == 1).sum())
     counts["visits_omission"] = int((visits == 0).sum())
@@ -2051,7 +2051,7 @@ def _prepared_unit(
     if REWARD_HISTORY_KEY in spec.terms:
         identified = _lag_curve_identified(list(own.values()))
         rows = pd.concat(list(own.values()), ignore_index=True)
-        unit_counts |= _counted(
+        unit_counts |= bins_and_events(
             rows.iloc[: 0 if identified else len(rows)],
             "lag_curve_not_identified",
             family.event_count,

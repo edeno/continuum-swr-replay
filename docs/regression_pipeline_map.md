@@ -362,7 +362,7 @@ Event-triggered analysis: signal windows around events, and their averages.
 
 Shared parts of the per-grain table builders.
 
-`align_posterior_to_dot`, `safe_mode`, `first_row_floats`, `strict_sum`, `align_count_matrix`, `assert_event_label_alignment`, `assert_single_session_alignment`
+`prepare_dot`, `complete_event_mask`, `align_posterior_to_dot`, `safe_mode`, `first_row_floats`, `strict_sum`, `align_count_matrix`, `assert_event_label_alignment`, `assert_single_session_alignment`
 
 ### `src/continuum_swr_replay/analysis/event_tables/arm_patch_tables.py`
 
@@ -590,19 +590,19 @@ How much each group of a fit's rows moves the fit: leave-one-group-out influence
 
 The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
 
-`InterleavedControl`, `InterleavedSearch`, `saturated`, `working_each`, `steps_each`, `relative_change`, `stopped`, `to_halve`, `interleaved_search`
+`InterleavedControl`, `InterleavedSearch`, `saturated`, `coefficient_step_and_row_pass`, `working_each`, `steps_each`, `relative_change`, `stopped`, `to_halve`, `interleaved_search`
 
 ### `src/continuum_swr_replay/analysis/regression/likelihoods.py`
 
 Log-likelihoods of the shared fitter and their derivatives on the eta scale.
 
-`Likelihood`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
+`Likelihood`, `weighted_gram`, `upper_pairs`, `mirrored`, `Poisson`, `Bernoulli`, `Gaussian`, `softmax_by_group`, `GroupedSoftmax`, `mean`, `draw`
 
 ### `src/continuum_swr_replay/analysis/regression/newton.py`
 
 Penalized Newton fit at fixed penalty strengths, in float64.
 
-`NewtonFit`, `running_away_columns`, `penalized_newton`
+`NewtonFit`, `check_design_finite`, `running_away_columns`, `column_reach`, `running_away_from_reach`, `factor_is_finite`, `rounding_slack`, `Problem`, `Iteration`, `penalized_newton`, `fit_one`, `fit_batch`
 
 ### `src/continuum_swr_replay/analysis/regression/padding.py`
 
@@ -632,7 +632,7 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
 
-`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `search_log_penalties`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/response_search.py`
 
@@ -754,7 +754,7 @@ Across-session and across-animal summaries, contrasts and model comparison over 
 
 Per-event replay summaries from decoder outputs.
 
-`posterior_to_arm_marginal`, `arm_map_from_posterior`, `n_nonlocal_bins`, `nonlocal_weight_sum`, `posterior_mass_total`, `arm_count_hard`, `arm_count_soft`, `arm_posterior_mass`, `arm_fraction_from_event_total`
+`posterior_to_arm_marginal`, `arm_map_from_posterior`, `group_by_event`, `n_nonlocal_bins`, `nonlocal_weight_sum`, `posterior_mass_total`, `arm_count_hard`, `arm_count_soft`, `arm_posterior_mass`, `arm_fraction_from_event_total`
 
 ### `src/continuum_swr_replay/analysis/event_tables/trajectory.py`
 
@@ -1296,7 +1296,7 @@ The noise of the content series' simulated shares, calibrated to the real events
 
 The read stage's tables of a stored content series fit, and the comparison of the two full models over the summaries: the content series' readings that its runner (``series_runner``, ``scripts/replay_models/content/``) reaches.
 
-`reading_tables`, `fitted_share_tables`, `model_comparisons`
+`reading_tables`, `fitted_share_tables`, `share_tables`, `model_comparisons`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_series_simulation.py`
 
@@ -1326,7 +1326,7 @@ Observed content shares over a visit's clocks: the model-free companion of the r
 
 The content series' cohort step: the rows of the non-local events, one per event and track arm, with the arms' roles and covariates, from the event-arm table, the port experiences and the rate series' visit table.
 
-`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`
+`session_rows`, `ContentCohort`, `leave_out_not_at_risk`, `reference_log_duration`, `missing_counts`, `assign_roles`, `check_candidates`, `arm_reward_lags`, `arm_visit_lags`, `left_patch_of`, `content_rows`
 
 ### `src/continuum_swr_replay/analysis/replay_models/declared_tests.py`
 
@@ -1554,7 +1554,7 @@ The runner of the model series (rate, content and mPFC): the plan of a run, the 
 
 The cohort step of the model series: one session's rows of one kind, the in-visit bins of the visit time-bin design, from the session's tables.
 
-`lag_lists`, `history_columns`, `CohortRows`, `cohort_rows`, `not_at_risk_starts`
+`lag_lists`, `history_columns`, `CohortRows`, `bins_and_events`, `cohort_rows`, `not_at_risk_starts`
 
 ### `src/continuum_swr_replay/analysis/replay_models/visit_covariates.py`
 

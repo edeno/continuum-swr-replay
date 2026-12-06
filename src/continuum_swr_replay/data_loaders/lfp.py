@@ -340,7 +340,10 @@ def kay_ripple_power_z(
         NaN there and inside `unobserved`.
     """
     # the detector's own valid samples: its private block rule, imported so the
-    # two cannot drift (it warns for each short block it drops)
+    # two cannot drift (it warns for each short block it drops). ``_valid_blocks``
+    # is the ripple_detection library's private name, at the commit pinned in
+    # ``[tool.uv.sources]`` (9766fd48); a public function of the library that
+    # returns the detector's valid-sample mask would replace it.
     from ripple_detection.detectors._blocks import _valid_blocks
 
     unobserved = np.asarray(unobserved, dtype=bool)

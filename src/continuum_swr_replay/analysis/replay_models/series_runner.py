@@ -73,21 +73,21 @@ from continuum_swr_replay.runs.fit_provenance import (
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.series_pieces import (
-    _CURRENT,
-    _DEVICE,
     ALLOW_REAL,
     STAGES,
     STAGES_OF_STORED_OUTPUTS,
     WITHOUT_ROWS,
     Piece,
     SourceNotReady,
-    _status,
     analyzed_sessions,
     clear_claims,
     code_state,
     cohort_path,
+    current_piece,
+    device_record,
     exit_on_failure,
     fit_path,
+    piece_status,
     plan_path,
     read_cohort,
     record_output,
@@ -439,7 +439,7 @@ def fit_statuses(fit: object) -> dict:
 
 
 #: The stages of both series' runs, in order.
-_SERIES_STAGES = (
+SERIES_STAGES = (
     "cohort",
     "fit",
     "read",
@@ -762,6 +762,7 @@ def provenance(
     the output is recorded in the piece's status (:func:`record_output`)."""
     response = plan.parsed_response
     family = FAMILIES[plan.family]
+    current = current_piece()
     write_fit_provenance(
         output,
         plan.inputs,
@@ -787,9 +788,9 @@ def provenance(
                     fit_by: settings_id(plan.visit_settings(fit_by))
                     for fit_by in plan.fit_bys
                 },
-                "device": dict(_DEVICE),
+                "device": device_record(),
                 # the stage's (series_pieces.run_pieces), read once for all its outputs
-                "code": _CURRENT["record"]["code"] if _CURRENT else code_state(),
+                "code": current["record"]["code"] if current else code_state(),
                 **dict(extra or {}),
             }
         ),
@@ -935,7 +936,9 @@ def manifest(run_dir: Path) -> dict:
         read_tag_models(run_dir, tag)
     stages, codes = {}, []
     for name, (stage, tag) in folders.items():
-        status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage, tag)}
+        status = {
+            p.name: piece_status(run_dir, p, tag) for p in pieces(plan, stage, tag)
+        }
         for s in status.values():
             if s and s.get("code") and s["code"] not in codes:
                 codes.append(s["code"])

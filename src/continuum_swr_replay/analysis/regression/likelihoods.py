@@ -177,7 +177,7 @@ def _one_axis(values: object, name: str) -> np.ndarray:
     return values
 
 
-def _gram(X: Any, weights: Any) -> Any:
+def weighted_gram(X: Any, weights: Any) -> Any:
     """``X' diag(weights) X``, shape ``(p, p)``, for weights of either sign.
 
     Written ``X.T @ (weights[:, None] * X)``: XLA folds that transpose into
@@ -187,14 +187,14 @@ def _gram(X: Any, weights: Any) -> Any:
     return X.T @ (weights[:, None] * X)
 
 
-def _upper_pairs(m: int) -> tuple[Any, Any, Any]:
+def upper_pairs(m: int) -> tuple[Any, Any, Any]:
     """The pairs ``j <= k`` of ``m`` items, as two index arrays, and whether
     each is a diagonal pair."""
     j, k = jnp.triu_indices(m)
     return j, k, j == k
 
 
-def _mirrored(upper: Any, j: Any, k: Any, m: int) -> Any:
+def mirrored(upper: Any, j: Any, k: Any, m: int) -> Any:
     """The symmetric ``(m, m)`` matrix whose entries ``j <= k`` are ``upper``."""
     return jnp.zeros((m, m), upper.dtype).at[j, k].set(upper).at[k, j].set(upper)
 
@@ -290,7 +290,7 @@ class _Family:
             return against_M(self._jax_dinformation(X, eta, y, aux, weight, d))
 
         m = E.shape[1]
-        rows, columns, _ = _upper_pairs(m)
+        rows, columns, _ = upper_pairs(m)
 
         def second(pair):
             j, k = pair
@@ -301,7 +301,7 @@ class _Family:
         upper = jax.lax.map(second, (rows, columns))
         return (
             jax.lax.map(first, jnp.arange(D.shape[1])),
-            _mirrored(upper, rows, columns, m),
+            mirrored(upper, rows, columns, m),
         )
 
 
@@ -322,13 +322,13 @@ class _DiagonalFamily(_Family):
         raise NotImplementedError
 
     def _jax_information(self, X, eta, y, aux, weight):
-        return _gram(X, weight * self._jax_weights(eta, aux)[0])
+        return weighted_gram(X, weight * self._jax_weights(eta, aux)[0])
 
     def _jax_dinformation(self, X, eta, y, aux, weight, d):
-        return _gram(X, weight * self._jax_weights(eta, aux)[1] * d)
+        return weighted_gram(X, weight * self._jax_weights(eta, aux)[1] * d)
 
     def _jax_d2information(self, X, eta, y, aux, weight, d1, d2):
-        return _gram(X, weight * self._jax_weights(eta, aux)[2] * d1 * d2)
+        return weighted_gram(X, weight * self._jax_weights(eta, aux)[2] * d1 * d2)
 
     def _jax_weighted_design(self, X, eta, y, aux, weight):
         return X * jnp.sqrt(weight * self._jax_weights(eta, aux)[0])[:, None]
@@ -343,7 +343,7 @@ class _DiagonalFamily(_Family):
         triangle, so that it is exactly symmetric."""
         _, w1, w2 = self._jax_weights(eta, aux)
         h = jnp.sum((X @ M) * X, axis=1)
-        second = _gram(E, weight * w2 * h)
+        second = weighted_gram(E, weight * w2 * h)
         return (weight * w1 * h) @ D, jnp.triu(second) + jnp.triu(second, 1).T
 
 
@@ -625,7 +625,7 @@ class GroupedSoftmax(_Family):
     def _sandwich(self, X, groups, weight, total, diagonal, pairs):
         """``sum_g n_g X_g' (diag(a) - sum_(u, v) u v') X_g`` for a per-row
         ``a`` and per-row vector pairs ``(u, v)``, shape ``(p, p)``."""
-        out = _gram(X, weight * total[groups.index] * diagonal)
+        out = weighted_gram(X, weight * total[groups.index] * diagonal)
         for u, v in pairs:
             Xu = self._per_group((weight * u)[:, None] * X, groups)
             Xv = self._per_group((weight * v)[:, None] * X, groups)
@@ -707,7 +707,7 @@ class GroupedSoftmax(_Family):
             )
 
         V, VM = jax.lax.map(sums, jnp.arange(m))  # each (m, n_groups, p)
-        rows, columns, _ = _upper_pairs(m)
+        rows, columns, _ = upper_pairs(m)
 
         def second(pair):
             j, k = pair
@@ -717,7 +717,7 @@ class GroupedSoftmax(_Family):
             return c @ q - 2.0 * jnp.sum(total[:, None] * V[j] * VM[k])
 
         upper = jax.lax.map(second, (rows, columns))
-        return first, _mirrored(upper, rows, columns, m)
+        return first, mirrored(upper, rows, columns, m)
 
     def _jax_weighted_design(self, X, eta, y, aux, weight):
         """Per group ``sqrt(n_g) diag(sqrt(p_g)) (X_g - 1 p_g' X_g)``."""

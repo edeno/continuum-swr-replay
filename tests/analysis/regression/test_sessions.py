@@ -2412,13 +2412,13 @@ def test_a_unit_fits_from_zero_twice_and_holding_its_penalties_refits_it(
     )
     kw = {"response": "y", "unit": "unit"}
     starts = []
-    newton_fit = reml._fit_one
+    newton_fit = reml.fit_one
 
     def counted(problem, S, start, *args, **kwargs):
         starts.append(not np.any(start))
         return newton_fit(problem, S, start, *args, **kwargs)
 
-    monkeypatch.setattr(reml, "_fit_one", counted)
+    monkeypatch.setattr(reml, "fit_one", counted)
     (searched,) = _fit(design, sessions, Poisson(), reml_terms=("s(clock)",), **kw)
     entry = searched.log_penalty["s(clock)"]
     assert entry["set"] == "reml" and entry["search"] == "warm start"

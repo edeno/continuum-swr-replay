@@ -435,13 +435,16 @@ def test_the_kernels_compile_once_whatever_the_iterations(monkeypatch) -> None:
     loose = select_response_penalties(
         Poisson(), X, Y, offset, blocks, control=InterleavedControl(1e-4), **kwargs
     )
-    first = {k: COMPILE_LOG.count(k) for k in ("_pass", "_working_reml")}
+    first = {
+        k: COMPILE_LOG.count(k)
+        for k in ("coefficient_step_and_row_pass", "_working_reml")
+    }
     tight = select_response_penalties(
         Poisson(), X, Y, offset, blocks, control=InterleavedControl(1e-12), **kwargs
     )
 
     assert tight.interleaved.n_iterations > loose.interleaved.n_iterations
-    assert first == {"_pass": 1, "_working_reml": 1}
+    assert first == {"coefficient_step_and_row_pass": 1, "_working_reml": 1}
     assert {k: COMPILE_LOG.count(k) for k in first} == first
 
 
