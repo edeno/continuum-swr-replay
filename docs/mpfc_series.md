@@ -417,7 +417,8 @@ models use:
 - **The same around matched control windows** (`matched_windows`): one window per event, of the event's
   duration, at a row's left edge in the event's own visit, inside one piece of the visit's rows, overlapping
   no event of any set and no kernel window of one (each event's start - 250 ms to the later of its end and
-  start + 250 ms). The onset is drawn uniformly over the legal row edges from a stream keyed by the seed, the
+  start + 250 ms), nor the span of an event the analyzed-time rule dropped (`DayRows.dropped_windows`, or
+  `dropped_windows` given; those events are in no set). The onset is drawn uniformly over the legal row edges from a stream keyed by the seed, the
   day, the set, the epoch and the event. An event with no legal window is counted and listed with its reason;
   the event side is given on all the events and on the matchable ones.
 - **The reading** (`plain_differences`, `plain_curves`): the event rate less the control rate and their log

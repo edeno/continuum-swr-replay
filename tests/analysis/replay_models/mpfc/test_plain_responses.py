@@ -71,6 +71,68 @@ def test_matched_windows_keep_their_rules():
             assert not np.any((lo < w.window_end_s) & (hi > w.window_start_s))
 
 
+def _with_dropped(day: mr.DayRows) -> mr.DayRows:
+    """The day with one dropped event (in no event set) of 0.95 s in each
+    visit of 3 s, on the side of the visit away from its non-local event."""
+    rows, events = day.rows, day.events["E_nonlocal"]
+    out = []
+    for (epoch, visit), mine in rows.groupby(["epoch", sf.UNIT]):
+        arrival = mine["bin_start_s"].min()
+        event = events[(events["epoch"] == epoch) & (events[sf.UNIT] == visit)]
+        late = event["event_start_s"].min() > arrival + 1.5
+        start = arrival + (0.05 if late else 2.0)
+        out.append(
+            {
+                "animal": mine["animal"].iloc[0],
+                "session_date": mine["session_date"].iloc[0],
+                "epoch": epoch,
+                "start_time": start,
+                "end_time": start + 0.95,
+            }
+        )
+    return dataclasses.replace(day, dropped_windows=pd.DataFrame(out))
+
+
+def _overlapping_dropped(windows: pd.DataFrame, dropped: pd.DataFrame) -> int:
+    placed = windows[windows["why_no_window"] == ""]
+    n = 0
+    for w in placed.itertuples(index=False):
+        same = dropped[dropped["epoch"] == w.epoch]
+        n += bool(
+            np.any(
+                (same["start_time"] < w.window_end_s)
+                & (same["end_time"] > w.window_start_s)
+            )
+        )
+    return n
+
+
+def test_a_matched_window_never_overlaps_a_dropped_event():
+    """The events the analyzed-time rule dropped are in no event set; a
+    control window keeps clear of their spans too (the day's
+    ``dropped_windows``)."""
+    day = _with_dropped(_sparse_day(0))
+    found = pr.matched_windows(day, seed=3)
+    windows = found.windows
+    assert (windows["why_no_window"] == "").sum() > 0.5 * len(windows)
+    assert _overlapping_dropped(windows, day.dropped_windows) == 0
+    # given apart from the day, the same
+    given = pr.matched_windows(
+        dataclasses.replace(day, dropped_windows=None),
+        seed=3,
+        dropped_windows=day.dropped_windows,
+    )
+    pd.testing.assert_frame_equal(given.windows, windows)
+    # a day without dropped windows draws as before
+    plain = _sparse_day(0)
+    pd.testing.assert_frame_equal(
+        pr.matched_windows(plain, seed=3).windows,
+        pr.matched_windows(
+            plain, seed=3, dropped_windows=day.dropped_windows.iloc[:0]
+        ).windows,
+    )
+
+
 def test_matched_windows_are_seeded_and_reproducible():
     day = _sparse_day(1)
     a = pr.matched_windows(day, seed=7).windows
