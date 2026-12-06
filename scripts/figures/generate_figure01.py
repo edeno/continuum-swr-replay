@@ -35,7 +35,6 @@ Usage:
 
 import argparse
 import os
-import warnings
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -99,10 +98,6 @@ from continuum_swr_replay.visualization.simulated_run_panels import (
     posterior_color_limit,
     space_rows_evenly,
 )
-
-set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 LOCAL_COLOR, NO_SPIKE_COLOR, CONTINUOUS_COLOR, FRAGMENTED_COLOR = STATE_COLORS.values()
 
@@ -1011,6 +1006,8 @@ def generate_figure(sim: DecodedSimulation) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,

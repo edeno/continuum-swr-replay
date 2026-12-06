@@ -317,9 +317,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     visit_time_axis,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 #: The figure's size and panel a's place (in): its width, the room above the
 #: rows, the left edge of the rows (their labels left of it), their width
 #: (the keys right of it) and the room below them (the time axis and the
@@ -1216,6 +1213,8 @@ KEY_ROOM = 0.0
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

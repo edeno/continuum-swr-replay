@@ -46,11 +46,11 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.tables.parity import compare_table_roots
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 logger = logging.getLogger(__name__)
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--candidate", type=Path, default=replay_content_dir())
     parser.add_argument("--baseline", type=Path, required=True)

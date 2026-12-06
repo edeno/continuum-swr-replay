@@ -138,9 +138,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     set_title,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 # The track drawn in panel a: one epoch's track graph (every epoch's arms run
 # the same way, ``content_along_arms.check_arm_orientation``).
 TRACK_EPOCH = "wilbur20210329_02_r1_HPC"
@@ -329,6 +326,8 @@ def generate_figure(events: Mapping) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

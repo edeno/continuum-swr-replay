@@ -134,7 +134,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import warnings
 from collections.abc import Mapping, Sequence
 from pathlib import Path
 
@@ -214,13 +213,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     grid_figure,
     values_over_animals,
 )
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 # Panels a, b, c: (column, x label, scale, bin edges, x ticks). A tick at an
 # end of the axis that starts with ≤ or ≥ says its bin also holds the events
@@ -561,6 +553,13 @@ def panel_axes(fig, panel: str):
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

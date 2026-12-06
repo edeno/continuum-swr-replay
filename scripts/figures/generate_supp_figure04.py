@@ -228,9 +228,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     visit_time_axis,
 )
 
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-
 VALUE_ONLY = "Q-value"
 """The value-only model, whose value panel d draws."""
 
@@ -671,6 +668,8 @@ def generate_page3_figure(tables: Mapping[str, pd.DataFrame]) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

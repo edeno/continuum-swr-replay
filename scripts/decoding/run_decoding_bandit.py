@@ -34,7 +34,6 @@ Saved to ``--save_dir`` (default ``paths.processed_data_dir()``):
 """
 
 import sys
-import warnings
 from argparse import ArgumentParser
 from collections.abc import Sequence
 from pathlib import Path
@@ -63,9 +62,6 @@ from continuum_swr_replay.runs.cli import add_common_args
 # sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from scripts.decoding import _decode_runner  # noqa: E402
-
-warnings.filterwarnings("ignore")
-
 
 RUNNER = DecodeRunner(
     detector_classes=nonlocal_detector_classes(),

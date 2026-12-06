@@ -36,7 +36,6 @@ from __future__ import annotations
 
 import argparse
 import logging
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -66,15 +65,6 @@ from continuum_swr_replay.visualization.figure_utilities import (
     save_figure,
 )
 from continuum_swr_replay.visualization.palettes import COLORS
-
-logging.basicConfig(
-    level=logging.INFO,
-    format="%(asctime)s %(message)s",
-    datefmt="%d-%b-%y %H:%M:%S",
-)
-figure_utilities.set_figure_defaults(context="paper")
-warnings.filterwarnings("ignore")
-
 
 # ---------------------------------------------------------------------------
 # Panel a — Threshold distribution (inline; only used here)
@@ -188,6 +178,12 @@ def generate_figure(data_dir: Path | None = None):
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
     parser = argparse.ArgumentParser(
         description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,

@@ -63,7 +63,6 @@ from __future__ import annotations
 import argparse
 import logging
 import string
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -246,13 +245,6 @@ from continuum_swr_replay.visualization.signal_share_panels import (
     draw_share_by_signal,
 )
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 FIGURE = "Figure 2"
 """The figure's name in its refusals (``reported.inputs.panel_refusal``)."""
@@ -1657,6 +1649,13 @@ def generate_figure(inputs: dict) -> Figure:
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__.split("\n\n")[0],
         formatter_class=argparse.RawDescriptionHelpFormatter,

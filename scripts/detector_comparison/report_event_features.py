@@ -47,12 +47,10 @@ from types import MappingProxyType
 from typing import Any
 
 import matplotlib
-import numpy as np
-import pandas as pd
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
+import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import (
     feature_run,
@@ -1619,6 +1617,7 @@ def write_report(
 
 def main(argv: list[str] | None = None) -> None:
     # CPU only: the package imports JAX, which the report never needs
+    matplotlib.use("Agg")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

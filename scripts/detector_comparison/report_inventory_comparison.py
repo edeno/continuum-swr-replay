@@ -37,12 +37,10 @@ from pathlib import Path
 from types import MappingProxyType
 
 import matplotlib
-import numpy as np
-import pandas as pd
-
-matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
+import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
@@ -1125,6 +1123,7 @@ def write_report(run_dir: Path, figure_root: Path) -> dict[str, list[Path]]:
 
 def main(argv: list[str] | None = None) -> None:
     # CPU only: the package imports JAX, which the report never needs
+    matplotlib.use("Agg")
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

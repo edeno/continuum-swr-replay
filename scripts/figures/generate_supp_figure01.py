@@ -54,7 +54,6 @@ Usage:
 import argparse
 import inspect
 import json
-import warnings
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
@@ -140,10 +139,6 @@ from continuum_swr_replay.visualization.simulated_run_panels import (
     posterior_color_limit,
     space_rows_evenly,
 )
-
-set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 SUMMARY_PATH = Path("paper/reported/inputs/detection/detection_sweep_summary.csv")
 """Aggregates of the replay sweep, drawn in panels b-d."""
@@ -930,6 +925,8 @@ def figure_record(summary_path: Path) -> dict:
 
 def main(argv: Sequence[str] | None = None) -> None:
     # the CPU unless JAX_PLATFORMS names another
+    set_figure_defaults(context="paper")
+    set_publication_style()
     default_jax_platforms("cpu")
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter

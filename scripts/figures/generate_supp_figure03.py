@@ -112,7 +112,6 @@ the strip above the panels, with their numbers of events in the event table
 
 import argparse
 import logging
-import warnings
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -200,13 +199,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     draw_kind_legend,
     events_in_table,
 )
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
 
 # Inches. The figure is made ``FULL_WIDTH_IN`` wide and its saved width fitted
 # to the journal's full width; the journal's page is 20 cm tall with the saving
@@ -594,6 +586,13 @@ def generate_figure(inputs: dict):
 
 
 def main(argv: Sequence[str] | None = None) -> None:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
