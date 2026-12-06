@@ -56,7 +56,7 @@ CENTER_NODE = 9
 """The track graph's center junction."""
 
 N_SEGMENTS = 13
-"""Segments per arm of the profiles along the arms (Figure 4a and 4b; about
+"""Segments per arm of the profiles along the arms (Figure 3e and 3f; about
 4 cm, two 2-cm place bins, each): the zones (:data:`ZONES`) are of these."""
 
 ZONE_END_SEGMENTS = 2

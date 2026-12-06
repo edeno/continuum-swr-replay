@@ -575,7 +575,7 @@ def value_group_ticks(ax: Axes) -> None:
 
 
 #: Every value cell's axes width (in), so that its three groups (No SWR,
-#: SWR and their ratio) are as wide in every figure: Figures 3, 5 and 6 lay
+#: SWR and their ratio) are as wide in every figure: Figures 4, 5 and 6 lay
 #: their value cells out at this width (their model rows' widths in inches).
 VALUE_CELL_WIDTH_IN = 1.1
 
@@ -626,7 +626,7 @@ def ratio_axis(
     label: str = "Rate ratio",
 ) -> None:
     """A log axis of ratios from ``low`` to ``high``, its ticks at ``ticks``
-    and no minor ticks (as Figure 3g's log axis), with the reference line at
+    and no minor ticks (as Figure 4c's log axis), with the reference line at
     1 (dashed, in the reference gray, as ``heldout_gain_panels.draw_zero_line``
     draws zero), and a mark at the axis' edge where a mean curve already drawn
     leaves it (:func:`mark_off_axis`). Call it after the curves are drawn and

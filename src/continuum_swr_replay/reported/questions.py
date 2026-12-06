@@ -102,14 +102,14 @@ FIGURES: dict[str, Figure] = {
         "abcdefghijk",
     ),
     "3": Figure(
-        "What SWR and no-SWR events are, and when they occur in a visit",
+        "What a single SWR or no-SWR event is: its form and where its content lies",
         "scripts/figures/generate_figure03.py",
-        "abcdefgh",
+        "abcdefg",
     ),
     "4": Figure(
-        "Where the content of SWR and no-SWR events lies on the track",
+        "When SWR and no-SWR events occur in a visit",
         "scripts/figures/generate_figure04.py",
-        "abc",
+        "abcd",
     ),
     "5": Figure(
         "How the content of SWR and no-SWR events changes over a visit and with "
@@ -345,7 +345,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Where does content sit relative to the animal and to the reward wells, SWR against non-SWR?",
         status="partly computed",
         reason="the own-well share waits for the wider-Local-kernel re-decode (question 2c.6)",
-        figures=("4a", "4b", "4c", "S3c"),
+        figures=("3e", "3f", "3g", "S3c"),
     ),
     Question(
         "2d.2",
@@ -456,15 +456,15 @@ QUESTIONS: tuple[Question, ...] = (
         "Is the rate of each kind different after a reward on this visit, and does that change with the time since arrival?",
         status="partly computed",
         reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
-        figures=("3f", "3g", "3h", "S4b", "S4p"),
-        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 3g draws the model with every term's animal fits. Figure 3f draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
+        figures=("4b", "4c", "4d", "S4b", "S4p"),
+        note=f"{_RATE_SERIES_NOTE} The number for the text is rew_at_event_times (D51 of the plan), in the model with every term and in the base model B7, from the animal fits and the day fits; Figure 4c draws the model with every term's animal fits. Figure 4b draws the observed rates by reward state (no value); S4b the model's reward ratio over the time since arrival.",
     ),
     Question(
         "3.14",
         "Does the rate change over the visit, and before leaving beyond what the event rule gives?",
         status="partly computed",
         reason="the status predates the event rule's drop over the animals (drawn beside the model's leaving curve, S4m), now read from the run's event_rule_drop table (rate_rule_drop_leaving_against_earlier_*); whether it is computed is the lead's call",
-        figures=("3e", "3h", "S4m", "S4c", "S4p"),
+        figures=("4a", "4d", "S4m", "S4c", "S4p"),
         note=_RATE_SERIES_NOTE,
     ),
     Question(
@@ -508,7 +508,7 @@ QUESTIONS: tuple[Question, ...] = (
         "Which terms improve the prediction of held-out visits?",
         status="partly computed",
         reason="the status predates the held-out gain of the reward on this visit (B3 against B1), now read from the stored held-out summary (rate_heldout_reward_*); whether it is computed is the lead's call",
-        figures=("3h", "6e", "S4p", "S4i"),
+        figures=("4d", "6e", "S4p", "S4i"),
         note=f"{_RATE_SERIES_NOTE} The variants of the joint model are read against it in S4i (2026-12-03). Every held-out visit is scored; one animal's negative gain for the reward on this visit comes from one long stay (D52 of the plan).",
     ),
     Question(

@@ -115,10 +115,10 @@ reads it. The note first read the October pilot,
 ``0c2548cacf2d-seed20260922``."""
 
 RATE_SERIES_RUN = "real-draft6__response-real"
-"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 6,
+"""The rate series run, under :func:`rate_series_root`, that Figures 4 and 6,
 the supplements S4 and S5 (S5 reads only its stretch of a session) and the
 behavior summary's rate values read
-(``scripts/figures/generate_figure03.py``, ``generate_figure06.py``,
+(``scripts/figures/generate_figure04.py``, ``generate_figure06.py``,
 ``generate_supp_figure04.py``, ``generate_supp_figure05.py``,
 ``reported/behavior/rate.py``): the folder of
 the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
@@ -152,7 +152,7 @@ RATE_SERIES_HELDOUT: tuple[str, str] = (
     "folds5_block5_reml_models103c7e0c",
 )
 """The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws, whose
-gains Figures 3 and 6 draw, and which the behavior summary reads: the run folder, under
+gains Figures 4 and 6 draw, and which the behavior summary reads: the run folder, under
 :func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
 of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
 ``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py

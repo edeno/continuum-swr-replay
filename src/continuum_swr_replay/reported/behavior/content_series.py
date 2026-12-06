@@ -2,7 +2,7 @@
 No SWR events is over a visit, read from the stored summaries of the content
 series run (``docs/content_series.md``; ``pinned_runs.CONTENT_SERIES_RUN``).
 
-This is the content SERIES of Figures 4 and 5; :mod:`.content` holds the
+This is the content SERIES of Figures 5 and 6; :mod:`.content` holds the
 older content models. Every number is read from a table the run already
 holds, its ``summaries/`` (``read_content_series.py summarize``, the ``rates``
 stage's observed shares among them), with the run-reading discipline of

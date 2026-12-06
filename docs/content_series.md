@@ -187,7 +187,7 @@ one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folde
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
-planned rebuild of the tables; every value read from it is marked pending. Figure 4 reads no series run.
+planned rebuild of the tables; every value read from it is marked pending.
 
 The plan (`run.json`) records these settings, each the `plan` command's default: all animals, kinds `swr` and `no_swr`, all 34
 models of the table, fits by `animal` and `day`, `--weak-prior-sd` 2.0, `--axis-constant-s` 0.1, `--seed` 0 and

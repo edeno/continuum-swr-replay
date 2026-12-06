@@ -1,7 +1,8 @@
-"""Figure 3 (what the events are, and when they occur in a visit) lays out the
-single event's panels and the rate series' visit panels, on made-up events
-and made-up rate tables (``tests/support/_rate_series_summaries.py``), in the
-paper style and the font of a machine without Arial."""
+"""Figure 3 (what a single event is: its form and where its content lies)
+lays out the single event's panels and the track row on made-up events and
+made-up content along the arms, in the paper style and the font of a machine
+without Arial. The panels' drawings are tested where they live
+(``tests/scripts/figures/test_figure_script_fixes.py``)."""
 
 from __future__ import annotations
 
@@ -14,29 +15,26 @@ matplotlib.use("Agg")
 
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 import pytest
 
-from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
-from continuum_swr_replay.visualization import figure_utilities
+from continuum_swr_replay.visualization import draft_inputs, figure_utilities
+from continuum_swr_replay.visualization.content_along_arms_panels import (
+    N_SEGMENTS,
+)
 from continuum_swr_replay.visualization.draft_inputs import DraftReading
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
+    draft_note,
 )
 from continuum_swr_replay.visualization.series_figure_standards import (
-    LEFT,
-    RIGHT,
+    events_in_table,
 )
 from tests.scripts.figures.test_figure_script_fixes import (
+    _distance,
     _figure03_events,
-)
-from tests.support._rate_series_summaries import (
-    HELDOUT_SETTINGS,
-    heldout_scores,
-    summary_tables,
-    write_heldout,
-    write_plan,
-    write_run,
+    _spider_track,
 )
 
 
@@ -48,6 +46,42 @@ def _events():
         continuous_prob_mean=rng.uniform(0.5, 0.9, len(events)),
         fragmented_prob_mean=rng.uniform(0.0, 0.3, len(events)),
     )
+
+
+def _content():
+    """Made-up inputs of panels e to g, over the events of :func:`_events`."""
+    graph, edge_order = _spider_track()
+    against = pd.Series(
+        np.linspace(-3, 3, 2 * 9 * N_SEGMENTS),
+        index=pd.MultiIndex.from_product(
+            [[False, True], range(9), range(N_SEGMENTS)],
+            names=["is_swr", "arm", "segment"],
+        ),
+    )
+    index = pd.MultiIndex.from_product(
+        [[False, True], ["trunk", "leaf"], range(N_SEGMENTS)],
+        names=["is_swr", "arm_type", "segment"],
+    )
+    profiles = pd.DataFrame({"density_per_cm": 0.003}, index=index)
+    animals = pd.concat(
+        dict.fromkeys(("a", "b"), profiles), names=["animal"]
+    ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
+    return {
+        "events_by_kind": events_in_table(_events()),
+        "distance": _distance(),
+        "place_shares": pd.DataFrame({"at_well": [0.5, 0.2]}, index=[False, True]),
+        "profiles": profiles,
+        "animal_profiles": animals,
+        "even": {
+            "density_per_cm": 0.002,
+            "at_well_fraction": 0.25,
+            "leaf_arm_fraction": 0.4,
+            "trunk_arm_fraction": 0.3,
+        },
+        "against_even": against,
+        "track_graph": graph,
+        "edge_order": edge_order,
+    }
 
 
 @pytest.fixture(scope="module")
@@ -86,20 +120,9 @@ def drawn(figure):
     (``check_placement``)."""
     with matplotlib.rc_context():
         matplotlib.rcParams["font.sans-serif"] = ["DejaVu Sans"]
-        fig = figure.generate_figure({"events": _events()}, _rates(figure))
+        fig = figure.generate_figure({"events": _events()}, _content())
         yield fig
     plt.close(fig)
-
-
-def _rates(figure):
-    """The made-up rate tables with h's held-out gains."""
-    from continuum_swr_replay.analysis.replay_models.rate.comparison import (
-        heldout_tables,
-    )
-
-    return summary_tables() | heldout_tables(
-        heldout_scores(), 0, 0, figure.FIGURE3_HELDOUT_TERMS
-    )
 
 
 def _letters(fig):
@@ -110,23 +133,17 @@ def _letters(fig):
     }
 
 
-def test_eight_letters_in_three_rows_inside_the_limits(figure, drawn):
-    """a to d, the single event; e and f, the data, sharing the second row;
-    g and h, the model's summaries, the third (the lead, 2026-12-04): a
-    row's letters at one height, a, e and g in one column; the lower rows
-    fill the width; no taller than before."""
+def test_seven_letters_in_two_rows_inside_the_limits(drawn):
+    """a to d, the event's form; e to g, where its content lies (the lead,
+    2026-12-06: one figure for what a single event is): a row's letters at
+    one height, a and e in one column."""
     letters = _letters(drawn)
-    assert sorted(letters) == list("abcdefgh") == list(FIGURES["3"].panels)
+    assert sorted(letters) == list("abcdefg") == list(FIGURES["3"].panels)
     assert len({letters[k][1] for k in "abcd"}) == 1
-    assert letters["e"][1] == letters["f"][1] > letters["g"][1] == letters["h"][1]
+    assert len({letters[k][1] for k in "efg"}) == 1
     assert letters["a"][1] > letters["e"][1]
-    assert letters["a"][0] == letters["e"][0] == letters["g"][0]
-    for row in (figure.DATA_ROW, figure.MODEL_ROW):
-        first = figure.panel_axes(drawn, row[0]).get_position()
-        last = figure.panel_axes(drawn, row[-1]).get_position()
-        assert first.x0 == pytest.approx(LEFT) and last.x1 == pytest.approx(RIGHT)
-    # the page size before the regrouping of rows 2 and 3 was 5.95 in (saved, 5.8)
-    assert drawn.get_figheight() <= 5.9
+    assert letters["a"][0] == letters["e"][0]
+    assert drawn.get_figheight() <= 4.5
     check_full_width(drawn)
 
 
@@ -134,7 +151,7 @@ def test_the_first_row_follows_the_text(figure, drawn):
     """a duration, b spatial extent, c replay speed (two stacked axes), d the
     mean state probabilities, the narrow panel at the row's right (the lead,
     2026-12-04: the text cites them in that order)."""
-    upper = [ax for ax in drawn.axes if ax.get_position().y0 > 0.6]
+    upper = [ax for ax in drawn.axes if ax.get_position().y0 > 0.55]
     upper.sort(key=lambda ax: (round(ax.get_position().x0, 3), -ax.get_position().y0))
     labels = [ax.get_xlabel() for ax in upper]
     assert labels[:2] == ["Duration (ms)", "Spatial extent (cm)"]
@@ -147,101 +164,67 @@ def test_the_first_row_follows_the_text(figure, drawn):
     assert state.get_position().width < upper[0].get_position().width
 
 
-def test_e_and_f_are_two_joined_cells_each_closer_than_the_panels(figure, drawn):
-    """e's two clocks and f's two kinds: each pair close on one y axis,
-    labeled once; the gap between the panels wider; g narrower than h and a
-    clear gap between them."""
-    cells = {n: figure.panel_axes(drawn, n).get_position() for n in figure.DATA_ROW}
-    e0, e1, f0, f1 = (cells[n] for n in figure.DATA_ROW)
-    inner = max(e1.x0 - e0.x1, f1.x0 - f0.x1)
-    assert inner < (f0.x0 - e1.x1) / 2
-    g, h = (figure.panel_axes(drawn, n).get_position() for n in figure.MODEL_ROW)
-    assert g.width < h.width / 2 and h.x0 - g.x1 > inner
-    for left, right in figure.JOINED:
-        a, b = figure.panel_axes(drawn, left), figure.panel_axes(drawn, right)
-        assert a.get_ylim() == b.get_ylim()
-        assert a.get_ylabel() == "Events per second" and b.get_ylabel() == ""
+def test_e_starts_at_its_left_edge_and_keeps_a_gap_to_f(figure, drawn):
+    """e's drawn content (the two tracks, their names, their color bars)
+    starts ``TRACK_LEFT_IN`` from the figure's left edge, and f's y label sits
+    ``E_F_GAP_IN`` right of it; the tracks keep equal axes."""
+    drawn.draw_without_rendering()
+    renderer = drawn.canvas.get_renderer()
+    to_figure = drawn.transFigure.inverted()
+
+    def left_right(artists):
+        boxes = [a.get_tightbbox(renderer).transformed(to_figure) for a in artists]
+        return min(b.x0 for b in boxes), max(b.x1 for b in boxes)
+
+    tracks = [ax for ax in drawn.axes if ax.get_aspect() == 1.0]
+    bars = [ax for ax in drawn.axes if ax.get_label() == "<colorbar>"]
+    assert len(tracks) == 2 and len(bars) == 2
+    e_left, e_right = left_right([*tracks, *bars])
+    assert e_left * 6.5 == pytest.approx(figure.TRACK_LEFT_IN, abs=0.02)
+    (ax_f,) = [
+        ax for ax in drawn.axes if ax.get_title() == "Content time along the arms"
+    ]
+    f_label = left_right([ax_f.yaxis])[0]
+    gap_in = (f_label - e_right) * drawn.get_figwidth()
+    assert gap_in == pytest.approx(figure.E_F_GAP_IN, abs=0.02)
 
 
-def test_e_names_its_clocks_and_f_its_time_once(figure, drawn):
-    arrival, leaving = (figure.panel_axes(drawn, n) for n in figure.JOINED[0])
-    assert arrival.get_xlabel() == "Since\narrival (s)"
-    assert leaving.get_xlabel() == "Until\nleaving (s)"
-    assert not arrival.get_title() and not leaving.get_title()
-    no_swr, swr = (figure.panel_axes(drawn, n) for n in figure.JOINED[1])
-    assert no_swr.get_xlabel() == "Since\narrival (s)" and swr.get_xlabel() == ""
+def test_f_names_its_zones_and_g_its_lines_and_its_distance(drawn):
+    """The review's fixes (2026-12-04): f's gray bars named once ("within 20
+    cm"); g's two dotted lines named ("20 cm", "100 cm") and its title says
+    what the distance is."""
+    from continuum_swr_replay.visualization.content_along_arms_panels import (
+        DISTANCE_TITLE,
+        ZONE_LABEL,
+    )
+
+    (ax_f,) = [
+        ax for ax in drawn.axes if ax.get_title() == "Content time along the arms"
+    ]
+    assert (
+        [t.get_text() for t in ax_f.texts if t.get_gid() == "zone label"]
+        == [ZONE_LABEL]
+        == ["within 20 cm"]
+    )
+    (ax_g,) = [ax for ax in drawn.axes if ax.get_title() == DISTANCE_TITLE]
+    assert [t.get_text() for t in ax_g.texts if t.get_gid() == "distance cut"] == [
+        "20 cm",
+        "100 cm",
+    ]
 
 
-def test_the_off_axis_marks_and_the_median_marks_are_keyed_once(figure, drawn):
-    """The review's fixes (2026-12-04): the marks of an animal's line above
-    an observed panel's axis keyed once, above e; the histograms' triangle
-    and ticks keyed once, in the legend strip, not over a panel."""
-    from continuum_swr_replay.visualization.rate_series_panels import OFF_AXIS_KEY
-
-    keys = [
-        ax.get_legend() for ax in drawn.axes
-        if ax.get_legend() is not None and ax.get_legend().get_gid() == "off axis key"
-    ]  # fmt: skip
-    assert len(keys) == 1 and keys[0].axes is figure.panel_axes(drawn, "arrival_rates")
-    assert [t.get_text() for t in keys[0].get_texts()] == [OFF_AXIS_KEY]
+def test_the_median_marks_are_keyed_once(figure, drawn):
+    """The review's fix (2026-12-04): the histograms' triangle and ticks
+    keyed once, in the legend strip, not over a panel."""
     kinds, medians = drawn.legends
     assert [t.get_text() for t in medians.get_texts()] == [
         label for _, label in figure.MEDIAN_KEY
     ]
 
 
-def test_f_draws_each_animals_line_of_both_states(figure, drawn):
-    """f: a thin line per animal of the rewarded and of the unrewarded state
-    (dashed), beside the two means, in both cells: the project's standard,
-    an animal line for every state drawn (the lead, 2026-12-05)."""
-    from continuum_swr_replay.visualization.rate_series_panels import RATE_PANELS
-    from continuum_swr_replay.visualization.series_figure_standards import ANIMAL_LW
-
-    for name in figure.JOINED[1]:
-        kind = RATE_PANELS[name]
-        lines = {
-            line.get_gid(): line
-            for line in figure.panel_axes(drawn, name).lines
-            if line.get_gid() and not line.get_gid().endswith("off axis")
-        }
-        for state, style in (("rewarded", "-"), ("unrewarded", "--")):
-            animals = [
-                line for gid, line in lines.items()
-                if gid.startswith(f"{kind}|{state}|") and not gid.endswith("|mean")
-            ]  # fmt: skip
-            assert len(animals) >= 2, (name, state)
-            assert all(line.get_linestyle() == style for line in animals)
-            assert all(line.get_linewidth() == ANIMAL_LW for line in animals)
-            assert f"{kind}|{state}|mean" in lines
-
-
-def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
-    """h: the subset of the rate series' terms, in the text's order (timing,
-    then reward), drawn as S4p draws its terms (a dot per animal and kind)."""
-    from continuum_swr_replay.analysis.replay_models.rate import (
-        comparison as rsc,
-    )
-
-    assert figure.FIGURE3_HELDOUT_TERMS is rsc.FIGURE3_HELDOUT_TERMS
-    ax = figure.panel_axes(drawn, "heldout")
-    labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
-    assert labels == [
-        "Time course of a visit",
-        "Before leaving",
-        "Reward on this visit",
-    ]
-    for label in labels:
-        for kind in ("No SWR", "SWR"):
-            (dots,) = [
-                c for c in ax.collections if c.get_gid() == f"{label}|{kind}|animals"
-            ]
-            assert len(dots.get_offsets()) == 3
-    assert ax.get_title() == "Prediction of held-out visits"
-
-
 def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
-    """The legend counts each kind's events in the event table a to d read,
-    as before the split."""
+    """The legend counts each kind's events in the event table, which every
+    panel reads."""
     events = _events()
     n = {
         kind: int((events["is_swr"] == (kind == "SWR")).sum())
@@ -254,38 +237,40 @@ def test_the_kinds_are_named_with_the_event_tables_numbers(drawn):
     ]
 
 
-def test_a_missing_rate_table_is_refused_by_name(figure, tmp_path):
-    run = write_run(
-        tmp_path / "run",
-        {k: v for k, v in summary_tables().items() if k != "observed_rates"},
-    )
-    with pytest.raises(FileNotFoundError, match="'observed_rates'"):
-        figure.read_rate_inputs(run, None, run / "heldout" / "none")
+def test_rows_that_do_not_count_the_same_events_are_refused(figure):
+    """The legend's numbers are every panel's: content inputs over other
+    events than a to d's are refused, not drawn under one legend."""
+    content = _content() | {"events_by_kind": {"No SWR": 1, "SWR": 2}}
+    with pytest.raises(ValueError, match="one selection is drawn"):
+        figure.generate_figure({"events": _events()}, content)
+    plt.close("all")
 
 
-def test_main_records_the_rate_run_it_read(
-    figure, processed_data_root, monkeypatch, tmp_path
-):
-    run = write_plan(
-        write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
-    )
-    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
-    heldout = paths.rate_series_root() / "trial-heldout__response-real"
-    write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(
-        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
-    )
+def test_the_inputs_count_each_kind_in_the_event_table():
+    events = pd.DataFrame({"is_swr": [True, False, False, True, False]})
+    assert events_in_table(events) == {"No SWR": 3, "SWR": 2}
+
+
+def _read(reading=None):
+    """Made-up content inputs as ``read_content_inputs`` returns them."""
+    return _content() | {"record": {"event_table": {"path": "event_table.parquet"}}}
+
+
+def _stub_inputs(figure, monkeypatch):
+    """Both readers return the made-up inputs."""
     monkeypatch.setattr(figure, "read_inputs", lambda reading: {"events": _events()})
+    monkeypatch.setattr(figure, "read_content_inputs", _read)
+
+
+def test_main_saves_the_figure_and_what_it_read(figure, monkeypatch, tmp_path):
+    _stub_inputs(figure, monkeypatch)
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure03.png").is_file()
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_figure03.py"
-    assert record["rate_series_run"] == run.name
-    assert set(record["tables"]) == set(figure.RATE_TABLES)
-    assert set(record["rates"]["tables"]) == set(figure.OBSERVED_TABLES)
-    assert record["heldout"]["run"] == heldout.name
-    assert record["heldout"]["scores"]["git_hash"] == "commit-of-scores"
+    assert record["event_table"] == {"path": "event_table.parquet"}
+    assert "git_commit" in record and "draft" not in record
 
 
 # --- --draft: the event inputs made before the table rebuild ------------------
@@ -404,35 +389,88 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     assert len(stale) == 1 and "made from another event table" in stale[0]
 
 
-def test_a_draft_carries_its_mark_and_records_it(
-    figure, processed_data_root, monkeypatch, tmp_path
+def test_without_draft_other_epochs_content_files_are_refused(
+    figure, monkeypatch, tmp_path
 ):
+    """The content-mass folder holds an epoch the register does not analyze:
+    refused without --draft; with it, only the analyzed epochs' files are
+    handed to the reader."""
+    folder = tmp_path / "content_mass_along_arms"
+    folder.mkdir()
+    for epoch_id in ("ad1_e1_HPC", "ad1_e2_HPC", "bd1_e1_HPC"):
+        pd.DataFrame({"event_id": ["x"]}).to_parquet(folder / f"{epoch_id}.parquet")
+    events = pd.DataFrame(
+        {"animal": ["a", "a", "b"], "session_date": ["d1"] * 3,
+         "epoch": ["e1", "e2", "e1"], "is_swr": [True, False, True]}
+    )  # fmt: skip
+    monkeypatch.setattr(
+        figure,
+        "default_inputs",
+        lambda: SimpleNamespace(
+            event_table=tmp_path / "e.parquet", content_mass_along_arms=folder
+        ),
+    )
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
+    # the content-mass run was made from the current event table
+    from continuum_swr_replay.runs.io import sha256_file
+
+    (tmp_path / "e.parquet").write_bytes(b"the event table")
+    (folder / "manifest.json").write_text(
+        json.dumps({"event_table": {"sha256": sha256_file(tmp_path / "e.parquet")}})
+    )
+    from continuum_swr_replay.data_loaders import epoch_register
+
+    monkeypatch.setattr(figure, "select_visit_context", lambda table: table)
+    for module in (epoch_register, draft_inputs):
+        monkeypatch.setattr(
+            module, "analyzed_epoch_ids", lambda: ["ad1_e1_HPC", "ad1_e2_HPC"]
+        )
+    with pytest.raises(ValueError, match="holds 3 epochs, not the 2 analyzed ones"):
+        figure.read_content_inputs()
+    # the event table of the analyzed epochs: the folder's extra file is refused
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events.iloc[:2])
+    with pytest.raises(
+        ValueError, match=r"content_mass_along_arms/\*\.parquet holds 3 epochs"
+    ):
+        figure.read_content_inputs()
+    monkeypatch.setattr(figure, "read_swr_table", lambda path: events)
+
+    class Read(Exception):
+        pass
+
+    def reader(selected, paths):
+        raise Read(sorted(p.name for p in paths), sorted(selected["animal"]))
+
+    monkeypatch.setattr(figure, "content_mass_along_arms", reader)
+    with pytest.raises(Read) as read:
+        figure.read_content_inputs(DraftReading(True))
+    assert read.value.args == (
+        ["ad1_e1_HPC.parquet", "ad1_e2_HPC.parquet"],
+        ["a", "a"],
+    )
+
+
+def test_a_draft_carries_its_mark_and_records_it(figure, monkeypatch, tmp_path):
     """The figure of a draft carries the sentence small and gray under
     everything it draws, inside the saved page; its provenance records the
-    sentence and the epochs read."""
-    from continuum_swr_replay.visualization import draft_inputs
+    sentence and the epochs read. One reading serves both rows' inputs."""
     from continuum_swr_replay.visualization.publication_style import (
         DRAFT_MARK_COLOR,
         SMALL_SIZE,
-        draft_note,
     )
 
-    run = write_plan(
-        write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
-    )
-    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
-    heldout = paths.rate_series_root() / "trial-heldout__response-real"
-    write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(
-        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
-    )
     seen = []
 
     def read_inputs(reading):
-        seen.append(reading.draft)
+        seen.append(reading)
         return {"events": _events()}
 
+    def read_content_inputs(reading):
+        seen.append(reading)
+        return _read()
+
     monkeypatch.setattr(figure, "read_inputs", read_inputs)
+    monkeypatch.setattr(figure, "read_content_inputs", read_content_inputs)
     monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["x_HPC"])
     saved = {}
     monkeypatch.setattr(
@@ -442,7 +480,7 @@ def test_a_draft_carries_its_mark_and_records_it(
     )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out"), "--draft"])
-    assert seen == [True]
+    assert seen[0] is seen[1] and seen[0].draft
     fig = saved["fig"]
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     assert mark.get_text() == draft_note(1)
@@ -452,6 +490,7 @@ def test_a_draft_carries_its_mark_and_records_it(
     for ax in fig.axes:
         assert ax.get_tightbbox().y0 > box.y1
     assert fig.get_tightbbox().y0 * fig.dpi <= box.y0 + 1
+    check_full_width(fig)
     record = json.loads((tmp_path / "out" / "figure03.provenance.json").read_text())
     assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["x_HPC"]

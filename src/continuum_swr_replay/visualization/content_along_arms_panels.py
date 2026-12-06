@@ -1,6 +1,6 @@
-"""Where the events' content lies on the track: Figure 4a to c (Figure 3e to g
-until the lead regrouped the figures by subject, 2026-12-04; a figure of its
-own since the lead split the content figure in two, the same day).
+"""Where the events' content lies on the track: Figure 3e to g (Figure 4a to c,
+a figure of its own, from 2026-12-04 until the lead gave each respect in
+which the text compares the kinds one figure, 2026-12-06).
 
 Each event's content time is its position distribution at each time bin (the
 posterior of the two non-local states over the place bins) summed over its

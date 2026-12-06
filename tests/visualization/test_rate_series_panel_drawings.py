@@ -1,6 +1,5 @@
-"""The rate series' panels of Figures 3 and 5 and the ones that wait for the
-supplement S4's regrouping (``rate_series_panels``: Figure 4's until the lead
-regrouped the figures by subject, 2026-12-04) draw what the rate series run's
+"""The rate series' panels of Figures 4 and 6 and of the supplement S4
+(``rate_series_panels``) draw what the rate series run's
 summary tables hold, on made-up tables
 (``tests/support/_rate_series_summaries.py``), in the paper style and the
 font of a machine without Arial."""
@@ -51,7 +50,7 @@ from tests.support._rate_series_summaries import (
     write_run,
 )
 
-#: Every rate panel, laid out as the figures lay them out: Figure 3e's two
+#: Every rate panel, laid out as the figures lay them out: Figure 4a's two
 #: clocks, 3f's two kinds and 3g; the supplement's waiting panels; Figure
 #: 5a's two cells and 5b; the held-out gains across the width.
 GALLERY = (
@@ -109,7 +108,7 @@ def _ax(axes, panel):
 
 
 def test_the_visit_rates_overlay_the_kinds_over_every_visit(drawn, tables):
-    """Figure 3e: each kind's stored observed rate over every visit together
+    """Figure 4a: each kind's stored observed rate over every visit together
     (state ``all``), a thin line per animal and the mean, the two kinds on one
     axis, 0 to 8 s; the second cell the same by the time until leaving, 3 s
     to 0."""
@@ -135,7 +134,7 @@ def test_the_visit_rates_overlay_the_kinds_over_every_visit(drawn, tables):
 
 
 def test_the_reward_model_draws_the_reward_effect_at_the_events_times(drawn, tables):
-    """Figure 3g: the joint model's rew_at_event_times, animal fits, as Figure
+    """Figure 4c: the joint model's rew_at_event_times, animal fits, as Figure
     4f's level panels (``draw_values``)."""
     from tests.support._rate_series_summaries import assert_values
 
@@ -145,7 +144,7 @@ def test_the_reward_model_draws_the_reward_effect_at_the_events_times(drawn, tab
 
 
 def test_the_visit_rates_share_one_y_axis_labeled_once(drawn):
-    """Figure 3e's two clocks: one y axis from 0 to the headroom over the
+    """Figure 4a's two clocks: one y axis from 0 to the headroom over the
     means of both cells, labeled at the first; the leaving cell has no y axis
     of its own (its spine and ticks hidden), as Figure 4d's pairs."""
     arrival, leaving = drawn["arrival_rates"], drawn["leaving_rates"]
@@ -256,7 +255,7 @@ def _means(ax) -> float:
 
 
 def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(tables):
-    """Figure 3e and f: an animal's rate far above the means in one cell does not
+    """Figure 4a and b: an animal's rate far above the means in one cell does not
     raise the axis (the means' largest value times the headroom); its line is
     kept and marked once where it leaves the axis (the lead, 2026-12-03)."""
     rates = tables["observed_rates"].copy()
@@ -291,7 +290,7 @@ def test_an_observed_axis_follows_the_means_and_marks_an_animals_excursion(table
 
 
 def test_the_reward_states_are_named_once_off_the_data(drawn):
-    """One legend, of Figure 3f's No SWR cell, in one row above the two
+    """One legend, of Figure 4b's No SWR cell, in one row above the two
     cells' titles, off the data: rewarded solid, unrewarded dashed."""
     legends = [
         ax.get_legend() for ax in drawn.values()
@@ -592,13 +591,13 @@ def test_the_heldout_stage_of_other_fits_is_refused(tmp_path):
 
 
 def test_each_figures_subset_of_terms_is_in_the_full_list():
-    """Figure 3h's and 5e's terms are terms of ``HELDOUT_TERMS`` (S4p's), with
+    """Figure 4d's and 6e's terms are terms of ``HELDOUT_TERMS`` (S4p's), with
     their comparisons, in the text's order; a label the full list does not
     have is refused."""
     full = dict(rsc.HELDOUT_TERMS)
     for subset, labels in (
         (
-            rsc.FIGURE3_HELDOUT_TERMS,
+            rsc.FIGURE4_HELDOUT_TERMS,
             ["Time course of a visit", "Before leaving", "Reward on this visit"],
         ),
         (rsc.FIGURE6_HELDOUT_TERMS, ["Clustering, same kind", "Other kind's events"]),
@@ -615,10 +614,10 @@ def test_a_subset_is_drawn_as_the_full_panel_draws_it(tables):
     with matplotlib.rc_context():
         fig, ax = plt.subplots()
         held = tables | rsc.heldout_tables(
-            heldout_scores(), 0, 0, rsc.FIGURE3_HELDOUT_TERMS
+            heldout_scores(), 0, 0, rsc.FIGURE4_HELDOUT_TERMS
         )
-        figure.draw_heldout(ax, held, rsc.FIGURE3_HELDOUT_TERMS)
+        figure.draw_heldout(ax, held, rsc.FIGURE4_HELDOUT_TERMS)
     labels = [t.get_text().replace("\n", " ") for t in ax.get_xticklabels()]
-    assert labels == [label for label, _ in rsc.FIGURE3_HELDOUT_TERMS]
+    assert labels == [label for label, _ in rsc.FIGURE4_HELDOUT_TERMS]
     assert ax.get_title() == "Prediction of held-out visits"
     plt.close(fig)

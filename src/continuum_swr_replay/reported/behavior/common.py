@@ -9,7 +9,7 @@ from continuum_swr_replay.reported.values import Tags
 
 TAGS = {
     "rate_cohort": Tags(("3.12",), ("6",)),
-    "rate_reward": Tags(("3.13",), ("3g",)),
+    "rate_reward": Tags(("3.13",), ("4c",)),
     "rate_reward_curve": Tags(("3.13",), ("S4b",)),
     "rate_visit_time": Tags(("3.14",), ("S4c",)),
     "rate_leaving": Tags(("3.14",), ("S4m",)),
@@ -25,8 +25,8 @@ TAGS = {
     "rate_uncertainty": Tags(("3.19",), ("S4e",)),
     "rate_wells": Tags(("3.20",), ("S4h",)),
     "rate_heldout": Tags(("3.21",), ("S4p",)),
-    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("3h", "S4p")),
-    "rate_heldout_reward": Tags(("3.13", "3.21"), ("3h", "S4p")),
+    "rate_heldout_visit_time": Tags(("3.14", "3.21"), ("4d", "S4p")),
+    "rate_heldout_reward": Tags(("3.13", "3.21"), ("4d", "S4p")),
     "rate_heldout_clustering": Tags(("3.15", "3.21"), ("6e", "S4p")),
     "rate_heldout_wells": Tags(("3.20", "3.21"), ("S4p",)),
     "rate_heldout_slow": Tags(("3.17", "3.21"), ("S4p",)),
@@ -37,7 +37,7 @@ TAGS = {
     "rate_heldout_evidence": Tags(("3.19", "3.21"), ("S4i",)),
     "rate_heldout_variants": Tags(("3.21",), ("S4i",)),
     "rate_heldout_rival": Tags(("3.3", "3.18", "3.21")),
-    "rate_observed": Tags(("3.14",), ("3e",)),
+    "rate_observed": Tags(("3.14",), ("4a",)),
     "rate_kind_clock": Tags(("3.14",)),
     "rate_clock_arrival": Tags(("3.14",), ("S4c",)),
     "rate_clock_leaving": Tags(("3.14",), ("S4m",)),

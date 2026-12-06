@@ -1,15 +1,15 @@
 """What Figures 5 and 6 and the supplement S5 draw from the stored summaries
 of a content series run (``docs/content_series.md``) that the rate panels
 (``rate_series_panels``) do not (Figure 5 drew most of them until the lead
-regrouped the figures by subject, 2026-12-04; Figure 4's content series panels
-are Figure 5's since the lead split that figure in two, the same day): the observed shares of an event's content by
+regrouped the figures by subject, 2026-12-04; the content series panels of
+the content figure of that day are Figure 5's since the lead split it in two, the same day): the observed shares of an event's content by
 class of arm, and the content-weighted rates, each from the run's ``rates``
 stage (``read_content_series.py rates`` and ``summarize``).
 
 Nothing is computed here: every line is a row of a stored table, a thin line
 per animal over its cells with a value (the animal's table) and the mean
 over the animals that have one (the summary over the animals) at every cell
-where at least one does, as Figure 3e, f draws the observed rates: no
+where at least one does, as Figure 4a, b draws the observed rates: no
 threshold, so the lines run to the arrival and the leaving point (the lead,
 2026-12-02). Lines of
 different classes of arm do not share an axes (lightness alone did not tell
@@ -178,7 +178,7 @@ def draw_even_share(ax: Axes, label: bool = False, level: float = EVEN_SHARE) ->
         )  # fmt: skip
 
 
-#: The reward states drawn and their line styles, as Figure 3e, f: rewarded
+#: The reward states drawn and their line styles, as Figure 4a, b: rewarded
 #: (a rewarded visit from its pump onset on) solid, unrewarded dashed.
 STATE_STYLES = {**REWARD_STYLES, "all": "-"}
 
@@ -1047,7 +1047,7 @@ def merged_share_tables(tables: Mapping[str, pd.DataFrame]) -> dict[str, pd.Data
     summary over the animals (``plain_shares.summarize_observed_shares``, the
     stage's own summary), the fitted shares in the data's cells; and the
     ends of the merged cells (``"first_cell_ends"``, each table's). A shares
-    table a figure does not read (Figure 4 reads no shares by the second) is
+    table a figure does not read (a figure that reads no shares by the second) is
     left out, with its fitted shares."""
     out = dict(tables)
     ends = {}

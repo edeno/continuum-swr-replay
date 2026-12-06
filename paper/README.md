@@ -13,7 +13,7 @@ Python nor the lab's data: it uses the committed figures and
 `reported_values.tex`.
 
 All twelve figures the manuscript includes have committed renders. Several are
-drafts: Figures 3, 5, 6, 7, S4 and S5 are drawn from pinned draft runs of the model
+drafts: Figures 4, 5, 6, 7, S4 and S5 are drawn from pinned draft runs of the model
 series, and Figures 2, 3, 4 and S3 render only with `--draft`. Every behavior and
 mPFC reported value is marked pending, and the events summary
 (`reported/events.json`) cannot be rebuilt until the planned table rebuild
