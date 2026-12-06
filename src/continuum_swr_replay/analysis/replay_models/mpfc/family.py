@@ -1031,9 +1031,9 @@ FAMILIES["mpfc"] = Family(
     _mpfc_scenarios,
     lambda: mpfc_series_root(),
     "mpfc_series",
-    "mpfc_series_simulation.draw_response",
+    "mpfc.simulation.draw_response",
     "each cell's spikes drawn on the real rows of its day from a planted "
-    "truth (mpfc_series_simulation)",
+    "truth (mpfc.simulation)",
     (),
     kind_models=lambda kind: _mpfc_models(),
     plan_models=_mpfc_models,
