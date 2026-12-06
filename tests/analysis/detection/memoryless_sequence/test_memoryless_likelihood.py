@@ -21,9 +21,9 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.config import (
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (
     EpochLikelihood,
-    _drop_the_unreachable_row,
     clusterless_epoch_log_likelihood,
     decoded_windows,
+    drop_the_unreachable_row,
     encoding_bins_per_row,
     likelihood_grid,
     missing_likelihood_rows,
@@ -792,9 +792,7 @@ class TestEpochLikelihoodInvariants:
         values[2, 0] = np.nan
 
         with pytest.raises(ValueError, match="non-finite"):
-            _drop_the_unreachable_row(
-                values, np.arange(6) / 500.0, epoch.encoding_model
-            )
+            drop_the_unreachable_row(values, np.arange(6) / 500.0, epoch.encoding_model)
 
 
 class TestReferenceRateFloor:

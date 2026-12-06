@@ -31,8 +31,8 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     Seed,
-    _valid_starts,
     keyed_rng,
+    valid_starts,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.intervals import sample_step
@@ -122,7 +122,7 @@ def control_starts(
     """
     visit_index = np.asarray(visit_index, dtype=np.int64)
     candidate = np.asarray(local_rest, dtype=bool) & (visit_index >= 0)
-    starts = _valid_starts(candidate, length)
+    starts = valid_starts(candidate, length)
     return starts[visit_index[starts] == visit_index[starts + length - 1]]
 
 
@@ -199,7 +199,7 @@ def windows_in_local_rest_anywhere(
         As :func:`control_windows`.
     """
     mask = np.asarray(local_rest, dtype=bool)
-    return _assign_windows(s, e, lambda length: _valid_starts(mask, length), seed)
+    return _assign_windows(s, e, lambda length: valid_starts(mask, length), seed)
 
 
 def window_stops(time: NDArray, last: NDArray) -> NDArray:

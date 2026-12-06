@@ -69,17 +69,17 @@ from numpy.typing import NDArray
 from continuum_swr_replay.analysis.detection.memoryless_sequence.detect import (
     CandidateSequences,
     # the detector's own threshold comparison, so a tie is decided as it decides
-    _is_above,
+    is_above,
 )
 from continuum_swr_replay.analysis.detector_comparison.evidence import (
     interval_evidence,
 )
 from continuum_swr_replay.analysis.detector_comparison.features import (
     RowTraces,
-    _grid_rows,
-    _over_rows,
+    grid_rows,
     interval_rows,
     middle_row,
+    over_rows,
 )
 from continuum_swr_replay.analysis.detector_comparison.overlap import (
     MATCHED,
@@ -392,7 +392,7 @@ def baseline_draws(
         raise ValueError(
             f"animal_bin has shape {animal_bin.shape}; the grid {time.shape}."
         )
-    first, n_rows = _grid_rows(time, events)
+    first, n_rows = grid_rows(time, events)
     room = window_room(time, pool)
     has_rows = n_rows > 0
     event_bin = np.full(n_rows.shape, -1, dtype=np.int64)
@@ -505,8 +505,8 @@ def matched_baselines(
     # by first row, so each reduceat step from one window to the next is short
     order = np.argsort(starts[drawn], kind="stable")
     window_first, window_n = starts[drawn][order], n_rows[event_of][order]
-    n_valid = _over_rows(np.add, valid.astype(np.int64), window_first, window_n)
-    total = _over_rows(np.add, np.where(valid, evidence, 0.0), window_first, window_n)
+    n_valid = over_rows(np.add, valid.astype(np.int64), window_first, window_n)
+    total = over_rows(np.add, np.where(valid, evidence, 0.0), window_first, window_n)
     by_first_row = np.full(order.shape, np.nan)
     with_evidence = n_valid > 0
     by_first_row[with_evidence] = total[with_evidence] / n_valid[with_evidence]
@@ -625,10 +625,10 @@ def _candidate_gates(
     (-1 for one outside the cohort that passed them all)."""
     config = candidates.config
     runs = candidates.runs
-    long_enough = _is_above(
+    long_enough = is_above(
         runs[:, 1] - runs[:, 0], config.minimum_duration_s / config.stride_s
     )
-    spread_out = _is_above(candidates.dispersion_cm, config.dispersion_threshold_cm)
+    spread_out = is_above(candidates.dispersion_cm, config.dispersion_threshold_cm)
     replay = candidates.is_replay
     still = table["whole_event_speed_eligible"].to_numpy(dtype=bool)
     passed = table["shuffle_pass"].to_numpy(dtype=bool)

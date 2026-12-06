@@ -123,11 +123,11 @@ from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
 from continuum_swr_replay.analysis.event_evidence.restriction_windows import (
     IN_VISIT_SUFFIX,
     WINDOW_BIN_COLUMNS,
-    _check_facts_time,
-    _window_bounds,
+    check_facts_time,
     not_observed_outside_swr_bins,
     outside_swr_bins,
     restriction_window_statistics,
+    window_bounds,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
@@ -306,12 +306,12 @@ def restriction_time_sums(
         ``swr_observed``, a bin's category is not one of the categories, or a
         window reaches outside ``bins``.
     """
-    _check_facts_time(bins, facts)
+    check_facts_time(bins, facts)
     require_swr_observed(facts)
     category = bins["category"].astype(str).to_numpy()
     if unknown := sorted(set(category) - set(CATEGORIES)):
         raise ValueError(f"bins in unknown categories: {unknown}")
-    s, e = _window_bounds(windows[windows["kind"] == "event"], len(bins))
+    s, e = window_bounds(windows[windows["kind"] == "event"], len(bins))
     in_event = np.zeros(len(bins), dtype=bool)
     in_event[window_rows(s, e)] = True
     frame = bins[list(table_score_columns(bins.columns))].astype(np.float64)

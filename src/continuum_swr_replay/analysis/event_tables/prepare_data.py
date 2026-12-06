@@ -659,11 +659,11 @@ def assemble_canonical_tables(
         )
     else:
         from continuum_swr_replay.analysis.event_tables._common import (
-            _EVENT_SEQUENCE_TABLE_COLUMNS,
+            EVENT_SEQUENCE_TABLE_COLUMNS,
         )
 
         event_sequence_table_all = pd.DataFrame(
-            columns=list(_EVENT_SEQUENCE_TABLE_COLUMNS)
+            columns=list(EVENT_SEQUENCE_TABLE_COLUMNS)
         )
     # Patch table is a deterministic projection of the per-arm table
     # (sums arm_count_hard within each patch and aggregates predictors

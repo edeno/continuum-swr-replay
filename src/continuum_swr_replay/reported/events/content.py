@@ -23,7 +23,7 @@ from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
     SummaryReads,
-    _per_spike_interval,
+    per_spike_interval,
 )
 from continuum_swr_replay.reported.values import (
     Value,
@@ -384,7 +384,7 @@ def content_zone_values(bins: pd.DataFrame, source: str) -> list[Value]:
             )
             key = f"content_zone_{zone}_{group}"
             values += [
-                *_per_spike_interval(make, key, row, what, "sig2", "ratio"),
+                *per_spike_interval(make, key, row, what, "sig2", "ratio"),
                 make(
                     f"{key}_animals_in_direction",
                     row["n_animals_in_direction"],

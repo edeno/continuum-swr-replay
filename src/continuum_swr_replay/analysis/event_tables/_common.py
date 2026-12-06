@@ -359,7 +359,7 @@ _EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     *(f"arm_posterior_{a}" for a in ALL_ARMS),
 )
 
-_EVENT_SEQUENCE_TABLE_COLUMNS: tuple[str, ...] = tuple(
+EVENT_SEQUENCE_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
         pd.DataFrame(columns=_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS),
         table="event_sequence",

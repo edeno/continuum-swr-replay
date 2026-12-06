@@ -96,8 +96,8 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
     STATES,
     SWR_LABELS,
     Seed,
-    _with_keys,
     keyed_rng,
+    with_keys,
 )
 from continuum_swr_replay.analysis.shared_statistics import (
     bootstrap_interval,
@@ -764,7 +764,7 @@ def _summary_seed(seed: Seed, kind: str) -> Seed:
     they can be checked against those earlier outputs; the median's add
     ``kind``.
     """
-    return seed if kind == "mean" else _with_keys(seed, kind)
+    return seed if kind == "mean" else with_keys(seed, kind)
 
 
 def _verdict(enough: bool, holds: bool) -> str:
@@ -959,29 +959,29 @@ def bout_statistics(
                             n_boot=n_boot,
                             n_flips=n_flips,
                             seed=_summary_seed(
-                                _with_keys(seed, *key, *seed_keys), which
+                                with_keys(seed, *key, *seed_keys), which
                             ),
                             statistic=animal_step(metric),
                         )
                         row.update(_prefixed(level, f"{role}{quantity}"))
                 if window_level:
                     row["p_signflip_window_level"] = sign_flip_p(
-                        x, n_flips=n_flips, seed=_with_keys(seed, *key)
+                        x, n_flips=n_flips, seed=with_keys(seed, *key)
                     )
                     (
                         row["ci_lo_window_level"],
                         row["ci_hi_window_level"],
                     ) = stratified_bootstrap_ci(
-                        x, epochs, n_boot=n_boot, seed=_with_keys(seed, *key)
+                        x, epochs, n_boot=n_boot, seed=with_keys(seed, *key)
                     )
                     row["p_diff_window_level"] = sign_flip_p(
-                        diff, n_flips=n_flips, seed=_with_keys(seed, *key, "diff")
+                        diff, n_flips=n_flips, seed=with_keys(seed, *key, "diff")
                     )
                     (
                         row["diff_ci_lo_window_level"],
                         row["diff_ci_hi_window_level"],
                     ) = stratified_bootstrap_ci(
-                        diff, epochs, n_boot=n_boot, seed=_with_keys(seed, *key, "diff")
+                        diff, epochs, n_boot=n_boot, seed=with_keys(seed, *key, "diff")
                     )
                 if f"{metric}_ps" in cell:
                     ps = _describe(cell[f"{metric}_ps"].to_numpy(dtype=float))
@@ -1113,10 +1113,10 @@ def calibration_statistics(
                                 x[m],
                                 epochs[m],
                                 n_boot=n_boot_window_level,
-                                seed=_with_keys(seed, regime, state, metric, name),
+                                seed=with_keys(seed, regime, state, metric, name),
                             )
                     summaries = epoch_summaries(x[m], epochs[m], animals[m])
-                    bin_seed = _with_keys(seed, regime, state, metric, name, "epoch")
+                    bin_seed = with_keys(seed, regime, state, metric, name, "epoch")
                     for role, which in roles:
                         level = _epoch_statistics(
                             summaries[which],
@@ -1136,7 +1136,7 @@ def calibration_statistics(
                     slopes["animal"],
                     n_boot=n_boot,
                     n_flips=n_flips,
-                    seed=_with_keys(seed, regime, state, metric, "epoch"),
+                    seed=with_keys(seed, regime, state, metric, "epoch"),
                     statistic=animal_step(metric),
                 )
                 bottom, top = curve[0], curve[-1]
@@ -1167,7 +1167,7 @@ def calibration_statistics(
                         x,
                         epochs,
                         n_boot=n_boot_window_level,
-                        seed=_with_keys(seed, regime, state, metric),
+                        seed=with_keys(seed, regime, state, metric),
                     )
                     separated = enough and (
                         top["ci_lo_window_level"] > bottom["ci_hi_window_level"]
@@ -1323,7 +1323,7 @@ def coordinated_silence(
                     silent_s,
                     d.epoch_id.to_numpy(),
                     n_boot=n_boot_window_level,
-                    seed=_with_keys(seed, regime, kind, state, name),
+                    seed=with_keys(seed, regime, kind, state, name),
                 )
             sums = d.groupby("epoch_id", sort=True).agg(
                 animal=("animal", "first"),
@@ -1342,7 +1342,7 @@ def coordinated_silence(
                 sums["animal"],
                 n_boot=n_boot,
                 n_flips=n_flips,
-                seed=_with_keys(seed, regime, kind, state, name, "epoch"),
+                seed=with_keys(seed, regime, kind, state, name, "epoch"),
                 statistic="mean",
                 signflip=False,
             )
@@ -1360,7 +1360,7 @@ def coordinated_silence(
                     sums["animal"],
                     n_boot=n_boot,
                     n_flips=n_flips,
-                    seed=_with_keys(seed, regime, kind, state, name, prefix, "excess"),
+                    seed=with_keys(seed, regime, kind, state, name, prefix, "excess"),
                     statistic="mean",
                 )
                 row.update(_prefixed(level, f"excess_{prefix}_"))

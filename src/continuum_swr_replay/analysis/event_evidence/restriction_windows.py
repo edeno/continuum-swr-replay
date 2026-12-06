@@ -258,7 +258,7 @@ def restriction_window_sums(
         If a window is empty or reaches outside ``bins``, or ``swr_observed``
         is not one value per bin.
     """
-    s, e = _window_bounds(windows, len(bins))
+    s, e = window_bounds(windows, len(bins))
     rows = window_rows(s, e)
     columns = table_score_columns(bins.columns)
     scores = bins[list(columns)].to_numpy(dtype=np.float64)[rows]
@@ -358,9 +358,9 @@ def window_bin_fact_sums(
         If the facts' time is not the per-bin table's, the facts have no
         ``swr_observed``, or a window is empty or reaches outside ``bins``.
     """
-    _check_facts_time(bins, facts)
+    check_facts_time(bins, facts)
     require_swr_observed(facts)
-    s, e = _window_bounds(windows, len(bins))
+    s, e = window_bounds(windows, len(bins))
     rows = window_rows(s, e)
     spikes = facts["n_spikes"].to_numpy(dtype=np.float64)[rows]
     outside = outside_swr_bins(
@@ -425,7 +425,7 @@ def window_table(
     return table
 
 
-def _window_bounds(windows: pd.DataFrame, n_bins: int) -> tuple[NDArray, NDArray]:
+def window_bounds(windows: pd.DataFrame, n_bins: int) -> tuple[NDArray, NDArray]:
     """The windows' first and last bins, ``s`` and ``e`` (int64).
 
     Raises
@@ -441,7 +441,7 @@ def _window_bounds(windows: pd.DataFrame, n_bins: int) -> tuple[NDArray, NDArray
     return s, e
 
 
-def _check_facts_time(bins: pd.DataFrame, facts: pd.DataFrame) -> None:
+def check_facts_time(bins: pd.DataFrame, facts: pd.DataFrame) -> None:
     """Raise a ValueError unless the per-bin facts' time is the per-bin table's."""
     if not np.array_equal(
         facts["time"].to_numpy(dtype=float), bins["time"].to_numpy(dtype=float)

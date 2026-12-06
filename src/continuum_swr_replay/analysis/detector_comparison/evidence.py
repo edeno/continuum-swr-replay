@@ -35,12 +35,12 @@ import pandas as pd
 from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.detection.memoryless_sequence.likelihood import (
-    _drop_the_unreachable_row,
+    drop_the_unreachable_row,
 )
 from continuum_swr_replay.analysis.detector_comparison.features import (
     RowTraces,
-    _grid_rows,
-    _over_rows,
+    grid_rows,
+    over_rows,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
     interior_bin_mask,
@@ -185,7 +185,7 @@ def log_likelihood_blocks(
             disable_progress_bar=True,
         )
         # the call's last row holds no span; it and the pads are dropped
-        reachable = _drop_the_unreachable_row(
+        reachable = drop_the_unreachable_row(
             np.asarray(log_likelihood), time[low:high], encargs
         ).log_likelihood
         for start, end in contiguous_true_runs(in_block[first:stop]).tolist():
@@ -351,13 +351,13 @@ def interval_evidence(
         raise ValueError(
             f"evidence has shape {evidence.shape}; the grid {traces.time.shape}."
         )
-    first, n_rows = _grid_rows(traces.time, intervals)
+    first, n_rows = grid_rows(traces.time, intervals)
     has_rows = n_rows > 0
     valid = np.isfinite(evidence)
     n_valid = np.zeros(first.shape, dtype=np.int64)
-    n_valid[has_rows] = _over_rows(np.add, valid.astype(np.int64), first, n_rows)
+    n_valid[has_rows] = over_rows(np.add, valid.astype(np.int64), first, n_rows)
     total = np.zeros(first.shape)
-    total[has_rows] = _over_rows(np.add, np.where(valid, evidence, 0.0), first, n_rows)
+    total[has_rows] = over_rows(np.add, np.where(valid, evidence, 0.0), first, n_rows)
     scored = n_valid > 0
     dll = np.full(first.shape, np.nan)
     dll[scored] = total[scored] / n_valid[scored]
