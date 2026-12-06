@@ -147,6 +147,7 @@ from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_gpu_arguments,
     add_run_arguments,
+    configure_logging,
     epoch_inputs,
     file_input,
     gather,
@@ -451,7 +452,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

@@ -41,7 +41,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import logging
 import time as clock
 from pathlib import Path
 
@@ -66,6 +65,7 @@ from continuum_swr_replay.analysis.event_definition.well_visits import (
 from continuum_swr_replay.analysis.event_evidence import participation as pt
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_run_arguments,
+    configure_logging,
     event_table_path,
     file_input,
     gather,
@@ -206,7 +206,7 @@ def run_epoch(epoch_id: str, event_table: Path, data_dir: Path, output: Path) ->
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

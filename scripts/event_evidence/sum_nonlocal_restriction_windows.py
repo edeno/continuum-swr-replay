@@ -98,6 +98,7 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_restriction_dir_argument,
     add_run_arguments,
     bin_facts_run_dir,
+    configure_logging,
     cpu_pool,
     decode_time,
     event_table_path,
@@ -292,7 +293,7 @@ def event_table_note(header_inputs: dict, holdout_manifest: dict) -> dict | None
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

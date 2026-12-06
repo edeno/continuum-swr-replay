@@ -76,7 +76,6 @@ Usage::
 from __future__ import annotations
 
 import argparse
-import logging
 import time as clock
 from pathlib import Path
 
@@ -106,6 +105,7 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_restriction_dir_argument,
     add_run_arguments,
     bin_facts_run_dir,
+    configure_logging,
     cpu_pool,
     event_table_path,
     file_input,
@@ -360,7 +360,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

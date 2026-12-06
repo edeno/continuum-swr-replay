@@ -91,6 +91,7 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     WINDOW_EVENT_COLUMNS,
     add_gpu_arguments,
     add_run_arguments,
+    configure_logging,
     epoch_inputs,
     event_table_path,
     file_input,
@@ -192,7 +193,7 @@ def run_epoch(
 
 
 def main(argv: list[str] | None = None) -> None:
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    configure_logging()
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )

@@ -7,8 +7,9 @@ Used by ``measure_event_participation.py``, ``score_event_likelihood_advantage.p
 ``score_tetrode_holdout.py``, ``score_nonlocal_restriction.py``,
 ``measure_bin_facts.py``, ``sum_nonlocal_restriction_windows.py`` and
 ``detect_heldout_events.py`` (``scripts/event_evidence/``) and
-``scripts/event_properties/measure_content_place_rate.py``. It sets no log
-format: each script's ``main`` does.
+``scripts/event_properties/measure_content_place_rate.py``. Importing it sets
+no log format: each script's ``main`` and each spawned worker call
+:func:`configure_logging`.
 """
 
 from __future__ import annotations
@@ -54,6 +55,12 @@ from continuum_swr_replay.runs.io import (
 
 WINDOW_EVENT_COLUMNS = ["event_id", "event_start_s", "event_end_s"]
 """The event table's columns ``state_evidence.windows.epoch_windows`` reads."""
+
+
+def configure_logging() -> None:
+    """The runners' log format, set first in each runner's ``main`` and in
+    each worker that :func:`cpu_pool` and :func:`gpu_pool` spawn."""
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
 
 
 def event_table_path(data_dir: Path) -> Path:
@@ -201,8 +208,12 @@ def add_cpu_arguments(parser: argparse.ArgumentParser, workers: int) -> None:
 
 def cpu_pool(args: argparse.Namespace) -> tuple[int, dict[str, Any]]:
     """:func:`run`'s ``max_workers`` and ``pool_options`` for ``args.workers``
-    worker processes, started by spawning."""
-    return args.workers, {"mp_context": multiprocessing.get_context("spawn")}
+    worker processes, started by spawning, each with the log format
+    (:func:`configure_logging`)."""
+    return args.workers, {
+        "mp_context": multiprocessing.get_context("spawn"),
+        "initializer": configure_logging,
+    }
 
 
 def add_restriction_dir_argument(parser: argparse.ArgumentParser) -> None:
@@ -245,8 +256,11 @@ def use_gpu(queue: multiprocessing.Queue, mem_fraction: float) -> None:
 
     Cards are assigned, several workers to a card, so the card is set here
     rather than claimed (``configure_jax_gpu`` allows one process per card).
+    It sets the log format first (:func:`configure_logging`).
     """
     from continuum_swr_replay.runs.device import point_jax_at, query_gpus
+
+    configure_logging()
 
     index = queue.get()
     point_jax_at({c.index: c for c in query_gpus()}[index], mem_fraction)
