@@ -43,7 +43,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     coverage_refusal,
     files_by_epoch,
 )
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
@@ -96,9 +96,8 @@ def files_sha256(paths: Iterable[str | Path]) -> str:
 def rel(path: Path) -> str:
     """``path`` relative to the repository when it is under it: how a builder
     names an input in a value's ``source``."""
-    return (
-        str(path.relative_to(ROOT_DIR)) if path.is_relative_to(ROOT_DIR) else str(path)
-    )
+    root = repository_root()
+    return str(path.relative_to(root)) if path.is_relative_to(root) else str(path)
 
 
 def _shown(path: Path, root: Path) -> str:

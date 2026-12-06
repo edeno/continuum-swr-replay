@@ -89,8 +89,7 @@ from continuum_swr_replay.data_loaders.lfp import get_ripple_band_inputs
 from continuum_swr_replay.data_loaders.position import (
     get_epoch_position_info,
 )
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import carey_root
+from continuum_swr_replay.paths import carey_root, repository_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
     raise_open_file_limit,
@@ -348,7 +347,7 @@ def main(argv: list[str] | None = None) -> None:
     # before the cluster starts: its worker processes inherit this limit
     old_soft, new_soft = raise_open_file_limit()
     print(f"open-file soft limit {old_soft} -> {new_soft}", flush=True)
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     run_id = run_id_of(provenance, args.run_id)
     output_dir = args.output_root / run_id
     with run_lock(output_dir):

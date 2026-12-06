@@ -2043,3 +2043,27 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 |---|---|
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
+
+## The repository's checkout found at call time, 2026-12-06
+
+An outside review found that `paths.ROOT_DIR` was the package file's third parent, so a
+non-editable install (a wheel in `site-packages`) pointed the summaries, the macros, the
+manuscript, the figures, the default data root and every recorded checkout inside
+`site-packages`. The checkout is now `paths.repository_root()`, read when called
+(`$CSR_REPOSITORY_ROOT`, else the checkout holding the package's `src/`, else the
+checkout the working directory is in), and every path derived from it is a function. The
+constants are removed, with no alias. `paths.default_inputs` reads its two pins as
+`pinned_runs.<PIN>` when called. Branch `repo-root`.
+
+| Old | New |
+|---|---|
+| `paths.ROOT_DIR`, `parameters.ROOT_DIR` (removed) | `paths.repository_root()` |
+| `paths.SUMMARY_DIR` (removed) | `paths.summary_dir()` |
+| `paths.TEX_PATH` (removed) | `paths.reported_values_tex()` |
+| `paths.MANUSCRIPT` (removed) | `paths.manuscript_path()` |
+| `parameters.FIGURE_DIR` (removed) | `paths.figure_dir()` |
+| `runs.series_pieces.REPO` (removed) | `paths.repository_root()` (`code_state(repo=None)` reads it) |
+| `runs.fit_provenance._REPO_ROOT` (the package file's third parent) | `paths.repository_root()`, still read at import |
+| `reported.literature.SURVEY_PATH`, `TABLE_PATH` (removed) | `reported.literature.survey_csv()`, `survey_table_tex()` |
+| `emit_reported_values.CHANGES_PATH`, `QUESTIONS_PATH`, `DOC_ROOTS` (removed) | computed in `main`; `doc_roots()` |
+| `report_event_features.FIGURE_ROOT`, `report_inventory_comparison.FIGURE_ROOT` (removed) | `report_figure_root()` in each |

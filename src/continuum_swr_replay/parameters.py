@@ -23,15 +23,11 @@ DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC : float
     analysis cohorts. Every event sample must be finite and strictly below it.
     Running is speed at or above it, the complement of immobile; a missing
     speed is neither.
-ROOT_DIR : Path
-    Root directory of the project (parent of src/).
 PROCESSED_DATA_DIR : Path
     The processed-data root, kept for notebooks and exploratory scripts:
     ``paths.processed_data_dir()``, resolved at each attribute access (``from
     ... import PROCESSED_DATA_DIR`` binds it at that import). Library code and
     scripts call ``paths.processed_data_dir()``.
-FIGURE_DIR : Path
-    Directory for saving generated figures.
 PLACE_BIN_SIZE_1D : float
     Spatial bin size for 1D decoding (2.0 cm).
 PLACE_BIN_SIZE_2D : float
@@ -81,7 +77,7 @@ from typing import Final
 
 import numpy as np
 
-from continuum_swr_replay.paths import ROOT_DIR, processed_data_dir
+from continuum_swr_replay.paths import processed_data_dir
 
 # Decoding sampling frequency in samples per second
 SAMPLING_FREQUENCY = 500
@@ -130,10 +126,6 @@ Immobile is a finite speed strictly below it: the whole-event threshold of the
 Non-Local, SWR, and MUA analysis events, every event-bin speed below it.
 Running is a speed at or above it, the complement of immobile; a missing
 speed is neither (the lead's definition, 2026-12-06)."""
-
-# Data directories and definitions. ROOT_DIR, the project root
-# (continuum-swr-replay/, not src/), is defined in paths beside the data roots.
-FIGURE_DIR = ROOT_DIR / "paper" / "figures"
 
 # Multiunit High Synchrony Event (HSE) detection parameters
 HSE_MINIMUM_DURATION_SEC: Final[float] = 0.015  # 15 ms minimum event duration
@@ -198,9 +190,7 @@ __all__ = [
     "HSE_ZSCORE_THRESHOLD",
     "HSE_CLOSE_EVENT_THRESHOLD_SEC",
     # Directories
-    "ROOT_DIR",
     "PROCESSED_DATA_DIR",  # noqa: F822 -- resolved by __getattr__
-    "FIGURE_DIR",
     # Spatial binning parameters
     "PLACE_BIN_SIZE_1D",
     "PLACE_BIN_SIZE_2D",

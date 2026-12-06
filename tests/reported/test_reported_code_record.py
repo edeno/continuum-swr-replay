@@ -430,10 +430,11 @@ def test_check_release_exits_0_only_when_every_summary_is_current(
     summaries = repo / "reported"
     summaries.mkdir()
     macros = repo / "values.tex"
-    monkeypatch.setattr(script, "SUMMARY_DIR", summaries)
-    monkeypatch.setattr(script, "ROOT_DIR", repo)
-    monkeypatch.setattr(script, "MANUSCRIPT", _manuscript(repo))
-    monkeypatch.setattr(script, "TEX_PATH", macros)
+    monkeypatch.setattr(script, "summary_dir", lambda: summaries)
+    monkeypatch.setattr(script, "repository_root", lambda: repo)
+    manuscript = _manuscript(repo)
+    monkeypatch.setattr(script, "manuscript_path", lambda: manuscript)
+    monkeypatch.setattr(script, "reported_values_tex", lambda: macros)
     _write_all(summaries, code=code_record(repo, [repo / "pkg" / "mod.py"]))
     macros.write_text(emit.tex_file(values.read_summaries(summaries)))
     assert script.main([]) == 0
@@ -466,10 +467,11 @@ def test_check_release_checks_the_inputs_unless_told_code_only(
     summaries = repo / "reported"
     summaries.mkdir()
     macros = repo / "values.tex"
-    monkeypatch.setattr(script, "SUMMARY_DIR", summaries)
-    monkeypatch.setattr(script, "ROOT_DIR", repo)
-    monkeypatch.setattr(script, "MANUSCRIPT", _manuscript(repo))
-    monkeypatch.setattr(script, "TEX_PATH", macros)
+    monkeypatch.setattr(script, "summary_dir", lambda: summaries)
+    monkeypatch.setattr(script, "repository_root", lambda: repo)
+    manuscript = _manuscript(repo)
+    monkeypatch.setattr(script, "manuscript_path", lambda: manuscript)
+    monkeypatch.setattr(script, "reported_values_tex", lambda: macros)
     record = code_record(repo, [repo / "pkg" / "mod.py"])
     _write_all(summaries, code=record)
     _summary(code=record, inputs=[{"path": "gone.csv", "sha256": "0"}]).write(
@@ -492,22 +494,21 @@ def _manuscript(repo: Path) -> Path:
 
 
 def _emitter(repo: Path, monkeypatch):
-    """The emitter script, pointed at ``repo``: summaries in ``repo/reported``,
-    docs in ``repo/docs``, the manuscript ``repo/main.tex``."""
+    """The emitter script, pointed at ``repo``: summaries in ``repo/reported``
+    (with the changes and the question list), docs in ``repo/docs``, the
+    manuscript ``repo/main.tex``."""
     script = _load_script("emit_reported_values")
     reported = repo / "reported"
     reported.mkdir()
     (repo / "docs").mkdir()
     for name, path in {
-        "SUMMARY_DIR": reported,
-        "TEX_PATH": repo / "values.tex",
-        "MANUSCRIPT": _manuscript(repo),
-        "CHANGES_PATH": reported / "changes.md",
-        "QUESTIONS_PATH": reported / "questions.md",
-        "DOC_ROOTS": (repo / "docs",),
-        "ROOT_DIR": repo,
+        "summary_dir": reported,
+        "reported_values_tex": repo / "values.tex",
+        "manuscript_path": _manuscript(repo),
+        "doc_roots": (repo / "docs",),
+        "repository_root": repo,
     }.items():
-        monkeypatch.setattr(script, name, path)
+        monkeypatch.setattr(script, name, lambda path=path: path)
     return script
 
 
@@ -610,7 +611,8 @@ def test_summarize_records_only_what_the_survey_s_build_used(tmp_path):
 def checkout(tmp_path, monkeypatch):
     """A git repository holding what a survey build reads from this checkout, as
     it is in the working tree, committed: the package, the build script, the
-    literature table and the lock file."""
+    literature table, the lock file and the ``pyproject.toml`` that marks it as
+    a checkout (``paths.repository_root``)."""
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/dev/null")
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     copy = tmp_path / "checkout"
@@ -619,6 +621,7 @@ def checkout(tmp_path, monkeypatch):
             ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__")
         )
     shutil.copy(ROOT / "uv.lock", copy / "uv.lock")
+    shutil.copy(ROOT / "pyproject.toml", copy / "pyproject.toml")
     (copy / ".gitignore").write_text(".DS_Store\n__pycache__/\n")
     (copy / "src" / "continuum_swr_replay" / ".DS_Store").write_text("ignored\n")
     _git(copy, "init", "-q")

@@ -22,7 +22,7 @@ from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
 )
 from continuum_swr_replay.analysis.event_properties import event_statistics
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
-from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, ROOT_DIR
+from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, repository_root
 from continuum_swr_replay.reported.events.common import (
     BOUT_SUBSET,
     SPIKE_EVIDENCE_SUBSET,
@@ -341,7 +341,9 @@ def add_spike_evidence(reads: SummaryReads) -> dict[str, object]:
         )
     )
     summary.add(*spike_evidence_visit_values(metrics, in_subset, evidence_source))
-    spike_evidence_record = files_record(SPIKE_EVIDENCE_METRICS, metric_paths, ROOT_DIR)
+    spike_evidence_record = files_record(
+        SPIKE_EVIDENCE_METRICS, metric_paths, repository_root()
+    )
     summary.inputs.append(spike_evidence_record)
 
     stats = pd.read_csv(inputs.heldout_by_swr)
@@ -368,7 +370,7 @@ def add_spike_evidence(reads: SummaryReads) -> dict[str, object]:
             )
         )
     summary.inputs += [
-        file_record(inputs.heldout_by_swr, ROOT_DIR),
-        file_record(heldout_provenance_path, ROOT_DIR),
+        file_record(inputs.heldout_by_swr, repository_root()),
+        file_record(heldout_provenance_path, repository_root()),
     ]
     return spike_evidence_record

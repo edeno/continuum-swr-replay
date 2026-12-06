@@ -17,7 +17,7 @@ from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
@@ -456,7 +456,7 @@ def add_class_structure(
             EVENTS_SUBSET,
         )
     )
-    summary.inputs += [file_record(folder / name, ROOT_DIR) for name in names]
+    summary.inputs += [file_record(folder / name, repository_root()) for name in names]
 
     add_counts(
         inputs.nonlocal_by_signal,

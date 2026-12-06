@@ -53,9 +53,9 @@ from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.parameters import FIGURE_DIR
 from continuum_swr_replay.paths import (
     event_features_root,
+    figure_dir,
     inventory_comparison_root,
 )
 from continuum_swr_replay.paths import (
@@ -67,7 +67,13 @@ from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.feature_report_figures import draw_figures
 
 PRODUCED_BY = produced_by(__file__)
-FIGURE_ROOT = FIGURE_DIR / "event_features"
+
+
+def report_figure_root() -> Path:
+    """Where the report's figures go, one folder per run id."""
+    return figure_dir() / "event_features"
+
+
 REPORT_DIR = "report"
 """The report's folder inside the run's."""
 BOUNDARY_TABLES = ("boundary_offsets", "match_strength", "recount")
@@ -224,14 +230,14 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(f"No event features run manifest at {run_dir}.")
     written = write_report(
         run_dir,
-        FIGURE_ROOT,
+        report_figure_root(),
         inventory_root=inventory_comparison_root(),
         memoryless_root=memoryless_runs_root(),
         analyzed=analyzed_epoch_ids(),
     )
     print(
         f"{len(written['tables'])} tables -> {run_dir / REPORT_DIR}; "
-        f"{len(written['figures'])} figures -> {FIGURE_ROOT / args.run_id}",
+        f"{len(written['figures'])} figures -> {report_figure_root() / args.run_id}",
         flush=True,
     )
 

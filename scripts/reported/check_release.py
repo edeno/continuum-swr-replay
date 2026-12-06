@@ -34,7 +34,12 @@ import argparse
 import sys
 from collections.abc import Sequence
 
-from continuum_swr_replay.paths import MANUSCRIPT, ROOT_DIR, SUMMARY_DIR, TEX_PATH
+from continuum_swr_replay.paths import (
+    manuscript_path,
+    reported_values_tex,
+    repository_root,
+    summary_dir,
+)
 from continuum_swr_replay.reported.emit import manuscript_source, tex_file
 from continuum_swr_replay.reported.release import release_problems
 from continuum_swr_replay.reported.values import read_summaries
@@ -48,18 +53,19 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="check the code records and tags, not the inputs",
     )
     args = parser.parse_args(argv)
+    root, tex_path = repository_root(), reported_values_tex()
     try:
-        summaries = read_summaries(SUMMARY_DIR)
+        summaries = read_summaries(summary_dir())
     except ValueError as error:
         print(error)
         return 1
     problems, notes = release_problems(
         summaries,
-        ROOT_DIR,
-        manuscript_source(MANUSCRIPT, TEX_PATH),
+        root,
+        manuscript_source(manuscript_path(), tex_path),
         check_inputs=not args.code_only,
     )
-    macros_current = TEX_PATH.read_text() == tex_file(summaries)
+    macros_current = tex_path.read_text() == tex_file(summaries)
     for name in summaries:
         print(f"{name}.json:")
         for problem in problems.get(name, []):
@@ -68,7 +74,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"  (note) {note}")
     if not macros_current:
         print(
-            f"{TEX_PATH.relative_to(ROOT_DIR)} is not what the summaries give; "
+            f"{tex_path.relative_to(root)} is not what the summaries give; "
             "run `make reported-values`"
         )
     if problems:

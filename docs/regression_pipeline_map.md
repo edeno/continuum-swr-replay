@@ -950,13 +950,13 @@ Measure each epoch's non-local detector exposure, and its part inside the well v
 
 Report one event features run: its features per session and per animal.
 
-`write_report`, `main`
+`report_figure_root`, `write_report`, `main`
 
 ### `scripts/detector_comparison/report_inventory_comparison.py`
 
 Report one inventory comparison run: its counts per session and per animal.
 
-`write_report`, `main`
+`report_figure_root`, `write_report`, `main`
 
 ### `scripts/detector_comparison/run_event_features.py`
 

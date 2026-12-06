@@ -45,15 +45,20 @@ from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.parameters import FIGURE_DIR
-from continuum_swr_replay.paths import inventory_comparison_root
+from continuum_swr_replay.paths import figure_dir, inventory_comparison_root
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.inventory_report_figures import draw_figures
 
 PRODUCED_BY = produced_by(__file__)
-FIGURE_ROOT = FIGURE_DIR / "inventory_comparison"
+
+
+def report_figure_root() -> Path:
+    """Where the report's figures go, one folder per run id."""
+    return figure_dir() / "inventory_comparison"
+
+
 REPORT_DIR = "report"
 """The report's folder inside the inventory run's."""
 
@@ -129,10 +134,10 @@ def main(argv: list[str] | None = None) -> None:
     run_dir = inventory_comparison_root() / args.run_id
     if not (run_dir / "manifest.json").exists():
         sys.exit(f"No inventory run manifest at {run_dir}.")
-    written = write_report(run_dir, FIGURE_ROOT)
+    written = write_report(run_dir, report_figure_root())
     print(
         f"{len(written['tables'])} tables -> {run_dir / REPORT_DIR}; "
-        f"{len(written['figures'])} figures -> {FIGURE_ROOT / args.run_id}",
+        f"{len(written['figures'])} figures -> {report_figure_root() / args.run_id}",
         flush=True,
     )
 

@@ -232,7 +232,8 @@ Three tiers:
 
 1. **Result DATA** (`.parquet`/`.pkl`/`.nc`, gitignored) under the data root,
    `paths.processed_data_dir()` (`$CSR_PROCESSED_DATA_DIR` when set, else the checkout's
-   `Processed-Data/`). Code spells each location through `continuum_swr_replay.paths`
+   `Processed-Data/`; the checkout is `paths.repository_root()`, see the development
+   guide's convention 8). Code spells each location through `continuum_swr_replay.paths`
    (`replay_content_dir()`, `table_path(name, root)`), not
    inline. How the tables are stored and read is in
    [data-lineage.md](data-lineage.md).

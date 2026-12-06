@@ -70,6 +70,7 @@ from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models import (
     series_runner as rs,
 )
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.threads import BLAS_THREAD_VARIABLES
 
@@ -244,7 +245,8 @@ def n_workers(args, stage: str) -> int:
 
 def worker_commands(args, plan: rs.Plan, stage: str, tag: str) -> list[str]:
     """The shell commands of a stage's workers (each in the background)."""
-    script = sp.REPO / rs.FAMILIES[plan.family].scripts[stage]
+    repo = repository_root().resolve()
+    script = repo / rs.FAMILIES[plan.family].scripts[stage]
     python = shlex.quote(sys.executable)
     common = [stage, "--run-dir", str(args.run_dir)]
     if args.overwrite:
@@ -278,7 +280,7 @@ def worker_commands(args, plan: rs.Plan, stage: str, tag: str) -> list[str]:
         log = args.run_dir / "logs" / f"{stage}{'__' + tag if tag else ''}__w{k}.log"
         words = " ".join(shlex.quote(w) for w in [str(script), *common, *device])
         out.append(
-            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(sp.REPO / 'src'))} "
+            f"taskset -c {cores} {env} PYTHONPATH={shlex.quote(str(repo / 'src'))} "
             f"{python} {words} > {shlex.quote(str(log))} 2>&1 &"
         )
     return out
@@ -289,13 +291,14 @@ def driver(args, plan: rs.Plan) -> str:
     it stops (exit status 1, after the manifest) when a worker of a stage ends
     with an error, so that no later stage reads a failed piece."""
     python = shlex.quote(sys.executable)
-    fit = shlex.quote(str(sp.REPO / rs.FAMILIES[plan.family].scripts["cohort"]))
+    repo = repository_root().resolve()
+    fit = shlex.quote(str(repo / rs.FAMILIES[plan.family].scripts["cohort"]))
     run = shlex.quote(str(args.run_dir))
     lines = [
         "#!/bin/bash",
         "set -eu",
-        f"cd {shlex.quote(str(sp.REPO))}",
-        f"export PYTHONPATH={shlex.quote(str(sp.REPO / 'src'))}",
+        f"cd {shlex.quote(str(repo))}",
+        f"export PYTHONPATH={shlex.quote(str(repo / 'src'))}",
     ]
     for stage in args.stages:
         tag = stage_tag(args, plan.family, stage)

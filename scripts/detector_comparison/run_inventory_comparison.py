@@ -123,12 +123,12 @@ from continuum_swr_replay.analysis.event_definition import (
 from continuum_swr_replay.parameters import (
     DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
-    ROOT_DIR,
 )
 from continuum_swr_replay.paths import (
     carey_root,
     inventory_comparison_root,
     memoryless_root,
+    repository_root,
 )
 from continuum_swr_replay.runs.batch import RunManifest, record_epochs, run_lock
 from continuum_swr_replay.runs.cli import (
@@ -362,7 +362,7 @@ def main(argv: list[str] | None = None) -> None:
     ):
         parser.error("--epoch-id names one epoch; drop --animal, --date and --epoch.")
 
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     run_id = run_id_of(provenance, args.run_id)
     output_dir = inventory_comparison_root() / run_id
     with run_lock(output_dir):

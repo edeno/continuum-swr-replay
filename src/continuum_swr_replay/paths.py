@@ -21,6 +21,11 @@ The pinned runs, which stored run of each analysis is the canonical one, are
 in :mod:`continuum_swr_replay.pinned_runs`; the functions here that turn a pin
 into a folder read it there when called.
 
+The repository's own files (the summaries, the macros, the manuscript, the
+figures) are found from :func:`repository_root`, also when called: the package
+may be installed without the repository (a wheel), so nothing here derives a
+path from the package's own file at import.
+
 The upper-case names this module once bound at import (``REPLAY_CONTENT_DIR``
 and the rest of :data:`_LEGACY_ROOTS`) still resolve, through the module's
 ``__getattr__``, for notebooks and exploratory scripts; library code and
@@ -30,18 +35,22 @@ supported scripts call the functions.
 from __future__ import annotations
 
 import os
+import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from continuum_swr_replay import pinned_runs
-from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN, STATE_EVIDENCE_RUN
 
 __all__ = [
-    "ROOT_DIR",
-    "SUMMARY_DIR",
-    "TEX_PATH",
-    "MANUSCRIPT",
+    "REPOSITORY_ROOT_ENV",
+    "PROJECT_NAME",
+    "RepositoryNotFoundError",
+    "repository_root",
+    "summary_dir",
+    "reported_values_tex",
+    "manuscript_path",
+    "figure_dir",
     "PROCESSED_DATA_DIR_ENV",
     "BRAIN_STATE_REFERENCE_DIR",
     "EVENT_GAMMA_DIR",
@@ -108,18 +117,100 @@ __all__ = [
     "default_inputs",
 ]
 
-ROOT_DIR = Path(__file__).parent.parent.parent
-"""The project root (continuum-swr-replay/, not src/); also
-``parameters.ROOT_DIR``."""
+REPOSITORY_ROOT_ENV = "CSR_REPOSITORY_ROOT"
+"""The environment variable that names the repository's checkout."""
 
-SUMMARY_DIR = ROOT_DIR / "paper" / "reported"
-"""Where the summaries of the reported values live (``<name>.json``)."""
+PROJECT_NAME = "continuum-swr-replay"
+"""The ``[project] name`` of the repository's ``pyproject.toml``."""
 
-TEX_PATH = ROOT_DIR / "paper" / "reported_values.tex"
-"""The LaTeX macros the summaries' values are emitted to."""
 
-MANUSCRIPT = ROOT_DIR / "paper" / "main.tex"
-"""The manuscript's LaTeX source."""
+class RepositoryNotFoundError(RuntimeError):
+    """No checkout of the repository was found (:func:`repository_root`)."""
+
+
+def _is_checkout(folder: Path) -> bool:
+    """Whether ``folder`` holds a ``pyproject.toml`` whose ``[project] name`` is
+    :data:`PROJECT_NAME`."""
+    file = folder / "pyproject.toml"
+    if not file.is_file():
+        return False
+    try:
+        project = tomllib.loads(file.read_text()).get("project", {})
+    except tomllib.TOMLDecodeError:
+        return False
+    return project.get("name") == PROJECT_NAME
+
+
+def repository_root() -> Path:
+    """The checkout of the repository (continuum-swr-replay/, not src/), read
+    when called.
+
+    In this order:
+
+    1. ``$CSR_REPOSITORY_ROOT`` when set; it must hold the project's
+       ``pyproject.toml``.
+    2. The folder that holds the package's ``src/``, when it is a checkout:
+       the editable install, wherever it is run from. This comes before the
+       working directory so that an editable install behaves as it always
+       has: a worktree's scripts run with ``PYTHONPATH=<worktree>/src`` use
+       that worktree, and a checkout's code run from another folder (another
+       worktree, ``/tmp``) still uses its own checkout.
+    3. The nearest folder, from the working directory up, that holds the
+       project's ``pyproject.toml``: a package installed without the
+       repository (a wheel, in ``site-packages``) run from inside a checkout.
+
+    A ``pyproject.toml`` counts only when its ``[project] name`` is
+    ``continuum-swr-replay``.
+
+    Raises
+    ------
+    RepositoryNotFoundError
+        When the variable names a folder that is not a checkout, or when it is
+        unset and neither the package's ancestry nor the working directory's is
+        one.
+    """
+    named = os.environ.get(REPOSITORY_ROOT_ENV)
+    if named:
+        root = Path(named)
+        if not _is_checkout(root):
+            raise RepositoryNotFoundError(
+                f"${REPOSITORY_ROOT_ENV} is {named}, which holds no pyproject.toml "
+                f"of {PROJECT_NAME}; set it to a checkout of the repository"
+            )
+        return root
+    package_root = Path(__file__).parent.parent.parent
+    if _is_checkout(package_root):
+        return package_root
+    cwd = Path.cwd()
+    for folder in (cwd, *cwd.parents):
+        if _is_checkout(folder):
+            return folder
+    raise RepositoryNotFoundError(
+        f"this needs a checkout of the {PROJECT_NAME} repository, and none was "
+        f"found: the package is installed outside one and {cwd} is not inside "
+        f"one. Run from inside a checkout, or set ${REPOSITORY_ROOT_ENV} to one."
+    )
+
+
+def summary_dir() -> Path:
+    """Where the summaries of the reported values live (``<name>.json``)."""
+    return repository_root() / "paper" / "reported"
+
+
+def reported_values_tex() -> Path:
+    """The LaTeX macros the summaries' values are emitted to."""
+    return repository_root() / "paper" / "reported_values.tex"
+
+
+def manuscript_path() -> Path:
+    """The manuscript's LaTeX source."""
+    return repository_root() / "paper" / "main.tex"
+
+
+def figure_dir() -> Path:
+    """The folder of the publication figures, ``paper/figures/``."""
+    return repository_root() / "paper" / "figures"
+
 
 PROCESSED_DATA_DIR_ENV = "CSR_PROCESSED_DATA_DIR"
 """The environment variable that moves the processed-data root."""
@@ -129,9 +220,12 @@ def processed_data_dir() -> Path:
     """The processed-data root, read when called.
 
     ``$CSR_PROCESSED_DATA_DIR`` when set, so a run from any checkout can read
-    and write one root; otherwise the checkout's ``Processed-Data/``.
+    and write one root; otherwise the checkout's ``Processed-Data/``
+    (:func:`repository_root`, whose error is raised when there is no checkout).
     """
-    return Path(os.environ.get(PROCESSED_DATA_DIR_ENV, ROOT_DIR / "Processed-Data"))
+    if PROCESSED_DATA_DIR_ENV in os.environ:
+        return Path(os.environ[PROCESSED_DATA_DIR_ENV])
+    return repository_root() / "Processed-Data"
 
 
 def replay_content_dir() -> Path:
@@ -498,10 +592,10 @@ class EventsInputs:
 def default_inputs() -> EventsInputs:
     return EventsInputs(
         event_table=table_path("event_table", replay_content_dir()),
-        event_features_run=event_features_root() / EVENT_FEATURES_RUN,
+        event_features_run=event_features_root() / pinned_runs.EVENT_FEATURES_RUN,
         spike_evidence_dir=event_spike_evidence_dir(),
         heldout_by_swr=processed_data_dir()
-        / STATE_EVIDENCE_RUN
+        / pinned_runs.STATE_EVIDENCE_RUN
         / STATE_EVIDENCE_DIR
         / f"{NL_BOUTS_BY_SWR_STEM}_stats.csv",
         content_along_arms=processed_data_dir() / CONTENT_ALONG_ARMS_DIR,

@@ -9,12 +9,14 @@ from __future__ import annotations
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported import detection
 
 
 def _summary(name: str) -> pd.DataFrame:
-    return pd.read_csv(ROOT_DIR / detection.SWEEP_DIR / f"detection_{name}_summary.csv")
+    return pd.read_csv(
+        repository_root() / detection.SWEEP_DIR / f"detection_{name}_summary.csv"
+    )
 
 
 @pytest.fixture(scope="module")

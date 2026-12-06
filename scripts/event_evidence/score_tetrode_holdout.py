@@ -107,13 +107,13 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
 )
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
-from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
     EVENT_PARTICIPATION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
     PARTICIPATION_NAME,
     TETRODE_HOLDOUT_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.io import (
     output_path,
@@ -213,7 +213,7 @@ def main(argv: list[str] | None = None) -> None:
     event_table = event_table_path(data_dir)
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "n_folds": N_FOLDS,
             **th.fold_settings(),

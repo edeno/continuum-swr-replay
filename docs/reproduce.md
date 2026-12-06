@@ -51,6 +51,9 @@ summaries is planned (see `TODO.md`).
   run on NVIDIA GPUs; install the CUDA build of JAX and the decoders' GPU cluster
   (`dask-cuda`) with `uv sync --frozen --inexact --extra gpu` (Linux only;
   `--inexact` keeps the development tools).
+  The package may instead be installed non-editable (a wheel); the scripts are then
+  run from inside a checkout, or with `$CSR_REPOSITORY_ROOT` naming one
+  (`continuum_swr_replay.paths.repository_root`).
 - **LaTeX.** `latexmk`, `pdflatex` and BibTeX, from TeX Live or MacTeX, for
   `make manuscript`.
 - **The lab's data.** Loading a session (`load_data`) queries the lab's

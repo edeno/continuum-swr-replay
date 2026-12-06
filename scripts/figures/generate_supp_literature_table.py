@@ -13,12 +13,12 @@ Usage::
 
 from __future__ import annotations
 
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.literature import write_table
 
 
 def main() -> None:
-    print(f"wrote {write_table().relative_to(ROOT_DIR)}")
+    print(f"wrote {write_table().relative_to(repository_root())}")
 
 
 if __name__ == "__main__":

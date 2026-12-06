@@ -30,7 +30,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.behavior.common import TAGS
 from continuum_swr_replay.reported.behavior.content_series import (
     content_series_values,
@@ -56,7 +56,7 @@ def summarize(inputs: BehaviorInputs, produced_by: str) -> Summary:
     summary = Summary(name="behavior", produced_by=produced_by)
 
     def record(*paths: Path) -> None:
-        summary.inputs.extend(file_record(p, ROOT_DIR) for p in paths)
+        summary.inputs.extend(file_record(p, repository_root()) for p in paths)
 
     rate_run = read_rate_run(inputs.rate_run, inputs.rate_heldout)
     require_analyzed_epochs(
