@@ -383,6 +383,8 @@ follow-ups".
 
 ### Task 8 — Per-session and per-animal report
 
+> **Removed 2026-12-06:** the report script was removed and is in the git history before `c8c33c56a`.
+
 > **Dropped 2026-10-18 (lead decision D8, PLAN.md):** the report has no `baseline_matching_by_*` or `evidence_vs_baseline_by_*` table and no evidence-against-baseline figure; it gives the evidence beside the spikes per row. The baseline items below are the original plan.
 
 - **Files.** Create `scripts/qa/report_event_features.py`; tables to `<features run>/report/`, figures to

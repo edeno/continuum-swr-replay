@@ -1,9 +1,9 @@
 """The inventory comparison report's tables: a run's counts per session and per animal.
 
 ``scripts/detector_comparison/report_inventory_comparison.py`` reads the run and writes
-what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`
-and :data:`FIGURE_CAPTIONS`; the figures are drawn by
-``visualization/inventory_report_figures.py``. Design:
+what :func:`report_tables` returns, with the captions of :data:`TABLE_CAPTIONS`, in
+the order of :data:`REPORT_GROUPS`, the tables grouped by the question each answers.
+Design:
 ``docs/design/replay_detection_comparison/03-inventory-comparison.md``
 (Reporting).
 
@@ -17,9 +17,6 @@ pooling, and the counts and cells tables the events summary reads, are
 ``unknown`` membership or label is counted apart, never as ``unmatched`` or
 ``non-SWR``. Durations, overlap lengths, IoU and component sizes are given as
 distributions of the events or pairs pooled within the animal.
-
-Every row with a ``memoryless`` or ``memoryless_criteria`` inventory carries
-``pending`` = "pending the Phase 2 pilot checks", and every caption says so.
 """
 
 from __future__ import annotations
@@ -45,13 +42,9 @@ from continuum_swr_replay.analysis.detector_comparison.populations import (
     compared_events,
 )
 from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
-    PENDING,
-    PENDING_DETECTORS,
     QUANTILE_COLUMNS,
-    caption_with_pending,
     distribution,
     per_session,
-    with_pending,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
@@ -236,91 +229,165 @@ _TOPICS: Mapping[str, tuple[str, str, str]] = MappingProxyType(
     }
 )
 
-TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
+_REPORT_ONLY = "the report only"
+_DIRECTIONAL_READERS = (
+    "the events summary and Figure 2 (`nonlocal_comparison.read_comparison`) "
+    "and Figure S2's detector matrix (`agreement_matrix.read_directional`)"
+)
+
+REPORT_GROUPS: Mapping[str, Mapping[str, tuple[str, str]]] = MappingProxyType(
     {
-        "epochs": caption_with_pending(
+        "Agreement between detectors": {
+            "directional": (
+                "Of one detector's events, how many overlap an event of another?",
+                _DIRECTIONAL_READERS,
+            ),
+            "match_strength": (
+                "How many of those matches hold under stricter rules than any overlap?",
+                _REPORT_ONLY,
+            ),
+            "recount": (
+                "Does merging the state-space fragments across short gaps change "
+                "the agreement?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Timing of overlapping events": {
+            "overlap": (
+                "How long do overlapping events overlap, and what is their IoU?",
+                _REPORT_ONLY,
+            ),
+            "boundary_offsets": (
+                "How far apart are the onsets and offsets of overlapping events?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Time covered": {
+            "time_coverage": (
+                "How much of a pair's shared exposure do their events cover?",
+                _REPORT_ONLY,
+            ),
+            "no_detector_time": (
+                "How much of the shared exposure does no detector cover?",
+                _REPORT_ONLY,
+            ),
+        },
+        "Counts and what was left out": {
+            "counts": (
+                "How many events does each detector find, and how many are eligible?",
+                _REPORT_ONLY,
+            ),
+            "native_durations": (
+                "How long are each detector's events?",
+                _REPORT_ONLY,
+            ),
+            "set_aside": (
+                "Which events were set aside, and why?",
+                _REPORT_ONLY,
+            ),
+            "exclusion": (
+                "How much time does each comparison share, and why is the rest "
+                "excluded?",
+                _REPORT_ONLY,
+            ),
+        },
+        "SWR labels under each SWR definition": {
+            "swr_matrix": (
+                "What share of each sequence cohort does each SWR definition "
+                "call non-SWR?",
+                _REPORT_ONLY,
+            ),
+            "paired_labels": (
+                "Do two overlapping sequence events get the same SWR label?",
+                _REPORT_ONLY,
+            ),
+            "definition_disagreement": (
+                "How many sequence events do the SWR definitions label differently?",
+                _REPORT_ONLY,
+            ),
+        },
+        "What pairwise counts miss": {
+            "cells": (
+                "Which events does one detector alone find, which SWRs no "
+                "decoder, which sequences no trigger?",
+                _REPORT_ONLY,
+            ),
+            "components": (
+                "How large are the chains of overlapping events?",
+                _REPORT_ONLY,
+            ),
+        },
+        "The run": {
+            "epochs": (
+                "Which epochs are ok or failed, and which detectors were unavailable?",
+                _REPORT_ONLY,
+            ),
+            "unavailable_detectors": (
+                "Which detector observed nothing in which session, and why?",
+                _REPORT_ONLY,
+            ),
+        },
+    }
+)
+"""The report's tables grouped by the question each answers, in the order
+``report.md`` lists them: group title -> table -> (its question, who reads it).
+A table is a base name: ``epochs`` and ``unavailable_detectors`` are one file
+each, every other is ``<table>_by_session`` and ``<table>_by_animal``."""
+
+_RUN_CAPTIONS: Mapping[str, str] = MappingProxyType(
+    {
+        "epochs": (
             "Every epoch of the run: ok or failed (with the manifest's reason "
             "or error), and the detectors unavailable in each ok epoch. The "
             "analyzed epochs the run does not hold are counted in report.md."
         ),
-        "unavailable_detectors": caption_with_pending(
+        "unavailable_detectors": (
             "Each session and detector with no observed time, and the reason "
             "its observation table gives."
         ),
-        **{
-            f"{topic}_{level}": caption_with_pending(what, detail)
-            for topic, (what, by_session, by_animal) in _TOPICS.items()
-            for level, detail in (("by_session", by_session), ("by_animal", by_animal))
-        },
     }
 )
-"""Every report table, in the order ``report.md`` lists it, with its caption."""
 
-FIGURE_CAPTIONS: Mapping[str, str] = MappingProxyType(
+
+def _captions(table: str) -> dict[str, str]:
+    """The files of one table of :data:`REPORT_GROUPS`, with their captions."""
+    if table in _RUN_CAPTIONS:
+        return {table: _RUN_CAPTIONS[table]}
+    what, by_session, by_animal = _TOPICS[table]
+    return {
+        f"{table}_by_session": f"{what} {by_session}",
+        f"{table}_by_animal": f"{what} {by_animal}",
+    }
+
+
+TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
     {
-        "native_durations.png": caption_with_pending(
-            "Native duration distributions per detector, before any view split "
-            "by duration: interval_span_s and native_duration_s of each "
-            "detector's compared events, pooled over every session, on "
-            "logarithmic bins from 1 ms to 10 s; values outside that range are "
-            "drawn in the edge bins. n is the number of compared events."
-        ),
-        "directional_agreement.png": caption_with_pending(
-            "Directional agreement per animal: the proportion of the source "
-            "detector's eligible events (rows) that overlap any event of the "
-            "target detector (columns), n_matched over n_eligible summed over "
-            "the animal's available sessions. Gray: no eligible events. "
-            "Counts in directional_by_animal.csv."
-        ),
-        "overlap_distributions.png": caption_with_pending(
-            "Overlap length (intersection_s) and IoU of every overlapping pair "
-            "of events, by detector pair, pooled over every session: the median "
-            "(dot) and the 10th to 90th percentiles (bar); n is the number of "
-            "pairs, which describe the matching relation, not events."
-        ),
-        "swr_matrix.png": caption_with_pending(
-            "The SWR label matrix per animal: non_swr_fraction of each sequence "
-            "cohort (rows) under each SWR definition (columns), n_non_swr over "
-            "n_eligible summed over the animal's available sessions, printed in "
-            "each cell to two places; the counts are in "
-            "swr_matrix_by_animal.csv. Gray: no eligible events."
-        ),
-        "components.png": caption_with_pending(
-            "Overlap-graph components over the eight inventories without "
-            "memoryless_criteria, pooled over every session: the number of "
-            "events in each (left) and its span, first onset to last offset "
-            "(right, logarithmic bins from 1 ms to 10 s, values outside drawn in "
-            "the edge bins)."
-        ),
+        name: caption
+        for tables in REPORT_GROUPS.values()
+        for table in tables
+        for name, caption in _captions(table).items()
     }
 )
-"""Every figure, by file name, with its caption."""
+"""Every report table, in the order ``report.md`` lists it (:data:`REPORT_GROUPS`'),
+with its caption."""
 
 
-def epoch_status(manifest: Mapping) -> pd.DataFrame:
-    """Every epoch of the run: its status, reason and unavailable detectors.
+def index_lines() -> list[str]:
+    """``report.md``'s index: each group of :data:`REPORT_GROUPS`, and under it
+    each table with its question and who reads it."""
+    lines = []
+    for group, tables in REPORT_GROUPS.items():
+        lines += [f"### {group}", ""]
+        lines += [
+            f"- `{table}`: {question} Read by {read_by}."
+            for table, (question, read_by) in tables.items()
+        ]
+        lines += [""]
+    return lines
 
-    A failed epoch's reason is its record's ``reason``, or else its
-    ``error``. ``pending`` is :data:`PENDING` where a memoryless inventory is
-    among the unavailable detectors.
-    """
-    rows = []
-    for identifier, record in sorted(manifest["epochs"].items()):
-        unavailable = sorted(record.get("unavailable", {}))
-        rows.append(
-            {
-                "epoch_id": identifier,
-                "status": record["status"],
-                "reason": record.get("reason") or record.get("error", ""),
-                "unavailable_detectors": "; ".join(unavailable),
-                "pending": PENDING if PENDING_DETECTORS & set(unavailable) else "",
-            }
-        )
-    return pd.DataFrame(
-        rows,
-        columns=["epoch_id", "status", "reason", "unavailable_detectors", "pending"],
-    )
 
+# Agreement between detectors (``oriented_pairs`` also gives the timing of
+# overlapping events, ``boundary_offsets``)
 
 COVERED_FRACTIONS = (0.5, 0.9)
 """The fractions of a source event one target event must cover (match_strength)."""
@@ -433,6 +500,9 @@ def match_strength_by_animal(by_session: pd.DataFrame) -> pd.DataFrame:
         available=by_session.available,
     )
     return _with_proportions(pooled)
+
+
+# SWR labels under each SWR definition
 
 
 def swr_matrix_by_animal(matrix: pd.DataFrame) -> pd.DataFrame:
@@ -605,21 +675,43 @@ def _count_by(
     )
 
 
+# The run
+
+
+def epoch_status(manifest: Mapping) -> pd.DataFrame:
+    """Every epoch of the run: its status, reason and unavailable detectors.
+
+    A failed epoch's reason is its record's ``reason``, or else its
+    ``error``.
+    """
+    rows = []
+    for identifier, record in sorted(manifest["epochs"].items()):
+        unavailable = sorted(record.get("unavailable", {}))
+        rows.append(
+            {
+                "epoch_id": identifier,
+                "status": record["status"],
+                "reason": record.get("reason") or record.get("error", ""),
+                "unavailable_detectors": "; ".join(unavailable),
+            }
+        )
+    return pd.DataFrame(
+        rows, columns=["epoch_id", "status", "reason", "unavailable_detectors"]
+    )
+
+
 def report_tables(
     manifest: Mapping, tables: Mapping[str, pd.DataFrame]
 ) -> dict[str, pd.DataFrame]:
     """Every report table, by name, in the order of :data:`TABLE_CAPTIONS`."""
     settings = manifest["settings"]
-    cell_against = {name: cell["against"] for name, cell in settings["cells"].items()}
     pairs_of = ["detector_a", "detector_b"]
     ordered = ["source_detector", "target_detector"]
     by_session = session_tables(manifest, tables)
     availability = by_session["availability"]
     out: dict[str, pd.DataFrame] = {
         "epochs": epoch_status(manifest),
-        "unavailable_detectors": with_pending(
-            per_session(availability[~availability.available]), ["detector"]
-        ),
+        "unavailable_detectors": per_session(availability[~availability.available]),
     }
 
     compared = compared_events(tables["inventory"])
@@ -748,48 +840,11 @@ def report_tables(
             components, keys, ["n_events", "n_detectors", "span_s"], "n_components"
         )
 
-    marks = {
-        "native_durations": {"columns": ["detector"]},
-        "counts": {"columns": ["detector"]},
-        "set_aside": {"columns": ["detector"]},
-        "exclusion": {"groups": {"comparison": settings["comparisons"]}},
-        "directional": {"columns": ordered},
-        "overlap": {"columns": pairs_of},
-        "match_strength": {"columns": ordered},
-        "boundary_offsets": {"columns": ordered},
-        "time_coverage": {"columns": pairs_of},
-        "recount": {"columns": ordered},
-        "cells": {"columns": ["detector"], "groups": {"cell": cell_against}},
-        "swr_matrix": {"columns": ["cohort"]},
-        "paired_labels": {"columns": pairs_of},
-        "definition_disagreement": {"columns": ["cohort"]},
-    }
-    every_detector = PENDING_DETECTORS & set(settings["roster"])
-    for name in list(out):
-        topic = name.rsplit("_by_", 1)[0]
-        if topic in marks:
-            out[name] = with_pending(out[name], **marks[topic])
-        elif topic in {"no_detector_time", "components"}:
-            # no-detector time and the components are over the eight with
-            # memoryless; a component can chain through a memoryless event
-            # whatever its label
-            involved = (
-                settings["no_detector_time"]
-                if topic == "no_detector_time"
-                else every_detector
-            )
-            out[name] = out[name].assign(
-                pending=PENDING if PENDING_DETECTORS & set(involved) else ""
-            )
-    # the listed sessions last, before the pending note
+    # the listed sessions last
     return {
         name: out[name][
-            [
-                c
-                for c in out[name].columns
-                if c not in ("unavailable_sessions", "pending")
-            ]
-            + [c for c in ("unavailable_sessions", "pending") if c in out[name].columns]
+            [c for c in out[name].columns if c != "unavailable_sessions"]
+            + [c for c in ("unavailable_sessions",) if c in out[name].columns]
         ]
         for name in TABLE_CAPTIONS
     }
