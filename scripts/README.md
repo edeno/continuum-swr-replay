@@ -89,9 +89,11 @@ Each is over the events that start inside a well visit and the time inside one
 The Part 3 model runners are under `replay_models/`, one folder per subpackage of
 `analysis/replay_models/`. Their scripts run the stages of the series' runner
 (`analysis/replay_models/series_runner.py`, on `runs/series_pieces.py`):
-`_series_families.py` (not a script) registers the mPFC family there and imports the
-rate and content families (`analysis/replay_models/rate/rate_series_family.py`,
-`analysis/replay_models/content/content_series_family.py`); every series script imports it.
+Each family registers itself from its analysis package
+(`analysis/replay_models/rate/rate_series_family.py`,
+`analysis/replay_models/content/content_series_family.py`,
+`analysis/replay_models/mpfc/mpfc_series_family.py`); `_series_families.py` (not a script)
+imports the three, so that every series script, which imports it, knows every family.
 
 ## `replay_models/rate/` — event rates ([../docs/rate_series.md](../docs/rate_series.md))
 - `check_visit_covariate_collinearity.py` — the collinearity gate of the rate series' covariates (value, uncertainty, the outcome, the ten earlier outcomes, the visit index, the trials since the rule change, the visits since the patch entry, the recording day) on the analyzed visits, per animal and for all, before any fit reads them; no event is read; writes `models_convention/checks/visit_covariate_gate_{terms,pairs}.parquet`.
@@ -104,10 +106,9 @@ rate and content families (`analysis/replay_models/rate/rate_series_family.py`,
 - `fit_content_series.py`, `read_content_series.py`, `assess_content_series.py` — the content series' stages on the shared series runner (the family `content`); launched by `replay_models/rate/launch_rate_series.py`.
 
 ## `replay_models/mpfc/` — the mPFC series ([../docs/mpfc_series.md](../docs/mpfc_series.md))
-- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
+- `fit_mpfc_series.py` — the mPFC series' runner on the shared series runner (the family `mpfc`, whose stages are in `analysis/replay_models/mpfc/mpfc_series_family.py` and `mpfc_series_stages.py`): `plan` a run (its response, the recording days with cortical sorting among the analyzed epochs, the models of `MODELS` and `VARIANTS`, the cells: every cell, `--cells-per-day N` spread over their firing rates, or `--cells <nwb>:<ids>`), make each day's rows, cells, counts and event sets once (`cohort`; with `simulated:<scenario>:<seed>` the counts drawn on the real rows and the planted truth stored beside), and fit each day and model over the day's cells (`fit`; the search starts from the parent model's fit of the same day); stores under `models_mpfc_series/<run id>__response-<real | simulated-<scenario>-<seed>>/`. `real` is refused without `--allow-real-response`. Its stages are launched by `replay_models/rate/launch_rate_series.py`.
 - `read_mpfc_series.py` — from the stored fits, without a new fit: each day's and model's per-cell readings (`read`) and the readings over cells, days and animals with each model beside its variants, and for a simulated run the readings joined to their truth (`summarize`).
 - `assess_mpfc_series.py` — the held-out comparison per cell on blocks of visits (`heldout`, `heldout_summary`; folds, blocks, penalties and models are options) and the goodness-of-fit checks (`checks`, `checks_summary`) of a run's stored fits.
-- `_mpfc_run.py` — not a script: what the family's entry in the shared runner (`FAMILIES["mpfc"]`) reads beside it: its pieces, the paths of its outputs, its real inputs and the prepared day a worker keeps, imported as `scripts.replay_models.mpfc._mpfc_run`.
 
 ## `figures/` — publication figures
 - `generate_figure01.py`, `generate_figure02.py`, `generate_figure07.py` (mPFC), `generate_all_figures.py` (orchestrator).

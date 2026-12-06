@@ -1369,3 +1369,22 @@ belief columns from `BELIEF_SLOPES` (term key -> column, model code, which stays
 |---|---|
 | `visualization/inventory_examples.py`: `ANIMAL_POSITION_COLOR`, `MEMORYLESS_COLOR`, `detector_color` | `visualization/palettes.py`, the same names |
 | `tests/visualization/test_inventory_examples.py` | `tests/visualization/test_palettes_and_intervals.py` (`test_detector_colors_follow_the_paper_families`) |
+
+## The mPFC family leaves the scripts, 2026-12-05
+
+The mPFC family's `Family` entry and its stages were in the scripts, as the content family's had been.
+They moved into `mpfc/`, which reads only the shared modules (`series_runner`, `visit_cohort`,
+`content_cohort`), and the mPFC family registers itself from `mpfc/mpfc_series_family.py`, as the
+rate and content families do. `scripts/replay_models/_series_families.py` stays, with only the
+imports of the three family modules (a module at the top of `analysis/replay_models/` may not import
+the subpackages). Paths are under `src/continuum_swr_replay/analysis/replay_models/` unless they
+start with `scripts/` or `tests/`. Branch `mpfc-family`. No body changed but the dropped module alias
+(`mrun.`) and, in `make_plan` and `cohort_piece`, the local that held `inputs()`, now `run_inputs`.
+
+| Old place | New place | Commit |
+|---|---|---|
+| `scripts/replay_models/mpfc/_mpfc_run.py` (whole: `NAME`, the days and pieces, the paths, `COHORT_FORMAT`, `cohort_file`, the truth files, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`) | `mpfc/mpfc_series_family.py`, the same names (with `FAMILY`) | 21ef21ebe |
+| `scripts/replay_models/_series_families.py`: `FAMILIES["mpfc"]` and its helpers | `mpfc/mpfc_series_family.py` (`pieces`, `depends_on`, `truth_files` are its own functions) | 21ef21ebe |
+| `scripts/replay_models/mpfc/fit_mpfc_series.py`: `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece` (and `_cells_argument`) | `mpfc/mpfc_series_family.py`, the same names | 21ef21ebe |
+| `scripts/replay_models/mpfc/read_mpfc_series.py`: `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `summarize_piece` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
+| `scripts/replay_models/mpfc/assess_mpfc_series.py`: `FOLD_STARTS`, `CHECK_TABLES`, the held-out and checks pieces and tables, `WORK` | `mpfc/mpfc_series_stages.py`, the same names | 21ef21ebe |
