@@ -493,7 +493,7 @@ def build_session_tables(
     # function, so there is no missing-posterior branch left here.
     try:
         posterior = load_conditional_posterior(session["results_file"])
-    except Exception as e:  # noqa: BLE001 - surface the reason
+    except Exception as e:  # surface the reason
         # A results.nc that exists but will not load leaves us in exactly the
         # state the gate refuses. A truncated or corrupt file is likelier than
         # a missing one, since find_sessions only records None when the path

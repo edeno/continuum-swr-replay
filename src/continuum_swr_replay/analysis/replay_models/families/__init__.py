@@ -15,8 +15,8 @@ series imports it.
 """
 
 # isort: off
-import continuum_swr_replay.analysis.replay_models.rate.rate_series_family  # noqa: F401
-import continuum_swr_replay.analysis.replay_models.content.content_series_family  # noqa: F401
+import continuum_swr_replay.analysis.replay_models.rate.rate_series_family
+import continuum_swr_replay.analysis.replay_models.content.content_series_family
 import continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_family  # noqa: F401
 
 # isort: on

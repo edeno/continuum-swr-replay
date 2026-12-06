@@ -12,25 +12,25 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.draft_inputs import DraftReading  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay import paths
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization import figure_utilities
+from continuum_swr_replay.visualization.draft_inputs import DraftReading
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     LEFT,
     RIGHT,
 )
-from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
+from tests.scripts.figures.test_figure_script_fixes import (
     _figure03_events,
 )
-from tests.support._rate_series_summaries import (  # noqa: E402
+from tests.support._rate_series_summaries import (
     HELDOUT_SETTINGS,
     heldout_scores,
     summary_tables,

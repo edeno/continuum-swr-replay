@@ -386,7 +386,7 @@ def run_epoch(
         record["outputs"] = replace_outputs(
             carey_output_paths(identifier, output_dir), tables
         )
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         replace_outputs(carey_output_paths(identifier, output_dir), {})
         record = {
             "status": "failed",

@@ -155,7 +155,7 @@ def release_nwb_files() -> bool:
         from spyglass.utils import nwb_helper_fn
 
         nwb_helper_fn.close_nwb_files()
-    except Exception as error:  # noqa: BLE001 - cleanup must not replace the result
+    except Exception as error:  # cleanup must not replace the result
         _logger.warning(
             "could not close the NWB files Spyglass held open: %r", error, exc_info=True
         )
@@ -421,7 +421,7 @@ def run_epochs(
             for future in as_completed(futures):
                 try:
                     record = future.result()
-                except Exception as error:  # noqa: BLE001 - the task could not return
+                except Exception as error:  # the task could not return
                     record = lost(error)
                 yield futures[future], record
     finally:

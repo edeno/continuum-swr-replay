@@ -9,32 +9,32 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
-from matplotlib.collections import PathCollection  # noqa: E402
-from matplotlib.colors import to_rgba  # noqa: E402
-from matplotlib.lines import Line2D  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
+from matplotlib.collections import PathCollection
+from matplotlib.colors import to_rgba
+from matplotlib.lines import Line2D
 
 from continuum_swr_replay.analysis.replay_models import (
-    content_cohort as cc,  # noqa: E402
+    content_cohort as cc,
 )
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import (
     rate_covariate_diagram as diagram,
 )
-from tests.support._content_rows import (  # noqa: E402
+from tests.support._content_rows import (
     EVENT_ARMS,
     content_rows,
     posterior,
 )
-from tests.support._covariate_rows import session_behavior, stretch  # noqa: E402
+from tests.support._covariate_rows import session_behavior, stretch
 
 WIDTH, HEIGHT = 6.5, 6.5
 

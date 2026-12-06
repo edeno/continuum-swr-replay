@@ -10,28 +10,28 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
+import pytest
 
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+from continuum_swr_replay import paths
+from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
     heldout_tables,
 )
-from continuum_swr_replay.visualization.palettes import COLORS  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.palettes import COLORS
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     HELDOUT_AXIS,
 )
-from scripts.figures import generate_supp_figure04 as figure  # noqa: E402
-from tests.support._covariate_rows import session_behavior, session_rows  # noqa: E402
-from tests.support._covariate_rows import stretch as made_up_stretch  # noqa: E402
-from tests.support._rate_series_summaries import (  # noqa: E402
+from scripts.figures import generate_supp_figure04 as figure
+from tests.support._covariate_rows import session_behavior, session_rows
+from tests.support._covariate_rows import stretch as made_up_stretch
+from tests.support._rate_series_summaries import (
     ANIMALS,
     HELDOUT_SETTINGS,
     RUN_PLAN,

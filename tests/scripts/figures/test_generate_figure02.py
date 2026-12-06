@@ -11,51 +11,51 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.collections  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import networkx as nx  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
-import xarray as xr  # noqa: E402
-from matplotlib.colors import to_rgba  # noqa: E402
+import matplotlib.collections
+import matplotlib.pyplot as plt
+import networkx as nx
+import numpy as np
+import pandas as pd
+import pytest
+import xarray as xr
+from matplotlib.colors import to_rgba
 
-from continuum_swr_replay.analysis.detector_comparison import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
 )
-from continuum_swr_replay.analysis.event_definition import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition import (
     analyzed_time,
 )
-from continuum_swr_replay.analysis.event_properties.event_statistics import (  # noqa: E402
+from continuum_swr_replay.analysis.event_properties.event_statistics import (
     animal_signal_shares,
     boundary_offset_distribution,
     boundary_offsets,
     overlap_class_animal_shares,
     overlap_class_statistics,
 )
-from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (  # noqa: E402
+from continuum_swr_replay.analysis.event_properties.nonlocal_by_signal import (
     RIPPLE_POWER_EDGES,
     nonlocal_counts,
 )
-from continuum_swr_replay.analysis.event_properties.triggered_analysis import (  # noqa: E402
+from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     TRIGGERED_SIGNALS,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
+from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_animals,
 )
-from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.tables.io import write_table  # noqa: E402
-from continuum_swr_replay.visualization import (  # noqa: E402
-    draft_inputs,  # noqa: E402
+from continuum_swr_replay.reported import inputs as stored_inputs
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.tables.io import write_table
+from continuum_swr_replay.visualization import (
+    draft_inputs,
     figure_utilities,
     heldout_gain_panels,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     draft_note,
 )
-from tests.support._figure02_tables import (  # noqa: E402
+from tests.support._figure02_tables import (
     GAIN_SPLIT,
     IN_EVENTS,
     INSIDE,
@@ -70,7 +70,7 @@ from tests.support._figure02_tables import (  # noqa: E402
     restriction_statistics,
     texts,
 )
-from tests.support._tetrode_holdout_tables import run_table  # noqa: E402
+from tests.support._tetrode_holdout_tables import run_table
 
 FRAME_COUNTS = {"swr": 3, "non_swr": 5, "total": 8}
 """The decode frames' event counts by SWR overlap that agree with

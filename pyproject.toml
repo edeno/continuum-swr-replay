@@ -104,6 +104,7 @@ select = [
     "C4",  # flake8-comprehensions
     "UP",  # pyupgrade
     "NPY", # NumPy: legacy random calls, deprecated aliases
+    "RUF100", # a `# noqa` that exempts nothing
 ]
 ignore = [
     "E501",  # line too long (handled by formatter)

@@ -528,7 +528,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             # comparison. Abort instead of writing a selectively incomplete
             # QA result.
             raise
-        except Exception as exc:  # noqa: BLE001 - log and continue the sweep
+        except Exception as exc:  # log and continue the sweep
             print(f"  {epoch_id}: FAILED ({type(exc).__name__}: {exc})")
             continue
         all_metrics.append(metrics_df)

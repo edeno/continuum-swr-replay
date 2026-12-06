@@ -8,19 +8,19 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization import (
     content_covariate_diagram as ccd,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
-from scripts.figures import generate_supp_figure05 as figure  # noqa: E402
-from tests.support._content_rows import content_rows, posterior  # noqa: E402
-from tests.support._covariate_rows import session_behavior, stretch  # noqa: E402
+from scripts.figures import generate_supp_figure05 as figure
+from tests.support._content_rows import content_rows, posterior
+from tests.support._covariate_rows import session_behavior, stretch
 
 
 @pytest.fixture(scope="module")

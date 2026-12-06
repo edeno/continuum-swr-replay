@@ -15,31 +15,31 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.content import (
     content_series_comparison as csc,
 )
 from continuum_swr_replay.visualization import (
-    content_series_panels,  # noqa: E402
-    figure_utilities,  # noqa: E402
-    series_figure_standards,  # noqa: E402
+    content_series_panels,
+    figure_utilities,
+    series_figure_standards,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     cell_axes,
     grid_figure,
 )
-from tests.support._content_series_summaries import (  # noqa: E402
+from tests.support._content_series_summaries import (
     ANIMALS,
     heldout_tables,
     summary_tables,
 )
-from tests.support._rate_series_summaries import (  # noqa: E402
+from tests.support._rate_series_summaries import (
     artist,
     assert_values,
 )

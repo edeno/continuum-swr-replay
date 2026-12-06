@@ -107,25 +107,25 @@ import os
 os.environ["JAX_PLATFORMS"] = "cpu"
 os.environ["CUDA_VISIBLE_DEVICES"] = ""
 
-import argparse  # noqa: E402
-import functools  # noqa: E402
-import json  # noqa: E402
-import resource  # noqa: E402
-import sys  # noqa: E402
-import time as clock  # noqa: E402
-import traceback  # noqa: E402
-from collections.abc import Callable, Iterator, Mapping, Sequence  # noqa: E402
-from dataclasses import dataclass, field  # noqa: E402
-from datetime import date  # noqa: E402
-from pathlib import Path  # noqa: E402
-from typing import Any  # noqa: E402
+import argparse
+import functools
+import json
+import resource
+import sys
+import time as clock
+import traceback
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path
+from typing import Any
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-from numpy.typing import NDArray  # noqa: E402
+import numpy as np
+import pandas as pd
+from numpy.typing import NDArray
 
-from continuum_swr_replay.analysis.event_definition import analyzed_time  # noqa: E402
-from continuum_swr_replay.analysis.event_evidence.state_evidence import (  # noqa: E402
+from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CV_BLOCK_S,
     ENCODING_HELD_OUT,
     ENCODING_LABELS,
@@ -161,49 +161,49 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence import (  # noq
     window_evidence,
     window_folds,
 )
-from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
     load_marks_and_training_mask,
     refit_encoding,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
+from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
-from continuum_swr_replay.decoding.encoding_model import (  # noqa: E402
+from continuum_swr_replay.decoding.encoding_model import (
     interior_bin_distances_cm,
 )
-from continuum_swr_replay.decoding.files import decode_paths  # noqa: E402
-from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
+from continuum_swr_replay.decoding.files import decode_paths
+from continuum_swr_replay.decoding.identifiers import (
     parse_epoch_identifier,
 )
-from continuum_swr_replay.decoding.results import (  # noqa: E402
+from continuum_swr_replay.decoding.results import (
     ENCODING_KEY,
     open_results,
 )
-from continuum_swr_replay.intervals import sample_step  # noqa: E402
-from continuum_swr_replay.parameters import (  # noqa: E402
+from continuum_swr_replay.intervals import sample_step
+from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     ROOT_DIR,
 )
-from continuum_swr_replay.paths import (  # noqa: E402
+from continuum_swr_replay.paths import (
     STATE_EVIDENCE_DIR,
     processed_data_dir,
 )
-from continuum_swr_replay.runs.batch import (  # noqa: E402
+from continuum_swr_replay.runs.batch import (
     raise_open_file_limit,
     run_epoch_logged,
 )
-from continuum_swr_replay.runs.batch import (  # noqa: E402
+from continuum_swr_replay.runs.batch import (
     run_epochs as batch_run_epochs,
 )
-from continuum_swr_replay.runs.io import (  # noqa: E402
+from continuum_swr_replay.runs.io import (
     json_ready,
     write_json,
 )
-from continuum_swr_replay.runs.provenance import (  # noqa: E402
+from continuum_swr_replay.runs.provenance import (
     produced_by,
     provenance_record,
 )
-from continuum_swr_replay.tables.io import (  # noqa: E402
+from continuum_swr_replay.tables.io import (
     read_table,
     write_atomically,
     write_table,
@@ -987,7 +987,7 @@ def run_epoch(
         )
         write_table(table, paths["windows"])
         record = {"status": "ok", "settings": run_settings(), **stamp, **checks}
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         for path in paths.values():
             path.unlink(missing_ok=True)
         record = {

@@ -12,22 +12,22 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.mpfc import (
     mpfc_series_statistics as mss,
 )
-from continuum_swr_replay.visualization import figure_utilities  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization import figure_utilities
+from continuum_swr_replay.visualization.publication_style import (
     set_publication_style,
 )
-from scripts.figures import generate_figure07 as fig6  # noqa: E402
+from scripts.figures import generate_figure07 as fig6
 
 LAGS = np.round(np.arange(-0.24, 0.2401, 0.01), 3)
 ANIMALS = ("a1", "a2", "a3")

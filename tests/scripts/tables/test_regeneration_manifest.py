@@ -12,8 +12,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.tables.io import write_table  # noqa: E402
-from scripts.tables.write_regeneration_manifest import _verify_baseline  # noqa: E402
+from continuum_swr_replay.tables.io import write_table
+from scripts.tables.write_regeneration_manifest import _verify_baseline
 
 
 def _write_replay_bundle(

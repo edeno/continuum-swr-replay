@@ -6,20 +6,20 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from pathlib import Path  # noqa: E402
+from pathlib import Path
 
-import matplotlib.collections  # noqa: E402
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.collections
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.analysis.event_evidence import heldout_runs  # noqa: E402
-from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
+from continuum_swr_replay.analysis.event_evidence import heldout_runs
+from continuum_swr_replay.reported import inputs as stored_inputs
+from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import drawn_extent
-from scripts.figures import generate_supp_figure02 as figure  # noqa: E402
-from tests.support._figure02_tables import (  # noqa: E402
+from scripts.figures import generate_supp_figure02 as figure
+from tests.support._figure02_tables import (
     GAIN_SPLIT,
     OUTSIDE,
     assert_spread_about,
@@ -29,7 +29,7 @@ from tests.support._figure02_tables import (  # noqa: E402
     measure_rows,
     outside_rows,
 )
-from tests.support._tetrode_holdout_tables import run_table  # noqa: E402
+from tests.support._tetrode_holdout_tables import run_table
 
 TRIAL_FOLD_SETTINGS = {"n_folds": 5, "fold_design": "trials"}
 MARGINS = {0.1: [0.022, 0.019, 0.026, 0.030, 0.021]}

@@ -8,15 +8,15 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
-from continuum_swr_replay.analysis.detection.simulated_run import (  # noqa: E402
+from continuum_swr_replay.analysis.detection.simulated_run import (
     DecodedSimulation,
     simulate_and_decode,
 )
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from scripts.figures import generate_figure01 as figure  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
+from scripts.figures import generate_figure01 as figure
 
 
 @pytest.fixture(scope="module")

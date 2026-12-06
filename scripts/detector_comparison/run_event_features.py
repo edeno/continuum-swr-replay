@@ -615,7 +615,7 @@ def run_epoch(
     except _EpochRefused as refused:
         replace_outputs(output_paths(identifier, output_dir), {})
         record = _failed(record, reason=str(refused))
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         replace_outputs(output_paths(identifier, output_dir), {})
         record = _failed(record, error=repr(error), traceback=traceback.format_exc())
     record["provenance"] = dict(provenance)

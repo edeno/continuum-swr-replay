@@ -7,11 +7,11 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
 from continuum_swr_replay.visualization.publication_style import (
-    check_journal_limits,  # noqa: E402
+    check_journal_limits,
 )
 
 

@@ -8,17 +8,17 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
 
-from continuum_swr_replay.analysis.replay_models.rate import (  # noqa: E402
+from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,
 )
-from continuum_swr_replay.visualization import (  # noqa: E402
+from continuum_swr_replay.visualization import (
     series_figure_standards as sfs,
 )
-from tests.support._rate_series_summaries import summary_tables  # noqa: E402
+from tests.support._rate_series_summaries import summary_tables
 
 CLOCK = "clock_curves"
 CLOCK_OVER = "clock_curves__over_animals__animal"

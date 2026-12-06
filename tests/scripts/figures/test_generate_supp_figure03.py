@@ -11,12 +11,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.visualization.heldout_gain_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.heldout_gain_panels import (
     GROUP_COLORS,
 )
 

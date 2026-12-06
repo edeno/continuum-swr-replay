@@ -14,12 +14,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.visualization.palettes import EVENT_KINDS  # noqa: E402
-from tests.support._figure02_tables import figure02_events  # noqa: E402
+from continuum_swr_replay.visualization.palettes import EVENT_KINDS
+from tests.support._figure02_tables import figure02_events
 
 REPO = Path(__file__).resolve().parents[3]
 

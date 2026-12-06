@@ -8,21 +8,21 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-from dataclasses import replace  # noqa: E402
+from dataclasses import replace
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,  # noqa: E402
+    visit_rate as vr,
 )
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS  # noqa: E402
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import (
-    rate_covariate_diagram as diagram,  # noqa: E402
+    rate_covariate_diagram as diagram,
 )
-from tests.support._covariate_rows import (  # noqa: E402
+from tests.support._covariate_rows import (
     EDGE_ORDER,
     SPACING_CM,
     session_behavior,

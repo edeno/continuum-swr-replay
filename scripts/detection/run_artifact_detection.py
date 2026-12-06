@@ -331,7 +331,7 @@ def run_epoch(
         }
         sha256 = write_cores(cores, path, stamp=stamp)
         record["outputs"] = {"cores": {"path": str(path), "sha256": sha256}}
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         path.unlink(missing_ok=True)
         record = {
             "status": "failed",

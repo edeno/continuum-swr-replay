@@ -455,7 +455,7 @@ def choose_zugaro_channel(
             ZUGARO_BAND_HZ,
             ZUGARO_FILTER_ORDER,
         )
-    except Exception as error:  # noqa: BLE001 - Zugaro's failure, not the epoch's
+    except Exception as error:  # Zugaro's failure, not the epoch's
         unobserved = np.full((time.size, 1), np.nan)
         return channel | {"error": repr(error)}, unobserved, error
     return channel, zugaro_lfp, None
@@ -738,7 +738,7 @@ def _detect(
         spyglass_speed, spyglass_lfps, spyglass_rate, spyglass_parameters = (
             fetch_spyglass_kay_inputs(nwb_file_name, epoch_name)
         )
-    except Exception as error:  # noqa: BLE001 - recorded; the detectors stand
+    except Exception as error:  # recorded; the detectors stand
         # Only the version-only comparison reads Spyglass's own inputs, so a
         # failure to read them (a PositionOutput row with two parents, say)
         # loses that comparison, not the epoch's inventories.
@@ -909,7 +909,7 @@ def run_epoch(
         record["outputs"] = replace_outputs(
             output_paths(identifier, output_dir), tables
         )
-    except Exception as error:  # noqa: BLE001 - recorded; the run goes on
+    except Exception as error:  # recorded; the run goes on
         replace_outputs(output_paths(identifier, output_dir), {})
         record = {
             "status": "failed",

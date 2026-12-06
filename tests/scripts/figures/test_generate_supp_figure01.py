@@ -9,12 +9,12 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from scripts.figures import generate_supp_figure01 as figure  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
+from scripts.figures import generate_supp_figure01 as figure
 
 REPO = Path(__file__).resolve().parents[3]
 

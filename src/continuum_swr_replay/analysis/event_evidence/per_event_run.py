@@ -371,7 +371,7 @@ def run(
             epoch_id = futures[future]
             try:
                 record = future.result()
-            except Exception as error:  # noqa: BLE001 - recorded per epoch
+            except Exception as error:  # recorded per epoch
                 record = lost_epoch_record(error)
             write_record(output, epoch_id, name, header, record)
             if record["status"] != "ok":

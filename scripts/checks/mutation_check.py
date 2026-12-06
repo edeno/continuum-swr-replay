@@ -121,7 +121,7 @@ def check(targets: tuple[str, ...], tests: tuple[str, ...]) -> int:
             _apply(kind, node, payload)
             try:
                 mutated = ast.unparse(ast.fix_missing_locations(tree))
-            except Exception as exc:  # noqa: BLE001
+            except Exception as exc:
                 print(f"  L{lineno} {desc}: UNPARSE-ERROR {exc}")
                 continue
             t0 = time.time()

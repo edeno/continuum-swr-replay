@@ -6,14 +6,14 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pytest  # noqa: E402
-from matplotlib.colors import to_rgba  # noqa: E402
-from matplotlib.patches import Rectangle  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pytest
+from matplotlib.colors import to_rgba
+from matplotlib.patches import Rectangle
 
-from continuum_swr_replay.visualization import evidence_drawings  # noqa: E402
-from continuum_swr_replay.visualization.palettes import (  # noqa: E402
+from continuum_swr_replay.visualization import evidence_drawings
+from continuum_swr_replay.visualization.palettes import (
     ANIMAL_POSITION_COLOR,
     COLORS,
 )

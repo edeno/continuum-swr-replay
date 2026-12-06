@@ -672,7 +672,7 @@ def _run_one_logged(epoch_id: str, run_one_kwargs: dict, log_directory: Path) ->
     def run(log: logging.Logger) -> dict:
         try:
             return run_one(epoch_id, **run_one_kwargs)
-        except Exception as error:  # noqa: BLE001 - one epoch must not stop the rest
+        except Exception as error:  # one epoch must not stop the rest
             return _failure_record(error, git_commit)
 
     return run_epoch_logged(
@@ -1014,7 +1014,7 @@ def main(argv: list[str] | None = None) -> None:
                 # starts its backend, in the first epoch
                 with environment_holding({"XLA_FLAGS": settings["xla_flags"]}):
                     epochs[epoch_id] = run_one(epoch_id, **run_one_kwargs)
-            except Exception as error:  # noqa: BLE001 - one epoch must not stop the rest
+            except Exception as error:  # one epoch must not stop the rest
                 # recorded, not swallowed: the manifest says which epoch failed
                 # and why, the run exits non-zero, and a rerun retries it
                 failed.append(epoch_id)

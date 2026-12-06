@@ -14,23 +14,23 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import numpy as np  # noqa: E402
-import pandas as pd  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import pytest
 
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
+from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import (
-    draft_inputs,  # noqa: E402
+    draft_inputs,
 )
-from continuum_swr_replay.visualization.content_along_arms_panels import (  # noqa: E402
+from continuum_swr_replay.visualization.content_along_arms_panels import (
     N_SEGMENTS,
 )
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
     draft_note,
 )
-from tests.scripts.figures.test_figure_script_fixes import (  # noqa: E402
+from tests.scripts.figures.test_figure_script_fixes import (
     _distance,
     _spider_track,
 )

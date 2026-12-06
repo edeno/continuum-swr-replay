@@ -15,23 +15,23 @@ import matplotlib
 
 matplotlib.use("Agg")
 
-import matplotlib.pyplot as plt  # noqa: E402
-import pytest  # noqa: E402
+import matplotlib.pyplot as plt
+import pytest
 
-from continuum_swr_replay import paths  # noqa: E402
-from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
-from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
+from continuum_swr_replay import paths
+from continuum_swr_replay.reported.questions import FIGURES
+from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
 )
-from continuum_swr_replay.visualization.series_figure_standards import (  # noqa: E402
+from continuum_swr_replay.visualization.series_figure_standards import (
     LEFT,
     RIGHT,
 )
-from tests.support._content_series_summaries import (  # noqa: E402
+from tests.support._content_series_summaries import (
     heldout_tables,
     summary_tables,
 )
-from tests.support._rate_series_summaries import write_run  # noqa: E402
+from tests.support._rate_series_summaries import write_run
 
 
 @pytest.fixture(scope="module")
