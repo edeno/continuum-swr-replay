@@ -179,10 +179,10 @@ from continuum_swr_replay.data_loaders.lfp import (
     ripple_keys,
 )
 from continuum_swr_replay.data_loaders.position import get_epoch_position_info
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import swr_inventory_root
+from continuum_swr_replay.paths import repository_root, swr_inventory_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    failed_detection,
     raise_open_file_limit,
     run_epoch_task,
     run_epochs_on_cluster,
@@ -561,7 +561,7 @@ def main(argv: list[str] | None = None) -> None:
     # before the cluster starts: its worker processes inherit this limit
     old_soft, new_soft = raise_open_file_limit()
     print(f"open-file soft limit {old_soft} -> {new_soft}", flush=True)
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     run_id = run_id_of(provenance, args.run_id)
     output_dir = args.output_root / run_id
     with run_lock(output_dir):
@@ -633,8 +633,7 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         log_tag="swr",
         key_prefix="swr",
         describe=summary,
-        # a partial epoch, one detector of which failed, does not fail the run
-        failed=lambda record: record["status"] == "failed",
+        failed=failed_detection,
     )
 
 

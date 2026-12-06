@@ -18,7 +18,7 @@ from continuum_swr_replay.analysis.replay_models.content.content_weighted_rates 
     match_events_to_bins,
     summarize_content_weighted_rates,
 )
-from continuum_swr_replay.analysis.replay_models.series_readings import OPEN_ENDED_CELL
+from continuum_swr_replay.analysis.replay_models.observed_cells import OPEN_ENDED_CELL
 
 CLASSES = ["current", "previous", "leaf_other_patches"]
 KEY = ("rat0", "20200101", "02_r1")

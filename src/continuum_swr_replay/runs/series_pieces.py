@@ -42,6 +42,7 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     register_entry,
 )
 from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.device import process_is_alive
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -161,16 +162,16 @@ def without_times(record: object) -> object:
 
 # --- The code a run runs --------------------------------------------------------------
 
-#: The repository the runner's code is in.
-REPO = Path(__file__).resolve().parents[3]
 
-
-def code_state(repo: Path = REPO) -> dict:
+def code_state(repo: Path | None = None) -> dict:
     """The code this process runs: ``commit`` (``git rev-parse HEAD``) and
     ``dirty`` (a tracked file differs from the commit, or an untracked file
     is under ``src/`` or ``scripts/``, where it can change how the code
-    runs)."""
+    runs), of ``repo``, the checkout (``paths.repository_root()``) when None."""
     from continuum_swr_replay.runs.provenance import git, git_commit, git_dirty
+
+    if repo is None:
+        repo = repository_root()
 
     untracked = git(
         repo, "ls-files", "--others", "--exclude-standard", "--", "src", "scripts"

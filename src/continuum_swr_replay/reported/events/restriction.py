@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     read_heldout_restriction,
     restriction_inputs_note,
 )
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     ALL_CONTRASTS,
     FAMILY_SUFFIX,
 )
@@ -50,7 +50,7 @@ from continuum_swr_replay.paths import (
     HELDOUT_EVENTS_NAME,
     HELDOUT_TIME_SUMS_NAME,
     NONLOCAL_RESTRICTION_WINDOWS_NAME,
-    ROOT_DIR,
+    repository_root,
 )
 from continuum_swr_replay.reported.events.common import (
     CANONICAL_WINDOWS_SUBSET,
@@ -96,7 +96,7 @@ def window_run_note_staleness(manifest: dict, what: str) -> str | None:
     )
 
 
-#: The three decoders of the restriction run (``nonlocal_restriction.MODELS``),
+#: The three decoders of the restriction run (``restriction_contrasts.MODELS``),
 #: in words.
 _RESTRICTION_MODELS = {
     "none": "the local-only decoder (Local and No-Spike states at every bin)",
@@ -108,7 +108,7 @@ _RESTRICTION_MODELS = {
 }
 
 
-#: The two score families (``nonlocal_restriction.FAMILY_SUFFIX``), in words.
+#: The two score families (``restriction_contrasts.FAMILY_SUFFIX``), in words.
 _RESTRICTION_SCORES = {
     "filter": "one-step-ahead (filter) predictive log score of each 2 ms bin's spikes",
     "two_sided": "two-sided predictive log score of each 2 ms bin's spikes (from "
@@ -698,7 +698,7 @@ def restriction_outside_swr_part_values(
     which every value outside SWRs leaves out
     (``restriction_totals.outside_swr_not_observed_counts``). The gains per
     spike in :data:`RESTRICTION_FIGURE_FAMILY` away from the SWRs are drawn on
-    Figure 2's supplement and carry its panel's tag (S2i); the gain at
+    Figure 2's supplement and carry its panel's tag (S2j); the gain at
     well-sampled places is for the text."""
     make = value_factory(
         restriction_outside_swr_part_values, source, TAGS["nonlocal_restriction"]
@@ -929,7 +929,7 @@ def restriction_swr_allowed_values(
 
     Over the immobile time inside SWRs, outside SWRs and all of it inside a well
     visit (``restriction_totals.CONTRAST_TIMES``), each contrast of
-    ``nonlocal_restriction.SWR_ALLOWED_CONTRASTS`` per spike and per second, in
+    ``restriction_contrasts.SWR_ALLOWED_CONTRASTS`` per spike and per second, in
     both score families, with the statistic, interval and epoch counts of the
     gain inside SWRs (keys ``restriction_<time>_<contrast>...``); and the full
     minus the SWR-allowed decoder per spike over the bins outside SWRs of the
@@ -937,7 +937,7 @@ def restriction_swr_allowed_values(
     that start inside a well visit). The SWR-only and full decoders' gains over
     the local-only decoder are :func:`restriction_immobile_values`'. The
     values Figure 2's supplement draws on its fourth-decoder panel (``restriction_totals.SWR_ALLOWED_FIGURE_*``, in
-    :data:`RESTRICTION_FIGURE_FAMILY` per spike) carry its tag (S2l); the rest
+    :data:`RESTRICTION_FIGURE_FAMILY` per spike) carry its tag (S2m); the rest
     is for the text."""
     make_text = value_factory(
         restriction_swr_allowed_values, source, TAGS["nonlocal_restriction"]
@@ -1205,16 +1205,18 @@ def add_restriction(reads: SummaryReads, participation: ParticipationReads) -> N
         )
     )
     summary.inputs += [
-        file_record(restriction_dir / MANIFEST, ROOT_DIR),
+        file_record(restriction_dir / MANIFEST, repository_root()),
         files_record(
             f"*_{NONLOCAL_RESTRICTION_WINDOWS_NAME}.parquet",
             ok_table_paths(restriction_windows_dir, NONLOCAL_RESTRICTION_WINDOWS_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(restriction_windows_dir / MANIFEST, ROOT_DIR),
+        file_record(restriction_windows_dir / MANIFEST, repository_root()),
         *(
             files_record(
-                f"*_{name}.parquet", ok_table_paths(heldout_dir, name), ROOT_DIR
+                f"*_{name}.parquet",
+                ok_table_paths(heldout_dir, name),
+                repository_root(),
             )
             for name in (
                 HELDOUT_EVENTS_NAME,
@@ -1222,6 +1224,6 @@ def add_restriction(reads: SummaryReads, participation: ParticipationReads) -> N
                 HELDOUT_TIME_SUMS_NAME,
             )
         ),
-        file_record(heldout_dir / MANIFEST, ROOT_DIR),
-        file_record(inputs.bin_facts / MANIFEST, ROOT_DIR),
+        file_record(heldout_dir / MANIFEST, repository_root()),
+        file_record(inputs.bin_facts / MANIFEST, repository_root()),
     ]

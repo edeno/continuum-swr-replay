@@ -11,7 +11,7 @@ the tags table. :func:`summarize`, here, reads the inputs and calls
 
 from __future__ import annotations
 
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.mpfc.common import TAGS
 from continuum_swr_replay.reported.mpfc.inputs import MpfcInputs, default_inputs
 from continuum_swr_replay.reported.mpfc.series import read_series_run, series_values
@@ -26,5 +26,5 @@ def summarize(inputs: MpfcInputs, produced_by: str) -> Summary:
     summary = Summary(name="mpfc", produced_by=produced_by)
     series_run = read_series_run(inputs.series_run, inputs.series_heldout)
     summary.add(*series_values(series_run))
-    summary.inputs += [file_record(p, ROOT_DIR) for p in series_run.paths]
+    summary.inputs += [file_record(p, repository_root()) for p in series_run.paths]
     return summary

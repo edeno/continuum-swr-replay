@@ -11,7 +11,7 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.decode_quality import quality_metrics
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
     TAGS,
     TIME_SUBSET,
@@ -139,8 +139,8 @@ def _state_fraction_values(
 
 
 def state_fraction_values(sessions: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2a.6: the decoder's state fractions while the animal moves (the
-    decoder-validation figure's bars)."""
+    """Question 2a.6: the decoder's state fractions while the animal moves (Figure
+    2's supplement, panel S2e, with the immobile ones)."""
     make = value_factory(state_fraction_values, source, TAGS["state_fractions"])
     return _state_fraction_values(make, sessions, "moving", "bins faster than 4 cm/s")
 
@@ -191,6 +191,6 @@ def add_decoder(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        file_record(folder / name, ROOT_DIR)
+        file_record(folder / name, repository_root())
         for name in ("sessions.parquet", "calibration.parquet", "manifest.json")
     ]

@@ -188,7 +188,7 @@ class TestTheReportOnARunOnDisk:
 
 def test_main_reads_the_run_named(tmp_path, processed_data_root, monkeypatch):
     run_dir, _, _ = _write_run(processed_data_root)
-    monkeypatch.setattr(report, "FIGURE_ROOT", tmp_path / "figures")
+    monkeypatch.setattr(report, "report_figure_root", lambda: tmp_path / "figures")
     monkeypatch.setattr(report, "analyzed_epoch_ids", lambda: [])
 
     report.main(["--run-id", "run01"])

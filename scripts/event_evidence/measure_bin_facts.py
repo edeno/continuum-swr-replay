@@ -66,13 +66,13 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     select_epochs,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
-from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
     EVENT_BIN_FACTS_DIR,
     EVENT_NONLOCAL_RESTRICTION_DIR,
     NONLOCAL_RESTRICTION_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.epoch_records import record_path
 from continuum_swr_replay.runs.io import (
@@ -146,7 +146,7 @@ def main(argv: list[str] | None = None) -> None:
     every_epoch = analyzed_epoch_ids()
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "binning": "np.digitize(t, time[1:-1]), time[0] <= t <= time[-1]",
             "swr_observed": "the decode frame's swr_observed, read through the "

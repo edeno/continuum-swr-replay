@@ -48,6 +48,18 @@ without the development tools; the GPU build is `uv sync --frozen --inexact --ex
 (Linux only). Commands run inside the environment with `uv run --frozen`, which
 uses the locked versions and does not re-solve them.
 
+The package can also be installed non-editable (a wheel: `uv build --wheel`), which
+holds the package and its data files (the epoch register) but not the scripts,
+`paper/` or the docs. Run the scripts from inside a checkout, or set
+`$CSR_REPOSITORY_ROOT` to one: the summaries, the figures and the code records refer
+to that checkout (`paths.repository_root()`). Code that needs only the data reads
+`$CSR_PROCESSED_DATA_DIR` and runs anywhere.
+One thing needs the editable install: a summary written into `paper/reported/`
+is built by the checkout's own code, whose files and commit it records, so
+`summarize.py` refuses a build whose package code is not the checkout's (the
+lead's decision, 2026-12-06), also for a trial build with `--output-dir`. The
+builders called from a wheel still compute every value.
+
 ### Code Quality Tools
 
 - **ruff** formats and lints `src/`, `scripts/` and `tests/` (`make format`).
@@ -82,7 +94,7 @@ uv run --frozen mypy src/
 
 ```
 src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/README.md ("Code layout") explains each stage
-├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), canonical table names, table_path()
+├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), the repository's checkout (repository_root(), summary_dir(), figure_dir(), ...), canonical table names, table_path()
 ├── pinned_runs.py         # the stored runs the paper reads (the *_RUN pins and the *_HELDOUT stages); replacing a draft by a final run is an edit here
 ├── parameters.py          # global parameters
 ├── data_types.py          # shared type definitions
@@ -333,11 +345,11 @@ A quantity summed over time (seconds, SWRs, per-bin scores) is restricted to the
 visits with `analysis/event_definition/well_visits.py:in_well_visit` on its own time
 grid: a time is inside a visit from the first poke-in (included) to the final poke-out
 (not included), the per-sample rule the labels summarize. The decoder-validation values
-and figure (the Local-state decoding error, the calibration of error against Local
+(the Local-state decoding error, the calibration of error against Local
 probability, the moving state fractions; `scripts/decoding/measure_decoder_quality.py`,
-`scripts/figures/generate_supp_decoder_validation.py`) are over all analyzed time on
+drawn in Figure 2's supplement, panels S2d and S2e) are over all analyzed time on
 purpose, because they test the place-field fit, not the events at the wells (the lead's
-decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a are inside
+decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a (and drawn in S2e) are inside
 the visits. An epoch's visits are read
 from the session cache only, by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`
 (a missing or off-contract entry is refused: nothing is fetched from Spyglass or
@@ -582,8 +594,14 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
   a manifest through `runs.io.read_complete_run`. Each refuses an analyzed epoch that is missing and an
   epoch outside the cohort; only a figure's `--draft` reads the analyzed epochs' part of an input that
   holds more (`docs/figure-pipeline.md`). The writers of per-epoch outputs take their epochs from the
-  register, list them in their manifest and, at the end of a complete run, remove the files of epochs
-  outside the cohort. Staleness is one composition, `cohort_selection.output_staleness`, which the
+  register and refuse a requested epoch it does not analyze (`runs.io.requested_analyzed`). They follow
+  one rule for a failed epoch: an epoch whose record is not `ok` fails the run (the SWR, Carey and
+  artifact detectors keep one exception, a `partial` record passes: `runs.batch.failed_detection`); it
+  does not stop the run, whose other epochs run and whose manifest is written with the failed epochs'
+  records, and the run then exits with an error naming them (`runs.per_epoch_run`). At the end of a
+  complete run (every analyzed epoch `ok`, no epoch restriction) a writer of one file per epoch into a
+  shared folder removes the files of epochs outside the cohort; a run with a failed epoch removes
+  nothing. Staleness is one composition, `cohort_selection.output_staleness`, which the
   events summary and the figures share. Not every input
   records the tables it was made from; those have no staleness check
   (`docs/known_issues/reported_statistics_choices.md`, entry A3).
@@ -600,7 +618,7 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
 5. **Interval naming**: Spyglass uses " noPrePostTrialTimes" suffix for trimmed intervals
 6. **Track graph**: NetworkX graph of 10 nodes, where nodes 0–5 are wells (6–8 patch junctions, 9 the center) and edges are track segments
 7. **Index/time alignment**: Use `.loc[start:end]` for time-based slicing, not `.iloc`
-8. **Data roots**: every root is read at call time from `$CSR_PROCESSED_DATA_DIR` through `paths`. In tests that variable is the one patch point (the `processed_data_root` fixture); the suite starts with a sentinel root that cannot be read or written. The behavioral session cache is read the same way (`session_cache.session_cache_dir`); a command that reads another cache folder (`--behavior-cache-dir`) passes it down to the readers as `cache_dir`, and no module attribute holds a folder
+8. **Data roots**: every root is read at call time from `$CSR_PROCESSED_DATA_DIR` through `paths`. In tests that variable is the one patch point (the `processed_data_root` fixture); the suite starts with a sentinel root that cannot be read or written. The repository's own files (`paper/reported/`, the macros, the manuscript, `paper/figures/`, the tracked inputs, the checkout whose commit a run records) are found the same way, at call time, from `paths.repository_root()`: `$CSR_REPOSITORY_ROOT` when set, else the checkout that holds the package's `src/` (an editable install), else the checkout the working directory is in (a non-editable install); outside any checkout it raises `paths.RepositoryNotFoundError` at the call. No module binds a path of the repository at import. The behavioral session cache is read the same way (`session_cache.session_cache_dir`); a command that reads another cache folder (`--behavior-cache-dir`) passes it down to the readers as `cache_dir`, and no module attribute holds a folder
 9. **Model comparison**: the series compare models by held-out gains, each with its own sign (`series_comparison.py`). (This item was the rule for the AIC and BIC differences between the rungs of the model ladders retired on 2026-12-05; it keeps its number so that conventions 10 and 11, which the figure scripts cite, keep theirs.)
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.

@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from typing import Any
 
 import pandas as pd
@@ -47,6 +48,11 @@ from continuum_swr_replay.paths import (
     processed_data_dir,
 )
 from continuum_swr_replay.runs.io import analyzed_decodes, write_json
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    exit_if_failed,
+    sort_attempts,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
     session_cache_record,
@@ -78,7 +84,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     args = parser.parse_args(argv)
     jobs = analyzed_decodes(event_features_root() / args.event_features_run)
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        rows = list(pool.map(_epoch, jobs))
+        attempts = list(pool.map(partial(attempt, _epoch), jobs))
+    measured, failed = sort_attempts([identifier for identifier, _ in jobs], attempts)
+    rows = [row for _, row in measured]
     out_dir = processed_data_dir() / BRAIN_STATE_REFERENCE_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
@@ -97,11 +105,13 @@ def main(argv: Sequence[str] | None = None) -> None:
             "rest": "head_speed below 4 cm/s, in no non-local, SWR or MUA event, "
             "inside a well visit (first poke-in to final poke-out), outside "
             "excluded time",
+            **({"failed": failed} if failed else {}),
         },
         indent=1,
         final_newline=True,
     )
     print(f"wrote {len(table)} epochs to {out_dir / 'reference.parquet'}")
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

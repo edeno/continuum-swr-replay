@@ -6,7 +6,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import restriction_windows as rw
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     CONTRASTS,
     SCORE_COLUMNS,
 )

@@ -18,7 +18,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.epoch_records import MANIFEST
 from continuum_swr_replay.runs.io import file_record, rel
 
@@ -86,7 +86,7 @@ def run_staleness(manifest: dict, folder: Path, name: str, run_dir: Path) -> str
     return input_staleness(
         manifest,
         name,
-        file_record(run_dir / MANIFEST, ROOT_DIR)["sha256"],
+        file_record(run_dir / MANIFEST, repository_root())["sha256"],
         rel(folder),
         f"{name} run",
         f"{name} run",

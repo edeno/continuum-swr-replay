@@ -28,10 +28,21 @@ A runner that computes on the CPU says so first thing in its `main`
 of per-epoch records (`run_swr_detection.py`, `run_carey_detection.py`,
 `run_artifact_detection.py`, `run_event_features.py`) runs its epochs with
 `runs.batch.run_epochs_on_cluster`, and `run_inventory_comparison.py`, serial, keeps its
-records with `runs.batch.record_epochs`; each passes its own rule of what fails the run. The
-per-event runners of `event_evidence/` and `measure_content_place_rate.py` write one record per
-epoch and gather the manifest from them (`analysis/event_evidence/per_event_run.run`); the
-counts runners write one table over every epoch (`analysis/event_tables/epoch_counts_run.run`).
+records with `runs.batch.record_epochs`. The per-event runners of `event_evidence/` and
+`measure_content_place_rate.py` write one record per epoch and gather the manifest from them
+(`analysis/event_evidence/per_event_run.run`); the counts runners write one table over every epoch
+(`analysis/event_tables/epoch_counts_run.run`).
+
+**One rule for a failed epoch** (`docs/development.md`, "Reported numbers"). A record that is not
+`ok` fails the run (`runs.batch.not_ok`); the SWR, Carey and artifact detectors keep one exception,
+a `partial` record passes (`runs.batch.failed_detection`). A failed epoch does not stop the run: the
+other epochs run, the manifest is written with the failed epochs' records (in a manifest's `failed`
+field where it held no per-epoch records: the `event_properties/measure_*` runners that write one
+table per epoch, the counts runners, `measure_brain_state_reference.py`, `sweep_event_rule.py`,
+`measure_exposure_in_well_visits.py`, `measure_decoder_quality.py`), and the run exits with
+`N epochs failed: ...` (`runs.per_epoch_run`). A requested epoch the register does not analyze is
+refused before anything runs (`runs.io.requested_analyzed`). Only a complete run, every analyzed
+epoch `ok` and no epoch restriction, removes the files of epochs outside the cohort.
 
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.
@@ -65,7 +76,7 @@ Step 4: it tests, with held-out spikes, whether the decoded events are real; its
 - `summarize_state_calibration_in_visits.py` — the held-out state calibration re-summarized over the immobile windows that start inside a well visit, from the stored windows of `run_state_evidence.py` (Figure 2's supplement; nothing decoded again).
 - `split_state_evidence_by_swr.py` — held-out spike evidence of Non-Local bouts, split by SWR coupling, over the bouts that start inside a well visit (it records `cohort_selection.ANALYZED_SUBSET` and the bouts kept and left out in its provenance).
 - `analyze_event_spike_evidence.py` — the spike-evidence test that non-SWR non-local events favor their decoded location: the driver (epochs, outputs); one epoch's events are scored by `analysis/event_evidence/spike_evidence_epoch.py` and its diagnostic figures drawn by `visualization/spike_evidence_figures.py`.
-- `run_event_spike_evidence.sh [NJOBS]` — the run of it the events summary reads, one process per epoch (run it in tmux). It scores every event; the summary reads the events that start inside a well visit and the quiet windows whose first sample is inside one.
+- `analyze_event_spike_evidence.py --all --jobs N` — the run of it the events summary reads, one process per epoch, N at once, into `event_spike_evidence/<epoch>/` with a `manifest.json` gathered from per-epoch records (run it in tmux; a stopped run is resumed by running it again). It scores every event; the summary reads the events that start inside a well visit and the quiet windows whose first sample is inside one.
 - `score_nonlocal_restriction.py` — per-bin held-out scores of four decoders that allow the non-local states never, only inside SWRs, always, or inside SWRs with the local states (outside SWRs only the local states), on every analyzed epoch: for each fold the place-field encodings are fit on the decode's training bins of the other folds (more than 1 s from the fold), the transitions and initial conditions by EM with the fold's bins missing, and the fold's bins are scored under that fit (GPU; needs `--gpus`).
 - `measure_event_participation.py` — tetrode participation and spike rate of every canonical non-local event against one Local-rest control window of its length inside one well visit of the same epoch (CPU; the held-out tetrode and window runs read its controls).
 - `score_event_likelihood_advantage.py` — the decoder's stored spike likelihood at each canonical event's decoded positions against the animal's position, per spike of the participation run's count (CPU).
@@ -144,9 +155,8 @@ The last step: each script draws one figure from stored outputs and the committe
 - `generate_supp_figure05.py` — the content series' supplement (S5): the content models' outcome and covariates (first page); their other curves, checks and held-out gains (second page); the model's curves over the visit, the recency curve, reward in the data by class of arm, the held-out gains and value (third page).
 - `generate_supp_figure01.py` — supplemental figure: the Widloski & Foster detector against the state-space detector in simulation.
 - `generate_supp_figure03.py` — Figure 3's supplement (S3): example events of each kind, how fast their position distribution moves, where their content is and how many wells and patches it spans, and slow and fast gamma around event starts; reads the canonical event table and the stored event-speed, content and gamma-window runs (writes `paper/figures/supp_figure03/`). `--draft` as Figure 3's.
-- `generate_supp_decoder_validation.py` — the decoder-validation figure: the distribution of non-local probability during immobility, state fractions, the calibration of decoding error against Local probability, event durations and the four-signal event-triggered averages; reads the stored `data_over_time` decodes under `--data-dir` (writes `paper/figures/supp_decoder_validation/`).
 - `generate_supp_literature_table.py` — Supplementary Table S1: reads `paper/tables/table_s1_literature_parameters.csv` and writes `paper/tables/table_s1_literature.tex`, which `paper/main.tex` inputs; needs no lab data.
-- `generate_supp_figure02.py` — Figure 2's supplement (S2), thirteen panels in six rows: the decoder's states calibrated by held-out spikes and MUA in No-Spike; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal; the share of each detector's events that each other detector's events overlap (reads every analyzed epoch's decode frame; writes `paper/figures/supp_figure02/`, `--output-dir`; `--draft` as Figure 2's).
+- `generate_supp_figure02.py` — Figure 2's supplement (S2), fourteen panels in six rows: the decoder's states calibrated by held-out spikes, MUA in No-Spike and the time in each state, moving and still; the event rule's sensitivity and the timing table; non-local time against MUA, the HPD coverage, the held-out tetrode gain split by bins with and without spikes, and tetrode participation; the step test at the SWR threshold and the gain outside SWRs away from the SWRs; Figure 2g's traces per animal and the distance of the content from the animal; the share of each detector's events that each other detector's events overlap (reads every analyzed epoch's decode frame; writes `paper/figures/supp_figure02/`, `--output-dir`; `--draft` as Figure 2's).
 
 ## `workflows/` — runners that run other scripts
 A convenience over steps 1 to 5: it runs the table builders in dependency order.

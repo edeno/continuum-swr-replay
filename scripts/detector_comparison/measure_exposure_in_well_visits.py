@@ -28,6 +28,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +58,11 @@ from continuum_swr_replay.runs.io import (
     output_path,
     read_manifest,
     write_json,
+)
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    exit_if_failed,
+    sort_attempts,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.session_cache import (
@@ -118,7 +124,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     inventory_dir = inventory_comparison_root() / inventory
     jobs = [(*decode, inventory_dir) for decode in analyzed_decodes(run)]
     with ProcessPoolExecutor(max_workers=args.n_workers) as pool:
-        rows = list(pool.map(_epoch, jobs))
+        attempts = list(pool.map(partial(attempt, _epoch), jobs))
+    measured, failed = sort_attempts([identifier for identifier, *_ in jobs], attempts)
+    rows = [row for _, row in measured]
     out_dir = processed_data_dir() / EXPOSURE_IN_VISITS_DIR
     out_dir.mkdir(parents=True, exist_ok=True)
     table = pd.DataFrame(rows)
@@ -140,6 +148,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "equal to its stored exposure_s",
             "exposure_in_visit": "its intersection with the well visits (first "
             "poke-in to final poke-out)",
+            **({"failed": failed} if failed else {}),
         },
         indent=1,
         final_newline=True,
@@ -149,6 +158,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"{table['exposure_in_visit_s'].sum() / 3600:.3f} of "
         f"{table['exposure_s'].sum() / 3600:.3f} h inside a visit"
     )
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

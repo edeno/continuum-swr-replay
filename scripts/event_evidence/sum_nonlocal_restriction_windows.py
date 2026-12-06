@@ -116,7 +116,6 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
 )
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import sample_step
-from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
     EVENT_BIN_FACTS_DIR,
@@ -129,6 +128,7 @@ from continuum_swr_replay.paths import (
     PARTICIPATION_NAME,
     TETRODE_HOLDOUT_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.io import (
     json_ready,
@@ -311,7 +311,7 @@ def main(argv: list[str] | None = None) -> None:
     facts_dir = bin_facts_run_dir(args, data_dir)
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "contrasts": {k: list(v) for k, v in rw.CONTRASTS.items()},
         },

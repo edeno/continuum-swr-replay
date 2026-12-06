@@ -192,7 +192,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
   (status "no finite maximum", reason `fit.NO_SPIKE`); a cell whose own-history columns are zero
   on every row is not fitted in a model with the own history. Both stay in every table with the reason.
 - A cell whose fit at its starting log penalties does not converge, after up to 5 more rounds of Newton
-  steps from where a fit at the step limit stopped (`regression.responses.SCREEN_CONTINUATION_ROUNDS`), is set
+  steps from where a fit at the step limit stopped (`regression.response_start.SCREEN_CONTINUATION_ROUNDS`), is set
   aside for that model (in a fold, for that model and fold): it has no search, its status is its fit's
   ("no finite maximum", "step limit reached", ...), and its reason (`DayFit.set_aside`, the cells table's
   `why_no_value`, the held-out scores' `training fit failed: <status>; <why>`) names the status, the

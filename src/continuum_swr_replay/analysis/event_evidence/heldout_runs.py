@@ -31,9 +31,9 @@ from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_events_in,
 )
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import FIT
+from continuum_swr_replay.analysis.event_evidence.epoch_folds import TRIAL_DESIGN
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import FIT
 from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    TRIAL_DESIGN,
     require_run_columns,
 )
 from continuum_swr_replay.paths import (

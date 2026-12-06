@@ -105,10 +105,10 @@ from continuum_swr_replay.data_loaders.spikes import get_hpc_marks
 from continuum_swr_replay.intervals import (
     masked_seconds,
 )
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import artifact_intervals_root
+from continuum_swr_replay.paths import artifact_intervals_root, repository_root
 from continuum_swr_replay.runs.batch import (
     RunManifest,
+    failed_detection,
     raise_open_file_limit,
     run_epoch_task,
     run_epochs_on_cluster,
@@ -205,7 +205,7 @@ def _detect(
         "nwb_file_name": nwb_file_name,
         "epoch_name": epoch_name,
         "produced_at": datetime.now(UTC).isoformat(timespec="seconds"),
-        "provenance": provenance_record(ROOT_DIR)
+        "provenance": provenance_record(repository_root())
         | {"numpy_version": np.__version__, "scipy_version": scipy.__version__},
         "span_s": list(span),
         "position_span_s": list(position_span),
@@ -397,7 +397,7 @@ def main(argv: list[str] | None = None) -> None:
     # before the cluster starts: its worker processes inherit this limit
     old_soft, new_soft = raise_open_file_limit()
     print(f"open-file soft limit {old_soft} -> {new_soft}", flush=True)
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     run_id = run_id_of(provenance, args.run_id)
     output_dir = args.output_root / run_id
     with run_lock(output_dir):
@@ -445,7 +445,7 @@ def run(args: argparse.Namespace, output_dir: Path) -> None:
         log_tag="artifacts",
         key_prefix="artifacts",
         describe=summary,
-        failed=lambda record: record["status"] == "failed",
+        failed=failed_detection,
     )
 
 

@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.regression.reml import (
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
-from continuum_swr_replay.analysis.regression.responses import (
+from continuum_swr_replay.analysis.regression.response_start import (
     PER_RESPONSE_CHOICE,
 )
 from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
@@ -927,10 +927,10 @@ def test_a_screen_fit_still_at_the_step_limit_is_set_aside_with_its_status(
     it is set aside with its status, its steps and its own row of reference
     log penalties (not the matrix of every response's), not raised for the
     whole fit; the others are those of the fit without it."""
-    from continuum_swr_replay.analysis.regression import newton, responses
+    from continuum_swr_replay.analysis.regression import newton, response_start
     from tests.analysis.regression.test_responses import _far_maximum_day
 
-    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    monkeypatch.setattr(response_start, "SCREEN_CONTINUATION_ROUNDS", 0)
     X, Y, offset, blocks, Z = _far_maximum_day()
     ours = _default_path(X, Y, offset, blocks, Z)
     np.testing.assert_array_equal(ours.set_aside, [2])

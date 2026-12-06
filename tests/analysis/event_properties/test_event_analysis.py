@@ -11,7 +11,6 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_properties.event_analysis import (
-    get_event_durations_ms,
     get_event_start_end_times,
 )
 
@@ -193,53 +192,3 @@ class TestGetEventStartEndTimes:
         assert len(result) == 2
         assert "session" in result.columns
         assert "trial" in result.columns
-
-
-class TestGetEventDurationsMs:
-    """Test conversion of event durations from seconds to milliseconds."""
-
-    def test_unit_conversion(self):
-        """Should correctly convert seconds to milliseconds."""
-        event_times = pd.DataFrame(
-            {
-                "event": [1, 2, 3],
-                "start_time": [1.0, 2.0, 3.0],
-                "end_time": [1.05, 2.12, 3.08],
-                "duration": [0.05, 0.12, 0.08],  # in seconds
-            }
-        )
-
-        result = get_event_durations_ms(event_times)
-
-        # Check conversion: seconds * 1000 = milliseconds
-        assert result.iloc[0] == pytest.approx(50.0)
-        assert result.iloc[1] == pytest.approx(120.0)
-        assert result.iloc[2] == pytest.approx(80.0)
-
-    def test_missing_duration_column_raises_error(self):
-        """Should raise ValueError if duration column is missing."""
-        event_times = pd.DataFrame({"event": [1, 2], "start_time": [1.0, 2.0]})
-
-        with pytest.raises(ValueError, match="duration"):
-            get_event_durations_ms(event_times)
-
-    def test_empty_dataframe_returns_empty_series(self):
-        """Empty DataFrame should return empty Series."""
-        event_times = pd.DataFrame({"duration": []})
-
-        result = get_event_durations_ms(event_times)
-
-        assert len(result) == 0
-        assert isinstance(result, pd.Series)
-
-    def test_preserves_series_properties(self):
-        """Should preserve index and return Series."""
-        event_times = pd.DataFrame(
-            {"event": [1, 2, 3], "duration": [0.05, 0.12, 0.08]}, index=[10, 20, 30]
-        )
-
-        result = get_event_durations_ms(event_times)
-
-        assert isinstance(result, pd.Series)
-        # Index should be preserved from DataFrame
-        assert list(result.index) == [10, 20, 30]

@@ -154,9 +154,9 @@ def live_processed_data_dir() -> Path:
     """
     if LIVE_PROCESSED_DATA_DIR is not None:
         return Path(LIVE_PROCESSED_DATA_DIR)
-    from continuum_swr_replay.paths import ROOT_DIR  # the root paths itself uses
+    from continuum_swr_replay.paths import repository_root
 
-    return ROOT_DIR / "Processed-Data"
+    return repository_root() / "Processed-Data"
 
 
 @pytest.fixture(autouse=True)

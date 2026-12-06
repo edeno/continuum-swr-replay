@@ -107,7 +107,7 @@ so far are drafts, and no value from them is a reported number.
 | The fit | `analysis/replay_models/content/fit.py` |
 | The read stage's tables of one fit | `analysis/replay_models/content/readings.py` |
 | Readings (levels, slopes, curves with simultaneous bands; over animals; spread over days) | `analysis/replay_models/content/summaries.py` |
-| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `visit_covariates.py` |
+| What the rate and content families share | `analysis/replay_models/series_form.py`, `series_readings.py`, `observed_cells.py` (the observed cells of the visit clocks), `visit_covariates.py` |
 | The noise of the shares, calibrated to the real events by kind and length | `analysis/replay_models/content/noise.py` |
 | The simulated response and its scenarios, with a truth for every reading | `analysis/replay_models/content/simulation.py` |
 | Goodness of fit | `analysis/replay_models/content/checks.py` |
@@ -293,7 +293,7 @@ reference; in short:
 
 The entries drawn and reported are declared once (`content.comparison.HELDOUT_ENTRIES`): S5p draws
 every entry, Figure 5f and Figure 6e those their text tests (`content.comparison.FIGURE5_HELDOUT_ENTRIES`,
-`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_comparison.only_heldout_dir`).
+`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_run_reader.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every
 planned animal has a gain for every entry and kind, and its values are then pending with that reason.

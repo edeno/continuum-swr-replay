@@ -198,8 +198,11 @@ from continuum_swr_replay.intervals import (
     interval_mask,
     masked_seconds,
 )
-from continuum_swr_replay.parameters import ROOT_DIR
-from continuum_swr_replay.paths import memoryless_root, processed_data_dir
+from continuum_swr_replay.paths import (
+    memoryless_root,
+    processed_data_dir,
+    repository_root,
+)
 from continuum_swr_replay.runs.batch import (
     RunManifest,
     cuda_cluster_class,
@@ -601,7 +604,7 @@ def run_settings(
         },
         "environment": {
             name: value
-            for name, value in provenance_record(ROOT_DIR).items()
+            for name, value in provenance_record(repository_root()).items()
             if name != "dirty"
         },
         "config": asdict(config),

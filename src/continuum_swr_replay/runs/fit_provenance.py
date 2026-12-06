@@ -39,7 +39,9 @@ import pandas as pd
 
 from continuum_swr_replay.paths import (
     CANONICAL_TABLE_BASENAMES,
+    RepositoryNotFoundError,
     replay_content_dir,
+    repository_root,
     table_path,
 )
 from continuum_swr_replay.runs.io import sha256_file, write_json
@@ -55,8 +57,6 @@ __all__ = [
     "recorded_input_paths",
     "require_fresh_inputs",
 ]
-
-_REPO_ROOT = Path(__file__).resolve().parents[3]
 
 # One input's provenance: sha256, mtime, covariate_schema_version, hashed_at.
 InputRecord = dict[str, object]
@@ -93,15 +93,18 @@ def _read_git_hash(root: Path) -> str:
     return f"{head}-dirty" if git_dirty(root) else head
 
 
-# The checkout is read once, when this module is imported, because that is when
-# the process loaded its code. A run that lasts hours in a checkout that gets a
-# new commit or an edited file still ran what it loaded. A failure is kept and
-# raised by ``git_hash``, so a reader that never writes a sidecar can still
-# import this module outside a git checkout.
+# The checkout (``paths.repository_root()``) is read once, when this module is
+# imported, because that is when the process loaded its code. A run that lasts
+# hours in a checkout that gets a new commit or an edited file still ran what it
+# loaded. A failure (no checkout found, or git cannot read it) is kept and raised
+# by ``git_hash``, so a reader that never writes a sidecar can still import this
+# module outside a git checkout.
+_REPO_ROOT: Path | None = None
 try:
+    _REPO_ROOT = repository_root()
     _LOADED_GIT_HASH: str | None = _read_git_hash(_REPO_ROOT)
     _LOADED_GIT_ERROR: Exception | None = None
-except (OSError, subprocess.CalledProcessError) as error:
+except (OSError, subprocess.CalledProcessError, RepositoryNotFoundError) as error:
     _LOADED_GIT_HASH, _LOADED_GIT_ERROR = None, error
 
 
@@ -128,8 +131,9 @@ def git_hash() -> str:
     """
     if _LOADED_GIT_HASH is None:
         raise RuntimeError(
-            f"could not read the git checkout at {_REPO_ROOT} when "
-            "fit_provenance was imported"
+            "could not read the git checkout"
+            + (f" at {_REPO_ROOT}" if _REPO_ROOT is not None else "")
+            + " when fit_provenance was imported"
         ) from _LOADED_GIT_ERROR
     return _LOADED_GIT_HASH
 

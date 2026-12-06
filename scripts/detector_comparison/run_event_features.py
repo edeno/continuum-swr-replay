@@ -128,17 +128,17 @@ from continuum_swr_replay.analysis.event_definition import (  # noqa: E402
 from continuum_swr_replay.decoding.identifiers import (  # noqa: E402
     parse_epoch_identifier,
 )
-from continuum_swr_replay.parameters import (  # noqa: E402  # noqa: E402
+from continuum_swr_replay.parameters import (  # noqa: E402
     DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
-    ROOT_DIR,
 )
 from continuum_swr_replay.paths import (  # noqa: E402
     event_features_root,
     inventory_comparison_root,
     memoryless_root,
     processed_data_dir,
+    repository_root,
     table_path,
 )
 from continuum_swr_replay.runs.batch import (  # noqa: E402
@@ -424,7 +424,7 @@ def main(argv: list[str] | None = None) -> None:
 
     # before the cluster starts: its worker processes inherit this limit
     raise_open_file_limit()
-    provenance = provenance_record(ROOT_DIR)
+    provenance = provenance_record(repository_root())
     run_id = run_id_of(provenance, None)
     output_dir = event_features_root() / run_id
     with run_lock(output_dir):
@@ -504,7 +504,6 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         log_tag="event_features",
         key_prefix="event-features",
         describe=summary,
-        failed=lambda record: record["status"] != "ok",
     )
 
 

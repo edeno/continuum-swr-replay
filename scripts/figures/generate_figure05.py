@@ -132,15 +132,13 @@ import continuum_swr_replay.visualization.figure_utilities as figure_utilities
 from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    series_run,
-)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
     heldout_files_record,
     rates_record,
     read_heldout,
     read_summaries,
+    series_run,
 )
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
@@ -200,7 +198,7 @@ def read_content_inputs(
     run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`TABLES` of the content run ``run_dir``
-    (``series_comparison.series_run``), :data:`RATE_TABLES` from
+    (``series_run_reader.series_run``), :data:`RATE_TABLES` from
     ``rates_dir``'s ``summaries/`` (None: the same run) and the held-out
     gains of the stage ``heldout``."""
     return (

@@ -9,6 +9,7 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
 )
 from continuum_swr_replay.analysis.event_evidence import spike_evidence_epoch
+from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from scripts.event_evidence import analyze_event_spike_evidence
 
 
@@ -36,9 +37,11 @@ def test_spike_evidence_main_propagates_event_contract_error(monkeypatch, tmp_pa
             EventDefinitionError("stale event labels")
         ),
     )
+    # an analyzed epoch: a requested epoch outside the register is refused first
+    epoch = analyzed_epoch_ids()[0]
     with pytest.raises(EventDefinitionError, match="stale event labels"):
         analyze_event_spike_evidence.main(
-            ["--epoch-identifier", "a_01_r1_HPC", "--output-dir", str(tmp_path)]
+            ["--epoch-identifier", epoch, "--output-dir", str(tmp_path)]
         )
 
     assert list(tmp_path.iterdir()) == []

@@ -18,6 +18,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_events_in,
 )
 from continuum_swr_replay.analysis.event_evidence import (
+    epoch_folds,
     likelihood_advantage,
     participation,
     shared_content,
@@ -41,8 +42,8 @@ from continuum_swr_replay.analysis.regression.folds import MAX_SEGMENT_S, N_FOLD
 from continuum_swr_replay.paths import (
     CONTENT_PLACE_RATE_NAME,
     PARTICIPATION_NAME,
-    ROOT_DIR,
     TETRODE_HOLDOUT_NAME,
+    repository_root,
 )
 from continuum_swr_replay.reported.events.common import (
     CONTROL_SUBSET,
@@ -191,7 +192,7 @@ _TETRODE_HELD_OUT = (
     f"folds ({N_FOLDS} folds of whole trials balanced by "
     f"destination well, a segment longer than {MAX_SEGMENT_S:g} s "
     "cut into pieces, training bins within "
-    f"{tetrode_holdout.TRIAL_MARGIN_S:g} s of the fold left out); the state "
+    f"{epoch_folds.TRIAL_MARGIN_S:g} s of the fold left out); the state "
     "transitions and initial conditions are the canonical decoder's, fit on the "
     "whole epoch with every tetrode; the posterior is smoothed over the whole "
     "epoch; the windows are the canonical events and their controls, chosen from "
@@ -214,7 +215,7 @@ def tetrode_holdout_values(windows: pd.DataFrame, source: str) -> list[Value]:
     agreement, per spike, of the events and their Local-rest controls. The
     events' gain is drawn on Figure 2j (the fit to the decoded place over the
     animal's place) and, with its parts in the bins with and without a spike,
-    on Figure 2's supplement (S2h), and carries their tags; the controls' gain
+    on Figure 2's supplement (S2i), and carries their tags; the controls' gain
     and the agreement are drawn on no figure."""
     make_figure = value_factory(tetrode_holdout_values, source, TAGS["tetrode_holdout"])
     make_split = value_factory(
@@ -1012,22 +1013,24 @@ def add_tetrode_holdout(reads: SummaryReads) -> ParticipationReads:
         files_record(
             f"*_{TETRODE_HOLDOUT_NAME}.parquet",
             ok_table_paths(inputs.tetrode_holdout, TETRODE_HOLDOUT_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.tetrode_holdout / "manifest.json", ROOT_DIR),
+        file_record(inputs.tetrode_holdout / "manifest.json", repository_root()),
         files_record(
             f"*_{CONTENT_PLACE_RATE_NAME}.parquet",
             ok_table_paths(inputs.content_place_rate, CONTENT_PLACE_RATE_NAME),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.content_place_rate / "manifest.json", ROOT_DIR),
-        files_record(f"*_{PARTICIPATION_NAME}.parquet", participation_paths, ROOT_DIR),
-        file_record(inputs.event_participation / "manifest.json", ROOT_DIR),
+        file_record(inputs.content_place_rate / "manifest.json", repository_root()),
+        files_record(
+            f"*_{PARTICIPATION_NAME}.parquet", participation_paths, repository_root()
+        ),
+        file_record(inputs.event_participation / "manifest.json", repository_root()),
         files_record(
             "*_likelihood_advantage.parquet",
             ok_table_paths(inputs.likelihood_advantage, "likelihood_advantage"),
-            ROOT_DIR,
+            repository_root(),
         ),
-        file_record(inputs.likelihood_advantage / "manifest.json", ROOT_DIR),
+        file_record(inputs.likelihood_advantage / "manifest.json", repository_root()),
     ]
     return ParticipationReads(analyzed, participation_off, made_from_participation)

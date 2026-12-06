@@ -330,3 +330,27 @@ def test_a_cluster_that_will_not_shut_down_does_not_fail_the_run(tmp_path, caplo
 
     assert records["a_HPC"]["status"] == "ok"
     assert "did not shut down cleanly" in caplog.text
+
+
+def test_a_record_that_is_not_ok_fails_the_run_except_the_detectors_partial_one():
+    """One rule, :func:`not_ok`, the default of :func:`record_epochs`; the SWR,
+    Carey and artifact detectors keep their exception, a ``partial`` record
+    passes (:func:`failed_detection`)."""
+    records = {status: {"status": status} for status in ("ok", "partial", "failed")}
+    assert [batch.not_ok(r) for r in records.values()] == [False, True, True]
+    assert [batch.failed_detection(r) for r in records.values()] == [
+        False,
+        False,
+        True,
+    ]
+
+
+def test_records_fail_the_run_by_the_one_rule_by_default(tmp_path):
+    manifest = batch.RunManifest.resume(tmp_path / "manifest.json", _HEADER)
+    with pytest.raises(SystemExit, match="1 epochs failed: e2;"):
+        batch.record_epochs(
+            manifest,
+            iter([("e1", {"status": "ok"}), ("e2", {"status": "partial"})]),
+            2,
+            describe=str,
+        )

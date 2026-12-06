@@ -27,7 +27,7 @@ from pathlib import Path
 import pandas as pd
 
 from continuum_swr_replay.analysis import literature_survey
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported import literature
 from continuum_swr_replay.reported.values import Summary, Tags, Value, value_factory
 from continuum_swr_replay.runs.io import file_record
@@ -105,7 +105,7 @@ class SurveyInputs:
 
 def default_inputs() -> SurveyInputs:
     """The survey of Supplementary Table S1."""
-    return SurveyInputs(survey=literature.SURVEY_PATH)
+    return SurveyInputs(survey=literature.survey_csv())
 
 
 def _is_excluded(text: str) -> bool:
@@ -283,5 +283,5 @@ def summarize(inputs: SurveyInputs, produced_by: str) -> Summary:
     survey = literature.load_survey(inputs.survey)
     summary.add(*parameter_values(numeric(survey[list(PARAMETER_COLUMNS)]), source))
     summary.add(*method_values(survey, source))
-    summary.inputs = [file_record(inputs.survey, ROOT_DIR)]
+    summary.inputs = [file_record(inputs.survey, repository_root())]
     return summary

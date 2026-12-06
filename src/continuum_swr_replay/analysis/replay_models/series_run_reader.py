@@ -15,7 +15,7 @@ family's). The family-specific readers are in the family's package, which may
 import this module (a top-level module of ``replay_models`` imports none of
 them). The pinned held-out stage of each family is
 ``paths.series_heldout_dir``; a run named on the command line has its one
-stage (``series_comparison.only_heldout_dir``).
+stage (:func:`only_heldout_dir`; :func:`series_run` gives a figure both).
 
 What a figure read is recorded beside it (:func:`figure_record`,
 :func:`summaries_record`, :func:`rates_record`, :func:`heldout_record`,
@@ -33,6 +33,11 @@ import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.series_comparison import FIT_PLAN
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.paths import (
+    content_series_run_dir,
+    rate_series_run_dir,
+    series_heldout_dir,
+)
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import described_commit
@@ -48,10 +53,12 @@ __all__ = [
     "figure_record",
     "heldout_files_record",
     "heldout_record",
+    "only_heldout_dir",
     "rates_record",
     "read_heldout",
     "read_heldout_scores",
     "read_summaries",
+    "series_run",
     "summaries_record",
 ]
 
@@ -320,7 +327,7 @@ def heldout_record(heldout: Path) -> dict:
 def read_heldout(heldout: Path) -> dict[str, pd.DataFrame]:
     """The held-out gains and their summary of the held-out stage ``heldout``
     (``<run>/heldout/<settings>``: ``paths.series_heldout_dir("content")``, or
-    ``series_comparison.only_heldout_dir`` of a run named on the command line),
+    :func:`only_heldout_dir` of a run named on the command line),
     as stored; a partial stage is read, and its figures say so."""
     folder = Path(heldout) / "summary"
     return {
@@ -341,3 +348,35 @@ def heldout_files_record(heldout: Path) -> dict:
             for name in ("gains", "gain_summary")
         },
     }
+
+
+def only_heldout_dir(run_dir: Path) -> Path:
+    """The run's one held-out settings folder (``heldout/<settings>``), for a
+    figure drawn from a run named on the command line and for the reported
+    values (rate and content).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the run has no held-out stage, or more than one setting.
+    """
+    folders = sorted(p for p in (Path(run_dir) / "heldout").glob("*") if p.is_dir())
+    if len(folders) != 1:
+        raise FileNotFoundError(
+            f"The run {Path(run_dir).name!r} has {len(folders)} held-out settings "
+            f"({[p.name for p in folders]}); one is read."
+        )
+    return folders[0]
+
+
+def series_run(family: str, run_dir: Path | None = None) -> tuple[Path, Path]:
+    """A figure's run folder of a family (``"rate"`` or ``"content"``) and the
+    held-out stage it reads: a run named on the command line (``run_dir``)
+    with its one stage (:func:`only_heldout_dir`), or, when ``run_dir`` is
+    None, the pinned run (``paths.rate_series_run_dir()``,
+    ``paths.content_series_run_dir()``) with the pinned stage
+    (``paths.series_heldout_dir(family)``)."""
+    if run_dir is not None:
+        return run_dir, only_heldout_dir(run_dir)
+    pinned = {"rate": rate_series_run_dir, "content": content_series_run_dir}
+    return pinned[family](), series_heldout_dir(family)

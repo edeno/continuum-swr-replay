@@ -11,7 +11,7 @@ import pandas as pd
 
 import scripts.detector_comparison.run_event_features as runner
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
-from continuum_swr_replay.parameters import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 
 
 def test_importing_the_runner_installs_no_ignore_filter_for_a_warning_class():
@@ -30,7 +30,7 @@ def test_importing_the_runner_installs_no_ignore_filter_for_a_warning_class():
     )
     subprocess.run(
         [sys.executable, "-c", code],
-        cwd=ROOT_DIR,
+        cwd=repository_root(),
         check=True,
         # the package this test run imports (a side worktree's, by PYTHONPATH),
         # not whichever one is installed in the environment

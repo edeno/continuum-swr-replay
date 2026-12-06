@@ -86,7 +86,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.typing import ColorType
 
-from continuum_swr_replay.parameters import FIGURE_DIR
+from continuum_swr_replay.paths import figure_dir
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -523,8 +523,8 @@ def save_figure(
         Base filename (without extension). Can include directory path relative
         to base_dir.
     base_dir : str, Path, or None, optional
-        Base directory for saving figures. If None, uses FIGURE_DIR from
-        parameters. Accepts both string paths and Path objects.
+        Base directory for saving figures. If None, uses ``paths.figure_dir()``,
+        read when called. Accepts both string paths and Path objects.
     facecolor : ColorType, optional
         Background color. If None, uses the figure's facecolor.
         Accepts any matplotlib color: name, hex string, RGB(A) tuple, etc.
@@ -547,15 +547,15 @@ def save_figure(
     PNG uses raster graphics - useful for presentations and web.
 
     File naming with base_dir:
-    - base_dir=None, figure_name="fig1" → FIGURE_DIR/fig1.pdf, FIGURE_DIR/fig1.png
+    - base_dir=None, figure_name="fig1" → figure_dir()/fig1.pdf, figure_dir()/fig1.png
     - base_dir="/tmp", figure_name="fig1" → /tmp/fig1.pdf, /tmp/fig1.png
-    - base_dir=None, figure_name="subfolder/fig1" → FIGURE_DIR/subfolder/fig1.pdf
+    - base_dir=None, figure_name="subfolder/fig1" → figure_dir()/subfolder/fig1.pdf
 
     Examples
     --------
-    Save to default FIGURE_DIR:
+    Save to default figure_dir():
 
-    >>> save_figure(fig, "figure_1")  # Creates FIGURE_DIR/figure_1.pdf and .png
+    >>> save_figure(fig, "figure_1")  # Creates figure_dir()/figure_1.pdf and .png
 
     Save to custom directory:
 
@@ -610,7 +610,7 @@ def save_figure(
         transparent = luminance >= 0.5
 
     if base_dir is None:
-        base_directory = FIGURE_DIR
+        base_directory = figure_dir()
     else:
         base_directory = Path(base_dir)
 

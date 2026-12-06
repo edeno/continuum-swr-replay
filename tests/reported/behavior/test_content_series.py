@@ -15,7 +15,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
+from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     only_heldout_dir,
 )
 from continuum_swr_replay.reported.behavior import content_series as c

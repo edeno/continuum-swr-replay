@@ -22,7 +22,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
 - :func:`content_heldout_values`: the held-out gain of each entry of
   ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
-  (``series_comparison.only_heldout_dir``).
+  (``series_run_reader.only_heldout_dir``).
 
 The held-out stage may be partial in one way only: its day units not scored
 (the content series draft 5 scored the animal folds, 50 of 100 pieces). The

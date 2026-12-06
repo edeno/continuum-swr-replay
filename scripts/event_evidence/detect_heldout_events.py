@@ -122,7 +122,7 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import sample_step
-from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD, ROOT_DIR
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
     CANONICAL_EVENTS_FOUND_NAME,
@@ -133,6 +133,7 @@ from continuum_swr_replay.paths import (
     HELDOUT_TIME_SUMS_NAME,
     NONLOCAL_RESTRICTION_BINS_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.io import (
     json_ready,
@@ -377,7 +378,7 @@ def main(argv: list[str] | None = None) -> None:
     facts_dir = bin_facts_run_dir(args, data_dir)
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "probabilities": list(HELDOUT_PROBABILITIES),
             "nonlocal_threshold": DEFAULT_NON_LOCAL_THRESHOLD,

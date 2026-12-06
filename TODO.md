@@ -13,14 +13,6 @@ Work that is deferred on purpose. Each item says when it should be done.
 
 ## Figures
 
-- [ ] **Figures that are the supplement of no main figure.** Each supplementary
-  figure is the supplement of one main figure (`docs/development.md`, convention
-  11). This one is not in `paper/main.tex` and is named for no main figure; it needs
-  a main figure, or a place as panels in a main figure's supplement, before it
-  enters the paper: in `reported/questions.py`, `decoder_validation`
-  (`scripts/figures/generate_supp_decoder_validation.py`).
-  *When:* before it enters the paper.
-
 - [ ] **Panel letters are written in four places.** The supplement's letters follow
   from its layout (`LAYOUT`), but they are also written in the question list
   (`FIGURES["S2"].panels`), in the events summary's tags (`TAGS`, `"S2a"` and so on)
@@ -258,7 +250,7 @@ The review of the restriction and held-out tetrode runs before the
 - [ ] **`--shards` values not below `--n-shards`.** `analysis/event_evidence/per_event_run.select_epochs` selects
   nothing, without a message, for a shard that is not below `--n-shards`.
   *When:* at the next change to the shared runner arguments.
-- [ ] **The "block" names.** `tetrode_holdout.fold_blocks`, `FoldTerms.block` and the
+- [ ] **The "block" names.** `epoch_folds.fold_blocks`, `FoldTerms.block` and the
   restriction run's per-bin `block` column keep the name of the contiguous design; the
   column is on disk.
   *When:* at the next full rerun of the restriction run.

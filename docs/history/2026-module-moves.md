@@ -2046,6 +2046,61 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
 
+## One rule for a failed epoch in every per-epoch runner, 2026-12-06
+
+The lead's decision on the questions of the runner survey. Behavior changes on purpose; each change has a test that
+failed before it. Branch `runner-rules`.
+
+- **What fails a run.** A record that is not `ok` (`runs.batch.not_ok`, the default of `record_epochs` and
+  `run_epochs_on_cluster`). The SWR, Carey and artifact detectors keep their exception, a `partial` record passes,
+  stated once in `runs.batch.failed_detection`. `run_state_evidence.py` now fails on a `skipped` record (an analyzed
+  epoch missing a decode file), which passed before.
+- **A failed epoch does not stop the run.** `runs.per_epoch_run.attempt` records an epoch that raises; the other
+  epochs run; the manifest is written with the failed epochs' records, in a new `failed` field (only present when an
+  epoch failed), and `n_epochs`/`epochs` count the written epochs; then `exit_if_failed` exits with
+  `N epochs failed: ...`. This applies to the runners that aborted on the first error: `measure_event_speed.py`,
+  `measure_event_start_and_rest_theta.py`, `measure_content_along_arms.py`, `measure_content_mass_along_arms.py`,
+  `measure_ripple_class_structure.py measure` (no manifest), `analysis/event_tables/epoch_counts_run.run` (five
+  counts runners), `measure_brain_state_reference.py`, `sweep_event_rule.py`, `measure_exposure_in_well_visits.py`,
+  `measure_decoder_quality.py`. When every epoch fails there is nothing to write, and the run exits.
+- **Exit code.** `measure_event_gamma.py` and `analyze_event_spike_evidence.py` exit with an error naming the failed
+  epochs (they exited 0).
+- **Unknown epochs.** `measure_event_gamma.py --epoch-id`, `run_state_evidence.py --epochs`,
+  `analyze_event_spike_evidence.py --epoch-identifier(s)` and `measure_decoder_quality.py --epochs` refuse an epoch the
+  register does not analyze, before anything runs, with `runs.io.requested_analyzed`'s message.
+- **Removal.** A run with a failed epoch removes no file: `per_event_run.gather` removes only when every analyzed epoch
+  has an `ok` record; the five per-epoch table writers and `measure_event_gamma.py` only when no epoch failed.
+
+| Old place | New place |
+|---|---|
+| `lambda record: record["status"] == "failed"` in three detection runners | `runs.batch.failed_detection` |
+| `lambda record: record["status"] != "ok"` in two detector-comparison runners | `runs.batch.not_ok` (the default) |
+| (new) | `runs.per_epoch_run.attempt`, `sort_attempts`, `write_measured`, `exit_if_failed` |
+
+## The repository's checkout found at call time, 2026-12-06
+
+An outside review found that `paths.ROOT_DIR` was the package file's third parent, so a
+non-editable install (a wheel in `site-packages`) pointed the summaries, the macros, the
+manuscript, the figures, the default data root and every recorded checkout inside
+`site-packages`. The checkout is now `paths.repository_root()`, read when called
+(`$CSR_REPOSITORY_ROOT`, else the checkout holding the package's `src/`, else the
+checkout the working directory is in), and every path derived from it is a function. The
+constants are removed, with no alias. `paths.default_inputs` reads its two pins as
+`pinned_runs.<PIN>` when called. Branch `repo-root`.
+
+| Old | New |
+|---|---|
+| `paths.ROOT_DIR`, `parameters.ROOT_DIR` (removed) | `paths.repository_root()` |
+| `paths.SUMMARY_DIR` (removed) | `paths.summary_dir()` |
+| `paths.TEX_PATH` (removed) | `paths.reported_values_tex()` |
+| `paths.MANUSCRIPT` (removed) | `paths.manuscript_path()` |
+| `parameters.FIGURE_DIR` (removed) | `paths.figure_dir()` |
+| `runs.series_pieces.REPO` (removed) | `paths.repository_root()` (`code_state(repo=None)` reads it) |
+| `runs.fit_provenance._REPO_ROOT` (the package file's third parent) | `paths.repository_root()`, still read at import |
+| `reported.literature.SURVEY_PATH`, `TABLE_PATH` (removed) | `reported.literature.survey_csv()`, `survey_table_tex()` |
+| `emit_reported_values.CHANGES_PATH`, `QUESTIONS_PATH`, `DOC_ROOTS` (removed) | computed in `main`; `doc_roots()` |
+| `report_event_features.FIGURE_ROOT`, `report_inventory_comparison.FIGURE_ROOT` (removed) | `report_figure_root()` in each |
+
 ## The mgcv comparison's computation in the package, 2026-12-06
 
 An outside review named `scripts/checks/compare_mpfc_series_to_mgcv.py` (1,000 lines) as a check script that held
@@ -2059,3 +2114,86 @@ unchanged; the comparison's printed tables and the fixture it writes are the sam
 | Old place | New place |
 |---|---|
 | `make_day`, `pieces`, `fit_ours`, `one_cell`, `fixed_log_penalties`, `readings`, `linear_predictor`, `deviance`, `scores_at`, `block_names`, `export`, `setup`, `null_checks`, `jobs_of`, `job_id`, `line_points`, `fixed_agreement`, `reml_agreement`, `pooled_lines`, `stacked_agreement`, `curvature`, `mgcv_log_penalties`, `fixture`, `worse` and the constants (`SEED`, `MODELS`, ...) in `scripts/checks/compare_mpfc_series_to_mgcv.py` | `analysis/replay_models/mpfc/validation/mgcv_comparison.py` |
+
+## Second jobs leave the modules named for the first, 2026-12-06
+
+A review found modules holding a second job that a different set of importers uses, in a
+file named for the first. Each moved whole to a module named for it, bodies unchanged, every
+importer updated, the tests moved with the code by whole test functions. Branch
+`named-seams`. Paths are under `src/continuum_swr_replay/`.
+
+The cross-validation folds of an epoch's decode, which the held-out tetrode score and the
+restriction decoders both refit their encodings on:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/tetrode_holdout.TRIAL_MARGIN_S`, `fold_blocks`, `TRIAL_DESIGN`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling` | `analysis/event_evidence/epoch_folds.py` (new; it does not import `tetrode_holdout`) |
+| `tests/analysis/event_evidence/test_tetrode_holdout.py`: the eleven tests of the folds and their two helpers | `tests/analysis/event_evidence/test_epoch_folds.py` (new) |
+
+The restriction decoders' model and contrast names and the sums of a run's table, which the
+readers of a restriction run and the events summary use without the scores' JAX code:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/nonlocal_restriction.MODELS`, `SWR_ALLOWED`, `ALL_MODELS`, `FAMILY_SUFFIX`, `score_columns`, `SCORE_COLUMNS`, `table_models`, `table_score_columns`, `CONTRASTS`, `SWR_ALLOWED_CONTRASTS`, `ALL_CONTRASTS`, `table_contrasts`, `IMMOBILE_IN_SWR`, `IMMOBILE_OUTSIDE_SWR`, `CATEGORIES`, `FIT`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan` | `analysis/event_evidence/restriction_contrasts.py` (new; it imports neither JAX nor `non_local_detector`) |
+| `tests/analysis/event_evidence/test_nonlocal_restriction.py`: the eight tests of the sums and the score columns, with their table | `tests/analysis/event_evidence/test_restriction_contrasts.py` (new) |
+
+The observed cells of the visit clocks, which the plain tables of both series read and no
+fitted reading uses:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_readings.cells_over_animals`, `interval_columns`, `animals_without`, and the section "The observed cells of the visit clocks (nothing fitted)": `MIN_AT_RISK_S`, `OBSERVED_STATES`, `OPEN_ENDED_CELL`, `AXES`, `NO_AT_RISK_TIME_IN_CELL`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals` | `analysis/replay_models/observed_cells.py` (new; no fitted reading uses them, so neither module imports the other) |
+
+The options and the start of the many-responses penalty search, which `fit_responses` never
+calls. They could not join `response_search.py`: it imports `per_response.py` and
+`interleaved.py`, which use them, so they are a module of their own between `responses.py`
+and the searches:
+
+| Old | New |
+|---|---|
+| `analysis/regression/responses.SCREEN_CONTINUATION_ROUNDS`, `INITIAL_START`, `NESTED_SEARCH`, `INTERLEAVED_SEARCH`, `POOLED_CHOICE`, `PER_RESPONSE_CHOICE`, `INITIAL_SHARE`, `INITIAL_MAX_SCALINGS`, `weighted_diagonals`, `_intercept_weights`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `_in_null_space`, `screen`, `continued`, `sorted_by_fit`, `pooled_result` | `analysis/regression/response_start.py` (new; it imports `responses.py`, which does not import it) |
+
+The look-up of a series run's folders, which five figure scripts import alone:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_comparison.only_heldout_dir`, `series_run` | `analysis/replay_models/series_run_reader.py` (the one reader of a series run, which already named `only_heldout_dir`; it imports `series_comparison`, not the reverse) |
+
+The tests of the events summary's builders, one file per builder module (by whole test
+functions; the same 51 tests):
+
+| Old | New |
+|---|---|
+| `tests/reported/events/test_reported_events_values.py` (removed: emptied) | `tests/reported/events/test_<module>.py` for `class_structure`, `cohort`, `content`, `decoder`, `detectors`, `properties`, `restriction`, `signals`, `spike_evidence`, `tetrode_holdout` and `validation` (the two tests of `common`'s tags with another builder's are in that builder's file; the test of two builders' pending keys is in `test_signals.py`) |
+| its helpers that more than one file reads (`NAN`, `_by_key`, `_numbers`, `_events`, `_signal_tables`, `_property_events`, `_state_calibration`, `step_fits`, `_restriction_windows`, `_immobile_time_sums`, `_swr_allowed_inputs`) | `tests/support/_events_values.py` (new) |
+
+## The decoder-validation figure retired into Figure S2, 2026-12-06
+
+The decoder-validation figure was the supplement of no main figure (convention 11) and was not in the
+manuscript. Four of its five panels were already drawn elsewhere from stored outputs: the non-local
+probability over immobile time (S2c), the decoding error against Local probability (S2d), the event
+durations (Figure 3a) and the traces around event starts (Figure 2g and S2k). The fifth, the decoder's
+state fractions while the animal moves and while it is still, is now Figure S2e, a dot per animal from the
+decoder-quality run's sessions (`quality_metrics.animal_state_fractions`), and S2's later panels moved one
+letter on (e to m became f to n). The lead approved it on 2026-12-06. Branch `supp-figure02-state-fractions`.
+
+| Old place | New place |
+|---|---|
+| `scripts/figures/generate_supp_decoder_validation.py` (removed: retired) | panel e of `scripts/figures/generate_supp_figure02.py` |
+| `visualization/figure_panels.py` (removed: only that script called it) | `draw_state_fractions` in `generate_supp_figure02.py`; the other three panels have no successor |
+| `tests/visualization/test_excluded_time_plots.py` (removed: its panels are gone) | `tests/scripts/figures/test_generate_supp_figure02.py` |
+| `analysis/constants.BINS_DURATION_MS` (removed: only `figure_panels.py` read it) | |
+| the figure `decoder_validation` of `reported/questions.py` | `S2e` (the moving and the immobile state fractions) |
+| `nonlocal_events.load_data_over_time`, `quality_metrics.calibration_curve_statistics`, `triggered_analysis.compute_triggered_average_curves`, `event_analysis.get_event_durations_ms` (removed, with their tests: only the retired figure called them; the lead, 2026-12-06) | a frame is read with `analyzed_time.read_dot_with_swr_source`; the stored statistics are `quality_metrics.animal_distance_by_local_probability` and `triggered_analysis.stored_triggered_curves` |
+
+## The spike-evidence runner in Python, 2026-12-06
+
+The shell loop over epochs became the script's batch mode (`--jobs N`), with the same
+per-epoch outputs, `.partial/` folder, skip rule and logs, and a manifest gathered from
+per-epoch records:
+
+| Old | New |
+|---|---|
+| `scripts/event_evidence/run_event_spike_evidence.sh NJOBS` (removed) | `scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs NJOBS` |
+| `tests/scripts/event_evidence/test_run_event_spike_evidence_launcher.py` (removed) | the batch's tests in `tests/scripts/event_evidence/test_analyze_event_spike_evidence.py` |

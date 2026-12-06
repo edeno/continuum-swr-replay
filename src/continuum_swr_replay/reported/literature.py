@@ -14,10 +14,13 @@ from pathlib import Path
 
 import pandas as pd
 
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 
-SURVEY_PATH = ROOT_DIR / "paper" / "tables" / "table_s1_literature_parameters.csv"
-"""The survey, one row per paper: the paper's only copy."""
+
+def survey_csv() -> Path:
+    """The survey, one row per paper: the paper's only copy."""
+    return repository_root() / "paper" / "tables" / "table_s1_literature_parameters.csv"
+
 
 #: Columns shown in the PDF table: header -> source column. The study, the band
 #: and the durations combine source columns and are built in :func:`display_table`.
@@ -56,13 +59,13 @@ _LATEX_SPECIALS = {
 }
 
 
-def load_survey(path: Path = SURVEY_PATH) -> pd.DataFrame:
+def load_survey(path: Path | None = None) -> pd.DataFrame:
     """The survey with every cell as its literal text.
 
     Parameters
     ----------
-    path : Path
-        The survey CSV; :data:`SURVEY_PATH` by default.
+    path : Path, optional
+        The survey CSV; :func:`survey_csv` when None.
 
     Returns
     -------
@@ -72,6 +75,8 @@ def load_survey(path: Path = SURVEY_PATH) -> pd.DataFrame:
         not apply to the paper's method, the second that the paper does not
         state it.
     """
+    if path is None:
+        path = survey_csv()
     return pd.read_csv(path, dtype=str, keep_default_na=False, encoding="utf-8-sig")
 
 
@@ -239,25 +244,28 @@ def table_tex(table: pd.DataFrame, n_papers: int) -> str:
     return "\n".join(lines)
 
 
-TABLE_PATH = ROOT_DIR / "paper" / "tables" / "table_s1_literature.tex"
-"""Where :func:`write_table` writes the LaTeX table by default."""
+def survey_table_tex() -> Path:
+    """Where :func:`write_table` writes the LaTeX table by default."""
+    return repository_root() / "paper" / "tables" / "table_s1_literature.tex"
 
 
-def write_table(survey_path: Path = SURVEY_PATH, tex_path: Path = TABLE_PATH) -> Path:
+def write_table(survey_path: Path | None = None, tex_path: Path | None = None) -> Path:
     """Write Supplementary Table S1's LaTeX from the survey.
 
     Parameters
     ----------
-    survey_path : Path
-        The survey CSV; :data:`SURVEY_PATH` by default.
-    tex_path : Path
-        Where to write the table; :data:`TABLE_PATH` by default.
+    survey_path : Path, optional
+        The survey CSV; :func:`survey_csv` when None.
+    tex_path : Path, optional
+        Where to write the table; :func:`survey_table_tex` when None.
 
     Returns
     -------
     tex_path : Path
     """
     survey = load_survey(survey_path)
+    if tex_path is None:
+        tex_path = survey_table_tex()
     tex_path.parent.mkdir(parents=True, exist_ok=True)
     tex_path.write_text(table_tex(display_table(survey), len(survey)))
     return tex_path

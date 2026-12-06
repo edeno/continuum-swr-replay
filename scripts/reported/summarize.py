@@ -31,7 +31,7 @@ import importlib
 from collections.abc import Sequence
 from pathlib import Path
 
-from continuum_swr_replay.paths import ROOT_DIR, SUMMARY_DIR
+from continuum_swr_replay.paths import repository_root, summary_dir
 from continuum_swr_replay.reported.code_record import (
     build_files,
     code_record,
@@ -48,14 +48,17 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir",
         type=Path,
-        default=SUMMARY_DIR,
+        default=None,
         help="where to write <name>.json (default: paper/reported)",
     )
     args = parser.parse_args(argv)
-    canonical = args.output_dir.resolve() == SUMMARY_DIR.resolve() or (
+    root, summaries_dir = repository_root(), summary_dir()
+    if args.output_dir is None:
+        args.output_dir = summaries_dir
+    canonical = args.output_dir.resolve() == summaries_dir.resolve() or (
         args.output_dir.exists()
-        and SUMMARY_DIR.exists()
-        and args.output_dir.samefile(SUMMARY_DIR)
+        and summaries_dir.exists()
+        and args.output_dir.samefile(summaries_dir)
     )
 
     def refuse_uncommitted(files: list[str]) -> None:
@@ -64,7 +67,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         if canonical and files:
             parser.exit(
                 1,
-                f"not written: a summary in {SUMMARY_DIR.relative_to(ROOT_DIR)} is "
+                f"not written: a summary in {summaries_dir.relative_to(root)} is "
                 "built from committed files, and these differ from the commit: "
                 f"{', '.join(files)}. Commit them, or pass "
                 "--output-dir for a trial build.\n",
@@ -72,20 +75,18 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     builder = importlib.import_module(f"continuum_swr_replay.reported.{args.summary}")
     # Checked before the build, so uncommitted code costs no build.
-    head = git_commit(ROOT_DIR)
-    refuse_uncommitted(uncommitted(ROOT_DIR, build_files(ROOT_DIR)))
+    head = git_commit(root)
+    refuse_uncommitted(uncommitted(root, build_files(root)))
     summary = builder.summarize(builder.default_inputs(), produced_by(__file__))
     inputs = tracked(
-        ROOT_DIR,
+        root,
         [
             record["path"]
             for record in summary.inputs
             if "n_files" not in record and not Path(record["path"]).is_absolute()
         ],
     )
-    summary.code = code_record(
-        ROOT_DIR, [*build_files(ROOT_DIR), *(ROOT_DIR / i for i in inputs)]
-    )
+    summary.code = code_record(root, [*build_files(root), *(root / i for i in inputs)])
     refuse_uncommitted(summary.code["uncommitted"])
     if summary.code["head"] != head:
         parser.exit(

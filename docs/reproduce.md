@@ -52,6 +52,9 @@ summaries is planned (see `TODO.md`).
   run on NVIDIA GPUs; install the CUDA build of JAX and the decoders' GPU cluster
   (`dask-cuda`) with `uv sync --frozen --inexact --extra gpu` (Linux only;
   `--inexact` keeps the development tools).
+  The package may instead be installed non-editable (a wheel); the scripts are then
+  run from inside a checkout, or with `$CSR_REPOSITORY_ROOT` naming one
+  (`continuum_swr_replay.paths.repository_root`).
 - **LaTeX.** `latexmk`, `pdflatex` and BibTeX, from TeX Live or MacTeX, for
   `make manuscript`.
 - **The lab's data.** Loading a session (`load_data`) queries the lab's
@@ -189,8 +192,10 @@ in this order). All read the decodes (3); 8.3 to 8.7 also read the event table (
    bouts by SWR, and `summarize_state_calibration_in_visits.py` summarizes the
    calibration inside the well visits (`state_calibration_in_visits/`; Figure 2's
    supplement a);
-9. `run_event_spike_evidence.sh 8` (database; run in tmux; calls
-   `analyze_event_spike_evidence.py`): each event's and each matched quiet window's
+9. `analyze_event_spike_evidence.py --all --jobs 8` (database; run in tmux:
+   `tmux new -s event_spike_evidence 'uv run --frozen python scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs 8'`;
+   one process per epoch, and a stopped run is resumed by running it again):
+   each event's and each matched quiet window's
    spike evidence, `event_spike_evidence/<epoch>/` (the events summary and
    `measure_ripple_class_structure.py` read it).
 
@@ -246,9 +251,7 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 | 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
-Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state"). Not included in
-the manuscript: `generate_supp_decoder_validation.py` (the decoder's 0.8
-threshold, state fractions, calibration and event durations; reads the decodes).
+Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state").
 
 **11. Part 3 and Part 4, the model series** (each reads the tables of step 4 and
 its session cache; the rate and content series do not depend on each other,

@@ -167,14 +167,12 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     FIGURE3_HELDOUT_TERMS,
     read_rate_heldout,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    series_run,
-)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     figure_record,
     heldout_record,
     rates_record,
     read_summaries,
+    series_run,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.paths import default_inputs
@@ -280,7 +278,7 @@ def read_rate_inputs(
     run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The summary tables :data:`RATE_TABLES` of the rate series run
-    ``run_dir`` (``series_comparison.series_run``), the observed rates of
+    ``run_dir`` (``series_run_reader.series_run``), the observed rates of
     panels e and f (``rate_series_panels.OBSERVED_TABLES``) from
     ``rates_dir``'s ``summaries/`` (None: the run's) and panel h's held-out
     gains (``rate.comparison.FIGURE3_HELDOUT_TERMS``) from the

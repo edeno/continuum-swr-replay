@@ -16,8 +16,8 @@ input (its epochs, its animals) is counted. The inputs (:class:`~continuum_swr_r
   (``*_state_shares.parquet``, from ``scripts/detector_comparison/add_state_shares.py``);
 - the spike-evidence run that scores every event
   (``Processed-Data/event_spike_evidence``, one folder per epoch, from
-  ``scripts/event_evidence/run_event_spike_evidence.sh``), read over the
-  selected events (each scored event matched to its ``event_id``,
+  ``scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs N``),
+  read over the selected events (each scored event matched to its ``event_id``,
   ``spike_evidence.with_event_ids``) and the quiet windows that start inside a
   well visit (``spike_evidence.in_analyzed_subset``);
 - the held-out tetrode test split by SWR (``nl_bouts_by_swr_stats.csv`` beside
@@ -150,7 +150,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     check_visit_context_starts,
     select_visit_context,
 )
-from continuum_swr_replay.paths import ROOT_DIR, EventsInputs, default_inputs
+from continuum_swr_replay.paths import EventsInputs, default_inputs, repository_root
 from continuum_swr_replay.reported.events.class_structure import add_class_structure
 from continuum_swr_replay.reported.events.cohort import add_cohort
 from continuum_swr_replay.reported.events.common import TAGS, SummaryReads
@@ -182,7 +182,7 @@ def summarize(inputs: EventsInputs, produced_by: str) -> Summary:
     run_epochs = ok_epochs(features_manifest)
     visits = {identifier: well_visit_times(identifier) for identifier in run_epochs}
     check_visit_context_starts(table, visits)
-    event_table_record = file_record(inputs.event_table, ROOT_DIR)
+    event_table_record = file_record(inputs.event_table, repository_root())
     reads = SummaryReads(
         summary=summary,
         inputs=inputs,

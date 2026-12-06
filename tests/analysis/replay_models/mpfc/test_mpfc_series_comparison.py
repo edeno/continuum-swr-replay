@@ -838,11 +838,11 @@ def test_a_cell_whose_screen_fit_stays_at_the_step_limit_is_set_aside_in_the_fol
     from continuum_swr_replay.analysis.regression import (
         newton,
         per_response,
-        responses,
+        response_start,
     )
     from continuum_swr_replay.analysis.replay_models.mpfc import io as mpfc_io
 
-    monkeypatch.setattr(responses, "SCREEN_CONTINUATION_ROUNDS", 0)
+    monkeypatch.setattr(response_start, "SCREEN_CONTINUATION_ROUNDS", 0)
     real = per_response._fit_each
 
     def cell_2_at_the_step_limit(o, indices, rho, starts, summaries=False):

@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.event_evidence import tetrode_holdout
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
@@ -46,7 +46,7 @@ def _write_runs(root: Path) -> dict:
     for i, epoch_id in enumerate(EPOCHS):
         time = 100.0 * i + np.arange(0.0, 10.0, 0.002)
         trials = _trials(100.0 * i)
-        folds, margin, counts = tetrode_holdout.epoch_folds(time, trials)
+        folds, margin, counts = epoch_folds.epoch_folds(time, trials)
         pd.DataFrame({"time": time, "block": folds}).to_parquet(
             output_path(epoch_id, restriction, NONLOCAL_RESTRICTION_BINS_NAME)
         )

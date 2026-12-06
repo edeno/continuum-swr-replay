@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 from continuum_swr_replay import parameters, paths, pinned_runs
-from continuum_swr_replay.parameters import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 
 #: The data root these tests point ``$CSR_PROCESSED_DATA_DIR`` at.
 DATA_ROOT = Path("/a/data/root")
@@ -81,7 +81,7 @@ def test_each_familys_pinned_heldout_stage_is_its_pins_settings_folder():
 def test_without_the_variable_the_root_is_the_checkouts(monkeypatch):
     monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
 
-    assert paths.processed_data_dir() == ROOT_DIR / "Processed-Data"
+    assert paths.processed_data_dir() == repository_root() / "Processed-Data"
 
 
 def test_the_upper_case_names_resolve_when_read(monkeypatch, tmp_path):
@@ -133,14 +133,15 @@ _ROOT_NAME = re.compile(
 def test_no_supported_module_binds_a_root_by_its_upper_case_name():
     """A module that imported a root by name would hold it from its import on,
     and a test would have to patch that module to move it."""
+    root = repository_root()
     allowed = {
-        ROOT_DIR / "src/continuum_swr_replay/paths.py",
-        ROOT_DIR / "src/continuum_swr_replay/parameters.py",
-        ROOT_DIR / "src/continuum_swr_replay/analysis/event_definition/swr_source.py",
+        root / "src/continuum_swr_replay/paths.py",
+        root / "src/continuum_swr_replay/parameters.py",
+        root / "src/continuum_swr_replay/analysis/event_definition/swr_source.py",
     }
     offenders = []
     for folder in ("src", "scripts"):
-        for path in sorted((ROOT_DIR / folder).rglob("*.py")):
+        for path in sorted((root / folder).rglob("*.py")):
             if path in allowed or "exploratory" in path.parts:
                 continue
             tree = ast.parse(path.read_text())
@@ -160,7 +161,7 @@ def test_no_supported_module_binds_a_root_by_its_upper_case_name():
             )
             hits = sorted(name for name in names if _ROOT_NAME.fullmatch(name))
             if hits:
-                offenders.append(f"{path.relative_to(ROOT_DIR)}: {hits}")
+                offenders.append(f"{path.relative_to(root)}: {hits}")
 
     assert offenders == []
 
@@ -268,3 +269,116 @@ def test_every_input_is_read_from_the_data_root(processed_data_root):
 
     assert paths.processed_data_dir() == processed_data_root
     assert outside == []
+
+
+def test_default_inputs_reads_the_pins_when_called(monkeypatch):
+    """``default_inputs`` reads ``pinned_runs.<PIN>`` at the call, so a pin
+    replaced after ``paths`` was imported is the one it names."""
+    monkeypatch.setattr(pinned_runs, "EVENT_FEATURES_RUN", "patched_features_run")
+    monkeypatch.setattr(pinned_runs, "STATE_EVIDENCE_RUN", "patched_evidence_run")
+
+    inputs = paths.default_inputs()
+
+    assert inputs.event_features_run == (
+        DATA_ROOT / ROOT_LITERALS["event_features_root"] / "patched_features_run"
+    )
+    assert inputs.heldout_by_swr.relative_to(DATA_ROOT).parts[0] == (
+        "patched_evidence_run"
+    )
+
+
+# --- the repository's checkout -----------------------------------------------
+
+
+def _checkout(folder: Path, name: str = paths.PROJECT_NAME) -> Path:
+    """``folder``, made to hold a ``pyproject.toml`` whose project is ``name``."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "pyproject.toml").write_text(f'[project]\nname = "{name}"\n')
+    return folder
+
+
+@pytest.fixture
+def installed_outside(tmp_path, monkeypatch):
+    """``paths`` as a wheel installs it: its file in a ``site-packages`` that is
+    no checkout; no ``$CSR_REPOSITORY_ROOT``."""
+    monkeypatch.delenv(paths.REPOSITORY_ROOT_ENV, raising=False)
+    site = tmp_path / "site" / "continuum_swr_replay"
+    site.mkdir(parents=True)
+    monkeypatch.setattr(paths, "__file__", str(site / "paths.py"))
+
+
+def test_the_variable_names_the_checkout(tmp_path, monkeypatch):
+    first = _checkout(tmp_path / "first")
+    second = _checkout(tmp_path / "second")
+
+    monkeypatch.setenv(paths.REPOSITORY_ROOT_ENV, str(first))
+    assert paths.repository_root() == first
+    monkeypatch.setenv(paths.REPOSITORY_ROOT_ENV, str(second))
+    assert paths.repository_root() == second
+    assert paths.summary_dir() == second / "paper" / "reported"
+    assert paths.reported_values_tex() == second / "paper" / "reported_values.tex"
+    assert paths.manuscript_path() == second / "paper" / "main.tex"
+    assert paths.figure_dir() == second / "paper" / "figures"
+
+
+def test_the_variable_must_name_a_checkout(tmp_path, monkeypatch):
+    _checkout(tmp_path / "other", name="another-project")
+    for folder in (tmp_path / "empty", tmp_path / "other"):
+        folder.mkdir(exist_ok=True)
+        monkeypatch.setenv(paths.REPOSITORY_ROOT_ENV, str(folder))
+        with pytest.raises(paths.RepositoryNotFoundError, match="CSR_REPOSITORY_ROOT"):
+            paths.repository_root()
+
+
+def test_an_editable_install_is_its_own_checkout_wherever_run(tmp_path, monkeypatch):
+    """The package's own checkout comes before the working directory's, as the
+    root always was: here, the checkout these tests run from."""
+    monkeypatch.delenv(paths.REPOSITORY_ROOT_ENV, raising=False)
+    package_checkout = Path(paths.__file__).parent.parent.parent
+    for cwd in (tmp_path, _checkout(tmp_path / "another_checkout")):
+        monkeypatch.chdir(cwd)
+        assert paths.repository_root() == package_checkout
+
+
+def test_an_installed_package_finds_the_checkout_it_is_run_in(
+    tmp_path, monkeypatch, installed_outside
+):
+    checkout = _checkout(tmp_path / "checkout")
+    inside = checkout / "scripts" / "reported"
+    inside.mkdir(parents=True)
+
+    for cwd in (checkout, inside):
+        monkeypatch.chdir(cwd)
+        assert paths.repository_root() == checkout
+    monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
+    assert paths.processed_data_dir() == checkout / "Processed-Data"
+
+
+def test_a_pyproject_of_another_project_is_passed_over(
+    tmp_path, monkeypatch, installed_outside
+):
+    checkout = _checkout(tmp_path / "checkout")
+    nested = _checkout(checkout / "vendored", name="another-project") / "src"
+    nested.mkdir()
+
+    monkeypatch.chdir(nested)
+    assert paths.repository_root() == checkout
+
+
+def test_outside_any_checkout_the_root_is_an_error_at_the_call(
+    tmp_path, monkeypatch, installed_outside
+):
+    """Only what needs the repository fails; the data root still works when
+    ``$CSR_PROCESSED_DATA_DIR`` names it."""
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    with pytest.raises(paths.RepositoryNotFoundError, match="CSR_REPOSITORY_ROOT"):
+        paths.repository_root()
+    with pytest.raises(paths.RepositoryNotFoundError):
+        paths.summary_dir()
+    assert paths.replay_content_dir() == DATA_ROOT / "replay_content"
+    monkeypatch.delenv(paths.PROCESSED_DATA_DIR_ENV)
+    with pytest.raises(paths.RepositoryNotFoundError):
+        paths.processed_data_dir()

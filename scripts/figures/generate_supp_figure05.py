@@ -202,9 +202,6 @@ from continuum_swr_replay.analysis.replay_models import (
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     LENGTH_CELLS,
 )
-from continuum_swr_replay.analysis.replay_models.series_comparison import (
-    series_run,
-)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     HELDOUT_GAINS,
@@ -213,6 +210,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     rates_record,
     read_heldout,
     read_summaries,
+    series_run,
     summaries_record,
 )
 from continuum_swr_replay.runs.io import sha256_file
@@ -684,7 +682,7 @@ def read_summary_inputs(
     run_dir: Path, rates_dir: Path | None, heldout: Path
 ) -> dict[str, pd.DataFrame]:
     """The second page's tables: :data:`TABLES` of the run ``run_dir``
-    (``series_comparison.series_run``), the current arm's curves
+    (``series_run_reader.series_run``), the current arm's curves
     (``content_series_panels.CURRENT_ARM_CURVES``) when the run has them,
     :data:`RATE_TABLES` from ``rates_dir`` (None: the run), the checks
     summary's calibration (refused when partial) and the held-out gains and

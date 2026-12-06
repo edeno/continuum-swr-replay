@@ -193,7 +193,7 @@ two.
 
 Inside `behavior/`, the top-level modules do not import `covariates/`; inside
 `replay_models/`, `rate/`, `content/` and `mpfc/` do not import each
-other, and the top-level modules (`series_form.py`, `series_readings.py`,
+other, and the top-level modules (`series_form.py`, `series_readings.py`, `observed_cells.py`,
 `series_comparison.py`, `series_run_reader.py`, `series_runner.py`, `series_io.py` (the
 store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
@@ -234,7 +234,8 @@ Three tiers:
 
 1. **Result DATA** (`.parquet`/`.pkl`/`.nc`, gitignored) under the data root,
    `paths.processed_data_dir()` (`$CSR_PROCESSED_DATA_DIR` when set, else the checkout's
-   `Processed-Data/`). Code spells each location through `continuum_swr_replay.paths`
+   `Processed-Data/`; the checkout is `paths.repository_root()`, see the development
+   guide's convention 8). Code spells each location through `continuum_swr_replay.paths`
    (`replay_content_dir()`, `table_path(name, root)`), not
    inline. How the tables are stored and read is in
    [data-lineage.md](data-lineage.md).

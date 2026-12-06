@@ -135,7 +135,6 @@ Examples
 """
 
 from collections.abc import Mapping
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -143,9 +142,6 @@ import xarray as xr
 from non_local_detector.environment import Environment
 from scipy.stats import zscore
 
-from continuum_swr_replay.analysis.event_definition.analyzed_time import (
-    read_dot_with_swr_source,
-)
 from continuum_swr_replay.analysis.event_definition.epoch_normalizers import (
     run_speed_baseline as epoch_run_speed_baseline,
 )
@@ -157,11 +153,8 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
     event_strict_overlap_keys,
     get_overlap_times,
-    nonlocal_probability,
     nonlocal_state_probability,
 )
-from continuum_swr_replay.data_loaders.epoch_register import analyzed_decode_files
-from continuum_swr_replay.decoding.files import data_over_time_suffix
 from continuum_swr_replay.decoding.identifiers import parse_nwb_filename
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
@@ -532,43 +525,6 @@ def get_data_over_time(
     return pd.concat((data_over_time, data["position_info"]), axis=1), posterior
 
 
-def load_data_over_time(data_dir: Path) -> pd.DataFrame:
-    """Load and concatenate the analyzed epochs' NonLocal processed data.
-
-    This loads data from the 4-state NonLocal detector only.
-
-    The epochs are the epoch register's analyzed ones
-    (``epoch_register.analyzed_decode_files``), never a glob of `data_dir`, so a
-    pending or excluded epoch's decode there is not read. Each is read through
-    the SWR source (``analyzed_time.read_dot_with_swr_source``): ``SWR_event`` is
-    the direct Kay inventory's labels, not the decode's stored ripples.
-
-    Parameters
-    ----------
-    data_dir : Path
-        Directory containing the ``{epoch_id}_80_data_over_time.pkl`` files.
-
-    Returns
-    -------
-    pd.DataFrame
-        Concatenated data with derived Non-Local_prob and distance columns,
-        and the source's ``SWR_event`` and ``swr_observed``.
-
-    Raises
-    ------
-    FileNotFoundError
-        If an analyzed epoch's file is not in `data_dir`.
-    SwrSourceError
-        If the SWR source cannot serve an analyzed epoch.
-
-    """
-    files = analyzed_decode_files(data_dir, data_over_time_suffix(), require_all=True)
-    data_over_time = pd.concat([read_dot_with_swr_source(p) for p in files])
-    data_over_time["Non-Local_prob"] = nonlocal_probability(data_over_time)
-    data_over_time["distance"] = np.abs(data_over_time["ahead_behind_distance"])
-    return data_over_time
-
-
 def get_event_types(
     data_over_time: pd.DataFrame,
     event_col: str = "non_local_event",
@@ -586,7 +542,7 @@ def get_event_types(
     data_over_time : pd.DataFrame
         Aggregated data with ``event_col``, ``SWR_event``,
         ``MUA_event``, and ``head_speed`` columns, read through the SWR
-        source (``load_data_over_time``): its labels already hold only
+        source (``analyzed_time.read_dot_with_swr_source``): its labels already hold only
         events the whole-event speed rule admits, and its Non-Local labels
         meet the probability contract.
     event_col : str, optional

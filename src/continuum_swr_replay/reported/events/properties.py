@@ -18,7 +18,7 @@ from continuum_swr_replay.analysis.event_properties.property_contrast import (
     MAX_NAN_REPLICATE_SHARE,
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     RUN_GROUPS,
@@ -273,7 +273,7 @@ def _class_median_values(
 
 
 def hpd_tight_values(events: pd.DataFrame, source: str) -> list[Value]:
-    """Question 2d.5 and the posterior-spread panel of Figure 2's supplement (S2k):
+    """Question 2d.5 and the posterior-spread panel of Figure 2's supplement (S2l):
     the share of each class's events with a tight posterior, HPD coverage below
     ``event_statistics.HPD_TIGHT_CM``
     (``event_statistics.hpd_tight_share_statistics``), the animals in which the
@@ -609,8 +609,8 @@ def add_properties(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        files_record("*.parquet", extra_paths, ROOT_DIR),
-        file_record(inputs.event_start_rest_theta / "manifest.json", ROOT_DIR),
+        files_record("*.parquet", extra_paths, repository_root()),
+        file_record(inputs.event_start_rest_theta / "manifest.json", repository_root()),
     ]
     speed_paths = analyzed_epoch_files(inputs.event_speed)
     events_with_speed = with_event_speed(events, speed_paths)
@@ -629,8 +629,8 @@ def add_properties(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        files_record("*.parquet", speed_paths, ROOT_DIR),
-        file_record(inputs.event_speed / "manifest.json", ROOT_DIR),
+        files_record("*.parquet", speed_paths, repository_root()),
+        file_record(inputs.event_speed / "manifest.json", repository_root()),
     ]
     intervals = pd.read_csv(inputs.property_bootstrap / "intervals.csv", index_col=0)
     summary.add(
@@ -648,6 +648,6 @@ def add_properties(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        file_record(inputs.property_bootstrap / name, ROOT_DIR)
+        file_record(inputs.property_bootstrap / name, repository_root())
         for name in ("intervals.csv", "manifest.json")
     ]

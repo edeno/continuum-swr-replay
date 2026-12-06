@@ -26,7 +26,7 @@ from continuum_swr_replay.reported.events.restriction import (
 from continuum_swr_replay.reported.events.signals import gamma_db_values
 from continuum_swr_replay.reported.values import Value, pend
 from continuum_swr_replay.runs.staleness import event_table_staleness
-from tests.reported.events.test_reported_events_values import (
+from tests.support._events_values import (
     _restriction_windows,
     step_fits,
 )

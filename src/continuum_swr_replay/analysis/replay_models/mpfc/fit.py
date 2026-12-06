@@ -43,12 +43,14 @@ from continuum_swr_replay.analysis.regression.record import FitRecord, PenaltySe
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
-from continuum_swr_replay.analysis.regression.responses import (
+from continuum_swr_replay.analysis.regression.response_start import (
     INITIAL_START,
     INTERLEAVED_SEARCH,
     NESTED_SEARCH,
     PER_RESPONSE_CHOICE,
     POOLED_CHOICE,
+)
+from continuum_swr_replay.analysis.regression.responses import (
     Inactive,
     KeptChunks,
     fit_responses,
@@ -79,10 +81,10 @@ __all__ = [
 GRID_SUBSET = 16
 
 #: ``fit_day(choice=PER_CELL)``, the default: each cell chooses its own log
-#: penalties by its own REML (``responses.PER_RESPONSE_CHOICE``).
+#: penalties by its own REML (``response_start.PER_RESPONSE_CHOICE``).
 PER_CELL = PER_RESPONSE_CHOICE
 #: ``fit_day(choice=POOLED)``: one log penalty per block for the day, by REML
-#: pooled over its cells (``responses.POOLED_CHOICE``).
+#: pooled over its cells (``response_start.POOLED_CHOICE``).
 POOLED = POOLED_CHOICE
 
 #: The status of a cell not given to the fitter: its own columns are zero on

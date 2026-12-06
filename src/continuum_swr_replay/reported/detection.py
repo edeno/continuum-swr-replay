@@ -61,10 +61,10 @@ from continuum_swr_replay.analysis.detector_comparison.heldout_sweep import (
     TILING_FOLDS,
 )
 from continuum_swr_replay.paths import (
-    ROOT_DIR,
     STATE_EVIDENCE_DIR,
     memoryless_root,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.pinned_runs import MEMORYLESS_PILOT_RUN, STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.formatting import format_number, milliseconds
@@ -102,14 +102,15 @@ class DetectionInputs:
 
 def default_inputs() -> DetectionInputs:
     pilot = memoryless_root() / MEMORYLESS_PILOT_RUN
+    sweeps = repository_root() / SWEEP_DIR
     return DetectionInputs(
         state_evidence_dir=processed_data_dir()
         / STATE_EVIDENCE_RUN
         / STATE_EVIDENCE_DIR,
-        sweep_summary=ROOT_DIR / SWEEP_DIR / "detection_sweep_summary.csv",
-        controls_summary=ROOT_DIR / SWEEP_DIR / "detection_controls_summary.csv",
-        heldout_summary=ROOT_DIR / SWEEP_DIR / "detection_heldout_summary.csv",
-        recording_numbers=ROOT_DIR / SWEEP_DIR / "memoryless_comparison_recording.json",
+        sweep_summary=sweeps / "detection_sweep_summary.csv",
+        controls_summary=sweeps / "detection_controls_summary.csv",
+        heldout_summary=sweeps / "detection_heldout_summary.csv",
+        recording_numbers=sweeps / "memoryless_comparison_recording.json",
         pilot_events=pilot / f"{MEMORYLESS_PILOT_EPOCH}_memoryless_events.parquet",
         pilot_manifest=pilot / "manifest.json",
     )
@@ -1158,8 +1159,8 @@ def summarize(inputs: DetectionInputs, produced_by: str) -> Summary:
         )
     )
     summary.inputs += [
-        file_record(bouts_path, ROOT_DIR),
-        file_record(manifest_path, ROOT_DIR),
+        file_record(bouts_path, repository_root()),
+        file_record(manifest_path, repository_root()),
     ]
 
     pilot_settings = read_manifest(inputs.pilot_manifest.parent)["settings"]
@@ -1172,8 +1173,8 @@ def summarize(inputs: DetectionInputs, produced_by: str) -> Summary:
         )
     )
     summary.inputs += [
-        file_record(inputs.pilot_events, ROOT_DIR),
-        file_record(inputs.pilot_manifest, ROOT_DIR),
+        file_record(inputs.pilot_events, repository_root()),
+        file_record(inputs.pilot_manifest, repository_root()),
     ]
 
     recording = json.loads(inputs.recording_numbers.read_text())
@@ -1184,7 +1185,7 @@ def summarize(inputs: DetectionInputs, produced_by: str) -> Summary:
             f"{recording['git_commit']})",
         )
     )
-    summary.inputs.append(file_record(inputs.recording_numbers, ROOT_DIR))
+    summary.inputs.append(file_record(inputs.recording_numbers, repository_root()))
 
     for path, build, script in (
         (inputs.sweep_summary, sweep_values, "detection/sweep_memoryless_detection.py"),
@@ -1200,5 +1201,5 @@ def summarize(inputs: DetectionInputs, produced_by: str) -> Summary:
         ),
     ):
         summary.add(*build(pd.read_csv(path), f"{rel(path)} (scripts/{script})"))
-        summary.inputs.append(file_record(path, ROOT_DIR))
+        summary.inputs.append(file_record(path, repository_root()))
     return summary

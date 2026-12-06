@@ -78,9 +78,8 @@ from continuum_swr_replay.data_loaders.constants import (
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import content_cohort as cc
+from .. import observed_cells, visit_covariates
 from .. import series_form as sf
-from .. import series_readings as sr
-from .. import visit_covariates
 from .. import visit_influence as vi
 from . import design as content_design
 from . import fit as content_fit
@@ -1134,14 +1133,14 @@ def summarize_successive_overlap(overlaps: pd.DataFrame) -> pd.DataFrame:
     its t interval (``shared_statistics.animal_mean_interval``), their number
     (``n_animals_with_value``) and the pairs summed over the animals."""
     out = []
-    for entry, rows in sr.cells_over_animals(
+    for entry, rows in observed_cells.cells_over_animals(
         overlaps, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
     ):
         summary = animal_mean_interval(rows["difference"])
         out.append(
             {
                 **entry,
-                **sr.interval_columns(summary, "difference"),
+                **observed_cells.interval_columns(summary, "difference"),
                 "n_animals_with_value": int(np.isfinite(rows["difference"]).sum()),
                 "n_pairs": int(rows["n_pairs"].sum()),
             }

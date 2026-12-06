@@ -44,7 +44,7 @@ Analysis of decoded posterior distributions.
 
 Quality metrics for hippocampal decoding analysis.
 
-`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `calibration_curve_statistics`, `animal_distance_by_local_probability`, `session_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
+`compute_local_decoding_error`, `local_decoding_error_statistics`, `compute_state_fraction_during_movement`, `compute_calibration_curve`, `animal_distance_by_local_probability`, `session_state_fractions`, `animal_state_fractions`, `state_fraction_statistics`, `session_decoder_quality`
 
 ### `src/continuum_swr_replay/analysis/detection/artifacts/detect.py`
 
@@ -80,7 +80,7 @@ What the replay detection runners read from a saved HPC decode and from each oth
 
 The paper's non-local event detector applied to a decode, on one time-indexed frame.
 
-`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `load_data_over_time`, `get_event_types`
+`theta_power_zscore`, `validate_required_session_data_keys`, `validate_results_position_time_alignment`, `validate_dot_event_contract`, `get_data_over_time`, `get_event_types`
 
 ### `src/continuum_swr_replay/analysis/detection/observed_stretches.py`
 
@@ -190,6 +190,12 @@ Per-bin facts of a decode: the spikes of each bin, whether it is inside a well v
 
 `require_swr_observed`, `decoder_bin_spike_counts`, `bin_facts`
 
+### `src/continuum_swr_replay/analysis/event_evidence/epoch_folds.py`
+
+The cross-validation folds of an epoch's decode: whole trials balanced by destination well, each fold's encoding training bins outside it and its margin, and the check that no fold's encoding trains on its own bins.
+
+`fold_blocks`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_events.py`
 
 Non-local events chosen from held-out data: the canonical event rule applied to the fold fit's held-out state probabilities.
@@ -212,7 +218,7 @@ Spike likelihood at decoded and actual positions, over each whole non-local even
 
 Is the non-local activity of rest the activity of sharp-wave ripples? Three decoders that differ only in when the non-local states may be occupied, scored by how well each predicts each bin's spikes.
 
-`score_columns`, `table_models`, `table_score_columns`, `table_contrasts`, `bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan`
+`bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/participation.py`
 
@@ -225,6 +231,12 @@ Tetrode participation and spike rate of non-local events, against Local rest.
 What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
 
 `configure_logging`, `event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+
+### `src/continuum_swr_replay/analysis/event_evidence/restriction_contrasts.py`
+
+The restriction decoders' models and contrasts, and the sums of a restriction run's per-bin scores.
+
+`score_columns`, `table_models`, `table_score_columns`, `table_contrasts`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/restriction_totals.py`
 
@@ -260,7 +272,7 @@ One epoch's spike-evidence metrics: its sampled events, each scored.
 
 Held-out tetrode score of each non-local event: does the rest of the population's position estimate predict a tetrode left out of the decoder better than local coding does?
 
-`fold_blocks`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling`, `FoldTerms`, `fold_terms`, `state_log_likelihood`, `spatial_distribution`, `predictive_log_score`, `hpd_lengths`, `rate_terms`, `spike_information`, `reference_settings`, `null_donors`, `null_pairs`, `window_rows`, `window_sums`, `heldout_terms`, `holdout_scores`, `require_run_columns`, `window_scores`, `holdout_statistics`
+`FoldTerms`, `fold_terms`, `state_log_likelihood`, `spatial_distribution`, `predictive_log_score`, `hpd_lengths`, `rate_terms`, `spike_information`, `reference_settings`, `null_donors`, `null_pairs`, `window_rows`, `window_sums`, `heldout_terms`, `holdout_scores`, `require_run_columns`, `window_scores`, `holdout_statistics`
 
 ### `src/continuum_swr_replay/analysis/event_properties/brain_state_reference.py`
 
@@ -302,7 +314,7 @@ The readers of the per-epoch measurements checked against the decodes: the brain
 
 Analysis functions for manipulating and characterizing detected events.
 
-`get_event_start_end_times`, `get_event_durations_ms`
+`get_event_start_end_times`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_speed.py`
 
@@ -368,7 +380,7 @@ Ripple power and MUA of confident Local time against confident non-local time.
 
 Event-triggered analysis: signal windows around events, and their averages.
 
-`get_signal_windows`, `compute_triggered_average_curves`, `triggered_windows`, `epoch_labels`, `animal_quartiles`, `animal_balanced_quartiles`, `lag_column`, `frame_event_counts`, `event_start_windows`, `epoch_trigger_windows`, `stored_windows_of`, `stored_triggered_curves`, `stored_animal_window_medians`, `stored_no_spike_trace`
+`get_signal_windows`, `triggered_windows`, `epoch_labels`, `animal_quartiles`, `animal_balanced_quartiles`, `lag_column`, `frame_event_counts`, `event_start_windows`, `epoch_trigger_windows`, `stored_windows_of`, `stored_triggered_curves`, `stored_animal_window_medians`, `stored_no_spike_trace`
 
 ### `src/continuum_swr_replay/analysis/event_tables/_common.py`
 
@@ -670,11 +682,17 @@ The entry of the many-responses fitter: one log penalty per block, by REML poole
 
 `select_response_penalties`
 
+### `src/continuum_swr_replay/analysis/regression/response_start.py`
+
+The options and the start of the many-responses penalty search: the names of :func:`.response_search.select_response_penalties`' starts, searches and choices, the start values (mgcv's ``initial.sp`` per response: :func:`weighted_diagonals`, :func:`initial_penalties`), the responses of the grid (:func:`grid_responses`), the screen of every response at one point (:func:`screen`, :func:`continued`, :func:`sorted_by_fit`) and the pooled choice's result (:func:`pooled_result`).
+
+`weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
+
 ### `src/continuum_swr_replay/analysis/regression/responses.py`
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`, `weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 
@@ -950,13 +968,13 @@ Measure each epoch's non-local detector exposure, and its part inside the well v
 
 Report one event features run: its features per session and per animal.
 
-`write_report`, `main`
+`report_figure_root`, `write_report`, `main`
 
 ### `scripts/detector_comparison/report_inventory_comparison.py`
 
 Report one inventory comparison run: its counts per session and per animal.
 
-`write_report`, `main`
+`report_figure_root`, `write_report`, `main`
 
 ### `scripts/detector_comparison/run_event_features.py`
 
@@ -980,7 +998,7 @@ Does each detector's content reproduce in cells it never saw?
 
 Spike-evidence reality analysis for non-SWR non-local events.
 
-`find_sessions`, `main`
+`find_sessions`, `epoch_environment`, `epoch_log_path`, `batch_settings`, `epoch_arguments`, `run_epoch_process`, `score_epoch`, `run_batch`, `main`
 
 ### `scripts/event_evidence/detect_heldout_events.py`
 
@@ -1496,6 +1514,12 @@ Synthetic recording days for the mPFC series' tests and its check against mgcv (
 
 `day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
 
+### `src/continuum_swr_replay/analysis/replay_models/observed_cells.py`
+
+The observed cells of the visit clocks, nothing fitted: the cohort's bins binned into cells of the arrival and leaving clocks and reward states, each animal's totals and rates in a cell, and the helpers that walk a table of one row per animal and cell.
+
+`cells_over_animals`, `interval_columns`, `animals_without`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/checks.py`
 
 The goodness-of-fit checks of a fitted model of the visit rate series.
@@ -1608,7 +1632,7 @@ The collinearity gate of the rate series: the covariates alone, before a fit.
 
 The held-out comparison of a series' models: one harness for every family.
 
-`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `only_heldout_dir`, `series_run`, `select_terms`
+`own_terms`, `with_needing`, `left_out`, `drop_one`, `adjusted_pair`, `group_models`, `Comparison`, `series_comparisons`, `variant_comparisons`, `group_comparison`, `check_penalties`, `HeldoutSettings`, `visit_folds`, `session_folds`, `Scored`, `GainColumns`, `terms_left_out`, `HeldoutFamily`, `fold_fit`, `fold_rows`, `heldout_scores`, `heldout_fold_scores`, `refuse_models_never_fitted`, `refused_fold_fits`, `heldout_gains`, `gain_summary`, `day_spread`, `select_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_form.py`
 
@@ -1626,13 +1650,13 @@ A stored fit of a model series, whatever its family: one file, a header and the 
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
+`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
 The one reader of a model series run (rate, content and mPFC): the figures (Figures 3 to 7, the supplements S4 and S5) and the summary builders (``reported/behavior``, ``reported/mpfc``) read a run's stored tables through it, so that a figure and the numbers it shows refuse the same runs.
 
-`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`
+`read_summaries`, `read_heldout_scores`, `check_same_fits`, `check_complete`, `figure_record`, `summaries_record`, `rates_record`, `heldout_record`, `read_heldout`, `heldout_files_record`, `only_heldout_dir`, `series_run`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_runner.py`
 

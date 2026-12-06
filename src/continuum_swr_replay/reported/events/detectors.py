@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
-from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.reported.events.common import (
     DETECTOR_SUBSET,
     LEFT_OUT_SUBSET,
@@ -573,7 +573,7 @@ def add_detectors(reads: SummaryReads) -> None:
                 behavioral_context_cache_path({"session_id": identifier})
                 for identifier in run_epochs
             ],
-            ROOT_DIR,
+            repository_root(),
             "each epoch's well visits",
         )
     )
@@ -600,20 +600,24 @@ def add_detectors(reads: SummaryReads) -> None:
         )
     )
     summary.inputs += [
-        file_record(folder / name, ROOT_DIR)
+        file_record(folder / name, repository_root())
         for name in ("exposure.parquet", "manifest.json")
     ]
 
     # the run's tables are read, and so recorded, for the epochs its manifest marks ok
     def run_tables(name: str) -> dict[str, object]:
-        return files_record(f"*_{name}.parquet", ok_table_paths(run, name), ROOT_DIR)
+        return files_record(
+            f"*_{name}.parquet", ok_table_paths(run, name), repository_root()
+        )
 
     summary.inputs += [
         run_tables("features"),
-        file_record(inventory_dir / "manifest.json", ROOT_DIR),
+        file_record(inventory_dir / "manifest.json", repository_root()),
         *(
             files_record(
-                f"*_{name}.parquet", ok_table_paths(inventory_dir, name), ROOT_DIR
+                f"*_{name}.parquet",
+                ok_table_paths(inventory_dir, name),
+                repository_root(),
             )
             for name in nonlocal_comparison.INVENTORY_TABLES
         ),
@@ -621,5 +625,5 @@ def add_detectors(reads: SummaryReads) -> None:
     summary.inputs += [
         run_tables("state_shares"),
         run_tables("pair_membership"),
-        file_record(directional_path, ROOT_DIR),
+        file_record(directional_path, repository_root()),
     ]

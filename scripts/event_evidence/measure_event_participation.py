@@ -82,11 +82,12 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import sample_step
-from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD, ROOT_DIR
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import (
     EVENT_PARTICIPATION_DIR,
     PARTICIPATION_NAME,
     processed_data_dir,
+    repository_root,
 )
 from continuum_swr_replay.runs.io import output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
@@ -222,7 +223,7 @@ def main(argv: list[str] | None = None) -> None:
     every_epoch = event_table_epochs(read_swr_table(event_table), str(event_table))
     header = {
         "produced_by": PRODUCED_BY,
-        "provenance": provenance_record(ROOT_DIR),
+        "provenance": provenance_record(repository_root()),
         "settings": {
             "seed": SEED,
             "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
