@@ -35,6 +35,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
@@ -51,7 +52,6 @@ from continuum_swr_replay.paths import (
     STATE_EVIDENCE_DIR,
     processed_data_dir,
 )
-from continuum_swr_replay.pinned_runs import STATE_EVIDENCE_RUN
 from continuum_swr_replay.runs.io import (
     analyzed_run_epochs,
     read_manifest,
@@ -102,7 +102,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--run-dir",
         type=Path,
         help=f"a run_state_evidence.py output (default: Processed-Data/"
-        f"{STATE_EVIDENCE_RUN}/{STATE_EVIDENCE_DIR})",
+        f"{pinned_runs.STATE_EVIDENCE_RUN}/{STATE_EVIDENCE_DIR})",
     )
     parser.add_argument(
         "--output-dir",
@@ -111,7 +111,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     )
     args = parser.parse_args(argv)
     run_dir = (
-        args.run_dir or processed_data_dir() / STATE_EVIDENCE_RUN / STATE_EVIDENCE_DIR
+        args.run_dir
+        or processed_data_dir() / pinned_runs.STATE_EVIDENCE_RUN / STATE_EVIDENCE_DIR
     )
     epochs = analyzed_run_epochs(read_manifest(run_dir), str(run_dir))
     tables, counts = zip(*(epoch_windows(run_dir, e) for e in epochs), strict=True)

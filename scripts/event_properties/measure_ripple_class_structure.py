@@ -52,6 +52,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.constants import REMOTE_CM
 from continuum_swr_replay.analysis.detector_comparison import (
     inventory_run,
@@ -86,7 +87,6 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
-from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     files_sha256,
     ok_table_paths,
@@ -196,7 +196,7 @@ def load_events() -> tuple[pd.DataFrame, dict[str, Any]]:
 
     criterion_paths = sorted((out_dir() / "criterion").glob("*.parquet"))
     criterion = pd.concat(map(pd.read_parquet, criterion_paths), ignore_index=True)
-    run = event_features_root() / STATE_SPACE_FEATURES_RUN
+    run = event_features_root() / pinned_runs.STATE_SPACE_FEATURES_RUN
     feature_paths = ok_table_paths(run, "features")
     features = pd.concat(
         (
@@ -269,7 +269,7 @@ def load_events() -> tuple[pd.DataFrame, dict[str, Any]]:
     inputs = {
         "event_table": {"path": str(event_table), "sha256": sha256_file(event_table)},
         "event_features_run": {
-            "run": STATE_SPACE_FEATURES_RUN,
+            "run": pinned_runs.STATE_SPACE_FEATURES_RUN,
             "n_files": len(feature_paths),
             "sha256": files_sha256(feature_paths),
         },

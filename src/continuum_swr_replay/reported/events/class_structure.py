@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_properties import (
     event_statistics,
     nonlocal_by_signal,
@@ -18,7 +19,6 @@ from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from continuum_swr_replay.paths import repository_root
-from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
@@ -426,7 +426,7 @@ def add_class_structure(
     names = ("distribution.csv", "step_fits.csv", "manifest.json")
     source = (
         f"{rel(folder)} (scripts/event_properties/measure_ripple_class_structure.py: the "
-        f"event table, event features run {STATE_SPACE_FEATURES_RUN}, the decode frames "
+        f"event table, event features run {pinned_runs.STATE_SPACE_FEATURES_RUN}, the decode frames "
         "and the spike-evidence run)"
     )
     class_stale = (
