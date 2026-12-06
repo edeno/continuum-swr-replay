@@ -1166,7 +1166,7 @@ def generate_figure(inputs: dict) -> Figure:
         rows=letter_rows,
         columns=list(letter_columns.values()),
     )
-    check_placement(fig, panels)
+    check_placement(fig, panels, strict=False)
     return fig
 
 

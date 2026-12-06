@@ -417,16 +417,16 @@ def lazy(module: str, name: str) -> Callable:
     return call
 
 
-def stage_scripts(folder: str, series: str) -> dict[str, str]:
+def stage_scripts(series: str) -> dict[str, str]:
     """A family's stage -> script table of the runner's three scripts:
-    ``scripts/replay_models/<folder>/{fit,read,assess}_<series>_series.py``."""
+    ``scripts/replay_models/<series>/{fit,read,assess}_<series>_series.py``."""
     by_script = {
         "fit": ("cohort", "fit"),
         "read": ("read", "rates", "summarize"),
         "assess": ("heldout", "heldout_summary", "checks", "checks_summary"),
     }
     return {
-        stage: f"scripts/replay_models/{folder}/{verb}_{series}_series.py"
+        stage: f"scripts/replay_models/{series}/{verb}_{series}_series.py"
         for verb, stages in by_script.items()
         for stage in stages
     }

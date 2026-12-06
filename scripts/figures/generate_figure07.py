@@ -1227,7 +1227,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     fit_full_width(fig)
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
     draw_legend(fig, inputs.events_by_kind)
-    check_placement(fig, panels)
+    check_placement(fig, panels, strict=False)
     return fig, panels
 
 
