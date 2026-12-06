@@ -65,6 +65,10 @@ reported as a plain edge rather than as an ``ImportError`` from a cycle:
 - ``shared_statistics_imports_nothing_from_the_package``:
   ``analysis.shared_statistics`` imports no module of the package.
 - ``no_package_cycles``: the package graph is acyclic.
+- ``no_module_cycles``: the module graph is acyclic, so a cycle between the
+  modules of one package, which the package graph cannot see, is reported
+  too. An import inside an ``if TYPE_CHECKING:`` block does not count here:
+  it never runs.
 
 Imports inside functions count: a function-local import is how a cycle is
 usually hidden, and it is still a dependency.
@@ -139,6 +143,30 @@ def _cycle_edges(graph: dict[str, set[str]]) -> set[tuple[str, str]]:
         cycle = error.args[1]
         return set(zip(cycle[1:], cycle[:-1], strict=True))
     return set()
+
+
+def module_cycle_edges(root: Path = SRC) -> set[tuple[str, str]]:
+    """Every ``(importer, imported)`` module edge that lies on a cycle of the
+    module graph within ``root``, without the ``TYPE_CHECKING`` imports."""
+    index = module_index(root)
+    graph: dict[str, set[str]] = {m: set() for m in index}
+    for importer, imported in module_edges(root, runtime=True):
+        if imported in index:
+            graph[importer].add(imported)
+
+    def reach(start: str) -> set[str]:
+        seen: set[str] = set()
+        stack = list(graph[start])
+        while stack:
+            node = stack.pop()
+            if node not in seen:
+                seen.add(node)
+                stack.extend(graph[node])
+        return seen
+
+    reachable = {m: reach(m) for m in graph}
+    # An edge a -> b closes a cycle exactly when b leads back to a.
+    return {(a, b) for a in graph for b in graph[a] if a in reachable[b]}
 
 
 def _starts_with(module: str, *prefixes: str) -> bool:
@@ -272,6 +300,7 @@ def rule_violations(root: Path = SRC) -> dict[str, set[tuple[str, str]]]:
             (a, b) for a, b in edges if a == "analysis.shared_statistics" and b in index
         },
         "no_package_cycles": _cycle_edges(package_graph(root)),
+        "no_module_cycles": module_cycle_edges(root),
     }
 
 
@@ -353,6 +382,33 @@ def test_graph_rules_see_function_local_imports_and_cycles(tmp_path: Path) -> No
     }
     assert found["src_imports_no_scripts"] == {("analysis.beta.b", "scripts.qa.tool")}
     assert found["foundation_imports_only_foundation"] == {("parameters", "driver")}
+
+
+def test_module_cycle_rule_sees_a_cycle_inside_one_package(tmp_path: Path) -> None:
+    """Two modules of one package that import each other, one of them inside
+    a function, are a module cycle, though the package graph has no edge; an
+    import under ``if TYPE_CHECKING:`` closes no cycle, and a module that only
+    imports one of them is not on it."""
+    root = tmp_path / "continuum_swr_replay"
+    (root / "analysis" / "alpha").mkdir(parents=True)
+    for init in (root, root / "analysis", root / "analysis" / "alpha"):
+        (init / "__init__.py").write_text("")
+    alpha = root / "analysis" / "alpha"
+    (alpha / "low.py").write_text(
+        "from typing import TYPE_CHECKING\n"
+        "if TYPE_CHECKING:\n    from .typed import T\n"
+        "def f():\n    from .high import g\n"
+    )
+    (alpha / "high.py").write_text("from .low import f\n")
+    (alpha / "typed.py").write_text("from .low import f\n")
+    (alpha / "user.py").write_text("from .high import g\n")
+
+    found = rule_violations(root)
+    assert found["no_package_cycles"] == set()
+    assert found["no_module_cycles"] == {
+        ("analysis.alpha.low", "analysis.alpha.high"),
+        ("analysis.alpha.high", "analysis.alpha.low"),
+    }
 
 
 def test_regression_rule_sees_a_task_import(tmp_path: Path) -> None:

@@ -27,7 +27,7 @@ gam(n_spikes ~ <terms> + offset(log(row length)), family = poisson)   # per cell
 - One fit per cell and recording day, each epoch with its own baseline (`session`). The cells of a day
   share one design; each cell chooses the smoothness of every curve of its model (the clocks, each kernel,
   the own history) by its own REML, and keeps its own coefficients (`fit_day(choice="per_response")`, the
-  default; `regression.responses.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
+  default; `regression.response_search.select_response_penalties(choice="per_response")`): `DayFit.rho` has one
   row of log penalties per cell. The project lead's decision (2026-12-02, replacing the choice pooled over
   the day's cells): a kernel is held at zero at both ends, so its penalty pulls the whole kernel to zero,
   and under the pooled choice the cells with no response set the day's value; on a simulated day of 10

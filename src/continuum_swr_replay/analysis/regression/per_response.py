@@ -1,5 +1,5 @@
 """Each response's own log penalties, chosen by its own REML, on one shared
-design (:func:`.responses.select_response_penalties` with
+design (:func:`.response_search.select_response_penalties` with
 ``choice="per_response"``).
 
 Response ``b`` has its own vector of log penalties ``rho_b`` (shape ``(m,)``)
@@ -843,7 +843,7 @@ def select_per_response(
     finish: bool,
     control: InterleavedControl | None,
 ) -> PerResponseFit:
-    """The per-response choice (:func:`.responses.select_response_penalties`
+    """The per-response choice (:func:`.response_search.select_response_penalties`
     with ``choice="per_response"``); ``start`` is ``"initial"``, one vector of
     log penalties (shape ``(m,)``) or one per response (shape ``(B, m)``), in
     which a NaN entry is that response's mgcv starting value for the block.

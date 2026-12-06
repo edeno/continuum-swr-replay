@@ -15,6 +15,7 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `newton.py` | the penalized Newton fit at fixed penalty strengths: a host loop around a JAX iteration kernel |
 | `reml.py` | the REML score with exact derivatives, pooled over sessions, and the penalty search (the score at a fit, `A^-1` and the edf in JAX) |
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
+| `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
 | `terms.py` | the model terms, the design they build on the pooled rows (a smooth's constraint on those rows), the names of terms and coefficients, the standardization and the design check |
 | `collinearity.py` | how well the other terms explain each term, on the weighted design |
@@ -843,7 +844,7 @@ softmax are refused.
   response's `NewtonFit`, its covariance `A^-1`, its edf per block and in all, and its
   REML score at those penalties (`ResponseFits`).
 - `select_response_penalties(lik, X, Y, aux, blocks, *, own_block, n_own, held, start,
-  response_chunk, row_chunk)` chooses one log penalty per block by REML pooled over the
+  response_chunk, row_chunk)` (in `response_search.py`) chooses one log penalty per block by REML pooled over the
   responses, the sum of their Laplace scores, each response with its own coefficients. It
   is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
   (from `start`, without the grid) with each response a session of design `[X | Z_b]`:

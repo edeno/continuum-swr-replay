@@ -1411,3 +1411,16 @@ whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leav
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
 `phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
+
+## The many-responses entry above its searches, 2026-12-05
+
+`responses.py` imported `per_response.py` and `interleaved.py` inside `select_response_penalties`,
+and both import `responses.py`: a module cycle inside `analysis/regression/`, which the package rule
+of `tests/repository/test_import_layering.py` could not see (its rule `no_module_cycles` now does).
+The entry moved whole into a new module above the three, so `responses.py` imports neither; its two
+function-local imports became the new module's imports. Paths are under
+`src/continuum_swr_replay/analysis/regression/`. Branch `regression-cycle`.
+
+| Old place | New place |
+|---|---|
+| `responses.select_response_penalties` (moved) | `response_search.select_response_penalties` |

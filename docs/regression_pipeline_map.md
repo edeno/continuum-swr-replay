@@ -582,7 +582,7 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 ### `src/continuum_swr_replay/analysis/regression/per_response.py`
 
-Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.responses.select_response_penalties` with ``choice="per_response"``).
+Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.response_search.select_response_penalties` with ``choice="per_response"``).
 
 `PerResponseInterleaved`, `PerResponseFit`, `select_per_response`, `fit_each_response`
 
@@ -604,11 +604,17 @@ Penalty strengths by restricted maximum likelihood (REML), with exact derivative
 
 `PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
 
+### `src/continuum_swr_replay/analysis/regression/response_search.py`
+
+The entry of the many-responses fitter: one log penalty per block, by REML pooled over the responses, or each response its own, by the nested or the interleaved search.
+
+`select_response_penalties`
+
 ### `src/continuum_swr_replay/analysis/regression/responses.py`
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`, `select_response_penalties`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 

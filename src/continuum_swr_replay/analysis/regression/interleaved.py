@@ -1,7 +1,7 @@
 """The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with
 ``Sl.fitChol``), pooled over many responses on one design.
 
-:func:`.responses.select_response_penalties` with ``search="interleaved"``
+:func:`.response_search.select_response_penalties` with ``search="interleaved"``
 runs it. Each iteration makes ONE pass over the rows: at each response's
 current coefficients it forms ``H_b = D_b' W_b D_b`` and the score ``g_b``
 (``D_b = [X | Z_b]``; :func:`.responses._information_and_score`, the pass a

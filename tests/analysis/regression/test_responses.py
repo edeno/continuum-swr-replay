@@ -39,9 +39,11 @@ from continuum_swr_replay.analysis.regression.reml import (
     refine_penalties,
     select_penalties,
 )
+from continuum_swr_replay.analysis.regression.response_search import (
+    select_response_penalties,
+)
 from continuum_swr_replay.analysis.regression.responses import (
     fit_responses,
-    select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import in_float64
 
