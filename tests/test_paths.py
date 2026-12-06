@@ -237,3 +237,19 @@ def test_the_qvals_builder_writes_beside_the_other_canonical_tables(monkeypatch)
         "table": paths.table_path("qvals_table", root),
         "ref": root / "qvals_standardization_reference.json",
     }
+
+
+def test_all_lists_every_public_name_the_module_defines():
+    """``paths.__all__`` is the module's public names: none missing, none stale."""
+    tree = ast.parse(Path(paths.__file__).read_text())
+    defined = []
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            defined += [t.id for t in node.targets if isinstance(t, ast.Name)]
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            defined.append(node.target.id)
+        elif isinstance(node, ast.FunctionDef | ast.ClassDef):
+            defined.append(node.name)
+    public = {name for name in defined if not name.startswith("_")}
+    assert set(paths.__all__) == public
+    assert len(paths.__all__) == len(public)
