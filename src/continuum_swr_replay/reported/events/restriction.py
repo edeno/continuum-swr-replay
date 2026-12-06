@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     read_heldout_restriction,
     restriction_inputs_note,
 )
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     ALL_CONTRASTS,
     FAMILY_SUFFIX,
 )
@@ -96,7 +96,7 @@ def window_run_note_staleness(manifest: dict, what: str) -> str | None:
     )
 
 
-#: The three decoders of the restriction run (``nonlocal_restriction.MODELS``),
+#: The three decoders of the restriction run (``restriction_contrasts.MODELS``),
 #: in words.
 _RESTRICTION_MODELS = {
     "none": "the local-only decoder (Local and No-Spike states at every bin)",
@@ -108,7 +108,7 @@ _RESTRICTION_MODELS = {
 }
 
 
-#: The two score families (``nonlocal_restriction.FAMILY_SUFFIX``), in words.
+#: The two score families (``restriction_contrasts.FAMILY_SUFFIX``), in words.
 _RESTRICTION_SCORES = {
     "filter": "one-step-ahead (filter) predictive log score of each 2 ms bin's spikes",
     "two_sided": "two-sided predictive log score of each 2 ms bin's spikes (from "
@@ -929,7 +929,7 @@ def restriction_swr_allowed_values(
 
     Over the immobile time inside SWRs, outside SWRs and all of it inside a well
     visit (``restriction_totals.CONTRAST_TIMES``), each contrast of
-    ``nonlocal_restriction.SWR_ALLOWED_CONTRASTS`` per spike and per second, in
+    ``restriction_contrasts.SWR_ALLOWED_CONTRASTS`` per spike and per second, in
     both score families, with the statistic, interval and epoch counts of the
     gain inside SWRs (keys ``restriction_<time>_<contrast>...``); and the full
     minus the SWR-allowed decoder per spike over the bins outside SWRs of the

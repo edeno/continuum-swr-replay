@@ -114,11 +114,11 @@ def run_input(run_dir: Path) -> dict[str, str]:
 def restriction_bin_columns(path: Path, columns: Sequence[str]) -> list[str]:
     """``columns`` of a restriction run's per-bin table and the score columns
     of every other model the table holds
-    (``nonlocal_restriction.table_score_columns``): the fourth model's
+    (``restriction_contrasts.table_score_columns``): the fourth model's
     (``swr_allowed``) with the three's."""
     import pyarrow.parquet as pq
 
-    from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+    from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
         table_score_columns,
     )
 

@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     EpochInputs,
     trials_input,
@@ -115,7 +116,7 @@ def _scores() -> pd.DataFrame:
 
 def _record(**changes) -> dict:
     record = {"continuous_block_deviation": 1e-15, "n_in_swr": int(IN_SWR.sum())}
-    for model in nr.ALL_MODELS:
+    for model in rc.ALL_MODELS:
         record |= {
             f"filter_identity_deviation_{model}": 1e-7,
             f"marginal_log_likelihood_{model}": -12.0,
@@ -152,7 +153,7 @@ def patched(tmp_path, monkeypatch):
         },
     )
 
-    def run(frame, record, stored_dir=None, models=nr.MODELS):
+    def run(frame, record, stored_dir=None, models=rc.MODELS):
         loaded = {
             "spike_times": [np.array([100.001])],
             "marks": [np.ones((1, 4))],
@@ -218,13 +219,13 @@ def patched(tmp_path, monkeypatch):
                     -0.25
                 )
                 # what the run scored: its models only, the full table's order
-                kept = ["time", *nr.score_columns(models)]
+                kept = ["time", *rc.score_columns(models)]
                 scores = scores[
                     kept
                     + [
                         c
                         for c in scores
-                        if c not in kept and c not in nr.score_columns(nr.ALL_MODELS)
+                        if c not in kept and c not in rc.score_columns(rc.ALL_MODELS)
                     ]
                 ]
             return scores, {
@@ -396,20 +397,20 @@ def test_a_run_from_a_stored_fit_compares_with_and_adds_to_the_stored_run(
     tmp_path, patched
 ):
     stored = _stored_run(tmp_path, patched)
-    record, output = patched(_frame(), _record(), stored, nr.ALL_MODELS)
+    record, output = patched(_frame(), _record(), stored, rc.ALL_MODELS)
     assert record["status"] == "ok"
     assert (
-        record["models"] == list(nr.ALL_MODELS) and record["copied_from_stored"] == []
+        record["models"] == list(rc.ALL_MODELS) and record["copied_from_stored"] == []
     )
     # the stored full was moved by 0.001; the other scores are the same
     difference = record["folds"][0]["stored_score_difference"]
-    assert set(difference) == set(nr.SCORE_COLUMNS)
+    assert set(difference) == set(rc.SCORE_COLUMNS)
     assert difference["full"] == pytest.approx(0.001, rel=1e-3)
     assert difference["none"] == 0.0 and difference["full_two_sided"] == 0.0
     assert record["stored_score_difference_max"] == pytest.approx(0.001, rel=1e-3)
     # the new run's tables: the four models, in score_columns order
     bins = pd.read_parquet(output_path(EPOCH, output, NONLOCAL_RESTRICTION_BINS_NAME))
-    assert list(bins.columns[1:9]) == list(nr.score_columns(nr.ALL_MODELS))
+    assert list(bins.columns[1:9]) == list(rc.score_columns(rc.ALL_MODELS))
     sums = pd.read_parquet(output_path(EPOCH, output, NONLOCAL_RESTRICTION_NAME))
     assert sums.set_index("category").loc["immobile_in_swr", "swr_allowed"] == -0.5
     # the fit given was the stored one
@@ -430,24 +431,24 @@ def test_a_model_not_scored_again_is_copied_from_the_stored_run(tmp_path, patche
         "full_two_sided",
     }
     bins = pd.read_parquet(output_path(EPOCH, output, NONLOCAL_RESTRICTION_BINS_NAME))
-    assert list(bins.columns[1:9]) == list(nr.score_columns(nr.ALL_MODELS))
+    assert list(bins.columns[1:9]) == list(rc.score_columns(rc.ALL_MODELS))
     np.testing.assert_array_equal(bins["swr"], _scores()["swr"])
 
 
 def test_a_stored_record_of_other_inputs_is_refused(tmp_path, patched):
     stored = _stored_run(tmp_path, patched, margin_bins=499)
     with pytest.raises(ValueError, match="other inputs: \\['margin_bins'\\]"):
-        patched(_frame(), _record(), stored, nr.ALL_MODELS)
+        patched(_frame(), _record(), stored, rc.ALL_MODELS)
     path = stored / f"{EPOCH}_{NONLOCAL_RESTRICTION_NAME}.json"
     record = json.loads(path.read_text())
     record["margin_bins"] = 500
     record["epoch_inputs"]["detector"]["sha256"] = "another"
     path.write_text(json.dumps(record))
     with pytest.raises(ValueError, match="other inputs: \\['detector'\\]"):
-        patched(_frame(), _record(), stored, nr.ALL_MODELS)
+        patched(_frame(), _record(), stored, rc.ALL_MODELS)
     path.write_text(json.dumps(record | {"status": "failed_check"}))
     with pytest.raises(ValueError, match="no ok record"):
-        patched(_frame(), _record(), stored, nr.ALL_MODELS)
+        patched(_frame(), _record(), stored, rc.ALL_MODELS)
 
 
 def test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own(
@@ -475,13 +476,13 @@ def test_a_run_from_a_stored_fit_writes_only_into_a_folder_of_its_own(
     runner.main(arguments + ["--output-dir", str(tmp_path / "new")])
     assert gathered["output"] == tmp_path / "new"
     header = gathered["header"]
-    assert header["settings"]["models"] == list(nr.ALL_MODELS)
+    assert header["settings"]["models"] == list(rc.ALL_MODELS)
     assert header["settings"]["fit"] == "folds"
     assert header["settings"]["fit_source"] == "stored"
     assert header["inputs"]["stored_fit"]["path"] == str(stored)
     runner.main(["--gather", "--data-dir", str(tmp_path)])
     assert gathered["output"] == tmp_path / "event_nonlocal_restriction"
-    assert gathered["header"]["settings"]["models"] == list(nr.ALL_MODELS)
+    assert gathered["header"]["settings"]["models"] == list(rc.ALL_MODELS)
     assert "fit_source" not in gathered["header"]["settings"]
     assert gathered["header"]["inputs"] == {}
     with pytest.raises(SystemExit):
@@ -504,10 +505,10 @@ def test_a_stored_record_without_a_trials_digest_is_checked_on_its_folds(
     tmp_path, patched
 ):
     stored = _stored_run(tmp_path, patched)
-    record, _ = patched(_frame(), _record(), stored, nr.ALL_MODELS)
+    record, _ = patched(_frame(), _record(), stored, rc.ALL_MODELS)
     assert record["stored_folds_check"] == "digest"
     _without_trials_digest(stored)
-    record, _ = patched(_frame(), _record(), stored, nr.ALL_MODELS)
+    record, _ = patched(_frame(), _record(), stored, rc.ALL_MODELS)
     assert record["status"] == "ok" and record["stored_folds_check"] == "block_column"
     # one bin's fold differs: refused
     bins_path = output_path(EPOCH, stored, NONLOCAL_RESTRICTION_BINS_NAME)
@@ -515,7 +516,7 @@ def test_a_stored_record_without_a_trials_digest_is_checked_on_its_folds(
     bins.loc[4, "block"] = (bins.loc[4, "block"] + 1) % fo.N_FOLDS
     bins.to_parquet(bins_path)
     with pytest.raises(ValueError, match="differ from the stored run's in 1 bins"):
-        patched(_frame(), _record(), stored, nr.ALL_MODELS)
+        patched(_frame(), _record(), stored, rc.ALL_MODELS)
 
 
 def test_a_stored_record_without_a_trials_digest_needs_its_fold_counts(
@@ -524,4 +525,4 @@ def test_a_stored_record_without_a_trials_digest_needs_its_fold_counts(
     stored = _stored_run(tmp_path, patched)
     _without_trials_digest(stored, n_groups=3)
     with pytest.raises(ValueError, match="other inputs: \\['n_groups'\\]"):
-        patched(_frame(), _record(), stored, nr.ALL_MODELS)
+        patched(_frame(), _record(), stored, rc.ALL_MODELS)

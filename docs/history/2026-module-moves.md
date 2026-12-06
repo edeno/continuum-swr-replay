@@ -2058,3 +2058,11 @@ restriction decoders both refit their encodings on:
 |---|---|
 | `analysis/event_evidence/tetrode_holdout.TRIAL_MARGIN_S`, `fold_blocks`, `TRIAL_DESIGN`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling` | `analysis/event_evidence/epoch_folds.py` (new; it does not import `tetrode_holdout`) |
 | `tests/analysis/event_evidence/test_tetrode_holdout.py`: the eleven tests of the folds and their two helpers | `tests/analysis/event_evidence/test_epoch_folds.py` (new) |
+
+The restriction decoders' model and contrast names and the sums of a run's table, which the
+readers of a restriction run and the events summary use without the scores' JAX code:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/nonlocal_restriction.MODELS`, `SWR_ALLOWED`, `ALL_MODELS`, `FAMILY_SUFFIX`, `score_columns`, `SCORE_COLUMNS`, `table_models`, `table_score_columns`, `CONTRASTS`, `SWR_ALLOWED_CONTRASTS`, `ALL_CONTRASTS`, `table_contrasts`, `IMMOBILE_IN_SWR`, `IMMOBILE_OUTSIDE_SWR`, `CATEGORIES`, `FIT`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan` | `analysis/event_evidence/restriction_contrasts.py` (new; it imports neither JAX nor `non_local_detector`) |
+| `tests/analysis/event_evidence/test_nonlocal_restriction.py`: the eight tests of the sums and the score columns, with their table | `tests/analysis/event_evidence/test_restriction_contrasts.py` (new) |

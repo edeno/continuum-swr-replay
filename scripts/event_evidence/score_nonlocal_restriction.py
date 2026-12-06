@@ -3,7 +3,7 @@
 
 For each analyzed HPC epoch (``data_loaders.epoch_register.analyzed_epoch_ids``):
 the decoders ``none``, ``swr``, ``full`` and ``swr_allowed``
-(``nonlocal_restriction.ALL_MODELS``), which differ only in when the two
+(``restriction_contrasts.ALL_MODELS``), which differ only in when the two
 Non-Local states may be occupied, scored at every bin with a likelihood held
 out by folds of whole trials (``analysis.event_evidence.nonlocal_restriction``).
 ``swr`` is non-local in every bin inside a detected SWR of the epoch's SWR source
@@ -144,6 +144,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition import swr_source
 from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_gpu_arguments,
     add_run_arguments,
@@ -186,12 +187,12 @@ def fit_settings() -> dict:
     """The header's settings of the fit: its name and the EM settings of every
     fold's fit (``nonlocal_restriction.em_settings``)."""
     return {
-        "fit": nr.FIT,
+        "fit": rc.FIT,
         "em": nr.em_settings(),
     }
 
 
-STORED_BIN_COLUMNS = ["time", "block", "in_swr", *nr.SCORE_COLUMNS]
+STORED_BIN_COLUMNS = ["time", "block", "in_swr", *rc.SCORE_COLUMNS]
 """The stored per-bin table's columns a run from a stored fit reads."""
 
 
@@ -309,7 +310,7 @@ def run_epoch(
     data_dir: Path,
     output: Path,
     stored_dir: Path | None = None,
-    models: tuple[str, ...] = nr.ALL_MODELS,
+    models: tuple[str, ...] = rc.ALL_MODELS,
 ) -> dict:
     """Score one epoch, write its two tables and return its record.
 
@@ -385,10 +386,10 @@ def run_epoch(
             fold["stored_score_difference"] = compared
             fold["stored_score_difference_max"] = max(compared.values(), default=0.0)
         # a model of the three not scored again is the stored run's
-        copied = [c for c in nr.SCORE_COLUMNS if c not in scores.columns]
+        copied = [c for c in rc.SCORE_COLUMNS if c not in scores.columns]
         for column in copied:
             scores[column] = stored_bins[column].to_numpy()
-        order = [*nr.score_columns(nr.table_models(scores.columns))]
+        order = [*rc.score_columns(rc.table_models(scores.columns))]
         rest = [c for c in scores.columns if c not in order and c != "time"]
         scores = scores[["time", *order, *rest]]
         del stored_bins
@@ -396,8 +397,8 @@ def run_epoch(
         scores.assign(category=categories),
         output_path(epoch_id, output, NONLOCAL_RESTRICTION_BINS_NAME),
     )
-    sums = nr.restriction_sums(scores, np.asarray(categories))
-    share = nr.share_outside_swr(sums)
+    sums = rc.restriction_sums(scores, np.asarray(categories))
+    share = rc.share_outside_swr(sums)
     animal = parse_epoch_identifier(epoch_id).animal
     write_table(
         sums.reset_index().assign(epoch_id=epoch_id, animal=animal),
@@ -406,7 +407,7 @@ def run_epoch(
 
     labels = np.asarray(categories)
     analyzed = labels != "excluded"
-    immobile = np.isin(labels, [nr.IMMOBILE_IN_SWR, nr.IMMOBILE_OUTSIDE_SWR])
+    immobile = np.isin(labels, [rc.IMMOBILE_IN_SWR, rc.IMMOBILE_OUTSIDE_SWR])
     sampling = scores["place_sampling_s"].to_numpy()[immobile]
     fold_share = np.bincount(scores["block"], minlength=N_FOLDS) / len(scores)
     return json_ready(
@@ -415,7 +416,7 @@ def run_epoch(
             **({"error": "; ".join(failures)} if failures else {}),
             **record,
             **share,
-            "fit": nr.FIT,
+            "fit": rc.FIT,
             **(
                 {}
                 if stored is None
@@ -470,7 +471,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument(
         "--models",
         nargs="+",
-        choices=nr.ALL_MODELS,
+        choices=rc.ALL_MODELS,
         default=None,
         help="with --from-stored-fit, the models to score (full among them); "
         "default all four",
@@ -482,10 +483,10 @@ def main(argv: list[str] | None = None) -> None:
     if stored_dir is None:
         if args.models is not None:
             parser.error("--models needs --from-stored-fit")
-        models = nr.ALL_MODELS
+        models = rc.ALL_MODELS
         output = args.output_dir or data_dir / EVENT_NONLOCAL_RESTRICTION_DIR
     else:
-        models = tuple(m for m in nr.ALL_MODELS if m in (args.models or nr.ALL_MODELS))
+        models = tuple(m for m in rc.ALL_MODELS if m in (args.models or rc.ALL_MODELS))
         if "full" not in models:
             parser.error("--models must include full")
         if args.output_dir is None:

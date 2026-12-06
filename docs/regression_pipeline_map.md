@@ -218,7 +218,7 @@ Spike likelihood at decoded and actual positions, over each whole non-local even
 
 Is the non-local activity of rest the activity of sharp-wave ripples? Three decoders that differ only in when the non-local states may be occupied, scored by how well each predicts each bin's spikes.
 
-`score_columns`, `table_models`, `table_score_columns`, `table_contrasts`, `bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan`
+`bin_categories`, `allowed_states`, `restricted_discrete_transitions`, `continuous_block_deviation`, `filter_identity_deviation`, `smoothed_summary`, `predictive_log_scores`, `model_scores`, `check_failures`, `em_settings`, `fresh_detector`, `em_record`, `fit_fold_detector`, `fold_detector_from_record`, `stored_fold_fit`, `stored_score_differences`, `fold_log_likelihood`, `check_place_grid`, `fold_fit_scores`, `fold_check_failures`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/participation.py`
 
@@ -231,6 +231,12 @@ Tetrode participation and spike rate of non-local events, against Local rest.
 What the per-event runners share: their arguments, the canonical event table, their input records, an epoch's decode inputs, the CPU and GPU worker pools, and the epoch loop that writes each epoch's record and gathers the run's manifest (``runs.epoch_records``).
 
 `configure_logging`, `event_table_path`, `file_input`, `trials_input`, `run_input`, `restriction_bin_columns`, `participation_input`, `decode_time`, `add_run_arguments`, `select_epochs`, `gather`, `add_cpu_arguments`, `cpu_pool`, `add_restriction_dir_argument`, `restriction_run_dir`, `add_bin_facts_dir_argument`, `bin_facts_run_dir`, `use_gpu`, `add_gpu_arguments`, `gpu_pool`, `EpochInputs`, `epoch_inputs`, `run`
+
+### `src/continuum_swr_replay/analysis/event_evidence/restriction_contrasts.py`
+
+The restriction decoders' models and contrasts, and the sums of a restriction run's per-bin scores.
+
+`score_columns`, `table_models`, `table_score_columns`, `table_contrasts`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/restriction_totals.py`
 

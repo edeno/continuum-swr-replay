@@ -1,4 +1,4 @@
-"""Tests for the restricted decoders' predictive scores and their sums."""
+"""Tests for the restricted decoders' predictive scores."""
 
 import itertools
 
@@ -7,8 +7,8 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
+from continuum_swr_replay.analysis.event_evidence import restriction_contrasts as rc
 from continuum_swr_replay.decoding.transitions import nonlocal_transition_settings
-from tests.support._restriction_tables import restriction_contrasts
 from tests.support._time_blocks import TIME_BLOCK_MARGIN_BINS, time_blocks
 
 # three discrete states with 1, 2 and 2 state bins
@@ -330,109 +330,7 @@ def test_allowed_states_by_model():
     np.testing.assert_array_equal(
         allowed["swr_allowed"], [[1, 1, 0, 0], [1, 1, 1, 1], [1, 1, 0, 0]]
     )
-    assert set(allowed) == set(nr.ALL_MODELS)
-
-
-def _table() -> pd.DataFrame:
-    """Five bins; two-sided scores are the filter scores plus 10."""
-    table = pd.DataFrame(
-        {
-            "none": [-1.0, -2.0, -3.0, -1.0, -5.0],
-            "swr": [-1.5, -1.0, -2.0, -1.0, -5.0],
-            "full": [-0.5, -1.0, -2.0, -0.5, -4.0],
-            "in_swr": [False, True, True, False, False],
-        }
-    )
-    for model in nr.MODELS:
-        table[f"{model}_two_sided"] = table[model] + 10.0
-    return table
-
-
-LABELS = ["outside", "inside", "inside", "outside", "moving"]
-
-
-def test_restriction_sums_by_hand():
-    sums = nr.restriction_sums(_table(), LABELS)
-    assert sums.loc["inside"].to_dict() == {
-        "n_bins": 2,
-        "none": -5.0,
-        "swr": -3.0,
-        "full": -3.0,
-        "none_two_sided": 15.0,
-        "swr_two_sided": 17.0,
-        "full_two_sided": 17.0,
-    }
-    assert sums.loc["outside", "full"] == -1.0
-    assert sums.loc["moving", "n_bins"] == 1
-    # with every bin labeled, the categories add up to the all-bin sums
-    total = _table()[sums.columns[1:]].sum()
-    pd.testing.assert_series_equal(sums.sum()[1:], total, check_names=False)
-    assert sums["n_bins"].sum() == 5
-
-
-def test_an_unlabeled_bin_is_in_no_category():
-    sums = nr.restriction_sums(_table(), ["outside", None, "inside", np.nan, "moving"])
-    assert sums["n_bins"].to_dict() == {"inside": 1, "moving": 1, "outside": 1}
-    assert sums.loc["inside", "none"] == -3.0
-
-
-def test_a_labeled_bin_with_a_score_that_is_not_finite_raises():
-    table = _table()
-    table.loc[1, "swr"] = np.nan
-    table.loc[3, "full_two_sided"] = -np.inf
-    with pytest.raises(ValueError, match="'swr': 1, 'full_two_sided': 1"):
-        nr.restriction_sums(table, LABELS)
-    # an unlabeled bin's score is not summed, so it may be anything
-    sums = nr.restriction_sums(table, ["outside", None, "inside", None, "moving"])
-    assert sums.loc["inside", "swr"] == -2.0
-
-
-def test_restriction_contrasts_by_hand():
-    sums = nr.restriction_sums(_table(), LABELS)
-    inside = restriction_contrasts(sums, ["inside"], bin_s=0.5)
-    assert inside["n_bins"] == 2 and inside["seconds"] == 1.0
-    assert inside["swr_minus_none"] == 2.0
-    assert inside["swr_minus_none_per_s"] == 2.0
-    assert inside["full_minus_swr"] == 0.0
-    assert inside["swr_minus_none_two_sided"] == 2.0
-    immobile = restriction_contrasts(sums, ["inside", "outside"], bin_s=0.5)
-    assert immobile["seconds"] == 2.0
-    assert immobile["swr_minus_none"] == 1.5
-    assert immobile["full_minus_swr"] == 1.5
-    assert immobile["full_minus_none"] == 3.0
-    assert immobile["full_minus_none_per_s"] == 1.5
-    assert immobile["full_minus_swr_two_sided"] == 1.5
-    # moving is its own category, not part of the immobile result
-    moving = restriction_contrasts(sums, ["moving"], bin_s=0.5)
-    assert moving["full_minus_none"] == 1.0 and moving["full_minus_swr"] == 1.0
-
-
-def test_share_outside_swr_by_hand():
-    """full - none is 2 nats inside (bins 1, 2) and 1 outside (bins 0, 3)."""
-    sums = nr.restriction_sums(_table(), LABELS)
-    share = nr.share_outside_swr(sums, "inside", "outside")
-    assert share == {
-        "share_outside_swr": pytest.approx(1 / 3),
-        "share_outside_swr_two_sided": pytest.approx(1 / 3),
-    }
-    # the moving bin's gain is in neither category
-    assert nr.share_outside_swr(sums, "inside", "moving")["share_outside_swr"] == (
-        pytest.approx(1 / 3)
-    )
-    assert nr.share_outside_swr(sums, "excluded", "outside")["share_outside_swr"] == 1
-
-
-def test_the_share_is_nan_without_a_full_model_gain():
-    table = _table()
-    table["full"] = table["none"]
-    table["full_two_sided"] = table["none_two_sided"]
-    sums = nr.restriction_sums(table, LABELS)
-    share = nr.share_outside_swr(sums, "inside", "outside")
-    assert np.isnan(share["share_outside_swr"])
-    assert np.isnan(share["share_outside_swr_two_sided"])
-    empty = restriction_contrasts(sums, ["excluded"], bin_s=0.002)
-    assert empty["n_bins"] == 0
-    assert np.isnan(empty["full_minus_none_per_s"])
+    assert set(allowed) == set(rc.ALL_MODELS)
 
 
 def _frame(speed, excluded):
@@ -465,7 +363,7 @@ def test_each_bin_gets_its_category():
         "moving",
         "immobile_outside_swr",
     ]
-    assert list(labels.categories) == list(nr.CATEGORIES)
+    assert list(labels.categories) == list(rc.CATEGORIES)
 
 
 def test_categories_reject_a_mismatched_swr_mask():
@@ -541,7 +439,7 @@ def test_place_sampling_uses_the_folds_and_margin_it_is_given(monkeypatch):
         }
 
     def scores(detector, likelihood, in_swr, models, summary_bins, log):
-        out = {c: np.zeros(n, dtype=np.float32) for c in nr.score_columns(models)}
+        out = {c: np.zeros(n, dtype=np.float32) for c in rc.score_columns(models)}
         out |= {
             c: np.zeros(n, dtype=np.float32)
             for c in nr.STATE_PROBABILITY_COLUMNS.values()
@@ -820,9 +718,9 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
 
     def scores(detector, k, in_swr, models, summary_bins, log):
         assert detector.k == k
-        assert models == nr.MODELS
+        assert models == rc.MODELS
         np.testing.assert_array_equal(summary_bins, folds == k)
-        out = {c: np.full(n, k, dtype=np.float32) for c in nr.score_columns(models)}
+        out = {c: np.full(n, k, dtype=np.float32) for c in rc.score_columns(models)}
         out |= {
             c: np.full(n, k / 10, dtype=np.float32)
             for c in nr.STATE_PROBABILITY_COLUMNS.values()
@@ -852,7 +750,7 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
     for k, (training, missing) in enumerate(fits):
         np.testing.assert_array_equal(training, masks[k])
         np.testing.assert_array_equal(missing, is_missing | (folds == k))
-    for column in nr.SCORE_COLUMNS:
+    for column in rc.SCORE_COLUMNS:
         np.testing.assert_array_equal(table[column], folds)
         assert table[column].dtype == np.float32
     np.testing.assert_array_equal(table["block"], folds)
@@ -865,46 +763,6 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
     assert record["n_missing"] == 10 and record["fit_s"] == 5.0
 
 
-def test_score_columns_and_the_models_a_table_holds():
-    assert (
-        nr.score_columns()
-        == nr.SCORE_COLUMNS
-        == (
-            "none",
-            "swr",
-            "full",
-            "none_two_sided",
-            "swr_two_sided",
-            "full_two_sided",
-        )
-    )
-    assert nr.score_columns(nr.ALL_MODELS)[3:5] == ("swr_allowed", "none_two_sided")
-    canonical = _table().columns
-    assert nr.table_models(canonical) == nr.MODELS
-    assert nr.table_contrasts(canonical) == nr.CONTRASTS
-    four = [*canonical, "swr_allowed", "swr_allowed_two_sided"]
-    assert nr.table_models(four) == nr.ALL_MODELS
-    assert nr.table_score_columns(four) == nr.score_columns(nr.ALL_MODELS)
-    assert nr.table_contrasts(four) == nr.ALL_CONTRASTS
-    # one family of the fourth model is not the model
-    assert nr.table_models([*canonical, "swr_allowed"]) == nr.MODELS
-
-
-def test_restriction_sums_carry_a_fourth_model():
-    table = _table()
-    table["swr_allowed"] = [-1.0, -1.0, -2.0, -1.0, -5.0]
-    table["swr_allowed_two_sided"] = table["swr_allowed"] + 10.0
-    sums = nr.restriction_sums(table, LABELS)
-    assert list(sums.columns) == ["n_bins", *nr.score_columns(nr.ALL_MODELS)]
-    assert sums.loc["inside", "swr_allowed"] == -3.0
-    assert sums.loc["outside", "swr_allowed_two_sided"] == 18.0
-    # the canonical table's sums are unchanged
-    assert list(nr.restriction_sums(_table(), LABELS).columns) == [
-        "n_bins",
-        *nr.SCORE_COLUMNS,
-    ]
-
-
 def test_the_checks_cover_the_scored_models():
     record = _record() | {
         "filter_identity_deviation_swr_allowed": 1e-7,
@@ -912,10 +770,10 @@ def test_the_checks_cover_the_scored_models():
         "predicted_mass_deviation_swr_allowed": 1e-3,
     }
     assert nr.check_failures(record) == []
-    failures = nr.check_failures(record, nr.ALL_MODELS)
+    failures = nr.check_failures(record, rc.ALL_MODELS)
     assert len(failures) == 1 and failures[0].startswith("swr_allowed: predictive")
     folds = {"folds": [{"fold": 0, "converged": True, "em_iterations": 4, **record}]}
-    assert nr.fold_check_failures(folds, nr.ALL_MODELS)[0].startswith(
+    assert nr.fold_check_failures(folds, rc.ALL_MODELS)[0].startswith(
         "fold 0: swr_allowed"
     )
 
@@ -942,7 +800,7 @@ def test_fold_fit_scores_scores_the_models_it_is_given(monkeypatch):
         seen.append(models)
         out = {
             c: np.full(n, i, dtype=np.float32)
-            for i, c in enumerate(nr.score_columns(models))
+            for i, c in enumerate(rc.score_columns(models))
         }
         out |= {
             c: np.zeros(n, dtype=np.float32)
@@ -973,11 +831,11 @@ def test_fold_fit_scores_scores_the_models_it_is_given(monkeypatch):
         folds=folds,
         margin_bins=3,
         fit=fit,
-        models=nr.ALL_MODELS,
+        models=rc.ALL_MODELS,
         log=lambda message: None,
     )
-    assert seen == [nr.ALL_MODELS] * 5
-    columns = nr.score_columns(nr.ALL_MODELS)
+    assert seen == [rc.ALL_MODELS] * 5
+    columns = rc.score_columns(rc.ALL_MODELS)
     assert list(table.columns[1:9]) == list(columns)
     for i, column in enumerate(columns):
         np.testing.assert_array_equal(table[column], i)
@@ -1034,18 +892,18 @@ def test_stored_score_differences_by_hand():
             "time": np.arange(n) * 0.002,
             "block": [0, 0, 0, 1, 1, 1],
             "in_swr": [False, True, False, False, True, False],
-            **{c: np.zeros(n, dtype=np.float32) for c in nr.SCORE_COLUMNS},
+            **{c: np.zeros(n, dtype=np.float32) for c in rc.SCORE_COLUMNS},
         }
     )
     new = stored.copy()
     new.loc[1, "none"] = 0.1
     new.loc[4, "full_two_sided"] = -0.3
     new["swr_allowed"] = new["swr_allowed_two_sided"] = 5.0
-    out = nr.stored_score_differences(new, stored, nr.ALL_MODELS)
+    out = nr.stored_score_differences(new, stored, rc.ALL_MODELS)
     assert [o["fold"] for o in out] == [0, 1] and [o["n_bins"] for o in out] == [3, 3]
     assert out[0]["none"] == pytest.approx(0.1) and out[0]["full_two_sided"] == 0
     assert out[1]["full_two_sided"] == pytest.approx(0.3) and out[1]["none"] == 0
-    assert set(out[0]) == {"fold", "n_bins", *nr.SCORE_COLUMNS}
+    assert set(out[0]) == {"fold", "n_bins", *rc.SCORE_COLUMNS}
     # only the models scored again
     assert set(nr.stored_score_differences(new, stored, ["full"])[0]) == {
         "fold",
@@ -1055,4 +913,4 @@ def test_stored_score_differences_by_hand():
     }
     moved = new.assign(block=[0, 0, 1, 1, 1, 1])
     with pytest.raises(ValueError, match="'block'"):
-        nr.stored_score_differences(moved, stored, nr.MODELS)
+        nr.stored_score_differences(moved, stored, rc.MODELS)

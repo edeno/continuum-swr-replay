@@ -13,9 +13,9 @@ Both runs are held out in folds of whole trials; the window step checks only
 the held-out tetrode run's fold design (``fold_design`` in its manifest
 settings).
 
-A window's contrast ``a - b`` (:data:`.nonlocal_restriction.CONTRASTS`) is its
+A window's contrast ``a - b`` (:data:`.restriction_contrasts.CONTRASTS`) is its
 sum of ``a``'s per-bin score less its sum of ``b``'s, in nats, for each score
-family (:data:`.nonlocal_restriction.FAMILY_SUFFIX`). It is read two ways:
+family (:data:`.restriction_contrasts.FAMILY_SUFFIX`). It is read two ways:
 
 - per spike: divided by the window's spike count over every tetrode (from the
   per-bin facts, :mod:`.bin_facts`; for the canonical windows the window runner
@@ -86,7 +86,7 @@ from continuum_swr_replay.analysis.event_evidence.bin_facts import (
 from continuum_swr_replay.analysis.event_evidence.likelihood_advantage import (
     likelihood_advantage_statistics,
 )
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     ALL_CONTRASTS,
     CONTRASTS,
     FAMILY_SUFFIX,
@@ -151,7 +151,7 @@ WINDOW_KEYS = ("window_id", "event_id", "kind", "group")
 WINDOW_BIN_COLUMNS = ("time", *SCORE_COLUMNS, "in_swr", "category")
 """The per-bin table's columns :func:`window_table` reads; it also reads the
 score columns of any other model the table holds
-(``nonlocal_restriction.table_score_columns``)."""
+(``restriction_contrasts.table_score_columns``)."""
 
 EVENT_TABLE_NOTE = "event_table_note"
 """The window run's settings key of the note it records when the event table it
@@ -224,8 +224,8 @@ def restriction_window_sums(
     bins : pd.DataFrame
         The epoch's per-bin table of the restriction run, one row per decode
         bin in time order: ``time`` (s), the score columns
-        (:data:`.nonlocal_restriction.SCORE_COLUMNS`, and those of any other
-        model the table holds, ``nonlocal_restriction.table_score_columns``),
+        (:data:`.restriction_contrasts.SCORE_COLUMNS`, and those of any other
+        model the table holds, ``restriction_contrasts.table_score_columns``),
         ``in_swr`` and ``category``.
     windows : pd.DataFrame
         The epoch's windows (``epoch_windows``): :data:`WINDOW_KEYS` and the
@@ -599,7 +599,7 @@ def window_contrasts(
     pd.DataFrame
         ``windows`` with one column per part, contrast, family and unit
         (:func:`contrast_column`), for every contrast whose two models the
-        windows hold (``nonlocal_restriction.table_contrasts``: the canonical
+        windows hold (``restriction_contrasts.table_contrasts``: the canonical
         three, and those of the fourth model when its columns are there). Over the whole window: the contrast's window
         sum (nats) divided by ``n_spikes`` (NaN without spikes) or by
         ``duration_s``. So the two units do not cover the same windows: a
@@ -673,11 +673,11 @@ def restriction_window_statistics(
     n_boot, seed : int, optional
         The bootstrap's replicates and seed, the same for every row.
     families, contrasts, units, kinds : sequence of str, optional
-        Only these score families (:data:`.nonlocal_restriction.FAMILY_SUFFIX`),
-        contrasts (of :data:`.nonlocal_restriction.ALL_CONTRASTS`), units
+        Only these score families (:data:`.restriction_contrasts.FAMILY_SUFFIX`),
+        contrasts (of :data:`.restriction_contrasts.ALL_CONTRASTS`), units
         (:data:`UNITS`) and kinds of window; each defaults to all of them,
         except the contrasts, which default to the canonical three
-        (:data:`.nonlocal_restriction.CONTRASTS`). A contrast of the fourth
+        (:data:`.restriction_contrasts.CONTRASTS`). A contrast of the fourth
         model needs windows of a run that scored it. Each row's bootstrap starts from ``seed``
         on its own, so a row is the same whichever others are computed.
     parts : sequence of str, optional

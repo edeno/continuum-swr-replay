@@ -108,7 +108,7 @@ from continuum_swr_replay.analysis.event_evidence.bin_facts import (
 from continuum_swr_replay.analysis.event_evidence.likelihood_advantage import (
     likelihood_advantage_statistics,
 )
-from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
+from continuum_swr_replay.analysis.event_evidence.restriction_contrasts import (
     ALL_CONTRASTS,
     CATEGORIES,
     CONTRASTS,
@@ -276,9 +276,9 @@ def restriction_time_sums(
         The epoch's per-bin table of the restriction run, one row per decode
         bin in time order: :data:`TIME_SUM_BIN_COLUMNS`, of which ``time``
         (s), ``category``, the six score columns
-        (:data:`.nonlocal_restriction.SCORE_COLUMNS`), ``in_swr`` and
+        (:data:`.restriction_contrasts.SCORE_COLUMNS`), ``in_swr`` and
         ``place_sampling_s`` are read, and the score columns of any other
-        model the table holds (``nonlocal_restriction.table_score_columns``),
+        model the table holds (``restriction_contrasts.table_score_columns``),
         which are summed too.
     facts : pd.DataFrame
         The epoch's per-bin facts (``bin_facts.bin_facts``) on the same grid:
@@ -292,7 +292,7 @@ def restriction_time_sums(
     -------
     pd.DataFrame
         One row for each combination of :data:`TIME_SUM_KEYS`
-        (:data:`.nonlocal_restriction.CATEGORIES` by ``in_well_visit`` by
+        (:data:`.restriction_contrasts.CATEGORIES` by ``in_well_visit`` by
         ``in_event_window`` by ``swr_observed`` by ``beyond_swr_margin_s``
         (0 and :data:`OUTSIDE_SWR_MARGINS_S`) by ``place_sampling_at_least_s``
         (0 and :data:`PLACE_SAMPLING_THRESHOLDS_S`), 384 rows, those without
@@ -562,7 +562,7 @@ def epoch_immobile_gains(time_sums: pd.DataFrame, bin_s: pd.Series) -> pd.DataFr
         ``epoch_id``, ``animal``, ``n_bins``, ``n_spikes`` and ``seconds`` of
         the chosen immobile bins (both immobile categories), and for each
         family (suffix ``""`` for the filter score, ``"_two_sided"``): each
-        contrast of :data:`.nonlocal_restriction.CONTRASTS` per spike and per
+        contrast of :data:`.restriction_contrasts.CONTRASTS` per spike and per
         second (``<contrast>_per_spike``, ``<contrast>_per_s``; NaN without
         spikes or bins), ``share_captured_by_swr_only`` (``swr - none`` over
         ``full - none``, NaN when ``full - none`` is not positive) and
@@ -646,7 +646,7 @@ def epoch_contrast_gains(
     """Each epoch's contrasts over one kind of immobile time inside a well
     visit, in nats, per spike and per second, both score families.
 
-    It reads any contrast of :data:`.nonlocal_restriction.ALL_CONTRASTS` whose
+    It reads any contrast of :data:`.restriction_contrasts.ALL_CONTRASTS` whose
     models the time sums hold, the fourth model's (``swr_allowed``) among them,
     on the same bins as
     :func:`epoch_inside_swr_gains`, :func:`epoch_outside_swr_gains` and
@@ -662,7 +662,7 @@ def epoch_contrast_gains(
     time : str
         One of :data:`CONTRAST_TIMES`.
     contrasts : iterable of str, optional
-        The contrasts (of :data:`.nonlocal_restriction.ALL_CONTRASTS`); by
+        The contrasts (of :data:`.restriction_contrasts.ALL_CONTRASTS`); by
         default every one the time sums hold.
 
     Returns
@@ -1152,7 +1152,7 @@ SWR_ALLOWED_TIME_CONTRASTS = {
     time: tuple(SWR_ALLOWED_CONTRASTS) for time in CONTRAST_TIMES
 }
 """The fourth model's contrasts
-(:data:`.nonlocal_restriction.SWR_ALLOWED_CONTRASTS`), by the time they are
+(:data:`.restriction_contrasts.SWR_ALLOWED_CONTRASTS`), by the time they are
 read over (:data:`CONTRAST_TIMES`)."""
 
 IMMOBILE_DECODER_GAINS = ("swr_minus_none", "full_minus_none")
