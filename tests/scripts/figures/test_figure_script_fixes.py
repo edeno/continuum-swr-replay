@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from tests.support._figure02_tables import figure02_events
 
@@ -327,6 +328,10 @@ def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offli
     plt.close(fig)
 
 
+def percent_text_of(share):
+    return format_number(share, "pctnum")
+
+
 def test_figure04_content_profiles_carry_the_even_content_line(offline):
     """Figure 4b draws what content spread evenly over the track would give: one
     density across both halves, labeled, and its share at a well beside the two
@@ -350,7 +355,7 @@ def test_figure04_content_profiles_carry_the_even_content_line(offline):
         "trunk_arm_fraction": 0.3,
     }
     fig, ax = plt.subplots()
-    figure03.draw_profiles(ax, profiles, shares, even)
+    figure03.draw_profiles(ax, profiles, shares, even, percent_text=percent_text_of)
     # the zones 20 cm from the center, from a patch junction and from a well
     zones = [patch for patch in ax.patches if patch.get_gid() == "zone"]
     spans = [(round(p.get_x(), 6), round(p.get_x() + p.get_width(), 6)) for p in zones]
@@ -365,7 +370,9 @@ def test_figure04_content_profiles_carry_the_even_content_line(offline):
     animals = pd.concat(
         dict.fromkeys(("a", "b", "c"), profiles), names=["animal"]
     ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
-    figure03.draw_profiles(ax, profiles, shares, even, animals)
+    figure03.draw_profiles(
+        ax, profiles, shares, even, animals, percent_text=percent_text_of
+    )
     thin = [line for line in ax.lines if line.get_gid() == "animal"]
     assert len(thin) == 3 * 2 * 2
     np.testing.assert_allclose(thin[0].get_ydata(), 0.3)

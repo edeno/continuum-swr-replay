@@ -24,7 +24,6 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.behavior.design_constants import (
-    RATE_BIN_S,
     REWARD_HISTORY_N_LAGS,
 )
 from continuum_swr_replay.analysis.regression.constants import (
@@ -77,6 +76,7 @@ __all__ = [
     "clock_grid",
     "CLOCK_GRID_POINTS",
     "DRAWN_CLOCK_ENDS_S",
+    "FIRST_SECOND",
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
     "COUNT_BASES",
@@ -91,6 +91,7 @@ __all__ = [
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
+    "RATE_BIN_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
     "lag_functional",
     "LAG_N_BASIS",
@@ -255,6 +256,11 @@ WEAK_PRIOR_SD = 2.0
 #: The stiffer and looser prior SDs reported beside :data:`WEAK_PRIOR_SD`.
 WEAK_PRIOR_SD_SENSITIVITY: tuple[float, float] = (1.0, 4.0)
 
+
+#: The width (s) of a rate design's time bin, the visit rate series' bins (15 ms;
+#: refractory <60 ms, bursty ~100 ms). Fine bins are needed for the
+#: event-history terms and the time-rescaling check.
+RATE_BIN_S = 0.015
 
 #: The constant ``c`` of the history curves' lag axis ``log(lag + c)`` (s):
 #: one bin (the author's number), with the sensitivity pair beside it
@@ -809,6 +815,11 @@ OBSERVED_CELLS: dict[str, tuple[float, float]] = {
 #: read over the cells drawn (the highest observed rate, the merged first
 #: cells of the content shares) use it.
 DRAWN_CLOCK_ENDS_S: dict[str, float] = {"arrival": 8.0, "leaving": 3.0}
+
+#: The first second after arrival (s), as the cells it is made of: few events
+#: start there. The rate summary reads the plain rate over it and the content
+#: figures shade it (Figure 5b, S5o).
+FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 
 
 def observed_cells(clock: str) -> tuple[np.ndarray, np.ndarray]:

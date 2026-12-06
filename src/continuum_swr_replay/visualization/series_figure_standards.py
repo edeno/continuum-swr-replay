@@ -7,7 +7,7 @@ do. The rate panels are ``rate_series_panels``, the content panels
 tables are read by ``analysis/replay_models/series_run_reader.py``.
 
 The marks are those of Figures 2 and 3, every curve drawn as a rate ratio,
-``exp`` of the stored log rate ratio (:func:`rate_ratio`). A curve panel
+``exp`` of the stored log rate ratio (``series_readings.ratio_from_log``). A curve panel
 draws, for No SWR then SWR events, a thin line per animal (the animal fit's
 row), the curve over the animals (the summary's estimate) and its
 simultaneous 95 % band over the animals (the summary's ``low`` to ``high``,
@@ -58,6 +58,7 @@ from continuum_swr_replay.analysis.replay_models.declared_tests import DIFFERENC
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
 )
+from continuum_swr_replay.analysis.replay_models.series_readings import ratio_from_log
 from continuum_swr_replay.analysis.replay_models.series_run_reader import BY_ANIMAL
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -111,7 +112,6 @@ __all__ = [
     "not_in_run",
     "over_animals",
     "planned_animals",
-    "rate_ratio",
     "ratio_axis",
     "select",
     "set_title",
@@ -171,7 +171,7 @@ ROW_WIDTH_IN = (RIGHT - LEFT) * WIDTH
 JOINED_GAP = 0.12
 
 
-#: The marks of a curve, as ``heldout_gain_panels.draw_cumulative_by_animal``
+#: The marks of a curve, as ``distribution_panels.draw_cumulative_by_animal``
 #: draws an animal's line and the mean, and the band's fill (:func:`draw_band`).
 ANIMAL_LW, ANIMAL_ALPHA, MEAN_LW, BAND_ALPHA = 0.5, 0.5, 1.2, 0.12
 
@@ -328,11 +328,6 @@ def check_drawn_summary(
     check_finite(rows, ["estimate", "low", "high"], name)
 
 
-def rate_ratio(log_ratio: np.ndarray | pd.Series) -> np.ndarray:
-    """A stored log rate ratio (or log odds ratio) as the ratio itself."""
-    return np.exp(np.asarray(log_ratio, dtype=float))
-
-
 def draw_curve(
     ax: Axes,
     tables: Mapping[str, pd.DataFrame],
@@ -399,7 +394,7 @@ def _draw_units_and_summary(
         rows = rows.sort_values(point)
         ax.plot(
             rows[point],
-            rate_ratio(rows["estimate"]),
+            ratio_from_log(rows["estimate"]),
             color=color,
             lw=ANIMAL_LW,
             alpha=ANIMAL_ALPHA,
@@ -407,12 +402,12 @@ def _draw_units_and_summary(
             gid=f"{label}|{animal}",
         )
     draw_band(
-        ax, over[point], rate_ratio(over["low"]), rate_ratio(over["high"]), color,
+        ax, over[point], ratio_from_log(over["low"]), ratio_from_log(over["high"]), color,
         f"{label}|band",
     )  # fmt: skip
     ax.plot(
         over[point],
-        rate_ratio(over["estimate"]),
+        ratio_from_log(over["estimate"]),
         color=color,
         lw=MEAN_LW,
         ls=ls,
@@ -560,8 +555,8 @@ def draw_values(
         summary = summary_value(over, estimand, scale, tested)
         check_drawn_summary(summary.to_frame().T, len(animals), name, "values")
         _draw_mark(
-            ax, group, rate_ratio(animals), list(animals.index),
-            *(float(rate_ratio(float(summary[c]))) for c in ("estimate", "low", "high")),
+            ax, group, ratio_from_log(animals), list(animals.index),
+            *(float(ratio_from_log(float(summary[c]))) for c in ("estimate", "low", "high")),
             color, tested,
         )  # fmt: skip
     value_group_ticks(ax)

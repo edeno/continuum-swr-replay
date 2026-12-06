@@ -37,9 +37,8 @@ __all__ = [
 
 # Keyed by the figures' name for each state: the detector's name without its
 # "Non-Local " prefix. Local and No-Spike are the palette's (``COLORS``), as in
-# every other figure. The palette has no color for the two non-local states:
-# CONTFRAG_COLORS' Continuous and Fragmented are the ContFrag classifier's, and
-# equal Non-Local and SWR.
+# every other figure. The palette has no color for the two non-local states
+# (Continuous and Fragmented): its colors for them equal Non-Local and SWR.
 STATE_COLORS = {
     "Local": COLORS["Local"],
     "No-Spike": COLORS["No-Spike"],

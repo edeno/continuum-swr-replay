@@ -38,7 +38,7 @@ convention     predicate                                       touching  zero-le
 closed         :func:`overlaps_intervals`                      overlaps  overlaps any interval it
                                                                          shares a time with
 open ``<``     :func:`overlaps_open`                           no        overlaps strictly inside
-strict         ``nonlocal_event_rule.strict_overlap_matrix``;   no        overlaps nothing
+strict         :func:`strict_overlap_matrix`;                  no        overlaps nothing
                the interval sets, through :func:`normalize`
 dropped-event  ``event_definition.eligibility.overlaps_dropped_events``  no        a zero-length dropped
                                                                          interval is ignored; a
@@ -77,6 +77,9 @@ __all__ = [
     "overlaps_intervals",
     "overlaps_open",
     "pad_intervals",
+    "positive_duration_interval_mask",
+    "strict_containment_matrix",
+    "strict_overlap_matrix",
     "subtract",
     "subtract_intervals",
     "total_duration",
@@ -551,6 +554,97 @@ def overlaps_open(
     last_end = np.asarray(ends)[np.maximum(n_starting_before - 1, 0)]
     overlaps: NDArray[np.bool_] = (n_starting_before > 0) & (last_end > start_times)
     return overlaps
+
+
+def positive_duration_interval_mask(
+    starts: np.ndarray,
+    ends: np.ndarray,
+) -> np.ndarray:
+    """Return finite intervals with strictly positive duration."""
+    starts = np.asarray(starts, dtype=float)
+    ends = np.asarray(ends, dtype=float)
+    return np.isfinite(starts) & np.isfinite(ends) & (ends > starts)
+
+
+def strict_overlap_matrix(
+    starts: np.ndarray,
+    ends: np.ndarray,
+    other_starts: np.ndarray,
+    other_ends: np.ndarray,
+) -> np.ndarray:
+    """Pairwise strict positive-duration overlap between two interval sets.
+
+    This is the one definition of "strict overlap": event-level ``is_swr``
+    and every SWR-overlap consumer (``nonlocal_event_rule``'s
+    ``get_overlap_times``, ``classify_swr_overlap``,
+    ``classify_swr_overlap_geometry`` and ``event_strict_overlap_keys``, the
+    classified event table's SWR matcher, the detector comparison's
+    ``overlap_pairs``). The module docstring tabulates it beside the closed
+    and open tests (:func:`overlaps_intervals`, :func:`overlaps_open`).
+
+    Parameters
+    ----------
+    starts, ends : np.ndarray, shape (n_intervals,)
+        Bounds of the primary intervals, in seconds.
+    other_starts, other_ends : np.ndarray, shape (n_other,)
+        Bounds of the intervals tested against, in seconds.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_intervals, n_other)
+        ``True`` where both intervals are finite with strictly positive
+        duration (:func:`positive_duration_interval_mask`) and they share
+        positive duration: ``other_end > start`` and ``other_start < end``.
+        Intervals that only touch at a boundary share zero duration and are
+        ``False``; a zero-duration interval overlaps nothing.
+    """
+    starts = np.asarray(starts, dtype=float)
+    ends = np.asarray(ends, dtype=float)
+    other_starts = np.asarray(other_starts, dtype=float)
+    other_ends = np.asarray(other_ends, dtype=float)
+    return (
+        positive_duration_interval_mask(starts, ends)[:, None]
+        & positive_duration_interval_mask(other_starts, other_ends)[None, :]
+        & (other_ends[None, :] > starts[:, None])
+        & (other_starts[None, :] < ends[:, None])
+    )
+
+
+def strict_containment_matrix(
+    starts: np.ndarray,
+    ends: np.ndarray,
+    other_starts: np.ndarray,
+    other_ends: np.ndarray,
+) -> np.ndarray:
+    """Pairwise: the other interval strictly overlaps the primary one
+    (:func:`strict_overlap_matrix`) and contains it, bounds equal allowed.
+
+    The containment of the SWR-overlap classes: an event inside one SWR is
+    ``swr_contained`` (``nonlocal_event_rule.classify_swr_overlap_geometry``),
+    and that SWR is the one the classified event table pairs it with.
+
+    Parameters
+    ----------
+    starts, ends : np.ndarray, shape (n_intervals,)
+        Bounds of the primary intervals, in seconds.
+    other_starts, other_ends : np.ndarray, shape (n_other,)
+        Bounds of the intervals tested against, in seconds.
+
+    Returns
+    -------
+    np.ndarray of bool, shape (n_intervals, n_other)
+        ``True`` where the pair strictly overlaps, ``other_start <= start``
+        and ``other_end >= end``.
+    """
+    starts = np.asarray(starts, dtype=float)
+    ends = np.asarray(ends, dtype=float)
+    other_starts = np.asarray(other_starts, dtype=float)
+    other_ends = np.asarray(other_ends, dtype=float)
+    return (
+        strict_overlap_matrix(starts, ends, other_starts, other_ends)
+        & (other_starts[None, :] <= starts[:, None])
+        & (other_ends[None, :] >= ends[:, None])
+    )
 
 
 def contiguous_true_runs(mask: NDArray) -> NDArray:

@@ -77,12 +77,14 @@ from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison imp
 from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
+    FIRST_SECOND,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
     curve_contrast_units,
     curve_peak,
     nearest_points,
+    ratio_from_log,
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
@@ -103,14 +105,16 @@ from continuum_swr_replay.reported.behavior.common import (
     TESTED,
     TESTED_TEXT,
     VALUE_ONLY,
-    _bounded,
-    _not_stored_value,
-    _one_row,
-    _rows_where,
-    _summary_values,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
+from continuum_swr_replay.reported.series_values import (
+    bounded,
+    not_stored_value,
+    one_row,
+    rows_where,
+    summary_values,
+)
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
@@ -577,8 +581,6 @@ ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
 """The end (s) of the time since arrival Figure 3e draws
 (``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
 over the cells drawn."""
-FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
-"""The first second after arrival (s): the cells it is made of."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
 """The last cell Figure 3e draws after arrival (s)."""
 LEAVING_CELL: tuple[float, float] = (0.0, 0.25)
@@ -720,7 +722,7 @@ def cohort_values(run: RateRun) -> list[Value]:
     summary rows read with a unit without a value) and the plain rates."""
     make = value_factory(cohort_values, run.source, TAGS["rate_cohort"])
     sessions = run.tables["plain_rates__over_animals__session"]
-    rows = {k: _one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
+    rows = {k: one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
     for column in ("n_animals", "n_days", "n_sessions", "visits", "at_risk_s"):
         if rows["swr"][column] != rows["no_swr"][column]:
             raise ValueError(
@@ -816,10 +818,10 @@ def cohort_values(run: RateRun) -> list[Value]:
     ]
     animals = run.tables["plain_rates__over_animals__animal"]
     for word in _RATE_LINES:
-        values += _summary_values(
+        values += summary_values(
             make,
             f"rate_plain_{word}",
-            _one_row(animals, "plain_rates__over_animals__animal", kind=TESTED[word]),
+            one_row(animals, "plain_rates__over_animals__animal", kind=TESTED[word]),
             f"{TESTED_TEXT[word]}: plain rate (each animal's events over its "
             "at-risk seconds, nothing adjusted), over the animals",
             f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})",
@@ -847,7 +849,7 @@ def coefficient_values(run: RateRun) -> list[Value]:
         )
     ]
     values = [
-        _not_stored_value(
+        not_stored_value(
             make,
             "rate_coefficients_not_stored",
             "coefficients of a variant of the joint model whose values the run "
@@ -863,10 +865,10 @@ def coefficient_values(run: RateRun) -> list[Value]:
             name = f"values__over_animals__{fit_by}__{c.model}"
             table = run.tables[name]
             for word, tested in TESTED.items():
-                row = _one_row(
+                row = one_row(
                     table, name, estimand_id=c.estimand, scale=c.scale, tested=tested
                 )
-                values += _summary_values(
+                values += summary_values(
                     make,
                     f"rate_{c.word}_{fit_word}_{word}",
                     row,
@@ -915,7 +917,7 @@ def curve_values(run: RateRun) -> list[Value]:
         table = table[(table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)]
         grids = {}
         for word, where in curve.lines.items():
-            line = _rows_where(table, **where)
+            line = rows_where(table, **where)
             grids[word] = np.sort(line[curve.point].to_numpy(dtype=float))
         grid = next(iter(grids.values()))
         if len(grid) == 0 or any(not np.array_equal(g, grid) for g in grids.values()):
@@ -936,8 +938,8 @@ def curve_values(run: RateRun) -> list[Value]:
                 )
             )
             for word, where in curve.lines.items():
-                row = _one_row(table, name, **where, **{curve.point: point})
-                values += _summary_values(
+                row = one_row(table, name, **where, **{curve.point: point})
+                values += summary_values(
                     make,
                     f"rate_{curve.word}_{word}_{point_word}",
                     row,
@@ -982,7 +984,7 @@ def observed_values(run: RateRun) -> list[Value]:
         kind = TESTED[word]
         text = f"{TESTED_TEXT[word]}: {_OBSERVED_TEXT}"
         row = first.loc[kind]
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_first_second_{word}",
             row,
@@ -1013,7 +1015,7 @@ def observed_values(run: RateRun) -> list[Value]:
             & (line["cell_end_s"] <= ARRIVAL_DRAWN_END_S + 1e-9)
         ]
         peak = curve_peak(drawn, "point")
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_peak_{word}",
             peak,
@@ -1034,13 +1036,13 @@ def observed_values(run: RateRun) -> list[Value]:
                 "s",
             )
         )
-        last = _one_row(
+        last = one_row(
             line,
             "observed_rates__over_animals__animal",
             cell_start_s=LAST_DRAWN_CELL[0],
             cell_end_s=LAST_DRAWN_CELL[1],
         )
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_last_drawn_{word}",
             last,
@@ -1166,8 +1168,8 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
             f"(nearest {times[against_word]:g} s): fixed settings"
         )
         for kind_word, (tested, text) in _CONTRAST_KINDS.items():
-            row = _one_row(summary, "clock contrasts", tested=tested)
-            values += _summary_values(
+            row = one_row(summary, "clock contrasts", tested=tested)
+            values += summary_values(
                 make,
                 f"rate_clock_{word}_{kind_word}",
                 row,
@@ -1190,14 +1192,14 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
                 "count with no fit), the mean over the animals"
             )
             key = f"rate_rule_drop_leaving_against_earlier_{kind_word}"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(rule), what, "the t interval over the animals",
                 "rate ratio", TAGS["rate_clock_leaving"],
             )  # fmt: skip
             values += [
                 make(
                     f"{key}_{end}",
-                    float(np.exp(rule[end])),
+                    float(ratio_from_log(rule[end])),
                     "quantity",
                     "sig2",
                     f"{what}: the {end} animal's",
@@ -1313,7 +1315,7 @@ _BAND = (
 def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.DataFrame:
     """One line of ``curve``: the joint model's animal fits, sorted by point."""
     name = f"{curve.table}__over_animals__animal"
-    rows = _rows_where(
+    rows = rows_where(
         run.tables[name], model=JOINT, fit_by=BY_ANIMAL, **where
     ).sort_values(curve.point)
     if rows.empty:
@@ -1335,7 +1337,7 @@ def ratio_values(run: RateRun) -> list[Value]:
         name = f"values__over_animals__{BY_ANIMAL}__{c.model}"
         table = run.tables[name]
         for kind_word, tested in TESTED.items():
-            row = _one_row(
+            row = one_row(
                 table, name, estimand_id=c.estimand, scale=c.scale, tested=tested
             )
             which = (
@@ -1348,7 +1350,7 @@ def ratio_values(run: RateRun) -> list[Value]:
                 "exponentiated"
             )
             key = f"rate_ratio_{c.word}_{kind_word}"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(row), what, interval, "rate ratio", c.tags
             )
             values.append(
@@ -1372,7 +1374,7 @@ def ratio_values(run: RateRun) -> list[Value]:
                 "every term), as a rate ratio"
             )
             key = f"rate_ratio_{curve_word}_{line_word}_peak"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(peak), what, _BAND, "rate ratio", curve.tags
             )
             values.append(
@@ -1394,7 +1396,7 @@ def ratio_values(run: RateRun) -> list[Value]:
             "an odds ratio (the mean over the animals of the animal fits' curves)"
         )
         key = f"rate_ratio_next_kind_{line_word}_first"
-        values += _bounded(
+        values += bounded(
             make, key, as_ratio(first), what, _BAND, "odds ratio", curve.tags
         )
         values.append(
@@ -1439,7 +1441,7 @@ def heldout_values(run: RateRun) -> list[Value]:
         ),
     ):
         values.append(
-            _not_stored_value(
+            not_stored_value(
                 make,
                 f"rate_heldout_{key}_not_stored",
                 f"{what} whose gain the stored held-out summary does not hold",
@@ -1462,7 +1464,7 @@ def heldout_values(run: RateRun) -> list[Value]:
     )
     for word, label, comparison, tags in terms:
         for kind_word in _RATE_LINES:
-            row = _one_row(
+            row = one_row(
                 gains, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
             reading = (
@@ -1470,7 +1472,7 @@ def heldout_values(run: RateRun) -> list[Value]:
                 if comparison == RIVAL
                 else "the larger model's held-out log likelihood less the smaller's"
             )
-            values += _summary_values(
+            values += summary_values(
                 make,
                 f"rate_heldout_{word}_{kind_word}",
                 row,

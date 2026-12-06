@@ -18,6 +18,9 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     EventDefinitionError,
 )
 from continuum_swr_replay.analysis.event_tables._common import (
+    _EVENT_ARM_TABLE_COLUMNS,
+    _EVENT_TABLE_COLUMNS,
+    _STOP_TABLE_COLUMNS,
     EVENT_ARM_STANDARDIZED_COLS,
 )
 from continuum_swr_replay.analysis.event_tables.arm_patch_tables import (
@@ -340,6 +343,34 @@ def tiny_session():
 def tiny_session_with_posterior(tiny_session):
     dot, env, trials, graph = tiny_session
     return dot, env, trials, graph, _tiny_posterior(dot)
+
+
+# ── The column lists the builders' docstrings point to ──
+
+
+def test_the_event_table_has_the_columns_of_its_list():
+    dot, env, trials, graph = _location_contract_session()
+
+    events = build_event_table(dot, env, trials, graph)
+
+    assert list(events.columns) == list(_EVENT_TABLE_COLUMNS)
+
+
+def test_the_stop_table_has_the_columns_of_its_list():
+    dot, env, trials, graph = _location_contract_session()
+
+    stops = build_stop_table(dot, trials, graph)
+
+    assert list(stops.columns) == list(_STOP_TABLE_COLUMNS)
+
+
+def test_the_event_arm_table_has_the_columns_of_its_list():
+    dot, env, trials, graph = _location_contract_session()
+    events = build_event_table(dot, env, trials, graph)
+
+    event_arms = build_event_arm_table(events, dot, env, trials, graph)
+
+    assert list(event_arms.columns) == list(_EVENT_ARM_TABLE_COLUMNS)
 
 
 # ── Regression tests ──

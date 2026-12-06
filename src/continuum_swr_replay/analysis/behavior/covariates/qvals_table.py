@@ -168,7 +168,7 @@ NOMINAL_COVARIATES = [
     # post-switch indicator; the paper's "trials since switch" axis (Comrie et al Fig 2).
     "periswitch_index_trials",
     "is_periswitch_post",
-    # per-port nominal p(R); the content/contfrag builders map task_reward_probability_port_{arm}
+    # per-port nominal p(R); the event-arm builder maps task_reward_probability_port_{arm}
     # -> p_reward_arm (attach_contingency_value_block).
     *port_columns("task_reward_probability"),
 ]

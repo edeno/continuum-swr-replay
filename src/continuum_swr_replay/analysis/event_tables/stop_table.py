@@ -244,7 +244,7 @@ def build_stop_table(
     # so a Non-Local event is counted atomically and can never be clipped into
     # multiple apparent events by a mobile interior sample. Every sample of such
     # an event is immobile, so all its rows lie in one bout: counting it in the
-    # bout it has rows in is the ContFrag stop table's count by event start.
+    # bout it has rows in is the count by event start.
     event_rows = bout_rows.loc[nonlocal_event_mask[in_bout]]
     n_events_per_bout = (
         event_rows.groupby("_bout_idx")["non_local_event"]
@@ -257,7 +257,7 @@ def build_stop_table(
     per_bout["n_selected_events"] = n_events_per_bout
 
     # The context at the stop's start (its first row, NaN included) and where
-    # the stop was, as in the ContFrag stop table (one helper).
+    # the stop was.
     # ``completed_trial_reward`` is read the same way; only this table has it.
     context = _bout_start_context(bout_rows, n_bouts, track_graph, excluded)
     for column in context.columns:

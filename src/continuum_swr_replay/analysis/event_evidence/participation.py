@@ -7,7 +7,7 @@ of the same epoch:
 - **participation**: the share of the epoch's tetrodes with at least one spike;
 - **spike rate**: spikes per second, summed over tetrodes.
 
-Local rest is a bin the decoder calls Local (above :data:`LOCAL_THRESHOLD`), with
+Local rest is a bin the decoder calls Local (above ``parameters.DEFAULT_NON_LOCAL_THRESHOLD``), with
 the animal immobile and outside excluded time (``analyzed_time``), and no SWR or
 non-local event within :data:`MARGIN_S`.
 
@@ -31,14 +31,12 @@ from numpy.typing import NDArray
 
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     Seed,
-    _valid_starts,
     keyed_rng,
+    valid_starts,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.intervals import sample_step
-
-LOCAL_THRESHOLD = 0.8
-"""A Local-rest bin's Local probability is above this (the event rule's 0.8)."""
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
 
 MARGIN_S = 0.1
 """Local rest keeps this far (s) from every SWR and non-local event."""
@@ -49,7 +47,7 @@ LOCAL_REST = "local_rest"
 CONTROL_RULE = (
     "a control window has the event's number of decode bins and lies wholly inside "
     "one well visit (first poke-in to final poke-out): every bin of it is Local "
-    f"rest (Local probability above {LOCAL_THRESHOLD}, immobile, outside excluded "
+    f"rest (Local probability above {DEFAULT_NON_LOCAL_THRESHOLD}, immobile, outside excluded "
     f"time, at least {MARGIN_S} s from every SWR and non-local event) and in the "
     "same visit; drawn for every event of the epoch, a seeded order of every valid "
     "start per length"
@@ -94,7 +92,7 @@ def local_rest_mask(
         > 0
     )
     return (
-        (np.asarray(local_probability) > LOCAL_THRESHOLD)
+        (np.asarray(local_probability) > DEFAULT_NON_LOCAL_THRESHOLD)
         & np.asarray(immobile_analyzed, dtype=bool)
         & ~near
     )
@@ -122,7 +120,7 @@ def control_starts(
     """
     visit_index = np.asarray(visit_index, dtype=np.int64)
     candidate = np.asarray(local_rest, dtype=bool) & (visit_index >= 0)
-    starts = _valid_starts(candidate, length)
+    starts = valid_starts(candidate, length)
     return starts[visit_index[starts] == visit_index[starts + length - 1]]
 
 
@@ -199,7 +197,7 @@ def windows_in_local_rest_anywhere(
         As :func:`control_windows`.
     """
     mask = np.asarray(local_rest, dtype=bool)
-    return _assign_windows(s, e, lambda length: _valid_starts(mask, length), seed)
+    return _assign_windows(s, e, lambda length: valid_starts(mask, length), seed)
 
 
 def window_stops(time: NDArray, last: NDArray) -> NDArray:

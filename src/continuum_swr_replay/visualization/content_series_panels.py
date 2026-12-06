@@ -42,6 +42,7 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     ARM_CLASSES,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import FIRST_SECOND
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
 )
@@ -1077,8 +1078,6 @@ SHARE_LABEL = "Share of content"
 #: Figure 5b's y axis: from 0 to this at least (the arms of wells in the other
 #: patches hold about half of the content near arrival).
 B_TOP = 0.75
-#: The first second after arrival, shaded in Figure 5b and S5o: few events start there.
-FEW_EVENTS_S = 1.0
 FEW_EVENTS_COLOR = "#e8e8e8"
 #: How far (pt) above its cells' tops a group title of Figure 5a and 5b sits.
 GROUP_TITLE_PT = 3.0
@@ -1110,11 +1109,11 @@ def shade_few_events(ax: Axes, note: bool = False) -> None:
     """The first second after arrival shaded light gray (``gid`` ``"few
     events"``), with ``note`` the words "few events" beside it, at the top."""
     ax.axvspan(
-        0, FEW_EVENTS_S, color=FEW_EVENTS_COLOR, lw=0, zorder=0, gid="few events"
+        0, FIRST_SECOND[1], color=FEW_EVENTS_COLOR, lw=0, zorder=0, gid="few events"
     )
     if note:
         ax.text(
-            FEW_EVENTS_S, 0.97, " few events", transform=ax.get_xaxis_transform(),
+            FIRST_SECOND[1], 0.97, " few events", transform=ax.get_xaxis_transform(),
             ha="left", va="top", fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
             gid="few events|label",
         )  # fmt: skip

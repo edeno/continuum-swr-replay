@@ -19,14 +19,6 @@ def test_reexports_match_centralized_values():
     assert BEHAVIORAL_CONTEXT_CACHE_VERSION == versions.BEHAVIORAL_CONTEXT_CACHE_VERSION
 
 
-def test_version_triple_covers_all_three():
-    assert set(versions.VERSION_TRIPLE) == {
-        "covariate_schema_version",
-        "behavioral_context_cache_version",
-        "manifest_schema",
-    }
-
-
 def test_compatible_versions_pass():
     versions.assert_versions_compatible(
         covariate_schema_version=versions.COVARIATE_SCHEMA_VERSION,

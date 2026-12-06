@@ -15,7 +15,6 @@ no log format: each script's ``main`` and each spawned worker call
 from __future__ import annotations
 
 import argparse
-import hashlib
 import logging
 import multiprocessing
 from collections.abc import Callable, Mapping, Sequence
@@ -46,6 +45,7 @@ from continuum_swr_replay.runs.epoch_records import (
     write_record,
 )
 from continuum_swr_replay.runs.io import (
+    array_sha256,
     files_sha256,
     ok_table_paths,
     remove_unanalyzed_epoch_files,
@@ -100,11 +100,8 @@ def trials_input(trials: pd.DataFrame) -> dict[str, Any]:
         ``sha256`` and ``n_trials``.
     """
     ordered = trials.sort_values("movement_start_time", kind="stable")
-    values = np.ascontiguousarray(
-        ordered[TRIAL_FOLD_COLUMNS].to_numpy(dtype="<f8"), dtype="<f8"
-    )
     return {
-        "sha256": hashlib.sha256(values.tobytes()).hexdigest(),
+        "sha256": array_sha256(ordered[TRIAL_FOLD_COLUMNS].to_numpy(dtype=float)),
         "n_trials": len(ordered),
     }
 

@@ -34,6 +34,7 @@ from typing import Any, Protocol
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 from scipy.stats import norm
 from scipy.stats import t as student_t
 
@@ -110,6 +111,7 @@ __all__ = [
     "FitOfASeries",
     "animals_without",
     "as_ratio",
+    "ratio_from_log",
     "cells_over_animals",
     "curve_contrast_units",
     "curve_name",
@@ -1231,10 +1233,17 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
     return out[[*columns, "day_min", "day_max"]].reset_index()
 
 
+def ratio_from_log(log_ratio: ArrayLike) -> np.ndarray:
+    """A value stored on the log scale (a log rate ratio or a log odds ratio),
+    or an array of them, as the ratio itself: ``exp`` of each."""
+    return np.exp(np.asarray(log_ratio, dtype=float))
+
+
 def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
     """A summary over the units stored on the log scale (a log rate ratio or
     a log odds ratio: ``estimate``, ``low``, ``high``) as the ratio itself:
-    ``exp`` of each. The bounds stay bounds, since ``exp`` is increasing.
+    ``exp`` of each (:func:`ratio_from_log`). The bounds stay bounds, since
+    ``exp`` is increasing.
 
     Parameters
     ----------
@@ -1247,7 +1256,9 @@ def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
     dict
         ``estimate``, ``low`` and ``high``, each ``exp`` of the stored one.
     """
-    return {k: float(np.exp(float(summary[k]))) for k in ("estimate", "low", "high")}
+    return {
+        k: float(ratio_from_log(float(summary[k]))) for k in ("estimate", "low", "high")
+    }
 
 
 def cells_over_animals(

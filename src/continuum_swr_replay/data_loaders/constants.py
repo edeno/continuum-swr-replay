@@ -250,6 +250,12 @@ Arm ``i`` ends at well ``i``, so these are also the well (port) ids.
 TRUNK_ARMS: tuple[int, ...] = (6, 7, 8)
 """The trunk arms, ascending: each joins a patch junction to the center."""
 
+PATCH_TO_TRUNK_ARM: dict[int, int] = {
+    TRACK_SEGMENT_TO_PATCH[arm]: arm for arm in TRUNK_ARMS
+}
+"""Each patch's (1-3) trunk arm: the inverse of ``TRACK_SEGMENT_TO_PATCH`` on
+the trunk arms, ``{1: 6, 2: 7, 3: 8}``."""
+
 N_LEAF_ARMS: int = len(LEAF_ARMS)
 """The number of leaf arms, six."""
 

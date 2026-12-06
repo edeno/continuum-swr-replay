@@ -702,8 +702,7 @@ def analyzed_decode_files(
     directory : Path
         A decode folder, such as ``paths.processed_data_dir()``.
     suffix : str
-        What follows the epoch id, such as ``"_80_data_over_time.pkl"`` or
-        ``"_contfrag_data_over_time.pkl"``.
+        What follows the epoch id, such as ``"_80_data_over_time.pkl"``.
     require_all : bool, optional
         Raise if an analyzed epoch's file is missing, rather than leave it out.
 

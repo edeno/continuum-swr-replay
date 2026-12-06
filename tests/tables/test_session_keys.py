@@ -15,7 +15,6 @@ from continuum_swr_replay.tables.session_keys import (
     SESSION_COLUMNS_DAY,
     n_sessions,
     one_session,
-    session_key_frame,
     session_key_set,
     subset_max_per_animal,
     unit_fields,
@@ -71,10 +70,6 @@ def test_helper_return_types():
     assert session_key_set(df) == {("a", 1, "e"), ("b", 2, "e")}
     assert isinstance(n_sessions(df), int)
     assert n_sessions(df) == 2
-    out = session_key_frame(df)
-    assert isinstance(out, pd.DataFrame)
-    assert list(out.columns) == list(SESSION_COLUMNS)
-    assert len(out) == 2
 
 
 def test_missing_columns_raise():

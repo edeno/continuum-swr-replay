@@ -21,7 +21,7 @@ from continuum_swr_replay.reported.events.common import (
     LEFT_OUT_SUBSET,
     TAGS,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
 from continuum_swr_replay.reported.values import (
     Value,
@@ -289,7 +289,7 @@ def nonlocal_found_values(memberships: pd.DataFrame, source: str) -> list[Value]
     for detector, row in overlap.iterrows():
         make = make_text if detector in TEXT_FOUND_DETECTORS else make_figure
         key = f"nonlocal_events_found_by_{words[detector]}_fraction"
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             key,
             (
@@ -380,7 +380,7 @@ def detections_with_nonlocal_values(events: pd.DataFrame, source: str) -> list[V
         events, TEXT_FOUND_DETECTORS
     )
     for detector, row in shares.iterrows():
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             f"{words[detector]}_with_nonlocal_fraction",
             (

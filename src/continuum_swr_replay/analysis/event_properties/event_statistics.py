@@ -728,53 +728,6 @@ def event_signal_statistics(
     )
 
 
-def animal_signal_levels(
-    events: pd.DataFrame,
-    reference: pd.DataFrame,
-    signal: str,
-    column: str,
-    matched: bool = False,
-) -> pd.DataFrame:
-    """Each animal's event value of a signal and its running and quiet-rest levels.
-
-    The values :func:`event_signal_statistics` compares, per class: the animal's
-    event value (event -> epoch -> animal medians), and the median over the same
-    epochs (its epochs with an event of the class) of each epoch's running and
-    quiet-rest level.
-
-    Parameters
-    ----------
-    events : pd.DataFrame, shape (n_events, n_columns)
-        One row per event, with ``is_swr``, the session columns and ``column``.
-    reference : pd.DataFrame, shape (n_epochs, n_columns)
-        The brain-state reference, one row per epoch, with
-        ``<signal>_running_median`` and ``<signal>_rest_median``, or, with
-        ``matched``, ``<signal>_<regime>_matched_<class>``.
-    signal : str
-        The signal's name in the reference (``"theta"``).
-    column : str
-        The signal's column in ``events`` (``"theta_z"``).
-    matched : bool
-        Take each class's levels from windows as long as its events
-        (:func:`event_signal_statistics`).
-
-    Returns
-    -------
-    levels : pd.DataFrame, shape (n_classes * n_animals, 3)
-        ``event``, ``running`` and ``rest``, z, indexed by ``is_swr`` and
-        ``animal``. An animal with no event of a class has no row for it.
-
-    Raises
-    ------
-    ValueError
-        If an event has no value of the signal, or its epoch no running or
-        quiet-rest level of it.
-    """
-    return _animal_levels(
-        _with_signal_levels(events, reference, signal, column, matched), column
-    )
-
-
 def _with_signal_levels(
     events: pd.DataFrame,
     reference: pd.DataFrame,

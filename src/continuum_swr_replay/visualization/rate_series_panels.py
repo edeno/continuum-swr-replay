@@ -41,6 +41,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
+    ratio_from_log,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
@@ -71,7 +72,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     observed_axis,
     over_animals,
     planned_animals,
-    rate_ratio,
     ratio_axis,
     select,
     set_title,
@@ -296,7 +296,7 @@ def draw_wells(
         for animal, level in levels.iterrows():
             ax.plot(
                 x,
-                rate_ratio(level),
+                ratio_from_log(level),
                 color=color,
                 lw=ANIMAL_LW,
                 alpha=ANIMAL_ALPHA,
@@ -547,7 +547,7 @@ def draw_leaving(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
         drop = drop_over_animals(tables["event_rule_drop"], kind)
         ax.plot(
             drop.index,
-            rate_ratio(drop),
+            ratio_from_log(drop),
             color=color,
             lw=DROP_LW,
             ls=DROP_DASH,

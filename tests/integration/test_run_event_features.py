@@ -65,7 +65,7 @@ from continuum_swr_replay.analysis.detector_comparison.cells import (
 )
 from continuum_swr_replay.analysis.detector_comparison.features import (
     DURATION_STRATUM_LABELS,
-    _grid_rows,
+    grid_rows,
 )
 from continuum_swr_replay.analysis.detector_comparison.overlap import MATCH_DTYPES
 from continuum_swr_replay.analysis.detector_comparison.populations import (
@@ -444,7 +444,7 @@ class TestTheWorkedEpoch:
 
     def test_the_evidence_is_computed_on_the_events_rows_alone(self, run):
         features = table(run, WORKED, "features")
-        first, n_rows = _grid_rows(TIME, features)
+        first, n_rows = grid_rows(TIME, features)
         requested = np.zeros(TIME.size, dtype=bool)
         for start, n in zip(first, n_rows, strict=True):
             requested[start : start + n] = True
@@ -706,7 +706,7 @@ def test_every_interval_is_read_on_the_decode_grid(run):
     grid's last sample left out, and the evidence was computed on each of
     them."""
     features = table(run, WORKED, "features")
-    first, n_rows = _grid_rows(TIME, features)
+    first, n_rows = grid_rows(TIME, features)
 
     np.testing.assert_array_equal(first, features.first_row)
     np.testing.assert_array_equal(n_rows, features.n_rows)

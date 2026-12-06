@@ -1,12 +1,14 @@
 """How a run writes its files: atomically, as strict JSON, and with their hashes;
 and how a reader finds a run's epochs.
 
-Every runner's outputs, manifests and caches are written through
-``tables.io.write_atomically`` (the one atomic write, below this package so
-``tables.io.write_table`` shares it), so a crash or a kill never leaves a
-half-written file under its final name, and a reader that trusts any file that
-exists (a resume, a cache) never reads one. :func:`replace_outputs` writes one
-epoch's files as a set. Records go through :func:`json_ready` before
+The runners' per-epoch outputs, manifests, canonical tables, stored fits and
+caches are written through ``tables.io.write_atomically`` (the one atomic
+write, below this package so ``tables.io.write_table`` shares it), so a crash
+or a kill never leaves a half-written file under its final name, and a reader
+that trusts any file that exists (a resume, a cache) never reads one.
+:func:`replace_outputs` writes one epoch's files as a set. The summary CSVs
+and the figures that scripts write (``to_csv``, ``savefig``) are plain writes,
+not atomic. Records go through :func:`json_ready` before
 :func:`write_json`, which refuses NaN and infinity.
 
 A run folder holds ``manifest.json`` (:func:`read_manifest`) with a record of

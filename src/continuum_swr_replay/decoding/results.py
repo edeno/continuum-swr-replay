@@ -182,8 +182,7 @@ def _load_saved_decode(
 ) -> tuple[xr.Dataset, Any | None, Environment | None]:
     """Read one saved decode's results and, optionally, its fitted model.
 
-    Read by :func:`load_results` (and, until it was retired on 2026-12-05, by
-    the ContFrag loader, which differed only in ``epoch_stem``). The detector is read by
+    Read by :func:`load_results`. The detector is read by
     :func:`~continuum_swr_replay.decoding.results.load_saved_detector`.
 
     Parameters

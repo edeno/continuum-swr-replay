@@ -29,7 +29,6 @@ __all__ = [
     "add_run_id_argument",
     "epoch_ids_matching",
     "filter_epoch_info",
-    "fit_figure_parser",
     "parse_run_id",
     "read_session_list",
     "select_analyzed_epochs",
@@ -300,35 +299,6 @@ def add_epoch_filters(parser: ArgumentParser, *, epoch_id: bool = False) -> None
             help="Only this epoch, such as chimi20200225_02_r1_HPC; not with "
             "--animal, --date or --epoch.",
         )
-
-
-def fit_figure_parser(description: str | None) -> ArgumentParser:
-    """The command line of a script that plots stored fits: ``--allow-stale`` only.
-
-    ``--allow-stale`` is the opt-out of the provenance gate
-    (``runs.fit_provenance.require_fresh_inputs``), which refuses a
-    fit whose input tables changed after it was written.
-
-    Parameters
-    ----------
-    description : str or None
-        The parser's description; a script passes its ``__doc__``.
-
-    Returns
-    -------
-    ArgumentParser
-        A parser whose namespace has ``allow_stale`` (False unless given).
-    """
-    parser = ArgumentParser(description=description)
-    parser.add_argument(
-        "--allow-stale",
-        action="store_true",
-        help=(
-            "Plot the fit even if its input tables have changed since it was "
-            "fit (or carry no provenance sidecar at all)."
-        ),
-    )
-    return parser
 
 
 def add_common_args(parser: ArgumentParser) -> ArgumentParser:

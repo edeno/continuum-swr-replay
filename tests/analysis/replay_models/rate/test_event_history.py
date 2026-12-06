@@ -13,7 +13,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
 from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
@@ -25,6 +24,7 @@ from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics impo
     curve_over_animals,
     history_curves,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 from tests.support._event_history_simulation import (
     DIP,

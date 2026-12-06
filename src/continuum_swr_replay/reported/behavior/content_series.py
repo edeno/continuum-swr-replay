@@ -74,13 +74,15 @@ from continuum_swr_replay.reported.behavior.common import (
     TESTED,
     TESTED_TEXT,
     VALUE_ONLY,
-    _bounded,
-    _not_stored_value,
-    _one_row,
-    _summary_values,
-    _without_value_note,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
+from continuum_swr_replay.reported.series_values import (
+    bounded,
+    not_stored_value,
+    one_row,
+    summary_values,
+    without_value_note,
+)
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
@@ -317,7 +319,7 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
                     f"animals {sorted(finite['animal'])}, not every planned animal "
                     f"({planned})."
                 )
-            row = _one_row(summary, "gain_summary", comparison=comparison, kind=kind)
+            row = one_row(summary, "gain_summary", comparison=comparison, kind=kind)
             if row["n_animals"] != len(planned) or row["n_units_without_value"]:
                 raise ValueError(
                     f"The held-out summary of {comparison!r} ({kind}) is not over "
@@ -464,7 +466,7 @@ def model_values(run: ContentRun) -> list[Value]:
     for e in ESTIMANDS:
         name = VALUE_TABLES[e.model]
         for kind_word, tested in TESTED.items():
-            row = _one_row(
+            row = one_row(
                 run.tables[name],
                 name,
                 estimand_id=e.estimand,
@@ -482,9 +484,9 @@ def model_values(run: ContentRun) -> list[Value]:
                 "exponentiated: an odds ratio"
             )
             key = f"content_series_{e.word}_{kind_word}"
-            note = _without_value_note(row, what)
+            note = without_value_note(row, what)
             made = [
-                *_bounded(
+                *bounded(
                     make, key, as_ratio(row), what, interval, "odds ratio", e.tags
                 ),
                 make(
@@ -557,7 +559,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
         (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
     ]
     values = [
-        _not_stored_value(
+        not_stored_value(
             make,
             "content_series_heldout_entries_not_stored",
             "entries of the held-out panel (S5p) whose gain the stored held-out "
@@ -573,7 +575,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     for label, comparison in entries:
         word, tags = HELDOUT_WORDS[comparison]
         for kind_word in KIND_WORDS:
-            row = _one_row(
+            row = one_row(
                 summary, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
             what = (
@@ -584,7 +586,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
                 f"{row['n_folds']} folds of blocks of {row['block_visits']} visits "
                 f"in a row, penalties {row['penalties']}"
             )
-            values += _summary_values(
+            values += summary_values(
                 make,
                 f"content_series_heldout_{word}_{kind_word}",
                 row,

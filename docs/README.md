@@ -121,7 +121,7 @@ layer above:
    loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
-   (the signed-rank test, the Benjamini-Hochberg correction, the animal-balanced
+   (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
    `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
    which any `analysis/` package may import; `literature_survey.py` computes the

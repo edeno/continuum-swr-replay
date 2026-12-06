@@ -10,42 +10,9 @@ Colors are in ``visualization.palettes.COLORS``.
 
 import numpy as np
 
-from continuum_swr_replay.data_loaders.constants import OMISSION_KNOWN_LATENCY_SEC
-
-# The omission latency itself is a loading-side task constant (see
-# ``data_loaders.constants``); the semantics string that reports it is an
-# analysis-side provenance field, so it stays here.
-OUTCOME_TIME_SEMANTICS: str = (
-    "earliest reward onset for rewarded trials; min(destination arrival + "
-    f"{OMISSION_KNOWN_LATENCY_SEC:.2f} s, destination final poke-out) for omissions"
-)
-"""Canonical physical availability rule for a trial's realized outcome."""
-
-# Histogram bin definitions
-# These are shared across multiple figure generation scripts to ensure consistency
-
+# Histogram bin edges, read by ``visualization/figure_panels.py``.
 BINS_DURATION_MS = np.arange(0, 250, 10)
 """Bin edges for event duration histograms (milliseconds)."""
-
-BINS_PROBABILITY = np.arange(0, 1.05, 0.05)
-"""Bin edges for probability histograms (0-1)."""
-
-BINS_DISTANCE_CM = np.arange(0, 230, 2)
-"""Bin edges for distance histograms (cm)."""
-
-BINS_HPD_CM = np.arange(0, 250, 10)
-"""Bin edges for highest posterior density (HPD) histograms (cm)."""
-
-BINS_SPEED_CM_PER_SEC = np.arange(0, 20, 0.5)
-"""Bin edges for speed histograms (cm/s)."""
-
-# Event-triggered analysis
-DEFAULT_WINDOW_EVENT_TRIGGERED_SEC = 0.25
-"""Total window duration for event-triggered analysis (seconds).
-
-The window is centered on the event time, so a value of 0.25 spans
-from -0.125 s to +0.125 s relative to the event.
-"""
 
 # Spike evidence
 REMOTE_CM = 100.0

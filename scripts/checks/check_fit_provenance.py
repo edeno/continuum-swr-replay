@@ -7,9 +7,10 @@ artifact they are about to open, and only when someone runs them. This script
 sweeps the whole ``models*/`` tree at once so "which fits are stale?" has an
 answer that does not depend on running a plotter and waiting for it to refuse.
 
-The inputs checked are the ones each sidecar itself records -- the content
-ladder records one table, the SWR-contrast runner four -- so a runner that
-gains or loses an input needs no change here.
+The artifacts are those the model series (rate, content and mPFC) store under
+their ``models*/`` folders: fits, cohorts, readings and held-out tables. The inputs checked are the ones each sidecar
+itself records, so a runner that gains or loses an input needs no change
+here.
 
 Usage
 -----
@@ -69,9 +70,9 @@ def resolve_input(name: str, sidecar: Path, root: Path) -> Path | None:
     (:data:`~continuum_swr_replay.paths.CANONICAL_TABLE_BASENAMES`) is looked up
     at the ``replay_content`` root only, so a copy or a symlink at an old place
     beside the sidecar cannot stand in for it. Any other input is an
-    aggregate-only run's fit (a pickle) or a non-canonical table (parquet, such
-    as a ContFrag table), looked up beside the sidecar, then at the root, the
-    parquet first in each. Returns the first candidate that exists.
+    aggregate-only run's fit (a pickle) or a non-canonical table (parquet),
+    looked up beside the sidecar, then at the root, the parquet first in each.
+    Returns the first candidate that exists.
     """
     if name in CANONICAL_TABLE_BASENAMES:
         candidates: tuple[Path, ...] = (table_path(name, root),)

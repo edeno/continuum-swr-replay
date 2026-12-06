@@ -11,7 +11,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
@@ -23,6 +22,7 @@ from continuum_swr_replay.analysis.event_definition.cohort_selection import (
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     cached_port_experiences,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     EVENT_KINDS,
     VISIT_BIN_COLUMNS,

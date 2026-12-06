@@ -5,9 +5,8 @@ design columns it multiplies, in the order its name spells them. It is the one
 answer to "what is this product made of?":
 
 - the builders write every product from it (:func:`attach_interactions`):
-  ``candidate_arm.py`` the event-arm table's (Replay and ContFrag),
-  ``arm_patch_tables.py`` the event-patch table's and ``contfrag/tables.py``
-  the ContFrag-only ones;
+  ``candidate_arm.py`` the event-arm table's and ``arm_patch_tables.py`` the
+  event-patch table's;
 - ``covariate_timing`` resolves a product to the timing atoms of its factors.
 
 (The retired content ladders' fit-time products, the retired content
@@ -15,8 +14,7 @@ simulator's and the retired cohort audit's qvals-gap rule read it too, until
 2026-12-05.)
 
 A product name spells its factors joined by ``_x_``, with ``swr`` standing for
-``is_swr`` and ``mua`` for ``is_mua``; the two ContFrag continuous-score
-products keep their older names (:data:`LEGACY_PRODUCT_NAMES`).
+``is_swr`` and ``mua`` for ``is_mua``.
 
 Products no ladder fits are in :data:`UNFITTED_PRODUCTS`. ``covariate_timing``
 does not resolve them, so the timing check refuses them as unclassified until
@@ -132,7 +130,7 @@ INTERACTION_FACTORS: dict[str, tuple[str, ...]] = {
         "is_last_rewarded_noncurrent_patch",
     ),
     "swr_x_is_prev_patch": ("is_swr", "is_prev_patch"),
-    # --- Event-arm table (candidate_arm.py), Replay and ContFrag. ---
+    # --- Event-arm table (candidate_arm.py). ---
     # Does the current arm being also the last-rewarded arm change its
     # representation beyond the two main effects?
     "is_current_arm_x_is_last_rewarded_arm": (
@@ -208,33 +206,7 @@ INTERACTION_FACTORS: dict[str, tuple[str, ...]] = {
         "is_omitted_outcome",
         "is_last_rewarded_arm",
     ),
-    # --- ContFrag event-arm table only (contfrag/tables.py). ---
-    "continuous_replay_score_mean_x_is_current_arm": (
-        "continuous_prob_mean",
-        "is_current_arm",
-    ),
-    "continuous_replay_score_mean_x_is_prev_arm": (
-        "continuous_prob_mean",
-        "is_prev_arm",
-    ),
-    "continuous_replay_score_mean_x_is_next_arm": (
-        "continuous_prob_mean",
-        "is_next_arm",
-    ),
-    "continuous_x_last_rewarded": ("continuous_prob_mean", "is_last_rewarded_arm"),
 }
-
-#: Products whose name does not spell its factors: ContFrag's continuous-score
-#: products, named before the convention (``continuous_replay_score_mean`` and
-#: ``continuous`` stand for the ``continuous_prob_mean`` column).
-LEGACY_PRODUCT_NAMES = frozenset(
-    {
-        "continuous_replay_score_mean_x_is_current_arm",
-        "continuous_replay_score_mean_x_is_prev_arm",
-        "continuous_replay_score_mean_x_is_next_arm",
-        "continuous_x_last_rewarded",
-    }
-)
 
 #: Products no ladder fits. Their timing has not been reviewed, so
 #: ``covariate_timing`` leaves them unresolved and the timing check refuses
@@ -250,7 +222,6 @@ UNFITTED_PRODUCTS = frozenset(
         "mua_x_is_next_arm",
         "mua_x_is_last_rewarded_arm",
         "is_omitted_outcome_x_is_last_rewarded_arm",
-        *LEGACY_PRODUCT_NAMES,
     }
 )
 

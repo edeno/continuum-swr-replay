@@ -464,7 +464,7 @@ RUNNER = DecodeRunner(
     load_saved=load_results,
     file_suffix="",
     # Persist the per-timebin log-likelihood: the spike-evidence reality
-    # analysis reads it. The ContFrag runner does not.
+    # analysis reads it.
     hpc_log_likelihood=True,
     start_banner=" START ",
     decoding_label="Decoding",

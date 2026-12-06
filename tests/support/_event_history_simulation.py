@@ -41,7 +41,6 @@ from dataclasses import dataclass
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
@@ -51,6 +50,7 @@ from continuum_swr_replay.analysis.replay_models.rate.forward_draw import (
     draw_events,
     lognormal_duration,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.data_loaders.constants import WELL_PATCH_MAPPING
 
 from ._visit_rate_cohorts import with_visit_covariates

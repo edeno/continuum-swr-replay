@@ -20,13 +20,13 @@ from continuum_swr_replay.analysis.event_properties.property_contrast import (
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
-    _RUN_GROUPS,
     EVENTS_SUBSET,
+    RUN_GROUPS,
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _animal_range_values,
-    _share_interval,
+    animal_range_values,
+    share_interval,
 )
 from continuum_swr_replay.reported.formatting import MS_PER_S, format_number
 from continuum_swr_replay.reported.values import (
@@ -46,7 +46,7 @@ def state_composition_values(events: pd.DataFrame, source: str) -> list[Value]:
     make = value_factory(state_composition_values, source, TAGS["state_composition"])
     statistics = event_statistics.state_composition_statistics(events)
     values = []
-    for word, group in _RUN_GROUPS.items():
+    for word, group in RUN_GROUPS.items():
         for state in event_statistics.STATE_SHARE_COLUMNS:
             values.append(
                 make(
@@ -319,7 +319,7 @@ def hpd_tight_values(events: pd.DataFrame, source: str) -> list[Value]:
     ):
         row = rows.loc[group]
         key = f"hpd_tight_share_{word}"
-        values += _share_interval(
+        values += share_interval(
             make, key, row, f"{what}, of immobile {name} non-local events: {reduction}"
         )
     values.append(
@@ -372,7 +372,7 @@ def content_distance_values(events: pd.DataFrame, source: str) -> list[Value]:
                 f"(the mean over the event's bins of the distance along the track "
                 f"of the decoded place from the animal's) lies {where}"
             )
-            values += _animal_range_values(
+            values += animal_range_values(
                 make,
                 f"content_distance_{band_word}_{word}_fraction",
                 (row["share"], row["animal_min"], row["animal_max"]),

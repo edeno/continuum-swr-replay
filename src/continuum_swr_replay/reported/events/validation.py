@@ -16,7 +16,7 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
 from continuum_swr_replay.reported.values import (
     Value,
@@ -50,7 +50,7 @@ def nonlocal_probability_values(counts: pd.DataFrame, source: str) -> list[Value
             "share of the immobile time inside the well visits whose non-local "
             f"probability (Continuous plus Fragmented) is {words}"
         )
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             f"nonlocal_probability_{part}_share",
             (row["animal_mean"], row["animal_min"], row["animal_max"]),
@@ -133,7 +133,7 @@ def rule_sweep_values(counts: pd.DataFrame, source: str) -> list[Value]:
             " (the value the paper uses)" if row.is_rule else ""
         )
         values += [
-            *_animal_range_values(
+            *animal_range_values(
                 make,
                 f"{key}_no_swr_fraction",
                 (row.no_swr_fraction, row.animal_min, row.animal_max),

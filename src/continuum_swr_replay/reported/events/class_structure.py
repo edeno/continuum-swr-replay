@@ -23,7 +23,7 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
 from continuum_swr_replay.reported.inputs import input_staleness
 from continuum_swr_replay.reported.values import (
@@ -212,7 +212,7 @@ def state_by_signal_values(counts: pd.DataFrame, source: str) -> list[Value]:
             row = statistics.loc[measure]
             text = what.format(signal=name, level=f"{level_words} ({level:g} z)")
             key = f"{word}_{key_word}"
-            values += _animal_range_values(
+            values += animal_range_values(
                 make,
                 key,
                 (row["animal_mean"], row["animal_min"], row["animal_max"]),
@@ -263,7 +263,7 @@ def nonlocal_mua_values(counts: pd.DataFrame, source: str) -> list[Value]:
             f"the MUA level of the values below: {level_words}",
             "z",
         ),
-        *_animal_range_values(
+        *animal_range_values(
             make,
             key_above,
             (
@@ -284,7 +284,7 @@ def nonlocal_mua_values(counts: pd.DataFrame, source: str) -> list[Value]:
             ),
             lowest_style="pct",
         ),
-        *_animal_range_values(
+        *animal_range_values(
             make,
             key_below,
             (

@@ -27,15 +27,15 @@ from continuum_swr_replay.analysis.detector_comparison.features import (
     STATE_SHARE_COLUMNS,
     PosteriorTraces,
     RowTraces,
-    _grid_rows,
-    _over_rows,
     duration_stratum,
     evidence_rows,
     grid_row_mask,
+    grid_rows,
     interval_features,
     interval_rows,
     ms_features,
     neighbor_gaps,
+    over_rows,
     ss_features,
     state_row_shares,
     stop_context,
@@ -675,7 +675,7 @@ def test_state_row_shares_sum_to_one_and_agree_with_ss_features():
         **{name: states[:, k] for k, name in enumerate(STATE_COLUMNS)}
     )
     table = intervals_of("kay", [[TIME[a], TIME[a + 40]] for a in range(0, 900, 60)])
-    first, n_rows = _grid_rows(TIME, table)
+    first, n_rows = grid_rows(TIME, table)
     shares = state_row_shares(row_posterior, first, n_rows)
     np.testing.assert_allclose(shares.sum(axis=1), 1.0)
     assert (shares[["ss_frac_rows_local", "ss_frac_rows_no_spike"]] > 0).any().all()
@@ -1147,12 +1147,12 @@ def test_a_map_in_a_junction_gap_maps_to_a_real_bin(y_environment):
 def test_over_rows_reads_an_interval_ending_at_the_arrays_end(ufunc, expected):
     values = np.arange(6, dtype=float)
     first, n_rows = np.array([0, 2, 4]), np.array([3, 3, 2])
-    np.testing.assert_array_equal(_over_rows(ufunc, values, first, n_rows), expected)
+    np.testing.assert_array_equal(over_rows(ufunc, values, first, n_rows), expected)
 
 
 def test_over_rows_carries_a_nan_in_the_last_row_to_its_interval_alone():
     values = np.array([1.0, 2.0, 3.0, np.nan])
-    reduced = _over_rows(np.add, values, np.array([0, 2]), np.array([2, 2]))
+    reduced = over_rows(np.add, values, np.array([0, 2]), np.array([2, 2]))
     assert reduced[0] == 3.0 and np.isnan(reduced[1])
 
 

@@ -56,8 +56,7 @@ def _require_stable_event_context(frame: pd.DataFrame, columns: Iterable[str]) -
 def require_visit_context_labels(frame: pd.DataFrame, table_name: str) -> None:
     """Check ``visit_context`` against its vocabulary and ``occupancy_state``.
 
-    Every event and stop table carries the label, the non-local tables and the
-    ContFrag tables (SWR and MUA events) alike, so a table without
+    Every event and stop table carries the label, so a table without
     ``visit_context`` or ``occupancy_state`` is refused, also when it has no
     rows. Every value is one of ``analysis.constants.VISIT_CONTEXTS``, a row
     is ``in_visit`` exactly when its ``occupancy_state`` is ``at_well``, and a
@@ -177,8 +176,8 @@ EVENT_BIN_TOTAL_COLUMNS = ("n_nonlocal_bins", "n_timebins")
 def event_bin_total_column(frame: pd.DataFrame) -> str | None:
     """Name the column holding an event's total bin count, or ``None``.
 
-    Non-local event tables carry ``n_nonlocal_bins``; ContFrag event tables
-    carry ``n_timebins``. ``n_nonlocal_bins`` wins when both are present.
+    Non-local event tables carry ``n_nonlocal_bins``; the retired ContFrag event
+    tables carried ``n_timebins``, which is still accepted. ``n_nonlocal_bins`` wins when both are present.
     Subtracting ``n_undecoded_bins`` from this column gives the event's
     decoded-bin count, which is the denominator of that table's
     ``arm_fraction``.
