@@ -160,8 +160,6 @@ once its decodes exist and its entry is changed to `analyzed`.
 
 The decode-folder readers read decode files rather than Spyglass:
 
-- `load_data_over_time` (`analysis/detection/nonlocal_events.py`), once used by the pooled figure scripts (no script
-  calls it now);
 - `run_state_evidence.py`;
 - `analyze_event_spike_evidence.py`.
 

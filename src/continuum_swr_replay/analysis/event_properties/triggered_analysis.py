@@ -9,7 +9,6 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import xarray as xr
-from scipy.stats import sem
 
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals,
@@ -278,84 +277,6 @@ def get_signal_windows(
     )
 
 
-def compute_triggered_average_curves(
-    data_over_time: pd.DataFrame,
-    event_types: dict,
-    signals: list[str],
-    time_col: str = "start_time",
-    window_sec: float = 2.0,
-) -> dict:
-    """Reduce ``data_over_time`` to event-triggered curves: mean, SEM and quartiles.
-
-    Splits the work that :func:`plot_triggered_averages` used to do inline
-    into a small, cacheable product: for each signal, the time axis and the
-    across-event mean and SEM for non-SWR (no-overlap) vs SWR-coincident
-    (overlap) immobile non-local events. The returned dict is a few KB,
-    letting callers cache it instead of the multi-GB ``data_over_time``.
-
-    Parameters
-    ----------
-    data_over_time : pd.DataFrame
-        Aggregated per-timebin dataset.
-    event_types : dict
-        Output of :func:`get_event_types`.
-    signals : list of str
-        Signal columns to reduce, in order.
-    time_col : str
-        Alignment column ('start_time' or 'end_time').
-    window_sec : float
-        Half-window around each event, in seconds.
-
-    Returns
-    -------
-    dict
-        ``{signal: {"time", "no_overlap_mean", "no_overlap_sem",
-        "overlap_mean", "overlap_sem", and for each class the animal-balanced
-        quartiles "{class}_q25", "{class}_median", "{class}_q75"}}`` with
-        numpy-array values. The mean and SEM are over every event; each
-        quartile is event -> epoch -> animal (:func:`animal_balanced_quartiles`),
-        so the median is the mean of each animal's median line. A
-        lag where no event has a value is NaN.
-
-    """
-    signal_types = list(signals)
-    windows = triggered_windows(
-        data_over_time, event_types, signal_types, time_col, window_sec
-    )
-    windows_no, windows_ov = windows["no_overlap"], windows["overlap"]
-    no_mean_all = windows_no.mean(dim="event")
-    ov_mean_all = windows_ov.mean(dim="event")
-
-    curves: dict = {}
-    for signal_type in signal_types:
-        no_mean = no_mean_all.sel(signal=signal_type)
-        quartiles = {
-            f"{name}_{label}": values
-            for name, windows in (("no_overlap", windows_no), ("overlap", windows_ov))
-            for label, values in animal_balanced_quartiles(
-                windows.sel(signal=signal_type).values,
-                *_window_animals_and_epochs(windows),
-            ).items()
-        }
-        curves[signal_type] = {
-            **quartiles,
-            "time": no_mean["time"].values,
-            "no_overlap_mean": no_mean.values,
-            "no_overlap_sem": sem(
-                windows_no.sel(signal=signal_type).values,
-                axis=0,
-                nan_policy="omit",
-            ),
-            "overlap_mean": ov_mean_all.sel(signal=signal_type).values,
-            "overlap_sem": sem(
-                windows_ov.sel(signal=signal_type).values,
-                axis=0,
-                nan_policy="omit",
-            ),
-        }
-    return curves
-
-
 def triggered_windows(
     data_over_time: pd.DataFrame,
     event_types: dict,
@@ -363,8 +284,7 @@ def triggered_windows(
     time_col: str = "start_time",
     window_sec: float = 2.0,
 ) -> dict[str, xr.DataArray]:
-    """The signal windows around the immobile non-local events, by SWR overlap:
-    what :func:`compute_triggered_average_curves` reduces.
+    """The signal windows around the immobile non-local events, by SWR overlap.
 
     Parameters
     ----------
@@ -404,17 +324,6 @@ def triggered_windows(
             ("overlap", "non_local_event_immobile_overlap_SWR_event"),
         )
     }
-
-
-def _window_animals_and_epochs(
-    windows: xr.DataArray,
-) -> tuple[np.ndarray, np.ndarray]:
-    """Each window's animal and epoch (:func:`epoch_labels` of its ``day`` and
-    ``epoch``), from :func:`get_signal_windows`' event index."""
-    index = windows.indexes["event"]
-    return np.asarray(index.get_level_values("animal")), epoch_labels(
-        index.get_level_values("day"), index.get_level_values("epoch")
-    )
 
 
 #: Figure 2g's signals around event starts, in its rows' order, and its window

@@ -1,7 +1,7 @@
 """Synthetic decode frames with excluded time, for the per-bin summaries' tests.
 
-``two_sessions`` holds two sessions on a 500 Hz grid, as ``load_data_over_time``
-concatenates them, each with the ``in_excluded_time`` column the read adds
+``two_sessions`` holds two sessions on a 500 Hz grid, concatenated, each with
+the ``in_excluded_time`` column the read adds
 (``analyzed_time.with_swr_source``). Session ``a`` has three excluded stretches,
 filled with values that change every statistic if they are counted:
 
