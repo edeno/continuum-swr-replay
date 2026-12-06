@@ -3,7 +3,7 @@ pooled over the responses, or each response its own, by the nested or the
 interleaved search.
 
 :func:`select_response_penalties` checks its arguments, builds the responses
-(:class:`.responses._Responses`) and hands them to the search it names: the
+(:class:`.responses.Responses`) and hands them to the search it names: the
 pooled nested search on the functions of :mod:`.reml`, the pooled interleaved
 iteration (:func:`.interleaved.interleaved_search`) or the per-response choice
 (:func:`.per_response.select_per_response`). It sits above the three modules
@@ -22,7 +22,7 @@ from .constants import REML_GRID_CENTER, check_log_penalty
 from .interleaved import InterleavedControl, interleaved_search
 from .likelihoods import Likelihood
 from .per_response import PerResponseFit, select_per_response
-from .reml import PenaltyBlock, _grid_start, _held_blocks, _HeldEvaluator, _search
+from .reml import HeldEvaluator, PenaltyBlock, _search, grid_start, held_blocks
 from .responses import (
     INITIAL_START,
     INTERLEAVED_SEARCH,
@@ -33,13 +33,13 @@ from .responses import (
     KeptChunks,
     OwnBlock,
     PooledResponseFit,
-    _check_rho,
-    _initial_penalties,
-    _pooled_result,
-    _ResponseEvaluator,
-    _Responses,
-    _screen,
+    ResponseEvaluator,
+    Responses,
+    check_rho,
     grid_responses,
+    initial_penalties,
+    pooled_result,
+    screen,
 )
 from .runtime import in_float64
 
@@ -99,7 +99,7 @@ def select_response_penalties(
     start : sequence of float, length m, or ``"initial"``, optional
         Where the screen and Newton start, without the grid;
         ``"initial"`` (:data:`INITIAL_START`): at
-        :func:`_initial_penalties`, mgcv's starting values pooled over the
+        :func:`initial_penalties`, mgcv's starting values pooled over the
         responses.
     grid_subset : int, optional
         Without a start, evaluate the grid on at most this many of the
@@ -159,7 +159,7 @@ def select_response_penalties(
     """
     if not blocks:
         raise ValueError("no penalty to select; use fit_responses")
-    responses = _Responses(
+    responses = Responses(
         lik,
         X,
         Y,
@@ -174,7 +174,7 @@ def select_response_penalties(
         inactive,
     )
     m = len(blocks)
-    free = _held_blocks(held, m)
+    free = held_blocks(held, m)
     initial = isinstance(start, str)
     if initial and start != INITIAL_START:
         raise ValueError(f"start must be log penalties or {INITIAL_START!r}")
@@ -207,14 +207,14 @@ def select_response_penalties(
     if start is None:
         reference = np.full(m, REML_GRID_CENTER)
     elif initial:
-        reference = _initial_penalties(responses, held or {})
+        reference = initial_penalties(responses, held or {})
     else:
-        reference = _check_rho(start, m, "start log penalties")
+        reference = check_rho(start, m, "start log penalties")
     for j, value in (held or {}).items():
         reference[j] = value
-    kept, set_aside, reasons, screen_fits = _screen(responses, reference)
-    inner = _ResponseEvaluator(responses, kept, free)
-    evaluate = _HeldEvaluator(inner, reference, free)
+    kept, set_aside, reasons, screen_fits = screen(responses, reference)
+    inner = ResponseEvaluator(responses, kept, free)
+    evaluate = HeldEvaluator(inner, reference, free)
     on_grid = np.zeros(0, dtype=int)
     record = None
     if search == INTERLEAVED_SEARCH:
@@ -243,10 +243,10 @@ def select_response_penalties(
             on_grid = kept[grid_responses(Y, kept, grid_subset)]
         grid = evaluate
         if on_grid.size < kept.size:
-            grid = _HeldEvaluator(
-                _ResponseEvaluator(responses, on_grid, free), reference, free
+            grid = HeldEvaluator(
+                ResponseEvaluator(responses, on_grid, free), reference, free
             )
-        rho0, n_points, failures = _grid_start(grid, free.size)
+        rho0, n_points, failures = grid_start(grid, free.size)
     else:
         rho0, n_points, failures = reference[free], 0, Counter()
     rho, pooled, start_score, n_steps = _search(evaluate, rho0)
@@ -257,7 +257,7 @@ def select_response_penalties(
     rho = evaluate.expand(rho)
     gradient = np.full(m, np.nan)
     gradient[free] = pooled.gradient
-    result = _pooled_result(
+    result = pooled_result(
         responses,
         free,
         kept,

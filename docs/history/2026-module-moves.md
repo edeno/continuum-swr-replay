@@ -1424,3 +1424,18 @@ function-local imports became the new module's imports. Paths are under
 | Old place | New place |
 |---|---|
 | `responses.select_response_penalties` (moved) | `response_search.select_response_penalties` |
+
+## The fitter's names that cross modules made public, 2026-12-05
+
+In `responses.py`, `per_response.py`, `interleaved.py` and `reml.py` of
+`src/continuum_swr_replay/analysis/regression/`, every private name another module of the package
+imported lost its leading underscore, in its module, its importers, the tests and the docs; nothing
+else changed. Four stay private, because the public name is a keyword or would be shadowed by a
+parameter or a local where it is used: `interleaved._pass`, `reml._search`, `reml._log_pdet` and
+`reml._rotate`. Branch `regression-cycle`.
+
+| Old name (renamed) | New name |
+|---|---|
+| `responses._ResponseEvaluator`, `responses._Responses`, `responses._check_rho`, `responses._continued`, `responses._converged_parts`, `responses._derivatives`, `responses._information_and_score`, `responses._initial_from_diagonal`, `responses._initial_penalties`, `responses._linear_predictor`, `responses._pooled_result`, `responses._response_fits`, `responses._scored`, `responses._screen`, `responses._sorted_by_fit`, `responses._summaries`, `responses._summarized`, `responses._weighted_diagonals` | the same names without the underscore |
+| `interleaved._relative_change`, `interleaved._saturated`, `interleaved._steps_each`, `interleaved._stopped`, `interleaved._to_halve`, `interleaved._working_each` | the same names without the underscore |
+| `reml._HeldEvaluator`, `reml._at_boundary`, `reml._block_masks`, `reml._by_status`, `reml._check_blocks`, `reml._coefficient_derivatives`, `reml._grid_start`, `reml._held_blocks`, `reml._laplace_summary`, `reml._named_coordinates`, `reml._null_dimension`, `reml._penalty_stack`, `reml._positions`, `reml._ranks`, `reml._rotate_both`, `reml._summed` | the same names without the underscore |

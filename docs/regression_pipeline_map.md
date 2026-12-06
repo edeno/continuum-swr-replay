@@ -560,7 +560,7 @@ How much each group of a fit's rows moves the fit: leave-one-group-out influence
 
 The interleaved search of mgcv's ``bam`` (``bgam.fitd`` with ``Sl.fitChol``), pooled over many responses on one design.
 
-`InterleavedControl`, `InterleavedSearch`, `interleaved_search`
+`InterleavedControl`, `InterleavedSearch`, `saturated`, `working_each`, `steps_each`, `relative_change`, `stopped`, `to_halve`, `interleaved_search`
 
 ### `src/continuum_swr_replay/analysis/regression/likelihoods.py`
 
@@ -602,7 +602,7 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
 
-`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `assemble_penalty`, `free_basis`, `reml_and_derivatives`, `pooled_reml`, `RefitEnd`, `SessionRefit`, `refit_session`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
 
 ### `src/continuum_swr_replay/analysis/regression/response_search.py`
 
@@ -614,7 +614,7 @@ The entry of the many-responses fitter: one log penalty per block, by REML poole
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `fit_responses`, `grid_responses`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`, `weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 

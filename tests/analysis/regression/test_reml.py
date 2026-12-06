@@ -160,7 +160,7 @@ def _score_in_jax(lik, data: SessionData, blocks, beta):
     blocks = reml._eigenbasis(blocks, p)
     X, y = jnp.asarray(data.X @ Q), jnp.asarray(data.y)
     beta = Q.T @ beta
-    units = jnp.asarray(reml._penalty_stack(blocks, np.zeros(len(blocks)), p))
+    units = jnp.asarray(reml.penalty_stack(blocks, np.zeros(len(blocks)), p))
     ranks = jnp.asarray([b.rank for b in blocks], dtype=float)
     constant = sum(b.log_pdet for b in blocks)
     n_null = p - sum(b.rank for b in blocks)
@@ -525,7 +525,7 @@ def test_the_profiled_gaussian_flags_a_gram_it_cannot_factor() -> None:
     factored; the host raises on False (as for the Laplace families)."""
     _, data, blocks = _session("gaussian", 1, seed=2)
     p = data.X.shape[1]
-    S_j = reml._penalty_stack(blocks[:1], np.zeros(1), p)
+    S_j = reml.penalty_stack(blocks[:1], np.zeros(1), p)
     rows = Gaussian().pad(data.X, data.y, None)
     with jax.enable_x64(True):
 
@@ -1052,8 +1052,8 @@ def test_the_coordinates_named_do_not_depend_on_the_basis() -> None:
     for basis in (first, second):
         np.testing.assert_allclose(basis.T @ basis, np.eye(2), atol=1e-12)
     assert np.abs(first[[4, 5]]).max() < 0.1 < np.linalg.norm(first[4])
-    np.testing.assert_array_equal(reml._named_coordinates(first), np.arange(6))
-    np.testing.assert_array_equal(reml._named_coordinates(second), np.arange(6))
+    np.testing.assert_array_equal(reml.named_coordinates(first), np.arange(6))
+    np.testing.assert_array_equal(reml.named_coordinates(second), np.arange(6))
 
 
 def test_a_smooth_with_no_values_is_named_as_not_seen() -> None:

@@ -261,7 +261,7 @@ def test_a_chunks_own_blocks_are_rotated_into_the_penalties_eigenbasis():
 
     @in_float64
     def chunk_Z():
-        prepared = responses._Responses(
+        prepared = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 3, 256, True
         )
         chunks, size = prepared.chunks(np.arange(5))
@@ -283,7 +283,7 @@ def test_kept_responses_go_to_the_device_then_the_host_then_are_made_again():
 
     @in_float64
     def placement(keep):
-        prepared = responses._Responses(
+        prepared = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False, keep
         )
         chunk = prepared.chunk_of(np.array([0, 1]), 2)
@@ -312,7 +312,7 @@ def test_the_device_budget_is_checked_before_the_first_allocation(monkeypatch):
     @in_float64
     def prepared(limit):
         monkeypatch.setattr(responses, "device_limit", lambda: limit)
-        return responses._Responses(
+        return responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 4, 256, True
         )
 
@@ -397,10 +397,10 @@ def test_the_pooled_score_and_its_derivatives_are_pooled_reml(rho, free):
 
     @in_float64
     def ours():
-        prepared = responses._Responses(
+        prepared = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, 512, True
         )
-        return responses._ResponseEvaluator(prepared, np.arange(Y.shape[0]), free)(
+        return responses.ResponseEvaluator(prepared, np.arange(Y.shape[0]), free)(
             rho, derivatives=True
         )
 
@@ -680,10 +680,10 @@ def test_the_initial_start_is_where_the_mean_share_crosses_its_target():
 
     @in_float64
     def start():
-        prepared = responses._Responses(
+        prepared = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, None, True
         )
-        return responses._initial_penalties(prepared, {})
+        return responses.initial_penalties(prepared, {})
 
     rho = start()
     # the pooled diagonal of D_b' W_b D_b at each response's intercept-only fit
@@ -726,15 +726,15 @@ def test_the_initial_start_without_a_held_block_is_unchanged(row_chunk):
     @in_float64
     def starts():
         X, Y, offset, blocks, Z = _day(24, n_responses=4)
-        pooled = responses._initial_penalties(
-            responses._Responses(
+        pooled = responses.initial_penalties(
+            responses.Responses(
                 Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, row_chunk, True
             ),
             {},
         )
         X, Y, offset, blocks, Z = _day(3)
         each = _initial_each(
-            responses._Responses(
+            responses.Responses(
                 Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, 2, row_chunk, True
             ),
             {},
@@ -767,16 +767,16 @@ def test_the_initial_start_with_held_blocks_returns_within_the_bounds(value):
 
     @in_float64
     def start():
-        o = responses._Responses(
+        o = responses.Responses(
             Poisson(), X, Y, offset, blocks, _own(Z), N_OWN, None, None, True
         )
-        xx = responses._weighted_diagonals(o)[0]
-        free_alone = responses._initial_from_diagonal(o, xx, {0: 0.0, 1: 0.0})
+        xx = responses.weighted_diagonals(o)[0]
+        free_alone = responses.initial_from_diagonal(o, xx, {0: 0.0, 1: 0.0})
         previous = signal.signal(signal.SIGALRM, too_slow)
         signal.alarm(5)
         try:
             began = time.perf_counter()
-            rho = responses._initial_from_diagonal(o, xx, held)
+            rho = responses.initial_from_diagonal(o, xx, held)
             seconds = time.perf_counter() - began
         except _TooSlow:
             pytest.fail(f"no start in 5 s with blocks 0 and 1 held at {value}")
@@ -1000,7 +1000,7 @@ def test_without_a_response_chunk_the_largest_that_fits_the_device_is_taken(
     @in_float64
     def prepared(limit, response_chunk=None, row_chunk=256):
         monkeypatch.setattr(responses, "device_limit", lambda: limit)
-        return responses._Responses(
+        return responses.Responses(
             Poisson(),
             X,
             Y,
@@ -1042,7 +1042,7 @@ def test_the_working_bound_counts_the_interleaved_and_inactive_arrays():
 
     @in_float64
     def prepared(inactive):
-        return responses._Responses(
+        return responses.Responses(
             Poisson(),
             X,
             Y,
@@ -1179,16 +1179,16 @@ def test_a_screen_whose_fits_converge_is_unchanged_by_the_continuation(
 
 @pytest.mark.parametrize("lik", [Poisson(), Bernoulli()])
 def test_the_weighted_diagonals_square_the_design_on_the_device_bit_for_bit(lik):
-    """``_weighted_diagonals`` squares the design's row chunks on the device:
+    """``weighted_diagonals`` squares the design's row chunks on the device:
     the shared part is bit for bit the sum, chunk by chunk in row order, of
     the weights times the squares made on the host (float64, the fits'
     type), with chunks of rows and responses that do not divide the day."""
     X, Y, offset, blocks, Z = _day(4, n_rows=1100, n_responses=5)
     if isinstance(lik, Bernoulli):
         Y, offset = (Y > 0).astype(float), None
-    o = responses._Responses(lik, X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False)
+    o = responses.Responses(lik, X, Y, offset, blocks, _own(Z), N_OWN, 2, 256, False)
     with jax.enable_x64(True):
-        ours = responses._weighted_diagonals(o)
+        ours = responses.weighted_diagonals(o)
         expected = np.zeros((o.n_responses, o.p))
         groups, size = o.chunks(np.arange(o.n_responses))
         for group in groups:

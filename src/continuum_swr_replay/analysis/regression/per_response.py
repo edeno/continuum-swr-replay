@@ -64,27 +64,27 @@ from .interleaved import (
     NO_PROGRESS_STOP,
     InterleavedControl,
     _pass,
-    _relative_change,
-    _saturated,
-    _steps_each,
-    _stopped,
-    _to_halve,
-    _working_each,
+    relative_change,
+    saturated,
+    steps_each,
+    stopped,
+    to_halve,
+    working_each,
 )
 from .newton import MAX_STEP_HALVINGS
-from .reml import RemlScore, _at_boundary
+from .reml import RemlScore, at_boundary
 from .responses import (
     ResponseFits,
-    _continued,
-    _converged_parts,
-    _derivatives,
-    _initial_from_diagonal,
-    _response_fits,
-    _Responses,
-    _scored,
-    _sorted_by_fit,
-    _summarized,
-    _weighted_diagonals,
+    Responses,
+    continued,
+    converged_parts,
+    derivatives,
+    initial_from_diagonal,
+    response_fits,
+    scored,
+    sorted_by_fit,
+    summarized,
+    weighted_diagonals,
 )
 from .runtime import float64_kernel, in_float64
 
@@ -239,12 +239,12 @@ def _summed_penalties(units, rho):
     return jax.vmap(jnp.diag)(s)
 
 
-def _log_pdets(o: _Responses, rho: np.ndarray) -> np.ndarray:
+def _log_pdets(o: Responses, rho: np.ndarray) -> np.ndarray:
     """Each response's ``log|S|_+`` at ``rho`` (shape ``(k, m)``)."""
     return rho @ o.ranks + sum(b.log_pdet for b in o.basis)
 
 
-def _active_chunks(o: _Responses, indices: np.ndarray) -> tuple[list[np.ndarray], int]:
+def _active_chunks(o: Responses, indices: np.ndarray) -> tuple[list[np.ndarray], int]:
     """The responses ``indices`` still searching cut into chunks: of the
     call's chunk size when they are more, else one chunk of the smallest
     power of two that holds them (at most the call's size), so that a search
@@ -257,7 +257,7 @@ def _active_chunks(o: _Responses, indices: np.ndarray) -> tuple[list[np.ndarray]
 
 
 def _fit_each(
-    o: _Responses,
+    o: Responses,
     indices: np.ndarray,
     rho: np.ndarray,
     starts: np.ndarray | None,
@@ -270,7 +270,7 @@ def _fit_each(
     covariance and edf from its ``A`` (no pass over the rows), as
     :class:`.reml.RemlScore`."""
     if summaries:
-        then = _scored(o, _log_pdets(o, rho))
+        then = scored(o, _log_pdets(o, rho))
     else:
 
         def then(chunk, fits, filled, S):
@@ -282,7 +282,7 @@ def _fit_each(
 
 
 def _evaluate_each(
-    o: _Responses,
+    o: Responses,
     indices: np.ndarray,
     rho: np.ndarray,
     starts: np.ndarray | None,
@@ -314,8 +314,8 @@ def _evaluate_each(
         n = len(fits)
         rows = filled[:n]
         stack, _ = _penalty_matrices(o.units, rho[filled])
-        A, b, loglik = _converged_parts(fits, chunk.size, P)
-        outputs = _derivatives(
+        A, b, loglik = converged_parts(fits, chunk.size, P)
+        outputs = derivatives(
             o.lik,
             o.X,
             chunk.Z,
@@ -366,11 +366,11 @@ def _evaluate_each(
 
 
 def _final_scores(
-    o: _Responses, indices: np.ndarray, fits: np.ndarray, rho: np.ndarray
+    o: Responses, indices: np.ndarray, fits: np.ndarray, rho: np.ndarray
 ) -> list[RemlScore]:
     """The score, covariance and edf of each fit of the responses ``indices``
     at its log penalties ``rho`` (shape ``(k, m)``), from its ``A`` (no pass
-    over the rows; ``responses._summarized``), as :class:`.reml.RemlScore`."""
+    over the rows; ``responses.summarized``), as :class:`.reml.RemlScore`."""
     out: list[RemlScore] = []
     groups, size = o.chunks(indices)
     log_pdets = _log_pdets(o, rho)
@@ -382,17 +382,17 @@ def _final_scores(
         extra = o.inactive_parts(group, repeat)[1]
         S = _summed_penalties(o.units, rho[filled])
         group_fits = list(fits[position : position + n])
-        out.extend(_summarized(o, group_fits, S, extra, size, log_pdets[filled]))
+        out.extend(summarized(o, group_fits, S, extra, size, log_pdets[filled]))
         position += n
     return out
 
 
-def _initial_each(o: _Responses, held: dict[int, float]) -> np.ndarray:
+def _initial_each(o: Responses, held: dict[int, float]) -> np.ndarray:
     """mgcv's starting log penalties computed for each response alone
-    (:func:`.responses._initial_penalties` with one response), shape
+    (:func:`.responses.initial_penalties` with one response), shape
     ``(B, m)``."""
     return np.stack(
-        [_initial_from_diagonal(o, xx, held) for xx in _weighted_diagonals(o)]
+        [initial_from_diagonal(o, xx, held) for xx in weighted_diagonals(o)]
     )
 
 
@@ -703,7 +703,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
     for gi, group in enumerate(groups):
         chunk = o.chunk_of(group, size)
         lsat[pos[gi] : pos[gi + 1]] = np.asarray(
-            _saturated(o.lik, chunk.Y, chunk.row_weight)
+            saturated(o.lik, chunk.Y, chunk.row_weight)
         )[: group.size]
         del chunk
     rho = reference.astype(float).copy()
@@ -761,9 +761,9 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
             deviance = 2.0 * (lsat[c] + np.asarray(F_new)[:n])
             bad = ~np.isfinite(deviance)
             stop[c[bad]], run = FAILED_STOP, run & ~bad
-            change = _relative_change(deviance, deviance_old[c])
+            change = relative_change(deviance, deviance_old[c])
             deviance_old[c] = np.where(run, deviance, deviance_old[c])
-            done, stuck, best[c], stalled[c] = _stopped(
+            done, stuck, best[c], stalled[c] = stopped(
                 change, iteration, best[c], stalled[c], run, control
             )
             stop[c[done]], run = CONVERGED_STOP, run & ~done
@@ -777,7 +777,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
             trying = run.copy()
             while True:
                 trial = np.clip(rho_c + step_c, lo, hi)
-                bw, *small = _working_each(
+                bw, *small = working_each(
                     H,
                     g,
                     beta[filled],
@@ -800,7 +800,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
                     run & ~failed,
                     trying & ~failed,
                 )
-                halve = trying & _to_halve(grad, step_c, deviance)
+                halve = trying & to_halve(grad, step_c, deviance)
                 if not halve.any():
                     break
                 step_c = np.where(halve[:, None], 0.5 * step_c, step_c)
@@ -815,7 +815,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
             )
             in_null = (edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL
             new_step = np.asarray(
-                _steps_each(
+                steps_each(
                     grad[pad],
                     hess[pad],
                     tol[pad],
@@ -835,7 +835,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
 
 
 def select_per_response(
-    o: _Responses,
+    o: Responses,
     free: np.ndarray,
     held: dict[int, float],
     start: np.ndarray | str,
@@ -866,11 +866,11 @@ def select_per_response(
             reference = np.where(missing, _initial_each(o, held), reference)
     for j, value in held.items():
         reference[:, j] = value
-    fits = _continued(
+    fits = continued(
         _fit_each(o, np.arange(B), reference, None),
         lambda indices, starts: _fit_each(o, indices, reference[indices], starts),
     )
-    kept, set_aside, set_aside_reasons = _sorted_by_fit(o, fits, reference)
+    kept, set_aside, set_aside_reasons = sorted_by_fit(o, fits, reference)
     rho0 = reference[kept]
     starts = None
     record = None
@@ -936,7 +936,7 @@ def select_per_response(
         scores = _fit_each(o, set_aside, reference[set_aside], None, summaries=True)
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(B)]
-    final = _response_fits(o, ordered, rotate_back=True)
+    final = response_fits(o, ordered, rotate_back=True)
     gradient = np.full((B, m), np.nan)
     gradient[kept[:, None], free[None, :]] = gradient_kept
     held_mask = np.ones(m, dtype=bool)
@@ -965,7 +965,7 @@ def select_per_response(
         rho=rho,
         score=score,
         gradient=gradient,
-        at_boundary=_at_boundary(rho),
+        at_boundary=at_boundary(rho),
         in_null_space=(final.edf - o.null_dim[None]) <= NULL_SPACE_EDF_TOL,
         held=held_mask,
         converged=converged,
@@ -1024,7 +1024,7 @@ def fit_each_response(
         As :func:`.responses.fit_responses`, and for ``rho`` of another shape
         or with a value that is not allowed.
     """
-    o = _Responses(
+    o = Responses(
         lik,
         X,
         Y,
@@ -1048,4 +1048,4 @@ def fit_each_response(
     for value in given.ravel():
         check_log_penalty(float(value), "log penalties")
     scores = _fit_each(o, np.arange(B), given, None, summaries=True)
-    return _response_fits(o, scores, rotate_back=True)
+    return response_fits(o, scores, rotate_back=True)

@@ -18,7 +18,7 @@ the edf per block and the REML score.
 :func:`.response_search.select_response_penalties` chooses one log penalty per
 block by REML pooled over the responses (the sum of their Laplace scores), with the search of :func:`.reml.select_penalties`
 (or of :func:`.reml.refine_penalties` from a start), run on the same functions
-(``reml._grid_start``, ``reml._search``): the responses play the part of the
+(``reml.grid_start``, ``reml._search``): the responses play the part of the
 sessions. Each response keeps its own coefficients.
 
 The rows are cut into chunks of ``row_chunk`` rows, summed in a
@@ -40,7 +40,7 @@ the responses of a chunk, ``r`` the rows of a row chunk, ``m`` the blocks,
 
     8 [n p + c n (2 q + 9) + 4 c r P + c (m^2 + 8) P^2 + 3 B P] + K bytes
 
-(``_Responses.working_bytes`` and ``K``). It covers the arrays of the fits,
+(``Responses.working_bytes`` and ``K``). It covers the arrays of the fits,
 the nested searches (pooled and per response) and the per-response
 interleaved iteration, so the default path of the mPFC models (per
 response, interleaved, no finish): the start values put ``X``'s squares on
@@ -124,21 +124,21 @@ from .reml import (
     PenaltyBlock,
     PooledScore,
     RemlScore,
-    _at_boundary,
-    _block_masks,
-    _by_status,
-    _check_blocks,
-    _coefficient_derivatives,
-    _laplace_summary,
     _log_pdet,
-    _named_coordinates,
-    _null_dimension,
-    _penalty_stack,
-    _ranks,
     _rotate,
-    _rotate_both,
-    _summed,
+    at_boundary,
+    block_masks,
+    by_status,
+    check_blocks,
+    coefficient_derivatives,
     free_basis,
+    laplace_summary,
+    named_coordinates,
+    null_dimension,
+    penalty_stack,
+    ranks,
+    rotate_both,
+    summed,
 )
 from .runtime import float64_kernel, in_float64
 
@@ -165,12 +165,12 @@ __all__ = [
 #: (int, shape ``(k,)``), shape ``(k, n_rows, q)``, a NumPy array or a JAX
 #: array (one made on the device stays there).
 OwnBlock = Callable[[np.ndarray], Any]
-#: ``then(chunk, fits, filled, S)`` of :meth:`_Responses.fit`.
+#: ``then(chunk, fits, filled, S)`` of :meth:`Responses.fit`.
 Then = Callable[[Any, list[NewtonFit], np.ndarray, Any], list[Any]]
 
 #: How many more rounds of ``newton.NEWTON_MAX_STEPS`` steps a screen fit
 #: that stopped at the step limit is continued from where it stopped
-#: (:func:`_continued`): from zero a fit travels at most ``MAX_STEP_LENGTH``
+#: (:func:`continued`): from zero a fit travels at most ``MAX_STEP_LENGTH``
 #: times the steps (1000), and the farthest real maxima seen (an mPFC cell of 5
 #: spikes, 2026-12-03) needed 113 and 135 steps; 5 rounds (600 steps) leave a
 #: wide margin.
@@ -221,7 +221,7 @@ class KeptChunks:
     device_bytes : float or None
         None: ``KEEP_DEVICE_SHARE`` of the device's memory limit, at most
         what the limit leaves beside the working peak (:func:`device_limit`,
-        ``_Responses.working_bytes``) less ``KEEP_DEVICE_MARGIN`` of the
+        ``Responses.working_bytes``) less ``KEEP_DEVICE_MARGIN`` of the
         limit; ``KEEP_DEVICE_BYTES_UNREPORTED`` on a device that reports no
         limit. 0 keeps nothing on the device.
     host_bytes : float
@@ -530,7 +530,7 @@ def _over_rows(X: Any, rows: int, body: Callable[[Any], Any], init: Any) -> Any:
     return jax.lax.fori_loop(0, n_chunks, add, init)
 
 
-def _linear_predictor(X: Any, Z: Any, beta: Any) -> Any:
+def linear_predictor(X: Any, Z: Any, beta: Any) -> Any:
     """``[X | Z_b] beta_b`` of each response, shape ``(c, n)``."""
     p = X.shape[1]
     return jnp.einsum("np,cp->cn", X, beta[:, :p]) + jnp.einsum(
@@ -544,7 +544,7 @@ def _evaluate(lik, X, Z, Y, aux, weight, S, beta):
     ``eta``, shape ``(c, n)`` (``newton._evaluate`` on ``[X | Z_b]``).
     ``weight`` has shape ``(n,)``, or ``(c, n)`` with each response's
     inactive rows at zero; the coefficients of inactive columns are zero."""
-    eta = _linear_predictor(X, Z, beta)
+    eta = linear_predictor(X, Z, beta)
     loglik = jax.vmap(
         lambda e, y, w: lik._jax_loglik(e, y, aux, w),
         in_axes=(0, 0, None if weight.ndim == 1 else 0),
@@ -585,7 +585,7 @@ def _search_one(lik, y, aux, weight, S, beta, eta, F, step, eta_step, cap, n_hal
     return scale0, try_scale, untried
 
 
-def _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows):
+def information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows):
     """Each response's information ``D_b' W_b D_b`` (shape ``(c, P, P)``) and
     score ``D_b' (y_b - mu_b)`` (shape ``(c, P)``) at ``eta`` (shape
     ``(c, n)``), summed over row chunks: one pass over the rows. ``weight``
@@ -634,7 +634,7 @@ def _iterate(
     response's inactive columns (:func:`_penalties`)."""
     c, P = beta.shape
     shared = weight.ndim == 1
-    H, score = _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
+    H, score = information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
     S_c, S_axis = _penalties(S, extra)
 
     def solve(H_b, score_b, beta_b, S_b):
@@ -647,7 +647,7 @@ def _iterate(
     A, ok, step, decrement = jax.vmap(solve, in_axes=(0, 0, 0, S_axis))(
         H, score, beta, S_c
     )
-    eta_step = _linear_predictor(X, Z, step)
+    eta_step = linear_predictor(X, Z, step)
 
     def search(y, b, e, f, s, d, ok_b, decrement_b, w_b, S_b):
         scale0, try_scale, untried = _search_one(
@@ -710,14 +710,14 @@ def _design_check(X, Z, basis, n_real, weight, rows):
 
 
 @float64_kernel
-def _summaries(A, S, extra, b, masks, loglik, log_pdet, n_null):
+def summaries(A, S, extra, b, masks, loglik, log_pdet, n_null):
     """The score, ``A^-1``, edf per block and in all of each response of a
-    chunk (``reml._laplace_summary``); ``n_null`` has shape ``(c,)`` (each
+    chunk (``reml.laplace_summary``); ``n_null`` has shape ``(c,)`` (each
     response's ``M_p``, less its inactive columns), ``extra`` as in
     :func:`_iterate`."""
     S_c, S_axis = _penalties(S, extra)
     return jax.vmap(
-        lambda A_b, b_b, l_b, n_b, S_b: _laplace_summary(
+        lambda A_b, b_b, l_b, n_b, S_b: laplace_summary(
             A_b, S_b, b_b, masks, l_b, log_pdet, n_b
         )[1],
         in_axes=(0, 0, 0, 0, S_axis),
@@ -725,7 +725,7 @@ def _summaries(A, S, extra, b, masks, loglik, log_pdet, n_null):
 
 
 @float64_kernel(static_argnames=("lik", "rows"))
-def _derivatives(
+def derivatives(
     lik,
     X,
     Z,
@@ -753,7 +753,7 @@ def _derivatives(
     ``(c, P, P)``, ``b`` shape ``(c, P)``; the derivatives of the
     information are made for the blocks ``free`` only (the entries of the
     others are not derivatives). ``weight``, ``extra`` and ``n_null`` as in
-    :func:`_iterate` and :func:`_summaries`. ``S_j`` of shape
+    :func:`_iterate` and :func:`summaries`. ``S_j`` of shape
     ``(c, m, P, P)`` and ``S`` of shape ``(c, P, P)`` are each response's
     own penalties."""
     c, P = b.shape
@@ -762,8 +762,8 @@ def _derivatives(
     S_j_axis = 0 if S_j.ndim == 4 else None
 
     def factored_parts(A_b, b_b, l_b, n_b, S_b, S_j_own):
-        factor, summary = _laplace_summary(A_b, S_b, b_b, masks, l_b, log_pdet, n_b)
-        S_j_b, b_j = _coefficient_derivatives(S_j_own, b_b, factor)
+        factor, summary = laplace_summary(A_b, S_b, b_b, masks, l_b, log_pdet, n_b)
+        S_j_b, b_j = coefficient_derivatives(S_j_own, b_b, factor)
         return factor[0], summary, _factored(A_b, factor), S_j_b, b_j
 
     L, summary, factored, S_j_b, b_j = jax.vmap(
@@ -874,16 +874,16 @@ class _Chunk:
 
     Its responses ``Y`` (shape ``(size, n_pad)``) and own blocks ``Z``
     (shape ``(size, n_pad, q)``) are stacked by its owner from each
-    response's, made once per call (:meth:`_Responses.chunk_of`).
+    response's, made once per call (:meth:`Responses.chunk_of`).
 
     The design check of each response is not made here
-    (:meth:`_Responses.check`); ``unidentified`` is empty, and ``reach`` and
+    (:meth:`Responses.check`); ``unidentified`` is empty, and ``reach`` and
     ``zero`` are placeholders: the columns running away are named afterward
-    from each response's own (:meth:`_Responses.fit`).
+    from each response's own (:meth:`Responses.fit`).
     """
 
     def __init__(
-        self, owner: _Responses, indices: np.ndarray, size: int, Y: Any, Z: Any
+        self, owner: Responses, indices: np.ndarray, size: int, Y: Any, Z: Any
     ) -> None:
         # a weak reference: a chunk does not keep its owner's device arrays
         self.owner = weakref.proxy(owner)
@@ -957,7 +957,7 @@ class _Check:
     zero: np.ndarray
 
 
-class _Responses:
+class Responses:
     """The shared design and the responses, made ready once for a call.
 
     ``X`` (rotated into the penalties' eigenbasis when ``rotate``), its
@@ -998,7 +998,7 @@ class _Responses:
         if (own_block is None) != (n_own == 0):
             raise ValueError("an own block needs own_block and n_own >= 1 together")
         P = p + n_own
-        _check_blocks(blocks, P)
+        check_blocks(blocks, P)
         for i, block in enumerate(blocks):
             if (block.columns < p).any() and (block.columns >= p).any():
                 raise ValueError(
@@ -1043,9 +1043,9 @@ class _Responses:
             aux_pad[:n] = offset
         self.X, self.aux_device, self.weight = jax.device_put((X_pad, aux_pad, weight))
         self.free_basis = free_basis(self.basis, P)
-        self.masks = _block_masks(self.basis, P)
-        self.ranks = _ranks(self.basis)
-        self.n_null = _null_dimension(self.basis, P)
+        self.masks = block_masks(self.basis, P)
+        self.ranks = ranks(self.basis)
+        self.n_null = null_dimension(self.basis, P)
         # each block's null space's dimension, and its penalty's diagonal at
         # unit strength (the penalty itself in the eigenbasis, ``rotate``)
         self.null_dim = np.array(
@@ -1384,14 +1384,14 @@ def _no_fit(fit: NewtonFit) -> RemlScore:
     return RemlScore(np.inf, None, None, fit, 1.0)
 
 
-def _n_null(o: _Responses, extra: np.ndarray | None, size: int) -> np.ndarray:
+def _n_null(o: Responses, extra: np.ndarray | None, size: int) -> np.ndarray:
     """Each response's ``M_p`` less its inactive columns (``extra`` 1, shape
     ``(size, P)``, or None), shape ``(size,)``."""
     n_null = np.full(size, float(o.n_null))
     return n_null if extra is None else n_null - extra.sum(axis=1)
 
 
-def _converged_parts(
+def converged_parts(
     fits: Sequence[NewtonFit], size: int, P: int
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``A`` (shape ``(size, P, P)``), coefficients (``(size, P)``) and
@@ -1406,8 +1406,8 @@ def _converged_parts(
     return A, b, loglik
 
 
-def _summarized(
-    o: _Responses,
+def summarized(
+    o: Responses,
     fits: Sequence[NewtonFit],
     S: Any,
     extra: np.ndarray | None,
@@ -1415,7 +1415,7 @@ def _summarized(
     log_pdet: Any,
 ) -> list[RemlScore]:
     """Each fit's Laplace score, covariance and edf from its ``A`` (no pass
-    over the rows; :func:`_summaries`), as :class:`.reml.RemlScore` without
+    over the rows; :func:`summaries`), as :class:`.reml.RemlScore` without
     gradient and Hessian; a fit that did not converge has score inf.
 
     ``S`` is the summed penalty, shared (shape ``(P, P)``) or each response's
@@ -1423,10 +1423,10 @@ def _summarized(
     in :func:`_iterate`; ``log_pdet`` the penalty's ``log|S|_+``, a float, or
     one per response (shape ``(size,)``) subtracted from the kernel's
     scores."""
-    A, b, loglik = _converged_parts(fits, size, o.n_columns)
+    A, b, loglik = converged_parts(fits, size, o.n_columns)
     each = np.ndim(log_pdet) == 1
     outputs = jax.device_get(
-        _summaries(
+        summaries(
             A,
             S,
             extra,
@@ -1460,13 +1460,13 @@ def _summarized(
     return out
 
 
-def _scored(
-    responses: _Responses,
+def scored(
+    responses: Responses,
     log_pdet: Any,
     S_j: np.ndarray | None = None,
     free: np.ndarray | None = None,
 ) -> Then:
-    """``then`` of :meth:`_Responses.fit`: the REML score of each fit of a
+    """``then`` of :meth:`Responses.fit`: the REML score of each fit of a
     chunk, in the fits' basis, with its gradient and Hessian over the blocks
     ``free`` when the penalty stack ``S_j`` (shape ``(m, P, P)``) is given.
     ``log_pdet`` is ``log|S|_+``: a float, or one per response of the fit
@@ -1478,10 +1478,10 @@ def _scored(
     ) -> list[RemlScore]:
         lp = log_pdet if np.ndim(log_pdet) == 0 else np.asarray(log_pdet)[filled]
         if S_j is None:
-            return _summarized(o, fits, S, chunk.extra, chunk.size, lp)
-        A, b, loglik = _converged_parts(fits, chunk.size, o.n_columns)
+            return summarized(o, fits, S, chunk.extra, chunk.size, lp)
+        A, b, loglik = converged_parts(fits, chunk.size, o.n_columns)
         outputs = jax.device_get(
-            _derivatives(
+            derivatives(
                 o.lik,
                 o.X,
                 chunk.Z,
@@ -1529,8 +1529,8 @@ def _scored(
     return then
 
 
-def _response_fits(
-    responses: _Responses, scores: Sequence[RemlScore], rotate_back: bool
+def response_fits(
+    responses: Responses, scores: Sequence[RemlScore], rotate_back: bool
 ) -> ResponseFits:
     """The :class:`ResponseFits` of each response's score, in response order,
     rotated back to the design's columns when ``rotate_back``."""
@@ -1553,7 +1553,7 @@ def _response_fits(
         fits.append(fit)
         if fit.converged:
             cov = session.covariance
-            covariance[i] = _rotate_both(o.blocks, cov) if rotate_back else cov
+            covariance[i] = rotate_both(o.blocks, cov) if rotate_back else cov
             covariance[i][out], covariance[i][:, out] = np.nan, np.nan
             edf[i], edf_total[i], score[i] = (
                 session.edf,
@@ -1563,12 +1563,12 @@ def _response_fits(
     return ResponseFits(tuple(fits), covariance, edf, edf_total, score, inactive)
 
 
-def _rotated_back(o: _Responses, b: int, fit: NewtonFit) -> NewtonFit:
+def _rotated_back(o: Responses, b: int, fit: NewtonFit) -> NewtonFit:
     """Response ``b``'s fit in the eigenbasis rotated back to the design's
     columns; for a fit with no finite maximum, its step too, and the columns
     running away named on the design itself."""
     blocks = o.blocks
-    fit = replace(fit, beta=_rotate(blocks, fit.beta), A=_rotate_both(blocks, fit.A))
+    fit = replace(fit, beta=_rotate(blocks, fit.beta), A=rotate_both(blocks, fit.A))
     if fit.step is not None:
         step = _rotate(blocks, fit.step)
         reach, zero = o.design_reach(b)
@@ -1582,7 +1582,7 @@ def _rotated_back(o: _Responses, b: int, fit: NewtonFit) -> NewtonFit:
 # The public entries.
 
 
-def _check_rho(rho: Sequence[float], m: int, what: str) -> np.ndarray:
+def check_rho(rho: Sequence[float], m: int, what: str) -> np.ndarray:
     """``rho`` as ``m`` log penalties, each checked."""
     rho = np.asarray(rho, dtype=float)
     if rho.shape != (m,):
@@ -1674,7 +1674,7 @@ def fit_responses(
         of the wrong shape; a response the family does not take (naming it);
         blocks that overlap, leave the columns or span both parts.
     """
-    responses = _Responses(
+    responses = Responses(
         lik,
         X,
         Y,
@@ -1689,25 +1689,25 @@ def fit_responses(
         inactive,
     )
     m, P, B = len(blocks), responses.n_columns, responses.n_responses
-    rho = _check_rho(rho, m, "log penalties")
+    rho = check_rho(rho, m, "log penalties")
     if beta0 is not None:
         beta0 = np.asarray(beta0, dtype=float)
         if beta0.shape != (B, P) or not np.all(np.isfinite(beta0)):
             raise ValueError(
                 f"starts of shape {beta0.shape}, or not finite, for {(B, P)}"
             )
-    S = _summed(_penalty_stack(blocks, rho, P))
-    then = _scored(responses, np.float64(_log_pdet(blocks, rho)))
+    S = summed(penalty_stack(blocks, rho, P))
+    then = scored(responses, np.float64(_log_pdet(blocks, rho)))
     scores = responses.fit(np.arange(B), S, beta0, then)
-    return _response_fits(responses, scores, rotate_back=False)
+    return response_fits(responses, scores, rotate_back=False)
 
 
-class _ResponseEvaluator:
+class ResponseEvaluator:
     """Pooled scores over the responses ``indices`` (``reml._Evaluator`` for
     responses): each warm-started from its fit at the last finite pooled
     score, the derivatives in the log penalties of the blocks ``free``."""
 
-    def __init__(self, responses: _Responses, indices: np.ndarray, free: np.ndarray):
+    def __init__(self, responses: Responses, indices: np.ndarray, free: np.ndarray):
         self.responses, self.indices, self.free = responses, indices, free
         self.starts: np.ndarray | None = None
         self.n_calls = 0
@@ -1715,13 +1715,13 @@ class _ResponseEvaluator:
     def __call__(self, rho: np.ndarray, derivatives: bool) -> PooledScore:
         self.n_calls += 1
         o = self.responses
-        S_j = _penalty_stack(o.basis, rho, o.n_columns)
+        S_j = penalty_stack(o.basis, rho, o.n_columns)
         log_pdet = np.float64(_log_pdet(o.basis, rho))
         if derivatives:
-            then = _scored(o, log_pdet, S_j, self.free)
+            then = scored(o, log_pdet, S_j, self.free)
         else:
-            then = _scored(o, log_pdet)
-        scores = o.fit(self.indices, _summed(S_j), self.starts, then)
+            then = scored(o, log_pdet)
+        scores = o.fit(self.indices, summed(S_j), self.starts, then)
         for index, session in zip(self.indices.tolist(), scores, strict=True):
             if not np.isfinite(session.score):
                 return PooledScore(np.inf, None, None, (), index, session)
@@ -1747,7 +1747,7 @@ class _ResponseEvaluator:
 
 
 #: ``select_response_penalties(start=INITIAL_START)``: start the search at
-#: :func:`_initial_penalties`, without a grid.
+#: :func:`initial_penalties`, without a grid.
 INITIAL_START = "initial"
 #: ``select_response_penalties(search=NESTED_SEARCH)``: every evaluation of
 #: the search fits every response to convergence (the default).
@@ -1773,7 +1773,7 @@ INITIAL_SHARE = 0.4
 INITIAL_MAX_SCALINGS = 40
 
 
-def _weighted_diagonals(o: _Responses) -> np.ndarray:
+def weighted_diagonals(o: Responses) -> np.ndarray:
     """Each response's diagonal of ``D_b' W_b D_b``, ``D_b = [X | Z_b]`` as
     given (not rotated), ``W_b`` its weights at its intercept-only fit
     (:func:`_intercept_weights`), shape ``(B, P)``; made on the device a
@@ -1816,7 +1816,7 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
     mean ``exp(aux) sum(y) / sum(exp(aux))``, the Bernoulli's ``p (1 - p)``
     with ``p`` the mean of ``y``.
 
-    These are not mgcv's weights (:func:`_initial_penalties` says how they
+    These are not mgcv's weights (:func:`initial_penalties` says how they
     differ)."""
     W = jnp.broadcast_to(weight, Y.shape)
     if isinstance(lik, Poisson):
@@ -1827,7 +1827,7 @@ def _intercept_weights(lik: Likelihood, Y: Any, aux: Any, weight: Any) -> Any:
     return (p * (1.0 - p))[:, None] * W
 
 
-def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
+def initial_penalties(o: Responses, held: dict[int, float]) -> np.ndarray:
     """mgcv's starting log penalties (``initial.sp``'s rule on the diagonal
     of a weighted Gram), pooled over the responses, at weights that differ
     from mgcv's (below).
@@ -1872,13 +1872,13 @@ def _initial_penalties(o: _Responses, held: dict[int, float]) -> np.ndarray:
     -------
     np.ndarray, shape (m,)
     """
-    return _initial_from_diagonal(o, _weighted_diagonals(o).mean(axis=0), held)
+    return initial_from_diagonal(o, weighted_diagonals(o).mean(axis=0), held)
 
 
-def _initial_from_diagonal(
-    o: _Responses, xx: np.ndarray, held: dict[int, float]
+def initial_from_diagonal(
+    o: Responses, xx: np.ndarray, held: dict[int, float]
 ) -> np.ndarray:
-    """:func:`_initial_penalties` from ``xx``, shape ``(P,)``, the diagonal
+    """:func:`initial_penalties` from ``xx``, shape ``(P,)``, the diagonal
     of the weighted Gram it is given."""
     m, P = len(o.blocks), o.n_columns
     sp = np.zeros(m)
@@ -1952,18 +1952,18 @@ def grid_responses(Y: Any, indices: np.ndarray, n: int) -> np.ndarray:
     return np.sort(order[ranks])
 
 
-def _in_null_space(o: _Responses, edf: np.ndarray) -> np.ndarray:
+def _in_null_space(o: Responses, edf: np.ndarray) -> np.ndarray:
     """Per block, True when every row of ``edf`` (shape ``(k, m)``) is within
     ``NULL_SPACE_EDF_TOL`` of the block's null-space dimension."""
     return np.all(edf - o.null_dim <= NULL_SPACE_EDF_TOL, axis=0)
 
 
-def _screen(
-    responses: _Responses, reference: np.ndarray
+def screen(
+    responses: Responses, reference: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, list[NewtonFit]]:
     """Fit every response at ``reference`` from zero, a fit at the step limit
-    continued (:func:`_continued`): the responses whose fit converged, those
-    set aside and why (:func:`_sorted_by_fit`); and every response's fit
+    continued (:func:`continued`): the responses whose fit converged, those
+    set aside and why (:func:`sorted_by_fit`); and every response's fit
     there (in the fits' basis).
 
     Raises
@@ -1973,17 +1973,17 @@ def _screen(
         that take part), or no response converges.
     """
     o = responses
-    S = _summed(_penalty_stack(o.basis, reference, o.n_columns))
+    S = summed(penalty_stack(o.basis, reference, o.n_columns))
 
     def fit(indices, starts):
         return o.fit(indices, S, starts, lambda chunk, fits, *_: fits)
 
-    fits = _continued(fit(np.arange(o.n_responses), None), fit)
-    kept, set_aside, reasons = _sorted_by_fit(o, fits, reference)
+    fits = continued(fit(np.arange(o.n_responses), None), fit)
+    kept, set_aside, reasons = sorted_by_fit(o, fits, reference)
     return kept, set_aside, reasons, fits
 
 
-def _continued(
+def continued(
     fits: Sequence[NewtonFit],
     refit: Callable[[np.ndarray, np.ndarray], list[NewtonFit]],
 ) -> list[NewtonFit]:
@@ -2009,8 +2009,8 @@ def _continued(
     return fits
 
 
-def _sorted_by_fit(
-    o: _Responses, fits: Sequence[NewtonFit], reference: np.ndarray
+def sorted_by_fit(
+    o: Responses, fits: Sequence[NewtonFit], reference: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, tuple[str, ...]]:
     """The responses whose fit at ``reference`` (shape ``(m,)``, or one row
     per response, ``(B, m)``) converged, those set aside (every other status
@@ -2030,7 +2030,7 @@ def _sorted_by_fit(
         if fit.converged:
             kept.append(b)
         elif fit.status == NOT_IDENTIFIED:
-            columns = _named_coordinates(_rotate(o.blocks, fit.unidentified))
+            columns = named_coordinates(_rotate(o.blocks, fit.unidentified))
             raise ValueError(
                 f"response {b}: design not identified at the reference log "
                 f"penalties {row} (the columns taking part: "
@@ -2050,8 +2050,8 @@ def _sorted_by_fit(
     return np.array(kept, dtype=int), np.array(set_aside, dtype=int), tuple(reasons)
 
 
-def _pooled_result(
-    responses: _Responses,
+def pooled_result(
+    responses: Responses,
     free: np.ndarray,
     kept: np.ndarray,
     set_aside: np.ndarray,
@@ -2074,12 +2074,12 @@ def _pooled_result(
         zip(kept.tolist(), kept_scores, strict=True)
     )
     if set_aside.size:
-        S = _summed(_penalty_stack(responses.basis, rho, responses.n_columns))
-        then = _scored(responses, np.float64(_log_pdet(responses.basis, rho)))
+        S = summed(penalty_stack(responses.basis, rho, responses.n_columns))
+        then = scored(responses, np.float64(_log_pdet(responses.basis, rho)))
         scores = responses.fit(set_aside, S, None, then)
         by_response.update(zip(set_aside.tolist(), scores, strict=True))
     ordered = [by_response[b] for b in range(responses.n_responses)]
-    final = _response_fits(responses, ordered, rotate_back=True)
+    final = response_fits(responses, ordered, rotate_back=True)
     m = len(responses.blocks)
     held_mask = np.ones(m, dtype=bool)
     held_mask[free] = False
@@ -2087,7 +2087,7 @@ def _pooled_result(
         rho=rho,
         score=score,
         gradient=gradient,
-        at_boundary=_at_boundary(rho),
+        at_boundary=at_boundary(rho),
         held=held_mask,
         in_null_space=_in_null_space(responses, final.edf[kept]),
         responses=final,
@@ -2096,7 +2096,7 @@ def _pooled_result(
         reference_rho=reference,
         start_score=start_score,
         n_grid_points=n_points,
-        grid_failures=_by_status(failures),
+        grid_failures=by_status(failures),
         n_outer_steps=n_steps,
         grid_responses=on_grid,
         interleaved=record,

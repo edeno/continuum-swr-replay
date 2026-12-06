@@ -46,7 +46,7 @@ import numpy as np
 import scipy.linalg
 
 from .likelihoods import GroupedSoftmax, Likelihood
-from .reml import _positions
+from .reml import positions
 from .runtime import in_float64
 
 __all__ = [
@@ -300,7 +300,7 @@ def term_collinearity(
     projected = [] if intercept is None else [int(c) for c in intercept]
     if not active[projected].all():
         raise ValueError("the intercept is inactive")
-    index = _positions(active)
+    index = positions(active)
     kept = {
         name: index[cols[active[cols]]]
         for name, cols in terms.items()

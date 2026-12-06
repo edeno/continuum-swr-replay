@@ -4,7 +4,7 @@
 :func:`.response_search.select_response_penalties` with ``search="interleaved"``
 runs it. Each iteration makes ONE pass over the rows: at each response's
 current coefficients it forms ``H_b = D_b' W_b D_b`` and the score ``g_b``
-(``D_b = [X | Z_b]``; :func:`.responses._information_and_score`, the pass a
+(``D_b = [X | Z_b]``; :func:`.responses.information_and_score`, the pass a
 Newton iteration makes). From those small matrices alone, with
 ``f_b = H_b beta_b + g_b`` (``D_b' W_b z_b``, ``z_b`` the working response
 without the offset), it then gives each response's coefficients
@@ -57,16 +57,16 @@ from .reml import (
     PenaltySearchNotConverged,
     RemlScore,
     _log_pdet,
-    _penalty_stack,
-    _summed,
+    penalty_stack,
+    summed,
 )
 from .responses import (
     PooledResponseFit,
-    _information_and_score,
-    _linear_predictor,
-    _pooled_result,
-    _Responses,
-    _summaries,
+    Responses,
+    information_and_score,
+    linear_predictor,
+    pooled_result,
+    summaries,
 )
 from .runtime import float64_kernel
 
@@ -98,7 +98,7 @@ COEFFICIENT_HALVINGS = 30
 #: proposed in the last iteration is halved while ``grad . step`` exceeds this
 #: share of the penalized deviance.
 STEP_HALVING_SHARE = 1e-7
-#: The pooled iteration as the one running iteration of :func:`_stopped`.
+#: The pooled iteration as the one running iteration of :func:`stopped`.
 _POOLED_RUNNING = np.ones(1, dtype=bool)
 
 
@@ -192,7 +192,7 @@ class InterleavedSearch:
 
 
 @float64_kernel(static_argnames=("lik",))
-def _saturated(lik, Y, weight):
+def saturated(lik, Y, weight):
     """Each response's saturated log-likelihood, shape ``(c,)``: the
     Poisson's ``sum w (y log y - y)``, the Bernoulli's 0."""
     W = jnp.broadcast_to(weight, Y.shape)
@@ -220,8 +220,8 @@ def _pass(
     beta : (c, P); loglik, F : (c,), the log-likelihood and the penalized
     objective there; halvings : (c,); H : (c, P, P); g : (c, P)
     """
-    eta_old = _linear_predictor(X, Z, beta_old)
-    eta_new = _linear_predictor(X, Z, beta_new)
+    eta_old = linear_predictor(X, Z, beta_old)
+    eta_new = linear_predictor(X, Z, beta_new)
     s_c = s if extra is None else s + extra  # (P,) shared, (c, P) each response's
     shared = weight.ndim == 1
 
@@ -257,7 +257,7 @@ def _pass(
         in_axes=(0, None if shared else 0, 0, 0, 0, 0, 0, 0 if s_c.ndim == 2 else None),
     )(Y, weight, eta_old, eta_new, beta_old, beta_new, loglik_old, s_c)
     del eta_old, eta_new
-    H, g = _information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
+    H, g = information_and_score(lik, X, Z, Y, aux, weight, extra, eta, rows)
     return beta, loglik, F, halvings, H, g
 
 
@@ -287,7 +287,7 @@ def _working_one(H, g, b, extra, s_j, ranks, rho, masks):
 
 
 @float64_kernel
-def _working_each(H, g, beta, extra, units, rho, ranks, masks):
+def working_each(H, g, beta, extra, units, rho, ranks, masks):
     """:func:`_working_one` of each response of a chunk at its own log
     penalties ``rho`` (shape ``(c, m)``): the solutions (c, P), whether each
     ``A`` was factored (c,), the scores (c,), gradients (c, m), Hessians
@@ -355,7 +355,7 @@ def _step_one(gradient, hessian, tol, rho, movable, max_step):
 
 
 @float64_kernel
-def _steps_each(gradient, hessian, tol, rho, movable, max_step):
+def steps_each(gradient, hessian, tol, rho, movable, max_step):
     """:func:`_step_one` of each row: ``gradient`` (k, m), ``hessian``
     (k, m, m), ``tol`` (k,), ``rho`` and ``movable`` (k, m)."""
     return jax.vmap(_step_one, in_axes=(0, 0, 0, 0, 0, None))(
@@ -363,12 +363,12 @@ def _steps_each(gradient, hessian, tol, rho, movable, max_step):
     )
 
 
-def _relative_change(deviance: np.ndarray, deviance_old: np.ndarray) -> np.ndarray:
+def relative_change(deviance: np.ndarray, deviance_old: np.ndarray) -> np.ndarray:
     """``|dev - dev_old| / (0.1 + |dev|)``, elementwise (``bgam.fitd``)."""
     return np.abs(deviance - deviance_old) / (0.1 + np.abs(deviance))
 
 
-def _stopped(
+def stopped(
     change: np.ndarray,
     iteration: int,
     best: np.ndarray,
@@ -393,7 +393,7 @@ def _stopped(
     return converged, stuck, best, stalled
 
 
-def _to_halve(gradient: np.ndarray, step: np.ndarray, deviance: Any) -> np.ndarray:
+def to_halve(gradient: np.ndarray, step: np.ndarray, deviance: Any) -> np.ndarray:
     """``bgam.fitd``'s halving rule of the log penalties' step: halve a step
     that moves while ``gradient . step`` exceeds :data:`STEP_HALVING_SHARE`
     of the penalized ``deviance``; ``gradient`` and ``step`` of shape
@@ -429,7 +429,7 @@ class _State:
 
     def __init__(
         self,
-        o: _Responses,
+        o: Responses,
         kept: np.ndarray,
         reference: np.ndarray,
         free: np.ndarray,
@@ -472,7 +472,7 @@ class _State:
                 f"penalties {record.rho}"
             )
         o, rho = self.o, self.rho
-        S = _summed(_penalty_stack(o.basis, rho, o.n_columns))
+        S = summed(penalty_stack(o.basis, rho, o.n_columns))
         log_pdet = np.float64(_log_pdet(o.basis, rho))
         scores: list[RemlScore] = []
         for c in self.chunks:
@@ -485,7 +485,7 @@ class _State:
             A = H + S[None] + np.einsum("cp,pq->cpq", extra, np.eye(o.n_columns))
             n_null = o.n_null - extra.sum(axis=1)
             score, covariance, edf, edf_total = jax.device_get(
-                _summaries(A, S, extra, beta, o.masks, loglik, log_pdet, n_null)
+                summaries(A, S, extra, beta, o.masks, loglik, log_pdet, n_null)
             )
             for i in range(k):
                 gp = g[i] - (S + np.diag(extra[i])) @ beta[i]
@@ -511,7 +511,7 @@ class _State:
                 )
         gradient = np.full(rho.size, np.nan)
         gradient[self.free] = self.gradient[self.free]
-        return _pooled_result(
+        return pooled_result(
             o,
             self.free,
             self.kept,
@@ -531,7 +531,7 @@ class _State:
 
 
 def interleaved_search(
-    o: _Responses,
+    o: Responses,
     kept: np.ndarray,
     reference: np.ndarray,
     free: np.ndarray,
@@ -602,7 +602,7 @@ def interleaved_search(
                 indices=indices,
                 count=(np.arange(size) < k).astype(float),
                 extra=extra,
-                lsat=np.asarray(_saturated(o.lik, chunk.Y, chunk.row_weight)),
+                lsat=np.asarray(saturated(o.lik, chunk.Y, chunk.row_weight)),
                 beta=beta0_device,
                 loglik=jax.device_put(loglik0),
                 proposed=beta0_device,
@@ -679,11 +679,11 @@ def interleaved_search(
         change = (
             np.inf
             if deviance_old is None
-            else float(np.max(_relative_change(deviance, deviance_old)))
+            else float(np.max(relative_change(deviance, deviance_old)))
         )
         changes.append(change)
         deviance_old = deviance
-        converged, stuck, best_change, stalled = _stopped(
+        converged, stuck, best_change, stalled = stopped(
             np.array([change]),
             iteration,
             best_change,
@@ -715,7 +715,7 @@ def interleaved_search(
                 or not np.all(np.isfinite(totals[1]))
             ):
                 break
-            if not _to_halve(totals[1], step, total):
+            if not to_halve(totals[1], step, total):
                 break
             step = 0.5 * step
             n_step_halvings += 1
@@ -740,7 +740,7 @@ def interleaved_search(
         crit = 0.5 * (total + totals[3] - len(kept) * _log_pdet(o.basis, rho))
         in_null = excess <= NULL_SPACE_EDF_TOL
         step = np.asarray(
-            _steps_each(
+            steps_each(
                 totals[1][None],
                 totals[2][None],
                 np.array([tol]),
