@@ -1438,7 +1438,7 @@ and `reported-values` (implemented), and `regression-integrity-fixes`, `covariat
 (the April 2026 plans) went too, and so did `joint-replay-departure` and `integrative-replay-roadmap.md`,
 whose model ideas are in `docs/design/2026-12-05-joint-models-of-replay-and-leaving.md`. The finished phases 1, 2 and 3
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
-`phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
+`phase-3-visit-tables.md`) went too (the folder was removed 2026-12-06; its decision tables are in [2026-12-06-series-decision-records.md](2026-12-06-series-decision-records.md), the rest in the git history before `cd4095d45`). The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
 
 ## The per-session decode screen retired, 2026-12-05

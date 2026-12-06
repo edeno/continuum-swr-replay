@@ -5,7 +5,7 @@ Status: implemented
 2026-11-24. Status: **decided by the lead (09:55): design C, fitted at the day and the animal unit; the
 task-free mechanism is being built** (section 11 has what the simulations and the lead settled after
 sections 1 to 10 were written, and where it and an earlier section disagree, section 11 holds). The implementation plan is
-`.claude/docs/plans/regression-convention/phase-4b-unit-of-fit.md`. The convention this changes is
+`.claude/docs/plans/regression-convention/phase-4b-unit-of-fit.md` (removed 2026-12-06; in the git history before `cd4095d45`). The convention this changes is
 `docs/design/2026-11-20-regression-convention-and-figure04.md`
 (in the git history before `38f03a702`; the "design" below), sections 4.3 and 4.5 and the fourteenth and seventeenth rounds of its section 9.
 

@@ -4,7 +4,7 @@ The models of what a medial-prefrontal cell does around the hippocampal events: 
 and recording day of the cell's spikes in each 2 ms row of the day's well visits. They are built in the rate
 series' form ([rate_series.md](rate_series.md)): a base built in steps, one model for each question, and one
 model with every term. The lead's decisions, the notation and the comparisons are in the plan,
-`.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`; `models.MODELS` is the table the
+`.claude/docs/plans/regression-convention/phase-8c-mpfc-series.md`, in the git history before `cd4095d45` (its decisions table is in [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md)); `models.MODELS` is the table the
 code runs. The series has been fitted to the real spikes once, as a draft: Figure 7 is drawn from a pinned
 draft run on the real data, and every mPFC reported value is pending ("The run the figures read", below).
 

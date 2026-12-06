@@ -17,7 +17,7 @@ it stops drifting; add new docs to the matching home.
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
 | **design spec** (scientific/methodological) | **`docs/design/`** | analysis designs — human-discoverable for collaborators/reviewers |
 | history | `docs/history/` | where moved code and data went, the dated reference comparison and its audit, the values removed from the docs on 2026-10-26, and the dated audits the docs once cited (no longer in the repository); not current instruction |
-| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files in `.claude/skills/` are not in the repository) |
+| implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (one folder is left, `replay_detection_comparison/`, the plan of the detection comparison; the assistant's skill files in `.claude/skills/` are not in the repository) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
 | model tables (code) | `rate.models.MODELS`, `content.models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
@@ -106,6 +106,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
 - [history/2026-module-moves.md](history/2026-module-moves.md) — *history*: where moved code and data went in 2026, and the dated audits the docs once cited.
 - [history/reference_comparison_2026-09-17.md](history/reference_comparison_2026-09-17.md) — *dated audit*: the project's findings compared with eight published papers; the PDFs it cites are not in the repository.
 - [history/reference_audit_2026-09-17.md](history/reference_audit_2026-09-17.md) — *dated audit*: the check of those eight references; it cites the same PDFs, which are not in the repository.
+- [history/2026-12-06-series-decision-records.md](history/2026-12-06-series-decision-records.md) — *history*: the decision tables of the rate, content and mPFC series (rows D, C and M), moved from the removed regression-convention plan.
 - [history/2026-10-26-removed-reported-values-part1.md](history/2026-10-26-removed-reported-values-part1.md) to [part4](history/2026-10-26-removed-reported-values-part4.md) — *history*: the analyses and numbers taken out of the docs, for Parts 1 to 4, when their typed numbers became reported values (2026-10-26).
 
 ## Code layout
