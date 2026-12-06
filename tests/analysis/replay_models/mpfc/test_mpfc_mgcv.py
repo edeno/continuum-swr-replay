@@ -23,8 +23,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc.checks import (
 from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
     synthetic_days as md,
 )
-from scripts.checks.compare_mpfc_series_to_mgcv import (
-    FIXTURE,
+from continuum_swr_replay.analysis.replay_models.mpfc.validation.mgcv_comparison import (
     MODELS,
     SEED,
     deviance,
@@ -38,6 +37,7 @@ from scripts.checks.compare_mpfc_series_to_mgcv import (
     stacked_agreement,
     worse,
 )
+from scripts.checks.compare_mpfc_series_to_mgcv import FIXTURE
 
 pytestmark = pytest.mark.slow
 

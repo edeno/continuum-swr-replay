@@ -222,6 +222,7 @@ and the variants, is in `models.ALL_MODELS`.
 | The goodness of fit of a day fit | `analysis/replay_models/mpfc/checks.py` |
 | The observed responses with nothing fitted, the theta-phase modulation | `analysis/replay_models/mpfc/plain_responses.py` |
 | Synthetic days made by hand, for the tests and the check against mgcv (no real table read) | `analysis/replay_models/mpfc/validation/synthetic_days.py` |
+| Our side of the check against mgcv: the synthetic day, the fits, the export for R and the agreement | `analysis/replay_models/mpfc/validation/mgcv_comparison.py` |
 | The held-out comparison of the models, per cell | `analysis/replay_models/mpfc/comparison.py` |
 | Many responses on one design, REML pooled over them | `analysis/regression/responses.py` |
 | What the families share | `analysis/replay_models/series_form.py`, `series_readings.py` |
@@ -286,8 +287,9 @@ interval).
 
 ## The check against mgcv
 
-The same models by mgcv, on one synthetic day (`scripts/checks/compare_mpfc_series_to_mgcv.py` and `.R`;
-the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`): a kernel is
+The same models by mgcv, on one synthetic day (the day, our fits and the agreement are
+`analysis/replay_models/mpfc/validation/mgcv_comparison.py`; `scripts/checks/compare_mpfc_series_to_mgcv.py` and `.R`
+call R and print the tables; the fixture is compared by `tests/analysis/replay_models/mpfc/test_mpfc_mgcv.py`): a kernel is
 `s(L, by = W, bs = "ps", k = 23, m = c(2, 2), pc = list(L = c(-0.25, 0.25)))` (both ends held by the two point
 constraints), the own history `s(Lo, by = Wo, bs = "ps", k = 10, m = c(2, 2), pc = log(0.150 + c))`, the
 reward-effect curve `s(la, by = rew)` with `pc`'s general linear constraint (its mean over the rows with `rew`

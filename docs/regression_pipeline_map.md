@@ -842,7 +842,7 @@ Run the port and the reference's own arithmetic on one input, and compare.
 
 Compare the mPFC series' fits with mgcv on one synthetic recording day.
 
-`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `run_mgcv`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`, `main`
+`run_mgcv`, `main`
 
 ### `scripts/checks/compare_regression_reference.py`
 
@@ -1483,6 +1483,12 @@ The mPFC series' stages that read and assess a run's stored fits, which its scri
 The readings of the mPFC series over cells, recording days and animals.
 
 `cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/mgcv_comparison.py`
+
+Our side of the comparison of the mPFC series' fits with mgcv, and the comparison.
+
+`pieces`, `make_day`, `block_names`, `readings`, `linear_predictor`, `deviance`, `worse`, `scores_at`, `one_cell`, `fixed_log_penalties`, `fit_ours`, `export`, `null_checks`, `setup`, `line_points`, `jobs_of`, `job_id`, `mgcv_log_penalties`, `fixed_agreement`, `reml_agreement`, `curvature`, `pooled_lines`, `stacked_agreement`, `fixture`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/synthetic_days.py`
 

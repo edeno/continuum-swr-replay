@@ -1,7 +1,8 @@
 # mgcv reference fits of the mPFC series (simulation)
 
 `mgcv_fits.json`: mgcv's fits of the synthetic recording day of
-`scripts/checks/compare_mpfc_series_to_mgcv.py` (`make_day`, seed `SEED`; no real
+`scripts/checks/compare_mpfc_series_to_mgcv.py` (the day is `make_day` of
+`analysis/replay_models/mpfc/validation/mgcv_comparison.py`, seed `SEED`; no real
 data), one entry per job:
 
 - `fixed`: each cell and model at given log penalties (`log_penalty`, by block name;
