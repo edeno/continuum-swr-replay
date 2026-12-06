@@ -60,7 +60,7 @@ ALLOWED_FORKING_POOLS: dict[str, str] = {
     "scripts/decoding/measure_decoder_quality.py": _PARENT_ONLY,
     "scripts/detector_comparison/add_state_shares.py": _PARENT_ONLY,
     "scripts/detector_comparison/measure_exposure_in_well_visits.py": _PARENT_ONLY,
-    "scripts/event_properties/_epoch_counts.py": (
+    "src/continuum_swr_replay/analysis/event_tables/epoch_counts_run.py": (
         f"{_PARENT_ONLY} The one pool of the counts runners "
         "(measure_nonlocal_by_signal.py, measure_state_by_signal.py, "
         "measure_trigger_windows.py, decoding/measure_nonlocal_probability.py), "

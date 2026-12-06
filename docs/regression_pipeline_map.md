@@ -1024,12 +1024,6 @@ Summarize the held-out state calibration over the immobile windows inside the we
 
 `epoch_windows`, `main`
 
-### `scripts/event_properties/_epoch_counts.py`
-
-The skeleton the per-epoch counts runners share.
-
-`run`
-
 ### `scripts/event_properties/bootstrap_event_properties.py`
 
 Bootstrap the SWR against non-SWR property contrasts: class medians, their difference, and the duration-matched difference.
@@ -1255,6 +1249,12 @@ Run the stages of a model series run (rate, content or mPFC) in tmux, with many 
 Read the stored fits of a rate series run: the unit tables and the readings over units, without a new fit.
 
 `main`
+
+### `src/continuum_swr_replay/analysis/event_tables/epoch_counts_run.py`
+
+The skeleton the per-epoch counts runners share.
+
+`run`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

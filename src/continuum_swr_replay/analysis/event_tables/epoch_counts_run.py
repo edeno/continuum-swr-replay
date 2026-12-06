@@ -1,7 +1,7 @@
 """The skeleton the per-epoch counts runners share.
 
-``measure_nonlocal_by_signal.py``, ``measure_state_by_signal.py`` (here) and
-``scripts/decoding/measure_nonlocal_probability.py`` each count every analyzed
+``measure_nonlocal_by_signal.py``, ``measure_state_by_signal.py``
+(``scripts/event_properties/``) and ``scripts/decoding/measure_nonlocal_probability.py`` each count every analyzed
 epoch of the epoch register, which the event features run must mark ``ok``
 (``runs.io.analyzed_decodes``), from its decode (each decode's sha256 must be
 the one the run recorded), over the time inside the well visits read from the
