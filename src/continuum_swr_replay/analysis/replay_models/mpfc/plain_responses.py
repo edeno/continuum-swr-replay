@@ -352,7 +352,16 @@ def matched_windows(
             (n - count["n_with_window"]) / n if n else np.nan
         )
         counts.append(count)
-    return MatchedWindows(pd.DataFrame(out), pd.DataFrame(counts))
+    windows = pd.DataFrame(out)
+    if len(windows):
+        # the non-local sets' ids are unsigned 64-bit hashes and the LFP sets'
+        # small signed integers: one unsigned column, not objects of two types
+        # (which no parquet file holds)
+        ids = windows["event_id"]
+        if (ids.map(int) < 0).any():
+            raise ValueError("an event id is negative: the ids are not one column")
+        windows["event_id"] = np.array([int(i) for i in ids], dtype=np.uint64)
+    return MatchedWindows(windows, pd.DataFrame(counts))
 
 
 # --- The rates around events ---------------------------------------------------------
