@@ -38,7 +38,6 @@ Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated re
 
 ## `detector_comparison/` — the inventories compared (Part 1)
 Step 3: it compares the event inventories of the detectors on the same recordings, reading the detection and decode outputs.
-- `_report.py` — not a script: what the two detection-comparison reports share, imported as `scripts.detector_comparison._report`.
 - `run_inventory_comparison.py` — compares the nine event inventories of each analyzed epoch on one substrate.
 - `report_inventory_comparison.py` — the counts of one comparison run, per session and per animal, with figures.
 - `run_event_features.py` — the features of every compared event of the nine inventories.

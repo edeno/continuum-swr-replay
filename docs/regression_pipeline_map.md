@@ -904,12 +904,6 @@ What each detector does with activity that is not one clean replay.
 
 `main`
 
-### `scripts/detector_comparison/_report.py`
-
-What the two detection-comparison reports share.
-
-`caption_with_pending`, `read_run`, `with_pending`, `per_session`
-
 ### `scripts/detector_comparison/add_state_shares.py`
 
 Add each compared event's Local, No-Spike, non-local and uncertain shares to an event features run.

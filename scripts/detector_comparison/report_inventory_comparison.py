@@ -65,16 +65,7 @@ from continuum_swr_replay.analysis.detector_comparison.pooling import (  # noqa:
 from continuum_swr_replay.analysis.detector_comparison.populations import (  # noqa: E402
     compared_events,
 )
-from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
-    analyzed_epoch_ids,
-)
-from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
-from continuum_swr_replay.paths import inventory_comparison_root  # noqa: E402
-from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
-from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
-from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
-from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
-from scripts.detector_comparison._report import (  # noqa: E402
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import (  # noqa: E402
     PENDING,
     PENDING_DETECTORS,
     PENDING_SENTENCE,
@@ -85,6 +76,15 @@ from scripts.detector_comparison._report import (  # noqa: E402
     read_run,
     with_pending,
 )
+from continuum_swr_replay.data_loaders.epoch_register import (  # noqa: E402
+    analyzed_epoch_ids,
+)
+from continuum_swr_replay.parameters import FIGURE_DIR  # noqa: E402
+from continuum_swr_replay.paths import inventory_comparison_root  # noqa: E402
+from continuum_swr_replay.runs.cli import add_run_id_argument  # noqa: E402
+from continuum_swr_replay.runs.device import default_jax_platforms  # noqa: E402
+from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
 
 PRODUCED_BY = produced_by(__file__)
 FIGURE_ROOT = FIGURE_DIR / "inventory_comparison"

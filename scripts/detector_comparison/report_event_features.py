@@ -79,6 +79,17 @@ from continuum_swr_replay.analysis.detector_comparison.populations import (  # n
     event_populations,
     without_baseline_rows,
 )
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import (  # noqa: E402
+    PENDING,
+    PENDING_DETECTORS,
+    PENDING_SENTENCE,
+    QUANTILE_COLUMNS,
+    QUANTILES,
+    caption_with_pending,
+    per_session,
+    read_run,
+    with_pending,
+)
 from continuum_swr_replay.analysis.detector_comparison.schema import (  # noqa: E402
     MEMORYLESS,
     MEMORYLESS_CRITERIA,
@@ -110,17 +121,6 @@ from continuum_swr_replay.runs.io import ok_epochs  # noqa: E402
 from continuum_swr_replay.runs.provenance import produced_by  # noqa: E402
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY  # noqa: E402
 from continuum_swr_replay.visualization.palettes import detector_color  # noqa: E402
-from scripts.detector_comparison._report import (  # noqa: E402
-    PENDING,
-    PENDING_DETECTORS,
-    PENDING_SENTENCE,
-    QUANTILE_COLUMNS,
-    QUANTILES,
-    caption_with_pending,
-    per_session,
-    read_run,
-    with_pending,
-)
 
 PRODUCED_BY = produced_by(__file__)
 FIGURE_ROOT = FIGURE_DIR / "event_features"

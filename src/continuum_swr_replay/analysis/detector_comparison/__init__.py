@@ -36,6 +36,9 @@ with per-detector denominators.
 - ``pooling``: sessions pooled within an animal, the rule of every per-animal
   table of the comparison's reports, and the counts, cells and directional
   agreement tables built by it.
+- ``report_inputs``: what the two comparison reports share: the pending
+  marking of the memoryless inventories, the caption and quantile wording,
+  and reading a run's tables.
 - ``heldout``: held-out evidence for an event, scored on evaluation cells, and
   its summary on simulated data; ``heldout_sweep`` runs that simulation.
 """
