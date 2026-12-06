@@ -1600,3 +1600,4 @@ or `tests/`. Branch `one-definition`.
 | `1 / SAMPLING_FREQUENCY` written by hand in `analysis/event_definition/classified_table.py`, `analysis/event_properties/triggered_analysis.py` and `scripts/event_properties/measure_event_speed.py` | `parameters.DECODE_SAMPLE_S` (the same float) |
 | `reported/behavior/rate.FIRST_SECOND`, `visualization/content_series_panels.FEW_EVENTS_S` | `analysis/replay_models/series_form.FIRST_SECOND` |
 | `analysis/detection/artifacts/features.MADN_FACTOR`, `analysis/detection/ripple_tetrodes.MADN_SCALE`, the literal 1.4826 of `analysis/event_properties/class_or_continuum.robust_sd` | `analysis/shared_statistics.MAD_TO_SD` |
+| `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
