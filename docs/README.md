@@ -86,7 +86,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
       [04](design/replay_detection_comparison/04-event-features.md) event features;
       [05](design/replay_detection_comparison/05-validation.md) validation (parked).
     - [memoryless_simulation_controls.md](design/replay_detection_comparison/memoryless_simulation_controls.md),
-      [detector_comparison.md](design/replay_detection_comparison/detector_comparison.md),
+      `docs/design/replay_detection_comparison/detector_comparison.md` (removed 2026-12-06; in the git history before `1d16805e4`),
       [literature_parameter_corrections.md](design/replay_detection_comparison/literature_parameter_corrections.md);
       the survey [../paper/tables/table_s1_literature_parameters.csv](../paper/tables/table_s1_literature_parameters.csv);
       vendored source [reference/widloski_foster_2025/](../reference/widloski_foster_2025/),
