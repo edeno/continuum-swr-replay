@@ -391,26 +391,40 @@ def event_states(
     return out
 
 
-def _side_table(
-    day: mr.DayRows,
+def _lag_pairs(
+    rows: pd.DataFrame,
     events: pd.DataFrame,
     starts: np.ndarray,
+    slices: dict[tuple, slice],
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The (row, event) pairs of every event with a finite start placed at
+    ``starts`` (``design.kernel_pairs``, in its order) and each pair's lag
+    cell: ``row``, ``event``, ``cell``, each shape ``(n_pairs,)``. A side
+    table over some of the events keeps their pairs, in the same order."""
+    _, edges = mpfc_models.lag_cells()
+    row, event, lag = mpfc_design.kernel_pairs(rows, events, starts, slices=slices)
+    cell = sf.cell_index(lag, edges, name="the lag") if lag.size else lag.astype(int)
+    return row, event, cell
+
+
+def _side_table(
+    day: mr.DayRows,
+    pairs: tuple[np.ndarray, np.ndarray, np.ndarray],
     chosen: np.ndarray,
+    seconds: np.ndarray,
     cell_chunk: int,
 ) -> dict[str, np.ndarray]:
-    """The counts at each lag cell over the events ``chosen`` (bool) placed
-    at ``starts`` (``design.kernel_pairs``), for every cell: ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and
-    ``spikes`` (n_lags, n_cells)."""
-    points, edges = mpfc_models.lag_cells()
+    """The counts at each lag cell over the events ``chosen`` (bool, shape
+    ``(n_events,)``) of ``pairs`` (:func:`_lag_pairs`), for every cell:
+    ``n_events``, ``n_rows``, ``seconds`` (n_lags,) and ``spikes`` (n_lags,
+    n_cells). ``seconds`` is each row's length, shape ``(n_rows,)``."""
+    points, _ = mpfc_models.lag_cells()
     n_lags = points.size
     rows = day.rows
-    row, event, lag = mpfc_design.kernel_pairs(
-        rows, events, np.where(chosen, starts, np.nan)
-    )
-    cell = sf.cell_index(lag, edges, name="the lag") if lag.size else lag.astype(int)
-    seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
-    pairs = np.unique(cell.astype(np.int64) * (len(starts) + 1) + event)
-    n_events = np.bincount(pairs // (len(starts) + 1), minlength=n_lags)
+    keep = chosen[pairs[1]]
+    row, event, cell = (p[keep] for p in pairs)
+    seen = np.unique(cell.astype(np.int64) * (len(chosen) + 1) + event)
+    n_events = np.bincount(seen // (len(chosen) + 1), minlength=n_lags)
     weights = sparse.csr_matrix(
         (np.ones(row.size), (cell, row)), shape=(n_lags, len(rows))
     )
@@ -463,6 +477,11 @@ def peri_event_rates(
     key = mr.day_of(day.rows)
     points, edges = mpfc_models.lag_cells()
     cell_ids = day.cells[mr.CELL].to_numpy(dtype=np.int64)
+    rows = day.rows
+    # the epochs' rows and each row's length, once for the day; each side's
+    # pairs once for every event of the set, each table keeping its events'
+    slices = mpfc_design._epoch_slices(rows)
+    seconds = (rows["bin_end_s"] - rows["bin_start_s"]).to_numpy(dtype=float)
     table = windows.windows
     out = []
     for event_set in (
@@ -477,15 +496,19 @@ def peri_event_rates(
         matchable = (mine["why_no_window"] == "").to_numpy()
         controls = mine["window_start_s"].to_numpy(dtype=float)
         state = event_states(day, events, column)
+        pairs = {
+            "event": _lag_pairs(rows, events, starts, slices),
+            "control": _lag_pairs(rows, events, controls, slices),
+        }
         for which in ("all", *sf.STATES):
             in_state = np.ones(len(events), bool) if which == "all" else state == which
             sides = (
-                ("all", "event", starts, in_state),
-                ("matchable", "event", starts, in_state & matchable),
-                ("matchable", "control", controls, in_state & matchable),
+                ("all", "event", in_state),
+                ("matchable", "event", in_state & matchable),
+                ("matchable", "control", in_state & matchable),
             )
-            for events_label, side, s, chosen in sides:
-                found = _side_table(day, events, s, chosen, cell_chunk)
+            for events_label, side, chosen in sides:
+                found = _side_table(day, pairs[side], chosen, seconds, cell_chunk)
                 with np.errstate(divide="ignore", invalid="ignore"):
                     rate = found["spikes"] / found["seconds"][:, None]
                 n_cells, n_lags = cell_ids.size, points.size
