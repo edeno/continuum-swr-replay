@@ -804,12 +804,12 @@ A stored fit of another format than the current one (`mpfc_series_io.FIT_FORMAT`
 ## The run the figures read
 
 Two run folders under `<data root>/replay_content/models_mpfc_series/` (`paths.mpfc_series_root()`) are
-pinned in `paths.py`. Both are drafts on the real spikes, so every value read from them is pending.
+pinned in `pinned_runs.py`. Both are drafts on the real spikes, so every value read from them is pending.
 
 | Pinned as | Folder | Holds | Read by |
 | --- | --- | --- | --- |
-| `paths.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `draft1__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
-| `paths.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
+| `pinned_runs.MPFC_SERIES_RUN` (`paths.mpfc_series_run_dir()`) | `draft1__response-real` | the cohort files, the fits, the readings, the summaries and the checks | Figure 7 (`scripts/figures/generate_figure07.py --run-dir`) and the mPFC summary (`reported/mpfc/series.py`, the `series_*` values of `paper/reported/mpfc.json`) |
+| `pinned_runs.MPFC_SERIES_HELDOUT` (`paths.series_heldout_dir("mpfc")`) | `draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1` | the held-out scores and their summary: 5 folds of blocks of 5 visits, the penalties chosen by REML in each fold | Figure 7 f and h (`--heldout-dir`) and the summary's `series_heldout_*` values |
 
 What the stored plans record (`run.json` of each folder; the two plans are the same but for the run id and
 the commit): the response `real`; every recording day with sorted mPFC units, 11 days of the five animals,
@@ -852,7 +852,7 @@ default `--collinearity measure`. The held-out stage ran with the shared default
 ones the run folders recorded (`launch/*.sh`); the cohort, read, summarize and checks launches of the draft
 were not all recorded there, and their worker counts above are those of "How to run". A run made today is
 not the pinned run (its folder records another commit): to draw Figure 7 and build the summary from a new
-run, pin its two folders in `paths.py`.
+run, pin its two folders in `pinned_runs.py`.
 
 ## Figure 7
 

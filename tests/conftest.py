@@ -184,7 +184,7 @@ def real_data_reads_the_live_root(request, monkeypatch):
 def no_configured_artifact_run():
     """Every test starts with no artifact run configured.
 
-    ``paths.ARTIFACT_INTERVALS_RUN`` names a real run under
+    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` names a real run under
     Processed-Data. A unit test must not read it, so every test and every
     module-scoped fixture sees None unless a test sets a run of its own (most
     use a ``tmp_path`` run; ``monkeypatch`` restores None after it). Session
@@ -193,11 +193,11 @@ def no_configured_artifact_run():
     ``test_swr_source.TestTheConfiguredInventory``. Yields that committed value,
     which ``real_data`` tests get back.
     """
-    from continuum_swr_replay import paths
+    from continuum_swr_replay import pinned_runs
 
-    configured = paths.ARTIFACT_INTERVALS_RUN
+    configured = pinned_runs.ARTIFACT_INTERVALS_RUN
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(paths, "ARTIFACT_INTERVALS_RUN", None)
+        patch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", None)
         yield configured
 
 
@@ -218,9 +218,11 @@ def real_data_sees_the_configured_artifact_run(
     """
     if request.node.get_closest_marker("real_data") is None:
         return
-    from continuum_swr_replay import paths
+    from continuum_swr_replay import pinned_runs
 
-    monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", no_configured_artifact_run)
+    monkeypatch.setattr(
+        pinned_runs, "ARTIFACT_INTERVALS_RUN", no_configured_artifact_run
+    )
 
 
 # ============================================================================

@@ -80,7 +80,8 @@ uv run --frozen mypy src/
 
 ```
 src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/README.md ("Code layout") explains each stage
-├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), the pinned runs (*_RUN), canonical table names, table_path()
+├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), canonical table names, table_path()
+├── pinned_runs.py         # the stored runs the paper reads (the *_RUN pins and the *_HELDOUT stages); replacing a draft by a final run is an edit here
 ├── parameters.py          # global parameters
 ├── data_types.py          # shared type definitions
 ├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
@@ -376,7 +377,7 @@ offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
 (`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
-figures read a pinned draft run of the series on the real data (`paths.RATE_SERIES_RUN`); its
+figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
 each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
@@ -604,4 +605,4 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
 - Position data uses DLC tracking when available, falls back to older tracking methods
 - Some sessions may lack certain interval types or brain areas: the loaders count rows and skip the step when there are none, and an absent area raises `spikes.AreaNotRecordedError`, which `get_spike_data` skips
 - Check for empty spike data before running decoding (`if not data["spike_times"]`)
-- Artifacts: one detector (`analysis/detection/artifacts/`, run `paths.py:ARTIFACT_INTERVALS_RUN`) masks sustained ripple-band noise (S blocks), step artifacts and synchronous spike lines; see `docs/design/2026-10-09-artifact-detection.md`. An epoch with an S block is left out whole (epoch register reason `SUSTAINED_NOISE`).
+- Artifacts: one detector (`analysis/detection/artifacts/`, run `pinned_runs.py:ARTIFACT_INTERVALS_RUN`) masks sustained ripple-band noise (S blocks), step artifacts and synchronous spike lines; see `docs/design/2026-10-09-artifact-detection.md`. An epoch with an S block is left out whole (epoch register reason `SUSTAINED_NOISE`).

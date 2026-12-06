@@ -55,11 +55,11 @@ from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.results import open_results
 from continuum_swr_replay.paths import (
     CONTENT_MASS_ALONG_ARMS_DIR,
-    STATE_SPACE_FEATURES_RUN,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     remove_unanalyzed_epoch_files,
     sha256_file,

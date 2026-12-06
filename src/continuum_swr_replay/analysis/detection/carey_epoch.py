@@ -21,7 +21,7 @@ import numpy as np
 import pandas as pd
 import scipy
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detection.detection_inputs import (
     marks_sha256,
     position_span_samples,
@@ -82,7 +82,7 @@ def detect_carey_epoch(
     ripple_band = inputs["ripple_band"][samples]
 
     swr_run = fetch_swr_inputs(identifier)
-    swr_run_id = paths.SWR_INVENTORY_RUN
+    swr_run_id = pinned_runs.SWR_INVENTORY_RUN
     electrode_ids = np.asarray(inputs["electrode_ids"], dtype=np.int64)
     kept_ids = np.asarray(swr_run["kept_electrode_ids"], dtype=np.int64)
     kept = np.isin(electrode_ids, kept_ids)

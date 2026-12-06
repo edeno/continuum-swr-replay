@@ -107,7 +107,7 @@ linear. Nothing is fitted here.
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
 event's arm are Figure 6's. The content run is
-:data:`paths.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
+:data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
 tables from ``--rates-dir``, by default the run's). The figure saves beside
 itself the content run's tables it read (``figure05.provenance.json``).
 
@@ -340,7 +340,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         default=None,
         help="The content series run of the panels "
-        "(default: paths.CONTENT_SERIES_RUN).",
+        "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",

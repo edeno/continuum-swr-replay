@@ -65,7 +65,7 @@ import pandas as pd
 import pytest
 import xarray as xr
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import (
     analyzed_time,
     decode_masks,
@@ -1134,7 +1134,7 @@ def test_an_hpc_decode_refuses_to_run_without_both_runs(
 ):
     """Fail closed: nothing is loaded, the epoch fails, and its log says why."""
     decoder, module = DECODERS[key], decoders.modules[key]
-    monkeypatch.setattr(paths, unset, None)
+    monkeypatch.setattr(pinned_runs, unset, None)
 
     def load_data(*args: Any, **kwargs: Any) -> None:
         raise AssertionError("an HPC decode loaded data without both runs")
@@ -1144,7 +1144,7 @@ def test_an_hpc_decode_refuses_to_run_without_both_runs(
     failed = _run_decode(module, decoder, tmp_path, save_dir=tmp_path / "staging")
 
     assert failed == decoder.epoch_identifier
-    assert f"paths.{unset}" in _log(tmp_path, decoder)
+    assert f"pinned_runs.{unset}" in _log(tmp_path, decoder)
 
 
 @pytest.mark.parametrize("key", list(DECODERS))
@@ -1178,12 +1178,12 @@ def test_main_refuses_an_hpc_batch_without_both_runs(
     module = decoders.modules[key]
     batches = []
     monkeypatch.setattr(module, "run_batch", lambda *args, **kw: batches.append(args))
-    monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", None)
+    monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", None)
 
     with pytest.raises(SystemExit) as stopped:
         module.main([])
     assert stopped.value.code == 2
-    assert "paths.ARTIFACT_INTERVALS_RUN" in capsys.readouterr().err
+    assert "pinned_runs.ARTIFACT_INTERVALS_RUN" in capsys.readouterr().err
     assert batches == []
 
     module.main(["--brain_area", "mPFC"])

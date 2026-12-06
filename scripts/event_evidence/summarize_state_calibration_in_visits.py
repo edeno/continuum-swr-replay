@@ -50,9 +50,9 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
 from continuum_swr_replay.paths import (
     STATE_CALIBRATION_IN_VISITS_DIR,
     STATE_EVIDENCE_DIR,
-    STATE_EVIDENCE_RUN,
     processed_data_dir,
 )
+from continuum_swr_replay.pinned_runs import STATE_EVIDENCE_RUN
 from continuum_swr_replay.runs.io import (
     analyzed_run_epochs,
     read_manifest,

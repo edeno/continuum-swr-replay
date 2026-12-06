@@ -127,7 +127,7 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     ----------
     heldout_dir : Path
         The stage's settings folder, ``<run>/heldout/<settings>``
-        (``paths.RATE_SERIES_HELDOUT``); its scores are
+        (``pinned_runs.RATE_SERIES_HELDOUT``); its scores are
         ``summary/scores.parquet`` (``assess_rate_series.py heldout_summary``).
 
     Returns
@@ -146,7 +146,7 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     if not path.is_file():
         raise FileNotFoundError(
             f"The held-out stage {Path(heldout_dir).name!r} has no held-out scores "
-            f"({path}); paths.RATE_SERIES_HELDOUT names the stage the figure reads."
+            f"({path}); pinned_runs.RATE_SERIES_HELDOUT names the stage the figure reads."
         )
     scores = pd.read_parquet(path)
     check_complete(scores, "scores")

@@ -119,8 +119,8 @@ from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_f
 
 DRAFT_NOTE = (
     "a draft: the rate series run predates the planned rebuild of the tables "
-    "(paths.RATE_SERIES_RUN, a draft run), and its held-out comparison "
-    "(paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+    "(pinned_runs.RATE_SERIES_RUN, a draft run), and its held-out comparison "
+    "(pinned_runs.RATE_SERIES_HELDOUT) has not been validated on simulated data"
 )
 """The pending note every rate value carries until the rebuilt tables are
 fitted and the held-out comparison is validated on simulated data."""

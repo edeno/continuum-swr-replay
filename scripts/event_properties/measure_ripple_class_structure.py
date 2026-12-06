@@ -79,13 +79,13 @@ from continuum_swr_replay.analysis.event_properties import (
 )
 from continuum_swr_replay.paths import (
     RIPPLE_CLASS_STRUCTURE_DIR,
-    STATE_SPACE_FEATURES_RUN,
     event_features_root,
     event_spike_evidence_dir,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     files_sha256,
     ok_table_paths,

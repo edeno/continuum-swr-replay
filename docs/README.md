@@ -115,7 +115,7 @@ data flows; `docs/development.md` ("Project Structure") lists the same packages 
 same order. Code may import from its own layer and the layers below it, never from a
 layer above:
 
-1. **Foundation** (imported by every stage): `paths.py`, `parameters.py`, `data_types.py`,
+1. **Foundation** (imported by every stage): `paths.py`, `pinned_runs.py`, `parameters.py`, `data_types.py`,
    `intervals.py`, `columns.py` (`require_columns`),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
    loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
@@ -207,6 +207,8 @@ Three tiers:
    (`replay_content_dir()`, `table_path(name, root)`), not
    inline. How the tables are stored and read is in
    [data-lineage.md](data-lineage.md).
+   Which stored run of each analysis the paper reads is listed in
+   `continuum_swr_replay.pinned_runs`.
 
    The canonical tables (events, event-arms, event-patches, sequences, stops) are built
    by `scripts/tables/prepare_replay_content_data.py`, and `qvals_table` by

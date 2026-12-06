@@ -1092,9 +1092,9 @@ and the session's port experiences.
 
 ## The run the figures read
 
-`paths.RATE_SERIES_RUN` names it: `real-draft6__response-real`, the folder
+`pinned_runs.RATE_SERIES_RUN` names it: `real-draft6__response-real`, the folder
 `<data root>/replay_content/models_rate_series/real-draft6__response-real/` (`paths.rate_series_run_dir()`), and its
-held-out stage is `heldout/folds5_block5_reml_models103c7e0c/` in that folder (`paths.RATE_SERIES_HELDOUT`,
+held-out stage is `heldout/folds5_block5_reml_models103c7e0c/` in that folder (`pinned_runs.RATE_SERIES_HELDOUT`,
 `paths.series_heldout_dir("rate")`). These read it: Figures 3 and 6 (`generate_figure03.py`,
 `generate_figure06.py`), Supplementary Figures S4 and S5 (`generate_supp_figure04.py`, `generate_supp_figure05.py`),
 and the behavior summary's rate values (`reported/behavior/rate.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the
@@ -1354,8 +1354,8 @@ starts at each session's place among the animal's sessions.
 
 `reported/behavior/rate.py` adds the rate series' results to the behavior summary
 (`paper/reported/behavior.json`, keys `rate_*`). It reads the stored summaries of the pinned run
-(`paths.RATE_SERIES_RUN`, `summaries/`) and the held-out stage's `gain_summary`
-(`paths.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. Every value is
+(`pinned_runs.RATE_SERIES_RUN`, `summaries/`) and the held-out stage's `gain_summary`
+(`pinned_runs.RATE_SERIES_HELDOUT`); it picks rows and counts its inputs, and computes nothing. Every value is
 pending (`rate.DRAFT_NOTE`) until the run is made on the rebuilt tables and the held-out comparison has been
 checked on simulated data, so `make release-check` fails if the manuscript cites one before then. The reward
 on this visit is given as `rew_at_event_times` (D51). A curve is read at a few declared grid points

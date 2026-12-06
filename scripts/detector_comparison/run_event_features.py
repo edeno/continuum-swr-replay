@@ -94,7 +94,7 @@ from typing import Any  # noqa: E402
 
 from dask.distributed import LocalCluster  # noqa: E402
 
-from continuum_swr_replay import paths  # noqa: E402
+from continuum_swr_replay import pinned_runs  # noqa: E402
 from continuum_swr_replay.analysis.constants import REMOTE_CM  # noqa: E402
 from continuum_swr_replay.analysis.detection.detection_inputs import (  # noqa: E402
     MARKS_RULE,
@@ -441,8 +441,8 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
     inventory = read_manifest(inventory_dir)
     input_runs = inventory["settings"]["input_runs"]
     current = {
-        "swr": paths.SWR_INVENTORY_RUN,
-        "artifacts": paths.ARTIFACT_INTERVALS_RUN,
+        "swr": pinned_runs.SWR_INVENTORY_RUN,
+        "artifacts": pinned_runs.ARTIFACT_INTERVALS_RUN,
     }
     if {name: input_runs[name] for name in current} != current:
         sys.exit(
