@@ -26,7 +26,7 @@ summaries is planned (see `TODO.md`).
 
 - All twelve figures the manuscript includes (Figures 1 to 7 and Supplementary
   Figures S1 to S5) have committed renders under `paper/figures/`.
-- Figures 2, 3, 4 and Supplementary Figure S3 render only with `--draft`. Their
+- Figures 2, 3, 4 and Supplementary Figures S2 and S3 render only with `--draft`. Their
   per-epoch event inputs (steps 8 and 9 below) were made before a planned rebuild
   of the tables over the analyzed epochs and hold epochs outside the cohort;
   without `--draft` the scripts refuse them. Their committed renders are marked
@@ -240,12 +240,12 @@ In `scripts/event_properties/` unless named otherwise; `--n-workers` sets the pr
 | 1 | `generate_figure01.py` | nothing |
 | S1 | `generate_supp_figure01.py` | the sweep summary (7) |
 | 2 | `generate_figure02.py --draft` | event table (4); `example_session` and `event_trigger_windows`, `brain_state_reference`, `nonlocal_by_signal`, `state_by_signal` (9); the event features run (5d); `event_participation`, `event_tetrode_holdout`, `event_nonlocal_restriction_heldout_events`, `event_nonlocal_restriction` and `event_bin_facts` (8); the example session's decode (3) |
-| S2 | `generate_supp_figure02.py` | `state_calibration_in_visits` (8.8), `event_trigger_windows`, `nonlocal_probability`, `event_rule_sweep`, `nonlocal_by_signal`, `state_by_signal` (9), `decoder_quality` (6), the event table (4), and the step 8 runs Figure 2 reads |
+| S2 | `generate_supp_figure02.py --draft` | `state_calibration_in_visits` (8.8), `event_trigger_windows`, `nonlocal_probability`, `event_rule_sweep`, `nonlocal_by_signal`, `state_by_signal` (9), `decoder_quality` (6), the event table (4), and the step 8 runs Figure 2 reads |
 | 3 | `generate_figure03.py --draft` | event table (4), `event_speed` (9), and the rate series run (11) |
 | S3 | `generate_supp_figure03.py --draft` | event table (4), `event_speed`, `content_along_arms`, `content_mass_along_arms`, `event_gamma`, `event_gamma_trigger_windows` (9), the example session (9) |
 | 4 | `generate_figure04.py --draft` | event table (4), `content_mass_along_arms` (9), one epoch's decode environment (3) |
 
-Figures 2, 3, 4 and S3 need `--draft` today (see "Current state"). Not included in
+Figures 2, 3, 4, S2 and S3 need `--draft` today (see "Current state"). Not included in
 the manuscript: `generate_supp_decoder_validation.py` (the decoder's 0.8
 threshold, state fractions, calibration and event durations; reads the decodes).
 

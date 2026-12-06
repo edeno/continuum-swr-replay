@@ -203,7 +203,7 @@ A figure takes both from `series_comparison.series_run`.
 - Draft renders: a figure whose event inputs were made before the canonical
   tables' rebuild (`event_speed/`, `content_mass_along_arms/`: 242 epochs,
   while the register analyzes 238) refuses them, unless its script is run
-  with `--draft` (Figures 2, 3, 4 and S3; the lead, 2026-12-05: the renders are
+  with `--draft` (Figures 2, 3, 4, S2 and S3; the lead, 2026-12-05: the renders are
   committed as marked drafts until the rebuild; Figure 2's
   `event_trigger_windows/`, `event_tetrode_holdout/`, the held-out event run,
   the counts by signal and the event features run hold 242 epochs). A draft reads the register's
@@ -216,7 +216,9 @@ A figure takes both from `series_comparison.series_run`.
   (`epoch_measurements.read_trigger_windows`, `read_checked`,
   `heldout_runs.read_figure_restriction`, `runs.io.read_complete_run`, with `draft`), and
   its participation run and held-out event run are recorded as stale, not
-  refused, in a draft. A draft carries a mark, small and gray, under
+  refused, in a draft. S2 reads the same way; its calibration bins (panel a)
+  are a summary over 242 epochs that cannot be read in part, so a draft draws
+  them as stored and records those epochs as a reason. A draft carries a mark, small and gray, under
   everything it draws, inside the saved page: "Draft: event inputs made
   before the table rebuild (the 238 analyzed epochs)"
   (`publication_style.draw_draft_mark`, `draft_note`); its provenance file
@@ -249,7 +251,7 @@ until their labels are apart.
 ## Supplementary figures
 
 `paper/main.tex` includes Supplementary Figures S1 to S5 after the main
-figures. Each script's docstring describes its panels. S3 renders only with
+figures. Each script's docstring describes its panels. S2 and S3 render only with
 `--draft` today ([reproduce.md](reproduce.md#current-state)); S4 and S5 are drawn
 from draft runs.
 
