@@ -3,9 +3,9 @@
  "summary": "mpfc",
  "title": "how mPFC units respond to the events",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "94775ca5050c",
+ "commit": "e9ee120827fe",
  "code": {
-  "head": "94775ca5050c47154e261d43ff53cf56f025b19a",
+  "head": "e9ee120827fe31d4f3757402aa07c85ba620d222",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -103,7 +103,7 @@
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/analysis/event_definition/analyzed_time.py": {
-    "sha256": "415d1ad9bf3ef2d43507de09d4beca34ab6d1dbda1804e8538b3adb74c9663ed",
+    "sha256": "00b4d0634489579e10d60c43151476757afd78df86798b2144bf7edf636176d0",
     "code_sha256": "90567e8683816b757862f785bf49cc8d96c031ce1e251a385661df66a7306e84"
    },
    "src/continuum_swr_replay/analysis/event_definition/artifact_intervals.py": {
@@ -131,8 +131,8 @@
     "code_sha256": "2b07d85ae489d08888cc09807941846fb4d122c1cf80d06a0522d783f9fd0e07"
    },
    "src/continuum_swr_replay/analysis/event_definition/swr_source.py": {
-    "sha256": "2977a095e031b324bae48e8973f5c16607f39464a35072c579a9e397dd2e5958",
-    "code_sha256": "041ac96662f8011e87ab624c6e77cd5f39c4586f836825e9bc478c037b3fe8d1"
+    "sha256": "02d71e70cd894ad673a1a98f758ca8edf1a612e6e5d24824e5087e0071eb7869",
+    "code_sha256": "69bc32a4911c39acb0b5f1ffac91632a436c0ef7fb85096d251e0237af8362c0"
    },
    "src/continuum_swr_replay/analysis/event_definition/well_visits.py": {
     "sha256": "c1b31c4e10b8585ef0a01d341bdd4a075dc31f90e35790fcf57f9567ee5564c4",
@@ -331,8 +331,8 @@
     "code_sha256": "8c65dedc76ca64639a9bf5e4cd51f59ee0a930f081f0cb2786b6fb410181d12a"
    },
    "src/continuum_swr_replay/analysis/replay_models/series_run_reader.py": {
-    "sha256": "e817b5ecca193c9caaeca99546b0cf48de90c529dd2755eb122380b26b84855f",
-    "code_sha256": "945253fc4512caa3a9e680e2374448e142e18b7376f55093033ac7e5e3e05b7d"
+    "sha256": "96fddc9284bfc3987a5a4df6b61d9d4e4804c76a630808bfd6563c7809085660",
+    "code_sha256": "74bede9e5c1b54c6db64b5c4827917ce3cecd18ef21335ebe3cf2a9aa94f4067"
    },
    "src/continuum_swr_replay/analysis/replay_models/visit_cohort.py": {
     "sha256": "5db4cb78ea05fbeee1d2fcda07ff3b5c97628072645efd782b878c561d0da6da",
@@ -395,15 +395,19 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "9f343874bb6346a739906d7d20400922ec657fd1b7d74845ecd46c86fd1dea25",
-    "code_sha256": "cd31594bf46acc190181a6dd16af0724fd68fdccc79cc2b09b9a9c81c0d040bc"
+    "sha256": "740a42616c3cb123f1a4b445ccb31c0e13403a4f965892d7de1d5a510fcad5ae",
+    "code_sha256": "0fc24ac7c9886e1f64d039a7d1452aff1c69024b71365a4789e6da216cb29d65"
+   },
+   "src/continuum_swr_replay/pinned_runs.py": {
+    "sha256": "f576fec8cf65bd36f335b806def3acfafb2f8c567364cf45bb4e9fee45487d96",
+    "code_sha256": "45d61e095f8eb9ea9c0941aa27927af612cbc52bff3ac1f2b0a6b02b8c060ddf"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/reported/behavior/__init__.py": {
-    "sha256": "af887743f0b1fa5fe44d8e86c21e635cd522a22f726c0e07d6362ddab4ec00f5",
+    "sha256": "cb5009c49dc08ebc44b984fe762ae6e75777f5d3e17f7a0c115c54246161f563",
     "code_sha256": "dbc68d60f6ab23e2100bd12f0a36dd2c24f367ab2baa3ce549860a7066b370a3"
    },
    "src/continuum_swr_replay/reported/behavior/common.py": {
@@ -411,23 +415,23 @@
     "code_sha256": "91fe5184a4bbdb65d25ebfc902877d9c80ee058880fe603191565b5c9c4a7234"
    },
    "src/continuum_swr_replay/reported/behavior/content_series.py": {
-    "sha256": "1e0793862ff852f937bc02e2578b0d705d303a592e4a80aac44215dc05e0d58c",
-    "code_sha256": "62513e2ad7c4de50dff3b17f6f75b9cde39a499d90df09d188f0781605e59305"
+    "sha256": "9c6e24b0ed3048300d4f327e9714d29c997e2f8393fc1d1159d1f0c1882389b0",
+    "code_sha256": "9f82a2ff40194b600dd7b631d102c7a61cb032e1bdfd15a2693b89f7d5fd1ee4"
    },
    "src/continuum_swr_replay/reported/behavior/inputs.py": {
     "sha256": "44299cdb1400b04f6b50ba8347a858bc223de93e2031211a5b880aebd0c79a11",
     "code_sha256": "97584fe6b906e30db6ee65f1a3219094d7944867b71b186b363bcd26e9a3aa7d"
    },
    "src/continuum_swr_replay/reported/behavior/rate.py": {
-    "sha256": "8cead56452197cbd6633d20aa3c26f0a5e87884c2f5cefbc3e632bdf437b4636",
-    "code_sha256": "d81dd9c57b72a2ba18a185e7b185cd895e3b15195a71132af617b007b65d1d12"
+    "sha256": "13f762374ba664adb78e621ca63e6c27c30efede470697d838dee29c2ea5fa00",
+    "code_sha256": "412f5f569dc50d5e0a22a92621ace65370dcf49168c87d707938855b01445249"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "f8dd086632914e99b726c318139f1998f2c984a71975b5a0504316848e6300c2",
     "code_sha256": "d866ba8479cbc8d226b4737d5d51dae5a5cdfa8fb1b34d523c3e89ba9735001a"
    },
    "src/continuum_swr_replay/reported/mpfc/__init__.py": {
-    "sha256": "2e5b3bb2fda5821cea6673dfec1f057536097aa3da6c4d786d4cae58492f8a5a",
+    "sha256": "06103803835f98d123df291edc8c7eed42b6c063e58a6f69679b8eaf06af7794",
     "code_sha256": "a23804b037150b7beabfe73262508e343d3ba4f2d8b745af37bc69bf2eb4a8c3"
    },
    "src/continuum_swr_replay/reported/mpfc/common.py": {
@@ -439,8 +443,8 @@
     "code_sha256": "a796a457560a72ec3b4c3791e2bd02d81332a99392d739ec4862538c5cb1699f"
    },
    "src/continuum_swr_replay/reported/mpfc/series.py": {
-    "sha256": "b9b1214cdd4b4ab566f0f3dfb589e4c0403928d7ff405936639d18dee58cbe0b",
-    "code_sha256": "3ff0692a9b0c9bbf2102ff115fe0c1ab07d56e26d8806caa134d4fefa33d437f"
+    "sha256": "c280b0d26fc2c9d2cbeb5b3b4fddf4ed4b0096e48258acf39fa74a653e0dbba1",
+    "code_sha256": "69ff62a3e8b03b2cf0f04b4f5f75591759e001353e0300a8494dcc3c4c447778"
    },
    "src/continuum_swr_replay/reported/series_values.py": {
     "sha256": "4a2049ff9a73481ea0f07aeafbbb170d69bdcab57295b0784c92c224f96764d3",
@@ -541,7 +545,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_days": {
    "value": 11,
@@ -557,7 +561,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_decrease_share_swr": {
    "value": 0.2314620787961552,
@@ -573,7 +577,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_depends_share_content_no_swr": {
    "value": 0.21156106333291627,
@@ -589,7 +593,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_depends_share_content_swr": {
    "value": 0.2138676352679487,
@@ -605,7 +609,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_depends_share_reward_no_swr": {
    "value": 0.05466556607608142,
@@ -621,7 +625,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_depends_share_reward_swr": {
    "value": 0.05467835704004863,
@@ -637,7 +641,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_content_current_arm": {
    "value": 0.002991863706571648,
@@ -653,7 +657,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_content_current_arm_animals": {
    "value": 5,
@@ -669,7 +673,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_content_current_arm_animals_positive": {
    "value": 5,
@@ -685,7 +689,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_content_current_arm_high": {
    "value": 0.010608588401849254,
@@ -701,7 +705,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_content_current_arm_low": {
    "value": -0.004624860988705959,
@@ -717,7 +721,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_all_swrs": {
    "value": 0.0016923095901884091,
@@ -733,7 +737,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_all_swrs_animals": {
    "value": 5,
@@ -749,7 +753,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_all_swrs_animals_positive": {
    "value": 5,
@@ -765,7 +769,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_all_swrs_high": {
    "value": 0.003666597420934686,
@@ -781,7 +785,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_all_swrs_low": {
    "value": -0.0002819782405578681,
@@ -797,7 +801,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_none": {
    "value": 0.004279872737283988,
@@ -813,7 +817,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_none_animals": {
    "value": 5,
@@ -829,7 +833,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_none_animals_positive": {
    "value": 5,
@@ -845,7 +849,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_none_high": {
    "value": 0.010012283033357716,
@@ -861,7 +865,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_events_vs_none_low": {
    "value": -0.0014525375587897404,
@@ -877,7 +881,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_no_swr_beside_all_swrs": {
    "value": 0.0008618433125119317,
@@ -893,7 +897,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_no_swr_beside_all_swrs_animals": {
    "value": 5,
@@ -909,7 +913,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_no_swr_beside_all_swrs_animals_positive": {
    "value": 5,
@@ -925,7 +929,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_no_swr_beside_all_swrs_high": {
    "value": 0.0011887664304194242,
@@ -941,7 +945,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_no_swr_beside_all_swrs_low": {
    "value": 0.0005349201946044393,
@@ -957,7 +961,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_reward": {
    "value": 0.0021376982166724143,
@@ -973,7 +977,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_reward_animals": {
    "value": 5,
@@ -989,7 +993,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_reward_animals_positive": {
    "value": 1,
@@ -1005,7 +1009,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_reward_high": {
    "value": 0.008196656348133574,
@@ -1021,7 +1025,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_reward_low": {
    "value": -0.003921259914788745,
@@ -1037,7 +1041,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_swr_without_nonlocal": {
    "value": -0.01565594218967383,
@@ -1054,7 +1058,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_swr_without_nonlocal_animals": {
    "value": 5,
@@ -1071,7 +1075,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_swr_without_nonlocal_animals_positive": {
    "value": 1,
@@ -1088,7 +1092,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_swr_without_nonlocal_high": {
    "value": 0.02798319071225553,
@@ -1105,7 +1109,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_swr_without_nonlocal_low": {
    "value": -0.05929507509160319,
@@ -1122,7 +1126,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_two_kinds_vs_one": {
    "value": -0.0002033470040355645,
@@ -1138,7 +1142,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_two_kinds_vs_one_animals": {
    "value": 5,
@@ -1154,7 +1158,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_two_kinds_vs_one_animals_positive": {
    "value": 2,
@@ -1170,7 +1174,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_two_kinds_vs_one_high": {
    "value": 0.0005321287528696664,
@@ -1186,7 +1190,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_heldout_two_kinds_vs_one_low": {
    "value": -0.0009388227609407955,
@@ -1202,7 +1206,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet and Processed-Data/replay_content/models_mpfc_series/draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet (the held-out gains at the animal unit)",
    "function": "heldout_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_increase_share_swr": {
    "value": 0.27008058375240807,
@@ -1218,7 +1222,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_peak_rank_correlation": {
    "value": 0.5579845215251142,
@@ -1234,7 +1238,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_peak_rank_correlation_high": {
    "value": 0.6420021190253424,
@@ -1250,7 +1254,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_peak_rank_correlation_low": {
    "value": 0.473966924024886,
@@ -1266,7 +1270,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_peak_time_median_no_swr_ms": {
    "value": 37.00000000000001,
@@ -1282,7 +1286,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_peak_time_median_swr_ms": {
    "value": 65.33333333333333,
@@ -1298,7 +1302,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_kind_difference": {
    "value": 0.3611834019379985,
@@ -1314,7 +1318,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_kind_difference_high": {
    "value": 0.4903908480431054,
@@ -1330,7 +1334,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_kind_difference_low": {
    "value": 0.23197595583289168,
@@ -1346,7 +1350,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_no_swr": {
    "value": 0.47465184580334224,
@@ -1362,7 +1366,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_no_swr_high": {
    "value": 0.5868943060020568,
@@ -1378,7 +1382,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_no_swr_low": {
    "value": 0.36240938560462765,
@@ -1394,7 +1398,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr": {
    "value": 0.5912162973026969,
@@ -1410,7 +1414,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr_high": {
    "value": 0.6293855685825068,
@@ -1426,7 +1430,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr_low": {
    "value": 0.5530470260228869,
@@ -1442,7 +1446,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr_without_nonlocal": {
    "value": 0.14592536253134816,
@@ -1458,7 +1462,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr_without_nonlocal_animal_max": {
    "value": 0.4036144578313253,
@@ -1474,7 +1478,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_responding_share_swr_without_nonlocal_animal_min": {
    "value": 0.012099063726970704,
@@ -1490,7 +1494,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "share_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_same_sign_share": {
    "value": 0.8587142781236841,
@@ -1506,7 +1510,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_same_sign_share_high": {
    "value": 0.9260598169884653,
@@ -1522,7 +1526,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_same_sign_share_low": {
    "value": 0.7913687392589028,
@@ -1538,7 +1542,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   },
   "series_units": {
    "value": 2640,
@@ -1554,7 +1558,7 @@
    ],
    "source": "Processed-Data/replay_content/models_mpfc_series/draft1__response-real/summaries (the mPFC series run's summaries)",
    "function": "similarity_values",
-   "pending": "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
+   "pending": "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate the planned rebuild of the tables"
   }
  }
 }
