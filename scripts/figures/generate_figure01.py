@@ -613,7 +613,9 @@ def plot_simulated_run(
     ax_speed = fig.add_subplot(gs[4], sharex=ax_raster)
 
     plot_raster(ax_raster, sim.sorted_spikes, linewidth=0.5, rasterized=True)
-    ax_raster.set_ylabel("Neuron, by\nfield position", fontsize=LABEL_SIZE, labelpad=3)
+    ax_raster.set_ylabel(
+        "Neuron, by\nfield position", fontsize=LABEL_SIZE, labelpad=3, y=0.56
+    )
     for k, example in enumerate(examples):
         ax_raster.annotate(
             str(k + 1),
@@ -647,7 +649,9 @@ def plot_simulated_run(
         linewidth=0.6,
         dashes=(2.5, 3.5),
     )
-    ax_posterior.set_ylabel("Decoded\nposition (cm)", fontsize=LABEL_SIZE, labelpad=3)
+    ax_posterior.set_ylabel(
+        "Decoded\nposition (cm)", fontsize=LABEL_SIZE, labelpad=3, y=0.44
+    )
     # Labeled where the animal first turns at the track's start: the space above
     # that turn is empty.
     ax_posterior.text(
@@ -742,7 +746,7 @@ def plot_simulated_run(
         va="bottom",
     )
     ax_speed.set_ylim(0, None)
-    ax_speed.set_ylabel("Speed\n(cm/s)", fontsize=LABEL_SIZE, labelpad=3)
+    ax_speed.set_ylabel("Speed\n(cm/s)", fontsize=LABEL_SIZE, labelpad=3, y=0.45)
     ax_speed.set_xlabel("Time (s)", fontsize=LABEL_SIZE, labelpad=2)
 
     # The run is shown until the animal is back at the track's start after the

@@ -25,6 +25,7 @@ from matplotlib.transforms import Bbox
 
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
+    PANEL_LETTER_GID,
     PANEL_LETTER_SIZE,
     drawn_extent,
     saved_extent_in,
@@ -295,6 +296,7 @@ def place_letters(
             fontweight="bold",
             ha="left",
             va="bottom",
+            gid=PANEL_LETTER_GID,
         )
         for name in panels
     }

@@ -17,6 +17,9 @@ from matplotlib.collections import PathCollection  # noqa: E402
 from matplotlib.colors import to_rgba  # noqa: E402
 from matplotlib.lines import Line2D  # noqa: E402
 
+from continuum_swr_replay.analysis.replay_models import (
+    content_cohort as cc,  # noqa: E402
+)
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
@@ -87,7 +90,7 @@ def test_each_strip_draws_its_column_and_no_other(made_up):
         "since_visit": (cs.SINCE_VISIT, np.log(150.0)),
         "value": (cs.VALUE_ARM, 0.97),
         "uncertainty": (cs.UNCERT_ARM, 0.001),
-        "left_patch": (cs.LEFT_PATCH, 1.0 - rows.loc[at, cs.LEFT_PATCH].iloc[0]),
+        "left_patch": (cc.LEFT_PATCH, 1.0 - rows.loc[at, cc.LEFT_PATCH].iloc[0]),
         "familiarity": (cs.ARM_VISIT_LAGS[-1], 1.0 - rows.loc[at, cs.ARM_VISIT_LAGS[-1]].iloc[0]),
     }  # fmt: skip
     for strip, (column, value) in changes.items():

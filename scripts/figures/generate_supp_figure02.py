@@ -251,6 +251,11 @@ minimum run length in samples is drawn as the shortest event it keeps, in ms
 # Inches: the full page width, six rows (the module's docstring).
 HEIGHT = 7.7
 
+#: Where the y label of the top axis of two stacked axes is centered, as a
+#: share of that axis' height: above the middle, clear of the end of the
+#: bottom axis' label (panels e and g).
+STACKED_YLABEL_Y = 0.62
+
 #: The input folders and runs named in the figure's provenance file, by their
 #: field of ``reported.inputs.EventsInputs`` (the event table is recorded
 #: with its sha256).
@@ -914,9 +919,12 @@ def draw_rule_sweep(axes: Sequence[Axes], sweep: pd.DataFrame) -> None:
     counts[0].set_ylim(0, 1.15 * sweep["n_events"].max() / 1000)
     counts[0].yaxis.set_major_locator(MaxNLocator(2))
     counts[0].set_ylabel("Events\n(1000s)")
-    # one left edge for the two rows' labels
-    for ax in (shares[0], counts[0]):
-        ax.yaxis.set_label_coords(-0.32, 0.5)
+    # one left edge for the two rows' labels, left of the wider row's tick
+    # labels; the top row's label sits above the end of the bottom row's
+    fig = shares[0].figure
+    fig.align_ylabels([shares[0], counts[0]])
+    shares[0].yaxis.label.set_y(STACKED_YLABEL_Y)
+    counts[0].yaxis.label.set_y(0.3)
     for ax, setting in zip(shares, SWEEP_XLABELS, strict=True):
         ax.text(
             SWEEP_SCALES[setting] * RULE[setting], 3, " used", fontsize=SMALL_SIZE,
@@ -995,6 +1003,8 @@ def draw_nonlocal_mua(
         below_note=f"{format_number(below['fraction_animal_mean'], 'pctnum')}% "
         f"below\n{MUA_LEVEL_Z:g} z", states=states,
     )  # fmt: skip
+    # the top axis' label above the end of the bottom axis' label
+    ax_spread.yaxis.label.set_y(STACKED_YLABEL_Y)
 
 
 def draw_left_out_split(ax: Axes, statistics: dict) -> None:
@@ -1070,7 +1080,7 @@ def draw_event_traces(axes: Sequence[Axes], traces: dict) -> None:
             1.08, 0.75 - 0.2 * k, name, transform=axes[-1].transAxes, ha="left",
             va="top", fontsize=SMALL_SIZE, color=readable_text_color(color),
         )  # fmt: skip
-    axes[0].set_ylabel("Each animal's\nmedian")
+    axes[0].set_ylabel("Animals'\nmedians")
     for ax in axes:
         ax.set_xlabel("")
     axes[len(axes) // 2].set_xlabel("Time from event start (ms)", loc="left")

@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
@@ -87,8 +88,8 @@ def _event(
             cs.LEAVING: t_leave,
             cs.EVENT_START: 100.0 * visit + t_arr,
             cs.EVENT_END: 100.0 * visit + t_arr + length,
-            cs.REWARD: float(rew),
-            cs.VISIT_REWARDED: float(rewarded),
+            cc.REWARD: float(rew),
+            cc.VISIT_REWARDED: float(rewarded),
             cs.KIND: "No SWR",
         }
     )
@@ -267,8 +268,8 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     rows = _hand_session()
     # event 1 to the arrival cell of event 0 (0.5 s): one cell, two events,
     # one with a previous arm (share 0.5) and one without
-    rows.loc[rows[cs.UNIT] == 1, cs.REWARD] = 0.0
-    rows.loc[rows[cs.UNIT] == 1, cs.VISIT_REWARDED] = 0.0
+    rows.loc[rows[cs.UNIT] == 1, cc.REWARD] = 0.0
+    rows.loc[rows[cs.UNIT] == 1, cc.VISIT_REWARDED] = 0.0
     table = ps.observed_shares({key: rows}, "arrival", min_events=1)
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
     np.testing.assert_allclose(row["share_previous"], 0.5)
@@ -331,8 +332,8 @@ def _recency_rows(animal_shift=0.0):
                 cs.UNIT: event,
                 cs.VISIT: float(visit),
                 cs.KIND: "SWR",
-                cs.OTH: float(oth),
-                cs.NEVER_X_OTH: float(never) if oth else 0.0,
+                cc.OTH: float(oth),
+                cc.NEVER_X_OTH: float(never) if oth else 0.0,
                 cs.SINCE_VISIT: np.log(min(trials, 200.0)) if oth else 0.0,
                 cs.RESPONSE: share,
             }
@@ -419,7 +420,7 @@ def test_a_width_gives_wider_cells_over_the_same_range():
 
 def _with_oth(rows: pd.DataFrame) -> pd.DataFrame:
     """The ``oth`` column of the hand rows: the other leaf arms."""
-    return rows.assign(**{cs.OTH: (rows[cs.ROLE] == "other_leaf").astype(float)})
+    return rows.assign(**{cc.OTH: (rows[cs.ROLE] == "other_leaf").astype(float)})
 
 
 def test_the_previous_arm_ratio_by_hand():

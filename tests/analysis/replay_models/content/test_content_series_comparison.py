@@ -16,6 +16,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
@@ -44,7 +45,7 @@ def _rows(n_visits=40, seed=3, keys=KEYS) -> tuple[dict, float]:
     table, pe, visits = synthetic_sessions(
         keys, n_visits=n_visits, seed=seed, swr_share=0.0, no_overlap=True
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = cc.content_rows(table, pe, visits)
     return cohort.kind_rows("No SWR"), cohort.reference_log_duration
 
 
@@ -360,7 +361,7 @@ def test_the_previous_events_shares_are_read_from_the_rows_in_one_fold():
     table, pe, visits = synthetic_sessions(
         KEYS[:1], n_visits=30, seed=5, swr_share=0.5, no_overlap=True
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = cc.content_rows(table, pe, visits)
     both = cs.with_previous_events({k: cohort.kind_rows(k) for k in ("SWR", "No SWR")})
     rows = both["No SWR"][KEYS[0]]
     fold = csc.event_folds(rows, 5, 5, 0)
@@ -563,7 +564,7 @@ def _same_kind_dependence(beta: float, seed: int = 5) -> dict:
     table, pe, visits = synthetic_sessions(
         KEYS, n_visits=120, swr_share=0.4, seed=seed, no_overlap=True
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = cc.content_rows(table, pe, visits)
     rng = np.random.default_rng(seed)
     arm_effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
     by_kind = {}

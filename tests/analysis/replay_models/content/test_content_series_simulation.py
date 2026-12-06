@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_noise as cn,
@@ -27,13 +28,13 @@ KEYS = (
 SETTINGS = vr.VisitRateSettings(fit_by="animal")
 
 
-def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cs.ContentCohort:
+def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cc.ContentCohort:
     table, pe, visits = synthetic_sessions(keys, n_visits=n_visits, seed=seed)
-    return cs.content_rows(table, pe, visits)
+    return cc.content_rows(table, pe, visits)
 
 
 @pytest.fixture(scope="module")
-def cohort() -> cs.ContentCohort:
+def cohort() -> cc.ContentCohort:
     return _cohort()
 
 
@@ -485,7 +486,7 @@ GENTLE = cn.NoiseParameters((0.0,), (-20.0,), (6.0,))
 def recovery_rows():
     keys = (("a1", "20200101", "02_r1"), ("a1", "20200102", "02_r1"))
     table, pe, visits = synthetic_sessions(keys, n_visits=200, swr_share=0.0, seed=21)
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = cc.content_rows(table, pe, visits)
     return cohort.kind_rows("No SWR"), cohort.reference_log_duration
 
 
@@ -785,7 +786,7 @@ def both_kinds():
     table, pe, visits = synthetic_sessions(
         keys, n_visits=160, swr_share=0.5, seed=23, no_overlap=True
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = cc.content_rows(table, pe, visits)
     return {k: cohort.kind_rows(k) for k in ("SWR", "No SWR")}, cohort
 
 

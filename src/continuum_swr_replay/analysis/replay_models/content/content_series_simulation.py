@@ -2,7 +2,7 @@
 drawn on the real rows from a planted truth.
 
 Only the response (``arm_fraction``) is drawn. The rows are the series' own
-(``content_series.content_rows``: the events, their arms, roles, covariates
+(``content_cohort.content_rows``: the events, their arms, roles, covariates
 and lengths), so the design, the fit and the readings are the series' real
 functions. A data set is one animal's sessions of one kind.
 

@@ -13,7 +13,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Slope,
     build_design,
 )
-from continuum_swr_replay.analysis.replay_models import covariate_timing
+from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
@@ -23,122 +23,21 @@ from continuum_swr_replay.analysis.replay_models.content import (
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_statistics as css,
 )
-from continuum_swr_replay.analysis.replay_models.covariate_timing import (
-    assert_predictor_timing,
-)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from tests.analysis.replay_models.test_content_cohort import _missing_session
+from tests.analysis.replay_models.test_not_at_risk import KEY as NOT_AT_RISK_KEY
+from tests.analysis.replay_models.test_not_at_risk import (
+    _session as _not_at_risk_session,
+)
 from tests.support._content_series_tables import (
     draw_shares,
-    event_arm_rows,
-    port_experiences,
     synthetic_sessions,
-    visit_table,
 )
 
 KEY = ("a1", "20200101", "02_r1")
 
 
 # --- The covariates, by hand ------------------------------------------------------
-
-
-def test_an_arms_reward_history_does_not_count_the_current_visit():
-    port = np.array([0, 1, 0, 2, 0])
-    rewarded = np.array([True, False, False, True, True])
-    # an event in visit 4 (well 0, rewarded): its own visit is not counted
-    arms = np.array([0, 1, 2, 3, 6])
-    lags = cs.arm_reward_lags(np.full(5, 4), arms, port, rewarded)
-    assert lags.shape == (5, 10)
-    np.testing.assert_array_equal(lags[0, :3], [-0.5, 0.5, 0.0])  # visits 2, 0
-    np.testing.assert_array_equal(lags[1, :2], [-0.5, 0.0])  # visit 1
-    np.testing.assert_array_equal(lags[2, :2], [0.5, 0.0])  # visit 3
-    np.testing.assert_array_equal(lags[3], 0.0)  # never visited
-    np.testing.assert_array_equal(lags[4], 0.0)  # a trunk arm
-    # in visit 2 (well 0) only visit 0 is before it
-    np.testing.assert_array_equal(
-        cs.arm_reward_lags(np.array([2]), np.array([0]), port, rewarded)[0, :2],
-        [0.5, 0.0],
-    )
-
-
-def test_an_arms_familiarity_marks_each_earlier_visit_that_exists():
-    # well 0 visited at 0, 2, 4, 6: in visit 7 it has three... four earlier
-    port = np.array([0, 1, 0, 2, 0, 3, 0, 4])
-    arms = np.array([0, 1, 2, 5, 6])
-    lags = cs.arm_visit_lags(np.full(5, 6), arms, port)
-    assert lags.shape == (5, 10)
-    # well 0 before visit 6: visits 4, 2, 0 (the current visit not counted)
-    np.testing.assert_array_equal(lags[0], [1, 1, 1, 0, 0, 0, 0, 0, 0, 0])
-    np.testing.assert_array_equal(lags[1], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-    np.testing.assert_array_equal(lags[2], [1, 0, 0, 0, 0, 0, 0, 0, 0, 0])
-    np.testing.assert_array_equal(lags[3], 0.0)  # never visited
-    np.testing.assert_array_equal(lags[4], 0.0)  # a trunk arm
-
-
-def test_the_familiarity_columns_are_on_the_other_leaf_rows_only():
-    table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
-    rows = cs.content_rows(table, pe, visits).rows
-    other = (rows[cs.ROLE] == "other_leaf").to_numpy()
-    familiar = rows[list(cs.ARM_VISIT_LAGS)].to_numpy()
-    assert not familiar[~other].any()
-    assert familiar[other].any()
-    # on an other-leaf row: 1 exactly where its reward history has a visit
-    rewards = rows[list(cs.ARM_REWARD_LAGS)].to_numpy()[other]
-    np.testing.assert_array_equal(familiar[other], (rewards != 0).astype(float))
-    # an arm never visited has no visit back at any lag
-    never = rows.loc[other, cs.NEVER_X_OTH].to_numpy() == 1
-    assert never.any() and not familiar[other][never].any()
-
-
-def test_the_patch_left_is_that_before_the_last_switch():
-    left = cs.left_patch_of(np.array([1, 1, 2, 2, 3, 1]))
-    np.testing.assert_array_equal(left, [np.nan, np.nan, 1, 1, 2, 3])
-
-
-def _hand_session(events, *, since_rule=(0.0, 5.0, 9.0)):
-    """Three visits (wells 0, 2, 3; the second rewarded) and the events."""
-    wells, rewarded = [0, 2, 3], np.array([False, True, False])
-    pe = port_experiences(wells, rewarded)
-    visits = visit_table(KEY, pe)
-    visits[cs.SINCE_RULE_CHANGE] = list(since_rule)
-    visits[cs.AFTER_RULE_CHANGE] = [0.0, 1.0, 1.0]
-    table = event_arm_rows(KEY, wells, rewarded, pe, events)
-    return table, {KEY: pe}, visits
-
-
-def test_an_event_that_crosses_its_final_poke_out_takes_its_visits_values():
-    # visit 1 runs 11 to 17 s, its pump at 11.5 s; the event starts at 16.9 s
-    # and ends after the final poke-out
-    table, pe, visits = _hand_session([(1, 16.9, 0.5, False)])
-    rows = cs.content_rows(table, pe, visits).rows
-    assert (rows["visit_context"] == "spans_visit_end").all()
-    assert (rows[cs.REWARD] == 1.0).all()
-    assert (rows[cs.TRIAL] == 1.0).all()
-    assert (rows[cs.SINCE_RULE_CHANGE] == 5.0).all()
-    np.testing.assert_allclose(rows[cs.LEAVING], 0.1)
-    current = rows[cs.CUR] == 1
-    assert rows.loc[current, cs.ARM].tolist() == [2]
-    assert rows.loc[current, cs.RULE_CHANGE_APPLIES].tolist() == [1.0]
-    assert (rows.loc[~current, cs.RULE_CHANGE_APPLIES] == 0).all()
-
-
-def test_rew_is_zero_before_the_pump_onset_and_on_the_current_row_only():
-    # the pump of visit 1 is at 11.5 s
-    table, pe, visits = _hand_session([(1, 11.2, 0.05, False), (1, 12.0, 0.05, True)])
-    rows = cs.content_rows(table, pe, visits).rows
-    first = rows[rows[cs.UNIT] == 1]
-    second = rows[rows[cs.UNIT] == 2]
-    assert (first[cs.REWARD] == 0).all() and (second[cs.REWARD] == 1).all()
-    assert second[cs.REW_X_CUR].tolist() == [0, 0, 1, 0, 0, 0, 0, 0, 0]
-
-
-def test_recency_and_never_visited_are_on_the_other_leaf_rows_only():
-    table, pe, visits = synthetic_sessions(n_visits=40, seed=2)
-    rows = cs.content_rows(table, pe, visits).rows
-    other = rows[cs.ROLE] == "other_leaf"
-    assert (rows.loc[~other, [cs.SINCE_VISIT, cs.NEVER_X_OTH]] == 0).all().all()
-    assert (rows.loc[other, cs.SINCE_VISIT] >= np.log(2)).all()
-    assert rows.loc[other, cs.NEVER_X_OTH].sum() > 0
-    assert (rows.groupby(cs.UNIT).size() == 9).all()
 
 
 def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
@@ -148,8 +47,8 @@ def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
     arm."""
     sessions = _unit(n_visits=80)
     (rows,) = sessions.values()
-    other = (rows[cs.OTH] == 1).to_numpy()
-    never = (rows[cs.NEVER_X_OTH] == 1).to_numpy()
+    other = (rows[content_cohort.OTH] == 1).to_numpy()
+    never = (rows[content_cohort.NEVER_X_OTH] == 1).to_numpy()
     assert never.any()
     np.testing.assert_array_equal(rows[cs.OTH_VISITED], (other & ~never).astype(float))
     # a visited other arm is one with a visit 1 back: the familiarity curve's
@@ -168,102 +67,12 @@ def test_the_recency_curve_acts_on_the_visited_other_leaf_rows_only():
     assert np.abs(X[visited]).max() > 0
 
 
-def test_left_patch_marks_the_leaf_arms_of_the_patch_left():
-    # wells 0 (patch 1), 2 (patch 2), 3 (patch 2): visits 1 and 2 left patch 1
-    table, pe, visits = _hand_session([(0, 2.0, 0.05, False), (2, 22.0, 0.05, False)])
-    rows = cs.content_rows(table, pe, visits).rows
-    assert rows.loc[rows[cs.UNIT] == 1, cs.LEFT_PATCH].sum() == 0
-    later = rows[rows[cs.UNIT] == 2]
-    assert later.loc[later[cs.LEFT_PATCH] == 1, cs.ARM].tolist() == [0, 1]
-    # the previous well (2) is in the current patch, not the one left
-    assert later.loc[later[cs.ARM] == 2, cs.ROLE].tolist() == ["previous"]
-
-
-def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
-    table, pe, visits = synthetic_sessions(n_visits=40, seed=3)
-    rows = cs.content_rows(table, pe, visits).rows
-    experiences = pe[KEY]
-    for _, row in rows.sample(30, random_state=0).iterrows():
-        v, arm = int(row[cs.VISIT]), int(row[cs.ARM])
-        earlier = experiences[
-            (experiences["port"] == arm) & (experiences["experience_id"] < v)
-        ]
-        coded = np.where(earlier["is_reward"], 0.5, -0.5)[::-1]
-        expected = np.zeros(10)
-        expected[: min(10, coded.size)] = coded[:10]
-        np.testing.assert_array_equal(row[list(cs.ARM_REWARD_LAGS)], expected)
-
-
-def test_len_is_read_against_the_cohorts_median_when_given():
-    table, pe, visits = synthetic_sessions(n_visits=30, seed=6)
-    plain = cs.content_rows(table, pe, visits)
-    assert plain.reference_log_duration == cs.reference_log_duration(table)
-    given = cs.content_rows(table, pe, visits, reference_log_duration=-3.0)
-    assert given.reference_log_duration == -3.0
-    np.testing.assert_allclose(
-        given.rows[cs.LEN] - plain.rows[cs.LEN], plain.reference_log_duration + 3.0
-    )
-
-
-def test_clocks_that_disagree_with_the_visit_are_refused():
-    table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
-    table[cs.ARRIVAL] = table[cs.ARRIVAL] + 0.01
-    with pytest.raises(ValueError, match="clocks disagree"):
-        cs.content_rows(table, pe, visits)
-
-
-def test_an_event_whose_visit_has_no_row_in_the_visit_table_is_refused():
-    table, pe, visits = _hand_session([(1, 12.0, 0.05, False)])
-    with pytest.raises(ValueError, match="no covariate row"):
-        cs.content_rows(table, pe, visits[visits["well_visit_id"] != 1])
-
-
 # --- Missing covariates ----------------------------------------------------------
-
-
-def _missing_session():
-    """Three events (two in visit 1, one in visit 2; all No SWR): the first
-    event's value missing on arm 0 and its uncertainty on arms 0 and 4, the
-    third event's value missing on every leaf arm; the rule change of visit 2
-    unknown."""
-    table, pe, visits = _hand_session(
-        [(1, 12.0, 0.05, False), (1, 13.0, 0.05, False), (2, 22.0, 0.05, False)]
-    )
-    first, third = table["event_id"] == 1, table["event_id"] == 3
-    leaf = table["candidate_arm"] < 6
-    table.loc[first & (table["candidate_arm"] == 0), cs.VALUE_ARM] = np.nan
-    table.loc[first & table["candidate_arm"].isin([0, 4]), cs.UNCERT_ARM] = np.nan
-    table.loc[third & leaf, cs.VALUE_ARM] = np.nan
-    visits.loc[visits["well_visit_id"] == 2, cs.SINCE_RULE_CHANGE] = np.nan
-    return table, pe, visits
-
-
-def test_missing_covariates_are_kept_on_the_rows_and_counted():
-    table, pe, visits = _missing_session()
-    cohort = cs.content_rows(table, pe, visits)
-    rows = cohort.rows
-    leaf = rows[cs.LEAF] == 1
-    # missing on the leaf rows as given; a trunk row is 0
-    assert rows.loc[~leaf, [cs.VALUE_ARM, cs.UNCERT_ARM]].eq(0.0).all().all()
-    assert rows.loc[leaf, cs.VALUE_ARM].isna().sum() == 1 + 6
-    assert rows.loc[leaf, cs.UNCERT_ARM].isna().sum() == 2
-    counts = cohort.counts["No SWR"]
-    assert counts["value_missing"] == {"rows": 7, "events": 2}
-    assert counts["uncertainty_missing"] == {"rows": 2, "events": 1}
-    assert counts["rule_change_missing_events"] == 1
-    # an unknown rule change: the curve does not apply, its count is filled
-    third = rows[rows[cs.UNIT] == 3]
-    assert third[cs.SINCE_RULE_CHANGE].isna().all()
-    assert (third[cs.RULE_CHANGE_APPLIES] == 0).all()
-    assert (third[cs.LOG_COUNT[cs.SINCE_RULE_CHANGE]] == 0).all()
-    # a known one after the change applies on the current row
-    second = rows[rows[cs.UNIT] == 2]
-    assert second.loc[second[cs.CUR] == 1, cs.RULE_CHANGE_APPLIES].item() == 1
 
 
 def test_the_deviation_of_an_event_with_one_missing_leaf_value_by_hand():
     table, pe, visits = _missing_session()
-    rows = cs.content_rows(table, pe, visits).rows
+    rows = content_cohort.content_rows(table, pe, visits).rows
     deviation = cs.within_event_deviation(rows, cs.VALUE_ARM)
     first = (rows[cs.UNIT] == 1).to_numpy()
     raw = table.loc[table["event_id"] == 1, cs.VALUE_ARM].to_numpy()  # arms 0..8
@@ -285,7 +94,7 @@ def test_the_unit_step_fills_a_missing_value_with_the_neutral_one_and_counts_it(
     model, column, filled
 ):
     table, pe, visits = _missing_session()
-    sessions = cs.content_rows(table, pe, visits).kind_rows("No SWR")
+    sessions = content_cohort.content_rows(table, pe, visits).kind_rows("No SWR")
     prepared, record = cs.unit_rows(sessions, model, vr.VisitRateSettings())
     (rows,) = prepared.values()
     (given,) = sessions.values()
@@ -313,14 +122,17 @@ def _unit(seed=4, n_visits=60, swr_share=0.0, keys=(KEY,)):
     table, pe, visits = synthetic_sessions(
         keys, n_visits=n_visits, swr_share=swr_share, seed=seed
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(table, pe, visits)
     return cohort.kind_rows("No SWR")
 
 
 def test_an_event_level_covariate_without_an_arm_indicator_is_refused():
     (rows,) = _unit().values()
     rows = rows.assign(log_time_since_visit_start=0.0, log_time_until_visit_end=0.0)
-    terms = [Category(cs.ARM, tuple(range(9)), 0, "none"), Slope(cs.REWARD, -1.0)]
+    terms = [
+        Category(cs.ARM, tuple(range(9)), 0, "none"),
+        Slope(content_cohort.REWARD, -1.0),
+    ]
     design = build_design(terms, rows, intercept=False, baseline=cs.BASELINE)
     with pytest.raises(ValueError, match="reward_this_visit"):
         cs.refuse_event_level_columns(design, rows)
@@ -606,7 +418,7 @@ def _simulated(eta_of, *, seed=11, n_visits=150, keys=None, n_bins=20):
     sessions = _unit(seed=seed, n_visits=n_visits, keys=keys)
     rows = pd.concat(list(sessions.values()), ignore_index=True)
     drawn = draw_shares(rows, eta_of(rows), n_bins=n_bins, seed=seed)
-    return cs.session_rows(drawn)
+    return content_cohort.session_rows(drawn)
 
 
 def _within(table: pd.DataFrame, truth: float) -> bool:
@@ -730,13 +542,13 @@ def _two_animals(model: str, fit_by: str) -> dict:
         for day in ("20200101", "20200102")
     )
     table, pe, visits = synthetic_sessions(keys, n_visits=60, seed=21)
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(table, pe, visits)
     settings = vr.VisitRateSettings(fit_by=fit_by)
     fits = {}
     for kind in ("SWR", "No SWR"):
         rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
         eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
-        sessions = cs.session_rows(draw_shares(rows, eta, 20, seed=0))
+        sessions = content_cohort.session_rows(draw_shares(rows, eta, 20, seed=0))
         fits[kind] = cs.fit_content_series(
             sessions, model=model, kind=kind, settings=settings
         )
@@ -992,7 +804,7 @@ def test_the_reward_curve_has_the_arrival_curves_basis_and_range():
 
 def test_a_unit_with_no_rewarded_current_row_leaves_the_reward_curve_out():
     sessions = {
-        k: r.assign(**{cs.REWARD: 0.0, cs.REW_X_CUR: 0.0})
+        k: r.assign(**{content_cohort.REWARD: 0.0, cs.REW_X_CUR: 0.0})
         for k, r in _unit(n_visits=30).items()
     }
     keys, left = sf.unit_keys(
@@ -1109,7 +921,7 @@ def test_the_value_at_the_events_times_needs_the_fits_rows():
 
 def test_a_unit_without_the_reward_curve_has_no_value_and_says_why():
     sessions = {
-        k: r.assign(**{cs.REWARD: 0.0, cs.REW_X_CUR: 0.0})
+        k: r.assign(**{content_cohort.REWARD: 0.0, cs.REW_X_CUR: 0.0})
         for k, r in _unit(n_visits=40).items()
     }
     fit = cs.fit_content_series(
@@ -1229,6 +1041,27 @@ def test_the_previous_events_shares_join_both_kinds_by_session():
     )
 
 
+def test_a_left_out_event_stays_the_previous_event_of_its_visit():
+    cohort, starts, _ = _not_at_risk_session()
+    by_kind = cs.with_previous_events(
+        {kind: cohort.kind_rows(kind) for kind in ("SWR", "No SWR")}
+    )
+    rows = by_kind["No SWR"][NOT_AT_RISK_KEY]
+    start = float(starts["No SWR"][NOT_AT_RISK_KEY]["event_start_s"].iloc[0])
+    left = rows.loc[rows[cs.EVENT_START] == start, cs.UNIT].iloc[0]
+    later = rows[(rows[cs.VISIT] == 1) & (rows[cs.EVENT_START] > start)]
+    assert len(later)  # the visit has a later No SWR event
+    first_later = later[later[cs.EVENT_START] == later[cs.EVENT_START].min()]
+    shares = rows.loc[rows[cs.UNIT] == left, cs.RESPONSE].to_numpy()
+    np.testing.assert_allclose(first_later[cs.PREV_SELF].to_numpy(), shares)
+    kept, _ = content_cohort.leave_out_not_at_risk(by_kind["No SWR"], starts["No SWR"])
+    assert left not in set(kept[NOT_AT_RISK_KEY][cs.UNIT])
+    still = kept[NOT_AT_RISK_KEY][
+        kept[NOT_AT_RISK_KEY][cs.UNIT] == first_later[cs.UNIT].iloc[0]
+    ]
+    np.testing.assert_allclose(still[cs.PREV_SELF].to_numpy(), shares)
+
+
 def test_only_joint_has_the_previous_events_variant():
     assert list(cs.PREVIOUS_EVENT_ADJUSTED) == ["joint"]
     variant = cs.PREVIOUS_EVENT_ADJUSTED["joint"]
@@ -1284,7 +1117,7 @@ def _prev_unit(seed: int = 4, n_visits: int = 60):
     table, pe, visits = synthetic_sessions(
         (KEY,), n_visits=n_visits, swr_share=0.0, seed=seed, no_overlap=True
     )
-    cohort = cs.content_rows(table, pe, visits)
+    cohort = content_cohort.content_rows(table, pe, visits)
     rows = cohort.kind_rows("No SWR")[KEY]
     rng = np.random.default_rng(seed)
     n = len(rows) // 9
@@ -1329,7 +1162,7 @@ def test_joint_prev_recovers_a_planted_plain_slope_on_the_previous_share():
     table, pe, visits = synthetic_sessions(
         (KEY,), n_visits=150, swr_share=0.0, seed=31, no_overlap=True
     )
-    rows = cs.content_rows(table, pe, visits).kind_rows("No SWR")[KEY]
+    rows = content_cohort.content_rows(table, pe, visits).kind_rows("No SWR")[KEY]
     rng = np.random.default_rng(5)
     eta0 = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + LEVELS["current"] * rows[cs.CUR]
     eta0 = eta0.to_numpy().reshape(-1, 9)
@@ -1740,21 +1573,9 @@ def test_the_restricted_uncertainty_slope_is_read_on_both_scales():
     )
 
 
-def test_the_candidate_arm_columns_pass_the_timing_check() -> None:
-    """The columns the cohort reads from the event-arm table about each
-    candidate arm are known before the event (``covariate_timing``)."""
-    assert_predictor_timing(cs.CANDIDATE_ARM_COLUMNS)
-    assert {cs.VALUE_ARM, cs.UNCERT_ARM} <= set(cs.CANDIDATE_ARM_COLUMNS)
-
-
-def test_the_cohort_refuses_a_candidate_arm_column_known_after_the_outcome(
-    monkeypatch,
-) -> None:
-    """The cohort step runs the timing check: a candidate-arm column that the
-    catalog classes as post-outcome is refused before any row is made."""
-    table, pe, visits = synthetic_sessions(n_visits=20, seed=2)
-    monkeypatch.setattr(
-        covariate_timing, "POST_OUTCOME", covariate_timing.POST_OUTCOME | {cs.VALUE_ARM}
+def test_the_belief_slopes_read_the_cohorts_belief_columns_in_order() -> None:
+    """The cohort step fills the belief columns (``content_cohort.BELIEF_COLUMNS``)
+    that the belief slopes read: the same columns, in the same order."""
+    assert (
+        tuple(column for _, column in cs.BELIEF_SLOPES) == content_cohort.BELIEF_COLUMNS
     )
-    with pytest.raises(ValueError, match="post-outcome"):
-        cs.content_rows(table, pe, visits)

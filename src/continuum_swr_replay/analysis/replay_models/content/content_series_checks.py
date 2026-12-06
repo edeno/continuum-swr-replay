@@ -77,6 +77,7 @@ from continuum_swr_replay.data_loaders.constants import (
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
+from .. import content_cohort as cc
 from .. import series_form as sf
 from .. import series_readings as sr
 from .. import visit_influence as vi
@@ -493,10 +494,10 @@ def residual_axes(
     out.append(
         _axis(
             on,
-            cs.REWARD,
+            cc.REWARD,
             "current",
             cs.REW_X_CUR_KEY in terms,
-            sf.category_cells(rows[cs.REWARD].to_numpy(dtype=float), (0.0, 1.0)),
+            sf.category_cells(rows[cc.REWARD].to_numpy(dtype=float), (0.0, 1.0)),
         )
     )
     points, edges = sf.clock_cells(cs.ARRIVAL, settings)
@@ -521,7 +522,7 @@ def residual_axes(
     )
     count = rows[cs.SINCE_RULE_CHANGE].to_numpy(dtype=float)
     known = np.isfinite(count)
-    after = rows[cs.AFTER_RULE_CHANGE].to_numpy(dtype=float) == 1
+    after = rows[cc.AFTER_RULE_CHANGE].to_numpy(dtype=float) == 1
     edges = np.asarray(sf.COUNT_GRID, dtype=float)
     out.append(
         _axis(

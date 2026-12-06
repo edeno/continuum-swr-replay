@@ -39,7 +39,7 @@ here.
         its last ten earlier visits exist, the trials since its last visit,
         its well's value and uncertainty, and whether it is an arm of the
         patch just left. Every cell is a value of the content series' own
-        rows for this session (``content_series.content_rows``, called on
+        rows for this session (``content_cohort.content_rows``, called on
         the inputs the runner's cohort stage reads, read-only).
 
 The second page is drawn as Figure 5 is (``generate_figure05.py``): No SWR
@@ -198,6 +198,9 @@ from matplotlib.lines import Line2D
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities  # noqa: E402
 from continuum_swr_replay import paths  # noqa: E402
+from continuum_swr_replay.analysis.replay_models import (
+    content_cohort as cc,  # noqa: E402
+)
 from continuum_swr_replay.analysis.replay_models.content import (  # noqa: E402
     content_series as cs,
 )
@@ -350,7 +353,7 @@ class ContentRows:
     the event-arm table (``paths.table_path("event_arm_table")``), the rate
     series' visit covariates of the session (the rate tables' ``visits``)
     and the cached port experiences (``visit_tables.load_tables``); then
-    ``content_series.content_rows``. ``len`` is read against the session's
+    ``content_cohort.content_rows``. ``len`` is read against the session's
     own median duration (the runner's is the cohort's); the figure does not
     draw it. Nothing is fitted or written."""
 
@@ -367,7 +370,7 @@ class ContentRows:
             return None
         experiences = self.rate.session(key)[2]
         visits = self.rate.visits(key)
-        return cs.content_rows(self.tables[key], {key: experiences}, visits).rows
+        return cc.content_rows(self.tables[key], {key: experiences}, visits).rows
 
     def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> dict:
         """What the stretch's rows were read from, after checking each
@@ -883,7 +886,8 @@ def draw_weighted_rates(
     cells[0].legend(
         handles,
         ["Rewarded", "Unrewarded"],
-        loc="upper left",
+        # in the corner the animals' curves leave empty, off their rise
+        loc="lower right",
         frameon=False,
         fontsize=SMALL_SIZE,
         handlelength=1.6,

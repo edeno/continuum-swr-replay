@@ -227,6 +227,22 @@ and are checked by `check_journal_limits` (by `check_full_width` for a
 full-width figure); the letters follow convention 10 of
 [development.md](development.md).
 
+Every figure script calls `publication_style.check_placement` before it saves,
+in Arial and in DejaVu Sans (the font of a machine without Arial, the tests').
+It refuses a figure in which two panels' drawings overlap or a text runs into
+another (`crowded_texts`). Every text the draw paints is checked, a text of
+several lines too, each of its lines as its own rectangle. Two lines side by
+side need `TEXT_GAP_PT` (2 pt, about a space between words at 6 pt) between
+them, two numbers such as tick labels `NUMBER_GAP_PT` (0.5 pt); lines one above
+the other, the entries of one legend or packed label, and a panel letter need
+only not overlap (by more than `TEXT_OVERLAP_PT`). The message names each pair,
+its panel and the room between them in points. A data line of an axes that
+crosses the letters of one of its texts (their outlines, `texts_on_lines`) is
+warned of, not refused: a label inside dense data may have no place off every
+line. Figure 7 and Supplementary Figure S2 call it with `strict=False`, the
+check before 2026-12-05 (texts of one line, held only to not overlapping),
+until their labels are apart.
+
 ## Supplementary figures
 
 `paper/main.tex` includes Supplementary Figures S1 to S5 after the main

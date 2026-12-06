@@ -1,8 +1,17 @@
-"""Not a script: what the mPFC series' family in the shared series runner
-(``analysis/replay_models/series_runner.py``, ``FAMILIES["mpfc"]``)
-needs beside its entry: its pieces, where its outputs are, its real inputs and
-the prepared day a worker keeps; imported by the entry (its pieces) and by
-``fit_mpfc_series.py``, ``read_mpfc_series.py`` and ``assess_mpfc_series.py``.
+"""The mPFC series' part of the series' runner (``series_runner``): its
+family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the
+stages that make its days and fits, which its scripts
+(``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in
+``mpfc_series_stages``.
+
+- the days and pieces (:func:`pieces`, :func:`depends_on`), where the outputs
+  are (:func:`cohort_path`, :func:`fit_path`, the truth files), the prepared
+  day a worker keeps (:func:`prepared_day`) and the real inputs
+  (:func:`real_day_rows`, :func:`inputs`);
+- the plan (:func:`make_plan`), the cohort stage (:func:`cohort_piece`) and
+  the fit stage (:func:`fit_piece`).
+
+The scripts' docstrings say what each stage stores.
 
 A run of the family is a run folder of the shared runner (the plan, the
 pieces' claims and status, the response, the code state, the manifest). The
@@ -34,23 +43,44 @@ fit is a recording day, so its pieces (:func:`pieces`) are, by stage:
 
 from __future__ import annotations
 
+import argparse
+import collections
 import functools
+import sys
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
+from functools import partial
 from pathlib import Path
+from types import SimpleNamespace
 
-from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
+import pandas as pd
+
+from continuum_swr_replay.analysis.regression.responses import device_limit
+from continuum_swr_replay.data_loaders.epoch_register import read_register
+from continuum_swr_replay.decoding.identifiers import (
+    nwb_file_name,
+    parse_nwb_filename,
 )
-from continuum_swr_replay.decoding.identifiers import nwb_file_name
+from continuum_swr_replay.paths import mpfc_series_root
 from continuum_swr_replay.runs import series_pieces as sp
+from continuum_swr_replay.runs.cli import add_run_id_argument
+from continuum_swr_replay.runs.fit_provenance import record_inputs
+
+from .. import series_readings as srd
+from .. import series_runner as rs
+from ..series_runner import _SERIES_STAGES, FAMILIES, Family, lazy, stage_scripts
+from . import mpfc_rows as mr
+from . import mpfc_series as ms
+from . import mpfc_series_comparison as cmp
+from . import mpfc_series_io as mio
+from . import mpfc_series_simulation as sim
 
 #: The family's name, the plan's ``family``.
 NAME = "mpfc"
+#: The same, as the stages name it.
+FAMILY = NAME
 
 
 # --- The days and pieces -------------------------------------------------------------
@@ -335,9 +365,7 @@ def _tables(cache: dict) -> dict:
         return cache
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
     from continuum_swr_replay.decoding.identifiers import format_epoch_identifier
     from continuum_swr_replay.paths import table_path
@@ -362,7 +390,7 @@ def _tables(cache: dict) -> dict:
     cache.update(
         tables=tables,
         qvals=read_table(table_path("qvals_table")),
-        reference=cs.reference_log_duration(
+        reference=cc.reference_log_duration(
             arm.merge(sessions, on=list(SESSION_COLUMNS))
         ),
         excluded=analyzed_time.excluded_intervals_by_session(tables["stop_table"]),
@@ -382,9 +410,9 @@ def real_day_rows(
     theirs: the rate design's in-visit bins with no event counted
     (``visit_cohort.cohort_rows``) and their visit table
     (``visit_covariates``); the content rows of both kinds
-    (``content_series.content_rows``, with ``len`` read against the median
+    (``content_cohort.content_rows``, with ``len`` read against the median
     log duration over every analyzed epoch's events) less the events the rate
-    design does not count (``content_series.leave_out_not_at_risk`` on
+    design does not count (``content_cohort.leave_out_not_at_risk`` on
     ``visit_cohort.not_at_risk_starts``); the SWR source's intervals and the
     windows the analyzed-time rule dropped, from the decode frame.
 
@@ -402,10 +430,8 @@ def real_day_rows(
 
     from continuum_swr_replay.analysis.event_definition import analyzed_time
     from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay.analysis.replay_models import content_cohort as cc
     from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
-    from continuum_swr_replay.analysis.replay_models.content import (
-        content_series as cs,
-    )
     from continuum_swr_replay.analysis.replay_models.visit_covariates import (
         visit_covariates,
     )
@@ -451,7 +477,7 @@ def real_day_rows(
             stops, events.iloc[:0], experiences, kind="SWR", excluded_intervals=excluded
         ).rows
         visits = visit_covariates(bins, experiences, qvals)
-        cohort = cs.content_rows(
+        cohort = cc.content_rows(
             of(tables["event_arm_table"], key),
             {key: experiences},
             visits,
@@ -462,7 +488,7 @@ def real_day_rows(
             starts = vc.not_at_risk_starts(
                 stops, events, experiences, kind=kind, excluded_intervals=excluded
             )
-            rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
+            rows, _ = cc.leave_out_not_at_risk(cohort.kind_rows(kind), {key: starts})
             if key in rows:
                 kept.append(rows[key])
         raw = pd.read_pickle(
@@ -539,33 +565,6 @@ def inputs() -> Inputs:
     return load_inputs()
 
 
-__all__ = [
-    "COHORT_FORMAT",
-    "Inputs",
-    "NAME",
-    "TRUTH_PARTS",
-    "cohort_file",
-    "cohort_path",
-    "day_keys",
-    "days",
-    "depends_on",
-    "fit_path",
-    "heldout_full_fit_path",
-    "heldout_full_models",
-    "heldout_full_parent",
-    "inputs",
-    "load_inputs",
-    "pieces",
-    "planned_parent",
-    "prepared_day",
-    "real_day_rows",
-    "fit_settings",
-    "source_record",
-    "truth_files",
-    "truth_path",
-]
-
-
 def fit_settings(plan) -> dict:
     """The ``fit_day`` settings a plan records (``choice``, ``search``,
     ``finish``).
@@ -582,3 +581,426 @@ def fit_settings(plan) -> dict:
             "run again"
         )
     return {k: plan.settings[k] for k in ("choice", "search", "finish")}
+
+
+# --- The plan -------------------------------------------------------------------------
+
+
+def _cells_argument(text: str) -> tuple[str, list[int]]:
+    """``<nwb file name>:<id>,<id>,...`` (an argparse type)."""
+    try:
+        nwb, ids = text.rsplit(":", 1)
+        return nwb, sorted({int(i) for i in ids.split(",") if i})
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(
+            f"--cells takes <nwb file name>:<id>,<id>,...: {text!r}"
+        ) from error
+
+
+def plan_parser() -> argparse.ArgumentParser:
+    """The options of ``plan``."""
+    parser = argparse.ArgumentParser(description="Plan a run of the mPFC series.")
+    parser.add_argument("command", choices=["plan"])
+    add_run_id_argument(parser, required=True)
+    parser.add_argument(
+        "--response",
+        type=partial(rs.Response.parse, scenarios=sim.SCENARIOS),
+        required=True,
+        help=f"'simulated:<scenario>:<seed>' ({rs.FAMILIES[NAME].response_help}; a "
+        f"scenario of {list(sim.SCENARIOS)}) or 'real'.",
+    )
+    parser.add_argument(sp.ALLOW_REAL, action="store_true")
+    parser.add_argument("--animals", nargs="*", default=None, help="Default: all.")
+    parser.add_argument(
+        "--days", nargs="*", default=None, help="NWB file names (default: all days)."
+    )
+    parser.add_argument(
+        "--models",
+        nargs="+",
+        default=list(ms.ALL_MODELS),
+        help="Models of MODELS and VARIANTS (default: all).",
+    )
+    cells = parser.add_mutually_exclusive_group()
+    cells.add_argument(
+        "--cells-per-day",
+        type=int,
+        default=None,
+        help="Fit this many cells of each day, spread over their firing rates "
+        "(default: every cell).",
+    )
+    cells.add_argument(
+        "--cells",
+        type=_cells_argument,
+        nargs="+",
+        default=None,
+        help="Fit only these cells: <nwb file name>:<id>,<id>,... (the days not "
+        "named fit every cell).",
+    )
+    parser.add_argument(
+        "--cells-seed", type=int, default=0, help="The seed of --cells-per-day."
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        help="Bands, peaks and bootstrap (default: a simulated response's seed, "
+        "else 0).",
+    )
+    parser.add_argument("--n-draws", type=int, default=2000, help="Bootstrap draws.")
+    parser.add_argument(
+        "--choice",
+        choices=(ms.PER_CELL, ms.POOLED),
+        default=ms.PER_CELL,
+        help="Each cell's own smoothness by its own REML (default), or one per "
+        "curve pooled over the day's cells.",
+    )
+    parser.add_argument(
+        "--search",
+        choices=(ms.NESTED_SEARCH, ms.INTERLEAVED_SEARCH),
+        default=ms.INTERLEAVED_SEARCH,
+        help="The smoothness search (default: the interleaved iteration).",
+    )
+    parser.add_argument(
+        "--finish",
+        action="store_true",
+        help="With the interleaved search: run the exact search from its answer "
+        "(default: the interleaved answer alone).",
+    )
+    parser.add_argument(
+        "--nuisance",
+        choices=sorted(sim.NUISANCES),
+        default="author",
+        help="A simulated response's cells: the author's values, or the rate "
+        "distribution measured on the real cells.",
+    )
+    parser.add_argument(
+        "--output-root",
+        type=Path,
+        default=None,
+        help="Default: <data root>/replay_content/models_mpfc_series.",
+    )
+    return parser
+
+
+def planned_days(
+    sorted_names: Sequence[str],
+) -> tuple[list[tuple[str, str, str]], dict[str, list[list[str]]]]:
+    """The epoch register's analyzed epochs of the NWB files with cortical
+    sorting, as session keys, and those files' other epochs by register
+    reason, the reasons in sorted order (the register's split,
+    ``runs.series_pieces.analyzed_sessions``, of every epoch the register lists
+    for those files)."""
+    sorted_names = set(sorted_names)
+    keys = []
+    for nwb, epoch in read_register().index:
+        if nwb in sorted_names:
+            animal, date = parse_nwb_filename(nwb)
+            keys.append((animal, str(date), str(epoch)))
+    analyzed, not_analyzed = sp.analyzed_sessions(keys)
+    return analyzed, dict(sorted(not_analyzed.items()))
+
+
+def search_settings(args) -> dict:
+    """The plan's settings of the smoothness choice and its search, as
+    ``mpfc_series.fit_day`` takes them, and the name of a simulated
+    response's nuisance values (``mpfc_series_simulation.NUISANCES``)."""
+    return {
+        "choice": args.choice,
+        "search": args.search,
+        "finish": args.finish,
+        "nuisance": args.nuisance,
+    }
+
+
+def make_plan(argv: Sequence[str]) -> Path:
+    """Write an mPFC series run's plan; returns the run folder."""
+    args = plan_parser().parse_args(argv)
+    rs.require_response_allowed(args.response, args.allow_real_response)
+    table = ms.ALL_MODELS
+    unknown = sorted(set(args.models) - set(table))
+    if unknown:
+        raise SystemExit(f"models not in the mPFC series' table: {unknown}")
+    if args.cells_per_day is not None and args.cells_per_day < 1:
+        raise SystemExit("--cells-per-day must be at least 1")
+    code = rs.code_state()
+    if code["dirty"]:
+        if args.response.real:
+            raise SystemExit(
+                "a plan of the real response needs a clean tree: the tree is dirty "
+                "(changed files, or untracked files under src/ or scripts/)"
+            )
+        print("warning: the tree is dirty; the plan records it", file=sys.stderr)
+    run_inputs = inputs()
+    keys, not_analyzed = planned_days(run_inputs.sorted_nwb_file_names())
+    if args.days is not None:
+        known = {nwb_file_name(k[0], k[1]) for k in keys}
+        missing = sorted(set(args.days) - known)
+        if missing:
+            raise SystemExit(
+                f"days with no analyzed epoch and cortical sorting: {missing}"
+            )
+        keys = [k for k in keys if nwb_file_name(k[0], k[1]) in set(args.days)]
+    if args.animals is not None:
+        missing = sorted(set(args.animals) - {k[0] for k in keys})
+        if missing:
+            raise SystemExit(f"animals with no planned day: {missing}")
+        keys = [k for k in keys if k[0] in set(args.animals)]
+    planned = {nwb_file_name(k[0], k[1]) for k in keys}
+    given = dict(args.cells or [])
+    if set(given) - planned:
+        raise SystemExit(
+            f"--cells names days not planned: {sorted(set(given) - planned)}"
+        )
+    order = list(table)
+    models = sorted(dict.fromkeys(args.models), key=order.index)
+    plan = rs.Plan(
+        run_id=args.run_id,
+        response=args.response.text,
+        sessions={
+            a: [list(k) for k in keys if k[0] == a]
+            for a in sorted({k[0] for k in keys})
+        },
+        not_analyzed={
+            reason: [k for k in left if nwb_file_name(k[0], k[1]) in planned]
+            for reason, left in not_analyzed.items()
+            if any(nwb_file_name(k[0], k[1]) in planned for k in left)
+        },
+        kinds=[],
+        models=models,
+        fit_bys=[],
+        settings={
+            "cells_per_day": args.cells_per_day,
+            "cells": given,
+            "cells_seed": args.cells_seed,
+            "visit_settings": srd.settings_id(ms.default_settings()),
+            "peak_draws": mio.mss.PEAK_DRAWS,
+            "likelihood": "poisson",
+            **search_settings(args),
+        },
+        seed=args.seed
+        if args.seed is not None
+        else (args.response.seed if args.response.simulated else 0),
+        n_draws=args.n_draws,
+        inputs=record_inputs(run_inputs.inputs),
+        source=run_inputs.source_of(keys),
+        commit=code["commit"],
+        code=code,
+        created_at=datetime.now(UTC).isoformat(),
+        family=FAMILY,
+        model_terms={m: list(table[m].terms) for m in models},
+    )
+    run_dir = rs.run_folder(args.run_id, args.response, args.output_root, FAMILY)
+    rs.write_plan(run_dir, plan)
+    n_pieces = {
+        stage: len(rs.pieces(plan, stage)) for stage in rs.FAMILIES[FAMILY].stages
+    }
+    print(
+        f"run folder: {run_dir}\ndays: {len(days(plan))} "
+        f"({sum(len(k) for k in plan.sessions.values())} epochs; left out of these "
+        "days by the epoch register: "
+        + ", ".join(f"{r}: {len(k)}" for r, k in plan.not_analyzed.items())
+        + f")\nmodels: {len(models)}\npieces per stage: {n_pieces}",
+        flush=True,
+    )
+    return run_dir
+
+
+# --- The cohort -------------------------------------------------------------------------
+
+
+def cell_choice(plan: rs.Plan, day, nwb: str) -> mio.CellChoice:
+    """The plan's cells of a day (module docstring)."""
+    settings = plan.settings
+    if nwb in settings["cells"]:
+        return mio.given_cells(day, settings["cells"][nwb])
+    n = settings["cells_per_day"]
+    if n is None:
+        n = len(day.cells)
+    return mio.choose_cells(day, n, seed=settings["cells_seed"])
+
+
+def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
+    """One day's rows, cells, counts and event sets (module docstring)."""
+    run_inputs = inputs()
+    all_keys = [tuple(k) for keys in plan.sessions.values() for k in keys]
+    rs.check_inputs(
+        plan,
+        SimpleNamespace(
+            inputs=run_inputs.inputs, source=run_inputs.source_of(all_keys)
+        ),
+    )
+    keys = day_keys(plan, piece.animal, piece.fit_by)
+    nwb = nwb_file_name(piece.animal, piece.fit_by)
+    clock = time.perf_counter()
+    day, read = run_inputs.day_rows(keys)
+    seconds = {"day_rows": time.perf_counter() - clock}
+    choice = cell_choice(plan, day, nwb)
+    day = mio.subset_cells(day, choice.cell_ids)
+    response = plan.parsed_response
+    stored = {"cell_choice": choice.record, "read": read, "counts": "real"}
+    outputs = []
+    if response.simulated:
+        clock = time.perf_counter()
+        nuisance = plan.settings.get("nuisance", "author")
+        drawn = sim.draw_response(
+            day,
+            response.scenario,
+            seed=response.seed,
+            nuisance=sim.NUISANCES[nuisance],
+        )
+        stored["nuisance"] = nuisance
+        seconds["draw"] = time.perf_counter() - clock
+        day = drawn.day
+        stored |= {"counts": "drawn", "n_at_max_count": drawn.n_at_max_count}
+        clock = time.perf_counter()
+        # B0's only term, the epochs' baselines, has no reading and no truth
+        with_readings = [
+            m for m in plan.models if set(ms.model_of(m).terms) != {ms.SESSION_KEY}
+        ]
+        truth = (
+            sim.truth_table(
+                day, drawn.planted, models=with_readings, rows=ms.prepare_day(day).rows
+            )
+            if with_readings
+            else sim.TruthTables(pd.DataFrame(), pd.DataFrame(), pd.DataFrame())
+        )
+        seconds["truth"] = time.perf_counter() - clock
+        for part in TRUTH_PARTS:
+            path = truth_path(run_dir, piece.animal, piece.fit_by, part)
+            rs.write_parquet(path, getattr(truth, part), plan)
+            rs.provenance(plan, piece, path)
+            outputs.append(path)
+    path = cohort_path(run_dir, piece.animal, piece.fit_by)
+    clock = time.perf_counter()
+    sp.write_pickle(path, {"format": COHORT_FORMAT, "day": day, **stored})
+    seconds["write"] = time.perf_counter() - clock
+    rs.provenance(
+        plan,
+        piece,
+        path,
+        {
+            "n_rows": int(len(day.rows)),
+            "n_lead_in": int(len(day.lead_in)),
+            "n_cells": int(len(day.cells)),
+            "cell_ids": choice.record["cell_ids"],
+            "counts": stored["counts"],
+            "events": {name: int(len(e)) for name, e in day.events.items()},
+            "read": read,
+            "seconds": seconds,
+        },
+    )
+    outputs.append(path)
+    return outputs
+
+
+# --- The fit -------------------------------------------------------------------------------
+
+
+def fit_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
+    """One day's and model's fit over the day's cells (module docstring)."""
+    cohort = cohort_path(run_dir, piece.animal, piece.fit_by)
+    sp.require_source(
+        run_dir, sp.Piece("cohort", piece.animal, fit_by=piece.fit_by), cohort
+    )
+    parent_name = planned_parent(plan, piece.model)
+    parent, parent_path = None, None
+    if parent_name is not None:
+        # the worker loop ran this piece only after its parent's was ok
+        # (depends_on)
+        source = sp.Piece("fit", piece.animal, model=parent_name, fit_by=piece.fit_by)
+        parent_path = fit_path(run_dir, piece.animal, piece.fit_by, parent_name)
+        sp.require_source(run_dir, source, parent_path)
+        parent = mio.load_day_fit(parent_path)
+    prepared = prepared_day(cohort)
+    clock = time.perf_counter()
+    fit = ms.fit_day(piece.model, prepared, parent=parent, **fit_settings(plan))
+    seconds = time.perf_counter() - clock
+    path = fit_path(run_dir, piece.animal, piece.fit_by, piece.model)
+    mio.save_day_fit(fit, path)
+    rs.provenance(
+        plan,
+        piece,
+        path,
+        {
+            "parent": parent_name,
+            "parent_fit": None if parent_path is None else str(parent_path),
+            "search": {
+                "choice": fit.search.choice,
+                "method": fit.search.method,
+                "finish": fit.search.finish,
+                "start": fit.search.start,
+                "n_rounds": fit.search.n_rounds,
+                "n_cells_converged": int(fit.search.converged.sum()),
+                # fitted cells whose own search did not converge: not kept
+                "n_cells_search_not_converged": int(
+                    sum(s == ms.SEARCH_NOT_CONVERGED for s in fit.status)
+                ),
+            },
+            "fit_seconds": seconds,
+            # the bytes the fitter's chunks are sized to (None on a CPU); the
+            # chunk sizes it chose are not on the fit
+            "device_bytes_limit": device_limit(),
+            "n_cells": int(fit.cell_ids.size),
+            "statuses": dict(collections.Counter(fit.status)),
+            "cohort": str(cohort),
+        },
+    )
+    return [path]
+
+
+def _mpfc_models() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
+
+    return ms.ALL_MODELS
+
+
+def _mpfc_scenarios() -> Mapping:
+    from continuum_swr_replay.analysis.replay_models.mpfc import (
+        mpfc_series_simulation,
+    )
+
+    return mpfc_series_simulation.SCENARIOS
+
+
+def _mpfc_load_fit(path: Path) -> object:
+    from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io
+
+    return mpfc_series_io.load_day_fit(path)
+
+
+#: The mPFC series (the plan's ``family`` ``mpfc``).
+FAMILIES["mpfc"] = Family(
+    "mpfc",
+    tuple(stage for stage in _SERIES_STAGES if stage != "rates"),
+    (),
+    _mpfc_models,
+    _mpfc_scenarios,
+    lambda: mpfc_series_root(),
+    "mpfc_series",
+    "mpfc_series_simulation.draw_response",
+    "each cell's spikes drawn on the real rows of its day from a planted "
+    "truth (mpfc_series_simulation)",
+    (),
+    kind_models=lambda kind: _mpfc_models(),
+    plan_models=_mpfc_models,
+    # the base and the model with every term, Q-kinds and joint on both bases
+    check_models=("B6", "Q-kinds", "Q-kinds on B0", "joint", "joint on B0"),
+    pins_model_terms=True,
+    load_fit=_mpfc_load_fit,
+    plan_script="fit_mpfc_series.py",
+    # its stages are run by its own scripts' piece functions (a day's fit
+    # holds every cell of the day), on this runner's pieces, claims,
+    # status and provenance
+    pieces=pieces,
+    # a child model's fit piece waits for its parent's of the same day
+    depends_on=depends_on,
+    # the three truth files of the piece's day
+    truth_files=truth_files,
+    # a worker keeps the last day it made ready (prepared_day)
+    affinity=lambda piece: (piece.animal, piece.fit_by),
+    scripts=stage_scripts("mpfc"),
+    compared_models=lazy(
+        "continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_comparison",
+        "compared_models",
+    ),
+)
