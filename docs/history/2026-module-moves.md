@@ -1912,3 +1912,20 @@ and the inventory report's `_distribution`, now in two modules. Paths are under
 | `scripts/detector_comparison/report_inventory_comparison.py`: `draw_figures` (and its private helpers `_footnote`, `_log_bins`, `_clipped`, `_heatmap_panels`) | `visualization/inventory_report_figures.py` |
 | `tests/scripts/detector_comparison/test_report_event_features.py`, every test but the report written from a run on disk | `tests/analysis/detector_comparison/test_feature_report.py` |
 | `tests/scripts/detector_comparison/test_report_inventory_comparison.py`, the tests of the tables (pools, label tables, pending marks, match strength) | `tests/analysis/detector_comparison/test_inventory_report.py` |
+
+## One distribution for both detection-comparison reports, 2026-12-06
+
+The lead's decision: the two reports take a column's distribution per group with one function, the grouped one.
+`analysis/detector_comparison/feature_report.distribution` moved, body unchanged, to
+`analysis/detector_comparison/report_inputs.distribution`, beside `QUANTILES`; `inventory_report._distribution`, which
+took the quantiles one group at a time, was removed, and its four calls call the shared function. The one output that
+changes is the sign of a zero quantile in the inventory report's `boundary_offsets_by_session.csv` and
+`boundary_offsets_by_animal.csv` ("0" against "-0"; the tables are equal as numbers). The test comparing the grouped
+function with a per-group computation moved to `tests/analysis/detector_comparison/test_report_inputs.py`, with the
+removed body as its local reference, `per_group_distribution`. Branch `one-distribution`.
+
+| Old place | New place |
+|---|---|
+| `analysis/detector_comparison/feature_report.distribution` | `analysis/detector_comparison/report_inputs.distribution` |
+| `analysis/detector_comparison/inventory_report._distribution` | removed (calls `report_inputs.distribution`) |
+| `tests/analysis/detector_comparison/test_feature_report.py::test_the_distribution_reads_the_inventory_reports_quantiles` | `tests/analysis/detector_comparison/test_report_inputs.py::test_the_distribution_is_the_per_group_definition` |

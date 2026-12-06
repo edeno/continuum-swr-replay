@@ -48,8 +48,8 @@ from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
     PENDING,
     PENDING_DETECTORS,
     QUANTILE_COLUMNS,
-    QUANTILES,
     caption_with_pending,
+    distribution,
     per_session,
     with_pending,
 )
@@ -320,21 +320,6 @@ def epoch_status(manifest: Mapping) -> pd.DataFrame:
         rows,
         columns=["epoch_id", "status", "reason", "unavailable_detectors", "pending"],
     )
-
-
-def _distribution(
-    frame: pd.DataFrame, keys: Sequence[str], columns: Sequence[str], count: str
-) -> pd.DataFrame:
-    """Per ``keys`` group, the row count and each column's percentiles."""
-    named: dict = {count: (columns[0], "size")}
-    for column in columns:
-        named[f"{column}_n"] = (column, "count")
-        for label, q in QUANTILES.items():
-            named[f"{column}_{label}"] = (column, lambda x, q=q: x.quantile(q))
-        named[f"{column}_max"] = (column, "max")
-    if frame.empty:
-        return pd.DataFrame(columns=[*keys, *named])
-    return frame.groupby(list(keys)).agg(**named).reset_index()
 
 
 COVERED_FRACTIONS = (0.5, 0.9)
@@ -640,7 +625,7 @@ def report_tables(
     compared = compared_events(tables["inventory"])
     durations = ["interval_span_s", "native_duration_s"]
     for level, keys in (("by_session", SESSION), ("by_animal", ["animal"])):
-        out[f"native_durations_{level}"] = _distribution(
+        out[f"native_durations_{level}"] = distribution(
             compared, [*keys, "detector"], durations, "n_events"
         )
     counts = by_session["counts"]
@@ -678,7 +663,7 @@ def report_tables(
             .add_prefix("n_")
             .reset_index()
         )
-        spread = _distribution(pairs, group, ["intersection_s", "iou"], "n_pairs")
+        spread = distribution(pairs, group, ["intersection_s", "iou"], "n_pairs")
         out[f"overlap_{level}"] = spread.merge(within, on=group, how="left")
 
     strength = match_strength_by_session(pairs, directional)
@@ -687,7 +672,7 @@ def report_tables(
     oriented = oriented_pairs(pairs)
     oriented = oriented[oriented.source_within_shared_exposure]
     for level, keys in (("by_session", SESSION), ("by_animal", ["animal"])):
-        out[f"boundary_offsets_{level}"] = _distribution(
+        out[f"boundary_offsets_{level}"] = distribution(
             oriented,
             [*keys, *ordered],
             ["onset_difference_s", "offset_difference_s"],
@@ -759,7 +744,7 @@ def report_tables(
 
     components = tables["components"]
     for level, keys in (("by_session", SESSION), ("by_animal", ["animal"])):
-        out[f"components_{level}"] = _distribution(
+        out[f"components_{level}"] = distribution(
             components, keys, ["n_events", "n_detectors", "span_s"], "n_components"
         )
 

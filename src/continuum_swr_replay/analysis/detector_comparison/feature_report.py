@@ -53,8 +53,8 @@ from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
     PENDING,
     PENDING_DETECTORS,
     QUANTILE_COLUMNS,
-    QUANTILES,
     caption_with_pending,
+    distribution,
     per_session,
     with_pending,
 )
@@ -414,33 +414,6 @@ FIGURE_CAPTIONS: Mapping[str, str] = MappingProxyType(
     }
 )
 """Every figure, by file name, with its caption."""
-
-
-def distribution(
-    frame: pd.DataFrame, keys: Sequence[str], columns: Sequence[str], count: str
-) -> pd.DataFrame:
-    """Per ``keys`` group, the row count and each column's percentiles.
-
-    The columns and values of the inventory report's ``_distribution`` (the
-    count of non-missing values ``_n``, :data:`QUANTILES` by pandas' linear
-    rule, and the maximum), read with grouped quantiles: it calls no Python
-    function per group, so it is several hundred times faster on a run's
-    many groups. A categorical key keeps its order and its observed values.
-    """
-    named = [count, *(f"{c}_{s}" for c in columns for s in ("n", *QUANTILES, "max"))]
-    if frame.empty:
-        return pd.DataFrame(columns=[*keys, *named])
-    values = frame[list(columns)].astype(np.float64)
-    grouped = values.groupby([frame[key] for key in keys], observed=True, sort=True)
-    quantiles = grouped.quantile(list(QUANTILES.values()))
-    present, top = grouped.count(), grouped.max()
-    parts: dict[str, pd.Series] = {count: grouped.size()}
-    for column in columns:
-        parts[f"{column}_n"] = present[column]
-        for label, q in QUANTILES.items():
-            parts[f"{column}_{label}"] = quantiles[column].xs(q, level=-1)
-        parts[f"{column}_max"] = top[column]
-    return pd.DataFrame(parts).reset_index()
 
 
 def epoch_status(manifest: Mapping) -> pd.DataFrame:
