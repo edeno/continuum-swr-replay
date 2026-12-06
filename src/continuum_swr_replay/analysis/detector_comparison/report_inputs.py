@@ -2,7 +2,8 @@
 
 ``scripts/detector_comparison/report_inventory_comparison.py`` and
 ``report_event_features.py``: the pending marking of the memoryless
-inventories, the caption and quantile wording, and reading a run's tables. Sessions are pooled within an animal by
+inventories (and the † of a pending detector's label), the caption and quantile wording,
+and reading a run's tables. Sessions are pooled within an animal by
 ``analysis.detector_comparison.pooling``.
 """
 
@@ -47,6 +48,11 @@ QUANTILE_COLUMNS = (
 def caption_with_pending(*sentences: str) -> str:
     """The sentences as one caption, closed by :data:`PENDING_SENTENCE`."""
     return " ".join((*sentences, PENDING_SENTENCE))
+
+
+def label(detector: str) -> str:
+    """The detector's name, marked † when its inventory is pending."""
+    return f"{detector}†" if detector in PENDING_DETECTORS else detector
 
 
 def read_run(

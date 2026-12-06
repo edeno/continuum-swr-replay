@@ -55,6 +55,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.detector_comparison import (
     feature_run,
     inventory_run,
+    report_inputs,
 )
 from continuum_swr_replay.analysis.detector_comparison.feature_run import (
     read_inputs,
@@ -1082,10 +1083,6 @@ def report_tables(
     }
 
 
-def _label(detector: str) -> str:
-    return f"{detector}†" if detector in PENDING_DETECTORS else detector
-
-
 def _subplots(*args: Any, **kwargs: Any) -> tuple[plt.Figure, Any]:
     """``plt.subplots`` under constrained layout, its panels and legends kept
     above the footnote's 0.32 inch strip."""
@@ -1250,8 +1247,8 @@ def draw_figures(
                 ax.set_yticks(
                     range(len(populations)),
                     [
-                        f"{_label(d)}\n{p.partition('_by:')[0]} by "
-                        f"{_label(p.partition('_by:')[2])} (n = {n})"
+                        f"{report_inputs.label(d)}\n{p.partition('_by:')[0]} by "
+                        f"{report_inputs.label(p.partition('_by:')[2])} (n = {n})"
                         for (d, p), n in zip(populations, counts, strict=True)
                     ],
                     fontsize=5,
@@ -1335,7 +1332,9 @@ def draw_figures(
             ],
             fontsize=6,
         )
-        ax.set_title(f"state_space unmatched by {_label(cohort)}", fontsize=7)
+        ax.set_title(
+            f"state_space unmatched by {report_inputs.label(cohort)}", fontsize=7
+        )
         if not animals:
             _no_data(ax)
     if image is not None:
@@ -1368,7 +1367,7 @@ def draw_figures(
             ax,
             counts.div(totals.where(totals > 0), axis=0).fillna(0),
             [
-                f"{_label(d)} (n = {int(t)})"
+                f"{report_inputs.label(d)} (n = {int(t)})"
                 for d, t in zip(detectors, totals, strict=True)
             ],
             class_colors,
@@ -1457,7 +1456,7 @@ def _evidence_by(
                 linestyle="none",
                 label=animal,
             )
-        ax.set_title(_label(detector), fontsize=7)
+        ax.set_title(report_inputs.label(detector), fontsize=7)
         ax.axhline(0, color="0.8", lw=0.5, zorder=0)
         ax.tick_params(labelsize=6)
     for ax in list(axes.flat)[len(detectors) :]:
