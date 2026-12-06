@@ -682,11 +682,17 @@ The entry of the many-responses fitter: one log penalty per block, by REML poole
 
 `select_response_penalties`
 
+### `src/continuum_swr_replay/analysis/regression/response_start.py`
+
+The options and the start of the many-responses penalty search: the names of :func:`.response_search.select_response_penalties`' starts, searches and choices, the start values (mgcv's ``initial.sp`` per response: :func:`weighted_diagonals`, :func:`initial_penalties`), the responses of the grid (:func:`grid_responses`), the screen of every response at one point (:func:`screen`, :func:`continued`, :func:`sorted_by_fit`) and the pooled choice's result (:func:`pooled_result`).
+
+`weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
+
 ### `src/continuum_swr_replay/analysis/regression/responses.py`
 
 Many responses on one shared design, each with its own coefficients, and a pooled REML choice of the penalties over them, in float64.
 
-`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`, `weighted_diagonals`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `screen`, `continued`, `sorted_by_fit`, `pooled_result`
+`KeptChunks`, `device_limit`, `ResponseFits`, `PooledResponseFit`, `Inactive`, `linear_predictor`, `information_and_score`, `summaries`, `derivatives`, `Responses`, `converged_parts`, `summarized`, `scored`, `response_fits`, `check_rho`, `fit_responses`, `ResponseEvaluator`
 
 ### `src/continuum_swr_replay/analysis/regression/runtime.py`
 

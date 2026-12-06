@@ -62,12 +62,12 @@ from .reml import (
     penalty_stack,
     summed,
 )
+from .response_start import pooled_result
 from .responses import (
     PooledResponseFit,
     Responses,
     information_and_score,
     linear_predictor,
-    pooled_result,
     summaries,
 )
 from .runtime import float64_kernel

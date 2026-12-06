@@ -2073,3 +2073,12 @@ fitted reading uses:
 | Old | New |
 |---|---|
 | `analysis/replay_models/series_readings.cells_over_animals`, `interval_columns`, `animals_without`, and the section "The observed cells of the visit clocks (nothing fitted)": `MIN_AT_RISK_S`, `OBSERVED_STATES`, `OPEN_ENDED_CELL`, `AXES`, `NO_AT_RISK_TIME_IN_CELL`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals` | `analysis/replay_models/observed_cells.py` (new; no fitted reading uses them, so neither module imports the other) |
+
+The options and the start of the many-responses penalty search, which `fit_responses` never
+calls. They could not join `response_search.py`: it imports `per_response.py` and
+`interleaved.py`, which use them, so they are a module of their own between `responses.py`
+and the searches:
+
+| Old | New |
+|---|---|
+| `analysis/regression/responses.SCREEN_CONTINUATION_ROUNDS`, `INITIAL_START`, `NESTED_SEARCH`, `INTERLEAVED_SEARCH`, `POOLED_CHOICE`, `PER_RESPONSE_CHOICE`, `INITIAL_SHARE`, `INITIAL_MAX_SCALINGS`, `weighted_diagonals`, `_intercept_weights`, `initial_penalties`, `initial_from_diagonal`, `grid_responses`, `_in_null_space`, `screen`, `continued`, `sorted_by_fit`, `pooled_result` | `analysis/regression/response_start.py` (new; it imports `responses.py`, which does not import it) |
