@@ -48,7 +48,11 @@ from continuum_swr_replay.analysis.event_definition.immobility import (
     intervals_from_labels,
 )
 from continuum_swr_replay.columns import require_columns
-from continuum_swr_replay.intervals import total_duration
+from continuum_swr_replay.intervals import (
+    strict_containment_matrix,
+    strict_overlap_matrix,
+    total_duration,
+)
 from continuum_swr_replay.parameters import (
     DEFAULT_NON_LOCAL_THRESHOLD,
     NON_LOCAL_MINIMUM_DURATION_S,
@@ -260,60 +264,6 @@ def detect_nonlocal_events(
         time=time,
         event_col="non_local_event",
         preserve_source_ids=False,
-    )
-
-
-def positive_duration_interval_mask(
-    starts: np.ndarray,
-    ends: np.ndarray,
-) -> np.ndarray:
-    """Return finite intervals with strictly positive duration."""
-    starts = np.asarray(starts, dtype=float)
-    ends = np.asarray(ends, dtype=float)
-    return np.isfinite(starts) & np.isfinite(ends) & (ends > starts)
-
-
-def strict_overlap_matrix(
-    starts: np.ndarray,
-    ends: np.ndarray,
-    other_starts: np.ndarray,
-    other_ends: np.ndarray,
-) -> np.ndarray:
-    """Pairwise strict positive-duration overlap between two interval sets.
-
-    This is the one definition of "strict overlap" used by every SWR-overlap
-    consumer (:func:`get_overlap_times`, :func:`classify_swr_overlap`,
-    :func:`classify_swr_overlap_geometry`, :func:`event_strict_overlap_keys`
-    and the classified event table's SWR matcher). The closed and open
-    overlap tests are in :mod:`continuum_swr_replay.intervals`
-    (``overlaps_intervals``, ``overlaps_open``), whose docstring tabulates the
-    conventions.
-
-    Parameters
-    ----------
-    starts, ends : np.ndarray, shape (n_intervals,)
-        Bounds of the primary intervals, in seconds.
-    other_starts, other_ends : np.ndarray, shape (n_other,)
-        Bounds of the intervals tested against, in seconds.
-
-    Returns
-    -------
-    np.ndarray of bool, shape (n_intervals, n_other)
-        ``True`` where both intervals are finite with strictly positive
-        duration (:func:`positive_duration_interval_mask`) and they share
-        positive duration: ``other_end > start`` and ``other_start < end``.
-        Intervals that only touch at a boundary share zero duration and are
-        ``False``; a zero-duration interval overlaps nothing.
-    """
-    starts = np.asarray(starts, dtype=float)
-    ends = np.asarray(ends, dtype=float)
-    other_starts = np.asarray(other_starts, dtype=float)
-    other_ends = np.asarray(other_ends, dtype=float)
-    return (
-        positive_duration_interval_mask(starts, ends)[:, None]
-        & positive_duration_interval_mask(other_starts, other_ends)[None, :]
-        & (other_ends[None, :] > starts[:, None])
-        & (other_starts[None, :] < ends[:, None])
     )
 
 
@@ -649,11 +599,12 @@ def classify_swr_overlap_geometry(
     # overlaps nothing, so it is non-SWR regardless of any SWR spanning its
     # instant; without that, the open-interval test would treat a point
     # strictly inside an SWR as contained.
-    overlaps = strict_overlap_matrix(
-        non_local_events["start_time"].to_numpy(dtype=float),
-        non_local_events["end_time"].to_numpy(dtype=float),
-        swr_starts,
-        swr_ends,
+    event_starts = non_local_events["start_time"].to_numpy(dtype=float)
+    event_ends = non_local_events["end_time"].to_numpy(dtype=float)
+    overlaps = strict_overlap_matrix(event_starts, event_ends, swr_starts, swr_ends)
+    # A single SWR that fully contains the event, boundary equality allowed.
+    containing = strict_containment_matrix(
+        event_starts, event_ends, swr_starts, swr_ends
     )
 
     n_events = len(non_local_events)
@@ -677,11 +628,7 @@ def classify_swr_overlap_geometry(
         overlapping_starts = swr_starts[overlap_mask]
         overlapping_ends = swr_ends[overlap_mask]
 
-        # Any single SWR fully contains this event?
-        containing_mask = (overlapping_starts <= ev.start_time) & (
-            overlapping_ends >= ev.end_time
-        )
-        if containing_mask.any():
+        if containing[i].any():
             classes[i] = "swr_contained"
             subclasses[i] = "swr_contains_event"
             # Event sits inside an SWR, so every timebin is SWR-covered.

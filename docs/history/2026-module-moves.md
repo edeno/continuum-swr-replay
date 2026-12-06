@@ -1582,3 +1582,16 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 `bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
 `EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
 only from the repository root; the tests and the script now import it from the package.
+
+## One home for each scientific constant and rule, 2026-12-06
+
+Each constant and rule below had more than one copy; one stayed, the others import it. Values and
+results are unchanged. Paths are under `src/continuum_swr_replay/` unless they start with `scripts/`
+or `tests/`. Branch `one-definition`.
+
+| Old place | New place |
+|---|---|
+| `analysis/event_definition/nonlocal_event_rule.py`: `strict_overlap_matrix`, `positive_duration_interval_mask` | `intervals.py` |
+| `tests/analysis/event_definition/test_event_detection.py::TestStrictOverlapMatrix` | `tests/test_intervals.py` |
+| the containment test written in `classified_table.match_swr` and in `nonlocal_event_rule.classify_swr_overlap_geometry` | `intervals.strict_containment_matrix` |
+| the strict overlap test written in `analysis/detector_comparison/overlap.overlap_pairs` and the open one in `scripts/figures/generate_figure02.py:example_windows` | `intervals.strict_overlap_matrix` |

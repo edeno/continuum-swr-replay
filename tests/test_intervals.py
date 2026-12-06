@@ -15,9 +15,6 @@ import pytest
 from continuum_swr_replay.analysis.event_definition.eligibility import (
     overlaps_dropped_events,
 )
-from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
-    strict_overlap_matrix,
-)
 from continuum_swr_replay.intervals import (
     contains,
     contiguous_true_runs,
@@ -32,6 +29,8 @@ from continuum_swr_replay.intervals import (
     overlaps_open,
     pad_intervals,
     sample_step,
+    strict_containment_matrix,
+    strict_overlap_matrix,
     subtract,
     subtract_intervals,
     total_duration,
@@ -274,6 +273,105 @@ def test_the_four_overlap_conventions_side_by_side():
         "zero-length other inside": (True, True, False, False),
         "nested": (True, True, True, True),
     }
+
+
+class TestStrictOverlapMatrix:
+    """The one strict positive-duration overlap predicate."""
+
+    @pytest.mark.parametrize(
+        ("event", "other", "expected"),
+        [
+            ((0.0, 2.0), (2.0, 4.0), False),  # touch: event end == other start
+            ((2.0, 4.0), (0.0, 2.0), False),  # touch: event start == other end
+            ((1.0, 1.0), (0.0, 2.0), False),  # zero-duration event inside other
+            ((0.0, 2.0), (1.0, 1.0), False),  # zero-duration other inside event
+            ((0.0, 4.0), (1.0, 2.0), True),  # other nested in event
+            ((1.0, 2.0), (0.0, 4.0), True),  # event nested in other
+            ((0.0, 2.0), (0.0, 2.0), True),  # identical
+            ((0.0, 2.0), (1.0, 3.0), True),  # partial
+            ((np.nan, 2.0), (0.0, 3.0), False),  # non-finite bound
+            ((0.0, 2.0), (3.0, 4.0), False),  # disjoint
+        ],
+    )
+    def test_pairwise_cases(self, event, other, expected):
+        got = strict_overlap_matrix(
+            np.array([event[0]]),
+            np.array([event[1]]),
+            np.array([other[0]]),
+            np.array([other[1]]),
+        )
+        assert got.shape == (1, 1)
+        assert bool(got[0, 0]) is expected
+
+    def test_shape_and_empty_sides(self):
+        starts, ends = np.array([0.0, 5.0, 9.0]), np.array([3.0, 6.0, 9.0])
+        others = np.array([2.0, 5.5]), np.array([5.0, 8.0])
+        got = strict_overlap_matrix(starts, ends, *others)
+        # [5, 6] only touches [2, 5]; [9, 9] has zero duration.
+        np.testing.assert_array_equal(
+            got, [[True, False], [False, True], [False, False]]
+        )
+        assert strict_overlap_matrix(starts, ends, [], []).shape == (3, 0)
+        assert strict_overlap_matrix([], [], *others).shape == (0, 2)
+
+
+class TestStrictContainmentMatrix:
+    """The SWR-overlap classes' containment: strict overlap, the other
+    interval around the primary one, bounds equal allowed."""
+
+    @pytest.mark.parametrize(
+        ("event", "other", "expected"),
+        [
+            ((1.0, 2.0), (0.0, 4.0), True),  # event nested in other
+            ((0.0, 2.0), (0.0, 2.0), True),  # identical: bounds equal
+            ((0.0, 2.0), (0.0, 3.0), True),  # shared start
+            ((0.0, 4.0), (1.0, 2.0), False),  # other nested in event
+            ((0.0, 2.0), (1.0, 3.0), False),  # partial
+            ((1.0, 1.0), (0.0, 2.0), False),  # zero-duration event overlaps nothing
+            ((0.0, 2.0), (2.0, 4.0), False),  # touching
+            ((0.0, 2.0), (3.0, 4.0), False),  # disjoint
+        ],
+    )
+    def test_pairwise_cases(self, event, other, expected):
+        got = strict_containment_matrix(
+            np.array([event[0]]),
+            np.array([event[1]]),
+            np.array([other[0]]),
+            np.array([other[1]]),
+        )
+        assert bool(got[0, 0]) is expected
+
+
+def test_the_former_hand_written_overlap_tests_agree_with_the_strict_rule():
+    """Each caller's former test equals the predicate it now calls, on a
+    grid of finite intervals with touching, zero-duration, identical, nested
+    and disjoint pairs: the detector comparison's ``min(end) - max(start) >
+    0``, Figure 2's open test on intervals of positive duration, and the
+    classified table's containment test."""
+    bounds = np.array(
+        [
+            (a, b)
+            for a in np.arange(0.0, 3.5, 0.5)
+            for b in np.arange(0.0, 3.5, 0.5)
+            if b >= a
+        ]
+    )
+    starts, ends = bounds[:, 0], bounds[:, 1]
+    strict = strict_overlap_matrix(starts, ends, starts, ends)
+    shared = np.minimum(ends[:, None], ends[None, :]) - np.maximum(
+        starts[:, None], starts[None, :]
+    )
+    np.testing.assert_array_equal(strict, shared > 0)
+    positive = ends > starts
+    open_test = (starts[:, None] < ends[None, :]) & (ends[:, None] > starts[None, :])
+    both = positive[:, None] & positive[None, :]
+    np.testing.assert_array_equal(strict[both], open_test[both])
+    contained = (
+        strict & (starts[None, :] <= starts[:, None]) & (ends[None, :] >= ends[:, None])
+    )
+    np.testing.assert_array_equal(
+        strict_containment_matrix(starts, ends, starts, ends), contained
+    )
 
 
 class TestContiguousTrueRuns:

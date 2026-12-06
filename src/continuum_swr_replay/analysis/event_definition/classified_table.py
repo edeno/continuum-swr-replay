@@ -57,6 +57,10 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.intervals import (
+    strict_containment_matrix,
+    strict_overlap_matrix,
+)
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
@@ -73,7 +77,6 @@ from .immobility import (
 from .nonlocal_event_rule import (
     classify_swr_overlap,
     classify_swr_overlap_geometry,
-    strict_overlap_matrix,
 )
 
 _REQUIRED_DOT_COLUMNS = (
@@ -140,20 +143,18 @@ def match_swr(
     if overlap_class == "non_swr":
         return (None, np.nan, np.nan)
 
-    # Strict positive-duration overlap — the predicate
-    # classify_swr_overlap_geometry uses (strict_overlap_matrix), applied to
-    # the same SWR intervals. swr_contained additionally requires a single
-    # containing SWR (boundary equality allowed), matching the classifier's
-    # containment test.
-    overlap_mask = strict_overlap_matrix(
+    # The predicates classify_swr_overlap_geometry uses, applied to the same
+    # SWR intervals: strict positive-duration overlap (strict_overlap_matrix)
+    # and, for swr_contained, a single containing SWR, boundary equality
+    # allowed (strict_containment_matrix).
+    predicate = (
+        strict_containment_matrix
+        if overlap_class == "swr_contained"
+        else strict_overlap_matrix  # swr_partial
+    )
+    candidate_mask = predicate(
         np.array([event_start]), np.array([event_end]), swr_starts, swr_ends
     )[0]
-    if overlap_class == "swr_contained":
-        candidate_mask = (
-            overlap_mask & (swr_starts <= event_start) & (swr_ends >= event_end)
-        )
-    else:  # swr_partial
-        candidate_mask = overlap_mask
 
     idx = np.flatnonzero(candidate_mask)
     if len(idx) == 0:
