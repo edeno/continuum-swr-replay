@@ -192,8 +192,10 @@ in this order). All read the decodes (3); 8.3 to 8.7 also read the event table (
    bouts by SWR, and `summarize_state_calibration_in_visits.py` summarizes the
    calibration inside the well visits (`state_calibration_in_visits/`; Figure 2's
    supplement a);
-9. `run_event_spike_evidence.sh 8` (database; run in tmux; calls
-   `analyze_event_spike_evidence.py`): each event's and each matched quiet window's
+9. `analyze_event_spike_evidence.py --all --jobs 8` (database; run in tmux:
+   `tmux new -s event_spike_evidence 'uv run --frozen python scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs 8'`;
+   one process per epoch, and a stopped run is resumed by running it again):
+   each event's and each matched quiet window's
    spike evidence, `event_spike_evidence/<epoch>/` (the events summary and
    `measure_ripple_class_structure.py` read it).
 
