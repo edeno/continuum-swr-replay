@@ -1,8 +1,9 @@
 #!/usr/bin/env python
 """Generate Supplementary Figure S2, the supplement to Figure 2, its panels in
-the order the text cites them, in five rows: the decoder on these recordings
+the order the text cites them, in six rows: the decoder on these recordings
 (a to d), the count is robust (e, f), the held-out tests (g to i), the animals
-agree and the posterior's spread (j, k), and a fourth decoder (l). Each panel's
+agree and the posterior's spread (j, k), a fourth decoder (l), and how the
+detectors agree (m). Each panel's
 question, and the analysis function it draws:
 
     a — do the decoder's states mean what they claim, by held-out spikes?
@@ -28,6 +29,9 @@ question, and the analysis function it draws:
         (``event_statistics.hpd_distribution``).
     l — Figure 2k against a fourth decoder, SWR-allowed
         (``restriction_totals.swr_allowed_statistics``).
+    m — Figure 2e for every pair of detectors: the share of each detector's
+        events that each other detector's events overlap
+        (``agreement_matrix.agreement_matrix``).
 
 Every event panel is over the events that start inside a well visit. What the
 figure reads, and its tests, are in ``docs/figure-pipeline.md``; each panel's
@@ -36,12 +40,22 @@ values and questions in ``reported/questions.py``.
 Usage
 -----
     python scripts/figures/generate_supp_figure02.py
+    python scripts/figures/generate_supp_figure02.py --draft
+
+``--draft`` renders a marked draft, as Figure 2's (``generate_figure02.py``):
+the stored inputs were made before the canonical tables' rebuild and hold
+epochs outside the cohort, which the script refuses without it. A draft reads
+the events of the analyzed epochs and those epochs' part of each input
+(``visualization/draft_inputs.py``), carries the draft's mark, and records the
+mark's sentence, the epochs read and why a stored input is stale in its
+provenance file. One input is a summary over its epochs and cannot be read in
+part (panel a's calibration bins): a draft draws it as stored and records the
+epochs it holds as a reason.
 """
 
 import argparse
 import logging
 import string
-import warnings
 from collections.abc import Iterable, Sequence
 from pathlib import Path
 
@@ -49,17 +63,27 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.ticker import MaxNLocator, NullLocator
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.decode_quality.nonlocal_probability import (
     HIGH_CUT,
     animal_probability_distribution,
 )
 from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
     animal_distance_by_local_probability,
+)
+from continuum_swr_replay.analysis.detector_comparison.agreement_matrix import (
+    MATRIX_DETECTORS,
+    agreement_matrix,
+    read_directional,
+    read_memberships,
 )
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
@@ -129,14 +153,28 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import (
+    analyzed_epoch_ids,
+    coverage_refusal,
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.runs.io import rel, sha256_file
+from continuum_swr_replay.runs.io import (
+    ok_epochs,
+    read_manifest,
+    rel,
+    sha256_file,
+    write_json,
+)
+from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.staleness import read_output_manifest
-from continuum_swr_replay.visualization.draft_inputs import panel_refusal
+from continuum_swr_replay.visualization.draft_inputs import (
+    DRAFT_HELP,
+    DraftReading,
+    events_in_epochs,
+    panel_refusal,
+)
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -155,7 +193,6 @@ from continuum_swr_replay.visualization.heldout_gain_panels import (
     draw_split_gain,
     gain_range,
     label_gain_axis,
-    name_groups,
     name_zero_line,
 )
 from continuum_swr_replay.visualization.palettes import (
@@ -166,27 +203,26 @@ from continuum_swr_replay.visualization.palettes import (
     readable_text_color,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    fit_full_width,
     fit_panel,
     letter_layout,
     panel_spans,
     place_letters,
 )
 from continuum_swr_replay.visualization.publication_style import (
+    FULL_WIDTH_IN,
     SMALL_SIZE,
+    check_full_width,
     check_journal_limits,
     check_placement,
     set_publication_style,
 )
+from continuum_swr_replay.visualization.series_figure_standards import (
+    draw_kind_legend,
+    events_in_table,
+)
 from continuum_swr_replay.visualization.signal_share_panels import draw_share_by_signal
 from continuum_swr_replay.visualization.simulated_run_panels import STATE_COLORS
-
-logging.basicConfig(
-    level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
-)
-figure_utilities.set_figure_defaults(context="paper")
-set_publication_style()
-warnings.filterwarnings("ignore")
-
 
 # ---------------------------------------------------------------------------
 # Data choices
@@ -223,9 +259,30 @@ minimum run length in samples is drawn as the shortest event it keeps, in ms
 # Layout
 # ---------------------------------------------------------------------------
 
-# Inches: the full page width, five rows (the module's docstring).
-WIDTH = 6.5
-HEIGHT = 6.8
+# Inches: the full page width, six rows (the module's docstring).
+HEIGHT = 7.7
+
+#: Where the y label of the top axis of two stacked axes is centered, as a
+#: share of that axis' height: above the middle, clear of the end of the
+#: bottom axis' label (panels e and g).
+STACKED_YLABEL_Y = 0.62
+
+#: The input folders and runs named in the figure's provenance file, by their
+#: field of ``paths.EventsInputs`` (the event table is recorded
+#: with its sha256).
+RECORDED_INPUTS = (
+    "state_calibration_in_visits",
+    "nonlocal_probability",
+    "decoder_quality",
+    "event_rule_sweep",
+    "nonlocal_by_signal",
+    "state_by_signal",
+    "tetrode_holdout",
+    "nonlocal_restriction",
+    "nonlocal_restriction_heldout_events",
+    "trigger_windows",
+    "event_features_run",
+)
 COLUMNS = {"a": -0.0036, "b": 0.322, "c": 0.570, "d": 0.774}
 """Where the drawings of the panels of each letter column start (figure width;
 convention 10), named for the first row's panel that starts there: the rows'
@@ -233,7 +290,7 @@ first panels (at the figure's edge: it is saved cropped to its ink), then
 three columns set by the first row's panels b, c and d."""
 LAYOUT = (
     (
-        (0.861, 0.950),
+        (0.8525, 0.925),
         (
             ("state_calibration", "a", 0.2746),
             ("no_spike_mua", "b", 0.545),
@@ -242,14 +299,14 @@ LAYOUT = (
         ),
     ),
     (
-        (0.634, 0.759),
+        (0.6673, 0.7693),
         (
             ("rule_sweep", "a", 0.53),
             ("boundary_timing", "c", 0.9871),
         ),
     ),
     (
-        (0.399, 0.509),
+        (0.4758, 0.5654),
         (
             ("nonlocal_mua", "a", 0.2971),
             ("left_out_split", "b", 0.545),
@@ -257,15 +314,19 @@ LAYOUT = (
         ),
     ),
     (
-        (0.230, 0.297),
+        (0.338, 0.3927),
         (
             ("event_traces", "a", 0.7226),
             ("hpd", "d", 0.9878),
         ),
     ),
     (
-        (0.054, 0.127),
+        (0.1945, 0.2541),
         (("four_decoders", "a", 0.98),),
+    ),
+    (
+        (0.0116, 0.113),
+        (("detector_agreement", "a", 0.98),),
     ),
 )
 """The figure's rows, top to bottom: each row's frames' bottom and top (figure
@@ -378,6 +439,25 @@ FOUR_DECODER_YLABEL = "Held-out log score\ndifference\n(nats/spike)"
 FOUR_DECODER_EVENTS_YLABEL = (
     "Held-out log score,\nfull \u2212 SWR-allowed\n(nats/spike)"
 )
+AGREEMENT_LABELS = dict(
+    zip(
+        MATRIX_DETECTORS,
+        ("Non-local", "Kay (SWR)", "Karlsson", "Yu", "Zugaro", "Carey", "MUA", "Widloski"),
+        strict=True,
+    )
+)  # fmt: skip
+"""Panel m's name of each detector (``agreement_matrix.MATRIX_DETECTORS``, in
+its order): the non-local detector, then Figure 2e's detectors by its names."""
+AGREEMENT_ROWS_LABEL = "Events of"
+AGREEMENT_COLUMNS_LABEL = "% overlapped by an event of"
+AGREEMENT_COLORS = LinearSegmentedColormap.from_list(
+    "agreement", ("#ffffff", "#3b3b3b")
+)
+"""Panel m's shades, from no event overlapped (white) to every event."""
+AGREEMENT_SAME = "\u2013"
+"""Panel m: what a detector's cell against itself holds (an en dash)."""
+AGREEMENT_LIGHT_TEXT_FROM = 55.0
+"""Panel m: a cell at or above this percent is written in white."""
 
 
 # ---------------------------------------------------------------------------
@@ -385,8 +465,17 @@ FOUR_DECODER_EVENTS_YLABEL = (
 # ---------------------------------------------------------------------------
 
 
-def read_inputs() -> dict:
+def read_inputs(reading: DraftReading | None = None) -> dict:
     """The figure's statistics, as the events summary reads them.
+
+    Parameters
+    ----------
+    reading : DraftReading, optional
+        How the inputs are read (``draft_inputs.DraftReading``; in full by
+        default). A draft (``--draft``) reads the event table's events of the
+        analyzed epochs and those epochs' part of each per-epoch input, and
+        keeps why a stored input is stale for the draft's record instead of
+        refusing it.
 
     Returns
     -------
@@ -410,16 +499,19 @@ def read_inputs() -> dict:
         margins over its time sums, indexed by subset, threshold, family and
         measure; ``hpd``, the selected events' ``hpd_distribution``;
         ``four_decoders``, ``swr_allowed_statistics`` over the same held-out
-        event run.
+        event run; ``detector_agreement``, :func:`read_detector_agreement`.
 
     Raises
     ------
     ValueError
-        If a held-out event run, or what it was made from, is not current
-        (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
+        If, unless a draft, a held-out event run, or what it was made from, is
+        not current (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to
+        make again).
     """
+    reading = reading or DraftReading()
+    draft = reading.draft
     inputs = default_inputs()
-    table = read_swr_table(inputs.event_table)
+    table = reading.rows(read_swr_table(inputs.event_table))
     epochs = event_table_epochs(table, rel(inputs.event_table))
     events = select_visit_context(table)
     # the left-out split: the held-out tetrode run over the selected events, as
@@ -430,20 +522,29 @@ def read_inputs() -> dict:
             epochs,
             events["event_id"],
             rel(inputs.tetrode_holdout),
+            draft=draft,
         )
     )
-    heldout, refusal = read_figure_restriction(inputs, epochs)
-    if refusal is not None:
+    heldout, refusal = read_figure_restriction(inputs, epochs, draft=draft)
+    if refusal is not None and not draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS["outside_distance"], *refusal))
+    if refusal is not None:
+        reading.stale(refusal[0])
     read = {
-        "state_calibration": read_state_calibration(inputs.state_calibration_in_visits),
-        "nonlocal_probability": read_nonlocal_probability(inputs.nonlocal_probability),
-        "decoded_distance": read_decoded_distance(inputs.decoder_quality),
-        "rule_sweep": read_rule_sweep(inputs.event_rule_sweep, inputs.event_table),
+        "state_calibration": read_state_calibration(
+            inputs.state_calibration_in_visits, reading
+        ),
+        "nonlocal_probability": read_nonlocal_probability(
+            inputs.nonlocal_probability, reading
+        ),
+        "decoded_distance": read_decoded_distance(inputs.decoder_quality, reading),
+        "rule_sweep": read_rule_sweep(
+            inputs.event_rule_sweep, inputs.event_table, reading
+        ),
         "boundary_timing": boundary_timing_statistics(boundary_offsets(events), events),
         "nonlocal_mua": (
-            read_mua_shares(inputs.nonlocal_by_signal),
-            read_mua_states(inputs.state_by_signal),
+            read_mua_shares(inputs.nonlocal_by_signal, draft),
+            read_mua_states(inputs.state_by_signal, draft),
         ),
         "left_out_split": {
             column: holdout_statistics(holdout, "event", column)
@@ -460,11 +561,35 @@ def read_inputs() -> dict:
             heldout.events, heldout.time_sums, heldout.bin_s
         ),
     }
-    read.update(read_traces(inputs.trigger_windows, events))
-    return {panel: read[panel] for panel in PANELS}
+    read.update(read_traces(inputs.trigger_windows, events, draft))
+    read["detector_agreement"] = read_detector_agreement(
+        inputs.event_features_run, events, draft
+    )
+    # the kinds' legend counts the events the panels read; the record is
+    # saved beside the figure
+    record = {
+        "event_table": {
+            "path": Path(inputs.event_table).name,
+            "sha256": sha256_file(inputs.event_table),
+        },
+        **{name: Path(getattr(inputs, name)).name for name in RECORDED_INPUTS},
+    }
+    return {panel: read[panel] for panel in PANELS} | {
+        "events_by_kind": events_in_table(events),
+        "record": record,
+    }
+
+
+def _analyzed_rows(table: pd.DataFrame, reading: DraftReading) -> pd.DataFrame:
+    """The rows of a per-epoch table (``epoch_id``) the figure reads: with the
+    draft reading, those of the analyzed epochs; in full, every row."""
+    if not reading.draft:
+        return table
+    return table[table["epoch_id"].isin(analyzed_epoch_ids())]
 
 
 def _refuse_stale(
+    reading: DraftReading,
     folder: Path,
     panel: str,
     rerun: str,
@@ -476,40 +601,59 @@ def _refuse_stale(
     (``cohort_selection.output_staleness``): not made from the current event
     table (when ``event_table`` is given), not over the analyses' subset, or,
     for a time-masked output (``epoch_ids`` given), not from the current well
-    visits."""
+    visits. A draft keeps the reason for its record instead
+    (``DraftReading.stale``)."""
     reason = output_staleness(
-        folder, event_table_sha256=sha256_file(event_table), epoch_ids=epoch_ids
+        folder,
+        event_table_sha256=None if event_table is None else sha256_file(event_table),
+        epoch_ids=epoch_ids,
     )
-    if reason is not None:
+    if reason is None:
+        return
+    if not reading.draft:
         raise ValueError(panel_refusal(FIGURE, LETTERS[panel], reason, rerun))
+    reading.stale(reason)
 
 
-def read_state_calibration(folder: Path) -> pd.DataFrame:
+def read_state_calibration(folder: Path, reading: DraftReading) -> pd.DataFrame:
     """The calibration panel's bins: the held-out state calibration over the
     immobile windows inside the well visits, as the events summary reads it
     (``state_evidence.calibration_statistics``' bins, written by
     ``scripts/event_evidence/summarize_state_calibration_in_visits.py``).
 
+    The bins are a summary over the epochs the folder's manifest lists, so a
+    draft cannot read the analyzed epochs' part: it reads the bins as stored
+    and keeps the epochs outside the cohort as a reason for its record.
+
     Raises
     ------
     ValueError
-        If the summary was not made over the analyses' subset from the current
-        well visits, or not over the analyzed epochs.
+        If the summary lacks an analyzed epoch, or, unless a draft, was not
+        made over the analyses' subset from the current well visits or holds
+        an epoch outside the cohort.
     """
     epochs = list(read_output_manifest(folder)["epochs"])
     _refuse_stale(
-        folder, "state_calibration",
+        reading, folder, "state_calibration",
         "scripts/event_evidence/summarize_state_calibration_in_visits.py",
         epoch_ids=epochs,
     )  # fmt: skip
-    require_analyzed_epochs(epochs, f"Figure 2's supplement: {rel(folder)}")
+    source = f"Figure 2's supplement: {rel(folder)}"
+    if reading.draft:
+        missing = coverage_refusal(epochs, source, ignore_outside=True)
+        if missing is not None:
+            raise ValueError(missing)
+        reading.stale(coverage_refusal(epochs, source))
+    else:
+        require_analyzed_epochs(epochs, source)
     return pd.read_csv(folder / "calibration_bins.csv")
 
 
-def read_traces(folder: Path, events: pd.DataFrame) -> dict:
+def read_traces(folder: Path, events: pd.DataFrame, draft: bool = False) -> dict:
     """The No-Spike panel's trace and the traces panel's, from the stored
     windows around event starts and No-Spike starts
-    (``epoch_measurements.read_trigger_windows``).
+    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
+    epochs' windows only).
 
     Returns
     -------
@@ -530,7 +674,7 @@ def read_traces(folder: Path, events: pd.DataFrame) -> dict:
         per-epoch measurement.
     """
     try:
-        windows, epochs = read_trigger_windows(folder)
+        windows, epochs = read_trigger_windows(folder, draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -548,13 +692,15 @@ def read_traces(folder: Path, events: pd.DataFrame) -> dict:
     }
 
 
-def read_nonlocal_probability(folder: Path) -> pd.DataFrame:
+def read_nonlocal_probability(folder: Path, reading: DraftReading) -> pd.DataFrame:
     """The non-local probability panel's distribution: ``nonlocal_probability.animal_probability_distribution``
     of the stored counts (``scripts/decoding/measure_nonlocal_probability.py``),
     refused when they were not made over the analyses' subset from the current
-    well visits, as the events summary marks their values pending."""
-    counts = pd.read_parquet(folder / "counts.parquet")
+    well visits, as the events summary marks their values pending (a draft
+    reads the analyzed epochs' counts and keeps the reason)."""
+    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
     _refuse_stale(
+        reading,
         folder,
         "nonlocal_probability",
         "scripts/decoding/measure_nonlocal_probability.py",
@@ -563,29 +709,34 @@ def read_nonlocal_probability(folder: Path) -> pd.DataFrame:
     return animal_probability_distribution(counts)
 
 
-def read_decoded_distance(folder: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
+def read_decoded_distance(
+    folder: Path, reading: DraftReading
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The decoded-place panel's lines: ``quality_metrics.animal_distance_by_local_probability``
     of the decoder-quality run's table (``calibration.parquet``), as the events
-    summary reads it."""
+    summary reads it (a draft reads the analyzed epochs' rows)."""
     return animal_distance_by_local_probability(
-        pd.read_parquet(folder / "calibration.parquet")
+        _analyzed_rows(pd.read_parquet(folder / "calibration.parquet"), reading)
     )
 
 
-def read_rule_sweep(folder: Path, event_table: Path) -> pd.DataFrame:
+def read_rule_sweep(
+    folder: Path, event_table: Path, reading: DraftReading
+) -> pd.DataFrame:
     """The sweep panel's statistics (``rule_sweep.sweep_statistics`` of the
     stored per-epoch counts), as the events summary reads them.
 
     Raises
     ------
     ValueError
-        If the counts were not made from the current event table over the
-        analyses' subset and the current well visits, or do not hold the
-        analyzed epochs.
+        If the counts do not hold the analyzed epochs, or, unless a draft
+        (which reads the analyzed epochs' counts and keeps the reason), were
+        not made from the current event table over the analyses' subset and
+        the current well visits.
     """
-    counts = pd.read_parquet(folder / "counts.parquet")
+    counts = _analyzed_rows(pd.read_parquet(folder / "counts.parquet"), reading)
     _refuse_stale(
-        folder, "rule_sweep", "scripts/event_properties/sweep_event_rule.py",
+        reading, folder, "rule_sweep", "scripts/event_properties/sweep_event_rule.py",
         event_table=event_table, epoch_ids=counts["epoch_id"].unique(),
     )  # fmt: skip
     require_analyzed_epochs(
@@ -594,7 +745,7 @@ def read_rule_sweep(folder: Path, event_table: Path) -> pd.DataFrame:
     return sweep_statistics(counts)
 
 
-def read_mua_shares(folder: Path) -> pd.DataFrame:
+def read_mua_shares(folder: Path, draft: bool = False) -> pd.DataFrame:
     """The MUA panel's shares: each animal's non-local share of its immobile
     time bins inside the well visits, by MUA
     (``nonlocal_by_signal.animal_nonlocal_shares`` of the stored counts), as the
@@ -608,7 +759,7 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
         analyzed epochs (``epoch_measurements.checked_reference``, as Figure 2i).
     """
     try:
-        counts = read_checked(folder, "counts by signal")
+        counts = read_checked(folder, "counts by signal", draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -621,12 +772,31 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
     return animal_nonlocal_shares(counts, "mua")
 
 
-def read_mua_states(folder: Path) -> pd.DataFrame:
+def read_detector_agreement(
+    run: Path, events: pd.DataFrame, draft: bool = False
+) -> pd.DataFrame:
+    """Panel m: ``agreement_matrix.agreement_matrix`` of the event features run
+    ``run``, over the non-local events of ``events`` (the selected events) and
+    the other detectors' events whose first sample is inside a well visit
+    (each ok epoch's visits from the session cache), as Figure 2e reads them;
+    with ``draft``, the events of the analyzed epochs only."""
+    visits = {i: well_visit_times(i) for i in ok_epochs(read_manifest(run))}
+    memberships = read_memberships(
+        run, read_directional(run), visits, events["event_id"]
+    )
+    if draft:
+        memberships = events_in_epochs(
+            memberships.rename(columns={"day": "session_date"}), analyzed_epoch_ids()
+        ).rename(columns={"session_date": "day"})
+    return agreement_matrix(memberships)
+
+
+def read_mua_states(folder: Path, draft: bool = False) -> pd.DataFrame:
     """The MUA panel's top strip: ``state_by_signal.state_distribution`` of the
     stored counts by MUA and decoder state, refused as :func:`read_mua_shares`
     refuses its counts."""
     try:
-        counts = read_checked(folder, "counts by signal and state")
+        counts = read_checked(folder, "counts by signal and state", draft=draft)
     except ValueError as error:
         raise ValueError(
             panel_refusal(
@@ -824,9 +994,12 @@ def draw_rule_sweep(axes: Sequence[Axes], sweep: pd.DataFrame) -> None:
     counts[0].set_ylim(0, 1.15 * sweep["n_events"].max() / 1000)
     counts[0].yaxis.set_major_locator(MaxNLocator(2))
     counts[0].set_ylabel("Events\n(1000s)")
-    # one left edge for the two rows' labels
-    for ax in (shares[0], counts[0]):
-        ax.yaxis.set_label_coords(-0.32, 0.5)
+    # one left edge for the two rows' labels, left of the wider row's tick
+    # labels; the top row's label sits above the end of the bottom row's
+    fig = shares[0].figure
+    fig.align_ylabels([shares[0], counts[0]])
+    shares[0].yaxis.label.set_y(STACKED_YLABEL_Y)
+    counts[0].yaxis.label.set_y(0.3)
     for ax, setting in zip(shares, SWEEP_XLABELS, strict=True):
         ax.text(
             SWEEP_SCALES[setting] * RULE[setting], 3, " used", fontsize=SMALL_SIZE,
@@ -905,6 +1078,8 @@ def draw_nonlocal_mua(
         below_note=f"{format_number(below['fraction_animal_mean'], 'pctnum')}% "
         f"below\n{MUA_LEVEL_Z:g} z", states=states,
     )  # fmt: skip
+    # the top axis' label above the end of the bottom axis' label
+    ax_spread.yaxis.label.set_y(STACKED_YLABEL_Y)
 
 
 def draw_left_out_split(ax: Axes, statistics: dict) -> None:
@@ -980,7 +1155,7 @@ def draw_event_traces(axes: Sequence[Axes], traces: dict) -> None:
             1.08, 0.75 - 0.2 * k, name, transform=axes[-1].transAxes, ha="left",
             va="top", fontsize=SMALL_SIZE, color=readable_text_color(color),
         )  # fmt: skip
-    axes[0].set_ylabel("Each animal's\nmedian")
+    axes[0].set_ylabel("Animals'\nmedians")
     for ax in axes:
         ax.set_xlabel("")
     axes[len(axes) // 2].set_xlabel("Time from event start (ms)", loc="left")
@@ -1008,11 +1183,8 @@ def draw_hpd(ax: Axes, distribution: pd.DataFrame) -> None:
         transform=ax.get_xaxis_transform(), ha="right", va="top",
         fontsize=SMALL_SIZE, color=REFERENCE_COLOR,
     )  # fmt: skip
-    # the cut's label ends left of its line and the names start right of it,
-    # so that they cannot run into each other in a wider font
+    # the kinds are named once, in the legend at the top of the figure
     low, high = HPD_BIN_EDGES_CM[0], HPD_BIN_EDGES_CM[-1]
-    right_of_cut = np.log(1.08 * HPD_TIGHT_CM / low) / np.log(high / low)
-    name_groups(ax, right_of_cut, 0.98, 0.17, "left")
     ax.set_xscale("log")
     ax.set_xlim(low, high)
     ax.set_xticks(HPD_TICKS_CM, [f"{t:g}" for t in HPD_TICKS_CM])
@@ -1086,6 +1258,39 @@ def draw_four_decoders(axes: Sequence[Axes], statistics: SwrAllowedStatistics) -
 # ---------------------------------------------------------------------------
 
 
+def draw_detector_agreement(ax: Axes, matrix: pd.DataFrame) -> None:
+    """Panel m: for each detector (a row), the percent of its events that an
+    event of each other detector (a column) overlaps, the mean over animals
+    written in the cell and shaded by it (a dash for a detector against
+    itself); the detectors in
+    ``agreement_matrix.MATRIX_DETECTORS``' order on both axes, the columns
+    named above (``matrix``: ``agreement_matrix.agreement_matrix``)."""
+    detectors = list(MATRIX_DETECTORS)
+    percent = 100 * (
+        matrix["animal_mean"]
+        .unstack("target")
+        .reindex(index=detectors, columns=detectors)
+        .to_numpy(dtype=float)
+    )
+    ax.imshow(percent, cmap=AGREEMENT_COLORS, vmin=0, vmax=100, aspect="auto")
+    for (row, column), value in np.ndenumerate(percent):
+        light = np.isfinite(value) and value >= AGREEMENT_LIGHT_TEXT_FROM
+        ax.text(
+            column, row, f"{value:.0f}" if np.isfinite(value) else AGREEMENT_SAME,
+            ha="center", va="center", fontsize=SMALL_SIZE,
+            color="white" if light else "black" if np.isfinite(value) else REFERENCE_COLOR,
+        )  # fmt: skip
+    labels = [AGREEMENT_LABELS[detector] for detector in detectors]
+    ax.set_xticks(range(len(detectors)), labels)
+    ax.set_yticks(range(len(detectors)), labels)
+    ax.xaxis.tick_top()
+    ax.tick_params(length=0, pad=2)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_ylabel(AGREEMENT_ROWS_LABEL)
+    ax.set_title(AGREEMENT_COLUMNS_LABEL, fontsize=SMALL_SIZE, pad=4)
+
+
 def _n_axes(panel: str) -> int:
     rows, columns = PANEL_GRIDS.get(panel, (1, 1))
     return rows * columns
@@ -1103,7 +1308,7 @@ def generate_figure(inputs: dict) -> Figure:
     order and laid out by :data:`LAYOUT`."""
     heights = {panel: span for span, row in LAYOUT for panel, _, _ in row}
     spans = panel_spans([row for _, row in LAYOUT], COLUMNS)
-    fig = plt.figure(figsize=(WIDTH, HEIGHT))
+    fig = plt.figure(figsize=(FULL_WIDTH_IN, HEIGHT))
     axes = {}
     columns = {}
     for panel in PANELS:  # the axes in the panels' order (panel_axes)
@@ -1137,9 +1342,14 @@ def generate_figure(inputs: dict) -> Figure:
         )
 
     # placed once before they are drawn, so that a panel that places a text
-    # by its axes' positions sees their proportions, then again on what they draw
+    # by its axes' positions sees their proportions, then again on what they
+    # draw. An empty frame's default tick labels need not settle (a label at
+    # the frame's edge comes and goes with its width); the second fit must.
     for panel in PANELS:
-        fit(panel)
+        try:
+            fit(panel)
+        except ValueError:
+            pass
     draw_state_calibration(axes["state_calibration"][0], inputs["state_calibration"])
     draw_no_spike_mua(axes["no_spike_mua"][0], inputs["no_spike_mua"])
     draw_nonlocal_probability(
@@ -1154,8 +1364,16 @@ def generate_figure(inputs: dict) -> Figure:
     draw_event_traces(axes["event_traces"], inputs["event_traces"])
     draw_hpd(axes["hpd"][0], inputs["hpd"])
     draw_four_decoders(axes["four_decoders"], inputs["four_decoders"])
-    for panel in PANELS:
-        fit(panel)
+    draw_detector_agreement(axes["detector_agreement"][0], inputs["detector_agreement"])
+
+    def fit_panels() -> None:
+        for panel in PANELS:
+            fit(panel)
+
+    fit_panels()
+    # the saved width is the journal's full width: the panels are fitted
+    # again at each width, before the letters are placed
+    fit_full_width(fig, relayout=fit_panels)
     fig.draw_without_rendering()
     panels = {LETTERS[panel]: panel_list for panel, panel_list in axes.items()}
     letter_rows, letter_columns = letter_layout([row for _, row in LAYOUT], LETTERS)
@@ -1165,7 +1383,8 @@ def generate_figure(inputs: dict) -> Figure:
         rows=letter_rows,
         columns=list(letter_columns.values()),
     )
-    check_placement(fig, panels, strict=False)
+    check_placement(fig, panels)
+    draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 
 
@@ -1177,12 +1396,36 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--output-dir", type=Path, default=Path("paper/figures/supp_figure02")
     )
+    parser.add_argument("--draft", action="store_true", help=DRAFT_HELP)
     args = parser.parse_args(argv)
     args.output_dir.mkdir(parents=True, exist_ok=True)
-    fig = generate_figure(read_inputs())
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s %(message)s",
+        datefmt="%d-%b-%y %H:%M:%S",
+    )
+    figure_utilities.set_figure_defaults(context="paper")
+    set_publication_style()
+    reading = DraftReading(args.draft)
+    inputs = read_inputs(reading)
+    # the commit is read before the figure's own files are overwritten
+    record = {
+        "produced_by": produced_by(__file__),
+        "git_commit": described_commit(),
+        **inputs["record"],
+    }
+    fig = generate_figure(inputs)
+    reading.finish(fig, record)
     check_journal_limits(fig)
+    check_full_width(fig)
     logging.info(f"Saving to {args.output_dir}...")
     save_figure(fig, "supp_figure02", base_dir=args.output_dir)
+    write_json(
+        args.output_dir / "supp_figure02.provenance.json",
+        record,
+        indent=2,
+        final_newline=True,
+    )
     plt.close("all")
 
 

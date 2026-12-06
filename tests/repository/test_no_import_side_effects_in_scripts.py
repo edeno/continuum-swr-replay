@@ -45,24 +45,7 @@ BANNED = frozenset(
 )
 
 #: (file relative to the repository, banned call) -> why it is allowed for now.
-ALLOWED: dict[tuple[str, str], str] = {
-    (
-        "scripts/figures/generate_supp_figure02.py",
-        "logging.basicConfig",
-    ): "moved into main() on the Figure S2 branch, not merged yet",
-    (
-        "scripts/figures/generate_supp_figure02.py",
-        "set_figure_defaults",
-    ): "moved into main() on the Figure S2 branch, not merged yet",
-    (
-        "scripts/figures/generate_supp_figure02.py",
-        "set_publication_style",
-    ): "moved into main() on the Figure S2 branch, not merged yet",
-    (
-        "scripts/figures/generate_supp_figure02.py",
-        "warnings.filterwarnings",
-    ): "removed on the Figure S2 branch, not merged yet",
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
 
 def _dotted(node: ast.expr) -> str | None:

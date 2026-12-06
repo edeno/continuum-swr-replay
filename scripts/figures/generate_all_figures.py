@@ -97,6 +97,8 @@ SUPPLEMENTARY_FIGURE_SCRIPTS = {
     "supp_figure02": {
         "script": "scripts/figures/generate_supp_figure02.py",
         "output_dir": "paper/figures/supp_figure02",
+        # as S3: its inputs were made before the table rebuild
+        "args": ["--draft"],
     },
     "supp_figure03": {
         "script": "scripts/figures/generate_supp_figure03.py",

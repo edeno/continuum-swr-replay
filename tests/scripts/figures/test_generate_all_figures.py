@@ -103,8 +103,8 @@ def test_the_supplements_run_after_the_main_figures_only_when_asked(monkeypatch)
 
 
 def test_each_supplement_is_given_only_the_options_its_script_takes():
-    """Every supplement takes ``--output-dir``; only Supplementary Figure S3
-    refuses its event inputs without ``--draft``, as Figure 3 does."""
+    """Every supplement takes ``--output-dir``; only Supplementary Figures S2 and
+    S3 refuse their event inputs without ``--draft``, as Figures 2 and 3 do."""
     repo = Path(generate_all_figures.__file__).resolve().parents[2]
     scripts = generate_all_figures.SUPPLEMENTARY_FIGURE_SCRIPTS
     for name, config in scripts.items():
@@ -122,4 +122,4 @@ def test_each_supplement_is_given_only_the_options_its_script_takes():
         for name, config in scripts.items()
         if '"--draft"' in (repo / config["script"]).read_text()
     }
-    assert with_draft == takes_draft == {"supp_figure03"}
+    assert with_draft == takes_draft == {"supp_figure02", "supp_figure03"}
