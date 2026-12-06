@@ -252,7 +252,7 @@ The review of the restriction and held-out tetrode runs before the
   `nonlocal_restriction.fold_fit_scores` take `n_folds` beside the `folds` array, which
   implies it.
   *When:* at the next change to those functions.
-- [ ] **A branch only a test uses.** `tetrode_holdout.capped_groups`' `max_segment_s=None`
+- [ ] **A branch only a test uses.** `regression/folds.py:capped_groups`' `max_segment_s=None`
   (every segment whole) is used only by a test.
   *When:* at the next change to `capped_groups`.
 - [ ] **`--shards` values not below `--n-shards`.** `_per_event_run.select_epochs` selects
