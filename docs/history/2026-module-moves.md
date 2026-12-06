@@ -1405,7 +1405,7 @@ The plan folders removed under `.claude/docs/plans/` were `code-organization`, `
 `review-fixes-2026-10-29`, `simplify-cross-cutting`, `full-pipeline-refresh`, `simplify-workarounds`
 and `reported-values` (implemented), and `regression-integrity-fixes`, `covariate-harmonization`,
 `rate-content-followups`, `replay-tables-correctness-audit`, `pfc-response-followups` and
-`review-findings-fixes` (about retired model families, never carried out). The finished phases 1, 2 and 3
+`review-findings-fixes` (about retired model families, never carried out). The folder `2026-04-legacy` (the April 2026 plans) went too. The finished phases 1, 2 and 3
 of the `regression-convention` plan (`phase-1-shared-fitter.md`, `phase-2-convention-tools.md`,
 `phase-3-visit-tables.md`) went too. The test of the covariate-provenance CSV of the reviews
 (`tests/analysis/replay_models/test_provenance_csv.py`) went with that file.
