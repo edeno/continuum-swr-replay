@@ -668,12 +668,6 @@ Per-stop RL-model values via DataJoint — canonical, complete, timestamp-aligne
 
 `run_build_qvals_table`, `main`
 
-### `scripts/decoding/_decode_runner.py`
-
-The flow of a decode runner, and the record of what a runner sets.
-
-`save_results_and_model`, `organize_results`, `run_decode`, `parse_decode_args`
-
 ### `scripts/decoding/measure_decoder_quality.py`
 
 Measure each analyzed epoch's decoder quality: Local-state error, state fractions, calibration.
@@ -690,7 +684,7 @@ Count each epoch's immobile time bins inside the well visits by non-local probab
 
 Main script for running continuum neural decoding on spatial bandit task data.
 
-`run_decode`, `main`
+`save_results_and_model`, `organize_results`, `decode_epoch`, `parse_decode_args`, `run_decode`, `main`
 
 ### `scripts/decoding/store_example_session.py`
 

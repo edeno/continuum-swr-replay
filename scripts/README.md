@@ -12,9 +12,8 @@ imports without putting the repository root on `sys.path`. Nothing under `script
 [`tests/repository/test_no_new_script_imports.py`](../tests/repository/test_no_new_script_imports.py)
 enforces this for scripts, and
 [`tests/repository/test_import_layering.py`](../tests/repository/test_import_layering.py) for `src/`.
-The first test's `ALLOWED` table is the exception list, and it only shrinks; its one
-entry is `decoding/_decode_runner.py`, which `run_decoding_bandit.py` imports (its
-home in the package is not decided).
+The first test's `ALLOWED` table is the exception list, and it only shrinks; it
+is empty.
 
 A runner that computes on the CPU says so first thing in its `main`
 (`default_jax_platforms("cpu")`), not when imported.
@@ -22,7 +21,6 @@ A runner that computes on the CPU says so first thing in its `main`
 ## `decoding/` — the decoders
 Step 1 after the lab's database: it decodes every analyzed epoch, and measures the decoders' quality; every later folder reads these decodes.
 - `run_decoding_bandit.py` — continuum decoding for the bandit task (HPC/mPFC/OFC).
-- `_decode_runner.py` — not a script: the flow of a decode runner (today `run_decoding_bandit.py` only), imported as `scripts.decoding._decode_runner`.
 - `measure_decoder_quality.py` — each analyzed epoch's Local-state decoding error, state fractions (the immobile ones inside the well visits) and calibration curve, which the events summary reads.
 - `store_example_session.py` — one epoch's ripple trace (the SWR source's) and HPC spikes, read once from the lab database with `load_data` and stored whole (`Processed-Data/example_session/<epoch_id>`, default the example session of `parameters`), which Figure 2's panels a and b draw beside the epoch's decode.
 - `measure_nonlocal_probability.py` — each analyzed epoch's immobile time bins inside the well visits counted in 50 equal bins of non-local probability (`Processed-Data/nonlocal_probability`), for Figure 2's supplement, panel c, and the events summary's `nonlocal_probability_*` shares.

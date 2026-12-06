@@ -1416,6 +1416,7 @@ package it serves, so that a script imports only `continuum_swr_replay`. Paths a
 | `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | 095e45b05 |
 | `scripts/replay_models/_series_families.py` | `analysis/replay_models/families/__init__.py` (the one place that imports `rate`, `content` and `mpfc`; nothing in `src/` imports it) | 3ae03c3fe |
 | `scripts/replay_models/rate/launch_rate_series.py` (it launches every family) | `scripts/replay_models/launch_series.py` | 45db43c64 |
+| `scripts/decoding/_decode_runner.py` (its one importer since the ContFrag runner retired; `run_decode(runner, ...)` renamed `decode_epoch`) | `scripts/decoding/run_decoding_bandit.py` | @fold@ |
 
 ## The assistant's working files, removed 2026-12-05
 

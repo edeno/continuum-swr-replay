@@ -1,9 +1,9 @@
 """The HPC decoder stages, resumes safely, refuses a CPU fallback, logs provenance
 and takes its masks and SWR labels from the SWR source.
 
-``run_decoding_bandit.py`` (NonLocal) runs the shared flow
-(``scripts/decoding/_decode_runner.py``) with its ``RUNNER`` record (the
-ContFrag decoder that shared it was retired on 2026-12-05), and writes into ``--save_dir``, which defaults to ``Processed-Data``. A
+``run_decoding_bandit.py`` (NonLocal) runs its decode flow (``decode_epoch``)
+with its ``RUNNER`` record (the ContFrag decoder that shared the flow was
+retired on 2026-12-05), and writes into ``--save_dir``, which defaults to ``Processed-Data``. A
 rerun over the same folder resumes from it: the results are read back from that
 folder, never the canonical one, and only ``data_over_time`` is rewritten,
 because the reopened ``results.nc`` is still open lazily (Review Focus 1 of the
@@ -136,8 +136,8 @@ DECODERS = {
     ),
 }
 
-SHARED_MODULE = "scripts.decoding._decode_runner"
-"""The flow both scripts run (``run_decode``), with its own module globals."""
+SHARED_MODULE = "scripts.decoding.run_decoding_bandit"
+"""The module that holds the decode flow (``decode_epoch``), whose globals it reads."""
 
 #: Modules that bind the Spyglass stub when imported under it.
 _STUB_BOUND_MODULES = (
@@ -151,7 +151,7 @@ _STUB_BOUND_MODULES = (
 class Decoders:
     modules: dict[str, types.ModuleType]
     flow: types.ModuleType
-    """``_decode_runner``: the names ``run_decode`` reads are patched here."""
+    """The script's module: the names ``decode_epoch`` reads are patched here."""
     canonical: Path
     """The data root during the test: it holds the synthetic SWR source alone."""
 
@@ -398,7 +398,7 @@ def _patch_fresh_decode(
 ) -> None:
     """Make ``run_decode`` decode afresh into `fresh`, with nothing real loaded.
 
-    `flow` is ``_decode_runner``, whose globals ``run_decode`` reads.
+    `flow` is the script's module, whose globals ``decode_epoch`` reads.
     """
     monkeypatch.setattr(flow, "load_data", lambda *args, **kwargs: _session_data())
     monkeypatch.setattr(flow, "get_training_timepoints", lambda *args, **kwargs: None)

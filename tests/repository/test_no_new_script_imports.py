@@ -22,13 +22,7 @@ from tests.support._imports import REPO, imported_modules, module_index
 SCRIPTS = REPO / "scripts"
 
 #: (importing file relative to the repo, target module) -> why it is allowed.
-ALLOWED: dict[tuple[str, str], str] = {
-    ("scripts/decoding/run_decoding_bandit.py", "scripts.decoding._decode_runner"): (
-        "The decode runner reads analysis.event_definition (the SWR source and the "
-        "decode masks), which decoding/, a foundation package, may not import; its "
-        "home in the package is not decided."
-    ),
-}
+ALLOWED: dict[tuple[str, str], str] = {}
 
 
 def _script_imports(path: Path, root: Path = SCRIPTS) -> set[str]:
