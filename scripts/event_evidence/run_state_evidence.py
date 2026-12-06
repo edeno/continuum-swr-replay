@@ -155,6 +155,7 @@ from continuum_swr_replay.runs.batch import (
 )
 from continuum_swr_replay.runs.io import (
     json_ready,
+    requested_analyzed,
     write_json,
 )
 from continuum_swr_replay.runs.provenance import (
@@ -693,6 +694,9 @@ def main(argv: list[str] | None = None) -> None:
     if args.summary_only:
         resummarize(args.output_dir.resolve())
         return
+    if args.epochs:
+        # a requested epoch the register does not analyze is refused first
+        requested_analyzed(args.epochs)
     decode_dir, output_dir = args.decode_dir.resolve(), args.output_dir.resolve()
     if output_dir == decode_dir:
         parser.error("--output-dir must not be the decode folder itself")
@@ -798,7 +802,8 @@ def main(argv: list[str] | None = None) -> None:
     (output_dir / "README.md").write_text(
         readme(records, settings, provenance, discovery, recomputed)
     )
-    failed = [k for k, r in records.items() if r["status"] == "failed"]
+    # a record that is not ok (failed, or skipped for a missing decode file)
+    failed = [k for k, r in records.items() if r["status"] != "ok"]
     if failed:
         sys.exit(f"{len(failed)} epochs failed: {', '.join(sorted(failed))}")
 

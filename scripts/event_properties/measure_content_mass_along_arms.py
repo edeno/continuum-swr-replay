@@ -30,6 +30,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Sequence
 from concurrent.futures import ProcessPoolExecutor
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -65,7 +66,12 @@ from continuum_swr_replay.runs.io import (
     sha256_file,
     write_json,
 )
-from continuum_swr_replay.runs.per_epoch_run import epochs_to_measure
+from continuum_swr_replay.runs.per_epoch_run import (
+    attempt,
+    epochs_to_measure,
+    exit_if_failed,
+    write_measured,
+)
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.runs.threads import pool_context
 from continuum_swr_replay.tables.io import write_parquet_atomically
@@ -180,12 +186,19 @@ def main(argv: Sequence[str] | None = None) -> None:
     with ProcessPoolExecutor(
         max_workers=args.n_workers, mp_context=pool_context()
     ) as pool:
-        for table in pool.map(measure_epoch, jobs):
-            identifier = table.epoch_id.iloc[0]
-            write_parquet_atomically(table, folder / f"{identifier}.parquet")
-            print(f"{identifier}: {table.event_id.nunique()} events", flush=True)
+        failed = write_measured(
+            jobs,
+            pool.map(partial(attempt, measure_epoch), jobs),
+            write_parquet_atomically,
+            folder,
+            lambda table: f"{table.event_id.nunique()} events",
+        )
+    measured_epochs = [
+        identifier for identifier, *_ in jobs if identifier not in failed
+    ]
     if not args.epochs:
-        remove_unanalyzed_epoch_files(folder, "*.parquet")
+        if not failed:
+            remove_unanalyzed_epoch_files(folder, "*.parquet")
         write_json(
             folder / "manifest.json",
             {
@@ -200,8 +213,9 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "path": str(sequence_table),
                     "sha256": sha256_file(sequence_table),
                 },
-                "n_epochs": len(jobs),
-                "epochs": [identifier for identifier, *_ in jobs],
+                "n_epochs": len(measured_epochs),
+                "epochs": measured_epochs,
+                **({"failed": failed} if failed else {}),
                 "n_bins": len(bins),
                 "weight": "the posterior of the non-local states "
                 f"({', '.join(NON_LOCAL_STATES)}) summed over the states and "
@@ -219,6 +233,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             indent=1,
             final_newline=True,
         )
+    exit_if_failed(failed)
 
 
 if __name__ == "__main__":

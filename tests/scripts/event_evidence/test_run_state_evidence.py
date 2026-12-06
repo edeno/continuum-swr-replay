@@ -800,6 +800,7 @@ def test_main_reuses_an_epoch_only_while_nothing_changed(
 
 
 def test_main_exits_with_an_error_when_an_epoch_fails(simulated, tmp_path, monkeypatch):
+    _register_analyzing(tmp_path, monkeypatch, ("aa20200101_.nwb", "02_r1"))
     decode_dir = decode_copy(simulated, tmp_path)
     output_dir = tmp_path / "out"
     inputs = dict(simulated[1])
@@ -820,6 +821,47 @@ def test_main_exits_with_an_error_when_an_epoch_fails(simulated, tmp_path, monke
     readme = (output_dir / "README.md").read_text()
     assert f"| {EPOCH} | failed |" in readme
     assert "does not reproduce the stored encoding model" in readme
+
+
+def test_main_refuses_a_requested_epoch_the_register_does_not_analyze(
+    tmp_path, monkeypatch
+):
+    """Before anything runs, with the runners' one message
+    (``runs.io.requested_analyzed``)."""
+    _register_analyzing(tmp_path, monkeypatch, ("aa20200101_.nwb", "02_r1"))
+    monkeypatch.setattr(runner, "raise_open_file_limit", _never_runs)
+    (tmp_path / "decode").mkdir()
+
+    with pytest.raises(
+        ValueError, match=r"not analyzed epochs: \['bb20200101_02_r1_HPC'\]"
+    ):
+        runner.main(["--epochs", "bb20200101_02_r1_HPC", "--decode-dir",
+                     str(tmp_path / "decode"), "--output-dir", str(tmp_path / "out")])  # fmt: skip
+
+
+def _never_runs():
+    raise AssertionError("the run started before refusing the requested epoch")
+
+
+def test_main_exits_with_an_error_when_an_epoch_is_skipped(
+    simulated, tmp_path, monkeypatch
+):
+    """A record that is not ``ok`` fails the run: an analyzed epoch whose
+    decode is missing a file is recorded as skipped, and the run exits with an
+    error naming it."""
+    _register_analyzing(tmp_path, monkeypatch, ("aa20200101_.nwb", "02_r1"))
+    decode_dir = decode_copy(simulated, tmp_path)
+    (decode_dir / f"{EPOCH}_results.nc").unlink()
+    output_dir = tmp_path / "out"
+    monkeypatch.setattr(runner, "run_epochs", serial_epochs(simulated[1]))
+    monkeypatch.setattr(runner, "provenance_record", provenance("a" * 40))
+
+    with pytest.raises(SystemExit) as exit_:
+        runner.main(["--decode-dir", str(decode_dir), "--output-dir", str(output_dir)])
+
+    assert exit_.value.code == f"1 epochs failed: {EPOCH}"
+    manifest = json.loads((output_dir / "manifest.json").read_text())
+    assert manifest["epochs"][EPOCH]["status"] == "skipped"
 
 
 # --- open files: Spyglass's NWB cache and the open-file limit ------------------------
@@ -882,6 +924,7 @@ def test_main_raises_the_open_file_limit_before_its_workers_start(
     monkeypatch.setattr(runner, "raise_open_file_limit", raise_open_file_limit)
     monkeypatch.setattr(runner, "run_epochs", run_epochs)
     monkeypatch.setattr(runner, "provenance_record", provenance("a" * 40))
+    _register_analyzing(tmp_path, monkeypatch, ("aa20200101_.nwb", "02_r1"))
     (tmp_path / "decode").mkdir()
 
     with pytest.raises(_WorkersStarted):

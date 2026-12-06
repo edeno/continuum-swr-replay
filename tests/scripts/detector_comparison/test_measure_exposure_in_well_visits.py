@@ -120,7 +120,11 @@ def test_main_writes_the_exposure_inside_the_visits_and_the_manifest(stubbed):
     assert manifest["n_epochs"] == 1
 
 
-def test_an_exposure_that_is_not_the_inventory_run_s_is_refused(stubbed):
+def test_an_exposure_that_is_not_the_inventory_run_s_is_refused(stubbed, capsys):
+    """The epoch fails, and with it the run (``runs.per_epoch_run``): its only
+    epoch failed, so nothing is written."""
     _lay_out(1.0)
-    with pytest.raises(ValueError, match="is not the inventory run's"):
+    with pytest.raises(SystemExit, match=f"1 epochs failed: {EPOCH}"):
         script.main(["--event-features-run", "run1"])
+    assert "is not the inventory run's" in capsys.readouterr().out
+    assert not (stubbed / EXPOSURE_IN_VISITS_DIR / "exposure.parquet").exists()

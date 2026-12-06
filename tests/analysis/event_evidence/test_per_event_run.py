@@ -79,8 +79,10 @@ def test_a_complete_run_removes_other_epochs_files_before_it_gathers(
     """Only a run of every analyzed epoch removes the files of the epochs
     outside the cohort; a partial run gathers what is there."""
     analyze(monkeypatch, ["e1"])
-    for name in ("e1_scores.json", "e1_scores.parquet", "e9_scores.json"):
+    for name in ("e1_scores.parquet", "e9_scores.json"):
         (tmp_path / name).write_text("{}")
+    # every analyzed epoch is ok: the run is complete
+    (tmp_path / "e1_scores.json").write_text('{"status": "ok"}')
     gathered = []
     monkeypatch.setattr(
         per_event,
@@ -228,3 +230,18 @@ def test_the_trials_digest_is_the_sha256_of_the_little_endian_float64_rows():
     old = hashlib.sha256(np.ascontiguousarray(values, dtype="<f8").tobytes())
     assert per_event.trials_input(TRIALS)["sha256"] == old.hexdigest()
     assert array_sha256(values) == old.hexdigest()
+
+
+def test_a_run_with_a_failed_epoch_removes_no_file(tmp_path, monkeypatch):
+    """A run of every analyzed epoch one of which failed is not complete: the
+    files of an epoch outside the cohort stay, and the run exits with an
+    error after gathering what is there."""
+    analyze(monkeypatch, ["e1", "bad"])
+    output = tmp_path / "run"
+    output.mkdir()
+    per_event.write_record(output, "e9", "scores", HEADER, {"status": "ok"})
+    with pytest.raises(SystemExit, match="1 epochs failed"):
+        _run(tmp_path, ["e1", "bad"])
+    assert (output / "e9_scores.json").exists()
+    manifest = json.loads((output / "manifest.json").read_text())
+    assert manifest["epochs"]["bad"]["status"] == "failed"
