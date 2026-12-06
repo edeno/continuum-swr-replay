@@ -7,6 +7,7 @@ import csv
 import dataclasses
 import json
 import pickle
+import re
 
 import numpy as np
 import pandas as pd
@@ -579,14 +580,18 @@ def test_the_plain_stage_stores_each_days_observed_responses(run):
     assert counts["skipped"] == len(DAYS) and counts["ok"] == 0
 
 
-def test_a_summary_with_a_rate_setting_is_over_the_units_at_or_above_it(setup):
+def _summaries(folder):
+    return {
+        p.stem: sp.without_labels(pd.read_parquet(p)) for p in folder.glob("*.parquet")
+    }
+
+
+def test_a_summary_with_a_rate_setting_goes_to_its_own_folder(setup):
     run_dir = _plan(models=("Q-kinds on B0",))
     _run(run_dir, fit_script, "cohort", "fit")
     _run(run_dir, read_script, "read", "summarize")
-    every = {
-        p.stem: _summary(run_dir, p.stem)
-        for p in (run_dir / "summaries").glob("*.parquet")
-    }
+    every = _summaries(run_dir / "summaries")
+    default_status = _status(run_dir, "summarize", "all")
     rates = pd.concat(
         [
             mio.day_cell_rates(msf.cohort_file(msf.cohort_path(run_dir, a, d))["day"])
@@ -596,16 +601,15 @@ def test_a_summary_with_a_rate_setting_is_over_the_units_at_or_above_it(setup):
     )
     threshold = float(rates["rate_hz"].median())
     read_script.main(
-        [
-            "--min-rate-hz",
-            str(threshold),
-            "summarize",
-            "--run-dir",
-            str(run_dir),
-            "--overwrite",
-        ]
+        ["--min-rate-hz", str(threshold), "summarize", "--run-dir", str(run_dir)]
     )
-    below = _summary(run_dir, mio.UNITS_BELOW_RATE)
+    tag = stages.rate_tag(threshold)
+    assert stages.rate_of_tag(tag) == threshold
+    folder = stages.summary_folder(run_dir, tag)
+    assert folder == run_dir / f"summaries__{tag}" and folder.is_dir()
+    below = sp.without_labels(
+        pd.read_parquet(folder / f"{mio.UNITS_BELOW_RATE}.parquet")
+    )
     for (a, d), _ in DAYS.items():
         mine = rates[(rates["animal"] == a) & (rates["session_date"] == d)]
         row = below[(below["animal"] == a) & (below["session_date"] == d)].iloc[0]
@@ -623,22 +627,68 @@ def test_a_summary_with_a_rate_setting_is_over_the_units_at_or_above_it(setup):
         min_rate_hz=threshold,
         cell_rates=rates,
     )
-    by_day = _summary(run_dir, "kernel_curves__by_day")
+    by_day = sp.without_labels(
+        pd.read_parquet(folder / "kernel_curves__by_day.parquet")
+    )
     pd.testing.assert_frame_equal(
         by_day[want["kernel_curves__by_day"].columns], want["kernel_curves__by_day"]
     )
     record = json.loads(
-        fit_provenance_path(
-            run_dir / "summaries" / "kernel_curves__by_day.parquet"
-        ).read_text()
+        fit_provenance_path(folder / "kernel_curves__by_day.parquet").read_text()
     )
     assert record["min_rate_hz"] == threshold
     assert sum(record["units_below_rate"].values()) == below["n_units_left_out"].sum()
-    # run again without the setting: the summaries are those made before it
-    read_script.main(["summarize", "--run-dir", str(run_dir), "--overwrite"])
+    # its own piece status; the default summary's is untouched, and so are
+    # its tables, without a table of units below a rate
+    assert _status(run_dir, f"summarize__{tag}", "all")["status"] == "ok"
+    assert _status(run_dir, "summarize", "all") == default_status
     assert not (run_dir / "summaries" / f"{mio.UNITS_BELOW_RATE}.parquet").exists()
+    after = _summaries(run_dir / "summaries")
+    assert set(after) == set(every)
     for name, table in every.items():
-        pd.testing.assert_frame_equal(_summary(run_dir, name), table)
+        pd.testing.assert_frame_equal(after[name], table)
+    # a second run of the setting is a finished piece, skipped
+    finished = _status(run_dir, f"summarize__{tag}", "all")["finished"]
+    read_script.main(
+        ["--min-rate-hz", str(threshold), "summarize", "--run-dir", str(run_dir)]
+    )
+    assert _status(run_dir, f"summarize__{tag}", "all")["finished"] == finished
+    # only summarize takes the setting
+    with pytest.raises(SystemExit, match="summarize"):
+        read_script.main(["--min-rate-hz", "1", "read", "--run-dir", str(run_dir)])
+
+
+def test_a_rate_tag_reads_back_to_its_value_and_is_a_safe_folder_name():
+    for value in (0.5, 1.0, 1e-05, 2.25, 10.0, 0.1 + 0.2):
+        tag = stages.rate_tag(value)
+        assert stages.rate_of_tag(tag) == value
+        assert re.fullmatch(r"[A-Za-z0-9._+-]+", tag)
+    assert stages.rate_of_tag("") is None
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            stages.rate_tag(bad)
+
+
+def test_the_reported_inputs_read_the_default_summary_beside_a_thresholded_one(
+    run, tmp_path
+):
+    from continuum_swr_replay.reported.mpfc import series as reported
+
+    tag = stages.rate_tag(0.0)  # every unit kept, in a folder of its own
+    read_script.main(["--min-rate-hz", "0", "summarize", "--run-dir", str(run)])
+    assert stages.summary_folder(run, tag).is_dir()
+    heldout = run / "heldout" / _tag(run, *HELDOUT)
+    found = reported.read_series_run(run, heldout)
+    assert all(
+        p.parent in (run, run / "summaries") or heldout in p.parents
+        for p in found.paths
+    )
+    for name, table in found.tables.items():
+        models = reported.TABLE_MODELS[name]
+        stored = pd.read_parquet(run / "summaries" / f"{name}.parquet")
+        if models:
+            stored = stored[stored["model"].isin(models)].reset_index(drop=True)
+        pd.testing.assert_frame_equal(table.reset_index(drop=True), stored)
 
 
 def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):

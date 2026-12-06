@@ -4,7 +4,8 @@ its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py``
 (``series_runner``, the family ``mpfc`` of ``mpfc_series_family``):
 
 - ``plain`` (:func:`plain_piece`), ``read`` (:func:`read_piece`) and
-  ``summarize`` (:func:`summarize_piece`);
+  ``summarize`` (:func:`summarize_piece`; with a firing-rate setting, its own
+  folder and status, :func:`rate_tag`, :func:`summary_folder`);
 - ``heldout`` (:func:`heldout_piece`, :func:`heldout_full_fit_piece`) and
   ``heldout_summary`` (:func:`heldout_summary_piece`), whose folds' REML
   search starts as :data:`FOLD_STARTS` says (``assess_mpfc_series.py``'s
@@ -20,6 +21,7 @@ from __future__ import annotations
 
 import collections
 import dataclasses
+import math
 import time
 from collections.abc import Sequence
 from pathlib import Path
@@ -52,9 +54,8 @@ from .mpfc_series_family import (
 )
 
 FAMILY = NAME
-#: The ``summarize`` stage's firing-rate setting (``read_mpfc_series.py``'s
-#: ``--min-rate-hz``, set by its ``main``): None summarizes every unit.
-SUMMARY_SETTINGS: dict[str, float | None] = {"min_rate_hz": None}
+#: The prefix of a summary's settings tag (:func:`rate_tag`).
+_RATE_TAG = "min_rate_"
 #: Where each fold's REML search starts (``--fold-starts``, set by
 #: ``assess_mpfc_series.py``'s ``main``; ``mpfc_series_comparison.FOLD_STARTS``).
 FOLD_STARTS = {"value": "cold"}
@@ -197,6 +198,39 @@ def cell_rates_of(run_dir: Path, read: Sequence[sp.Piece]) -> pd.DataFrame:
     )
 
 
+def rate_tag(min_rate_hz: float) -> str:
+    """The settings tag of a summary made with a firing-rate setting:
+    ``min_rate_<value>hz``, the value as Python writes a float (``0.5``,
+    ``1e-05``), so that the tag reads back to it (:func:`rate_of_tag`) and is
+    a safe folder name (digits, ``.``, ``e``, ``+``, ``-``).
+
+    Raises
+    ------
+    ValueError
+        If the value is not finite or below zero.
+    """
+    value = float(min_rate_hz)
+    if not (math.isfinite(value) and value >= 0):
+        raise ValueError(f"a firing-rate setting is finite and not below 0: {value}")
+    return f"{_RATE_TAG}{value!r}hz"
+
+
+def rate_of_tag(tag: str) -> float | None:
+    """The firing-rate setting of a summary's tag (:func:`rate_tag`); None
+    for the default summary (no tag)."""
+    if not tag:
+        return None
+    return float(tag.removeprefix(_RATE_TAG).removesuffix("hz"))
+
+
+def summary_folder(run_dir: Path, tag: str = "") -> Path:
+    """Where a summary goes: ``summaries/`` by default (the folder the
+    reported values and Figure 7 read), ``summaries__<tag>/`` for a summary
+    made with a firing-rate setting (:func:`rate_tag`), whose piece has its
+    own status (``pieces/summarize__<tag>/``)."""
+    return Path(run_dir) / ("summaries" if not tag else f"summaries__{tag}")
+
+
 def plain_summary(
     run_dir: Path, plan: rs.Plan, args, min_rate_hz: float | None
 ) -> tuple[dict, dict, dict | None]:
@@ -225,14 +259,17 @@ def plain_summary(
     return made, {}, complete
 
 
-def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list[Path]:
-    """The run's summaries (module docstring), with the ``plain`` stage's
-    when it ran (:func:`plain_summary`); with a firing-rate setting
-    (:data:`SUMMARY_SETTINGS`), over the units at or above it, the units left
-    out counted per day (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting
-    and those counts in each table's provenance."""
+def summarize_piece(
+    plan: rs.Plan, piece: sp.Piece, run_dir: Path, args, tag: str = ""
+) -> list[Path]:
+    """The run's summaries (module docstring), in :func:`summary_folder`, with
+    the ``plain`` stage's when it ran (:func:`plain_summary`); with a
+    firing-rate setting (the tag, :func:`rate_tag`), over the units at or
+    above it, the units left out counted per day
+    (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting and those counts in
+    each table's provenance."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
-    min_rate_hz = SUMMARY_SETTINGS["min_rate_hz"]
+    min_rate_hz = rate_of_tag(tag)
     made, errors = mio.summary_tables(
         rs.gathered(run_dir, read),
         n_draws=plan.n_draws,
@@ -251,7 +288,7 @@ def summarize_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path, args) -> list
     columns = dict(complete["columns"])
     if response.simulated:
         columns |= {"scenario": response.scenario, "seed": response.seed}
-    folder = Path(run_dir) / "summaries"
+    folder = summary_folder(run_dir, tag)
     extra = None
     if min_rate_hz is not None and mio.UNITS_BELOW_RATE in made:
         below = made[mio.UNITS_BELOW_RATE]

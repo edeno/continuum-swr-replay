@@ -41,7 +41,12 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   over the units whose firing rate over their day's rows (the cohort file's
   counts per second of rows, ``mpfc_series_io.day_cell_rates``) is at or
   above it, and ``units_below_rate`` counts per day the units left out; the
-  setting and those counts are in each table's provenance.
+  setting and those counts are in each table's provenance. Such a summary
+  goes to ``summaries__min_rate_<value>hz/`` with its own piece status;
+  ``summaries/`` is never replaced by it. When the ``plain`` stage ran, the
+  summary also holds ``plain_window_counts`` and ``plain_curves__by_day``,
+  ``__over_animals`` and ``__spread_over_days``
+  (``mpfc_series_io.plain_summary_tables``).
 
 Usage::
 
@@ -49,7 +54,7 @@ Usage::
     python scripts/replay_models/mpfc/read_mpfc_series.py summarize --run-dir <run>
     python scripts/replay_models/mpfc/read_mpfc_series.py plain --run-dir <run>
     python scripts/replay_models/mpfc/read_mpfc_series.py --min-rate-hz 0.5 \\
-        summarize --run-dir <run> --overwrite
+        summarize --run-dir <run>
 """
 
 from __future__ import annotations
@@ -78,7 +83,11 @@ def main(argv: Sequence[str] | None = None) -> None:
     """The stage command (``series_runner.stage_main``), with this script's
     own option ``--min-rate-hz`` (the ``summarize`` stage's firing-rate
     setting, default none) taken off the command line first; a call for help
-    prints it before the stage command's help, which does not know it."""
+    prints it before the stage command's help, which does not know it. With
+    the setting, the summary is a piece of its own: its status is under the
+    setting's tag (``mpfc_series_stages.rate_tag``) and its tables go to
+    ``summaries__<tag>/``, so the default summary is neither replaced nor
+    counted as done by it."""
     own = argparse.ArgumentParser(
         add_help=False,
         usage="%(prog)s [--min-rate-hz HZ] <the stage command, below>",
@@ -88,24 +97,40 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=float,
         default=None,
         help="summarize: only the units whose firing rate over their day's rows "
-        "is at or above this (Hz); default: every unit",
+        "is at or above this (Hz), in a folder of its own; default: every unit",
     )
     known, rest = own.parse_known_args(sys.argv[1:] if argv is None else list(argv))
     if {"-h", "--help"} & set(rest):
         own.print_help()
         print()
-    stages.SUMMARY_SETTINGS["min_rate_hz"] = known.min_rate_hz
-    rs.stage_main(
-        rest,
-        stages.FAMILY,
-        STAGES,
-        {
-            "plain": stages.plain_piece,
-            "read": stages.read_piece,
-            "summarize": stages.summarize_piece,
-        },
-        description=__doc__.splitlines()[0],
+    work = {
+        "plain": stages.plain_piece,
+        "read": stages.read_piece,
+        "summarize": stages.summarize_piece,
+    }
+    description = __doc__.splitlines()[0]
+    if known.min_rate_hz is None:
+        rs.stage_main(rest, stages.FAMILY, STAGES, work, description=description)
+        return
+    args = rs.command_parser(description, STAGES).parse_args(rest)
+    if args.stage != "summarize":
+        raise SystemExit(
+            f"--min-rate-hz is a setting of summarize, not of {args.stage}"
+        )
+    tag = stages.rate_tag(known.min_rate_hz)
+    rs.start_stage(args, stages.FAMILY)
+    counts = rs.run_stage(
+        args.run_dir,
+        "summarize",
+        lambda plan, piece: stages.summarize_piece(
+            plan, piece, args.run_dir, args, tag=tag
+        ),
+        only=args.piece,
+        overwrite=args.overwrite,
+        overwrite_before=args.overwrite_before,
+        tag=tag,
     )
+    rs.exit_on_failure(counts)
 
 
 if __name__ == "__main__":
