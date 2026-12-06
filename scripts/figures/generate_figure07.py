@@ -6,9 +6,10 @@ A draft: the runs are draft runs, and the values the text cites from them
 pending.
 
 The figure goes to ``paper/figures/figure07/`` (``figure07.png``, ``.pdf``
-and ``figure07.provenance.json``); a gallery of candidate example units and
-the table of the chosen units go to ``--gallery-dir`` (a research folder,
-not committed).
+and ``figure07.provenance.json``, which names the units drawn). With
+``--gallery-dir``, a gallery of candidate example units and the table of the
+chosen units are written into that folder too (an aid for choosing the
+examples; not committed).
 
 Nothing is fitted here. The script reads the run's summaries, its checks
 (goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
@@ -241,7 +242,7 @@ SPREAD_KINDS = {
 }
 
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
-#: ``--gallery-dir``).
+#: ``--gallery-dir``, when one is given).
 FIGURE, GALLERY, EXAMPLES = (
     "figure07",
     "figure07_draft_example_gallery",
@@ -1267,22 +1268,11 @@ def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
     return pages
 
 
-def save(
-    inputs: Inputs,
-    output_dir: Path,
-    run_dir: Path,
-    gallery_dir: Path,
-) -> None:
-    """The figure (``save_figure``, as Figure 5's) and its provenance in
-    ``output_dir``; the gallery and the examples table in ``gallery_dir``."""
-    output_dir.mkdir(parents=True, exist_ok=True)
+def save_gallery(inputs: Inputs, gallery_dir: Path) -> None:
+    """The gallery of candidate example units (a PDF and a PNG per page) and
+    the table of the chosen units, each marked whether the figure draws it,
+    in ``gallery_dir``."""
     gallery_dir.mkdir(parents=True, exist_ok=True)
-    fig, _ = generate_figure(inputs)
-    # the journal's limits and the full width, from one measurement
-    check_full_width(fig)
-    logging.info(f"Saving to {output_dir}...")
-    save_figure(fig, FIGURE, base_dir=output_dir)
-    plt.close(fig)
     pages = gallery_pages(inputs.gallery)
     with PdfPages(gallery_dir / f"{GALLERY}.pdf") as pdf:
         for k, page in enumerate(pages, start=1):
@@ -1304,9 +1294,28 @@ def save(
     )
     chosen["in_figure"] = chosen["in_figure"].map(lambda k: k in figure_keys)
     chosen.to_csv(gallery_dir / f"{EXAMPLES}.csv", index=False)
+
+
+def save(
+    inputs: Inputs,
+    output_dir: Path,
+    run_dir: Path,
+    gallery_dir: Path | None = None,
+) -> None:
+    """The figure (``save_figure``, as Figure 5's) and its provenance in
+    ``output_dir``; with ``gallery_dir``, the gallery and the examples table
+    in it (:func:`save_gallery`)."""
+    output_dir.mkdir(parents=True, exist_ok=True)
+    fig, _ = generate_figure(inputs)
+    # the journal's limits and the full width, from one measurement
+    check_full_width(fig)
+    logging.info(f"Saving to {output_dir}...")
+    save_figure(fig, FIGURE, base_dir=output_dir)
+    plt.close(fig)
+    if gallery_dir is not None:
+        save_gallery(inputs, gallery_dir)
     record = inputs.record | {
         "mpfc_series_run": run_dir.name,
-        "examples_table": str(gallery_dir / f"{EXAMPLES}.csv"),
         "produced_by": produced_by(__file__),
         "heldout": "drawn" if inputs.heldout is not None else "placeholder",
         # the panels the held-out summary feeds, each with its comparisons
@@ -1345,8 +1354,9 @@ def main(argv: Sequence[str] | None = None) -> None:
     parser.add_argument(
         "--gallery-dir",
         type=Path,
-        default=Path(".claude/research/2026-12-03-mpfc-series/figure07_draft"),
-        help="Where the gallery of candidate example units and the examples table go.",
+        default=None,
+        help="Also write the gallery of candidate example units and the table of "
+        "the chosen units into this folder (default: neither is written).",
     )
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO)

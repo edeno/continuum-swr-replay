@@ -286,7 +286,7 @@ class Nuisance:
 #: The nuisance values with the rate distribution measured on the real cells
 #: (DIAGNOSTIC counts of 2026-12-03, by the project lead's permission M24:
 #: each of the 2,648 day-cells' spikes per epoch on its analyzed rows, no
-#: model fitted; ``.claude/research/2026-12-03-mpfc-series/real_rates/``): the
+#: model fitted; a scratch count, not kept in the repository): the
 #: rate over the day's rows has median 1.68 Hz and its natural log an SD of
 #: 1.71 (394 cells under 1,000 spikes, 82 under 100), and a cell's log rate
 #: varies across its epochs with a median SD of 0.244. Every other value is

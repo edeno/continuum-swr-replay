@@ -857,8 +857,8 @@ run, pin its two folders in `paths.py`.
 
 `scripts/figures/generate_figure07.py` draws Figure 7 from a run's stored tables (by default
 `draft1__response-real`, a draft run: the values the text cites from it are pending, `reported/mpfc/series.py`) into `paper/figures/figure07/`; the
-gallery and the examples table go to `--gallery-dir` (by default
-`.claude/research/2026-12-03-mpfc-series/figure07_draft/`, a folder git ignores: an output, not a source). It replaced
+gallery of candidate example units and the examples table are written only when `--gallery-dir` names a
+folder for them (an aid for choosing the examples, not committed). It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
 [history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
 cohort files, and calls `event_rasters`, `example_cells` and `mpfc_series_statistics`; the drawing is
@@ -881,8 +881,8 @@ events of each kind reaching them; a kernel's strength is its largest |log rate 
 band's half-width where the band excludes zero, a unit's the smaller of its two kinds'; three units that
 increase for both kinds and three that decrease for both, the strongest, at most two from one animal, the
 animals with the fewest columns first, chosen among the group's ten strongest units (the gallery's; the cut is
-widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance and
-`figure07_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
+widened only when they cannot fill the three columns). The units, their rate, events and strength are in the provenance
+(`figure_units`) and, with `--gallery-dir`, in `figure07_draft_examples.csv`; the gallery shows the ten strongest of each group and the earlier patterns'
 candidates.
 
 The ripple-only examples (`example_cells.ripple_candidates`, model `joint`, which has the three kernels and

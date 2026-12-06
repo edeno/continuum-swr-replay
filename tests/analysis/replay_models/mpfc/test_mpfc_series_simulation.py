@@ -552,8 +552,8 @@ def test_reading_the_lead_in_removes_the_own_curves_bias_on_short_stops(capsys):
     lead-in (its counts set to zero: on these days, whose stretches are 3 s
     apart, that is the rule before M22) the curve is biased upward over 2 to
     60 ms (+0.054 on this seed; +0.034 to +0.054 on seeds 1 to 5), with it
-    not (-0.002; -0.018 to +0.000). Simulation numbers,
-    ``.claude/research/2026-12-03-mpfc-series/leadin/recovery.py``; for the
+    not (-0.002; -0.018 to +0.000). Simulation numbers from a scratch script
+    that is not kept in the repository; for the
     author's default and the strong own history (4 and 6 ms) the error at
     short lags did not differ beyond the seeds' spread."""
     shape = sim.OwnHistoryShape(refractory_size=-1.5, refractory_tau_s=0.03)
