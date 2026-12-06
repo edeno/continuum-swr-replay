@@ -1536,7 +1536,7 @@ A stored fit of a model series, whatever its family: one file, a header and the 
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
+`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 

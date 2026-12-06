@@ -28,11 +28,11 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 
 from .series_form import outcome_columns

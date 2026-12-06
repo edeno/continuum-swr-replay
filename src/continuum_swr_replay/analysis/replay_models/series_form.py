@@ -24,7 +24,6 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.behavior.design_constants import (
-    RATE_BIN_S,
     REWARD_HISTORY_N_LAGS,
 )
 from continuum_swr_replay.analysis.regression.constants import (
@@ -92,6 +91,7 @@ __all__ = [
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
+    "RATE_BIN_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
     "lag_functional",
     "LAG_N_BASIS",
@@ -256,6 +256,11 @@ WEAK_PRIOR_SD = 2.0
 #: The stiffer and looser prior SDs reported beside :data:`WEAK_PRIOR_SD`.
 WEAK_PRIOR_SD_SENSITIVITY: tuple[float, float] = (1.0, 4.0)
 
+
+#: The width (s) of a rate design's time bin, the visit rate series' bins (15 ms;
+#: refractory <60 ms, bursty ~100 ms). Fine bins are needed for the
+#: event-history terms and the time-rescaling check.
+RATE_BIN_S = 0.015
 
 #: The constant ``c`` of the history curves' lag axis ``log(lag + c)`` (s):
 #: one bin (the author's number), with the sensitivity pair beside it

@@ -104,10 +104,11 @@ from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from ..behavior.covariates.history import lagged_trial_rewards
-from ..behavior.design_constants import RATE_BIN_S, REWARD_HISTORY_N_LAGS
+from ..behavior.design_constants import REWARD_HISTORY_N_LAGS
 from ..constants import IN_WELL_VISIT, STARTS_IN_WELL_VISIT
 from ..event_tables.visit_context import visit_intervals
 from .declared_tests import KINDS
+from .series_form import RATE_BIN_S
 
 __all__ = [
     "EVENT_KINDS",

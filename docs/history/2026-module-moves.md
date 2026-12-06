@@ -1602,3 +1602,4 @@ or `tests/`. Branch `one-definition`.
 | `analysis/detection/artifacts/features.MADN_FACTOR`, `analysis/detection/ripple_tetrodes.MADN_SCALE`, the literal 1.4826 of `analysis/event_properties/class_or_continuum.robust_sd` | `analysis/shared_statistics.MAD_TO_SD` |
 | `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
 | `visualization/series_figure_standards.rate_ratio`, and the inline `np.exp` of `reported/behavior/rate.py`'s rule-drop ends | `analysis/replay_models/series_readings.ratio_from_log`, which `as_ratio` calls for each of its three values |
+| `analysis/behavior/design_constants.RATE_BIN_S` | `analysis/replay_models/series_form.RATE_BIN_S`, beside `HISTORY_AXIS_CONSTANT_S`, which is one bin |
