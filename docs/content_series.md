@@ -128,7 +128,7 @@ per arm on another well arm (`plain_shares.previous_arm_ratio`), the overlap of 
 previous event of its kind in the visit, less chance (`content_series_checks.successive_overlap`), and the
 content-weighted rates (`content/content_weighted_rates`, on the rate
 series' at-risk bins, `visit_cohort.cohort_rows` on the rate tables the plan records); `summarize` adds their
-summaries over the animals. `paths.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
+summaries over the animals. `pinned_runs.CONTENT_SERIES_RUN` names the run the figures read (`real-draft5`, a draft run). Its `rates` stage
 stored every table the figures read, so no folder of side tables is needed: a figure's `--rates-dir` still
 names another folder whose `summaries/` hold these tables, and by default it is the run's own.
 
@@ -178,9 +178,9 @@ folder of the other family.
 
 ## The run the figures read
 
-`paths.CONTENT_SERIES_RUN` names it: `real-draft5__response-real`, the folder
+`pinned_runs.CONTENT_SERIES_RUN` names it: `real-draft5__response-real`, the folder
 `<data root>/replay_content/models_content_series/real-draft5__response-real/` (`paths.content_series_run_dir()`), and its
-one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folder (`paths.CONTENT_SERIES_HELDOUT`,
+one held-out stage is `heldout/folds5_block5_reml_models41d0fcb1/` in that folder (`pinned_runs.CONTENT_SERIES_HELDOUT`,
 `paths.series_heldout_dir("content")`). These read it: Figures 5 and 6 (`generate_figure05.py`, `generate_figure06.py`),
 Supplementary Figure S5 (`generate_supp_figure05.py`), and the behavior summary's content values
 (`reported/behavior/content_series.py`, `reported/behavior/inputs.py`). It is a DRAFT run on the real shares, made before the
@@ -290,7 +290,7 @@ reference; in short:
 
 The entries drawn and reported are declared once (`content_series_comparison.HELDOUT_ENTRIES`): S5p draws
 every entry, Figure 5f and Figure 6e those their text tests (`content_series_comparison.FIGURE5_HELDOUT_ENTRIES`,
-`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`paths.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_comparison.only_heldout_dir`).
+`FIGURE6_HELDOUT_ENTRIES`; Figure 4i and 5e until the lead split the content figure in two, 2026-12-04), each read from the run's pinned held-out stage (`pinned_runs.CONTENT_SERIES_HELDOUT`, `paths.series_heldout_dir`; a run named on the command line: its one stage, `series_comparison.only_heldout_dir`).
 The behavior summary reports the animal fits' gains (`content_series_heldout_*`,
 `reported/behavior/content_series.py`); a stage whose day units were not scored is read only when every
 planned animal has a gain for every entry and kind, and its values are then pending with that reason.

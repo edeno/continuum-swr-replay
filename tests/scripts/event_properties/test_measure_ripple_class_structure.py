@@ -16,12 +16,12 @@ from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     SPIKE_EVIDENCE_METRICS,
 )
 from continuum_swr_replay.paths import (
-    STATE_SPACE_FEATURES_RUN,
     event_features_root,
     event_spike_evidence_dir,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import files_sha256, output_path
 from continuum_swr_replay.tables.io import write_table
 from tests.support._analyzed_epochs import analyze

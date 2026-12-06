@@ -20,7 +20,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
@@ -109,20 +109,22 @@ def _artifacts(tmp_path, monkeypatch, cores, span=(0.0, 1e6)) -> None:
     use_artifact_run(monkeypatch, directory)
 
 
-CONFIGURED_ARTIFACT_RUN_ID = paths.ARTIFACT_INTERVALS_RUN
+CONFIGURED_ARTIFACT_RUN_ID = pinned_runs.ARTIFACT_INTERVALS_RUN
 """The committed value, read at import: the suite's autouse fixture sets the
 module's to None for every test (tests/conftest.py)."""
 
 
 class TestTheConfiguredInventory:
     def test_the_run_id_and_detector_are_the_r3_kay_inventory(self, monkeypatch):
-        assert paths.SWR_INVENTORY_RUN == "056eee0dcb5a"
+        assert pinned_runs.SWR_INVENTORY_RUN == "056eee0dcb5a"
         assert swr_source.SWR_DETECTOR == "kay"
         assert swr_source.swr_inventory_dir() == (
-            swr_inventory_root() / paths.SWR_INVENTORY_RUN
+            swr_inventory_root() / pinned_runs.SWR_INVENTORY_RUN
         )
         assert CONFIGURED_ARTIFACT_RUN_ID == "fbbff144a123"
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", CONFIGURED_ARTIFACT_RUN_ID)
+        monkeypatch.setattr(
+            pinned_runs, "ARTIFACT_INTERVALS_RUN", CONFIGURED_ARTIFACT_RUN_ID
+        )
         assert swr_source.artifact_intervals_dir() == (
             artifact_intervals_root() / "fbbff144a123"
         )
@@ -133,8 +135,8 @@ class TestTheConfiguredInventory:
     def test_the_folders_and_name_follow_the_constants_when_they_change(
         self, monkeypatch
     ):
-        monkeypatch.setattr(paths, "SWR_INVENTORY_RUN", "rerun_masked")
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", "task16")
+        monkeypatch.setattr(pinned_runs, "SWR_INVENTORY_RUN", "rerun_masked")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", "task16")
 
         assert swr_source.swr_inventory_dir().name == "rerun_masked"
         assert swr_source.artifact_intervals_dir() == (
@@ -148,11 +150,11 @@ class TestTheConfiguredInventory:
             str(path.relative_to(REPO))
             for folder in ("src", "scripts")
             for path in (REPO / folder).rglob("*.py")
-            if paths.SWR_INVENTORY_RUN in path.read_text()
+            if pinned_runs.SWR_INVENTORY_RUN in path.read_text()
             or CONFIGURED_ARTIFACT_RUN_ID in path.read_text()
         )
 
-        assert holders == ["src/continuum_swr_replay/paths.py"]
+        assert holders == ["src/continuum_swr_replay/pinned_runs.py"]
 
     def test_the_swr_runner_writes_where_the_source_reads(self, processed_data_root):
         import scripts.detection.run_swr_detection as runner
@@ -661,7 +663,7 @@ class TestTheStamp:
 
     def test_a_new_artifact_run_retires_every_stamp(self, inventory, monkeypatch):
         frame = stamp_swr_source(pd.DataFrame())
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", "task16")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", "task16")
 
         with pytest.raises(SwrSourceError):
             require_swr_source(frame, what="the event table")

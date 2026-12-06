@@ -328,7 +328,7 @@ def excluded_intervals(epoch_id: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``start_time`` and ``end_time`` (seconds), closed, disjoint and in time
-        order; no rows while ``paths.ARTIFACT_INTERVALS_RUN`` is unset.
+        order; no rows while ``pinned_runs.ARTIFACT_INTERVALS_RUN`` is unset.
 
     Raises
     ------

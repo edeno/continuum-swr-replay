@@ -24,11 +24,11 @@ from continuum_swr_replay.analysis.event_properties import start_and_rest_theta
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     EVENT_START_REST_THETA_DIR,
-    STATE_SPACE_FEATURES_RUN,
     event_features_root,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import files_sha256
 from tests.analysis.event_properties.test_start_and_rest_theta import EVENTS, frame
 from tests.support._analyzed_epochs import analyze

@@ -29,7 +29,7 @@ import pandas as pd
 import pytest
 
 import scripts.detector_comparison.run_inventory_comparison as runner
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detector_comparison import (
     epoch_comparison,
     inventory_run,
@@ -700,10 +700,10 @@ def test_the_manifest_records_the_inputs_and_each_epoch(run):
 
     settings = manifest["settings"]
     assert settings["input_runs"] == {
-        "swr": paths.SWR_INVENTORY_RUN,
+        "swr": pinned_runs.SWR_INVENTORY_RUN,
         "carey": CAREY_RUN,
         "memoryless": MEMORYLESS_RUN,
-        "artifacts": paths.ARTIFACT_INTERVALS_RUN,
+        "artifacts": pinned_runs.ARTIFACT_INTERVALS_RUN,
     }
     assert settings["swr_source"] == swr_source.swr_source_name()
     assert settings["roster"]["memoryless"] == "published"

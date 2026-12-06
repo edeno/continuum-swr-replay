@@ -59,8 +59,8 @@ coefficient). Nothing is fitted here.
         The supplements draw every term (S4p, S5p).
 
 Both runs are drafts and none of their values is reported. The rate run is
-:data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``), the content run
-:data:`paths.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
+:data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``), the content run
+:data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; its ``rates`` stage's
 tables from ``--rates-dir``, by default the content run's). The figure refuses
 a run that was not read whole, or a summary that is not over every animal
 drawn beside it (``series_run_reader.check_complete``,
@@ -355,14 +355,14 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rate-run-dir",
         type=Path,
         default=None,
-        help="The rate series run of panels a, b and e, with its one held-out stage (default: paths.RATE_SERIES_RUN).",
+        help="The rate series run of panels a, b and e, with its one held-out stage (default: pinned_runs.RATE_SERIES_RUN).",
     )
     parser.add_argument(
         "--content-run-dir",
         type=Path,
         default=None,
         help="The content series run of panels c, d and e "
-        "(default: paths.CONTENT_SERIES_RUN).",
+        "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",

@@ -51,7 +51,6 @@ from continuum_swr_replay.paths import (
     DECODER_QUALITY_DIR,
     EVENT_BIN_FACTS_DIR,
     EVENT_CONTENT_PLACE_RATE_DIR,
-    EVENT_FEATURES_RUN,
     EVENT_GAMMA_DIR,
     EVENT_GAMMA_TRIGGER_WINDOWS_DIR,
     EVENT_LIKELIHOOD_ADVANTAGE_DIR,
@@ -77,13 +76,13 @@ from continuum_swr_replay.paths import (
     STATE_BY_SIGNAL_DIR,
     STATE_CALIBRATION_IN_VISITS_DIR,
     STATE_EVIDENCE_DIR,
-    STATE_EVIDENCE_RUN,
     event_features_root,
     event_spike_evidence_dir,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN, STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.values import (
     file_record,
     rel,

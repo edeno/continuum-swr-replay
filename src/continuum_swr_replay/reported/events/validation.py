@@ -10,7 +10,8 @@ import pandas as pd
 from continuum_swr_replay.analysis.decode_quality import nonlocal_probability
 from continuum_swr_replay.analysis.event_properties import rule_sweep
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR, STATE_EVIDENCE_DIR, STATE_EVIDENCE_RUN
+from continuum_swr_replay.paths import ROOT_DIR, STATE_EVIDENCE_DIR
+from continuum_swr_replay.pinned_runs import STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,

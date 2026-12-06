@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition.decode_masks import (
     require_saved_decode_masks,
 )
@@ -75,8 +75,8 @@ def saved_decode_masks(results_path: Path) -> dict:
         require_saved_decode_masks(attrs, str(results_path))
     except ValueError as error:
         configured = {
-            "swr_inventory_run_id": paths.SWR_INVENTORY_RUN,
-            "artifact_run_id": paths.ARTIFACT_INTERVALS_RUN,
+            "swr_inventory_run_id": pinned_runs.SWR_INVENTORY_RUN,
+            "artifact_run_id": pinned_runs.ARTIFACT_INTERVALS_RUN,
         }
         stamp = attrs.get("decode_masks")
         if stamp is None:

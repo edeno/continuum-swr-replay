@@ -1657,3 +1657,20 @@ commit 6d2b7fa7a.
 - `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
   the imported package lives in, not from a fixed folder.
 - `scripts/checks/table_parity.py` no longer edits `sys.path`.
+
+## The pinned runs get their own module, 2026-12-06
+
+The twelve pins moved out of `paths.py` into `src/continuum_swr_replay/pinned_runs.py`, a foundation
+module that imports nothing of the package: replacing a draft run by a final one is an edit there and
+nowhere else. It is a Python module and not a configuration file on purpose: every summary records the
+digest of the modules its build loads, so a changed pin marks the summaries that depend on it as stale.
+`paths.py` keeps the functions that turn a pin into a folder (`rate_series_run_dir()`,
+`series_heldout_dir()`, ...) and reads each pin when called, as `pinned_runs.<PIN>`; it does not re-export
+them. A test patches a pin on `pinned_runs`. No value changed.
+
+| Old place | New place |
+|---|---|
+| `paths.SWR_INVENTORY_RUN`, `paths.ARTIFACT_INTERVALS_RUN` | `pinned_runs.SWR_INVENTORY_RUN`, `pinned_runs.ARTIFACT_INTERVALS_RUN` |
+| `paths.EVENT_FEATURES_RUN`, `paths.STATE_SPACE_FEATURES_RUN`, `paths.STATE_EVIDENCE_RUN`, `paths.MEMORYLESS_PILOT_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_RUN`, `paths.CONTENT_SERIES_RUN`, `paths.MPFC_SERIES_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_HELDOUT`, `paths.CONTENT_SERIES_HELDOUT`, `paths.MPFC_SERIES_HELDOUT` | the same names in `pinned_runs` |

@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import figure_utilities
 from continuum_swr_replay.visualization.draft_inputs import DraftReading
@@ -269,10 +269,12 @@ def test_main_records_the_rate_run_it_read(
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
     )
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     monkeypatch.setattr(figure, "read_inputs", lambda reading: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -418,10 +420,12 @@ def test_a_draft_carries_its_mark_and_records_it(
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
     )
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     seen = []
 
     def read_inputs(reading):

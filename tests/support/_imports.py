@@ -27,6 +27,7 @@ FOUNDATION = frozenset(
         "intervals",
         "parameters",
         "paths",
+        "pinned_runs",
         "runs",
         "data_types",
         "tables",

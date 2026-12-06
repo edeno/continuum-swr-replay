@@ -4,6 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.detector_comparison.schema import (
     INVENTORY_DTYPES,
     MEMORYLESS_COHORTS,
@@ -163,10 +164,9 @@ class TestAdapters:
     def _no_artifact_run(self, monkeypatch):
         """The tables here are built from the inventory run "inventory" with no
         artifact run; read them under that source."""
-        from continuum_swr_replay import paths
 
-        monkeypatch.setattr(paths, "SWR_INVENTORY_RUN", "inventory")
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", None)
+        monkeypatch.setattr(pinned_runs, "SWR_INVENTORY_RUN", "inventory")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", None)
 
     def test_our_canonical_table_keeps_its_native_duration_apart(self):
         """Its duration adds one sample width to the span; the span does not."""
@@ -304,7 +304,6 @@ class TestAdapters:
         self, monkeypatch
     ):
         """It would read its candidates in excluded time as kept."""
-        from continuum_swr_replay import paths
         from tests.analysis.detection.memoryless_sequence.test_memoryless_event_table import (
             build,
             make_recording,
@@ -314,7 +313,7 @@ class TestAdapters:
             columns="artifact_drop_reason"
         )
         assert len(from_memoryless_table(table, cohort="replay_criteria")) == 2
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", "a_run")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", "a_run")
 
         with pytest.raises(ValueError, match="artifact_drop_reason"):
             from_memoryless_table(table, cohort="replay_criteria")
@@ -323,7 +322,6 @@ class TestAdapters:
         """Its artifact_drop_reason reads another mask: a table built with no
         run is refused under a run, one built under a run under another or
         under none. The message names both sources."""
-        from continuum_swr_replay import paths
         from tests.analysis.detection.memoryless_sequence.test_memoryless_event_table import (
             build,
             make_recording,
@@ -337,19 +335,18 @@ class TestAdapters:
         with pytest.raises(ValueError, match="artifacts@run_a"):
             from_memoryless_table(under_a, cohort="replay_criteria")
 
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", "run_a")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", "run_a")
         assert len(from_memoryless_table(under_a, cohort="replay_criteria")) == 2
         with pytest.raises(ValueError, match="'kay@inventory\\+artifacts@run_a'"):
             from_memoryless_table(under_none, cohort="replay_criteria")
 
-        monkeypatch.setattr(paths, "ARTIFACT_INTERVALS_RUN", "run_b")
+        monkeypatch.setattr(pinned_runs, "ARTIFACT_INTERVALS_RUN", "run_b")
         with pytest.raises(ValueError, match="'kay@inventory\\+artifacts@run_b'"):
             from_memoryless_table(under_a, cohort="replay_criteria")
 
     def test_a_table_built_from_another_inventory_run_is_refused(self, monkeypatch):
         """Its SWR labels, and so its candidates' SWR classes, are another
         inventory's; so is a table from before the source had a name."""
-        from continuum_swr_replay import paths
         from tests.analysis.detection.memoryless_sequence.test_memoryless_event_table import (
             build,
             make_recording,
@@ -363,7 +360,7 @@ class TestAdapters:
             with pytest.raises(ValueError, match="kay@inventory\\+artifacts@none"):
                 from_memoryless_table(table, cohort="replay_criteria")
 
-        monkeypatch.setattr(paths, "SWR_INVENTORY_RUN", "other")
+        monkeypatch.setattr(pinned_runs, "SWR_INVENTORY_RUN", "other")
         assert len(from_memoryless_table(other, cohort="replay_criteria")) == 2
 
     def test_the_adapter_reads_what_the_memoryless_builder_writes(self):

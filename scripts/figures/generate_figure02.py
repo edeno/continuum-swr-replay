@@ -154,11 +154,8 @@ from continuum_swr_replay.parameters import (
     EXAMPLE_EPOCH,
     EXAMPLE_NWB_FILE,
 )
-from continuum_swr_replay.paths import (
-    EVENT_FEATURES_RUN,
-    PARTICIPATION_NAME,
-    event_features_root,
-)
+from continuum_swr_replay.paths import PARTICIPATION_NAME, event_features_root
+from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.reported.inputs import (
     EXAMPLE_SESSION_RERUN,

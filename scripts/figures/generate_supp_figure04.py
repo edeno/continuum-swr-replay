@@ -682,7 +682,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         default=None,
         help="The rate series run, drawn with its one held-out stage "
-        "(default: paths.RATE_SERIES_RUN and paths.RATE_SERIES_HELDOUT).",
+        "(default: pinned_runs.RATE_SERIES_RUN and pinned_runs.RATE_SERIES_HELDOUT).",
     )
     parser.add_argument(
         "--rates-dir",

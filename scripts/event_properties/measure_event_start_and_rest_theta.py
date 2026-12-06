@@ -51,11 +51,11 @@ from continuum_swr_replay.analysis.event_tables.prepare_data import (
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.paths import (
     EVENT_START_REST_THETA_DIR,
-    STATE_SPACE_FEATURES_RUN,
     processed_data_dir,
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import (
     remove_unanalyzed_epoch_files,
     sha256_file,

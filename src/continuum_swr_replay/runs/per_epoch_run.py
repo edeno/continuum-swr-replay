@@ -16,7 +16,8 @@ from __future__ import annotations
 from collections.abc import Iterable, Sequence
 
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import STATE_SPACE_FEATURES_RUN, event_features_root
+from continuum_swr_replay.paths import event_features_root
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.runs.io import analyzed_decodes
 
 
@@ -24,7 +25,7 @@ def epochs_to_measure(
     held: Iterable[str], source: str, requested: Sequence[str] | None = None
 ) -> list[tuple[str, str]]:
     """The epochs to measure, each with the SHA-256 of the decode frame the
-    event features run (``paths.STATE_SPACE_FEATURES_RUN``) recorded for it:
+    event features run (``pinned_runs.STATE_SPACE_FEATURES_RUN``) recorded for it:
     the epoch register's analyzed epochs, or the ``requested`` ones of them.
 
     Parameters
