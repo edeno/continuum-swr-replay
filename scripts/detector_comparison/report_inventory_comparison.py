@@ -13,11 +13,8 @@ The tables and their captions are
 (one analyzed epoch, nested in its animal) and per animal. An animal pools its
 sessions by summing counts and seconds and takes proportions from those sums,
 never by averaging the sessions' proportions. An ``unknown`` membership or label
-is counted apart, never as ``unmatched`` or ``non-SWR``.
-
-Every row with a ``memoryless`` or ``memoryless_criteria`` inventory carries
-``pending`` = "pending the Phase 2 pilot checks", and every caption says so.
-The report states counts only.
+is counted apart, never as ``unmatched`` or ``non-SWR``. The report states
+counts only.
 
 Usage:
     python scripts/detector_comparison/report_inventory_comparison.py --run-id <inventory run id>
@@ -32,10 +29,7 @@ from continuum_swr_replay.analysis.detector_comparison.inventory_report import (
     TABLE_CAPTIONS,
     report_tables,
 )
-from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
-    PENDING_SENTENCE,
-    read_run,
-)
+from continuum_swr_replay.analysis.detector_comparison.report_inputs import read_run
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_epoch_ids,
 )
@@ -78,8 +72,6 @@ def write_report(run_dir: Path) -> list[Path]:
         f"Written by `{PRODUCED_BY}` from the per-epoch tables of `{run_dir}` "
         f"({status.get('ok', 0)} ok epochs, {status.get('failed', 0)} failed, "
         f"and {outside} analyzed epochs of the epoch register outside the run).",
-        "",
-        PENDING_SENTENCE,
         "",
         "## Tables",
         "",

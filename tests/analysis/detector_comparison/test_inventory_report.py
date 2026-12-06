@@ -162,20 +162,6 @@ def test_a_session_without_a_cohorts_matrix_row_is_refused():
         report.paired_labels_by_session(rows("paired_labels", []), matrix)
 
 
-def test_rows_with_a_memoryless_inventory_are_marked_pending():
-    table = directional(
-        [
-            {**TWO_SESSIONS[0], "target_detector": target}
-            for target in ("kay", "memoryless", "memoryless_criteria")
-        ]
-    )
-
-    marked = report.with_pending(table, ["source_detector", "target_detector"])
-
-    assert marked.pending.tolist() == ["", report.PENDING, report.PENDING]
-    assert report.PENDING == "pending the Phase 2 pilot checks"
-
-
 def _pair(key_a, key_b, cover_a, cover_b, iou, onset, offset, *, within_a=True):
     return session(
         "02_r1",

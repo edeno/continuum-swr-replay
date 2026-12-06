@@ -13,7 +13,8 @@ build coverage from recordings (`adapters.py`), Carey's runner
 (the script generate_inventory_examples.py, since removed), and excluded time by reason for every
 comparison. Run: Carey on all 242 analyzed epochs (run `fa6537e48bcf`), and the comparison
 on all 242 (run `afeb897d850f`, every epoch `ok`), with its report and examples. The
-Widloski columns are pending the Phase 2 pilot checks.*
+Widloski columns were marked pending the Phase 2 pilot checks until the lead dropped those
+checks (2026-10-28) and the mark (2026-12-06).*
 *Governing rule and cross-cutting decisions: [overview.md](overview.md).*
 
 Depends on [01](01-yu-swr-detector.md) and [02](02-memoryless-sequence.md). Covers how the

@@ -30,8 +30,6 @@ from tests.integration.test_run_inventory_comparison import (  # noqa: F401
     run,
 )
 
-MEMORYLESS_INVENTORIES = {"memoryless", "memoryless_criteria"}
-
 
 def test_a_run_with_no_ok_epoch_gives_empty_tables(tmp_path, monkeypatch):
     settings = json.loads(
@@ -92,12 +90,17 @@ class TestTheReportOnTheRunnersTables:
         assert (report_dir / "report.md").exists()
         assert "## Figures" not in (report_dir / "report.md").read_text()
 
-    def test_every_caption_carries_the_pending_note(self, written):
+    def test_no_table_carries_a_pending_mark(self, written):
+        """The lead dropped the Phase 2 pilot checks (2026-10-28) and the
+        mark with them (2026-12-06): no table, caption or report names them."""
         report_dir = written
 
+        for name in inventory_report.TABLE_CAPTIONS:
+            table = pd.read_csv(report_dir / f"{name}.csv")
+            assert "pending" not in table.columns, name
         for caption in inventory_report.TABLE_CAPTIONS.values():
-            assert inventory_report.PENDING in caption
-        assert inventory_report.PENDING in (report_dir / "report.md").read_text()
+            assert "pilot checks" not in caption
+        assert "pilot checks" not in (report_dir / "report.md").read_text()
 
     def test_failed_epochs_are_listed_and_unrun_ones_counted(self, written):
         report_dir = written
@@ -117,53 +120,6 @@ class TestTheReportOnTheRunnersTables:
         assert epochs.unavailable_detectors[EPOCHS["04_r2"]] == (
             "memoryless; memoryless_criteria"
         )
-        assert epochs.pending[EPOCHS["04_r2"]] == inventory_report.PENDING
-        assert pd.isna(epochs.pending[EPOCHS["02_r1"]])
-
-    def test_the_pending_marks_of_the_cells_and_exclusion_tables(
-        self,
-        run,  # noqa: F811
-        written,
-    ):
-        """Every row's mark follows the rule: a cell row is marked when its own
-        detector or the cell's against set has a memoryless inventory, and a
-        comparison when it holds one, the same on all its rows."""
-        report_dir = written
-        settings = json.loads((run / "manifest.json").read_text())["settings"]
-
-        def expected(detectors) -> str:
-            return (
-                inventory_report.PENDING
-                if MEMORYLESS_INVENTORIES & set(detectors)
-                else ""
-            )
-
-        for level in ("by_session", "by_animal"):
-            cells = pd.read_csv(report_dir / f"cells_{level}.csv")
-            assert len(cells) > 0
-            want = [
-                expected([detector, *settings["cells"][cell]["against"]])
-                for cell, detector in zip(cells.cell, cells.detector, strict=True)
-            ]
-            assert cells.pending.fillna("").tolist() == want, level
-            # both kinds occur, so the comparison is not vacuous
-            assert set(want) == {"", inventory_report.PENDING}
-
-            exclusion = pd.read_csv(report_dir / f"exclusion_{level}.csv")
-            assert set(exclusion.comparison) == set(settings["comparisons"])
-            want = [
-                expected(settings["comparisons"][comparison])
-                for comparison in exclusion.comparison
-            ]
-            assert exclusion.pending.fillna("").tolist() == want, level
-            assert set(want) == {"", inventory_report.PENDING}
-            assert (
-                exclusion.assign(pending=exclusion.pending.fillna(""))
-                .groupby("comparison")
-                .pending.nunique()
-                .eq(1)
-                .all()
-            )
 
     def test_the_criteria_twin_keeps_its_durations_and_its_sequence_cell(
         self,
@@ -196,7 +152,6 @@ class TestTheReportOnTheRunnersTables:
             "memoryless_criteria",
         }
         assert sources.n_unmatched["memoryless_criteria"] == 2
-        assert sources.pending["memoryless_criteria"] == inventory_report.PENDING
 
     def test_the_label_tables_list_the_session_without_memoryless(self, written):
         report_dir = written
@@ -226,8 +181,6 @@ class TestTheReportOnTheRunnersTables:
         memoryless = animal.loc["memoryless"]
         assert memoryless.n_sessions == 1
         assert memoryless.unavailable_sessions == f"{ANIMAL}{DAY}_04_r2"
-        assert memoryless.pending == inventory_report.PENDING
-        assert pd.isna(animal.pending["kay"])
         assert animal.native_note["mua"] and animal.native_note["state_space"]
 
     def test_an_epoch_without_memoryless_reads_unknown_not_unmatched(

@@ -16,9 +16,6 @@ pooling, and the counts and cells tables the events summary reads, are
 ``unknown`` membership or label is counted apart, never as ``unmatched`` or
 ``non-SWR``. Durations, overlap lengths, IoU and component sizes are given as
 distributions of the events or pairs pooled within the animal.
-
-Every row with a ``memoryless`` or ``memoryless_criteria`` inventory carries
-``pending`` = "pending the Phase 2 pilot checks", and every caption says so.
 """
 
 from __future__ import annotations
@@ -44,13 +41,9 @@ from continuum_swr_replay.analysis.detector_comparison.populations import (
     compared_events,
 )
 from continuum_swr_replay.analysis.detector_comparison.report_inputs import (
-    PENDING,
-    PENDING_DETECTORS,
     QUANTILE_COLUMNS,
-    caption_with_pending,
     distribution,
     per_session,
-    with_pending,
 )
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
 
@@ -237,17 +230,17 @@ _TOPICS: Mapping[str, tuple[str, str, str]] = MappingProxyType(
 
 TABLE_CAPTIONS: Mapping[str, str] = MappingProxyType(
     {
-        "epochs": caption_with_pending(
+        "epochs": (
             "Every epoch of the run: ok or failed (with the manifest's reason "
             "or error), and the detectors unavailable in each ok epoch. The "
             "analyzed epochs the run does not hold are counted in report.md."
         ),
-        "unavailable_detectors": caption_with_pending(
+        "unavailable_detectors": (
             "Each session and detector with no observed time, and the reason "
             "its observation table gives."
         ),
         **{
-            f"{topic}_{level}": caption_with_pending(what, detail)
+            f"{topic}_{level}": f"{what} {detail}"
             for topic, (what, by_session, by_animal) in _TOPICS.items()
             for level, detail in (("by_session", by_session), ("by_animal", by_animal))
         },
@@ -260,8 +253,7 @@ def epoch_status(manifest: Mapping) -> pd.DataFrame:
     """Every epoch of the run: its status, reason and unavailable detectors.
 
     A failed epoch's reason is its record's ``reason``, or else its
-    ``error``. ``pending`` is :data:`PENDING` where a memoryless inventory is
-    among the unavailable detectors.
+    ``error``.
     """
     rows = []
     for identifier, record in sorted(manifest["epochs"].items()):
@@ -272,12 +264,10 @@ def epoch_status(manifest: Mapping) -> pd.DataFrame:
                 "status": record["status"],
                 "reason": record.get("reason") or record.get("error", ""),
                 "unavailable_detectors": "; ".join(unavailable),
-                "pending": PENDING if PENDING_DETECTORS & set(unavailable) else "",
             }
         )
     return pd.DataFrame(
-        rows,
-        columns=["epoch_id", "status", "reason", "unavailable_detectors", "pending"],
+        rows, columns=["epoch_id", "status", "reason", "unavailable_detectors"]
     )
 
 
@@ -569,16 +559,13 @@ def report_tables(
 ) -> dict[str, pd.DataFrame]:
     """Every report table, by name, in the order of :data:`TABLE_CAPTIONS`."""
     settings = manifest["settings"]
-    cell_against = {name: cell["against"] for name, cell in settings["cells"].items()}
     pairs_of = ["detector_a", "detector_b"]
     ordered = ["source_detector", "target_detector"]
     by_session = session_tables(manifest, tables)
     availability = by_session["availability"]
     out: dict[str, pd.DataFrame] = {
         "epochs": epoch_status(manifest),
-        "unavailable_detectors": with_pending(
-            per_session(availability[~availability.available]), ["detector"]
-        ),
+        "unavailable_detectors": per_session(availability[~availability.available]),
     }
 
     compared = compared_events(tables["inventory"])
@@ -707,48 +694,11 @@ def report_tables(
             components, keys, ["n_events", "n_detectors", "span_s"], "n_components"
         )
 
-    marks = {
-        "native_durations": {"columns": ["detector"]},
-        "counts": {"columns": ["detector"]},
-        "set_aside": {"columns": ["detector"]},
-        "exclusion": {"groups": {"comparison": settings["comparisons"]}},
-        "directional": {"columns": ordered},
-        "overlap": {"columns": pairs_of},
-        "match_strength": {"columns": ordered},
-        "boundary_offsets": {"columns": ordered},
-        "time_coverage": {"columns": pairs_of},
-        "recount": {"columns": ordered},
-        "cells": {"columns": ["detector"], "groups": {"cell": cell_against}},
-        "swr_matrix": {"columns": ["cohort"]},
-        "paired_labels": {"columns": pairs_of},
-        "definition_disagreement": {"columns": ["cohort"]},
-    }
-    every_detector = PENDING_DETECTORS & set(settings["roster"])
-    for name in list(out):
-        topic = name.rsplit("_by_", 1)[0]
-        if topic in marks:
-            out[name] = with_pending(out[name], **marks[topic])
-        elif topic in {"no_detector_time", "components"}:
-            # no-detector time and the components are over the eight with
-            # memoryless; a component can chain through a memoryless event
-            # whatever its label
-            involved = (
-                settings["no_detector_time"]
-                if topic == "no_detector_time"
-                else every_detector
-            )
-            out[name] = out[name].assign(
-                pending=PENDING if PENDING_DETECTORS & set(involved) else ""
-            )
-    # the listed sessions last, before the pending note
+    # the listed sessions last
     return {
         name: out[name][
-            [
-                c
-                for c in out[name].columns
-                if c not in ("unavailable_sessions", "pending")
-            ]
-            + [c for c in ("unavailable_sessions", "pending") if c in out[name].columns]
+            [c for c in out[name].columns if c != "unavailable_sessions"]
+            + [c for c in ("unavailable_sessions",) if c in out[name].columns]
         ]
         for name in TABLE_CAPTIONS
     }

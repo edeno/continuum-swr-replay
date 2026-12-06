@@ -2231,3 +2231,18 @@ before `c8c33c56a`.
 | `inventory_report.FIGURE_CAPTIONS` (removed) | |
 | `report_inventory_comparison.report_figure_root` (removed); `write_report(run_dir, figure_root)` | `write_report(run_dir)`, which returns the tables written |
 | `report_inputs.label` (removed: only the figures used it) | |
+
+## The pilot-checks mark leaves the inventory comparison report, 2026-12-06
+
+The report marked every row with a memoryless or memoryless_criteria inventory "pending the Phase 2
+pilot checks" in a `pending` column, and closed every caption and `report.md` with a sentence saying
+so. The lead dropped those checks on 2026-10-28 and the mark on 2026-12-06. No other reason filled the
+column, so it leaves every table; every other column is unchanged. No reader of the report's tables
+read the column (`nonlocal_comparison.read_comparison` and `agreement_matrix.read_directional` read
+`n_eligible` and `n_matched`), so a report stored before today, which still holds it, reads the same.
+
+| Old | New |
+|---|---|
+| `report_inputs.PENDING`, `PENDING_DETECTORS`, `PENDING_SENTENCE`, `with_pending` (removed) | |
+| `report_inputs.caption_with_pending` (removed) | the captions in `inventory_report.TABLE_CAPTIONS`, joined as written |
+| the `pending` column of every report table (removed) | |
