@@ -926,13 +926,13 @@ Measure each epoch's non-local detector exposure, and its part inside the well v
 
 Report one event features run: its features per session and per animal.
 
-`distribution`, `epoch_status`, `context_by_session`, `feature_tables`, `missing_by_session`, `never_missing`, `with_spikes_per_row`, `evidence_coverage_by_session`, `rejection_by_session`, `rejection_by_animal`, `memoryless_cohort_by_session`, `comparator_only_events`, `comparator_only_table`, `stratum_labels`, `report_tables`, `draw_figures`, `write_report`, `main`
+`write_report`, `main`
 
 ### `scripts/detector_comparison/report_inventory_comparison.py`
 
 Report one inventory comparison run: its counts per session and per animal.
 
-`epoch_status`, `oriented_pairs`, `match_strength_by_session`, `match_strength_by_animal`, `swr_matrix_by_animal`, `matrix_population`, `paired_labels_by_session`, `definition_disagreement_by_session`, `labels_by_animal`, `report_tables`, `draw_figures`, `write_report`, `main`
+`write_report`, `main`
 
 ### `scripts/detector_comparison/run_event_features.py`
 
