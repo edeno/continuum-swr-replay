@@ -445,6 +445,15 @@ non-local time below it."""
 TICK_LABEL_SHIFT_PT = 1.5
 """How far apart (pt, each) panels h and k move the tick labels of a pair
 whose labels would nearly touch."""
+STRIP_LABEL_SHIFT_PT = 2.5
+"""Panel a: how far left (pt) the ripple, state and speed strips' labels move
+from their place, to clear the speed axis's tick label "50"."""
+THRESHOLD_LABEL_SHIFT_PT = 1.5
+"""Panel a: how far right (pt) the "SWR threshold" label moves, off the
+ripple trace's peak under its first letter."""
+SPREAD_YLABEL_Y = 0.56
+"""Panel i: where the top axis' y label is centered on its axis (axes
+fraction), apart from the end of the bottom axis' label."""
 
 
 # ---------------------------------------------------------------------------
@@ -972,10 +981,12 @@ def draw_overview(
     ripple = ripple.iloc[:, 0] if ripple.ndim > 1 else ripple
     ax_rip.plot(ripple.index - start, ripple.to_numpy(), color="k", lw=0.5)
     ax_rip.axhline(KAY_ZSCORE_THRESHOLD, color=C_SWR, lw=0.5, ls="--")
-    ax_rip.text(
+    threshold = ax_rip.text(
         1.0, KAY_ZSCORE_THRESHOLD, "SWR threshold", transform=ax_rip.get_yaxis_transform(),
         ha="right", va="bottom", fontsize=SMALL_SIZE, color=C_SWR,
     )  # fmt: skip
+    # off the trace's peak at the left of its first letter
+    shift_text(threshold, THRESHOLD_LABEL_SHIFT_PT)
     ax_rip.set_ylim(-2, 8)
     draw_state_stack(ax_st, results, sl, start)
     # the thin strips name one tick each: two labels on a strip touch the
@@ -998,6 +1009,9 @@ def draw_overview(
     ):
         ax.set_ylabel(label, rotation=0, ha="right", va="center")
         ax.yaxis.set_label_coords(x, 0.5)
+    # the strips' labels, right-aligned, clear the speed axis's widest tick label
+    for ax in (ax_rip, ax_st, ax_sp):
+        shift_text(ax.yaxis.label, -STRIP_LABEL_SHIFT_PT)
     for ax in (ax_pos, ax_lane, ax_rip, ax_st, ax_sp):
         ax.set_xlim(0, dur)
     for ax in (ax_pos, ax_lane, ax_rip, ax_st):
@@ -1317,6 +1331,8 @@ def draw_share_by_power(
         transform=blended_transform_factory(ax_spread.transData, ax_spread.transAxes),
     )  # fmt: skip
     shift_text(note, BELOW_NOTE_GAP_PT)
+    # the top axis' label above the end of the bottom axis' label
+    ax_spread.yaxis.label.set_y(SPREAD_YLABEL_Y)
 
 
 def shift_text(text: Text, dx_pt: float) -> None:
@@ -1456,9 +1472,10 @@ def draw_decoder_need(
     # off the top tick label of its axis, which the title overhangs
     shift_text(ax_time.title, 2.5)
     ax_time.set_ylabel(DECODER_YLABEL, y=DECODER_YLABEL_Y)
-    inside, outside = ax_time.get_xticklabels()
-    shift_text(inside, -TICK_LABEL_SHIFT_PT)
-    shift_text(outside, TICK_LABEL_SHIFT_PT)
+    for ax in (ax_time, ax_outside):
+        first, second = ax.get_xticklabels()
+        shift_text(first, -TICK_LABEL_SHIFT_PT)
+        shift_text(second, TICK_LABEL_SHIFT_PT)
     return heading
 
 
