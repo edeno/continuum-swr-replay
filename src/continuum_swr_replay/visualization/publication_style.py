@@ -4,35 +4,45 @@ The type sizes and the matplotlib style every paper figure is drawn with
 (:func:`set_publication_style`), Cell Press's limits on a figure's size, text
 and lines (:func:`check_journal_limits`), the journal's full page width that
 every paper figure is saved at (:data:`FULL_WIDTH_CM`,
-:func:`check_full_width`), the check that no text runs into another and no
-panel into another (:func:`check_placement`), with the drawn extents both
-rest on, and the mark of a draft render (:func:`draw_draft_mark`).
+:func:`check_full_width`), the check that no text comes too close to another
+and no panel runs into another, with a warning of a data line through a
+text's letters (:func:`check_placement`), with the drawn extents and texts it
+rests on, and the mark of a draft render (:func:`draw_draft_mark`).
 """
 
+import re
+import warnings
 from collections.abc import Mapping, Sequence
+from typing import Any, NamedTuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.collections import LineCollection
 from matplotlib.figure import Figure
+from matplotlib.legend import Legend
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import AnchoredOffsetbox, AnnotationBbox
+from matplotlib.path import Path
 from matplotlib.text import Text
-from matplotlib.transforms import Bbox
+from matplotlib.textpath import TextPath
+from matplotlib.transforms import Affine2D, Bbox
 
 __all__ = [
     "check_full_width",
     "check_journal_limits",
     "check_placement",
+    "crowded_texts",
     "draft_note",
     "draw_draft_mark",
     "drawn_extent",
     "drawn_texts",
     "overlapping_panels",
-    "overlapping_texts",
     "saved_extent_in",
     "saved_size_cm",
     "set_publication_style",
+    "texts_on_lines",
+    "TextGap",
     "DRAFT_MARK_COLOR",
     "DRAFT_MARK_GAP_PT",
     "FULL_WIDTH_CM",
@@ -41,8 +51,11 @@ __all__ = [
     "LABEL_SIZE",
     "LINE_WIDTH_LIMITS_PT",
     "MAX_FIGURE_SIZE_CM",
+    "NUMBER_GAP_PT",
+    "PANEL_LETTER_GID",
     "PANEL_LETTER_SIZE",
     "SMALL_SIZE",
+    "TEXT_GAP_PT",
     "TEXT_OVERLAP_PT",
     "TEXT_SIZE_LIMITS_PT",
 ]
@@ -224,72 +237,240 @@ def drawn_texts(fig: Figure) -> list[Text]:
     """The text artists a draw of ``fig`` paints, in drawing order.
 
     Not every text a figure holds is drawn: a tick label whose tick lies outside
-    the view is not. This draws the figure and keeps the texts the renderer is
-    handed.
+    the view is not. This draws the figure and keeps each text whose own draw
+    is called and paints something: visible, not blank, at a finite place. The
+    texts are recorded where ``Text.draw`` runs, not where the renderer is
+    handed a string, because a text with a line break is handed over line by
+    line without its artist.
     """
     renderer = fig.canvas.get_renderer()  # type: ignore[attr-defined]
     drawn: dict[int, Text] = {}
-    draw_text = renderer.draw_text
+    draw = Text.draw
 
-    def record(gc, x, y, s, prop, angle, ismath=False, mtext=None):
-        if mtext is not None and s.strip():
-            drawn.setdefault(id(mtext), mtext)
-        return draw_text(gc, x, y, s, prop, angle, ismath=ismath, mtext=mtext)
+    def record(text: Text, renderer: Any) -> None:
+        draw(text, renderer)
+        if text.get_visible() and text.get_text().strip():
+            if np.all(np.isfinite(text.get_window_extent(renderer).extents)):
+                drawn.setdefault(id(text), text)
 
-    renderer.draw_text = record
+    Text.draw = record  # type: ignore[method-assign]
     try:
         fig.draw(renderer)
     finally:
-        del renderer.draw_text  # the class's method again
+        Text.draw = draw  # type: ignore[method-assign]
     return list(drawn.values())
 
 
-def _text_outline(text: Text) -> np.ndarray:
-    """The four corners of a text's own rectangle, in display pixels.
+def _line_outlines(text: Text) -> list[np.ndarray]:
+    """The four corners of each line's own rectangle, in display pixels.
 
-    An upright text's rectangle is its window extent. A slanted text's extent is
-    the upright box around its slanted rectangle, which reaches well past the
-    letters; the rectangle itself has the text's unrotated size, the extent's
-    center and the text's angle.
+    Each line is the rectangle ``Text.draw`` paints it in (from matplotlib's
+    layout of the text, ``Text._get_layout``): its width, its height with the
+    room below the baseline, turned by the text's angle. The lines of a text
+    together fill its window extent; a slanted text's lines are slanted, not
+    the upright box around them, and the empty corners beside a short line of
+    a text of several lines are no part of it. Corners in the order
+    bottom-left, bottom-right, top-right, top-left of the line.
     """
-    extent = text.get_window_extent()
+    renderer = text.figure.canvas.get_renderer()  # type: ignore[union-attr]
+    _, lines, descent = text._get_layout(renderer)  # type: ignore[attr-defined]
+    x, y = text._get_xy_display()  # type: ignore[attr-defined]
     angle = np.deg2rad(text.get_rotation())
-    width, height = extent.width, extent.height
-    if not np.isclose(np.sin(angle), 0.0):
-        rotation = text.get_rotation()
-        text.set_rotation(0)
-        flat = text.get_window_extent()
-        text.set_rotation(rotation)
-        width, height = flat.width, flat.height
-    elif not np.isclose(np.cos(angle), 1.0):
-        angle = 0.0  # upside down: the same rectangle
-    corners = 0.5 * np.array(
-        [[-width, -height], [width, -height], [width, height], [-width, height]]
-    )
-    turn = np.array([[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]])
-    center = np.array([0.5 * (extent.x0 + extent.x1), 0.5 * (extent.y0 + extent.y1)])
-    return corners @ turn.T + center
+    along = np.array([np.cos(angle), np.sin(angle)])
+    up = np.array([-np.sin(angle), np.cos(angle)])
+    outlines = []
+    for _, (width, height), dx, dy in lines:
+        corner = np.array([x + dx, y + dy]) - descent * up  # bottom left
+        outlines.append(
+            np.array(
+                [
+                    corner,
+                    corner + width * along,
+                    corner + width * along + height * up,
+                    corner + height * up,
+                ]
+            )
+        )
+    return outlines
 
 
-def _rectangles_overlap(first: np.ndarray, second: np.ndarray, by: float) -> bool:
-    """Whether two rectangles (corners, in order) overlap by more than ``by``
-    along every direction: no side of either separates them."""
+def _separations(first: np.ndarray, second: np.ndarray) -> tuple[float, float]:
+    """How far apart two lines' rectangles (:func:`_line_outlines`) lie along
+    their lines and across them, in their units: the widest separation along
+    the normals of the rectangles' ends (along a line of text) and of their
+    tops and bottoms (across the lines); negative when they overlap that way."""
+    along, across = [], []
     for corners in (first, second):
-        for side in np.roll(corners, -1, axis=0) - corners:
+        for k, side in enumerate(np.roll(corners, -1, axis=0) - corners):
             normal = np.array([-side[1], side[0]]) / np.hypot(*side)
             a, b = first @ normal, second @ normal
-            if min(a.max(), b.max()) - max(a.min(), b.min()) <= by:
-                return False
-    return True
+            # sides 0 and 2 run along the line: their normals cross the lines
+            (across if k % 2 == 0 else along).append(
+                max(a.min(), b.min()) - min(a.max(), b.max())
+            )
+    return float(max(along)), float(max(across))
 
 
 TEXT_OVERLAP_PT = 0.5
 """Two texts overlap when their rectangles do by more than this, in points: a
-text's rectangle has a little room around its letters."""
+text's rectangle has a little room around its letters. Texts one above the
+other, and texts laid out together on purpose, are held to this only
+(:func:`crowded_texts`)."""
+TEXT_GAP_PT = 2.0
+"""The least room between two texts side by side on a line, in points
+(:func:`crowded_texts`): about a space between words at the figures' 6 pt
+(1.9 pt in DejaVu Sans, 1.7 pt in Arial). A text's rectangle ends at its
+first and last letters, so two texts closer than a space read as one phrase
+(Figure 2b's titles "No SWR, trajectory" and "No SWR, stationary" did at
+1.8 pt)."""
+NUMBER_GAP_PT = 0.5
+"""The least room between two numbers side by side, such as tick labels, in
+points (:func:`crowded_texts`): a number is read on its own, so it needs no
+space between words, but two numbers that nearly touch read as one
+("0.3×1×")."""
+PANEL_LETTER_GID = "panel letter"
+"""The ``gid`` of a panel letter (``panel_layout.place_letters``), whose
+distance from its panel is set by convention 10."""
 
 
-def overlapping_texts(fig: Figure) -> list[tuple[str, str]]:
-    """Each pair of drawn texts of ``fig`` whose rectangles overlap.
+class TextGap(NamedTuple):
+    """Two drawn texts and the room between their rectangles."""
+
+    first: Text
+    second: Text
+    gap_pt: float
+    """Points; negative when the rectangles overlap."""
+
+
+def _layout_groups(fig: Figure) -> dict[int, int]:
+    """By text, the legend or packed box (an ``OffsetBox`` tree) that lays it
+    out, as one number per legend or box: such a layout spaces its own
+    texts."""
+    groups: dict[int, int] = {}
+    boxes = fig.findobj(
+        lambda a: isinstance(a, (Legend, AnchoredOffsetbox, AnnotationBbox))
+    )
+    for box in boxes:
+        for text in box.findobj(Text):
+            groups.setdefault(id(text), id(box))
+    return groups
+
+
+_NUMBER = re.compile(r"[-\u2212+]?[\d.,]+\s*[%\u00d7]?")
+"""A text that is a number, as a tick label is (``\u2212`` is the minus sign
+matplotlib draws)."""
+
+
+def crowded_texts(fig: Figure, strict: bool = True) -> list[TextGap]:
+    """Each pair of drawn texts of ``fig`` that run into each other.
+
+    Each line of a text is its own rectangle (:func:`_line_outlines`). Two
+    lines side by side (their rectangles overlapping, by more than
+    :data:`TEXT_OVERLAP_PT`, across the lines) need :data:`TEXT_GAP_PT`
+    between them along the line, or they read as one phrase; two numbers (tick
+    labels), which are read one by one, need :data:`NUMBER_GAP_PT`. Lines one above
+    the other need only not overlap (by more than :data:`TEXT_OVERLAP_PT`): a
+    rectangle already holds the room above and below its letters. So do texts
+    that are close on purpose: two texts of one legend or one packed box
+    (``HPacker`` words of one label), and a panel letter (its distance from its
+    panel is convention 10's).
+
+    Parameters
+    ----------
+    fig : matplotlib.figure.Figure
+        The finished figure; it is drawn.
+    strict : bool, optional
+        False: the check before 2026-12-05, for the figures whose labels are
+        not yet apart (Figure 7, Supplementary Figure S2): texts of one line
+        only, held only to not overlapping (by more than
+        :data:`TEXT_OVERLAP_PT`).
+
+    Returns
+    -------
+    gaps : list of TextGap
+        The two texts of each pair, in drawing order, and the least room
+        between two of their lines (along the line for lines side by side).
+    """
+    texts = [text for text in drawn_texts(fig) if strict or "\n" not in text.get_text()]
+    groups = _layout_groups(fig)
+    outlines = [_line_outlines(text) for text in texts]
+    pt = fig.dpi / 72.0
+    # Only texts whose upright boxes come within the gap can be crowded.
+    corners = [np.concatenate(lines) for lines in outlines]
+    low = np.array([c.min(axis=0) for c in corners]).reshape(-1, 2)
+    high = np.array([c.max(axis=0) for c in corners]).reshape(-1, 2)
+    reach = TEXT_GAP_PT * pt
+    near = np.all(
+        (low[:, None] - reach < high[None]) & (low[None] - reach < high[:, None]),
+        axis=-1,
+    )
+    gaps = []
+    for i, j in zip(*np.nonzero(np.triu(near, k=1)), strict=True):
+        first, second = texts[i], texts[j]
+        if (
+            not strict
+            or groups.get(id(first), -1) == groups.get(id(second), -2)
+            or PANEL_LETTER_GID in (first.get_gid(), second.get_gid())
+        ):
+            least = -TEXT_OVERLAP_PT  # close on purpose: only no overlap
+        elif _NUMBER.fullmatch(first.get_text()) and _NUMBER.fullmatch(
+            second.get_text()
+        ):
+            least = NUMBER_GAP_PT
+        else:
+            least = TEXT_GAP_PT
+        crowded = []
+        for a in outlines[i]:
+            for b in outlines[j]:
+                along, across = (s / pt for s in _separations(a, b))
+                if max(along, across) < -TEXT_OVERLAP_PT or (
+                    across < -TEXT_OVERLAP_PT and along < least
+                ):
+                    crowded.append(max(along, across))
+        if crowded:
+            gaps.append(TextGap(first, second, min(crowded)))
+    return gaps
+
+
+def _data_lines(ax: Axes) -> list[Line2D]:
+    """The drawn lines of ``ax`` that are data: lines placed in its data
+    coordinates, not reference lines across the axes (``axhline``,
+    ``axvline``), spines, grid lines or ticks."""
+    return [
+        line
+        for line in ax.lines
+        if line.get_visible()
+        and line.get_linestyle() not in ("None", "", " ")
+        and line.get_transform() == ax.transData
+    ]
+
+
+def _glyphs(text: Text) -> list[Path]:
+    """The outlines of the letters of each line of ``text``, in display
+    pixels, where ``Text.draw`` paints them (``Text._get_layout``)."""
+    renderer = text.figure.canvas.get_renderer()  # type: ignore[union-attr]
+    _, lines, _ = text._get_layout(renderer)  # type: ignore[attr-defined]
+    x, y = text._get_xy_display()  # type: ignore[attr-defined]
+    scale = text.figure.dpi / 72.0  # type: ignore[union-attr]
+    return [
+        Affine2D()
+        .scale(scale)
+        .rotate_deg(text.get_rotation())
+        .translate(x + dx, y + dy)
+        .transform_path(TextPath((0, 0), line, prop=text.get_fontproperties()))
+        for line, _, dx, dy in lines
+        if line.strip()
+    ]
+
+
+def texts_on_lines(fig: Figure) -> list[tuple[Text, Line2D]]:
+    """Each text of an axes (its notes and its legend's entries) whose letters
+    a data line of the same axes (:func:`_data_lines`) crosses, inside the
+    axes' frame, where the line is drawn.
+
+    The line is tested against the outlines of the letters themselves
+    (:func:`_glyphs`), not the text's rectangle, whose room above short
+    letters and below the baseline a curve may pass through untouched.
 
     Parameters
     ----------
@@ -298,19 +479,30 @@ def overlapping_texts(fig: Figure) -> list[tuple[str, str]]:
 
     Returns
     -------
-    pairs : list of (str, str)
-        The two texts of each pair, in drawing order. A slanted text is its own
-        slanted rectangle, not the upright box around it.
+    pairs : list of (Text, Line2D)
     """
-    texts = drawn_texts(fig)
-    outlines = [_text_outline(text) for text in texts]
-    by = TEXT_OVERLAP_PT * fig.dpi / 72.0
-    return [
-        (texts[i].get_text(), texts[j].get_text())
-        for i in range(len(texts))
-        for j in range(i + 1, len(texts))
-        if _rectangles_overlap(outlines[i], outlines[j], by)
-    ]
+    drawn = {id(text) for text in drawn_texts(fig)}
+    pairs = []
+    for ax in fig.axes:
+        paths = [
+            (line, line.get_transform().transform_path(line.get_path()))
+            for line in _data_lines(ax)
+        ]
+        legend = ax.get_legend()
+        texts = [*ax.texts, *(legend.get_texts() if legend is not None else [])]
+        frame = ax.get_window_extent()
+        for text in texts:
+            inside = Bbox.intersection(text.get_window_extent(), frame)
+            if id(text) not in drawn or inside is None:
+                continue
+            glyphs = _glyphs(text)
+            pairs += [
+                (text, line)
+                for line, path in paths
+                if path.intersects_bbox(inside, filled=False)
+                and any(glyph.intersects_path(path, filled=False) for glyph in glyphs)
+            ]
+    return pairs
 
 
 def overlapping_panels(
@@ -340,9 +532,57 @@ def overlapping_panels(
     ]
 
 
-def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
-    """Stop rather than save a figure in which a text runs into another or a
-    panel's drawing into another panel's. The figure is left drawn.
+def _panel_of(text: Text, panels: Mapping[str, Sequence[Axes]]) -> str:
+    """The panel a text belongs to: the one holding the axes that draw it (its
+    tick labels and axis labels included); else the nearest panel letter above
+    and left of it (a letter heads its panel's top left); else the panel whose
+    drawing lies nearest it."""
+    owner = text.axes or next(
+        (
+            ax
+            for ax in text.figure.axes  # type: ignore[union-attr]
+            if any(drawn is text for drawn in ax.findobj(Text))
+        ),
+        None,
+    )
+    for name, axes in panels.items():
+        if owner is not None and owner in axes:
+            return name
+    box = text.get_window_extent()
+    x, y = 0.5 * (box.x0 + box.x1), 0.5 * (box.y0 + box.y1)
+    letters = [
+        (np.hypot(x - letter.x0, letter.y0 - y), other.get_text())
+        for other in text.figure.texts  # type: ignore[union-attr]
+        if other.get_gid() == PANEL_LETTER_GID
+        for letter in [other.get_window_extent()]
+        if letter.x0 <= x and letter.y0 >= y
+    ]
+    if letters:
+        return min(letters)[1]
+
+    def distance(axes: Sequence[Axes]) -> float:
+        drawn = Bbox.union([ax.get_tightbbox() for ax in axes])
+        return float(
+            np.hypot(
+                max(drawn.x0 - x, 0.0, x - drawn.x1),
+                max(drawn.y0 - y, 0.0, y - drawn.y1),
+            )
+        )
+
+    return min(panels, key=lambda name: distance(panels[name]))
+
+
+def check_placement(
+    fig: Figure, panels: Mapping[str, Sequence[Axes]], strict: bool = True
+) -> None:
+    """Stop rather than save a figure in which a text runs into another
+    (:func:`crowded_texts`) or a panel's drawing into another panel's, and
+    warn of each text whose letters a data line of its axes crosses
+    (:func:`texts_on_lines`). The figure is left drawn.
+
+    A line through a label is warned of, not refused: a label inside dense
+    data (Figure 5b's "even") may have no place off every line, and moving it
+    out of the data is a choice of design, not of spacing.
 
     Parameters
     ----------
@@ -350,17 +590,34 @@ def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
         The finished figure.
     panels : Mapping[str, Sequence[Axes]]
         Each panel's name and its axes.
+    strict : bool, optional
+        False keeps the check before 2026-12-05 (``crowded_texts``' ``strict``,
+        no warning of lines), for the figures whose labels are not yet apart.
 
     Raises
     ------
     ValueError
-        Naming each pair of overlapping texts (:func:`overlapping_texts`) and of
-        overlapping panels (:func:`overlapping_panels`).
+        Naming each pair of crowded texts with the panel each belongs to and
+        the room between them (pt), and each pair of overlapping panels
+        (:func:`overlapping_panels`).
+
+    Warns
+    -----
+    UserWarning
+        Naming each text a data line crosses and its panel.
     """
-    problems = [
-        f"the texts {first!r} and {second!r} overlap"
-        for first, second in overlapping_texts(fig)
-    ]
+
+    def where(text: Text) -> str:
+        return f"panel {_panel_of(text, panels)}" if panels else "no panel"
+
+    problems = []
+    for gap in crowded_texts(fig, strict):
+        first, second = where(gap.first), where(gap.second)
+        places = first if first == second else f"{first}, {second}"
+        problems.append(
+            f"the texts {gap.first.get_text()!r} and {gap.second.get_text()!r} "
+            f"({places}) are {gap.gap_pt:.1f} pt apart"
+        )
     problems += [
         f"panels {first} and {second} overlap"
         for first, second in overlapping_panels(fig, panels)
@@ -369,6 +626,16 @@ def check_placement(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:
         raise ValueError(
             "The figure's parts run into each other: " + "; ".join(problems)
         )
+    if strict:
+        crossed = {id(text): text for text, _ in texts_on_lines(fig)}
+        if crossed:
+            warnings.warn(
+                "A data line crosses the letters of: "
+                + "; ".join(
+                    f"{text.get_text()!r} ({where(text)})" for text in crossed.values()
+                ),
+                stacklevel=2,
+            )
 
 
 DRAFT_MARK_GAP_PT = 4.0

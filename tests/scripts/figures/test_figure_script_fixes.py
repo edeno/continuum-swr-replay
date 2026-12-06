@@ -281,7 +281,7 @@ def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offli
     from continuum_swr_replay.visualization import (
         content_along_arms_panels as figure03,
     )
-    from continuum_swr_replay.visualization.publication_style import overlapping_texts
+    from continuum_swr_replay.visualization.publication_style import crowded_texts
 
     graph, edge_order = _spider_track()
     values = pd.Series(
@@ -323,7 +323,7 @@ def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offli
         assert nearest <= np.hypot(
             *(ax.transData.transform((two_widths, 0)) - ax.transData.transform((0, 0)))
         )
-    assert overlapping_texts(fig) == []
+    assert crowded_texts(fig) == []
     plt.close(fig)
 
 
