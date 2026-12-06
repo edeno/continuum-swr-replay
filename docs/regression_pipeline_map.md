@@ -998,7 +998,7 @@ Does each detector's content reproduce in cells it never saw?
 
 Spike-evidence reality analysis for non-SWR non-local events.
 
-`find_sessions`, `main`
+`find_sessions`, `epoch_environment`, `epoch_log_path`, `batch_settings`, `epoch_arguments`, `run_epoch_process`, `score_epoch`, `run_batch`, `main`
 
 ### `scripts/event_evidence/detect_heldout_events.py`
 

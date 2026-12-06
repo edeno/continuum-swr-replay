@@ -54,7 +54,7 @@ Every output folder a paper figure or summary reads, with its writer (under
 | `event_likelihood_advantage/` | `event_evidence/score_event_likelihood_advantage.py` (8.7) | the events summary |
 | `_refresh_<date>/state_evidence/` (pin `STATE_EVIDENCE_RUN`; the split `nl_bouts_by_swr*`) | `event_evidence/run_state_evidence.py`, `split_state_evidence_by_swr.py` (8.8) | `summarize_state_calibration_in_visits.py`; the detection and events summaries |
 | `state_calibration_in_visits/` | `event_evidence/summarize_state_calibration_in_visits.py` (8.8) | S2 a; the events summary |
-| `event_spike_evidence/<epoch>/` | `event_evidence/run_event_spike_evidence.sh`, `analyze_event_spike_evidence.py` (8.9) | `measure_ripple_class_structure.py analyze`; the events summary |
+| `event_spike_evidence/<epoch>/` | `event_evidence/analyze_event_spike_evidence.py --all --jobs N` (8.9) | `measure_ripple_class_structure.py analyze`; the events summary |
 | `example_session/<epoch_id>/` | `decoding/store_example_session.py` (9) | Figure 2 a and b, S3 a |
 | `event_trigger_windows/` | `event_properties/measure_trigger_windows.py` (9) | Figure 2 g, S2 b and j; the events summary |
 | `nonlocal_by_signal/`, `state_by_signal/` | `event_properties/measure_nonlocal_by_signal.py`, `measure_state_by_signal.py` (9) | Figure 2 i, S2 h; the events summary |

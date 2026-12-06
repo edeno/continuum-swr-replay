@@ -2186,3 +2186,14 @@ letter on (e to m became f to n). The lead approved it on 2026-12-06. Branch `su
 | `analysis/constants.BINS_DURATION_MS` (removed: only `figure_panels.py` read it) | |
 | the figure `decoder_validation` of `reported/questions.py` | `S2e` (the moving and the immobile state fractions) |
 | `nonlocal_events.load_data_over_time`, `quality_metrics.calibration_curve_statistics`, `triggered_analysis.compute_triggered_average_curves`, `event_analysis.get_event_durations_ms` (removed, with their tests: only the retired figure called them; the lead, 2026-12-06) | a frame is read with `analyzed_time.read_dot_with_swr_source`; the stored statistics are `quality_metrics.animal_distance_by_local_probability` and `triggered_analysis.stored_triggered_curves` |
+
+## The spike-evidence runner in Python, 2026-12-06
+
+The shell loop over epochs became the script's batch mode (`--jobs N`), with the same
+per-epoch outputs, `.partial/` folder, skip rule and logs, and a manifest gathered from
+per-epoch records:
+
+| Old | New |
+|---|---|
+| `scripts/event_evidence/run_event_spike_evidence.sh NJOBS` (removed) | `scripts/event_evidence/analyze_event_spike_evidence.py --all --jobs NJOBS` |
+| `tests/scripts/event_evidence/test_run_event_spike_evidence_launcher.py` (removed) | the batch's tests in `tests/scripts/event_evidence/test_analyze_event_spike_evidence.py` |
