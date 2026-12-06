@@ -54,6 +54,11 @@ holds the package and its data files (the epoch register) but not the scripts,
 `$CSR_REPOSITORY_ROOT` to one: the summaries, the figures and the code records refer
 to that checkout (`paths.repository_root()`). Code that needs only the data reads
 `$CSR_PROCESSED_DATA_DIR` and runs anywhere.
+One thing needs the editable install: a summary written into `paper/reported/`
+is built by the checkout's own code, whose files and commit it records, so
+`summarize.py` refuses a build whose package code is not the checkout's (the
+lead's decision, 2026-12-06), also for a trial build with `--output-dir`. The
+builders called from a wheel still compute every value.
 
 ### Code Quality Tools
 
