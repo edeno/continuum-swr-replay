@@ -77,7 +77,6 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   - [2026-11-10-questions-and-numbers-design.md](design/2026-11-10-questions-and-numbers-design.md) — one question list with each question's numbers.
   - [2026-11-11-paper-development-plan.md](design/2026-11-11-paper-development-plan.md) — proposed scientific plan for the paper.
   - [2026-11-12-paper-question-outline.md](design/2026-11-12-paper-question-outline.md) — proposed questions and subquestions of the paper.
-  - [2026-11-20-regression-convention-and-figure04.md](design/2026-11-20-regression-convention-and-figure04.md) — one convention for every regression model, the shared fitter, and the plan of Figure 4, with the lead's decisions.
   - [2026-11-24-unit-of-fit.md](design/2026-11-24-unit-of-fit.md) — the unit of the fit of the behavior models: one fit for each recording day and for each animal, a baseline for each session (design C), with the lead's decision and the simulation evidence.
   - [2026-12-05-joint-models-of-replay-and-leaving.md](design/2026-12-05-joint-models-of-replay-and-leaving.md) — a shared-frailty model of replay and leaving, a latent-state model of rate, content, leaving and choice, and models of the sequence of events' content (proposed, not implemented).
   - [regression_fitter.md](design/regression_fitter.md) — the shared regression fitter: its likelihoods, convergence and penalty rules, its cost, and its agreement with mgcv, neurospatial and the current fitters.

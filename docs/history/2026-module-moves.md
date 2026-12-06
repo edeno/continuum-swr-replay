@@ -1077,7 +1077,7 @@ The lead (2026-11-26, 19:15): "no just two". The rate model has two clocks. Path
 
 The lead (2026-11-29, 02:56): "I don't think we have to be arbitrarily setting windows here. We can
 describe the effect and the variability." The record is the thirty-first round of
-`docs/design/2026-11-20-regression-convention-and-figure04.md`. Paths are under
+`docs/design/2026-11-20-regression-convention-and-figure04.md` (removed 2026-12-06; in the git history before `38f03a702`). Paths are under
 `src/continuum_swr_replay/analysis/` unless a path says otherwise.
 
 | Old place | New place | Commit |

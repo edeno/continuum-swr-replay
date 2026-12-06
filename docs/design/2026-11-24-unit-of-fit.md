@@ -6,8 +6,8 @@ Status: implemented
 task-free mechanism is being built** (section 11 has what the simulations and the lead settled after
 sections 1 to 10 were written, and where it and an earlier section disagree, section 11 holds). The implementation plan is
 `.claude/docs/plans/regression-convention/phase-4b-unit-of-fit.md`. The convention this changes is
-[2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-convention-and-figure04.md)
-(the "design" below), sections 4.3 and 4.5 and the fourteenth and seventeenth rounds of its section 9.
+`docs/design/2026-11-20-regression-convention-and-figure04.md`
+(in the git history before `38f03a702`; the "design" below), sections 4.3 and 4.5 and the fourteenth and seventeenth rounds of its section 9.
 
 How to read the labels:
 
@@ -399,7 +399,7 @@ because it shows what the animal unit hides: the variation between days and a tr
 1. Rate: clock curves shared in the unit or per session (the scenario with session-specific curves is
    running, `design_d_trial/rate/followup/`); the rate model at the day unit; the declared penalties of
    the rate clocks at a larger unit. *(Decided 2026-11-25, the twenty-sixth round of
-   `2026-11-20-regression-convention-and-figure04.md`: an arrival curve for each outcome with a window
+   `docs/design/2026-11-20-regression-convention-and-figure04.md`, in the git history before `38f03a702`: an arrival curve for each outcome with a window
    contrast answers the later-onset problem at the animal unit, read over 4 to 10 s (Q2) and 2 to 4 s
    (the onset); the leaving curve shared.)* The formula the lead agreed to there, `outcome + session + s(arrival, by =
    outcome) + s(leaving) + offset(log exposure)`, has the session as an intercept only and no curve by
