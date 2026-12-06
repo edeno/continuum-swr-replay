@@ -53,13 +53,11 @@ def test_the_comparisons_are_the_plans_on_both_bases():
             f"{on('Q-kinds')} against {on('Q-lfp-start')}",
             f"{on('Q-kinds')} against {on('Q-event')}",
             f"{on('Q-kinds')} against {on('Q-lfp')}",
-            *(
-                f"{on(q)} against {on('Q-kinds')}"
-                for q in ("Q-content", "Q-length", "Q-reward")
-            ),
-            *(f"{on('joint')} against {on('joint without ' + q)}" for q in mc.ADJUSTED),
+            *(f"{on(q)} against {on('Q-kinds')}" for q in ("Q-content", "Q-reward")),
         }
-        assert expected <= names
+        # only these: no "joint without one term" model (the lead, 2026-12-03 16:40 PST)
+        steps = set(table.loc[table["reading"] == "step", "name"])
+        assert expected == names - steps
     steps = table[table["reading"] == "step"]
     assert list(steps["name"]) == [f"B{i} against B{i - 1}" for i in range(1, 7)]
     headline = table[table["role"] == "headline rival"]
@@ -68,22 +66,21 @@ def test_the_comparisons_are_the_plans_on_both_bases():
 
 def test_a_comparison_that_is_not_a_rival_is_nested_and_each_rival_is_not():
     for c in mc.COMPARISONS:
-        a = set(mc.model_named(c.model).terms)
-        b = set(mc.model_named(c.against).terms)
+        a = set(mpfc_models.model_of(c.model).terms)
+        b = set(mpfc_models.model_of(c.against).terms)
         if c.reading == "rival":
             assert not b <= a and not a <= b, c.name
         else:
             assert b < a, c.name
 
 
-def test_a_drop_one_model_is_the_joint_model_without_its_questions_own_terms():
-    joint = mpfc_models.MODELS["joint"]
-    for q, model in mc.DROP_ONE.items():
-        own = set(mpfc_models.MODELS[q].terms) - set(
-            mpfc_models.MODELS[mpfc_models.MODELS[q].parent].terms
-        )
-        assert set(model.terms) == set(joint.terms) - own
-        assert mpfc_models.OWN_KEY in model.terms
+def test_the_compared_models_are_the_tables_and_its_variants():
+    """No comparison-only model is left (the lead, 2026-12-03 16:40 PST): every compared model is a
+    model of the table or a variant, and neither the joint model nor the
+    matched-count control is compared."""
+    names = [m.name for m in mc.compared_models()]
+    assert set(names) <= set(mpfc_models.ALL_MODELS)
+    assert not {"joint", "joint on B0", mpfc_models.MATCHED} & set(names)
 
 
 # --- The folds -------------------------------------------------------------------------
@@ -313,7 +310,7 @@ def test_the_held_out_design_has_the_training_rows_constants():
     X = mpfc_design.design_at(design, train, held_rows)
     # a weighted kernel is centered at the training events' mean, not the
     # held-out rows' or the day's
-    key = mpfc_models.kernel_key("E_swr", "len")
+    key = mpfc_models.kernel_key("E_swr", "trunk_oth")
     events = day.events["E_swr"]
     in_train = set(zip(train.rows["epoch"], train.rows[sf.UNIT], strict=True))
     mask = np.array(
@@ -322,11 +319,13 @@ def test_the_held_out_design_has_the_training_rows_constants():
             for e, v in zip(events["epoch"], events[sf.UNIT], strict=True)
         ]
     )
-    mean = float(events.loc[mask, "len"].mean())
-    assert design.kernel_counts["k(E_swr:len)"]["weight_mean"] == pytest.approx(mean)
-    assert mean != pytest.approx(float(events["len"].mean()))
+    mean = float(events.loc[mask, "trunk_oth"].mean())
+    assert design.kernel_counts["k(E_swr:trunk_oth)"]["weight_mean"] == pytest.approx(
+        mean
+    )
+    assert mean != pytest.approx(float(events["trunk_oth"].mean()))
     by_hand = mpfc_design.kernel_columns(
-        held_rows, events, mpfc_models.KernelTerm("E_swr", "len"), mean
+        held_rows, events, mpfc_models.KernelTerm("E_swr", "trunk_oth"), mean
     )
     np.testing.assert_allclose(
         X[:, design.term_columns[key]], by_hand.values, atol=1e-12
