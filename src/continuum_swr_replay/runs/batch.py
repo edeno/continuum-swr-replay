@@ -8,7 +8,11 @@ Two drivers share the pieces here:
   per epoch, each record yielded as it finishes, so the caller alone writes
   the run's manifest), which keeps it through :class:`RunManifest`: resumed
   from an earlier run in the same folder only under the same settings, the
-  records of epochs to redo dropped first, and rewritten after each epoch.
+  records of epochs to redo dropped first, and rewritten after each epoch
+  (:func:`record_epochs`). :func:`run_epochs_on_cluster` is that whole loop,
+  from the epochs to redo to the exit, for the runners whose epochs each run
+  as a logged task (:func:`run_epoch_task`); a runner keeps its own rule of
+  what fails the run.
 
 A task logs to its own file (:func:`setup_logger`, :func:`run_epoch_logged`)
 and closes the NWB files Spyglass opened for it (:func:`release_nwb_files`).
@@ -46,11 +50,13 @@ __all__ = [
     "cuda_cluster_class",
     "lost_epoch_record",
     "raise_open_file_limit",
+    "record_epochs",
     "release_nwb_files",
     "run_batch",
     "run_epoch_logged",
     "run_epoch_task",
     "run_epochs",
+    "run_epochs_on_cluster",
     "run_lock",
     "setup_logger",
 ]
@@ -624,6 +630,119 @@ class RunManifest:
     def write(self) -> None:
         """Write the header, then ``epochs``, as strict JSON, atomically."""
         write_json(self.path, {**self.header, "epochs": self.records}, indent=2)
+
+
+def record_epochs(
+    manifest: RunManifest,
+    records: Iterable[tuple[str, dict]],
+    n_to_run: int,
+    *,
+    describe: Callable[[dict], str],
+    failed: Callable[[dict], bool],
+) -> None:
+    """Keep each epoch's record in the run's manifest as it arrives, then exit
+    with an error if an epoch failed.
+
+    Each record is printed (``[k/n_to_run] epoch_id: describe(record)``) and
+    the manifest written after it; then ``manifest -> path``.
+
+    Parameters
+    ----------
+    manifest : RunManifest
+        The run's manifest, already resumed and written.
+    records : iterable of (str, dict)
+        Each epoch's id and record, as the epochs finish (:func:`run_epochs`, or
+        a serial loop).
+    n_to_run : int
+        The number of epochs run, for the printed count.
+    describe : Callable
+        The record's one-line summary.
+    failed : Callable
+        Whether a record fails the run: the runner's rule, such as a ``status``
+        of ``"failed"`` (a ``"partial"`` one passes) or any ``status`` but
+        ``"ok"``.
+    """
+    failed_epochs = []
+    for number, (identifier, record) in enumerate(records, start=1):
+        manifest.records[identifier] = record
+        print(f"[{number}/{n_to_run}] {identifier}: {describe(record)}", flush=True)
+        if failed(record):
+            failed_epochs.append(identifier)
+        manifest.write()
+    print(f"manifest -> {manifest.path}", flush=True)
+    if failed_epochs:
+        sys.exit(
+            f"{len(failed_epochs)} epochs failed: {', '.join(failed_epochs)}; "
+            f"see {manifest.path}"
+        )
+
+
+def run_epochs_on_cluster(
+    manifest: RunManifest,
+    epochs: Mapping[str, tuple[str, str]],
+    *,
+    overwrite: bool,
+    n_workers: int,
+    cluster_factory: Callable[[], Any],
+    task: Callable[..., dict],
+    run_epoch_kwargs: dict,
+    log_tag: str,
+    key_prefix: str,
+    describe: Callable[[dict], str],
+    failed: Callable[[dict], bool],
+) -> None:
+    """Run the epochs of ``epochs`` not yet written on a dask cluster, one task
+    each, keeping their records in the run's manifest (:func:`record_epochs`).
+
+    The epochs with an ``ok`` record are kept unless ``overwrite``
+    (:meth:`RunManifest.to_redo`), and the manifest is written before any
+    epoch runs. Each task is ``task(nwb_file_name, epoch_name,
+    run_epoch_kwargs, log_directory)`` (:func:`run_epoch_task`), logging to
+    ``logs/<epoch_id>_<log_tag>.log`` under the working directory.
+
+    Parameters
+    ----------
+    manifest : RunManifest
+        The run's manifest, resumed (:meth:`RunManifest.resume`).
+    epochs : Mapping[str, tuple[str, str]]
+        Each epoch's id and its ``(nwb_file_name, epoch_name)``, in run order.
+    overwrite : bool
+        Run the epochs already written too.
+    n_workers : int
+        The cluster's worker processes, for the printed line.
+    cluster_factory : Callable
+        Makes the cluster (:func:`run_epochs`).
+    task : Callable
+        One epoch's dask task.
+    run_epoch_kwargs : dict
+        Every task's keyword arguments of the runner's ``run_epoch``.
+    log_tag : str
+        The suffix of each epoch's log file.
+    key_prefix : str
+        The dask key prefix of each task (:func:`run_epochs`).
+    describe, failed : Callable
+        As :func:`record_epochs`.
+    """
+    to_run = manifest.to_redo(epochs, overwrite)
+    manifest.write()
+    log_directory = Path.cwd() / "logs"
+    log_file = log_directory / f"<epoch_id>_{log_tag}.log"
+    print(
+        f"{len(to_run)} epochs to run on {n_workers} worker processes, each "
+        f"logging to {log_file}",
+        flush=True,
+    )
+    tasks = {
+        identifier: (*epochs[identifier], run_epoch_kwargs, log_directory)
+        for identifier in to_run
+    }
+    record_epochs(
+        manifest,
+        run_epochs(tasks, task, cluster_factory, key_prefix=key_prefix),
+        len(to_run),
+        describe=describe,
+        failed=failed,
+    )
 
 
 @contextmanager

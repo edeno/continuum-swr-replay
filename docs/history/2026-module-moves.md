@@ -2025,3 +2025,21 @@ readers movable, and `reported/inputs.py` was removed:
 | `reported/inputs.py` (removed: emptied) | |
 | `tests/reported/test_reported_inputs_draft.py` | `tests/analysis/event_properties/test_epoch_measurements.py` |
 | `tests/reported/events/test_reported_events_staleness.py`: the test of `output_staleness`'s order | `tests/analysis/event_definition/test_cohort_selection.py` |
+
+## The runners' manifest loop in one place, 2026-12-06
+
+An outside review found the per-epoch runners repeating one skeleton. Four runners that keep one `manifest.json` of
+per-epoch records (`scripts/detection/run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`,
+`scripts/detector_comparison/run_event_features.py`) each held the same 40 to 50 lines, from the epochs to redo to the
+exit, and `scripts/detector_comparison/run_inventory_comparison.py` the same record loop, serial. The loop is now
+`runs/batch.py`'s `run_epochs_on_cluster` (the epochs to redo, the first write, the tasks on the cluster) and
+`record_epochs` (each record kept, printed and written as it arrives, then the exit naming the failed epochs). What
+differed is an argument: each runner passes its rule of what fails the run (a `"failed"` status for the SWR, Carey and
+artifact runners, whose SWR `"partial"` epoch passes; any status but `"ok"` for the event features and the inventory
+comparison), its log tag and its dask key prefix. The manifests, the files written, the printed lines, the exit codes
+and the command lines are unchanged. Branch `runner-skeletons`.
+
+| Old place | New place |
+|---|---|
+| the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
+| the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |

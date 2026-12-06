@@ -1492,6 +1492,29 @@ def test_a_failed_epoch_is_recorded_and_the_rest_run(
         assert (tmp_path / "logs" / f"{identifier}_swr.log").exists()
 
 
+def test_a_partial_epoch_does_not_fail_the_run(
+    tmp_path, monkeypatch, in_tmp_path, in_process_cluster
+):
+    """Only a ``failed`` record fails the run: an epoch one detector of which
+    failed is ``partial``, recorded, and the run exits cleanly."""
+    monkeypatch.setattr(
+        runner,
+        "epochs_to_run",
+        lambda pending_only=False: _epoch_info((NWB_FILE_NAME, EPOCH_NAME)),
+    )
+    monkeypatch.setattr(
+        swr_detectors,
+        "Karlsson_ripple_detector",
+        _raise(RuntimeError("simulated Karlsson failure")),
+    )
+    _with_fakes(monkeypatch)
+
+    manifest = _cli(tmp_path)
+
+    identifier = swr_source.swr_epoch_id(NWB_FILE_NAME, EPOCH_NAME)
+    assert manifest["epochs"][identifier]["status"] == "partial"
+
+
 def test_the_run_takes_its_epochs_from_the_epoch_register(
     tmp_path, monkeypatch, in_tmp_path, in_process_cluster
 ):

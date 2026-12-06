@@ -145,7 +145,7 @@ from continuum_swr_replay.runs.batch import (  # noqa: E402
     RunManifest,
     raise_open_file_limit,
     run_epoch_logged,
-    run_epochs,
+    run_epochs_on_cluster,
     run_lock,
 )
 from continuum_swr_replay.runs.cli import (  # noqa: E402
@@ -475,59 +475,37 @@ def run(args: argparse.Namespace, provenance: dict, output_dir: Path) -> None:
         },
         hint="Commit, and run under the new commit.",
     )
-    to_run = [
-        (key.nwb_file_name, key.epoch_name)
-        for key in map(parse_epoch_identifier, manifest.to_redo(epochs, args.overwrite))
-    ]
-    manifest.write()
-    print(
-        f"{len(to_run)} epochs to run on {args.n_workers} worker processes, each "
-        f"logging to {Path.cwd() / 'logs' / '<epoch_id>_event_features.log'}",
-        flush=True,
-    )
-
-    cluster_factory = functools.partial(
-        LocalCluster, n_workers=args.n_workers, processes=True, threads_per_worker=1
-    )
-    run_epoch_kwargs = {
-        "output_dir": output_dir,
-        "inventory_dir": inventory_dir,
-        "memoryless_dir": memoryless_dir,
-        "decode_sha256": {
-            identifier: inventory["epochs"][identifier]["decode"]["sha256"]
-            for identifier in ok_epochs(inventory)
-        },
-        "stop_table": table_path("stop_table"),
-        "provenance": provenance,
-    }
-    failed = []
     # the workers only return records: this process alone writes the manifest
-    log_directory = Path.cwd() / "logs"
-    tasks = {
-        swr_source.swr_epoch_id(nwb_file_name, epoch_name): (
-            nwb_file_name,
-            epoch_name,
-            run_epoch_kwargs,
-            log_directory,
-        )
-        for nwb_file_name, epoch_name in to_run
-    }
-    for number, (identifier, record) in enumerate(
-        run_epochs(
-            tasks, _run_epoch_logged, cluster_factory, key_prefix="event-features"
+    run_epochs_on_cluster(
+        manifest,
+        {
+            identifier: (key.nwb_file_name, key.epoch_name)
+            for identifier, key in zip(
+                epochs, map(parse_epoch_identifier, epochs), strict=True
+            )
+        },
+        overwrite=args.overwrite,
+        n_workers=args.n_workers,
+        cluster_factory=functools.partial(
+            LocalCluster, n_workers=args.n_workers, processes=True, threads_per_worker=1
         ),
-        start=1,
-    ):
-        manifest.records[identifier] = record
-        print(f"[{number}/{len(to_run)}] {identifier}: {summary(record)}", flush=True)
-        if record["status"] != "ok":
-            failed.append(identifier)
-        manifest.write()
-    print(f"manifest -> {manifest_path}", flush=True)
-    if failed:
-        sys.exit(
-            f"{len(failed)} epochs failed: {', '.join(failed)}; see {manifest_path}"
-        )
+        task=_run_epoch_logged,
+        run_epoch_kwargs={
+            "output_dir": output_dir,
+            "inventory_dir": inventory_dir,
+            "memoryless_dir": memoryless_dir,
+            "decode_sha256": {
+                identifier: inventory["epochs"][identifier]["decode"]["sha256"]
+                for identifier in ok_epochs(inventory)
+            },
+            "stop_table": table_path("stop_table"),
+            "provenance": provenance,
+        },
+        log_tag="event_features",
+        key_prefix="event-features",
+        describe=summary,
+        failed=lambda record: record["status"] != "ok",
+    )
 
 
 if __name__ == "__main__":
