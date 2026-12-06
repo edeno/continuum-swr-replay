@@ -53,8 +53,9 @@ whose clock has no value is in no cell and is counted
 (``events_without_clock``). Nothing is dropped.
 
 The same table is read over the event's length (:data:`LENGTH`): its
-duration, end less start, in equal cells on a linear axis
-(:data:`LENGTH_CELLS`; the event rule's shortest event is 7 samples, 12 ms),
+duration, the number of its samples times the sample interval (the event
+table's ``event_duration_s``), in equal cells on a linear axis
+(:data:`LENGTH_CELLS`; the event rule's shortest event is 7 samples, 14 ms),
 with an open cell beyond the last. It shows how an event's content
 changes with its length, beside the length terms of the content series'
 ``:len`` variants, with nothing modeled.
@@ -139,13 +140,13 @@ ARM_CLASSES: tuple[str, ...] = (
 #: The axes: name -> the clock column (``series_form.CLOCK_BASES``).
 AXES: dict[str, str] = {"arrival": cs.ARRIVAL, "leaving": cs.LEAVING}
 
-#: The event's length axis (module docstring), its column (s, end less start)
-#: and its cells: the range's end and the cells' width (s), equal cells on a
+#: The event's length axis (module docstring), its column (s, the event's
+#: duration, ``content_cohort.EVENT_DURATION``) and its cells: the range's end and the cells' width (s), equal cells on a
 #: linear axis from 0 (``series_form.even_cells``), the last cell open. The
 #: lead, 2026-12-02 ("show me everything linear"); past 0.4 s an animal has
 #: a few events of a kind or none in a cell of 25 ms.
 LENGTH = "length"
-EVENT_DURATION = "event_duration_s"
+EVENT_DURATION = cc.EVENT_DURATION
 LENGTH_CELLS: tuple[float, float] = (0.4, 0.025)
 #: The width (s) of the wider cells of the time since arrival, for the
 #: comparison of rewarded and unrewarded visits (S5o; the rates stage's
@@ -270,8 +271,7 @@ def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataF
             cs.CUR,
             cs.KIND,
             share,
-            cs.EVENT_START,
-            cs.EVENT_END,
+            EVENT_DURATION,
             *AXES.values(),
         ],
         "the content rows",
@@ -308,9 +308,7 @@ def event_class_shares(rows: pd.DataFrame, share: str = cs.RESPONSE) -> pd.DataF
             cs.VISIT: current[cs.VISIT].to_numpy(),
             "kind": current[cs.KIND].astype(str).to_numpy(),
             **{c: current[c].to_numpy(dtype=float) for c in AXES.values()},
-            EVENT_DURATION: (current[cs.EVENT_END] - current[cs.EVENT_START]).to_numpy(
-                dtype=float
-            ),
+            EVENT_DURATION: current[EVENT_DURATION].to_numpy(dtype=float),
             "state": sf.state_index(current),
         }
     )

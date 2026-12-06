@@ -41,6 +41,14 @@ so far are drafts, and no value from them is a reported number.
   kind, and of the other kind, in the same well visit put on the arm (lagged outcomes: in a simulated run they
   are made from the drawn shares). It is not in the base or in `joint`; the summarize stage puts every reading
   of `joint` beside the same reading of `joint:prev`.
+- An event's end is its last sample, the event table's `event_end_s` (`content_cohort.EVENT_END`), and its
+  duration the number of its samples times the sample interval, the table's `event_duration_s`
+  (`content_cohort.EVENT_DURATION`, which `len` and the plain shares' length read). The time since the previous
+  event (`prev_self_lag_s`, `prev_other_lag_s`, recorded, not modeled; the cells of `successive_overlap`) runs
+  from the previous event's last sample to this event's first sample, the rate series' lag from an event's end
+  (`lag_from_end_s`). Until 2026-12-06 the rows' end was the start plus the duration, one sample (2 ms) after
+  the last sample, so these times were 2 ms shorter than the rate series' for the same pair; the pinned run's
+  rows were made that way.
 - The recency curve acts on the visited other leaf arms only (decision C11): `s(log(since_visit), by = visited:oth)`.
   An arm never visited in the session has no recency (the covariate holds a stand-in there, which no model
   reads); its level is the familiarity curve's.

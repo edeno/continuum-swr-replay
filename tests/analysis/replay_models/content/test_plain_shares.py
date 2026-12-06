@@ -10,6 +10,7 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 
 def test_the_classes_when_the_previous_well_is_in_the_current_patch():
@@ -65,7 +66,8 @@ def _event(
     event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded, length=0.05
 ):
     """Nine rows of one event (the content series' columns the table reads),
-    ``length`` s long."""
+    ``length`` s long (its duration; its end is its last sample, one sample
+    interval before its start plus its duration)."""
     roles = []
     for arm in ALL_ARMS:
         if arm == current:
@@ -87,7 +89,8 @@ def _event(
             cs.ARRIVAL: t_arr,
             cs.LEAVING: t_leave,
             cs.EVENT_START: 100.0 * visit + t_arr,
-            cs.EVENT_END: 100.0 * visit + t_arr + length,
+            cs.EVENT_END: 100.0 * visit + t_arr + length - DECODE_SAMPLE_S,
+            cc.EVENT_DURATION: length,
             cc.REWARD: float(rew),
             cc.VISIT_REWARDED: float(rewarded),
             cs.KIND: "No SWR",
@@ -282,6 +285,16 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     row = table[(table["state"] == "unrewarded") & (table["events"] == 2)].iloc[0]
     assert np.isnan(row["share_previous"])
     np.testing.assert_allclose(row["share_current"], 0.5)
+
+
+def test_a_one_sample_event_lasts_one_sample_interval():
+    """The length is the event's duration (the table's ``event_duration_s``),
+    not its end less its start: a one-sample event ends where it starts."""
+    one = np.eye(9)
+    rows = _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=DECODE_SAMPLE_S)
+    np.testing.assert_array_equal(rows[cs.EVENT_END], rows[cs.EVENT_START])
+    events = ps.event_class_shares(rows)
+    np.testing.assert_array_equal(events[ps.EVENT_DURATION], [DECODE_SAMPLE_S])
 
 
 def test_the_length_axis_reads_each_events_duration_in_equal_linear_cells():

@@ -1582,3 +1582,22 @@ start with `scripts/` or `tests/`. Branch `runner-state-evidence`.
 `bump`, `summed_kernel`, `with_counts`, `lead_in`, `spikeless_lead_in`, `close_visits`, `STEP`, `DAY`,
 `EPOCHS`). `scripts/checks/compare_mpfc_series_to_mgcv.py` imported it from `tests`, so the script ran
 only from the repository root; the tests and the script now import it from the package.
+
+## The content rows' event end is the last sample, 2026-12-06
+
+The lead, 2026-12-06: "Make event end last sample". `content_cohort.EVENT_END` (`event_end_s`) on the content
+rows was `event_start_s + event_duration_s`, one sample interval (2 ms) after the event's last sample; it is now
+the event table's `event_end_s`, the last sample, as everywhere else. The duration is carried on the rows as
+`content_cohort.EVENT_DURATION` (the table's `event_duration_s`, the number of samples times the sample
+interval).
+
+| Old place | New place |
+| --- | --- |
+| `content_cohort.content_rows`: `EVENT_END` = start + duration | the table's `event_end_s` (2 ms earlier) |
+| `plain_shares.event_class_shares`: the length `EVENT_END - EVENT_START` | the rows' `content_cohort.EVENT_DURATION` (unchanged in value) |
+| `content_series.previous_event_shares`: `prev_*_lag_s` from start + duration | from the last sample (2 ms longer, the rate series' `lag_from_end_s`) |
+| `content_series_checks.successive_overlap`: the gap from start + duration | from the last sample (2 ms longer) |
+
+The mPFC series builds its non-local event sets from the content rows (`mpfc_rows.nonlocal_event_sets`), so
+their `event_end_s` moves too (see the report of the change). Runs made before this change (the pinned
+`paths.CONTENT_SERIES_RUN`) hold rows with the old end and no `event_duration_s` column.
