@@ -19,7 +19,7 @@ it calls.
 | `detection.json` | `e9ee120827fe` | yes | 172 | 0 |
 | `events.json` | `89d875d18891` | yes | 1787 | 52 |
 | `behavior.json` | `ec5b4889e799` | yes | 1267 | 0 |
-| `mpfc.json` | `1ef459445a45` | yes | 64 | 0 |
+| `mpfc.json` | `c6f558f0ea3e` | yes | 64 | 0 |
 
 ## Part 0: introduction
 
@@ -4608,6 +4608,6 @@ without being called, is not listed.
 | `behavior.observed_share_values` | `reported/behavior/content_series.py` | `analysis.replay_models.content.plain_shares.class_share_in_cell`, `analysis.replay_models.content.plain_shares.even_class_share`, `analysis.replay_models.content.plain_shares.merge_drawn_first_cells`, `analysis.replay_models.content.plain_shares.stacked_class_shares` |  |
 | `behavior.observed_values` | `reported/behavior/rate.py` | `analysis.replay_models.rate.plain_rates.cell_rate_ratios`, `analysis.replay_models.rate.plain_rates.visits_at_risk_shares`, `analysis.replay_models.rate.plain_rates.window_rates`, `analysis.replay_models.series_readings.curve_peak` |  |
 | `behavior.ratio_values` | `reported/behavior/rate.py` | `analysis.replay_models.series_readings.as_ratio`, `analysis.replay_models.series_readings.curve_peak` |  |
-| `mpfc.heldout_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_io.heldout_comparison`, `analysis.replay_models.series_readings.as_ratio` |  |
-| `mpfc.share_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_statistics.weighted_term` |  |
-| `mpfc.similarity_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.mpfc_series_statistics.kind_similarity_by_day`, `analysis.replay_models.mpfc.mpfc_series_statistics.peak_time_histogram`, `analysis.replay_models.mpfc.mpfc_series_statistics.responding_cells`, `analysis.replay_models.mpfc.mpfc_series_statistics.values_over_animals` |  |
+| `mpfc.heldout_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.io.heldout_comparison`, `analysis.replay_models.series_readings.as_ratio` |  |
+| `mpfc.share_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.summaries.weighted_term` |  |
+| `mpfc.similarity_values` | `reported/mpfc/series.py` | `analysis.replay_models.mpfc.summaries.kind_similarity_by_day`, `analysis.replay_models.mpfc.summaries.peak_time_histogram`, `analysis.replay_models.mpfc.summaries.responding_cells`, `analysis.replay_models.mpfc.summaries.values_over_animals` |  |
