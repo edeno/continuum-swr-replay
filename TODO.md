@@ -19,7 +19,7 @@ Work that is deferred on purpose. Each item says when it should be done.
   a main figure, or a place as panels in a main figure's supplement, before it
   enters the paper: in `reported/questions.py`, `decoder_validation`
   (`scripts/figures/generate_supp_decoder_validation.py`).
-  *When:* before any of them enters the paper.
+  *When:* before it enters the paper.
 
 - [ ] **Panel letters are written in four places.** The supplement's letters follow
   from its layout (`LAYOUT`), but they are also written in the question list
