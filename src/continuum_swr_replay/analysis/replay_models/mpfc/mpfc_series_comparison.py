@@ -914,7 +914,7 @@ def heldout_scores(
         The day's start of the folds' rotation (:func:`day_folds`).
     fit_settings : mapping, optional
         ``fit_day``'s ``choice``, ``search`` and ``finish`` (a run's plan's,
-        ``_mpfc_run.fit_settings``) of the folds' REML fits and of the
+        ``mpfc_series_family.fit_settings``) of the folds' REML fits and of the
         full-day fits fitted here; :data:`FIT_SETTINGS` when None.
     folds : sequence of int, optional
         Fit and score only these folds (each of ``0 .. n_folds - 1``); every
