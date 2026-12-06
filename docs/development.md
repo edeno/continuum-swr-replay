@@ -40,6 +40,9 @@ make sync-dev   # the locked environment (uv.lock) with the development tools
 make check      # what CI runs: format check, lint, the full test suite
 ```
 
+`make check` and `make check-fast` (the same without the tests marked `slow`, as CI's fast
+job) run the tests in parallel with `pytest -n auto --dist loadfile`.
+
 `make help` lists every target. `make sync` installs the analysis environment
 without the development tools; the GPU build is `uv sync --frozen --inexact --extra gpu`
 (Linux only). Commands run inside the environment with `uv run --frozen`, which
