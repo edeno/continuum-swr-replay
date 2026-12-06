@@ -46,7 +46,7 @@ from continuum_swr_replay.analysis.event_properties.event_speed import (
 )
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.results import open_results
-from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 from continuum_swr_replay.paths import (
     EVENT_SPEED_DIR,
     STATE_SPACE_FEATURES_RUN,
@@ -121,7 +121,7 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame]) -> pd.DataFrame:
             dot["map_estimate"].to_numpy(dtype=np.float64)[rows],
             continuous,
             environment,
-            1 / SAMPLING_FREQUENCY,
+            DECODE_SAMPLE_S,
         )
     except ValueError as error:
         raise ValueError(f"{identifier}: {error}") from error

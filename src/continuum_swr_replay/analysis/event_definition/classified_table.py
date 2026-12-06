@@ -62,9 +62,9 @@ from continuum_swr_replay.intervals import (
     strict_overlap_matrix,
 )
 from continuum_swr_replay.parameters import (
+    DECODE_SAMPLE_S,
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
-    SAMPLING_FREQUENCY,
 )
 from continuum_swr_replay.tables.event_ids import hash_event_id, validate_event_ids
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS_DAY
@@ -271,9 +271,7 @@ def build_classified_nonlocal_event_table(
                     "non_local_event": int(ev_id),
                     "event_start": float(times[0]),
                     "event_end": float(times[-1]),
-                    "event_duration": float(
-                        times[-1] - times[0] + 1.0 / SAMPLING_FREQUENCY
-                    ),
+                    "event_duration": float(times[-1] - times[0] + DECODE_SAMPLE_S),
                     "event_midpoint_time": float(times[len(times) // 2]),
                     "animal_max_speed_cm_s": float(speed.max()),
                     "animal_mean_speed_cm_s": float(speed.mean()),

@@ -27,7 +27,7 @@ from continuum_swr_replay.analysis.event_properties.event_analysis import (
 from continuum_swr_replay.analysis.shared_statistics import animal_medians
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import overlaps_intervals
-from continuum_swr_replay.parameters import SAMPLING_FREQUENCY
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S, SAMPLING_FREQUENCY
 
 logger = logging.getLogger(__name__)
 
@@ -779,7 +779,7 @@ def _stored(
         mine[lags].to_numpy(),
         mine["animal"].to_numpy(),
         epoch_labels(mine["session_date"], mine["epoch"]),
-        offsets * (1 / SAMPLING_FREQUENCY),
+        offsets * DECODE_SAMPLE_S,
     )
 
 
