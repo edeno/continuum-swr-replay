@@ -1341,6 +1341,20 @@ rate cohorts name there.
 | `scripts/replay_models/content/read_content_series.py`: `event_shares`, `rate_tables`, `session_bins`, `bins_source`, `rates_piece`, `RATE_SUMMARIES`, `rate_summaries`, `summaries` | `content/content_series_family.py` | 3fe606599 |
 | `tests/analysis/replay_models/rate/test_content_weighted_rates.py` | `tests/analysis/replay_models/content/test_content_weighted_rates.py` | 3fe606599 |
 
+## The content cohort's shared parts leave `content/`, 2026-12-05
+
+The mPFC series builds an mPFC day's events from the content series' cohort rows, and `mpfc/` may
+not import `content/`. The parts of the content cohort that need no model moved to the top of
+`analysis/replay_models/`, as the rate design's cohort step did (`visit_cohort.py`). Paths are under
+`src/continuum_swr_replay/analysis/replay_models/` unless they start with `tests/`. Branch
+`content-cohort`. No body changed. `content_rows` stays in `content/content_series.py` for now: it
+reads `BELIEF_SLOPES`, a table of the models' term keys, for the columns of the two belief slopes.
+
+| Old place | New place |
+|---|---|
+| `content/content_series.py`: `ContentCohort`, `session_rows`, `leave_out_not_at_risk`, `NOT_AT_RISK_LEFT_OUT`, `reference_log_duration` (and `_median_log_duration`), the columns `UNIT`, `KIND`, `EVENT_START` | `content_cohort.py`, the same names (`content_series` imports `ContentCohort`, `leave_out_not_at_risk`, `_median_log_duration` and the three columns) |
+| `tests/analysis/replay_models/content/test_content_series_rows.py`: the three cases of `leave_out_not_at_risk` and `test_session_rows_split_by_session_in_sorted_order` | `tests/analysis/replay_models/test_content_cohort.py` |
+
 ## The detection comparison's colors join the palettes, 2026-12-05
 
 `visualization/inventory_examples.py` held only two colors and `detector_color`; they moved into

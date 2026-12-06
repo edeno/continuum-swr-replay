@@ -7,6 +7,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.visit_design import TIME_TOLERANCE_S
@@ -79,7 +80,7 @@ def test_an_event_on_a_stops_first_sample_is_left_out_and_counted():
     assert starts["SWR"][KEY].empty
     for kind in ("SWR", "No SWR"):
         rows = cohort.kind_rows(kind)
-        kept, counts = cs.leave_out_not_at_risk(rows, starts[kind])
+        kept, counts = cc.leave_out_not_at_risk(rows, starts[kind])
         n_before = rows[KEY][cs.UNIT].nunique()
         n_after = kept[KEY][cs.UNIT].nunique()
         left = 1 if kind == "No SWR" else 0
@@ -99,7 +100,7 @@ def test_an_event_on_a_stops_first_sample_is_left_out_and_counted():
 def test_the_content_events_equal_the_rates_on_a_session_without_one():
     cohort, starts, rate = _session(seed=1, on_stop_start=False)
     for kind in ("SWR", "No SWR"):
-        kept, counts = cs.leave_out_not_at_risk(cohort.kind_rows(kind), starts[kind])
+        kept, counts = cc.leave_out_not_at_risk(cohort.kind_rows(kind), starts[kind])
         assert kept[KEY][cs.UNIT].nunique() == rate[kind].counts["events_selected"]
         assert counts["/".join(KEY)]["events"] == 0
 
@@ -117,7 +118,7 @@ def test_a_left_out_event_stays_the_previous_event_of_its_visit():
     first_later = later[later[cs.EVENT_START] == later[cs.EVENT_START].min()]
     shares = rows.loc[rows[cs.UNIT] == left, cs.RESPONSE].to_numpy()
     np.testing.assert_allclose(first_later[cs.PREV_SELF].to_numpy(), shares)
-    kept, _ = cs.leave_out_not_at_risk(by_kind["No SWR"], starts["No SWR"])
+    kept, _ = cc.leave_out_not_at_risk(by_kind["No SWR"], starts["No SWR"])
     assert left not in set(kept[KEY][cs.UNIT])
     still = kept[KEY][kept[KEY][cs.UNIT] == first_later[cs.UNIT].iloc[0]]
     np.testing.assert_allclose(still[cs.PREV_SELF].to_numpy(), shares)
@@ -126,7 +127,7 @@ def test_a_left_out_event_stays_the_previous_event_of_its_visit():
 def test_a_session_without_its_list_is_refused():
     cohort, _, _ = _session(on_stop_start=False)
     with pytest.raises(ValueError, match="no list"):
-        cs.leave_out_not_at_risk(cohort.kind_rows("SWR"), {})
+        cc.leave_out_not_at_risk(cohort.kind_rows("SWR"), {})
 
 
 def test_the_rate_design_says_which_listed_starts_are_of_the_default_set():
@@ -143,7 +144,7 @@ def test_a_start_is_matched_within_the_designs_tolerance():
     cohort, starts, _ = _session()
     listed = starts["No SWR"][KEY].copy()
     listed["event_start_s"] += 0.5 * TIME_TOLERANCE_S
-    kept, counts = cs.leave_out_not_at_risk(cohort.kind_rows("No SWR"), {KEY: listed})
+    kept, counts = cc.leave_out_not_at_risk(cohort.kind_rows("No SWR"), {KEY: listed})
     assert counts["/".join(KEY)]["events"] == 1
 
 
@@ -153,15 +154,15 @@ def test_a_listed_start_that_matches_no_event_or_two_is_refused():
     listed = starts["No SWR"][KEY].copy()
     missing = listed.assign(event_start_s=listed["event_start_s"] + 1e-3)
     with pytest.raises(ValueError, match="matches no event"):
-        cs.leave_out_not_at_risk(rows, {KEY: missing})
+        cc.leave_out_not_at_risk(rows, {KEY: missing})
     start = float(listed["event_start_s"].iloc[0])
     twice = rows[KEY].copy()
     other = twice[cs.UNIT] != twice.loc[twice[cs.EVENT_START] == start, cs.UNIT].iloc[0]
     first_other = twice.loc[other, cs.UNIT].iloc[0]
     twice.loc[twice[cs.UNIT] == first_other, cs.EVENT_START] = start
     with pytest.raises(ValueError, match="more than one event"):
-        cs.leave_out_not_at_risk({KEY: twice}, {KEY: listed})
+        cc.leave_out_not_at_risk({KEY: twice}, {KEY: listed})
     # a listed start outside the default set is not looked for
     outside = missing.assign(in_default_set=False)
-    kept, counts = cs.leave_out_not_at_risk(rows, {KEY: outside})
+    kept, counts = cc.leave_out_not_at_risk(rows, {KEY: outside})
     assert counts["/".join(KEY)]["events"] == 0

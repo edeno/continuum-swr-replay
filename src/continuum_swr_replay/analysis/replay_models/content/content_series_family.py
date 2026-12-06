@@ -28,6 +28,7 @@ from continuum_swr_replay.paths import content_series_root
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.series_pieces import Piece
 
+from .. import content_cohort as cc
 from .. import series_comparison as sc
 from .. import series_io, series_readings
 from .. import series_runner as rs
@@ -73,7 +74,7 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
     rs.check_inputs(plan, tables)
     planned = [k for keys in plan.sessions.values() for k in map(tuple, keys)]
     present = [k for k in planned if k in tables.event_arms]
-    reference = cs.reference_log_duration(
+    reference = cc.reference_log_duration(
         pd.concat([tables.event_arms[k] for k in present], ignore_index=True)
     )
     keys = [k for k in plan.session_keys(piece.animal) if k in tables.event_arms]
@@ -131,14 +132,14 @@ def cohort_piece(plan: rs.Plan, piece: sp.Piece, run_dir: Path) -> list[Path]:
                 "cohort": rows,
                 "counts": cohort.counts,
                 "reference_log_duration": reference,
-                cs.NOT_AT_RISK_LEFT_OUT: left_out,
+                cc.NOT_AT_RISK_LEFT_OUT: left_out,
                 "sessions_without_events": without,
             },
             {
                 "n_sessions": len(rows),
                 "n_rows": int(sum(len(r) for r in rows.values())),
                 "reference_log_duration": reference,
-                cs.NOT_AT_RISK_LEFT_OUT: int(
+                cc.NOT_AT_RISK_LEFT_OUT: int(
                     sum(c["events"] for c in left_out.values())
                 ),
                 "sessions_without_events": without,

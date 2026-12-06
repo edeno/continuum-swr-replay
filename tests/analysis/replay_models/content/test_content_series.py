@@ -13,7 +13,7 @@ from continuum_swr_replay.analysis.regression.terms import (
     Slope,
     build_design,
 )
-from continuum_swr_replay.analysis.replay_models import covariate_timing
+from continuum_swr_replay.analysis.replay_models import content_cohort, covariate_timing
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
@@ -197,7 +197,7 @@ def test_an_arms_reward_history_on_the_rows_is_that_of_the_port_experiences():
 def test_len_is_read_against_the_cohorts_median_when_given():
     table, pe, visits = synthetic_sessions(n_visits=30, seed=6)
     plain = cs.content_rows(table, pe, visits)
-    assert plain.reference_log_duration == cs.reference_log_duration(table)
+    assert plain.reference_log_duration == content_cohort.reference_log_duration(table)
     given = cs.content_rows(table, pe, visits, reference_log_duration=-3.0)
     assert given.reference_log_duration == -3.0
     np.testing.assert_allclose(
@@ -606,7 +606,7 @@ def _simulated(eta_of, *, seed=11, n_visits=150, keys=None, n_bins=20):
     sessions = _unit(seed=seed, n_visits=n_visits, keys=keys)
     rows = pd.concat(list(sessions.values()), ignore_index=True)
     drawn = draw_shares(rows, eta_of(rows), n_bins=n_bins, seed=seed)
-    return cs.session_rows(drawn)
+    return content_cohort.session_rows(drawn)
 
 
 def _within(table: pd.DataFrame, truth: float) -> bool:
@@ -736,7 +736,7 @@ def _two_animals(model: str, fit_by: str) -> dict:
     for kind in ("SWR", "No SWR"):
         rows = pd.concat(list(cohort.kind_rows(kind).values()), ignore_index=True)
         eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + 0.8 * rows[cs.CUR].to_numpy()
-        sessions = cs.session_rows(draw_shares(rows, eta, 20, seed=0))
+        sessions = content_cohort.session_rows(draw_shares(rows, eta, 20, seed=0))
         fits[kind] = cs.fit_content_series(
             sessions, model=model, kind=kind, settings=settings
         )

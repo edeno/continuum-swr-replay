@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
@@ -242,7 +243,7 @@ def _nonlocal_session():
             kind=kind,
             excluded_intervals=s.excluded_intervals,
         )
-        rows, _ = cs.leave_out_not_at_risk(cohort.kind_rows(kind), {KEY: starts})
+        rows, _ = cc.leave_out_not_at_risk(cohort.kind_rows(kind), {KEY: starts})
         kept.append(rows[KEY])
     return s, pe, pd.concat(kept, ignore_index=True)
 

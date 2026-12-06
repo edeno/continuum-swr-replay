@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series_noise as cn,
@@ -27,13 +28,13 @@ KEYS = (
 SETTINGS = vr.VisitRateSettings(fit_by="animal")
 
 
-def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cs.ContentCohort:
+def _cohort(n_visits: int = 60, seed: int = 3, keys=KEYS) -> cc.ContentCohort:
     table, pe, visits = synthetic_sessions(keys, n_visits=n_visits, seed=seed)
     return cs.content_rows(table, pe, visits)
 
 
 @pytest.fixture(scope="module")
-def cohort() -> cs.ContentCohort:
+def cohort() -> cc.ContentCohort:
     return _cohort()
 
 

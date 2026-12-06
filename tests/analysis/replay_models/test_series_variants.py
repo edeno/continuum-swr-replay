@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
@@ -60,7 +61,7 @@ def _content_sessions() -> dict:
     )
     effects = np.array([0.0, 0.2, -0.1, 0.3, -0.2, 0.1, -0.5, -0.3, -0.4])
     drawn = draw_shares(rows, effects[rows[cs.ARM].to_numpy()], n_bins=1, seed=11)
-    return cs.session_rows(drawn)
+    return cc.session_rows(drawn)
 
 
 def fitted(model: str) -> dict[str, dict]:

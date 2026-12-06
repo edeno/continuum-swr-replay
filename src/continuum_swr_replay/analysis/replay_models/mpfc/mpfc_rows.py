@@ -67,7 +67,7 @@ end and id:
 - ``E_swr``, ``E_noswr`` and their union ``E_nonlocal``: the events of the
   content series' cohort (``content_series.content_rows``, whose selection is
   ``cohort_selection.select_visit_context``, after
-  ``content_series.leave_out_not_at_risk`` with the rate design's own list,
+  ``content_cohort.leave_out_not_at_risk`` with the rate design's own list,
   ``visit_cohort.not_at_risk_starts``), which are the rate series' events.
   Each carries the weights ``cur`` (the event's share on the row whose role
   is ``current``), ``len`` (the content series' ``len``) and ``rew`` (the rate
@@ -601,7 +601,7 @@ def nonlocal_event_sets(content_rows: pd.DataFrame) -> dict[str, pd.DataFrame]:
     ----------
     content_rows : pd.DataFrame
         The content series' rows of both kinds (``content_series.content_rows``
-        after ``content_series.leave_out_not_at_risk``, each kind's sessions
+        after ``content_cohort.leave_out_not_at_risk``, each kind's sessions
         concatenated): nine rows per event.
 
     Returns

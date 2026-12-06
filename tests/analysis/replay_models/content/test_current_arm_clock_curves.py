@@ -10,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import (
@@ -52,7 +53,7 @@ def sessions() -> dict:
     eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()] + cur * (
         LEVEL + raw - raw[cur == 1].mean()
     )
-    return cs.session_rows(draw_shares(rows, eta, n_bins=1, seed=4))
+    return cc.session_rows(draw_shares(rows, eta, n_bins=1, seed=4))
 
 
 @pytest.fixture(scope="module")

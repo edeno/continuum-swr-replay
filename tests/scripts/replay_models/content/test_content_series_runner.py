@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.regression.record import PenaltySet
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
 from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models import visit_tables as vt
@@ -118,11 +119,11 @@ def test_the_cohort_leaves_out_the_events_the_rate_design_does_not_count(
     stored = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "no_swr"))
     rows = stored["cohort"][key]
     assert first not in set(rows[cs.EVENT_START])
-    left = stored[cs.NOT_AT_RISK_LEFT_OUT]
+    left = stored[cc.NOT_AT_RISK_LEFT_OUT]
     assert left["/".join(key)] == {"events": 1, "by_reason": {"stop_start": 1}}
     assert all(v["events"] == 0 for k, v in left.items() if k != "/".join(key))
     swr = pd.read_pickle(sp.cohort_path(run_dir, "chimi", "swr"))
-    assert all(v["events"] == 0 for v in swr[cs.NOT_AT_RISK_LEFT_OUT].values())
+    assert all(v["events"] == 0 for v in swr[cc.NOT_AT_RISK_LEFT_OUT].values())
     in_table = table.loc[~table["is_swr"].astype(bool)]
     in_table = in_table[in_table["visit_context"].isin(["in_visit", "spans_visit_end"])]
     assert rows[cs.UNIT].nunique() == in_table["event_id"].nunique() - 1

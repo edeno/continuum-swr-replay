@@ -15,6 +15,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
@@ -45,7 +46,7 @@ def _light(name: str, *added: str) -> cs.ContentModel:
 
 
 @pytest.fixture(scope="module")
-def cohort() -> cs.ContentCohort:
+def cohort() -> cc.ContentCohort:
     table, pe, visits = synthetic_sessions(KEYS, n_visits=80, swr_share=0.0, seed=11)
     return cs.content_rows(table, pe, visits)
 
@@ -55,7 +56,7 @@ def _drawn(cohort, eta_of=None, seed=11) -> dict:
     eta = ARM_EFFECTS[rows[cs.ARM].to_numpy()]
     if eta_of is not None:
         eta = eta + eta_of(rows)
-    return cs.session_rows(draw_shares(rows, eta, n_bins=1, seed=seed))
+    return cc.session_rows(draw_shares(rows, eta, n_bins=1, seed=seed))
 
 
 # --- The columns ------------------------------------------------------------------
