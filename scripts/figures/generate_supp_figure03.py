@@ -98,7 +98,7 @@ Usage
 the stored per-epoch event inputs were made before the canonical tables'
 rebuild and hold epochs outside the cohort, which the script refuses without
 it. A draft reads the events of the analyzed epochs and those epochs' part of
-each input only (``scripts/figures/_draft_inputs.py``), carries the draft's
+each input only (``visualization/draft_inputs.py``), carries the draft's
 mark, and records the mark's sentence, the epochs read and why an input is
 stale in ``supp_figure03.provenance.json``, beside the commit that drew it and
 each input read with its sha256 or its manifest's (:data:`FIGURE_INPUTS`).
@@ -198,7 +198,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import (  # noqa: E402
+from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     DraftReading,
     stored_input,
@@ -272,7 +272,7 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
     content time by patch (d to g), the remote-well share by extent (h), and
     gamma around event starts with each band's levels (i, j).
 
-    Read by ``reading`` (``_draft_inputs.DraftReading``; in full by
+    Read by ``reading`` (``draft_inputs.DraftReading``; in full by
     default): in full, every per-epoch input must hold the epoch register's
     analyzed epochs; a draft reads the analyzed epochs' part of each and
     keeps why an input is stale."""

@@ -10,8 +10,8 @@ import pytest
 
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
+from continuum_swr_replay.visualization import covariate_stretch as cst
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
-from scripts.figures import _covariate_stretch as cst
 
 KEY = ("a1", "20200101", "02_r1")
 

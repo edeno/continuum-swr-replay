@@ -125,7 +125,7 @@ Usage
 made before the canonical tables' rebuild and holds 242 epochs while the
 epoch register analyzes 238, which the script refuses without it. A draft
 reads the events of the register's analyzed epochs and those epochs' speed
-files only (``scripts/figures/_draft_inputs.py``: ``DraftReading``), carries
+files only (``visualization/draft_inputs.py``: ``DraftReading``), carries
 the mark ``publication_style.draw_draft_mark`` draws under everything, and
 records the mark's sentence and the epochs read in its provenance file.
 """
@@ -213,7 +213,10 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
+from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    DraftReading,
+)
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%d-%b-%y %H:%M:%S"
@@ -249,7 +252,7 @@ HISTOGRAMS = {
 
 def read_inputs(reading: DraftReading | None = None) -> dict:
     """The events that start inside a well visit and their speeds (panels a
-    to d), read by ``reading`` (``_draft_inputs.DraftReading``; in full by
+    to d), read by ``reading`` (``draft_inputs.DraftReading``; in full by
     default).
 
     In full, the event table and the speed folder must hold the epoch

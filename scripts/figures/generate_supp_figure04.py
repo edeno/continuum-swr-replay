@@ -179,6 +179,10 @@ from continuum_swr_replay.runs.io import sha256_file, write_json
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
+from continuum_swr_replay.visualization.covariate_stretch import (  # noqa: E402
+    read_decode_frame,
+    read_stretch,
+)
 from continuum_swr_replay.visualization.figure_utilities import save_checked
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
@@ -224,10 +228,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     value_group_ticks,
     values_over_animals,
     visit_time_axis,
-)
-from scripts.figures._covariate_stretch import (  # noqa: E402
-    read_decode_frame,
-    read_stretch,
 )
 
 figure_utilities.set_figure_defaults(context="paper")

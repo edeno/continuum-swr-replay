@@ -136,11 +136,11 @@ def test_the_speed_and_well_panels_do_not_name_the_kinds(offline):
 def test_main_saves_the_record_and_a_draft_its_mark(figure, monkeypatch, tmp_path):
     """The record holds the commit and every input read; a draft carries its
     mark under the panels and records its sentence, epochs and stale inputs."""
+    from continuum_swr_replay.visualization import draft_inputs
     from continuum_swr_replay.visualization.publication_style import draft_note
-    from scripts.figures import _draft_inputs
 
     monkeypatch.setattr(figure, "read_inputs", lambda reading: _inputs(figure))
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     figure.main(["--output-dir", str(tmp_path), "--draft"])
     record = json.loads((tmp_path / "supp_figure03.provenance.json").read_text())
     assert record["produced_by"] == "scripts/figures/generate_supp_figure03.py"
@@ -148,7 +148,7 @@ def test_main_saves_the_record_and_a_draft_its_mark(figure, monkeypatch, tmp_pat
     assert record["draft"] == draft_note(1)
     assert record["epochs_read"] == ["e_HPC"] and record["stale"] == []
     fig = figure.generate_figure(_inputs(figure))
-    _draft_inputs.DraftReading(True).finish(fig, {})
+    draft_inputs.DraftReading(True).finish(fig, {})
     (mark,) = [t for t in fig.texts if t.get_gid() == "draft mark"]
     renderer = fig.canvas.get_renderer()
     lowest = min(ax.get_tightbbox(renderer).y0 for ax in fig.axes)

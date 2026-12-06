@@ -136,7 +136,10 @@ from continuum_swr_replay.visualization.series_figure_standards import (
 )
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import DRAFT_HELP, DraftReading  # noqa: E402
+from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
+    DRAFT_HELP,
+    DraftReading,
+)
 
 figure_utilities.set_figure_defaults(context="paper")
 set_publication_style()
@@ -151,7 +154,7 @@ def read_event_inputs(reading: DraftReading | None = None) -> dict:
     the events' content time at each place, their content's distance from the
     animal and the track drawn in a, each kind's number of events in the event
     table (the legend's), and what was read (``"record"``); read by
-    ``reading`` (``_draft_inputs.DraftReading``; in full by default).
+    ``reading`` (``draft_inputs.DraftReading``; in full by default).
 
     In full, the event table and the content-mass folder must hold the epoch
     register's analyzed epochs and the content-mass run must be made from the

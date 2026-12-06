@@ -14,7 +14,7 @@ here.
 
     a — on one real time axis, a stretch of 5 to 7 consecutive well visits
         in which every visit holds a content event, chosen by stated
-        criteria (``_covariate_stretch.read_content_stretch``,
+        criteria (``covariate_stretch.read_content_stretch``,
         ``content_covariate_diagram.choose_content_stretch``: among them, the
         arms' histories are filled, so that the history strips vary;
         searched first in Figure S4a's animal, then the other animals; the
@@ -267,6 +267,11 @@ from continuum_swr_replay.visualization.content_series_panels import (  # noqa: 
     stored_terms,
     supported_curve,
 )
+from continuum_swr_replay.visualization.covariate_stretch import (  # noqa: E402
+    read_content_stretch,
+    read_decode_frame,
+    read_stretch,
+)
 from continuum_swr_replay.visualization.figure_utilities import (  # noqa: E402
     save_checked,
     save_figure,
@@ -312,11 +317,6 @@ from continuum_swr_replay.visualization.series_figure_standards import (  # noqa
     state_key_handles,
     values_over_animals,
     visit_time_axis,
-)
-from scripts.figures._covariate_stretch import (  # noqa: E402
-    read_content_stretch,
-    read_decode_frame,
-    read_stretch,
 )
 
 figure_utilities.set_figure_defaults(context="paper")

@@ -117,6 +117,10 @@ filters) moved out of `analysis/` into `runs/`. Paths are under
 | `analysis/behavior/tables/prepare_data.assemble_replay_content_shards`, `assemble_replay_stop_shards` (removed: moved) | `scripts/tables/assemble_replay_content_shards.py` |
 | `analysis/behavior/tables/prepare_data.find_sessions`, `read_disjoint_shards`, `_publish_canonical_tables`; `analysis/contfrag/prepare_data.find_sessions`, `publish_contfrag_tables` (removed: moved) | `scripts/tables/_table_runner.py` (`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`, `find_contfrag_sessions`, `publish_contfrag_tables`) |
 | `scripts/detector_comparison/_report.py` | `analysis/detector_comparison/report_inputs.py` | @report_inputs@ |
+| `scripts/figures/_draft_inputs.py` | `visualization/draft_inputs.py` | @figures@ |
+| `scripts/figures/_covariate_stretch.py` | `visualization/covariate_stretch.py` | @figures@ |
+| `tests/scripts/figures/test_draft_inputs.py` | `tests/visualization/test_draft_inputs.py` | @figures@ |
+| `tests/scripts/figures/test_covariate_stretch.py` | `tests/visualization/test_covariate_stretch.py` | @figures@ |
 | `analysis/contfrag/prepare_data.build_contfrag_tables`, `assemble_contfrag_shards`, `refresh_contfrag_behavioral_covariates` (removed: moved) | `scripts/tables/prepare_contfrag_replay_content_data.py`, `assemble_contfrag_shards.py`, `refresh_contfrag_behavioral_covariates.py`; the per-session builds stay in `contfrag/prepare_data` (`_process_session` renamed `build_contfrag_session_tables`, `_rebuild_session` renamed `rebuild_contfrag_session_tables`; the event-patch projection the three drivers repeated is `contfrag_event_patch_table`) |
 
 ## Calculations moved out of scripts, 2026-11

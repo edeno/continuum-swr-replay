@@ -1,5 +1,5 @@
 """The reading of a figure's stored inputs, in full or as a marked draft
-(``scripts/figures/_draft_inputs.py``)."""
+(``visualization/draft_inputs.py``)."""
 
 from __future__ import annotations
 
@@ -8,8 +8,11 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.data_loaders import epoch_register
-from scripts.figures import _draft_inputs
-from scripts.figures._draft_inputs import DraftReading, events_in_epochs
+from continuum_swr_replay.visualization import draft_inputs
+from continuum_swr_replay.visualization.draft_inputs import (
+    DraftReading,
+    events_in_epochs,
+)
 
 ANALYZED = ["chimi20200212_02_r1_HPC", "chimi20200212_04_r2_HPC"]
 
@@ -28,7 +31,7 @@ def _events():
 @pytest.fixture
 def analyzed(monkeypatch):
     monkeypatch.setattr(epoch_register, "analyzed_epoch_ids", lambda: ANALYZED)
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ANALYZED)
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ANALYZED)
 
 
 def test_the_events_of_the_named_epochs_are_kept():

@@ -244,7 +244,7 @@ from continuum_swr_replay.visualization.signal_share_panels import (
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts.figures._draft_inputs import (  # noqa: E402
+from continuum_swr_replay.visualization.draft_inputs import (  # noqa: E402
     DRAFT_HELP,
     DraftReading,
     stored_input,
@@ -474,7 +474,7 @@ def read_inputs(
     nwb_file_name, epoch_name : str
         The example session (panels a and b).
     reading : DraftReading, optional
-        How the inputs are read (``_draft_inputs.DraftReading``; in full by
+        How the inputs are read (``draft_inputs.DraftReading``; in full by
         default). A draft (``--draft``) reads the event table's events of the
         epoch register's analyzed epochs and those epochs' part of each
         per-epoch input (the ``draft`` readers of ``reported.inputs`` and
@@ -644,7 +644,7 @@ the example session."""
 def input_record(nwb_file_name: str, epoch_name: str) -> dict:
     """What the figure read, to save beside it (``figure02.provenance.json``):
     the example session, and each of :data:`FIGURE_INPUTS` with the sha256 of
-    its file or of its folder's manifest (``_draft_inputs.stored_input``)."""
+    its file or of its folder's manifest (``draft_inputs.stored_input``)."""
     inputs = default_inputs()
     return {
         "example_session": {"nwb_file_name": nwb_file_name, "epoch_name": epoch_name},

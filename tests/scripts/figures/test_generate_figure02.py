@@ -47,6 +47,7 @@ from continuum_swr_replay.reported import inputs as stored_inputs  # noqa: E402
 from continuum_swr_replay.reported.questions import FIGURES  # noqa: E402
 from continuum_swr_replay.tables.io import write_table  # noqa: E402
 from continuum_swr_replay.visualization import (  # noqa: E402
+    draft_inputs,  # noqa: E402
     figure_utilities,
     heldout_gain_panels,
 )
@@ -54,7 +55,6 @@ from continuum_swr_replay.visualization.publication_style import (  # noqa: E402
     check_full_width,
     draft_note,
 )
-from scripts.figures import _draft_inputs  # noqa: E402
 from tests.support._figure02_tables import (  # noqa: E402
     GAIN_SPLIT,
     IN_EVENTS,
@@ -443,7 +443,7 @@ def test_main_refuses_inputs_outside_the_cohort_without_draft(
 
     monkeypatch.setattr(figure02, "read_inputs", read)
     monkeypatch.setattr(figure_utilities, "save_figure", save)
-    monkeypatch.setattr(_draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
+    monkeypatch.setattr(draft_inputs, "analyzed_epoch_ids", lambda: ["e_HPC"])
     with pytest.raises(ValueError, match="not the 238 analyzed"):
         figure02.main(["--output-dir", str(tmp_path / "out")])
     figure02.main(["--output-dir", str(tmp_path / "out"), "--draft"])
