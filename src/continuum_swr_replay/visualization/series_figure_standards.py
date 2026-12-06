@@ -1375,7 +1375,7 @@ def _two_lines(label: str) -> str:
 
 
 #: The reward states the observed rate panels draw and their line styles:
-#: rewarded solid, unrewarded dashed (``series_readings.OBSERVED_STATES``).
+#: rewarded solid, unrewarded dashed (``observed_cells.OBSERVED_STATES``).
 STATE_STYLES = {"rewarded": "-", "unrewarded": "--"}
 
 

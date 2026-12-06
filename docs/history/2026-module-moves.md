@@ -2066,3 +2066,10 @@ readers of a restriction run and the events summary use without the scores' JAX 
 |---|---|
 | `analysis/event_evidence/nonlocal_restriction.MODELS`, `SWR_ALLOWED`, `ALL_MODELS`, `FAMILY_SUFFIX`, `score_columns`, `SCORE_COLUMNS`, `table_models`, `table_score_columns`, `CONTRASTS`, `SWR_ALLOWED_CONTRASTS`, `ALL_CONTRASTS`, `table_contrasts`, `IMMOBILE_IN_SWR`, `IMMOBILE_OUTSIDE_SWR`, `CATEGORIES`, `FIT`, `restriction_sums`, `share_outside_swr`, `ratio_or_nan` | `analysis/event_evidence/restriction_contrasts.py` (new; it imports neither JAX nor `non_local_detector`) |
 | `tests/analysis/event_evidence/test_nonlocal_restriction.py`: the eight tests of the sums and the score columns, with their table | `tests/analysis/event_evidence/test_restriction_contrasts.py` (new) |
+
+The observed cells of the visit clocks, which the plain tables of both series read and no
+fitted reading uses:
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/series_readings.cells_over_animals`, `interval_columns`, `animals_without`, and the section "The observed cells of the visit clocks (nothing fitted)": `MIN_AT_RISK_S`, `OBSERVED_STATES`, `OPEN_ENDED_CELL`, `AXES`, `NO_AT_RISK_TIME_IN_CELL`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals` | `analysis/replay_models/observed_cells.py` (new; no fitted reading uses them, so neither module imports the other) |

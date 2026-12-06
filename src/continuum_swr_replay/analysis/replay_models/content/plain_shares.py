@@ -89,6 +89,7 @@ from continuum_swr_replay.data_loaders.constants import (
 )
 
 from .. import content_cohort as cc
+from .. import observed_cells
 from .. import series_form as sf
 from .. import series_readings as sr
 
@@ -522,7 +523,7 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
     """
     animals = sorted(shares["animal"].unique())
     out = []
-    for entry, rows in sr.cells_over_animals(
+    for entry, rows in observed_cells.cells_over_animals(
         shares,
         ["kind", "state", "axis", "cell"],
         ["point", "cell_start_s", "cell_end_s"],
@@ -531,13 +532,15 @@ def summarize_observed_shares(shares: pd.DataFrame) -> pd.DataFrame:
         for c in ARM_CLASSES:
             column = f"share_{c}"
             entry.update(
-                sr.interval_columns(animal_mean_interval(rows[column]), column)
+                observed_cells.interval_columns(
+                    animal_mean_interval(rows[column]), column
+                )
             )
             entry[f"n_animals_with_value_{c}"] = int(rows[column].notna().sum())
             per_arm = animal_mean_interval(rows[f"share_per_arm_{c}"])
-            entry.update(sr.interval_columns(per_arm, f"share_per_arm_{c}"))
+            entry.update(observed_cells.interval_columns(per_arm, f"share_per_arm_{c}"))
             entry[f"arms_{c}"] = rows[f"arms_{c}"].mean()
-        entry.update(sr.animals_without(animals, rows.index[has]))
+        entry.update(observed_cells.animals_without(animals, rows.index[has]))
         entry.update(
             events=int(rows["events"].sum()),
             visits=int(rows["visits"].sum()),
@@ -1029,7 +1032,7 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
     """
     animals = sorted(shares["animal"].unique())
     out = []
-    for entry, rows in sr.cells_over_animals(
+    for entry, rows in observed_cells.cells_over_animals(
         shares,
         ["kind", "axis", "cell"],
         ["point", "cell_start", "cell_end"],
@@ -1039,8 +1042,10 @@ def summarize_observed_recency_shares(shares: pd.DataFrame) -> pd.DataFrame:
         out.append(
             {
                 **entry,
-                **sr.interval_columns(animal_mean_interval(rows["share"]), "share"),
-                **sr.animals_without(animals, has),
+                **observed_cells.interval_columns(
+                    animal_mean_interval(rows["share"]), "share"
+                ),
+                **observed_cells.animals_without(animals, has),
                 **{c: int(rows[c].sum()) for c in ("rows", "events", "visits")},
             }
         )
@@ -1158,7 +1163,7 @@ def summarize_previous_arm_ratio(ratios: pd.DataFrame) -> pd.DataFrame:
         and ``events`` summed over the animals.
     """
     out = []
-    for entry, rows in sr.cells_over_animals(
+    for entry, rows in observed_cells.cells_over_animals(
         ratios, ["kind", "cell"], ["point", "cell_start_s", "cell_end_s"]
     ):
         ratio = rows["ratio"].to_numpy(dtype=float)
@@ -1170,7 +1175,7 @@ def summarize_previous_arm_ratio(ratios: pd.DataFrame) -> pd.DataFrame:
         out.append(
             {
                 **entry,
-                **sr.interval_columns(summary, "ratio"),
+                **observed_cells.interval_columns(summary, "ratio"),
                 "n_animals_with_value": int(has.sum()),
                 "animals_without_value": ",".join(sorted(rows.index[~has])),
                 "events": int(rows["events"].sum()),

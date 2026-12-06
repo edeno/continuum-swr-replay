@@ -1502,6 +1502,12 @@ Synthetic recording days for the mPFC series' tests and its check against mgcv (
 
 `day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
 
+### `src/continuum_swr_replay/analysis/replay_models/observed_cells.py`
+
+The observed cells of the visit clocks, nothing fitted: the cohort's bins binned into cells of the arrival and leaving clocks and reward states, each animal's totals and rates in a cell, and the helpers that walk a table of one row per animal and cell.
+
+`cells_over_animals`, `interval_columns`, `animals_without`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/checks.py`
 
 The goodness-of-fit checks of a fitted model of the visit rate series.
@@ -1632,7 +1638,7 @@ A stored fit of a model series, whatever its family: one file, a header and the 
 
 The readings both behavior model series share: each unit's curve with its bands, and every reading over the units.
 
-`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `cells_over_animals`, `interval_columns`, `animals_without`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`, `no_rate_reasons`, `with_rates`, `axis_cells`, `bin_cells`, `cell_totals`
+`FitOfASeries`, `event_averaged_value`, `fit_records`, `event_time_estimands`, `estimand_row`, `curve_name`, `probe_frame`, `term_rows`, `curve_rows`, `level_plus_curve_rows`, `value_curve_rows`, `lag_curve_rows`, `settings_id`, `reasons`, `summarize_estimands`, `unit_curve_rows`, `point_column`, `curve_over_animals`, `spread_over_days`, `ratio_from_log`, `as_ratio`, `curve_peak`, `nearest_points`, `curve_contrast_units`, `summarize_curve_contrasts`, `units_table`, `summaries`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_run_reader.py`
 
