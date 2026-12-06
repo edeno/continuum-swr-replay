@@ -190,8 +190,8 @@ B5 and B6 (`analysis/replay_models/rate/event_history.py`). The decisions (lead,
   the author's choice), the (bin, past event)
   pairs, the bins and their at-risk seconds, the visits and the past events that contribute; and the bins
   (with their at-risk seconds) that have 0, 1, 2, or 3 or more past events of the kind within 5 s.
-  `visit_rate_statistics.history_curves` gives each unit's curves with their pointwise and simultaneous
-  bands joined to these counts; `visit_rate_statistics.curve_over_animals` the curve over the animals.
+  `rate.summaries.history_curves` gives each unit's curves with their pointwise and simultaneous
+  bands joined to these counts; `rate.summaries.curve_over_animals` the curve over the animals.
 - The arrival curve and the history: events cluster early in a visit, so with events that excite their own
   kind part of the self-excitation can appear in the arrival curve and the reverse (simulation, 6 seeds,
   self-excitation only, forward draws in 1 ms steps: the mean arrival curve over the seeds ran from -0.52
@@ -248,7 +248,7 @@ starts by well differed by up to about 9 standard errors within an animal.
   has its level in the unit). A level
   is read as the well's deviation from the mean of the unit's wells with a level, each well once: the
   log rate ratio of a bin at that well against the mean over the wells, the other terms equal
-  (`visit_rate_statistics.WELL_LEVEL_ESTIMANDS`, `well_level_<well>`, with the SE of that contrast).
+  (`rate.summaries.WELL_LEVEL_ESTIMANDS`, `well_level_<well>`, with the SE of that contrast).
   The levels are fitted per unit (an animal; a day).
 - A well with fewer than five visits in a unit is left out by the support rule (`left_out`
   `support`); its rows stay in the fit with no column of their own, so that well becomes the reference
@@ -285,7 +285,7 @@ starts by well differed by up to about 9 standard errors within an animal.
 
 ## The readings of every curve and coefficient
 
-`analysis/replay_models/rate/visit_rate_statistics.py`. Every curve of the series is read in the same four
+`analysis/replay_models/rate/summaries.py`. Every curve of the series is read in the same four
 ways, in the same columns. No window and no single reading point is declared (the lead, 2026-11-29: "I
 don't think we have to be arbitrarily setting windows here. We can describe the effect and the
 variability."), and no unit is left out for few data: a unit with few data stays, with its counts.
@@ -351,7 +351,7 @@ else `"<reason>: <detail>"` with one reason of `series_form.NO_VALUE_REASONS`, t
 - `no visit SD`: the scale per SD over the visits, where the unit step recorded no such SD;
 - `value not finite`: a value that is not finite for no other reason;
 - `not in the model`: only in `slope_readings`, for a slope the model does not have (the readings of
-  `visit_rate_statistics` refuse such a model).
+  `rate.summaries` refuse such a model).
 
 Each summary over units (`summarize_estimands`, `curve_over_animals`, `spread_over_days`) gives
 `n_units_without_value` (in `spread_over_days`, `n_days_without_value`) and the same units counted for each
@@ -362,7 +362,7 @@ a unit that one kind lacks is counted as `no row of a kind`, and another unit wi
 the reason of the first kind (SWR, then No SWR) without a value. A unit without a value whose
 `why_no_value` is empty is refused.
 
-The readings over units read a table by one written contract (`visit_rate_statistics`):
+The readings over units read a table by one written contract (`rate.summaries`):
 `UNIT_KEY_COLUMNS` (the unit's key and `fit_by`), `CURVE_IDENTITY_COLUMNS` (`kind`, `model`, `settings`,
 `term`) for a curve table or `VALUE_IDENTITY_COLUMNS` (`kind`, `model`, `settings`, `estimand_id`,
 `scale`) for a value table, exactly one of `POINT_COLUMNS` in a curve table, and `VALUE_COLUMNS`
@@ -498,7 +498,7 @@ checks every term's timing when it builds it.
   session's first real change" (or switch) with the weak penalty, and the curve is centered over the rows
   where it applies, as `rew` and the reward-effect curve (the level is the author's form of D32, R15,
   described to the lead before D32); the total effect (level plus curve) and the level alone are read with
-  `visit_rate_statistics.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
+  `rate.summaries.count_effect_curves`. The axis is the author's choice for now, the same idea as log time: most visits and any fast change are in the first
   few trials. Each record holds the counts along the axis (visits, bins and at-risk seconds per cell and
   outcome state, `axis_counts`).
 - The visits before the session's first real rule change and before its
@@ -767,7 +767,7 @@ gam(is_swr ~ <terms>, family = binomial)
 - The weak prior on a kind coefficient is SD 2 on the log-odds scale, the series' value (the author's
   choice); it is not the prior that two independent SD 2 priors on the two log rates imply for their
   difference (SD 2.83).
-- The readings are those of the rate series (`visit_rate_statistics`, `rate.readings.slope_readings`), on
+- The readings are those of the rate series (`rate.summaries`, `rate.readings.slope_readings`), on
   the log-odds scale (a log odds ratio of SWR against No SWR). The kind model's reward effect is read from
   the curve (`rew` plus the reward-effect curve) with its counts, not from `rew` alone: `rew` alone is the
   mean over the unit's rewarded bins, which the kind fit determines poorly where events are few (in
@@ -1334,7 +1334,7 @@ the event rule's drop by reward state and time to the piece's end (`event_rule_d
 checks the drawn events and `plot_measures.py` draws one figure per model.
 
 What the summaries are for the kind model (the rows of `kind` "SWR given an event"):
-`<curve table>__over_animals__<unit>` is `visit_rate_statistics.curve_over_animals` of the kind model's
+`<curve table>__over_animals__<unit>` is `rate.summaries.curve_over_animals` of the kind model's
 unit curves, each on the log-odds scale of SWR against No SWR (for example the clock curves, each
 summing to zero over its unit's bins, and the reward effect, `rew` plus its curve), the mean of the
 animals' curves with the interval over the animals; `<curve table>__spread_over_days` and

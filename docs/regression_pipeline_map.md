@@ -1520,6 +1520,12 @@ A simulated response for the rate series: events of both kinds drawn forward in 
 
 `arrival_curve`, `history_kernel`, `history_kernel_roughness`, `Scenario`, `Scales`, `scales_of`, `planted_log_ratio`, `visit_term_rng`, `visit_rng`, `step_log_ratio`, `draw_session`, `table_events`, `truth_table`, `simulated_cohort`
 
+### `src/continuum_swr_replay/analysis/replay_models/rate/summaries.py`
+
+The visit rate series' curves and values, per unit of the fit and over units.
+
+`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
+
 ### `src/continuum_swr_replay/analysis/replay_models/rate/validation_measures.py`
 
 The measures of the rate series' validation, read from stored data sets.
@@ -1531,12 +1537,6 @@ The measures of the rate series' validation, read from stored data sets.
 The collinearity gate of the rate series: the covariates alone, before a fit.
 
 `GateResult`, `recording_day_index`, `model_curve_bases`, `collinearity_gate`, `missing_counts`, `scale_reference`, `check_in_visit_timing`
-
-### `src/continuum_swr_replay/analysis/replay_models/rate/visit_rate_statistics.py`
-
-The visit rate series' curves and values, per unit of the fit and over units.
-
-`axis_count_table`, `model_estimands`, `unit_estimands`, `clock_curves`, `drift_curves`, `value_curves`, `lag_curves`, `history_curves`, `reward_effect_curves`, `count_effect_curves`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_comparison.py`
 

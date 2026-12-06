@@ -42,7 +42,7 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     clock_curves,
     history_curves,
     reward_effect_curves,
@@ -1318,9 +1318,7 @@ def test_no_old_name_remains() -> None:
     the window names of the thirty-first round."""
     from continuum_swr_replay.analysis.regression import terms
     from continuum_swr_replay.analysis.replay_models import declared_tests
-    from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics,
-    )
+    from continuum_swr_replay.analysis.replay_models.rate import summaries
 
     removed = {
         rate_fit: (
@@ -1352,7 +1350,7 @@ def test_no_old_name_remains() -> None:
             "PENALTY_RULE",
             "_centering_rows",
         ),
-        visit_rate_statistics: (
+        summaries: (
             "difference_curves",
             "difference_curve_band",
             "_passes",

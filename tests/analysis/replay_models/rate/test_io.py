@@ -14,7 +14,7 @@ from continuum_swr_replay.analysis.replay_models import visit_cohort as vc
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import io as rate_io
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     clock_curves,
     unit_estimands,
 )

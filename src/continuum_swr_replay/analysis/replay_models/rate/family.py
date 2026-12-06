@@ -51,7 +51,7 @@ from . import io as rate_io
 from . import models as rate_models
 from . import plain_rates as pr
 from . import simulation as sr
-from . import visit_rate_statistics as vst
+from . import summaries as vst
 
 #: The design cache of the last animal a rate fit was made for (both rate
 #: kinds share it: their rows are the same bins), kept for its next pieces.

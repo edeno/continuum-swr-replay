@@ -25,7 +25,7 @@ from continuum_swr_replay.analysis.regression.terms import Slope, build_design
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     SCALES,
     axis_count_table,
     count_effect_curves,

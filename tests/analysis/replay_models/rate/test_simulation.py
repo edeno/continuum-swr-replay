@@ -929,7 +929,7 @@ def test_the_well_readings_have_a_truth_of_zero():
     nothing planted. The SD's noise floor has the row 0 too (not a planted
     effect: every reading needs a truth row)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
     from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 

@@ -1,4 +1,4 @@
-"""The visit rate series' curves and values (``rate/visit_rate_statistics.py``).
+"""The visit rate series' curves and values (``rate/summaries.py``).
 
 Every fitted number here is a simulation number (synthetic rows, planted
 counts).
@@ -28,9 +28,9 @@ from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vst,
+    summaries as vst,
 )
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     REWARD_ESTIMAND,
     axis_count_table,
     clock_curves,
@@ -1145,7 +1145,7 @@ def test_the_summaries_count_the_units_without_a_value_by_reason(
     reason, and the counts add up to ``n_units_without_value``; for the
     difference between the kinds, a unit one kind lacks is counted as
     ``NO_ROW_OF_A_KIND`` (simulation)."""
-    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    from continuum_swr_replay.analysis.replay_models.rate.summaries import (
         NO_ROW_OF_A_KIND,
         NO_VALUE_COUNT_COLUMNS,
     )
@@ -1177,7 +1177,7 @@ def test_the_summaries_count_the_units_without_a_value_by_reason(
 
 def test_the_spread_over_days_counts_the_days_without_a_value_by_reason() -> None:
     """Per animal and point, the days without a value for each reason."""
-    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    from continuum_swr_replay.analysis.replay_models.rate.summaries import (
         NO_VALUE_COUNT_COLUMNS,
     )
 
@@ -1242,7 +1242,7 @@ def test_only_the_declared_count_columns_are_summed() -> None:
     """A column that looks like a count but is not in ``COUNT_COLUMNS`` is
     not summed; every family's axis and history measures are declared."""
     from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
-    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    from continuum_swr_replay.analysis.replay_models.rate.summaries import (
         COUNT_COLUMNS,
     )
 
@@ -1285,7 +1285,7 @@ def test_a_curve_point_without_counts_is_refused(reasons_fit) -> None:
 def test_an_unknown_count_is_refused(reasons_fit) -> None:
     """``count_effect_curves`` refuses a count that is not one of the
     series' counts with a ValueError."""
-    from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+    from continuum_swr_replay.analysis.replay_models.rate.summaries import (
         count_effect_curves,
     )
 

@@ -6,7 +6,7 @@ each time since arrival (:func:`reward_effect_rows`), a history curve at each
 lag (:func:`history_curve_rows`), a count curve's total effect at each count
 (:func:`count_effect_rows`); and each unit's simple coefficient on each scale
 it can be read (:func:`slope_readings`). The models are ``models``, the fit
-``fit.py``; the readings over units are ``visit_rate_statistics``.
+``fit.py``; the readings over units are ``summaries``.
 """
 
 from __future__ import annotations

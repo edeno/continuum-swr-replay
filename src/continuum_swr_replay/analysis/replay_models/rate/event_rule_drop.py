@@ -231,7 +231,7 @@ def expected_drop(
         When ``edges`` is None, the cells are the leaving clock's
         (``series_form.clock_cells``) at these settings (the default
         settings if None), so that the drop joins the fitted leaving curve
-        (``visit_rate_statistics.clock_curves``) on ``point``.
+        (``summaries.clock_curves``) on ``point``.
     edges : np.ndarray, shape (n_cells + 1,), optional
         Other cells (s): cell ``j`` is ``[edges[j], edges[j + 1])``.
     center : bool

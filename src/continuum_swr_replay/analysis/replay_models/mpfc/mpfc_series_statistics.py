@@ -347,7 +347,7 @@ def cell_sd_by_day(curves: pd.DataFrame) -> pd.DataFrame:
     curve: for cells fitted independently, ``E[SD^2]`` is the sample variance
     of the true curves plus the floor squared. The floor is read beside the
     SD and not subtracted from it. (The pattern is the rate series' SD over
-    wells, ``rate.visit_rate_statistics.WELL_SD`` and
+    wells, ``rate.summaries.WELL_SD`` and
     ``WELL_SD_NOISE_FLOOR``; here the cells' curves are not centered, so the
     SD is about the cells' mean with ddof 1.)
 

@@ -548,7 +548,7 @@ Each builder's statistics:
   `analysis/detector_comparison/heldout_statistics.py` (the held-out check on simulated data);
 - behavior: the rate and the content series. The rate series' values
   (`reported/behavior/rate.py`) are read as stored by the run: the summaries over animals
-  (`rate/visit_rate_statistics.py`: `summarize_estimands`, the curves over animals), the plain rates
+  (`rate/summaries.py`: `summarize_estimands`, the curves over animals), the plain rates
   (`rate/plain_rates.py`, with the rates in a window of cells, `window_rates`, and each animal's rate in
   one cell over another, `cell_rate_ratios`), the held-out gains (`rate/comparison.py`:
   `gain_summary`), and a stored summary on the log scale read as a ratio and a curve's highest point

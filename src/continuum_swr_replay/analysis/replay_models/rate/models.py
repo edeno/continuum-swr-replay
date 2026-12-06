@@ -115,7 +115,7 @@ baseline the six columns sum to the baselines' columns, so the likelihood
 does not see the levels' mean: the weak penalty, the same on every level,
 sets it to zero (exactly, when every well has its level in the unit). A level
 is read as the well's deviation from the mean of the unit's wells with a
-level, each well once (``visit_rate_statistics.WELL_LEVEL_ESTIMANDS``): the
+level, each well once (``summaries.WELL_LEVEL_ESTIMANDS``): the
 log rate ratio of a bin at that well against the mean over the wells, the
 other terms equal. A well with too few visits in a unit is left out by the
 support rule: its rows stay in the fit with no column of their own, so that

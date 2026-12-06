@@ -34,7 +34,7 @@ from continuum_swr_replay.analysis.replay_models.rate import (
     simulation as sr,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vst,
+    summaries as vst,
 )
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     UNCERTAINTY,

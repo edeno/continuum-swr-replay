@@ -5,7 +5,7 @@ A fit (``fit.VisitRateFit``: the model, the kind, the settings, each
 unit's design and record, and at a day the animal fit whose penalties it
 holds) is stored whole by the store every series shares
 (``replay_models.series_io``), so that every reading of
-``visit_rate_statistics`` runs on a stored fit without a new fit
+``summaries`` runs on a stored fit without a new fit
 (:func:`save_fit`, :func:`load_fit`). Its header names the fit's family
 (``fit.RATE_FAMILY``, ``event_kind_model.KIND_FAMILY``) and the digest
 of its definition (:func:`family_digest`; :func:`rate_fit_family`). The family

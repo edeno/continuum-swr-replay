@@ -38,7 +38,7 @@ from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     clock_curves,
     history_curves,
 )

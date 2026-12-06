@@ -1801,3 +1801,11 @@ the stored `visit_rate.SeriesFamily`, `visit_rate.VisitRateFit` and `visit_rate.
 | Old module | New home |
 |---|---|
 | `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | `rate/fit.py` |
+
+`rate/visit_rate_statistics.py` (the readings over units and over animals) moved whole to
+`rate/summaries.py`, the scheme's name for it (`statistics` would shadow the standard library's
+module), with its test (`test_visit_rate_statistics.py` to `test_summaries.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/visit_rate_statistics.py` | `analysis/replay_models/rate/summaries.py` |

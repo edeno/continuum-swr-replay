@@ -1485,7 +1485,7 @@ variable to rows of the coefficient vector, so the basis and its freedom do not 
 The rules (a range must lie inside the term's range; a coefficient left out of a session
 makes NaN only the contrasts that use it) are stated in `analysis/regression/contrasts.py`.
 The series' readings built from these contrasts are named in the series' modules
-(`replay_models/series_readings.py`, `rate/visit_rate_statistics.py`,
+(`replay_models/series_readings.py`, `rate/summaries.py`,
 `content/content_series_statistics.py`).
 
 ## Folds
@@ -2002,7 +2002,7 @@ make the count the number of row buckets.
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
 `terms`, `support`, `collinearity`, `simulation`) and the modules that import those (the
-rate model's `rate.fit` and `visit_rate_statistics`). `folds`,
+rate model's `rate.fit` and `rate.summaries`). `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
 

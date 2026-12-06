@@ -13,7 +13,7 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vs,
+    summaries as vs,
 )
 
 

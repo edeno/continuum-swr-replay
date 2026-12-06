@@ -110,7 +110,7 @@ weak prior, SD 2 on the log-odds scale (the author's choice). It is not the
 prior that two independent SD 2 priors on the two log rates imply for their
 difference (SD 2.83).
 
-**Readings.** The series' curve tables (``visit_rate_statistics``:
+**Readings.** The series' curve tables (``summaries``:
 ``reward_effect_curves``, ``history_curves``, ``clock_curves``,
 ``count_effect_curves``, ``lag_curves``, ``unit_estimands``,
 ``readings.slope_readings``) read a fit of the kind model as they read a

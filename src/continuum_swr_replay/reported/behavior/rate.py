@@ -6,7 +6,7 @@ Every number here is read from a table the run already holds: the run's
 ``summaries/`` (``scripts/replay_models/rate/read_rate_series.py summarize``)
 and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
-functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
+functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
 ``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table

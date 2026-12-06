@@ -36,7 +36,7 @@ from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_over_animals,
 )
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import ALL_VISITS
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     WELL_LEVEL_ESTIMANDS,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (

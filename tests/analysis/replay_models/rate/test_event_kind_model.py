@@ -24,7 +24,7 @@ from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as
 from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     axis_count_table,
     clock_curves,
     count_effect_curves,
@@ -617,7 +617,7 @@ def test_the_kind_model_with_the_well_fits_and_reads_each_wells_level() -> None:
     SD of the levels and its noise floor are read (simulation; nothing
     planted)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     sessions, _ = _covariate_cohort()
@@ -643,7 +643,7 @@ def test_the_kind_model_reads_the_value_slope_in_rewarded_time() -> None:
     its product reading, and per SD the value's SD carries it on each scale
     (simulation; nothing planted)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     sessions, covariates = _covariate_cohort(n_visits=80)
@@ -696,7 +696,7 @@ def test_the_kind_model_reads_the_reward_effect_at_the_events_times() -> None:
     averaged over every event row, of both kinds, each once; it is not the
     curve's value at the SWR events alone (simulation; nothing planted)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     sessions, _ = _covariate_cohort(n_visits=80)

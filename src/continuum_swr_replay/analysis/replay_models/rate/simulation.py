@@ -57,7 +57,7 @@ scenarios ``*_no_visit_term``: what the visit term, which the models do not
 hold, does to their estimates).
 
 THE TRUTH (:func:`truth_table`): each planted term on the scale and axis its
-reading reports (``visit_rate_statistics``), per unit of the fit and kind,
+reading reports (``summaries``), per unit of the fit and kind,
 stored beside the data set.
 
 Where each nuisance value comes from (none is computed from the real
@@ -110,7 +110,7 @@ from .forward_draw import (
     draw_events,
     quantile_duration,
 )
-from .visit_rate_statistics import (
+from .summaries import (
     REWARD_AT_EVENT_TIMES,
     VALUE_IN_REWARDED_TIME,
     VALUE_IN_UNREWARDED_TIME,
@@ -957,7 +957,7 @@ def truth_table(
     settings: rate_models.VisitRateSettings,
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set, on the scale and axis of
-    each reading (``visit_rate_statistics``), per unit of the fit and kind
+    each reading (``summaries``), per unit of the fit and kind
     (the two rates, and the kind given an event, ``visit_design.
     KIND_GIVEN_AN_EVENT``).
 
@@ -969,14 +969,14 @@ def truth_table(
 
     - ``values``: the simple coefficients per raw unit of their column
       (``rew``, value, uncertainty, ``rew:value``, the levels after a change)
-      and the value slope in rewarded time (``visit_rate_statistics.
+      and the value slope in rewarded time (``summaries.
       VALUE_IN_REWARDED_TIME``: the planted value slope plus the planted
       ``rew:value`` slope, per raw unit of value; 0 where neither is
       planted), with the value slope in unrewarded time (the planted value
       slope, ``VALUE_IN_UNREWARDED_TIME``) and their difference (the
       planted ``rew:value`` slope, ``VALUE_REWARDED_LESS_UNREWARDED``);
       ``rew`` is the reward effect at the unit's mean value; the reward
-      effect at the events' times (``visit_rate_statistics.
+      effect at the events' times (``summaries.
       REWARD_AT_EVENT_TIMES``) is the same number, since no scenario plants
       a reward-by-time curve (the planted effect is the same at every time
       since arrival, so its mean over the drawn events' times is ``rew``);
@@ -984,7 +984,7 @@ def truth_table(
       change is the mean of its planted curve over the unit's
       bins where the curve applies (each bin once, as the curve is
       centered); each well's level and the SD of the levels
-      (``visit_rate_statistics.WELL_LEVEL_ESTIMANDS``, ``WELL_SD``) are 0:
+      (``summaries.WELL_LEVEL_ESTIMANDS``, ``WELL_SD``) are 0:
       no scenario plants a well effect (the SD's estimate is above 0 by its
       noise, so its truth measures that floor). The SD's noise floor
       (``WELL_SD_NOISE_FLOOR``) has the row 0 as well, so that every reading

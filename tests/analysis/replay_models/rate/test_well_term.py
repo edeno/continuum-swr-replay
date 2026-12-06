@@ -29,7 +29,7 @@ from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate import readings as rate_readings
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate_statistics as vst,
+    summaries as vst,
 )
 from continuum_swr_replay.analysis.replay_models.rate.checks import (
     series_checks,

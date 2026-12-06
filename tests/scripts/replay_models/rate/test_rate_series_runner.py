@@ -707,7 +707,7 @@ def test_the_stored_value_readings_keep_their_names_and_numbers(value_fits):
     each scale, each the coefficient of ``slope_readings`` on that scale
     (simulation)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     fits, cohort = value_fits
@@ -753,7 +753,7 @@ def test_the_value_slope_in_rewarded_time_is_stored_and_summarized(value_fits):
     from types import SimpleNamespace
 
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     fits, cohort = value_fits
@@ -789,7 +789,7 @@ def test_the_reward_at_the_events_times_is_stored_and_summarized(value_fits):
     from types import SimpleNamespace
 
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
 
     fits, cohort = value_fits
@@ -823,7 +823,7 @@ def test_the_well_readings_are_stored_and_summarized():
     from types import SimpleNamespace
 
     from continuum_swr_replay.analysis.replay_models.rate import (
-        visit_rate_statistics as vst,
+        summaries as vst,
     )
     from tests.support._visit_rate_cohorts import ANIMAL, KEYS, planted_cohort
 

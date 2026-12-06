@@ -479,7 +479,7 @@ def animal_values(
     """Each animal fit's value of one coefficient (log scale), by animal
     (sorted): of a kind, its estimate; of ``DIFFERENCE``, the SWR estimate
     less the No SWR estimate of each animal with both, as
-    ``visit_rate_statistics.summarize_estimands`` forms the difference that
+    ``rate.summaries.summarize_estimands`` forms the difference that
     its summary is over.
 
     Raises

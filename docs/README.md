@@ -192,12 +192,12 @@ that a script that imports it knows every family; nothing in `src/` imports it. 
 test checks these too.
 
 Inside a series' folder a file name says its role: `models.py` (the columns, the term keys and
-the table of models), `readings.py` (what is read from one fit), `family.py` (the family's entry
-for the runner), `comparison.py` (the held-out comparison), `checks.py`, `simulation.py` and
-`io.py`; a module imports only the ones before it in the order models, design, fit, readings. In
-`rate/`, `fit.py` also holds the family of a fit and the counts along each curve's axis that each
-record keeps (`RATE_FAMILY` holds them, and the fit reads it), and the readings over animals are
-`visit_rate_statistics.py`.
+the table of models), `fit.py`, `readings.py` (what is read from one fit), `summaries.py` (the
+readings over units and animals), `family.py` (the family's entry for the runner), `comparison.py`
+(the held-out comparison), `checks.py`, `simulation.py` and `io.py`; a module imports only the ones
+before it in the order models, design, fit, readings. In `rate/`, `fit.py` also holds the family of
+a fit and the counts along each curve's axis that each record keeps (`RATE_FAMILY` holds them, and
+the fit reads it).
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in
 [history/2026-module-moves.md](history/2026-module-moves.md). The older behavior model families retired on 2026-12-05, what

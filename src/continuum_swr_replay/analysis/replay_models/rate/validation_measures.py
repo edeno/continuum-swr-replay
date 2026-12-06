@@ -447,7 +447,7 @@ def _summary_truth(joined: pd.DataFrame) -> pd.DataFrame:
     mean over the animals of each animal's mean truth over its units with a
     value (the units the summaries use); for the values, also the difference
     SWR minus No SWR, over the units where both kinds have a value (as
-    ``visit_rate_statistics.summarize_estimands`` takes it)."""
+    ``summaries.summarize_estimands`` takes it)."""
     keys = ["model", "fit_by", "kind", "reading", "name", "past_kind"]
     j = joined[joined["why_no_value"] == ""].assign(key=_point(joined))
     per_animal = j.groupby([*keys, "key", "animal"], dropna=False)["truth"].mean()
