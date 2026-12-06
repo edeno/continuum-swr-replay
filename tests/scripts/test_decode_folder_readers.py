@@ -15,16 +15,10 @@ the decode folder a reader scans by default is that root.
 
 from __future__ import annotations
 
-from pathlib import Path
-
-import numpy as np
 import pandas as pd
 import pytest
 
 import scripts.event_evidence.analyze_event_spike_evidence as spike_evidence
-from continuum_swr_replay.analysis.detection.nonlocal_events import (
-    load_data_over_time,
-)
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.decoding.files import non_local_threshold_percent
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
@@ -63,48 +57,6 @@ def source(tmp_path, monkeypatch):
         tmp_path / "decodes", {epoch_id: [] for epoch_id in (*ANALYZED, PENDING)}
     )
     use_swr_source(monkeypatch, inventory)
-
-
-def _frame(epoch_id: str) -> pd.DataFrame:
-    """A two-row stand-in for a decode's ``data_over_time``."""
-    stem, number, replicate, _ = epoch_id.split("_")
-    return pd.DataFrame(
-        {
-            "epoch_id": epoch_id,
-            "animal": stem[:-8],
-            "day": int(stem[-8:]),
-            "epoch": f"{number}_{replicate}",
-            "head_speed": [0.0, 0.0],
-            "Non-Local_Continuous_prob": [0.1, 0.2],
-            "Non-Local_Fragmented_prob": [0.3, 0.4],
-            "ahead_behind_distance": [-1.0, 2.0],
-        },
-        index=pd.Index([100.0, 100.002], name="time"),
-    )
-
-
-def _folder(tmp_path: Path, suffix: str, epoch_ids=(*ANALYZED, PENDING)) -> Path:
-    folder = tmp_path / "decodes"
-    folder.mkdir(parents=True, exist_ok=True)
-    for epoch_id in epoch_ids:
-        _frame(epoch_id).to_pickle(folder / f"{epoch_id}{suffix}")
-    return folder
-
-
-def test_the_nonlocal_loader_reads_only_the_analyzed_epochs(tmp_path):
-    folder = _folder(tmp_path, "_80_data_over_time.pkl")
-
-    data = load_data_over_time(folder)
-
-    assert sorted(set(data["epoch_id"])) == list(ANALYZED)
-    np.testing.assert_allclose(data["Non-Local_prob"], [0.4, 0.6, 0.4, 0.6])
-
-
-def test_the_nonlocal_loader_refuses_a_missing_analyzed_epoch(tmp_path):
-    folder = _folder(tmp_path, "_80_data_over_time.pkl", (ANALYZED[0], PENDING))
-
-    with pytest.raises(FileNotFoundError, match=ANALYZED[1]):
-        load_data_over_time(folder)
 
 
 def test_the_spike_evidence_scan_finds_only_analyzed_epochs(tmp_path, monkeypatch):

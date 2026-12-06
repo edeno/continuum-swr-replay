@@ -9,7 +9,7 @@ state classifications are internally consistent.
 All functions operate on the ``data_over_time`` DataFrame produced by
 :func:`~continuum_swr_replay.analysis.detection.nonlocal_events.get_data_over_time`,
 which is already saved as pickle files for all sessions, read through the SWR
-source (``analyzed_time.read_dot_with_swr_source``, or ``load_data_over_time``).
+source (``analyzed_time.read_dot_with_swr_source``).
 
 Excluded time
 -------------
@@ -46,8 +46,6 @@ session_decoder_quality
     the two statistics over sessions.
 compute_calibration_curve
     Relationship between decoder confidence and error.
-calibration_curve_statistics
-    That relationship over sessions: median and interquartile range.
 animal_distance_by_local_probability
     That relationship by animal: the mean over an animal's sessions, then over
     animals.
@@ -57,12 +55,11 @@ Examples
 >>> from continuum_swr_replay.analysis.decode_quality.quality_metrics import (
 ...     compute_local_decoding_error,
 ... )
->>> from continuum_swr_replay.analysis.detection.nonlocal_events import (
-...     load_data_over_time,
+>>> from continuum_swr_replay.analysis.event_definition.analyzed_time import (
+...     read_dot_with_swr_source,
 ... )
->>> from continuum_swr_replay.paths import processed_data_dir
->>> # The analyzed epochs, with the SWR source's labels
->>> data = load_data_over_time(processed_data_dir())
+>>> # One epoch's frame, with the SWR source's labels
+>>> data = read_dot_with_swr_source(path_to_data_over_time)
 >>> errors = compute_local_decoding_error(data)
 
 """
@@ -438,32 +435,6 @@ def compute_calibration_curve(
             include_groups=False,
         )
         .reset_index()
-    )
-
-
-def calibration_curve_statistics(calibration: pd.DataFrame) -> pd.DataFrame:
-    """The calibration curve over sessions: median and interquartile range.
-
-    Parameters
-    ----------
-    calibration : pd.DataFrame, shape (n_session_bins, n_columns)
-        :func:`compute_calibration_curve`'s table: one row per session and
-        ``Local_prob`` bin, with ``prob_bin_center`` and ``median_error_cm``.
-
-    Returns
-    -------
-    curve : pd.DataFrame, shape (n_prob_bins, 3)
-        Indexed by ``prob_bin_center`` (ascending): ``median``, ``q25`` and
-        ``q75`` over the sessions with that bin of their median error, in cm.
-        Sessions are pooled, not balanced by animal.
-    """
-    grouped = calibration.groupby("prob_bin_center")["median_error_cm"]
-    return pd.DataFrame(
-        {
-            "median": grouped.median(),
-            "q25": grouped.quantile(0.25),
-            "q75": grouped.quantile(0.75),
-        }
     )
 
 

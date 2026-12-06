@@ -1007,8 +1007,8 @@ def analyzed_bins(frame: pd.DataFrame) -> NDArray[np.bool_]:
     Parameters
     ----------
     frame : pd.DataFrame
-        A frame read through this source (:func:`read_dot_with_swr_source`,
-        or ``load_data_over_time``), which carries the column.
+        A frame read through this source (:func:`read_dot_with_swr_source`),
+        which carries the column.
 
     Returns
     -------
@@ -1027,8 +1027,8 @@ def analyzed_bins(frame: pd.DataFrame) -> NDArray[np.bool_]:
     require_columns(
         frame,
         [IN_EXCLUDED_TIME_COLUMN],
-        "the frame (read it through analyzed_time.read_dot_with_swr_source or "
-        "load_data_over_time, which mark excluded time)",
+        "the frame (read it through analyzed_time.read_dot_with_swr_source, "
+        "which marks excluded time)",
     )
     column = frame[IN_EXCLUDED_TIME_COLUMN]
     if column.dtype != bool:
