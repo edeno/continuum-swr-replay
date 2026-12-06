@@ -27,9 +27,9 @@ Step 1 after the lab's database: it decodes every analyzed epoch, and measures t
 
 ## `detection/` — the event detectors (Part 1)
 Step 2: it detects artifacts, SWRs and replays on the epochs and on simulated recordings; the SWR source of the analyses and the detection summary come from here.
-- `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`).
-- `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs.
-- `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch.
+- `run_artifact_detection.py` — the artifact mask of every epoch's CA1 data (`docs/design/2026-10-09-artifact-detection.md`): reads each epoch's inputs, cuts them to the position span (`detection_inputs.position_span_samples`), calls `artifacts.detect.detect_artifacts` and writes the cores; the reference electrodes' LFP is read by `artifacts/lfp_inputs.py`.
+- `run_swr_detection.py` — the four SWR inventories (Kay, Karlsson, Yu, Zugaro) for every epoch, on shared CA1 inputs: the driver and the Spyglass reads; the detection is `analysis/detection/swr_epoch.py` (`detect_swr_epoch`) and the Kay version check `analysis/detector_comparison/kay_version.py` (`epoch_kay_check`).
+- `run_carey_detection.py` — Carey's candidate detector, the fifth SWR definition, for every analyzed epoch: the driver; the detection is `analysis/detection/carey_epoch.py` (`detect_carey_epoch`).
 - `run_memoryless_detection.py` — the Widloski & Foster sliding-window detector on each HPC epoch's saved decode.
 - `sweep_memoryless_detection.py` — injected replays scored by both detectors; writes `paper/reported/inputs/detection/detection_sweep_summary.csv`.
 - `sweep_memoryless_controls.py` — the detectors on activity that is not one clean replay; writes `detection_controls_summary.csv` beside it.

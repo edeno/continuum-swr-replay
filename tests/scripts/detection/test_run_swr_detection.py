@@ -37,7 +37,7 @@ from ripple_detection.simulate import simulate_session, simulate_time
 
 import scripts.detection.run_swr_detection as runner
 from continuum_swr_replay import paths
-from continuum_swr_replay.analysis.detection import swr_detectors
+from continuum_swr_replay.analysis.detection import swr_detectors, swr_epoch
 from continuum_swr_replay.analysis.detection.swr_detectors import (
     NoUsableChannelError,
     best_ripple_channel,
@@ -480,7 +480,7 @@ def test_one_detector_failing_makes_the_epoch_partial(tmp_path, monkeypatch, fai
         failed = "karlsson"
     else:
         error = NoUsableChannelError("simulated: every channel is below the guard")
-        monkeypatch.setattr(runner, "best_ripple_channel", _raise(error))
+        monkeypatch.setattr(swr_epoch, "best_ripple_channel", _raise(error))
         failed = "zugaro"
     write_table(pd.DataFrame({"start_time": [1.0]}), paths[failed])
 
@@ -923,7 +923,7 @@ def test_a_failed_zugaro_preparation_leaves_the_epoch_partial(tmp_path, monkeypa
     The channel was chosen, so the record keeps it beside the error.
     """
     error = RuntimeError("simulated: the Zugaro filter failed")
-    monkeypatch.setattr(runner, "zero_phase_bandpass", _raise(error))
+    monkeypatch.setattr(swr_epoch, "zero_phase_bandpass", _raise(error))
     output_dir = tmp_path / "out"
 
     record = run_epoch(
@@ -948,7 +948,7 @@ def test_zugaro_dropped_count_is_read_after_the_channel_error(tmp_path, monkeypa
     """With no usable channel Zugaro has no events, so no dropped count either,
     whatever Zugaro returns for the unobserved channel it is given."""
     error = NoUsableChannelError("simulated: every channel is below the guard")
-    monkeypatch.setattr(runner, "best_ripple_channel", _raise(error))
+    monkeypatch.setattr(swr_epoch, "best_ripple_channel", _raise(error))
 
     def zugaro(time, signal, speed, sampling_frequency, **settings):
         start = time[1_000] + np.arange(2)

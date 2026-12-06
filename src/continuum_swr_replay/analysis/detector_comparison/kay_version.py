@@ -4,22 +4,38 @@
 pinned ``ripple_detection`` commit) and of the canonical Spyglass one matched,
 added or missed, by strict positive-duration overlap (``overlap_pairs``). The
 SWR runner (``scripts/detection/run_swr_detection.py``) writes its rows per
-epoch.
+epoch: ``epoch_kay_check`` runs the check's two comparisons on one epoch after
+its detection (``detection.swr_epoch.detect_swr_epoch``), with Kay on
+Spyglass's own inputs (``kay_on_spyglass_inputs``), and records them.
 """
 
 from __future__ import annotations
 
+from collections.abc import Callable, Mapping
+from pathlib import Path
+from typing import Any
+
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
+from ripple_detection import Kay_ripple_detector
 
+from continuum_swr_replay.analysis.detection.swr_detectors import DETECTOR_SETTINGS
 from continuum_swr_replay.analysis.detector_comparison.overlap import overlap_pairs
 from continuum_swr_replay.analysis.detector_comparison.schema import (
     SessionIdentity,
     inventory_from_intervals,
 )
+from continuum_swr_replay.decoding.identifiers import parse_nwb_filename
 
-__all__ = ["kay_version_check"]
+__all__ = [
+    "SPYGLASS_INPUTS_KAY",
+    "epoch_kay_check",
+    "kay_check_counts",
+    "kay_on_spyglass_inputs",
+    "kay_version_check",
+    "within_span",
+]
 
 _DIRECT_KAY = "kay"
 """``kay_version_check``'s name for the direct Kay inventory."""
@@ -151,3 +167,187 @@ def kay_version_check(
             "whole_event_speed_eligible",
         ]
     ]
+
+
+SPYGLASS_INPUTS_KAY = "kay_spyglass_inputs"
+"""The Kay check's name for Kay run on Spyglass's own inputs (version only)."""
+
+
+def kay_on_spyglass_inputs(
+    speed: pd.Series,
+    ripple_lfps: pd.DataFrame,
+    sampling_frequency: float,
+    ripple_param_dict: Mapping[str, Any],
+) -> pd.DataFrame:
+    """Kay at the pinned commit on Spyglass's own inputs, as ``make`` calls it.
+
+    With Spyglass's stored ``ripple_detection_params``, so only the package
+    version differs from the canonical run.
+
+    Raises
+    ------
+    ValueError
+        If the stored algorithm is not ``Kay_ripple_detector``: the canonical
+        events then cannot check Kay's version.
+    """
+    algorithm = ripple_param_dict["ripple_detection_algorithm"]
+    if algorithm != "Kay_ripple_detector":
+        msg = (
+            f"Spyglass's canonical events come from {algorithm!r}, not "
+            "Kay_ripple_detector, so they cannot check Kay's version."
+        )
+        raise ValueError(msg)
+    return Kay_ripple_detector(
+        time=np.asarray(ripple_lfps.index),
+        filtered_lfps=np.asarray(ripple_lfps),
+        speed=np.asarray(speed),
+        sampling_frequency=sampling_frequency,
+        **ripple_param_dict["ripple_detection_params"],
+    )
+
+
+def within_span(events: pd.DataFrame, span_s: tuple[float, float]) -> pd.DataFrame:
+    """The events wholly inside ``span_s``, by ``filter_ripple_lfp_time``'s rule."""
+    keep = (events["start_time"] >= span_s[0]) & (events["end_time"] <= span_s[1])
+    return events.loc[keep]
+
+
+def kay_check_counts(kay_check: pd.DataFrame) -> dict:
+    """The Kay check's events by comparison, detector and status.
+
+    Each count is taken over every event (``"all"``) and over the whole-event
+    speed-eligible ones (``"speed_eligible"``). An eligible event keeps the
+    status it got against every event of the other set, eligible or not.
+    """
+    counts: dict[str, dict[str, dict[str, dict[str, int]]]] = {}
+    for (comparison, detector), rows in kay_check.groupby(
+        ["comparison", "detector"], sort=False
+    ):
+        eligible = rows["whole_event_speed_eligible"].to_numpy(dtype=bool)
+        counts.setdefault(comparison, {})[detector] = {
+            "all": rows["status"].value_counts().to_dict(),
+            "speed_eligible": rows.loc[eligible, "status"].value_counts().to_dict(),
+        }
+    return counts
+
+
+def epoch_kay_check(
+    record: dict,
+    nwb_file_name: str,
+    epoch_name: str,
+    *,
+    run_id: str,
+    artifact_dir: Path | None,
+    span_s: tuple[float, float],
+    position_time: NDArray,
+    head_speed: NDArray,
+    results: Mapping[str, pd.DataFrame | Exception],
+    succeeded: list[str],
+    channels: NDArray[np.bool_],
+    fetch_canonical_kay: Callable,
+    fetch_spyglass_kay_inputs: Callable,
+) -> pd.DataFrame | None:
+    """One epoch's Kay version check, in two comparisons; ``record`` takes its
+    entry.
+
+    Step 9 of the SWR runner's docstring, after ``detect_swr_epoch``, from
+    whose ``detected`` the arrays come; ``run_epoch`` of
+    ``scripts/detection/run_swr_detection.py`` documents the two fetchers.
+    ``record["kay_version_check"]`` is set, and when Spyglass's own inputs
+    cannot be read ``record``'s ``status`` becomes ``"partial"`` with that
+    ``reason``.
+
+    Returns
+    -------
+    pd.DataFrame or None
+        ``kay_version_check``'s rows of every comparison that ran, with a
+        ``comparison`` column; None when neither could run.
+    """
+    animal, day = parse_nwb_filename(nwb_file_name)
+    session = SessionIdentity(
+        animal=animal, day=day, epoch=epoch_name, brain_area="HPC"
+    )
+    canonical = within_span(fetch_canonical_kay(nwb_file_name, epoch_name), span_s)
+    compared: dict[str, tuple[str, pd.DataFrame]] = {}
+    spyglass_parameters: dict | None = None
+    try:
+        spyglass_speed, spyglass_lfps, spyglass_rate, spyglass_parameters = (
+            fetch_spyglass_kay_inputs(nwb_file_name, epoch_name)
+        )
+    except Exception as error:  # recorded; the detectors stand
+        # Only the version-only comparison reads Spyglass's own inputs, so a
+        # failure to read them (a PositionOutput row with two parents, say)
+        # loses that comparison, not the epoch's inventories.
+        spyglass_error: str | None = repr(error)
+    else:
+        spyglass_error = None
+        # Kay on Spyglass's inputs is named apart from the direct Kay, so that
+        # an event key names one event across both comparisons
+        compared["version_only"] = (
+            SPYGLASS_INPUTS_KAY,
+            within_span(
+                kay_on_spyglass_inputs(
+                    spyglass_speed, spyglass_lfps, spyglass_rate, spyglass_parameters
+                ),
+                span_s,
+            ),
+        )
+    if "kay" in succeeded:
+        compared["version_and_inputs"] = ("kay", results["kay"])
+    kay_check = (
+        pd.concat(
+            [
+                kay_version_check(
+                    direct,
+                    canonical,
+                    session=session,
+                    run_id=run_id,
+                    speed_time_s=position_time,
+                    speed_cm_per_s=head_speed,
+                    direct_detector=name,
+                ).assign(comparison=comparison)
+                for comparison, (name, direct) in compared.items()
+            ],
+            ignore_index=True,
+        )
+        if compared
+        else None
+    )
+    # "unknown" when Spyglass's stored parameters could not be read
+    settings_mismatch: bool | str = (
+        "unknown"
+        if spyglass_parameters is None
+        else dict(spyglass_parameters["ripple_detection_params"])
+        != dict(DETECTOR_SETTINGS["kay"])
+    )
+    differences = {
+        "version_only": ["package version"],
+        "version_and_inputs": ["package version", "inputs"]
+        + (
+            ["settings unknown"]
+            if settings_mismatch == "unknown"
+            else ["settings"]
+            if settings_mismatch
+            else []
+        )
+        # the direct Kay is normalized and filtered with the artifact mask;
+        # the canonical events are not
+        + ([] if artifact_dir is None else ["artifact mask"])
+        # and it reads only the tetrodes R-T kept; the canonical Kay read all
+        + ([] if channels.all() else ["tetrode selection (R-T)"]),
+    }
+    record["kay_version_check"] = {
+        "spyglass_parameters": spyglass_parameters,
+        "settings_mismatch": settings_mismatch,
+        # what each comparison's events differ from the canonical ones in
+        "differences": {name: differences[name] for name in compared},
+        "counts": {} if kay_check is None else kay_check_counts(kay_check),
+    }
+    if spyglass_error is not None:
+        record["kay_version_check"]["version_only"] = {"error": spyglass_error}
+        record["status"] = "partial"
+        record["reason"] = (
+            "The version-only Kay check did not run: Spyglass's own Kay inputs "
+            f"could not be read ({spyglass_error})."
+        )
+    return kay_check

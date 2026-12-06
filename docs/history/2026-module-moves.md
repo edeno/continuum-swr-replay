@@ -1488,3 +1488,29 @@ parameter or a local where it is used: `interleaved._pass`, `reml._search`, `rem
 same (a test file in one process), and the full suite took the same 22 minutes with either on about
 50 cores. `pytest-xdist` is in the development tools (`pyproject.toml`); how to run it is in
 `tests/README.md` ("Running in parallel"). Read the removed runner at commit 1efb8d5c9.
+
+## The SWR, artifact and Carey runners' logic joins the package, 2026-12-05
+
+The three runners in `scripts/detection/` keep their command lines, outputs and the steps their
+docstrings list; what computes moved, whole, into new modules (paths under
+`src/continuum_swr_replay/analysis/`). The SWR runner's `_detect` was cut in two at the line where
+the Kay version check begins (`animal, day = parse_nwb_filename(...)`): its lines before it are
+`swr_epoch.detect_swr_epoch`, which returns the arrays the check and the outputs read, and its lines
+from there to the record's `kay_version_check` entry are `kay_version.epoch_kay_check`; the tables
+and their stamp stay in the runner. The Carey runner's `_detect` was cut where the tables are
+stamped. Two duplicates became one, each shown equal on the runners' tests' inputs and on edge cases
+before the copy was removed: the artifact runner's inline cut to the position span is
+`detection_inputs.position_span_samples`, which the SWR and Carey runners call, and the SWR and
+Carey runners' two `observation_table`s write through `observed_stretches.stretch_table`. Branch
+`runner-detection`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detection/run_swr_detection.py`: `_detect`, its lines up to the Kay check (split) | `detection/swr_epoch.py`: `detect_swr_epoch` |
+| `scripts/detection/run_swr_detection.py`: `observation_table`, `measured_rate`, `choose_zugaro_channel`, `detection_channels`, `filter_detected_events` (moved) | `detection/swr_epoch.py` (`observation_table` now writes through `stretch_table`) |
+| `scripts/detection/run_swr_detection.py`: `_detect`, its Kay-check lines (split) | `detector_comparison/kay_version.py`: `epoch_kay_check` |
+| `scripts/detection/run_swr_detection.py`: `SPYGLASS_INPUTS_KAY`, `kay_on_spyglass_inputs`, `within_span`, `kay_check_counts` (moved) | `detector_comparison/kay_version.py` |
+| `scripts/detection/run_carey_detection.py`: `_detect`, its lines before the stamp (split) | `detection/carey_epoch.py`: `detect_carey_epoch` |
+| `scripts/detection/run_carey_detection.py`: `observation_table` (removed: duplicate) | `detection/observed_stretches.py`: `stretch_table` |
+| `scripts/detection/run_artifact_detection.py`: `reference_lfp` (moved) | `detection/artifacts/lfp_inputs.py` |
+| `scripts/detection/run_artifact_detection.py`: `_detect`'s inline cut to the position span (removed: duplicate) | `detection/detection_inputs.position_span_samples` |
