@@ -1,4 +1,22 @@
 {
+  "read": {
+    "mpfc_series_run": "draft1__response-real",
+    "heldout_stage": "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1",
+    "files": [
+      "draft1__response-real/run.json",
+      "draft2cv__response-real/run.json",
+      "draft1__response-real/summaries/cells.parquet",
+      "draft1__response-real/summaries/kernel_curves.parquet",
+      "draft1__response-real/summaries/peak_times.parquet",
+      "draft1__response-real/summaries/kernel_difference_curves.parquet",
+      "draft1__response-real/summaries/kernel_curves__over_animals.parquet",
+      "draft1__response-real/summaries/kernel_curves__spread_over_days.parquet",
+      "draft1__response-real/summaries/responding_share__over_animals.parquet",
+      "draft1__response-real/summaries/responding_share__spread_over_days.parquet",
+      "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/gain_summary.parquet",
+      "draft2cv__response-real/heldout/folds5_block5_reml_modelsfd1279c1/summary/animal_gains.parquet"
+    ]
+  },
   "days": [
     "chimi/20200223",
     "j16/20210706",
