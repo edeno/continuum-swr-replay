@@ -4,7 +4,7 @@
 Two results, from one command:
 
 (a) For every epoch of the non-local restriction run, the folds that
-    ``tetrode_holdout.epoch_folds`` makes from the session cache's trials and
+    ``epoch_folds.epoch_folds`` makes from the session cache's trials and
     the stored per-bin ``time`` column equal the stored ``block`` column, and
     their counts of segments and groups equal the epoch's record in the run's
     manifest. So the stored folds are those of ``analysis/regression/folds.py``
@@ -34,7 +34,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.event_evidence import tetrode_holdout
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
@@ -72,7 +72,7 @@ def epoch_folds_check(epoch_id: str) -> tuple[str, str | None, dict]:
         )
         with open(behavioral_context_cache_path({"session_id": epoch_id}), "rb") as f:
             trials = pickle.load(f)["trials"]
-        folds, _, counts = tetrode_holdout.epoch_folds(
+        folds, _, counts = epoch_folds.epoch_folds(
             bins["time"].to_numpy(dtype=float), trials
         )
     except Exception as error:  # reported per epoch, not raised

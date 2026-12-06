@@ -190,6 +190,12 @@ Per-bin facts of a decode: the spikes of each bin, whether it is inside a well v
 
 `require_swr_observed`, `decoder_bin_spike_counts`, `bin_facts`
 
+### `src/continuum_swr_replay/analysis/event_evidence/epoch_folds.py`
+
+The cross-validation folds of an epoch's decode: whole trials balanced by destination well, each fold's encoding training bins outside it and its margin, and the check that no fold's encoding trains on its own bins.
+
+`fold_blocks`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling`
+
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_events.py`
 
 Non-local events chosen from held-out data: the canonical event rule applied to the fold fit's held-out state probabilities.
@@ -260,7 +266,7 @@ One epoch's spike-evidence metrics: its sampled events, each scored.
 
 Held-out tetrode score of each non-local event: does the rest of the population's position estimate predict a tetrode left out of the decoder better than local coding does?
 
-`fold_blocks`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling`, `FoldTerms`, `fold_terms`, `state_log_likelihood`, `spatial_distribution`, `predictive_log_score`, `hpd_lengths`, `rate_terms`, `spike_information`, `reference_settings`, `null_donors`, `null_pairs`, `window_rows`, `window_sums`, `heldout_terms`, `holdout_scores`, `require_run_columns`, `window_scores`, `holdout_statistics`
+`FoldTerms`, `fold_terms`, `state_log_likelihood`, `spatial_distribution`, `predictive_log_score`, `hpd_lengths`, `rate_terms`, `spike_information`, `reference_settings`, `null_donors`, `null_pairs`, `window_rows`, `window_sums`, `heldout_terms`, `holdout_scores`, `require_run_columns`, `window_scores`, `holdout_statistics`
 
 ### `src/continuum_swr_replay/analysis/event_properties/brain_state_reference.py`
 

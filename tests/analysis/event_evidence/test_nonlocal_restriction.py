@@ -513,7 +513,7 @@ def test_place_sampling_uses_the_folds_and_margin_it_is_given(monkeypatch):
     the models and the place bins are stubbed."""
     from types import SimpleNamespace
 
-    from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
+    from continuum_swr_replay.analysis.event_evidence import epoch_folds
     from continuum_swr_replay.decoding.results import ENCODING_KEY
 
     n = 2000
@@ -573,16 +573,19 @@ def test_place_sampling_uses_the_folds_and_margin_it_is_given(monkeypatch):
         fit=fit,
         log=lambda message: None,
     )
-    expected = th.place_sampling(
-        place, th.fold_training_masks(is_training, folds, 5, margin), folds, 0.002
+    expected = epoch_folds.place_sampling(
+        place,
+        epoch_folds.fold_training_masks(is_training, folds, 5, margin),
+        folds,
+        0.002,
     )
     np.testing.assert_array_equal(table["place_sampling_s"], expected)
     np.testing.assert_array_equal(table["block"], folds)
     # other folds and margin (time blocks) would give something else
     blocks = time_blocks(time)
-    other = th.place_sampling(
+    other = epoch_folds.place_sampling(
         place,
-        th.fold_training_masks(is_training, blocks, 5, TIME_BLOCK_MARGIN_BINS),
+        epoch_folds.fold_training_masks(is_training, blocks, 5, TIME_BLOCK_MARGIN_BINS),
         blocks,
         0.002,
     )
@@ -783,7 +786,7 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
     k)."""
     from types import SimpleNamespace
 
-    from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
+    from continuum_swr_replay.analysis.event_evidence import epoch_folds
 
     n = 3000
     time = np.arange(n) * 0.002
@@ -844,7 +847,7 @@ def test_fold_fit_scores_fits_each_fold_without_its_bins_and_stitches(monkeypatc
         fit=fit,
         log=lambda message: None,
     )
-    masks = th.fold_training_masks(is_training, folds, 5, margin)
+    masks = epoch_folds.fold_training_masks(is_training, folds, 5, margin)
     assert len(fits) == 5
     for k, (training, missing) in enumerate(fits):
         np.testing.assert_array_equal(training, masks[k])

@@ -40,11 +40,10 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
-from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    fold_training_masks,
-)
+from continuum_swr_replay.analysis.event_evidence.epoch_folds import fold_training_masks
 from continuum_swr_replay.analysis.regression import folds as fo
 from continuum_swr_replay.decoding.results import ENCODING_KEY
 from tests.support import tetrode_holdout_simulation as sim
@@ -417,7 +416,7 @@ def fold_fit():
     canonical = sim.fit_detector(recording)
     starts, classes = sim.trials(recording)
     folds = fo.trial_folds(recording.time, starts, classes, fo.N_FOLDS)
-    margin = th.margin_in_bins(th.TRIAL_MARGIN_S, recording.time)
+    margin = epoch_folds.margin_in_bins(epoch_folds.TRIAL_MARGIN_S, recording.time)
     remote = recording.events[~recording.events.kind.isin(NOT_REMOTE)]
     in_swr = _event_mask(recording, remote)
     is_missing = np.zeros(recording.time.size, dtype=bool)
@@ -533,9 +532,9 @@ def test_the_fold_fit_table_has_its_columns_and_place_sampling(fold_fit):
     environment = canonical.encoding_model_[ENCODING_KEY]["environment"]
     np.testing.assert_array_equal(
         table["place_sampling_s"],
-        th.place_sampling(
-            th.animal_place_bins(environment, recording.position),
-            th.fold_training_masks(is_training, folds, fo.N_FOLDS, margin),
+        epoch_folds.place_sampling(
+            epoch_folds.animal_place_bins(environment, recording.position),
+            epoch_folds.fold_training_masks(is_training, folds, fo.N_FOLDS, margin),
             folds,
             float(np.median(np.diff(recording.time))),
         ),

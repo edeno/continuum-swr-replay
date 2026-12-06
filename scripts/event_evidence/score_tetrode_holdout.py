@@ -86,6 +86,7 @@ import pandas as pd
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     WINDOW_EVENT_COLUMNS,
@@ -138,7 +139,9 @@ def run_epoch(
     started = clock.time()
     log = logging.getLogger(epoch_id).info
     epoch = epoch_inputs(epoch_id, data_dir, trials=True)
-    folds, margin_bins, fold_counts = th.epoch_folds(epoch.time, epoch.loaded["trials"])
+    folds, margin_bins, fold_counts = epoch_folds.epoch_folds(
+        epoch.time, epoch.loaded["trials"]
+    )
     trials = trials_input(epoch.loaded["trials"])
     participation = pd.read_parquet(
         output_path(epoch_id, data_dir / EVENT_PARTICIPATION_DIR, PARTICIPATION_NAME)
@@ -184,7 +187,7 @@ def run_epoch(
         "n_windows": len(windows),
         "n_tetrodes": int(scores["tetrode"].nunique()),
         **record,
-        "fold_design": th.TRIAL_DESIGN,
+        "fold_design": epoch_folds.TRIAL_DESIGN,
         "margin_bins": margin_bins,
         **fold_counts,
         "epoch_inputs": {"trials": trials},
@@ -216,7 +219,7 @@ def main(argv: list[str] | None = None) -> None:
         "provenance": provenance_record(ROOT_DIR),
         "settings": {
             "n_folds": N_FOLDS,
-            **th.fold_settings(),
+            **epoch_folds.fold_settings(),
             "extra_scores": th.reference_settings(args.null_seed),
         },
         "inputs": {

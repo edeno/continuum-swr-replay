@@ -1506,7 +1506,7 @@ with several rows per event (one per candidate arm) makes the folds on the event
 gives each event's rows its fold.
 
 The held-out scores of the event evidence use the same rule:
-`analysis/event_evidence/tetrode_holdout.py`'s `epoch_folds` gives each epoch's decode
+`analysis/event_evidence/epoch_folds.py`'s `epoch_folds` gives each epoch's decode
 bins their folds (`trial_folds_and_groups`, which also returns the segments and groups the
 counts are recorded from) for the held-out tetrode score and the non-local restriction
 run. `scripts/checks/check_stored_folds_reproduce.py` checks both runs against the rule.

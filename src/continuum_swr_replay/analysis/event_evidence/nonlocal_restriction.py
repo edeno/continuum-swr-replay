@@ -74,16 +74,16 @@ exp(ll[t])``:
 **Holding out the whole decoder** (:func:`fold_fit_scores`). The epoch's bins
 are split into the folds the caller gives; the runner's folds are the
 project's fold rule (``analysis/regression/folds.py``, through
-:func:`.tetrode_holdout.epoch_folds`): ``N_FOLDS`` folds of whole trials
+:func:`.epoch_folds.epoch_folds`): ``N_FOLDS`` folds of whole trials
 balanced by destination well, with a margin of
-:data:`~.tetrode_holdout.TRIAL_MARGIN_S`. The time before the first trial and
+:data:`~.epoch_folds.TRIAL_MARGIN_S`. The time before the first trial and
 after the last are segments of their own two classes, and a segment longer
 than ``MAX_SEGMENT_S`` is cut into equal pieces, so a long stay is spread over
 the folds. For each fold k, a detector configured as the
 canonical one (:func:`fresh_detector`, never a copy of the fitted one) is fit
 by the library's own EM with the canonical decode's call and EM settings
 (:func:`fit_fold_detector`), its encoding trained on the decode's training bins
-outside fold k and its margin (:func:`.tetrode_holdout.fold_training_masks`)
+outside fold k and its margin (:func:`.epoch_folds.fold_training_masks`)
 and every bin of fold k missing, so that no spike of fold k reaches its
 encoding, ``D`` or ``pi``. Every bin's likelihood ``ll`` is then the library's
 own under that fit, with every tetrode in the model (:func:`fold_log_likelihood`),
@@ -141,18 +141,17 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     analyzed_bins,
     immobile_analyzed_bins,
 )
-from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
-    interior_bin_mask,
-)
-from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
-    LOCAL,
-    NO_SPIKE,
+from continuum_swr_replay.analysis.event_evidence.epoch_folds import (
     animal_place_bins,
     check_no_fold_leakage,
     fold_blocks,
     fold_training_masks,
     place_sampling,
 )
+from continuum_swr_replay.analysis.event_evidence.state_evidence.terms import (
+    interior_bin_mask,
+)
+from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import LOCAL, NO_SPIKE
 from continuum_swr_replay.analysis.regression.folds import N_FOLDS
 from continuum_swr_replay.decoding.results import ENCODING_KEY
 from continuum_swr_replay.intervals import sample_step
@@ -1271,7 +1270,7 @@ def fold_detector_from_record(
     position : ndarray, shape (n_time, 2)
     spike_times, marks : sequence of ndarray, one per tetrode
     is_training : ndarray of bool, shape (n_time,)
-        The fold's encoding training bins (``tetrode_holdout.fold_training_masks``).
+        The fold's encoding training bins (``epoch_folds.fold_training_masks``).
     fold_record : dict
         The fold's stored record: ``fold``, ``n_training_bins``, ``discrete_transition``,
         ``initial_discrete``, ``em_iterations``, ``converged`` and
@@ -1515,7 +1514,7 @@ def fold_fit_scores(
 
     For each fold k: the decoder is fit by EM (``fit``, by default
     :func:`fit_fold_detector`) with the encoding's training bins those of fold
-    k's encoding (:func:`.tetrode_holdout.fold_training_masks`: the decode's
+    k's encoding (:func:`.epoch_folds.fold_training_masks`: the decode's
     training bins outside fold k and its margin) and with every bin of fold k missing, so
     that no spike of fold k reaches its encoding, transitions or initial
     conditions. Every bin's likelihood is then computed under that fit
@@ -1538,10 +1537,10 @@ def fold_fit_scores(
     in_swr : ndarray of bool, shape (n_time,)
     n_folds : int
     folds : ndarray of int, shape (n_time,)
-        Each bin's fold (``tetrode_holdout.epoch_folds``).
+        Each bin's fold (``epoch_folds.epoch_folds``).
     margin_bins : int
         Training bins within this many bins of a fold are left out of its
-        encoding's fit (``tetrode_holdout.fold_training_masks``).
+        encoding's fit (``epoch_folds.fold_training_masks``).
     linear_position : ndarray, shape (n_time,), optional
         Given, the table also has ``place_sampling_s``.
     fit : callable
@@ -1566,7 +1565,7 @@ def fold_fit_scores(
         bin from its own fold's pass; ``in_swr`` and ``block`` (the bin's
         fold); with ``linear_position``, ``place_sampling_s`` (float32): the
         seconds the training bins of the bin's fold's encoding spend at the
-        animal's place bin (``tetrode_holdout.place_sampling``), NaN where the
+        animal's place bin (``epoch_folds.place_sampling``), NaN where the
         position is not finite; and the ``full`` model's :data:`STATE_PROBABILITY_COLUMNS`
         (float32) and :data:`NONLOCAL_PLACE_BIN_COLUMN` (int32).
     record : dict
@@ -1584,9 +1583,9 @@ def fold_fit_scores(
         When ``in_swr`` and ``time`` differ in length, as
         :func:`predictive_log_scores`, when the folds are not one fold per bin
         in 0 .. n_folds - 1, each with bins
-        (:func:`.tetrode_holdout.fold_blocks`), or when a fold's encoding would
+        (:func:`.epoch_folds.fold_blocks`), or when a fold's encoding would
         take spikes from one of its own bins
-        (:func:`.tetrode_holdout.check_no_fold_leakage`), or when a fold's
+        (:func:`.epoch_folds.check_no_fold_leakage`), or when a fold's
         fitted place grid is not the canonical one (:func:`check_place_grid`).
     """
     started = clock.time()

@@ -142,8 +142,8 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_definition import swr_source
+from continuum_swr_replay.analysis.event_evidence import epoch_folds
 from continuum_swr_replay.analysis.event_evidence import nonlocal_restriction as nr
-from continuum_swr_replay.analysis.event_evidence import tetrode_holdout as th
 from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     add_gpu_arguments,
     add_run_arguments,
@@ -320,7 +320,9 @@ def run_epoch(
     log = logging.getLogger(epoch_id).info
     epoch = epoch_inputs(epoch_id, data_dir, trials=True)
     frame = epoch.frame
-    folds, margin_bins, fold_counts = th.epoch_folds(epoch.time, epoch.loaded["trials"])
+    folds, margin_bins, fold_counts = epoch_folds.epoch_folds(
+        epoch.time, epoch.loaded["trials"]
+    )
     inputs = current_epoch_inputs(epoch_id, epoch.paths, epoch.loaded["trials"])
     stored, folds_check, stored_bins = (
         (None, None, None)
@@ -426,7 +428,7 @@ def run_epoch(
                     ),
                 }
             ),
-            "fold_design": th.TRIAL_DESIGN,
+            "fold_design": epoch_folds.TRIAL_DESIGN,
             "margin_bins": margin_bins,
             **fold_counts,
             "fold_share_min": float(fold_share.min()),
@@ -504,7 +506,7 @@ def main(argv: list[str] | None = None) -> None:
         "settings": {
             "n_folds": N_FOLDS,
             **fit_settings(),
-            **th.fold_settings(),
+            **epoch_folds.fold_settings(),
             "sparse_sampling_s": SPARSE_SAMPLING_S,
             "immobility_threshold_cm_per_s": DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
             "swr_source": swr_source.swr_source_name(),

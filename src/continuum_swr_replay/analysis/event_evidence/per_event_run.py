@@ -76,7 +76,7 @@ def file_input(path: Path) -> dict[str, str]:
 
 
 TRIAL_FOLD_COLUMNS = ["movement_start_time", "end_time", "to_well"]
-"""The trials' columns ``tetrode_holdout.epoch_folds`` makes the folds from."""
+"""The trials' columns ``epoch_folds.epoch_folds`` makes the folds from."""
 
 
 def trials_input(trials: pd.DataFrame) -> dict[str, Any]:
@@ -84,7 +84,7 @@ def trials_input(trials: pd.DataFrame) -> dict[str, Any]:
     of :data:`TRIAL_FOLD_COLUMNS`, and the number of trials.
 
     The trials are sorted by ``movement_start_time``, as
-    ``tetrode_holdout.epoch_folds`` sorts them, and the three columns, in that
+    ``epoch_folds.epoch_folds`` sorts them, and the three columns, in that
     order, are hashed as little-endian float64 bytes, one row per trial, so the
     digest does not depend on the frame's index, its column order or pandas'
     text formatting.

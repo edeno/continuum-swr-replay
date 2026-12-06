@@ -258,7 +258,7 @@ The review of the restriction and held-out tetrode runs before the
 - [ ] **`--shards` values not below `--n-shards`.** `analysis/event_evidence/per_event_run.select_epochs` selects
   nothing, without a message, for a shard that is not below `--n-shards`.
   *When:* at the next change to the shared runner arguments.
-- [ ] **The "block" names.** `tetrode_holdout.fold_blocks`, `FoldTerms.block` and the
+- [ ] **The "block" names.** `epoch_folds.fold_blocks`, `FoldTerms.block` and the
   restriction run's per-bin `block` column keep the name of the contiguous design; the
   column is on disk.
   *When:* at the next full rerun of the restriction run.

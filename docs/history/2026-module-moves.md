@@ -2043,3 +2043,18 @@ and the command lines are unchanged. Branch `runner-skeletons`.
 |---|---|
 | the record loop of `run` in `run_swr_detection.py`, `run_carey_detection.py`, `run_artifact_detection.py`, `run_event_features.py` | `runs.batch.run_epochs_on_cluster` |
 | the record loop of `run_inventory_comparison.run` | `runs.batch.record_epochs` |
+
+## Second jobs leave the modules named for the first, 2026-12-06
+
+A review found modules holding a second job that a different set of importers uses, in a
+file named for the first. Each moved whole to a module named for it, bodies unchanged, every
+importer updated, the tests moved with the code by whole test functions. Branch
+`named-seams`. Paths are under `src/continuum_swr_replay/`.
+
+The cross-validation folds of an epoch's decode, which the held-out tetrode score and the
+restriction decoders both refit their encodings on:
+
+| Old | New |
+|---|---|
+| `analysis/event_evidence/tetrode_holdout.TRIAL_MARGIN_S`, `fold_blocks`, `TRIAL_DESIGN`, `fold_settings`, `epoch_folds`, `margin_in_bins`, `fold_training_masks`, `check_no_fold_leakage`, `animal_place_bins`, `place_sampling` | `analysis/event_evidence/epoch_folds.py` (new; it does not import `tetrode_holdout`) |
+| `tests/analysis/event_evidence/test_tetrode_holdout.py`: the eleven tests of the folds and their two helpers | `tests/analysis/event_evidence/test_epoch_folds.py` (new) |

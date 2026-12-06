@@ -78,7 +78,7 @@ second, over only the bins outside SWRs inside a well visit that are farther
 than a margin of :data:`OUTSIDE_SWR_MARGINS_S` from every bin of the scoring
 mask (on each side), or whose ``place_sampling_s`` is at least a threshold of
 :data:`PLACE_SAMPLING_THRESHOLDS_S`: the seconds of training data at the
-animal's place under the bin's own fold (``tetrode_holdout.place_sampling``:
+animal's place under the bin's own fold (``epoch_folds.place_sampling``:
 the decode's training bins outside the fold and its margin whose place bin is
 the bin's own, times the bin width). With each, the share of the epoch's bins
 outside SWRs inside a well visit that the part keeps.
