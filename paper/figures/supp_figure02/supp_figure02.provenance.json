@@ -1,6 +1,6 @@
 {
   "produced_by": "scripts/figures/generate_supp_figure02.py",
-  "git_commit": "e7a901938f5d",
+  "git_commit": "77535e43f3ec",
   "event_table": {
     "path": "event_table.parquet",
     "sha256": "89aaf25a64e7f2a9fd75e30ddb553f7afe67a227217a1090881753fd900661da"
@@ -260,6 +260,7 @@
   "stale": [
     "Figure 2's supplement: /cumulus/edeno/continuum-swr-replay/Processed-Data/state_calibration_in_visits holds 242 epochs, not the 238 analyzed ones: 4 epochs outside the cohort (chimi20200212_02_r1_HPC, j1620210706_02_r1_HPC, senor20201027_02_r1_HPC, ...)",
     "/cumulus/edeno/continuum-swr-replay/Processed-Data/nonlocal_probability was made from other well visits than the current session cache's (sha256 1f996aac191e, current 2be18f696e7c); rerun it before citing",
+    "/cumulus/edeno/continuum-swr-replay/Processed-Data/decoder_quality was made from other well visits than the current session cache's (sha256 1f996aac191e, current 2be18f696e7c); rerun it before citing",
     "/cumulus/edeno/continuum-swr-replay/Processed-Data/event_rule_sweep was made from other well visits than the current session cache's (sha256 1f996aac191e, current 2be18f696e7c); rerun it before citing"
   ]
 }
