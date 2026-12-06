@@ -1,5 +1,7 @@
 # Replay Trajectory Metrics — Design Spec
 
+Status: proposal (not implemented)
+
 **Date:** 2026-06-23
 **Status:** Design — pending implementation plan
 

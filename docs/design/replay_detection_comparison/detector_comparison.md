@@ -1,5 +1,7 @@
 # Detector comparison table
 
+Status: unclear
+
 *Reference table for the replay-detection comparison. Kept current with what is
 implemented in `ripple_detection` and in this project; a row's status says which.
 "In package" means the `ripple_detection` development head, not the 1.7.0 release

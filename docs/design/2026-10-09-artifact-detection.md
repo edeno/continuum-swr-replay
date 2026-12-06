@@ -1,5 +1,7 @@
 # Artifact detection: one mask, from signatures that SWRs lack
 
+Status: implemented
+
 **Status (2026-10-09):** the project lead chose this design on 2026-10-09: one mask for every
 stage, thresholds placed by one rule, and no post-step second. Implemented in
 `src/continuum_swr_replay/analysis/hippocampus/artifacts/` and

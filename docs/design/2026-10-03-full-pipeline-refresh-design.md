@@ -1,5 +1,7 @@
 # Full pipeline refresh: re-decode, comparison inventories, downstream regeneration
 
+Status: historical record
+
 **Status (2026-10-12): the refresh is done and audited.** The final audit passed (17 of 17
 checks); the report and the implementation plan were assistant documents not kept in
 the repository (see `docs/history/2026-module-moves.md`, last section). What the re-decode

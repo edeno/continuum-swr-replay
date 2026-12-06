@@ -1,5 +1,7 @@
 # Questions and their numbers: one list, one map, interpretation in the Results
 
+Status: implemented
+
 File paths and line numbers in the findings below are at `3bcca2e7`, before the
 summaries and builders were renamed (see "As built: naming").
 

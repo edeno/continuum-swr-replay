@@ -1,5 +1,7 @@
 # Spec: State-space point-process model for non-local / SWR event trains
 
+Status: proposal (not implemented)
+
 Status: design (not yet implemented; extends Family B; its plan is not kept in the repository)
 Date: 2026-06-27
 Reference: Czanner, Eden, Wirth, Yanike, Suzuki & Brown (2008), "Analysis of

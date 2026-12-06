@@ -1,5 +1,7 @@
 # Reported values: every number read from a computed file
 
+Status: implemented
+
 Date: 2026-10-26. Status: all four parts built (`paper/reported/part{1,2,3,4}.json`, `scripts/reported/`).
 
 ## Why

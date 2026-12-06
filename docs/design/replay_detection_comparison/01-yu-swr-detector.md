@@ -1,5 +1,7 @@
 # SWR detection with a noise-percentile threshold (Yu et al. 2017)
 
+Status: implemented
+
 *Design spec. Status (2026-10-03): revised after review. Package side implemented
 (`ripple_detection` at commit 659cc91 and later: `Yu_ripple_detector`; the project pins
 `68e1784`). The project-side inventory is computed directly from the package (§Producing
