@@ -10,6 +10,7 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models.content import content_series as cs
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.data_loaders.constants import ALL_ARMS
+from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
 
 def test_the_classes_when_the_previous_well_is_in_the_current_patch():
@@ -65,7 +66,8 @@ def _event(
     event, visit, current, previous, shares, t_arr, t_leave, rew, rewarded, length=0.05
 ):
     """Nine rows of one event (the content series' columns the table reads),
-    ``length`` s long."""
+    ``length`` s long (its duration; its end is its last sample, one sample
+    interval before its start plus its duration)."""
     roles = []
     for arm in ALL_ARMS:
         if arm == current:
@@ -87,7 +89,8 @@ def _event(
             cs.ARRIVAL: t_arr,
             cs.LEAVING: t_leave,
             cs.EVENT_START: 100.0 * visit + t_arr,
-            cs.EVENT_END: 100.0 * visit + t_arr + length,
+            cs.EVENT_END: 100.0 * visit + t_arr + length - DECODE_SAMPLE_S,
+            cc.EVENT_DURATION: length,
             cc.REWARD: float(rew),
             cc.VISIT_REWARDED: float(rewarded),
             cs.KIND: "No SWR",
@@ -284,6 +287,16 @@ def test_the_class_mean_reads_only_the_events_that_have_the_class():
     np.testing.assert_allclose(row["share_current"], 0.5)
 
 
+def test_a_one_sample_event_lasts_one_sample_interval():
+    """The length is the event's duration (the table's ``event_duration_s``),
+    not its end less its start: a one-sample event ends where it starts."""
+    one = np.eye(9)
+    rows = _event(0, 0, 0, None, one[0], 0.5, 2.0, 0, 0, length=DECODE_SAMPLE_S)
+    np.testing.assert_array_equal(rows[cs.EVENT_END], rows[cs.EVENT_START])
+    events = ps.event_class_shares(rows)
+    np.testing.assert_array_equal(events[ps.EVENT_DURATION], [DECODE_SAMPLE_S])
+
+
 def test_the_length_axis_reads_each_events_duration_in_equal_linear_cells():
     key = ("a1", "20200101", "02_r1")
     one = np.eye(9)
@@ -312,6 +325,24 @@ def test_the_length_axis_reads_each_events_duration_in_equal_linear_cells():
     assert of_all["cell"].tolist() == ["0", "12", ps.OPEN_CELL]
     np.testing.assert_allclose(of_all["share_current"], [0.75, 0.0, 1.0])
     assert set(table["axis"]) == {ps.LENGTH}
+
+
+@pytest.mark.parametrize(
+    ("n_samples", "cell"), [(99, "7"), (100, "8"), (125, "10"), (150, "12")]
+)
+def test_a_length_on_a_cell_edge_is_in_the_cell_that_starts_there(n_samples, cell):
+    """Lengths are whole samples, made as last - first + one sample on epoch
+    seconds near 1.58e9, so a length on a cell's lower edge (100 samples:
+    0.2 s) can fall a float step below it; it is in the cell that starts
+    there. 99 samples is a whole sample below the edge."""
+    first = 1.58e9 + 1234.5678
+    last = first + (n_samples - 1) * DECODE_SAMPLE_S
+    length = last - first + DECODE_SAMPLE_S
+    rows = _event(0, 0, 0, None, np.eye(9)[0], 0.5, 2.0, 0, 0, length=length)
+    key = ("a1", "20200101", "02_r1")
+    table = ps.observed_shares({key: rows}, ps.LENGTH, min_events=1)
+    of_all = table[(table["state"] == "all") & (table["events"] > 0)]
+    assert of_all["cell"].tolist() == [cell]
 
 
 def _recency_rows(animal_shift=0.0):

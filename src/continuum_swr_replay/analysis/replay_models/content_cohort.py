@@ -66,6 +66,7 @@ __all__ = [
     "BELIEF_COLUMNS",
     "CANDIDATE_ARM_COLUMNS",
     "CUR",
+    "EVENT_DURATION",
     "EVENT_END",
     "EVENT_START",
     "EVIDENCE_ARM",
@@ -174,8 +175,14 @@ NEVER_X_OTH = "never_visited_x_oth"
 OTH_VISITED = "oth_visited"
 #: ``log(duration) - L0``.
 LEN = "len"
-#: The event's end (s, the session's clock).
+#: The event's end (s, the session's clock): its last sample's time, the
+#: event table's ``event_end_s`` (an interval's end is its last sample, as in
+#: the rate series' lag from an event's end, ``visit_design``).
 EVENT_END = "event_end_s"
+#: The event's duration (s): the number of its samples times the sample
+#: interval, the event table's ``event_duration_s``; not :data:`EVENT_END`
+#: less :data:`EVENT_START`, which is one sample interval shorter.
+EVENT_DURATION = "event_duration_s"
 #: The by of each count curve: 1 where it applies. The rule-change curve
 #: applies on the current arm's row after the session's first real rule change
 #: (and where the count is known); the patch-switch curve on the
@@ -434,8 +441,9 @@ _TABLE_COLUMNS = (
     "visit_context",
     "occupancy_well_arm",
     "prev_arm",
-    "event_start_s",
-    "event_duration_s",
+    EVENT_START,
+    EVENT_END,
+    EVENT_DURATION,
     ARRIVAL,
     LEAVING,
     RESPONSE,
@@ -662,10 +670,9 @@ def content_rows(
             RESPONSE: table[RESPONSE].to_numpy(dtype=float),
             ARRIVAL: table[ARRIVAL].to_numpy(dtype=float),
             LEAVING: table[LEAVING].to_numpy(dtype=float),
-            EVENT_START: table["event_start_s"].to_numpy(dtype=float),
-            EVENT_END: (table["event_start_s"] + table["event_duration_s"]).to_numpy(
-                dtype=float
-            ),
+            EVENT_START: table[EVENT_START].to_numpy(dtype=float),
+            EVENT_END: table[EVENT_END].to_numpy(dtype=float),
+            EVENT_DURATION: table[EVENT_DURATION].to_numpy(dtype=float),
         }
     )
     parts = []
