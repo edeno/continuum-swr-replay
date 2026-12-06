@@ -195,7 +195,7 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models import (
     content_cohort as cc,
 )
@@ -1224,7 +1224,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         default=None,
         help="The content series run of panels b to j "
-        "(default: paths.CONTENT_SERIES_RUN).",
+        "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",
@@ -1260,7 +1260,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": commit,
-        "rate_series_run": paths.RATE_SERIES_RUN,
+        "rate_series_run": pinned_runs.RATE_SERIES_RUN,
         "stretch": {
             **{k: v for k, v in stretch.record().items() if k != "criteria"},
             **choice,

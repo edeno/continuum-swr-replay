@@ -3,9 +3,6 @@
 import numpy as np
 import pytest
 
-from continuum_swr_replay.analysis.detection.memoryless_sequence import (
-    matlab_reference as reference,
-)
 from continuum_swr_replay.analysis.detection.memoryless_sequence.config import (
     MemorylessSequenceConfig,
 )
@@ -22,6 +19,9 @@ from continuum_swr_replay.analysis.detection.memoryless_sequence.shuffle import 
     cell_identity_permutation,
     sorted_candidate_window_log_likelihood,
     unmoved_center_pairs,
+)
+from continuum_swr_replay.analysis.detection.memoryless_sequence.validation import (
+    matlab_reference as reference,
 )
 from continuum_swr_replay.analysis.detection.memoryless_sequence.window_statistics import (
     aggregate_windows,

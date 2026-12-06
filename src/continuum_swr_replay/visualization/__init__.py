@@ -55,6 +55,9 @@ mpfc_series_panels
     The mPFC series' Figure 7 draft
 heldout_gain_panels
     The held-out gain per animal and its mean
+distribution_panels
+    A cumulative distribution for each group of events: a line per animal and
+    their mean
 raster_panels
     The rate series' event rasters: the density images of every visit and one
     session's raster

@@ -174,7 +174,7 @@ from scipy import sparse
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
 from .constants import check_log_penalty
-from .newton import _reach
+from .newton import column_reach
 from .pspline import PSplineBasis, point_constraint, sum_to_zero_constraint
 from .record import FitRecord, PenaltySet
 from .reml import PenaltyBlock
@@ -1222,8 +1222,8 @@ def _finite(x: np.ndarray, name: str) -> np.ndarray:
 def _column_sizes(X: np.ndarray) -> np.ndarray:
     """Each column's largest absolute value over the rows of ``X``, shape
     ``(p,)`` (0 with no rows), read in chunks of rows: no temporary of the
-    design's size (``newton._reach``)."""
-    return _reach(X)[0]
+    design's size (``newton.column_reach``)."""
+    return column_reach(X)[0]
 
 
 def _small_terms(

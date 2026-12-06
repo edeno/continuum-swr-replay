@@ -5,13 +5,13 @@ much of it has ripple power below the SWR threshold, and the share of bins that
 are non-local at each power (Figure 2i), and the same for MUA (Figure 2's
 supplement), over the immobile time inside the well visits (the epoch's port
 experiences, read from the session cache:
-``event_tables.prepare_data.well_visit_times``). One pass over each decode
+``behavior.covariates.visit_intervals.well_visit_times``). One pass over each decode
 frame counts, for each signal, the bins by signal bin and non-local probability
 bin, 0.8 an edge (``analysis.event_properties.nonlocal_by_signal.rest_signal_counts``),
 so every count the figures and the events summary read is a sum over one
 table. The manifest records each epoch's immobile bins kept and left out as
 outside every visit, and the session-cache entries the visits were read from
-(``prepare_data.session_cache_record``). For the ``ok`` epochs of an event
+(``session_cache.session_cache_record``). For the ``ok`` epochs of an event
 features run, from the same decodes (each decode's sha256 must be the one the
 run recorded), written to ``Processed-Data/nonlocal_by_signal/counts.parquet``
 (or ``--output-dir``) with a ``manifest.json`` beside it.

@@ -36,8 +36,8 @@ from ..behavior.design_constants import (
     REWARD_HISTORY_INCOMPLETE,
 )
 from ._common import (
-    _STOP_TABLE_BUILD_COLUMNS,
-    _in_event_mask,
+    STOP_TABLE_BUILD_COLUMNS,
+    complete_event_mask,
 )
 from ._common import (
     first_row_floats as _first_row_floats,
@@ -142,7 +142,7 @@ def build_stop_table(
 
     dot = dot.copy()
     dot["nonlocal_prob"] = nonlocal_probability(dot).to_numpy()
-    nonlocal_event_mask = _in_event_mask(dot, nonlocal_threshold).to_numpy()
+    nonlocal_event_mask = complete_event_mask(dot, nonlocal_threshold).to_numpy()
     dot = add_trial_context(dot, trials, port_experiences)
     dot["nearest_well_distance_cm"] = _nearest_well_distance_cm(dot, track_graph)
 
@@ -151,7 +151,7 @@ def build_stop_table(
         speed_col="head_speed",
         speed_threshold=DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     )
-    column_order = list(_STOP_TABLE_BUILD_COLUMNS)
+    column_order = list(STOP_TABLE_BUILD_COLUMNS)
     if bout_starts.size == 0:
         return pd.DataFrame(columns=column_order)
 
@@ -240,7 +240,7 @@ def build_stop_table(
         per_bout["is_mua_stop"] = False
         per_bout["n_mua_events"] = 0
 
-    # ``_in_event_mask`` validates complete labels before any bout slicing,
+    # ``complete_event_mask`` validates complete labels before any bout slicing,
     # so a Non-Local event is counted atomically and can never be clipped into
     # multiple apparent events by a mobile interior sample. Every sample of such
     # an event is immobile, so all its rows lie in one bout: counting it in the

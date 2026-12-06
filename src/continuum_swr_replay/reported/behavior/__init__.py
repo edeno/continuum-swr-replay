@@ -6,13 +6,13 @@ the series' runs stored. A value read from a fit made on other tables than the
 current ones is pending (:func:`~.inputs.fit_staleness`).
 
 The rate values are read from the stored summaries of the rate series run
-(``paths.RATE_SERIES_RUN``) and of its held-out stage
-(``paths.RATE_SERIES_HELDOUT``), by :mod:`.rate`. The run must fit the epoch
+(``pinned_runs.RATE_SERIES_RUN``) and of its held-out stage
+(``pinned_runs.RATE_SERIES_HELDOUT``), by :mod:`.rate`. The run must fit the epoch
 register's analyzed epochs, no more and no fewer.
 
 The content series values are read from the stored summaries of the content
-series run (``paths.CONTENT_SERIES_RUN``) and of its held-out stage
-(``paths.CONTENT_SERIES_HELDOUT``), by :mod:`.content_series`, under the same
+series run (``pinned_runs.CONTENT_SERIES_RUN``) and of its held-out stage
+(``pinned_runs.CONTENT_SERIES_HELDOUT``), by :mod:`.content_series`, under the same
 rule.
 
 The older behavior model families (the content ladders and contrasts, the

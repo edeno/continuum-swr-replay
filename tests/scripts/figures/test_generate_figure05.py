@@ -18,7 +18,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -243,8 +243,8 @@ def test_main_records_the_content_run_it_read(
         ),
         _content(figure),
     )
-    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", run.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_HELDOUT", (run.name, "settings"))
+    monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_HELDOUT", (run.name, "settings"))
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure05.png").is_file()

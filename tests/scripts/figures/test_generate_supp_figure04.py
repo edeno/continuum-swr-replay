@@ -14,7 +14,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.rate import (
     visit_rate as vr,
 )
@@ -362,10 +362,12 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     run = paths.rate_series_root() / "trial__response-real"
     write_plan(write_run(run, tables))
     write_cohorts(run)
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     monkeypatch.setattr(
         figure, "read_behavior", lambda stretch: (session_behavior(), {"made": "up"})
     )

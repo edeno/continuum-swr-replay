@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from .summaries import _group_by_event
+from .summaries import group_by_event
 
 
 def _weighted_mean_by_event(
@@ -37,7 +37,7 @@ def _weighted_mean_by_event(
     """
     values = np.asarray(values, dtype=float)
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     numerator = np.bincount(inv, weights=values * nonlocal_prob, minlength=n_events)
     denominator = np.bincount(inv, weights=nonlocal_prob, minlength=n_events)
     with np.errstate(divide="ignore", invalid="ignore"):
@@ -191,7 +191,7 @@ def posterior_hpd_widths(
     arm_posterior = np.asarray(arm_posterior, dtype=float)
     nonlocal_prob = np.asarray(nonlocal_prob, dtype=float)
 
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     denom = np.bincount(inv, weights=nonlocal_prob, minlength=n_events)
 
     widths_by_coverage: dict[float, np.ndarray] = {}

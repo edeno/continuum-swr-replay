@@ -61,7 +61,7 @@ EVENT_ARM_STANDARDIZED_COLS = (
 )
 
 
-def _prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
+def prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
     """Return a copy of ``dot`` annotated with ``decoded_arm`` and ``nonlocal_prob``.
 
     ``decoded_arm`` comes from :func:`map_estimate_to_arm` (junction bins
@@ -75,7 +75,7 @@ def _prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
     return dot
 
 
-def _in_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
+def complete_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
     """Return complete bins of Non-Local labels that satisfy their contract.
 
     Event labels are created upstream from probability-thresholded intervals
@@ -115,7 +115,7 @@ def _in_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
 #:
 #: Kept central so the empty-session short-circuit returns the right shape and
 #: so downstream consumers can rely on column order.
-_EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -185,13 +185,13 @@ _EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 _EVENT_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_TABLE_BUILD_COLUMNS), table="event"
+        pd.DataFrame(columns=EVENT_TABLE_BUILD_COLUMNS), table="event"
     ).columns
 )
 
 
 #: Canonical column order for ``stop_table``.
-_STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -241,13 +241,13 @@ _STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 _STOP_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_STOP_TABLE_BUILD_COLUMNS), table="stop"
+        pd.DataFrame(columns=STOP_TABLE_BUILD_COLUMNS), table="stop"
     ).columns
 )
 
 
 #: Canonical column order for ``event_arm_table``.
-_EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     # Canonical persisted column order (broadcast event-level fields,
     # per-arm responses/predictors, interaction products, then the
     # standardized ``_z`` placeholders filled globally in prepare_data).
@@ -340,13 +340,13 @@ _EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 _EVENT_ARM_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_ARM_TABLE_BUILD_COLUMNS), table="event_arm"
+        pd.DataFrame(columns=EVENT_ARM_TABLE_BUILD_COLUMNS), table="event_arm"
     ).columns
 )
 
 
 #: Canonical column order for ``event_sequence_table``.
-_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -361,7 +361,7 @@ _EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 EVENT_SEQUENCE_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS),
+        pd.DataFrame(columns=EVENT_SEQUENCE_TABLE_BUILD_COLUMNS),
         table="event_sequence",
     ).columns
 )

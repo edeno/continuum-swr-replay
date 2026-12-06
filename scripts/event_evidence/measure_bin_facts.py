@@ -6,7 +6,7 @@ For every epoch of the non-local restriction run (``score_nonlocal_restriction.p
 its ``ok`` records): load the epoch's spikes (``state_evidence.terms.load_marks_and_training_mask``,
 which reads the lab's database through ``load_data``, read only), check that the
 loader's time axis is the decode frame's, and read the epoch's well visits from
-the session cache of the table builders only (``event_tables.prepare_data.well_visit_times``;
+the session cache of the table builders only (``behavior.covariates.visit_intervals.well_visit_times``;
 an epoch without a current cache entry fails instead of being fetched). Then
 write the per-bin facts (``event_evidence.bin_facts.bin_facts``: spikes binned
 as the decoder bins them, ``in_well_visit``, and ``swr_observed``, the decode
@@ -29,7 +29,7 @@ Writes, under ``processed_data_dir() / EVENT_BIN_FACTS_DIR``:
 
 and ``manifest.json`` gathered from the records. The inputs record the
 session-cache entries the visits were read from
-(``prepare_data.session_cache_record``, over every epoch of the restriction run),
+(``session_cache.session_cache_record``, over every epoch of the restriction run),
 so the events summary and Figure 2 can tell a run made from other visits.
 
 Usage::
@@ -46,6 +46,9 @@ import argparse
 import time as clock
 from pathlib import Path
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     SWR_OBSERVED_COLUMN,
 )
@@ -62,10 +65,6 @@ from continuum_swr_replay.analysis.event_evidence.per_event_run import (
     run,
     select_epochs,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.parameters import ROOT_DIR
 from continuum_swr_replay.paths import (
@@ -81,6 +80,9 @@ from continuum_swr_replay.runs.io import (
     output_path,
 )
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_table
 
 PRODUCED_BY = produced_by(__file__)

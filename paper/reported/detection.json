@@ -3,9 +3,9 @@
  "summary": "detection",
  "title": "the detector: the held-out tetrode test of each decoder state, and the comparison with the Widloski & Foster detector on simulated replays",
  "produced_by": "scripts/reported/summarize.py",
- "commit": "029aae623be8",
+ "commit": "e9ee120827fe",
  "code": {
-  "head": "029aae623be8f3c6ece7502b6c79c360762e071f",
+  "head": "e9ee120827fe31d4f3757402aa07c85ba620d222",
   "python": "3.11",
   "uv_lock_sha256": "81b1f3435d1727e2b81831995085216facf8a2a1c1729d85f1932b8b1030f0ab",
   "uncommitted": [],
@@ -199,16 +199,20 @@
     "code_sha256": "592363d2ce12364cb457dd5dffda30b1408b2526aa9fa2e45e6f08605d364a4b"
    },
    "src/continuum_swr_replay/paths.py": {
-    "sha256": "9f343874bb6346a739906d7d20400922ec657fd1b7d74845ecd46c86fd1dea25",
-    "code_sha256": "cd31594bf46acc190181a6dd16af0724fd68fdccc79cc2b09b9a9c81c0d040bc"
+    "sha256": "740a42616c3cb123f1a4b445ccb31c0e13403a4f965892d7de1d5a510fcad5ae",
+    "code_sha256": "0fc24ac7c9886e1f64d039a7d1452aff1c69024b71365a4789e6da216cb29d65"
+   },
+   "src/continuum_swr_replay/pinned_runs.py": {
+    "sha256": "f576fec8cf65bd36f335b806def3acfafb2f8c567364cf45bb4e9fee45487d96",
+    "code_sha256": "45d61e095f8eb9ea9c0941aa27927af612cbc52bff3ac1f2b0a6b02b8c060ddf"
    },
    "src/continuum_swr_replay/reported/__init__.py": {
     "sha256": "0cd79335a4e1080b5b7abcdb7e34f09c684645806e0f28cbb3007ea45932679a",
     "code_sha256": "5c04595997820c90159baeb6d4411d9a479f4dc26f1ac532dd740dcb011f3e23"
    },
    "src/continuum_swr_replay/reported/detection.py": {
-    "sha256": "8baa574fcb7cbab42d3a9211456ef3ffc0f7d0e0d99d8ac2d44803818009f9c2",
-    "code_sha256": "6193bdd24c2d73ed5a0b652b9606b0d8f66c3efc0d35e45919171baec5a247ba"
+    "sha256": "08efa6a193fade7575c4d9252301e0e21800c076549fbb1d047f4273654dc973",
+    "code_sha256": "cc12febbe467c006d2d3ef4ff39c1724e56e8c9714efe857368f56a11c250cc1"
    },
    "src/continuum_swr_replay/reported/formatting.py": {
     "sha256": "f8dd086632914e99b726c318139f1998f2c984a71975b5a0504316848e6300c2",

@@ -48,7 +48,10 @@ from continuum_swr_replay.tables.standardization import (
     assert_standardized_matches_reference,
     load_reference,
 )
-from continuum_swr_replay.tables.versions import MANIFEST_SCHEMA
+from continuum_swr_replay.tables.versions import (
+    BEHAVIORAL_CONTEXT_CACHE_VERSION,
+    MANIFEST_SCHEMA,
+)
 
 
 def _release_files(root: Path, pattern: str = "*") -> list[Path]:
@@ -281,6 +284,36 @@ def _inventory_files(
     }
 
 
+def _methods_record(
+    replay_audit: Mapping[str, object], *, baseline_verified: bool
+) -> dict[str, str]:
+    """What the manifest says about how the tables were checked.
+
+    Only what this run knows: the sessions `_validate_replay` checked the tables
+    against, the behavioral-context cache version the code reads, and whether the
+    baseline parity ran. A candidate root records no shard count, so none is
+    stated.
+    """
+    return {
+        "replay": (
+            f"{replay_audit['sessions']}-session rebuild checked against the "
+            f"{BEHAVIORAL_CONTEXT_CACHE_VERSION} behavioral-context cache version "
+            "of this code"
+        ),
+        "qvals": (
+            f"{replay_audit['qvals_sessions']}-session qvals table joined "
+            "one-to-one to the candidate stop table"
+        ),
+        "baseline_parity": (
+            "event/event_arm/stop diffed against the accepted baseline on "
+            "their primary key; structural drift or undeclared column drift "
+            "raises"
+            if baseline_verified
+            else "not run (no --baseline-replay provided)"
+        ),
+    }
+
+
 def write_manifest(
     *,
     replay_root: Path,
@@ -336,17 +369,9 @@ def write_manifest(
             # change (undeclared drift would have raised above).
             "drift": baseline_parity,
         },
-        "methods": {
-            "replay": "full 218-session v4-cache rebuild; five disjoint animal shards; pooled standardization",
-            "qvals": "live 218-session model/timing rebuild against candidate stop table",
-            "baseline_parity": (
-                "event/event_arm/stop diffed against the accepted baseline on "
-                "their primary key; structural drift or undeclared column drift "
-                "raises"
-                if baseline_parity is not None
-                else "not run (no --baseline-replay provided)"
-            ),
-        },
+        "methods": _methods_record(
+            replay_audit, baseline_verified=baseline_parity is not None
+        ),
         "audits": {
             "replay": replay_audit,
         },

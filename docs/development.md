@@ -80,27 +80,29 @@ uv run --frozen mypy src/
 
 ```
 src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/README.md ("Code layout") explains each stage
-├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), the pinned runs (*_RUN), canonical table names, table_path()
+├── paths.py               # data roots, read at call time from $CSR_PROCESSED_DATA_DIR (processed_data_dir(), ...), canonical table names, table_path()
+├── pinned_runs.py         # the stored runs the paper reads (the *_RUN pins and the *_HELDOUT stages); replacing a draft by a final run is an edit here
 ├── parameters.py          # global parameters
 ├── data_types.py          # shared type definitions
 ├── intervals.py           # interval algebra: overlap conventions, masks, spike binning
+├── session_cache.py       # the behavioral session cache: its folder (read at call time), reading and checking an entry, the record and staleness of what a run read
 ├── columns.py             # require_columns (its home), the one check that a table carries the columns a step reads
 ├── tables/                # canonical tables: schema, row ids, parquet I/O, atomic writes, parity
-├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device), a GPU cluster whose workers share the CPUs (gpu_cluster)
+├── runs/                  # run infrastructure: provenance, CLI, batch loops, BLAS thread pin (threads), JAX device choice (device), a GPU cluster whose workers share the CPUs (gpu_cluster), the loader of the series' stored pickles and its table of moved classes (stored_objects)
 ├── data_loaders/          # Data loading from Spyglass/NWB (load_data in bandit_task.py)
 ├── decoding/              # decode configs and detector classes, transitions, the fit (fit.py), identifiers and file names, the results.nc reader and load_results, a saved decode's encoding model (encoding_model.py)
 ├── analysis/              # Analysis modules
 │   ├── constants.py       #   analysis constants and defaults
 │   ├── shared_statistics.py #  statistics that know nothing of the task
-│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands
+│   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, pooled REML penalties, P-splines, terms, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands; `validation/`: reference cases and mgcv data sets that only check the fitter
 │   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts
 │   ├── decode_quality/    #   is the decode trustworthy: decoding error, state fractions, calibration, posterior summaries
-│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run
+│   ├── detection/         #   the detectors: SWR, Carey, artifacts, memoryless sequence, R-T, the non-local detector on a decode, Figure 1's simulated run; `memoryless_sequence/validation/`: the published detector re-implemented, a check only
 │   ├── event_evidence/    #   are the events real: held-out spike evidence
 │   ├── detector_comparison/ # the inventories compared on the same recordings
 │   ├── event_properties/  #   what the events are like; SWR vs non-SWR
-│   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table), design constants, track lookups
+│   ├── behavior/          #   what the animal did: covariates/ (behavioral covariates, qvals_table, an epoch's well-visit intervals: visit_intervals), design constants, track lookups
 │   ├── event_tables/      #   the canonical event, arm, patch and stop tables and their contracts
 │   └── replay_models/     #   the Part 3 models: the rate, content and mPFC series (rate/, content/, mpfc/) and the form, readings and held-out comparison they share
 ├── visualization/         # Plotting utilities; palettes.py holds COLORS, figure_utilities.py the publication-figure helpers, simulated_run_panels.py what Figure 1 and its companion share, publication_style.py the paper figures' style, sizes and checks, panel_layout.py where panels and their letters sit
@@ -335,7 +337,7 @@ probability, the moving state fractions; `scripts/decoding/measure_decoder_quali
 purpose, because they test the place-field fit, not the events at the wells (the lead's
 decision, 2026-11-22); only the immobile state fractions cited beside Figure 2a are inside
 the visits. An epoch's visits are read
-from the session cache only, by `analysis/event_tables/prepare_data.py:well_visit_times`
+from the session cache only, by `analysis/behavior/covariates/visit_intervals.py:well_visit_times`
 (a missing or off-contract entry is refused: nothing is fetched from Spyglass or
 written; a script loads the visits and passes the arrays or the mask down), and where
 the event table and the visits meet (the events summary, Figure 2) every event's label
@@ -345,8 +347,8 @@ table made over every event is read over the selected ones with
 `cohort_selection.select_events_in` (every row of a selected `event_id`), and an
 output re-run over the subset records `cohort_selection.ANALYZED_SUBSET` as its
 `subset`; an output whose content depends on the visits also records one digest of the
-session-cache entries it read (`prepare_data.session_cache_record`). The readers check
-both (`cohort_selection.subset_staleness`, `prepare_data.time_mask_staleness`;
+session-cache entries it read (`session_cache.session_cache_record`). The readers check
+both (`cohort_selection.subset_staleness`, `visit_intervals.time_mask_staleness`;
 [figure-pipeline.md](figure-pipeline.md)).
 
 ### Spatial Variables
@@ -376,7 +378,7 @@ offset, one fit per unit of the fit (a recording day or an animal) and per kind
 (SWR, No SWR), by the shared fitter. Its models are one table in three layers
 (`visit_rate.MODELS`, mirrored in [docs/rate_series.md](rate_series.md)): the base
 B0 to B7, one model for each question, and the joint model; every model builds, and the
-figures read a pinned draft run of the series on the real data (`paths.RATE_SERIES_RUN`); its
+figures read a pinned draft run of the series on the real data (`pinned_runs.RATE_SERIES_RUN`); its
 values are marked pending.
 Every curve over time is on the log axis `log(t + 0.1 s)`; an animal's fit chooses
 each curve's stiffness by REML, and a day's fit holds its animal's. The old rate models (the per-stop family, the per-bin ladder, the
@@ -591,7 +593,7 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
 5. **Interval naming**: Spyglass uses " noPrePostTrialTimes" suffix for trimmed intervals
 6. **Track graph**: NetworkX graph of 10 nodes, where nodes 0–5 are wells (6–8 patch junctions, 9 the center) and edges are track segments
 7. **Index/time alignment**: Use `.loc[start:end]` for time-based slicing, not `.iloc`
-8. **Data roots**: every root is read at call time from `$CSR_PROCESSED_DATA_DIR` through `paths`. In tests that variable is the one patch point (the `processed_data_root` fixture); the suite starts with a sentinel root that cannot be read or written
+8. **Data roots**: every root is read at call time from `$CSR_PROCESSED_DATA_DIR` through `paths`. In tests that variable is the one patch point (the `processed_data_root` fixture); the suite starts with a sentinel root that cannot be read or written. The behavioral session cache is read the same way (`session_cache.session_cache_dir`); a command that reads another cache folder (`--behavior-cache-dir`) passes it down to the readers as `cache_dir`, and no module attribute holds a folder
 9. **Model comparison**: the series compare models by held-out gains, each with its own sign (`series_comparison.py`). (This item was the rule for the AIC and BIC differences between the rungs of the model ladders retired on 2026-12-05; it keeps its number so that conventions 10 and 11, which the figure scripts cite, keep theirs.)
 10. **Panel letters**: in a multi-panel figure, the letters of panels that share a row sit at one height, their bottom edge 1 pt above the highest of those panels' drawn tops, and the letters of panels that share a column sit at one left edge, 2 pt left of the leftmost of those panels' drawn extents (`panel_layout.LETTER_GAP_PT`, `LETTER_LEFT_PT`, the same in every figure); a letter stays on the page (its top no higher than the figure's top, its left edge no further left than the figure's left edge); a panel alone in its row or column is placed by itself; a figure may name which part of a panel sets its row's letter height (Figure 2 does for panel a's decode and for the legend above panel g). `place_letters` (`visualization/panel_layout.py`) does this from a row and column layout of the letters, for every lettered figure
 11. **Supplementary figures**: each supplementary figure is the supplement of one main figure and is named for it: Figure 2's is drawn by `scripts/figures/generate_supp_figure02.py` into `paper/figures/supp_figure02/`, and its id in `reported/questions.py` is `S2` (a panel `S2b`). A new supplementary result is added as panels to the supplement of the main figure it supports; no supplementary figure stands alone.
@@ -604,4 +606,4 @@ already holds. Figure 7 (`scripts/figures/generate_figure07.py`) calls the mpfc 
 - Position data uses DLC tracking when available, falls back to older tracking methods
 - Some sessions may lack certain interval types or brain areas: the loaders count rows and skip the step when there are none, and an absent area raises `spikes.AreaNotRecordedError`, which `get_spike_data` skips
 - Check for empty spike data before running decoding (`if not data["spike_times"]`)
-- Artifacts: one detector (`analysis/detection/artifacts/`, run `paths.py:ARTIFACT_INTERVALS_RUN`) masks sustained ripple-band noise (S blocks), step artifacts and synchronous spike lines; see `docs/design/2026-10-09-artifact-detection.md`. An epoch with an S block is left out whole (epoch register reason `SUSTAINED_NOISE`).
+- Artifacts: one detector (`analysis/detection/artifacts/`, run `pinned_runs.py:ARTIFACT_INTERVALS_RUN`) masks sustained ripple-band noise (S blocks), step artifacts and synchronous spike lines; see `docs/design/2026-10-09-artifact-detection.md`. An epoch with an S block is left out whole (epoch register reason `SUSTAINED_NOISE`).

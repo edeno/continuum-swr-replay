@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.content import (
     content_series as cs,
 )
@@ -289,10 +289,14 @@ def test_main_reads_both_runs_and_records_what_it_read(
     )
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", rate.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", content.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_HELDOUT", (content.name, "settings"))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", rate.name)
+    monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_RUN", content.name)
+    monkeypatch.setattr(
+        pinned_runs, "CONTENT_SERIES_HELDOUT", (content.name, "settings")
+    )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()

@@ -311,6 +311,12 @@ The review of the restriction and held-out tetrode runs before the
   because that allows one process per card. Move the shared part into `runs/device` and have
   both use it.
   *When:* when a third runner needs several workers on a card.
+- [ ] **Stored fits in a format that names no module** (the lead, 2026-12-06: pickles are not
+  durable objects). The series store cohorts, fits and readings as pickles that record each
+  class's module; `runs/stored_objects.MOVED` lets a class move until the next refit. Before that
+  refit, choose a format for what the later stages and the deposit must read (tables as parquet,
+  arrays as NetCDF or NPZ, settings as JSON) and what a stage rebuilds from it.
+  *When:* before the next refit of the series.
 
 ## Checks
 

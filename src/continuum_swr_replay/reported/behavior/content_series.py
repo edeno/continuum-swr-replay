@@ -1,6 +1,6 @@
 """The behavior summary's content series values: what the content of SWR and
 No SWR events is over a visit, read from the stored summaries of the content
-series run (``docs/content_series.md``; ``paths.CONTENT_SERIES_RUN``).
+series run (``docs/content_series.md``; ``pinned_runs.CONTENT_SERIES_RUN``).
 
 This is the content SERIES of Figures 4 and 5; :mod:`.content` holds the
 older content models. Every number is read from a table the run already
@@ -87,7 +87,7 @@ from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_f
 
 DRAFT_NOTE = (
     "a draft: the content series run predates the planned rebuild of the tables "
-    "(paths.CONTENT_SERIES_RUN, a draft run)"
+    "(pinned_runs.CONTENT_SERIES_RUN, a draft run)"
 )
 """The pending note every content series value carries until the rebuilt
 tables are fitted."""

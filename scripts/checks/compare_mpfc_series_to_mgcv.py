@@ -72,12 +72,14 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import RSCRIPT
 from continuum_swr_replay.analysis.regression.pspline import (
     PSplineBasis,
     sum_to_zero_constraint,
 )
 from continuum_swr_replay.analysis.regression.responses import fit_responses
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    find_rscript,
+)
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
 from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
@@ -875,8 +877,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=FIXTURE_DIR,
         help="Where mgcv's outputs are written (default: the test fixtures).",
     )
-    parser.add_argument("--rscript", type=Path, default=RSCRIPT)
+    parser.add_argument("--rscript", type=Path, default=None)
     args = parser.parse_args(argv)
+    args.rscript = args.rscript or find_rscript()
     prepared = ms.prepare_day(make_day())
     print(
         f"simulated day: {len(prepared.rows)} rows, spikes per cell "

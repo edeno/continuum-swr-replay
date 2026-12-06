@@ -13,11 +13,11 @@ never the reverse.
 
 What this module fixes
 ----------------------
-- **Which inventory**: ``paths.SWR_INVENTORY_RUN``, the run folder, under
+- **Which inventory**: ``pinned_runs.SWR_INVENTORY_RUN``, the run folder, under
   ``paths.swr_inventory_root()``, and :data:`SWR_DETECTOR`, the detector. They
   are the only place either is written; rerunning the SWR runner is a change of
-  ``paths.SWR_INVENTORY_RUN`` and nothing else.
-- **Which artifacts**: ``paths.ARTIFACT_INTERVALS_RUN`` under
+  ``pinned_runs.SWR_INVENTORY_RUN`` and nothing else.
+- **Which artifacts**: ``pinned_runs.ARTIFACT_INTERVALS_RUN`` under
   ``paths.artifact_intervals_root()``, the artifact detector's run
   (``scripts/detection/run_artifact_detection.py``). It is set (the pinned
   run of 2026-10-10); None would mean no artifact is masked. Every function here resolves an
@@ -30,7 +30,7 @@ What this module fixes
   (``analyzed_time.excluded_intervals``).
 - **The source's name** (:func:`swr_source_name`): the detector, the inventory
   run and the artifact run, ``kay@<inventory run>+artifacts@<artifact run>``
-  (the pinned runs' name is in ``paths.SWR_INVENTORY_RUN``). Every table built
+  (the pinned runs' name is in ``pinned_runs.SWR_INVENTORY_RUN``). Every table built
   from these labels is stamped with it (``analyzed_time.stamp_swr_source``),
   and a reader that combines a table's SWR columns with this source's live
   labels refuses a table stamped with another name
@@ -58,7 +58,7 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition.artifact_intervals import (
     ArtifactRunError,
     epoch_artifact_intervals,
@@ -144,31 +144,31 @@ def __getattr__(name: str) -> Path:
 
 
 def swr_inventory_dir() -> Path:
-    """The run folder of ``paths.SWR_INVENTORY_RUN`` under
+    """The run folder of ``pinned_runs.SWR_INVENTORY_RUN`` under
     ``paths.swr_inventory_root()``, both read when called."""
-    return swr_inventory_root() / paths.SWR_INVENTORY_RUN
+    return swr_inventory_root() / pinned_runs.SWR_INVENTORY_RUN
 
 
 def artifact_intervals_dir() -> Path | None:
-    """The artifact run folder, or None while ``paths.ARTIFACT_INTERVALS_RUN``
+    """The artifact run folder, or None while ``pinned_runs.ARTIFACT_INTERVALS_RUN``
     is unset.
 
-    The folder is ``paths.ARTIFACT_INTERVALS_RUN`` under
+    The folder is ``pinned_runs.ARTIFACT_INTERVALS_RUN`` under
     ``paths.artifact_intervals_root()``, both read when called, so a patch on
-    ``paths.ARTIFACT_INTERVALS_RUN`` reaches every reader."""
-    if paths.ARTIFACT_INTERVALS_RUN is None:
+    ``pinned_runs.ARTIFACT_INTERVALS_RUN`` reaches every reader."""
+    if pinned_runs.ARTIFACT_INTERVALS_RUN is None:
         return None
-    return artifact_intervals_root() / paths.ARTIFACT_INTERVALS_RUN
+    return artifact_intervals_root() / pinned_runs.ARTIFACT_INTERVALS_RUN
 
 
 def swr_source_name() -> str:
     """The source as one string, the stamp of every table built from it.
 
     ``<detector>@<inventory run id>+artifacts@<artifact run id or none>``; the
-    pinned runs give the name in ``paths.SWR_INVENTORY_RUN``. Read when called.
+    pinned runs give the name in ``pinned_runs.SWR_INVENTORY_RUN``. Read when called.
     """
-    artifacts = paths.ARTIFACT_INTERVALS_RUN or "none"
-    return f"{SWR_DETECTOR}@{paths.SWR_INVENTORY_RUN}+artifacts@{artifacts}"
+    artifacts = pinned_runs.ARTIFACT_INTERVALS_RUN or "none"
+    return f"{SWR_DETECTOR}@{pinned_runs.SWR_INVENTORY_RUN}+artifacts@{artifacts}"
 
 
 def swr_epoch_id(nwb_file_name: str, epoch_name: str) -> str:
@@ -432,7 +432,7 @@ def artifact_intervals(epoch_id: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         Columns ``start_time`` and ``end_time`` (seconds), closed, disjoint and
-        in time order; no rows while ``paths.ARTIFACT_INTERVALS_RUN`` is unset.
+        in time order; no rows while ``pinned_runs.ARTIFACT_INTERVALS_RUN`` is unset.
 
     Raises
     ------

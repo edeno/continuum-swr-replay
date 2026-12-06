@@ -1,7 +1,7 @@
 """The mpfc summary's series values: what mPFC units do around SWR and No SWR
 events, read from the stored tables of a run of the mPFC model series
-(``docs/mpfc_series.md``; ``paths.MPFC_SERIES_RUN``) and of its
-cross-validation (``paths.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
+(``docs/mpfc_series.md``; ``pinned_runs.MPFC_SERIES_RUN``) and of its
+cross-validation (``pinned_runs.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
 (``scripts/figures/generate_figure07.py``).
 
 Every number is read from a table the runs already hold, with the run-reading
@@ -80,8 +80,8 @@ from continuum_swr_replay.reported.series_values import (
 from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
 
 DRAFT_NOTE = (
-    "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its "
-    "cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate "
+    "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its "
+    "cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate "
     "the planned rebuild of the tables"
 )
 """The pending note every series value carries until the rebuilt tables are

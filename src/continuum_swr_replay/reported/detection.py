@@ -24,7 +24,7 @@ summaries, of the labeled recording and of the pilot's events are computed in
   (``paper/reported/inputs/detection/memoryless_comparison_recording.json``:
   ``memoryless_sequence.recording_statistics.recording_numbers``, written by
   ``scripts/figures/generate_supp_figure01.py``);
-- the pilot epoch of the main memoryless run (``paths.MEMORYLESS_PILOT_RUN``, a
+- the pilot epoch of the main memoryless run (``pinned_runs.MEMORYLESS_PILOT_RUN``, a
   ``replay_detection_comparison/memoryless`` run, from
   ``scripts/detection/run_memoryless_detection.py``), for the caption's
   stray-window note.
@@ -61,13 +61,12 @@ from continuum_swr_replay.analysis.detector_comparison.heldout_sweep import (
     TILING_FOLDS,
 )
 from continuum_swr_replay.paths import (
-    MEMORYLESS_PILOT_RUN,
     ROOT_DIR,
     STATE_EVIDENCE_DIR,
-    STATE_EVIDENCE_RUN,
     memoryless_root,
     processed_data_dir,
 )
+from continuum_swr_replay.pinned_runs import MEMORYLESS_PILOT_RUN, STATE_EVIDENCE_RUN
 from continuum_swr_replay.reported.formatting import format_number, milliseconds
 from continuum_swr_replay.reported.values import (
     Summary,

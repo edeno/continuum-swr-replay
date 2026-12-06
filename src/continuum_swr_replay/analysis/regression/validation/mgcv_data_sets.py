@@ -4,14 +4,46 @@ each is built from a fixed seed (:func:`make_data`)."""
 
 from __future__ import annotations
 
+import os
+import shutil
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-REPO = Path(__file__).resolve().parents[4]
-FIXTURE_DIR = REPO / "tests" / "analysis" / "regression" / "data" / "mgcv"
-RSCRIPT = Path("/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript")
+RSCRIPT_ENV = "CSR_MGCV_RSCRIPT"
+"""The environment variable that names the ``Rscript`` of an R environment with
+mgcv (the reference environment is in
+``docs/design/2026-11-20-regression-convention-and-figure04.md``)."""
+
+
+def find_rscript() -> Path:
+    """The ``Rscript`` the mgcv comparisons run, read when called.
+
+    ``$CSR_MGCV_RSCRIPT`` when it is set, else the ``Rscript`` on ``PATH``.
+
+    Raises
+    ------
+    FileNotFoundError
+        When the variable names no file, or it is unset and ``PATH`` has no
+        ``Rscript``.
+    """
+    named = os.environ.get(RSCRIPT_ENV)
+    if named:
+        path = Path(named)
+        if not path.is_file():
+            msg = f"${RSCRIPT_ENV} names {named}, which is not a file."
+            raise FileNotFoundError(msg)
+        return path
+    found = shutil.which("Rscript")
+    if found is None:
+        msg = (
+            f"No Rscript: set ${RSCRIPT_ENV} to the Rscript of an R environment "
+            "with mgcv, or put one on PATH, or pass --rscript."
+        )
+        raise FileNotFoundError(msg)
+    return Path(found)
+
 
 N_BASIS = 15
 LO, HI = 0.0, 4.0

@@ -6,9 +6,11 @@ without a new fit. The file is a pickle: it holds the designs, whose bases and
 constants the readings need. The file is a header (plain types: the format,
 the family's name and a digest of its definition) and then the fit. A pickle
 names the classes by their modules, so a file written before a class moves to
-another module cannot be read after the move: :func:`load_fit` then refuses it
-with a message (it does not half-load it); the records are also written as
-JSON lines (:func:`save_fit`), which any later code can read.
+another module is read only through the move's entry in
+``runs.stored_objects.MOVED`` (:func:`load_fit` reads with
+``runs.stored_objects.load``); without one, :func:`load_fit` refuses it with a
+message (it does not half-load it). The records are also written as JSON lines
+(:func:`save_fit`), which any later code can read.
 
 Each family gives its :class:`FitFamily`: what the header names and
 :func:`load_fit` checks. The rate series' (``rate.series_io``) is the family
@@ -27,6 +29,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import NamedTuple
 
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.runs.series_pieces import records_path
 from continuum_swr_replay.tables.io import write_atomically
@@ -115,7 +118,7 @@ def save_fit(fit, path: Path, family: FitFamily) -> Path:
 
 
 def _read_header(handle, path: Path) -> dict:
-    header = pickle.load(handle)
+    header = stored_objects.load(handle)
     if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
         raise ValueError(f"{path} is not a stored fit of format {FIT_FORMAT}")
     return header
@@ -150,7 +153,8 @@ def load_fit(path: Path, family: FitFamily):
         without the header, as the content series' fits were before they
         shared it, among them), its family is not ``family``, or is defined
         otherwise than in the code now (its digest differs), or a class it
-        names has moved or is gone.
+        names has moved (with no entry in ``runs.stored_objects.MOVED``) or is
+        gone.
     """
     with open(path, "rb") as handle:
         header = _read_header(handle, path)
@@ -166,7 +170,7 @@ def load_fit(path: Path, family: FitFamily):
                 "commit (its provenance), or fit it again"
             )
         try:
-            fit = pickle.load(handle)
+            fit = stored_objects.load(handle)
         except (ImportError, AttributeError) as error:
             raise ValueError(
                 f"{path}: a class the fit names has moved or is gone ({error}); read "

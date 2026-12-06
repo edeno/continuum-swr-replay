@@ -56,8 +56,6 @@ ALLOWED_FORKING_POOLS: dict[str, str] = {
         "`run` passes `**pool_options`; both of its makers, `cpu_pool` and "
         "`gpu_pool`, give a spawn `mp_context`."
     ),
-    "scripts/checks/check_stored_folds_reproduce.py": _PARENT_ONLY,
-    "scripts/decoding/measure_decoder_quality.py": _PARENT_ONLY,
     "scripts/detector_comparison/add_state_shares.py": _PARENT_ONLY,
     "scripts/detector_comparison/measure_exposure_in_well_visits.py": _PARENT_ONLY,
     "src/continuum_swr_replay/analysis/event_tables/epoch_counts_run.py": (
@@ -70,7 +68,6 @@ ALLOWED_FORKING_POOLS: dict[str, str] = {
     "scripts/event_properties/measure_event_gamma.py": _PARENT_ONLY,
     "scripts/event_properties/measure_event_start_and_rest_theta.py": _PARENT_ONLY,
     "scripts/event_properties/measure_ripple_class_structure.py": _PARENT_ONLY,
-    "scripts/event_properties/sweep_event_rule.py": _PARENT_ONLY,
 }
 """The modules that import JAX and make a pool with no start method, allowed
 for now, each with its reason."""

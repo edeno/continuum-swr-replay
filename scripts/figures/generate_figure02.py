@@ -78,6 +78,9 @@ from matplotlib.ticker import NullLocator
 from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
 )
@@ -139,9 +142,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_triggered_curves,
     stored_windows_of,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    well_visit_times,
-)
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.identifiers import (
@@ -154,11 +154,8 @@ from continuum_swr_replay.parameters import (
     EXAMPLE_EPOCH,
     EXAMPLE_NWB_FILE,
 )
-from continuum_swr_replay.paths import (
-    EVENT_FEATURES_RUN,
-    PARTICIPATION_NAME,
-    event_features_root,
-)
+from continuum_swr_replay.paths import PARTICIPATION_NAME, event_features_root
+from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.reported.inputs import (
     EXAMPLE_SESSION_RERUN,

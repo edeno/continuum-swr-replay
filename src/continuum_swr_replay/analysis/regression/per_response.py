@@ -5,7 +5,7 @@ design (:func:`.response_search.select_response_penalties` with
 Response ``b`` has its own vector of log penalties ``rho_b`` (shape ``(m,)``)
 and is fitted and scored exactly as :func:`.reml.select_penalties` fits and
 scores one session of design ``[X | Z_b]``: its Laplace REML score alone is
-maximized by the Newton search of :func:`.reml._search` (the same curvature,
+maximized by the Newton search of :func:`.reml.search_log_penalties` (the same curvature,
 eigenvalue floor, step halvings, last step, probes along negative curvature
 and stopping rule). The responses' searches run side by side: every round
 makes ONE batched evaluation of the responses still searching (a pass over the
@@ -63,7 +63,7 @@ from .interleaved import (
     ITERATION_LIMIT_STOP,
     NO_PROGRESS_STOP,
     InterleavedControl,
-    _pass,
+    coefficient_step_and_row_pass,
     relative_change,
     saturated,
     steps_each,
@@ -265,7 +265,7 @@ def _fit_each(
 ) -> list:
     """Each response of ``indices`` fitted at its own log penalties ``rho``
     (shape ``(k, m)``) from ``starts`` (shape ``(k, P)``; zeros when None), a
-    chunk at a time (``newton._fit`` on the chunk, every rule and status): a
+    chunk at a time (``newton.fit_batch`` on the chunk, every rule and status): a
     list of :class:`NewtonFit`; with ``summaries``, each fit's score,
     covariance and edf from its ``A`` (no pass over the rows), as
     :class:`.reml.RemlScore`."""
@@ -737,7 +737,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
             n = c.size
             filled = np.r_[c, np.repeat(c[:1], size - n)]
             pad = np.r_[np.arange(n), np.zeros(size - n, dtype=int)]  # into c
-            out = _pass(
+            out = coefficient_step_and_row_pass(
                 o.lik,
                 o.X,
                 chunk.Z,

@@ -22,7 +22,13 @@ from .constants import REML_GRID_CENTER, check_log_penalty
 from .interleaved import InterleavedControl, interleaved_search
 from .likelihoods import Likelihood
 from .per_response import PerResponseFit, select_per_response
-from .reml import HeldEvaluator, PenaltyBlock, _search, grid_start, held_blocks
+from .reml import (
+    HeldEvaluator,
+    PenaltyBlock,
+    grid_start,
+    held_blocks,
+    search_log_penalties,
+)
 from .responses import (
     INITIAL_START,
     INTERLEAVED_SEARCH,
@@ -249,7 +255,7 @@ def select_response_penalties(
         rho0, n_points, failures = grid_start(grid, free.size)
     else:
         rho0, n_points, failures = reference[free], 0, Counter()
-    rho, pooled, start_score, n_steps = _search(evaluate, rho0)
+    rho, pooled, start_score, n_steps = search_log_penalties(evaluate, rho0)
     if record is not None:
         record = replace(
             record, finished=record.converged, n_exact_evaluations=inner.n_calls

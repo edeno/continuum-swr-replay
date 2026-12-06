@@ -10,9 +10,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-)
 from continuum_swr_replay.paths import processed_data_dir
 from continuum_swr_replay.reported import inputs as stored_inputs
 from continuum_swr_replay.reported.events.class_structure import (
@@ -35,6 +32,9 @@ from continuum_swr_replay.reported.inputs import (
 )
 from continuum_swr_replay.reported.values import Value, pend
 from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from tests.reported.events.test_reported_events_values import (
     _restriction_windows,
     step_fits,

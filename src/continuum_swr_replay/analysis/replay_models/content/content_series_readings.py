@@ -119,11 +119,11 @@ def fitted_share_tables(
     }
     if not sessions:
         return {}
-    shares = _share_tables(sessions, checks.PREDICTED)
+    shares = share_tables(sessions, checks.PREDICTED)
     return {f"fitted_{name}": table for name, table in shares.items()}
 
 
-def _share_tables(
+def share_tables(
     sessions: Mapping[tuple, pd.DataFrame], share: str
 ) -> dict[str, pd.DataFrame]:
     """The shares of ``share`` in the observed shares' cells, ``fit_by``

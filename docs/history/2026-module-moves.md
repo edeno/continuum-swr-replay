@@ -1639,3 +1639,114 @@ or `tests/`. Branch `one-definition`.
 | `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
 | `visualization/series_figure_standards.rate_ratio`, and the inline `np.exp` of `reported/behavior/rate.py`'s rule-drop ends | `analysis/replay_models/series_readings.ratio_from_log`, which `as_ratio` calls for each of its three values |
 | `analysis/behavior/design_constants.RATE_BIN_S` | `analysis/replay_models/series_form.RATE_BIN_S`, beside `HISTORY_AXIS_CONSTANT_S`, which is one bin |
+
+## Run-record helpers of the retired families removed, 2026-12-06
+
+Five functions of `runs/` served the model families retired on 2026-12-05 and had no caller:
+`fit_provenance.matching_sidecar` and `remove_bundle` (a fit "bundle" and its contract),
+`fit_provenance.load_per_sd_scale` (the per-SD units of a contrast table), `staleness.table_hashes`
+and `staleness.stale_counts` (the records of a PFC bundle). The series write no bundle. Read them at
+commit 6d2b7fa7a.
+
+## Paths of one machine leave the code, 2026-12-06
+
+- `analysis/regression/mgcv_data_sets.RSCRIPT` (a path under a home directory) is `find_rscript()`:
+  `$CSR_MGCV_RSCRIPT`, else the `Rscript` on `PATH`. The scripts' `--rscript` defaults to it.
+- `mgcv_data_sets.FIXTURE_DIR` (a `tests/` path inside the package) is defined by the two scripts that
+  write there, `scripts/checks/compare_regression_to_mgcv.py` and `compare_interleaved_to_bam.py`.
+- `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
+  the imported package lives in, not from a fixed folder.
+- `scripts/checks/table_parity.py` no longer edits `sys.path`.
+
+## The pinned runs get their own module, 2026-12-06
+
+The twelve pins moved out of `paths.py` into `src/continuum_swr_replay/pinned_runs.py`, a foundation
+module that imports nothing of the package: replacing a draft run by a final one is an edit there and
+nowhere else. It is a Python module and not a configuration file on purpose: every summary records the
+digest of the modules its build loads, so a changed pin marks the summaries that depend on it as stale.
+`paths.py` keeps the functions that turn a pin into a folder (`rate_series_run_dir()`,
+`series_heldout_dir()`, ...) and reads each pin when called, as `pinned_runs.<PIN>`; it does not re-export
+them. A test patches a pin on `pinned_runs`. No value changed.
+
+| Old place | New place |
+|---|---|
+| `paths.SWR_INVENTORY_RUN`, `paths.ARTIFACT_INTERVALS_RUN` | `pinned_runs.SWR_INVENTORY_RUN`, `pinned_runs.ARTIFACT_INTERVALS_RUN` |
+| `paths.EVENT_FEATURES_RUN`, `paths.STATE_SPACE_FEATURES_RUN`, `paths.STATE_EVIDENCE_RUN`, `paths.MEMORYLESS_PILOT_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_RUN`, `paths.CONTENT_SERIES_RUN`, `paths.MPFC_SERIES_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_HELDOUT`, `paths.CONTENT_SERIES_HELDOUT`, `paths.MPFC_SERIES_HELDOUT` | the same names in `pinned_runs` |
+
+## Modules that only check results got a `validation` subpackage, 2026-12-06
+
+Branch `validation-package`. Nothing in the package outside a `validation` subpackage imports them
+(`tests/repository/test_import_layering.py`, rule `validation_imported_only_by_validation`); the scripts under
+`scripts/checks/` and the tests do.
+
+| Old place | New place |
+|---|---|
+| `analysis/regression/reference_cases.py` | `analysis/regression/validation/reference_cases.py` |
+| `analysis/regression/mgcv_data_sets.py` | `analysis/regression/validation/mgcv_data_sets.py` |
+| `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
+| `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
+| `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |
+
+## The last private names other modules import became public, 2026-12-06
+
+A name another module imports is public. These lost their underscore (same module, same body):
+`event_tables/_common`: `EVENT_TABLE_BUILD_COLUMNS`, `EVENT_ARM_TABLE_BUILD_COLUMNS`,
+`EVENT_SEQUENCE_TABLE_BUILD_COLUMNS`, `STOP_TABLE_BUILD_COLUMNS`, `prepare_dot`;
+`event_tables/summaries.group_by_event`;
+`regression/newton`: `Problem`, `Iteration`, `check_design_finite`, `fit_one`, `rounding_slack`;
+`regression/likelihoods`: `mirrored`, `upper_pairs`;
+`replay_models/content_cohort.missing_counts`;
+`content_series_readings.share_tables`.
+
+Names whose public spelling was taken (a keyword, or a parameter or local of that name in the module or in an
+importer) got a name that says what the thing is:
+
+| Old | New |
+|---|---|
+| `event_tables/_common._in_event_mask` | `complete_event_mask` |
+| `regression/newton._factored` | `factor_is_finite` |
+| `regression/newton._reach` | `column_reach` |
+| `regression/newton._running_away` | `running_away_from_reach` |
+| `regression/newton._fit` (read as `newton._fit`) | `fit_batch` |
+| `regression/likelihoods._gram` | `weighted_gram` |
+| `regression/reml._log_pdet` | `log_pseudo_determinant` |
+| `regression/reml._rotate` | `rotate_by_eigenvectors` |
+| `regression/reml._search` | `search_log_penalties` |
+| `regression/interleaved._pass` | `coefficient_step_and_row_pass` |
+| `replay_models/visit_cohort._counted` | `bins_and_events` |
+| `runs/series_pieces._status` | `piece_status` |
+| `replay_models/series_runner._SERIES_STAGES` | `SERIES_STAGES` |
+
+`series_pieces._CURRENT` and `_DEVICE` stay private mutable state; `series_runner` reads them through
+`series_pieces.current_piece()` and `device_record()`. Left as they are: `ripple_detection`'s `_valid_blocks`
+and neurospatial's `_glm`, `_glm_numpy` (another library's private names, commented at the import), and
+`mpfc_series._epoch_slices` (read by `mpfc_series_comparison`; the mPFC series' file).
+
+## Stored classes that move, 2026-12-06
+
+The series' stored cohorts and fits are pickles, which name each class by its module. From
+2026-12-06 every reader of them reads through `runs/stored_objects.load`, which looks each stored
+address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole module) first. A
+commit that moves a class whose instances the pinned runs store adds its row there, and
+`tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
+in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
+are deleted at the next refit of the series. No class has moved yet.
+
+## The behavioral session cache leaves the table builder, 2026-12-06
+
+`analysis/event_tables/prepare_data.py` built the canonical tables and also read the
+behavioral session cache, so a reader tracing where the well visits came from landed in a
+table builder. The functions moved whole; `prepare_data.py` keeps the build
+(`build_session_tables`, `assemble_canonical_tables`, `standardize_event_arm`). The module
+global `prepare_data.SESSION_CACHE_DIR`, which the table driver and the collinearity check
+assigned, is gone: every reader takes `cache_dir`, which defaults to `session_cache_dir()`,
+and those two scripts pass their `--behavior-cache-dir` down.
+
+| Old module | New home |
+|---|---|
+| `analysis/event_tables/prepare_data.py`: `session_cache_dir`, `PORT_EXPERIENCE_CACHE_COLUMNS`, `OUTCOME_CLOCK_TRIAL_COLUMNS`, `behavioral_context_cache_path`, `_behavioral_cache_version_error`, `_read_cache_entry`, `_cache_entry_problem`, `load_behavioral_context`, `cached_port_experiences`, `session_cache_record`, `session_cache_staleness` | `session_cache.py` (new, a foundation module) |
+| `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
+| `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
+| `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |

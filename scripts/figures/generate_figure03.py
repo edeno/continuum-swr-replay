@@ -110,9 +110,9 @@ animal's median. The cumulative curve beside panel c has no 50 % line, because
 its crossing of 50 % is the median of the animals' mean distribution, a
 different number.
 
-The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
+The rate run is :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``; the
 ``rates`` stage's tables from ``--rates-dir``, by default the run's; h's
-held-out stage :data:`paths.RATE_SERIES_HELDOUT`, or the named run's one
+held-out stage :data:`pinned_runs.RATE_SERIES_HELDOUT`, or the named run's one
 stage, refused when its fits are not the run's). The
 figure refuses a run that was not read whole, or a summary that is not over
 every animal drawn beside it (``series_run_reader.check_complete``,
@@ -578,7 +578,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rate-run-dir",
         type=Path,
         default=None,
-        help="The rate series run of panels e to h, with its one held-out stage (default: paths.RATE_SERIES_RUN).",
+        help="The rate series run of panels e to h, with its one held-out stage (default: pinned_runs.RATE_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",

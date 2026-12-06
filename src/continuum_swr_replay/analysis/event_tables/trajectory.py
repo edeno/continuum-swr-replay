@@ -20,7 +20,7 @@ from ...data_loaders.constants import TRACK_SEGMENT_TO_PATCH, TRUNK_ARMS
 from ...parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from ..behavior.covariates.spatial import arm_adjacency, path_continuity
 from ..decode_quality.posterior_analysis import map_estimate_to_map_nodes
-from .summaries import _group_by_event
+from .summaries import group_by_event
 
 RollupResult = tuple[np.ndarray, dict[str, np.ndarray]]
 
@@ -84,7 +84,7 @@ NONLOCAL_ONLY_COLUMNS: tuple[str, ...] = (
 
 #: non-state, non-signal data_over_time columns the rollup families read
 #: directly (``decoded_arm`` / ``track_segment_id`` are added by the table
-#: builder's ``_prepare_dot`` before the rollups run).
+#: builder's ``prepare_dot`` before the rollups run).
 _REQUIRED_DOT_COLUMNS: tuple[str, ...] = (
     "map_estimate",
     "step_distance",
@@ -158,7 +158,7 @@ def brain_state_means(
         threshold) and ``nospike_fraction`` when a ``nospike_prob_mean`` state
         is supplied.
     """
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
 
     def _mean(values: np.ndarray) -> np.ndarray:
         # NaN-aware per-event mean: a raw LFP/MUA signal can carry NaN where a
@@ -238,7 +238,7 @@ def ahead_behind_summary(
 
 def _hpd_coverage_mean(event_id: np.ndarray, hpd: np.ndarray) -> np.ndarray:
     """Per-event mean of the per-timebin spatial HPD coverage (NaN-aware)."""
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     hpd = np.asarray(hpd, dtype=float)
     valid = np.isfinite(hpd)
     num = np.bincount(inv[valid], weights=hpd[valid], minlength=n_events)
@@ -359,7 +359,7 @@ def _multimodal_fraction(
         get_highest_posterior_threshold,
     )
 
-    _, inv, n_events = _group_by_event(event_id)
+    _, inv, n_events = group_by_event(event_id)
     arm_posterior = np.asarray(arm_posterior, dtype=float)
     arm_da = xr.DataArray(
         arm_posterior,
@@ -655,7 +655,7 @@ def compute_trajectory_rollups(
         stacked = np.column_stack([col(c) for c in names])
         modal = np.asarray(names)[np.argmax(stacked, axis=1)]
         is_nospike = (modal == state_prob_cols["nospike_prob_mean"]).astype(float)
-        unique, inv, n_events = _group_by_event(event_id)
+        unique, inv, n_events = group_by_event(event_id)
         counts = np.bincount(inv, minlength=n_events).astype(float)
         out["nospike_fraction"] = (
             np.bincount(inv, weights=is_nospike, minlength=n_events) / counts

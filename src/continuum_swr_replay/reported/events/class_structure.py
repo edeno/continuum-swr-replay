@@ -17,7 +17,8 @@ from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
-from continuum_swr_replay.paths import ROOT_DIR, STATE_SPACE_FEATURES_RUN
+from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,

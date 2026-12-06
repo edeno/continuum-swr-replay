@@ -81,7 +81,7 @@ The markers are registered in `pyproject.toml` (`[tool.pytest.ini_options]`).
     SWR-source fixtures in `support/_swr_inventory_fixtures.py` write their run
     folders where `paths` puts them under a root and point the variable at it.
     That one variable is the patch point: no test patches a module's root.
-    And `continuum_swr_replay.paths.ARTIFACT_INTERVALS_RUN`
+    And `continuum_swr_replay.pinned_runs.ARTIFACT_INTERVALS_RUN`
     is None. A `real_data` test gets the live root and the committed run back,
     so the canonical tables pass their SWR-source check. Those restores are
     function-scoped fixtures: a module- or session-scoped fixture in a
@@ -245,18 +245,12 @@ def test_parse(filename, animal):
     assert parse_nwb_filename(filename)[0] == animal
 ```
 
-## Tests that extract a function by `ast`
+## Tests of a driver: import it, do not parse it
 
 Import what you test. A package module imports without Spyglass, so its
 functions are tested by a plain import, with the Spyglass-backed steps replaced
 by `monkeypatch`
 ([`test_prep_event_sequence_always_written.py`](../tests/scripts/tables/test_prep_event_sequence_always_written.py)
-runs the replay table driver's `run_prepare_data` that way).
-
-One older test still parses a file's syntax tree instead of importing it. It
-breaks on any restructuring of the file:
-
-- [`test_prep_zero_event_session_keeps_stop_rows.py`](../tests/scripts/tables/test_prep_zero_event_session_keeps_stop_rows.py)
-  (the syntax of `build_session_tables` in `analysis/event_tables/prepare_data.py`).
-
-Do not add another; convert one of these to an import when you touch it.
+runs the replay table driver's `run_prepare_data` that way;
+[`test_prep_zero_event_session_keeps_stops.py`](../tests/scripts/tables/test_prep_zero_event_session_keeps_stops.py)
+runs `build_session_tables`). A test of a function's behavior does not read its source.

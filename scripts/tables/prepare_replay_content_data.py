@@ -77,11 +77,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
     stamp_swr_source,
 )
-from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.event_tables.prepare_data import (
     assemble_canonical_tables,
     build_session_tables,
-    load_behavioral_context,
     standardize_event_arm,
 )
 from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
@@ -95,11 +93,14 @@ from continuum_swr_replay.paths import (
     replay_content_dir,
     table_path,
 )
+from continuum_swr_replay.session_cache import (
+    load_behavioral_context,
+)
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 
 def populate_behavioral_context_cache(
-    sessions: list[dict], *, from_cache: bool
+    sessions: list[dict], *, from_cache: bool, cache_dir: Path | None = None
 ) -> None:
     """Populate and validate versioned behavioral caches without building tables.
 
@@ -112,7 +113,7 @@ def populate_behavioral_context_cache(
     for index, session in enumerate(sessions, start=1):
         try:
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache
+                session, from_cache=from_cache, cache_dir=cache_dir
             )
         except (FileNotFoundError, OSError, ValueError, _DataJointError) as exc:
             failures.append(
@@ -171,7 +172,11 @@ def _refuse_to_clobber_complete_stop_table(output_dir: Path) -> None:
 
 
 def build_stop_table_scope(
-    sessions: list[dict], *, from_cache: bool, output_dir: Path
+    sessions: list[dict],
+    *,
+    from_cache: bool,
+    output_dir: Path,
+    cache_dir: Path | None = None,
 ) -> pd.DataFrame:
     """Build only the qvals-authoritative stop table for one scope.
 
@@ -195,7 +200,7 @@ def build_stop_table_scope(
             dot = read_dot_with_swr_source(session["dot_file"])
             validate_dot_event_contract(dot)
             trials, experiences, graph, hit_cache = load_behavioral_context(
-                session, from_cache=from_cache
+                session, from_cache=from_cache, cache_dir=cache_dir
             )
             if trials is None or experiences is None or graph is None:
                 raise ValueError("behavioral context or track graph unavailable")
@@ -252,6 +257,7 @@ def _build_all_session_tables(
     *,
     from_cache: bool,
     t0: float,
+    cache_dir: Path | None = None,
 ) -> tuple[list, list, list, list]:
     """Run every session through ``build_session_tables`` and collect its tables.
 
@@ -277,7 +283,10 @@ def _build_all_session_tables(
 
         try:
             result = build_session_tables(
-                session, contingency=contingency, from_cache=from_cache
+                session,
+                contingency=contingency,
+                from_cache=from_cache,
+                cache_dir=cache_dir,
             )
         except MergeError:
             # A one-to-one merge violation (duplicate event_id from the
@@ -350,8 +359,9 @@ def run_prepare_data(args: argparse.Namespace) -> None:
     standardize -> publish.
     """
     output_dir = args.output_dir.resolve()
-    # The cache build_session_tables reads trials and the track graph from.
-    prepare_data.SESSION_CACHE_DIR = (
+    # The cache build_session_tables reads trials and the track graph from,
+    # passed down to every read.
+    cache_dir = (
         args.behavior_cache_dir.resolve()
         if args.behavior_cache_dir is not None
         else output_dir / "_session_cache"
@@ -383,7 +393,9 @@ def run_prepare_data(args: argparse.Namespace) -> None:
     if args.cache_only:
         if args.stop_only:
             raise ValueError("--cache-only and --stop-only are mutually exclusive")
-        populate_behavioral_context_cache(sessions, from_cache=args.from_cache)
+        populate_behavioral_context_cache(
+            sessions, from_cache=args.from_cache, cache_dir=cache_dir
+        )
         logging.info(
             "behavioral cache population complete for %d sessions", len(sessions)
         )
@@ -391,7 +403,10 @@ def run_prepare_data(args: argparse.Namespace) -> None:
 
     if args.stop_only:
         build_stop_table_scope(
-            sessions, from_cache=args.from_cache, output_dir=output_dir
+            sessions,
+            from_cache=args.from_cache,
+            output_dir=output_dir,
+            cache_dir=cache_dir,
         )
         return
 
@@ -406,7 +421,7 @@ def run_prepare_data(args: argparse.Namespace) -> None:
 
     t0 = time.time()
     collected = _build_all_session_tables(
-        sessions, contingency, from_cache=args.from_cache, t0=t0
+        sessions, contingency, from_cache=args.from_cache, t0=t0, cache_dir=cache_dir
     )
     if not collected[0]:
         logging.error("no sessions produced data")

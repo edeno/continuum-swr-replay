@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from continuum_swr_replay import parameters, paths
+from continuum_swr_replay import parameters, paths, pinned_runs
 from continuum_swr_replay.parameters import ROOT_DIR
 
 #: The data root these tests point ``$CSR_PROCESSED_DATA_DIR`` at.
@@ -65,9 +65,9 @@ def test_each_familys_pinned_heldout_stage_is_its_pins_settings_folder():
     """The one way a figure or a builder finds a family's pinned held-out
     stage: ``<root>/<run>/heldout/<settings>`` from the family's pin."""
     for family, root, pin in (
-        ("rate", "models_rate_series", paths.RATE_SERIES_HELDOUT),
-        ("content", "models_content_series", paths.CONTENT_SERIES_HELDOUT),
-        ("mpfc", "models_mpfc_series", paths.MPFC_SERIES_HELDOUT),
+        ("rate", "models_rate_series", pinned_runs.RATE_SERIES_HELDOUT),
+        ("content", "models_content_series", pinned_runs.CONTENT_SERIES_HELDOUT),
+        ("mpfc", "models_mpfc_series", pinned_runs.MPFC_SERIES_HELDOUT),
     ):
         run, settings = pin
         assert paths.series_heldout_dir(family) == (
