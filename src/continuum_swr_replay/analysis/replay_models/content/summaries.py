@@ -1,7 +1,7 @@
 """The content series' values and curves, per unit of the fit and over units.
 
 The readings of the content series (``models``) in the rate series'
-table shapes (``rate.visit_rate_statistics``), so that the readings over units
+table shapes (``rate.summaries``), so that the readings over units
 (``series_readings``) read these tables as they are:
 
 - each simple coefficient of a unit (:func:`unit_estimands`): a role level
@@ -218,7 +218,7 @@ def unit_estimands(
     -------
     pd.DataFrame
         One row per unit, in the columns of
-        ``visit_rate_statistics.unit_estimands``: the unit's key, ``fit_by``,
+        ``rate.summaries.unit_estimands``: the unit's key, ``fit_by``,
         ``kind``, ``model``, ``settings``, ``estimand_id``, ``scale``,
         ``estimate``, ``variance``, ``se``, ``why_no_value``, and
         ``copies_left_out``: the day copies of a per-day level that the fit
@@ -503,7 +503,7 @@ def clock_curves(fit: content_fit.ContentSeriesFit, *, seed: int) -> pd.DataFram
     Returns
     -------
     pd.DataFrame
-        As ``visit_rate_statistics.clock_curves``, with the content
+        As ``rate.summaries.clock_curves``, with the content
         series' counts of each point's cell in place of the rate series'
         (``events`` and ``rows``, :func:`_with_counts`; NaN for a unit with
         none): ``axis`` the clock column, ``point`` in s.
@@ -640,7 +640,7 @@ def reward_effect_curves(
     """The reward effect on the current arm in each unit, with its bands:
     ``rew:cur`` plus the reward-effect curve at each time since arrival of the
     arrival clock's grid (s; :func:`reward_effect_rows`), as
-    ``visit_rate_statistics.reward_effect_curves``. Beside each point the
+    ``rate.summaries.reward_effect_curves``. Beside each point the
     current arm's rows (each one event) of its cell in each reward state
     (``events_<state>``, ``rows_<state>`` of ``series_form.STATES``): the
     effect compares the rewarded rows after the pump with the other two
@@ -877,7 +877,7 @@ def count_effect_curves(
     plus the curve, at each count of ``series_form.COUNT_GRID`` but the last
     (the log odds ratio of a row where the curve applies against the same row
     where it does not), the point column named ``count``, as
-    ``visit_rate_statistics.count_effect_curves``.
+    ``rate.summaries.count_effect_curves``.
 
     Parameters
     ----------

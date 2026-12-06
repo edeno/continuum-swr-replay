@@ -120,7 +120,7 @@ def _write(path: Path, reference: dict) -> None:
 
 
 def make_b5(rscript: str) -> None:
-    from tests.analysis.replay_models.rate.test_visit_rate import (
+    from tests.analysis.replay_models.rate.test_fit import (
         ANIMAL_FIT,
         MGCV_B5,
         MGCV_B5_MODEL,

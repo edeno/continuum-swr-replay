@@ -72,7 +72,7 @@ _UNIT_KEY_RULES: tuple[tuple[str, str, str], ...] = (
 
 class ContentSeriesFit(NamedTuple):
     """One model's fit of one kind over a set of sessions, in the form of
-    ``visit_rate.VisitRateFit`` (so that the rate series' readings over units
+    ``rate.fit.VisitRateFit`` (so that the rate series' readings over units
     read its tables).
 
     Attributes

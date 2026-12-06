@@ -1,6 +1,6 @@
 """The content series: which arms a non-local event represents, one model for each question.
 
-The content models in the rate series' form (``rate.visit_rate``). The
+The content models in the rate series' form (``rate.models``). The
 response is each event's share of content on each of the nine track arms (the
 event-arm table's ``arm_fraction``; the nine shares of an event sum to 1),
 fitted by the grouped softmax, one event per group: ``share ~ terms | event``.

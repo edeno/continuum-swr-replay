@@ -13,7 +13,7 @@ which is ``rate.plain_rates.observed_rates``' rate on the arrival clock.
 
 The rate side is the rate series' cohort rows (``visit_cohort.cohort_rows``):
 the at-risk seconds, the visits and the counted starts of each bin, as
-``rate.visit_rate.axis_counts`` counts them for the observed rates. The content side
+``rate.fit.axis_counts`` counts them for the observed rates. The content side
 is one row per event, with its start and its shares on the classes (for the
 paper's classes, ``plain_shares.event_class_shares``; this module does not
 import the content series' model, ``models``). An event is matched
