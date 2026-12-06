@@ -33,7 +33,7 @@ CHECKED = (
 #: not the loader's.
 ALLOWED: dict[tuple[str, str], str] = {
     (
-        "analysis/replay_models/mpfc/mpfc_series_family.py",
+        "analysis/replay_models/mpfc/family.py",
         "real_day_rows",
     ): "reads a decode frame (``data_over_time``: a pandas frame of library "
     "types), not a series' stored object",

@@ -926,13 +926,13 @@ Measure each epoch's non-local detector exposure, and its part inside the well v
 
 Report one event features run: its features per session and per animal.
 
-`distribution`, `epoch_status`, `context_by_session`, `feature_tables`, `missing_by_session`, `never_missing`, `with_spikes_per_row`, `evidence_coverage_by_session`, `rejection_by_session`, `rejection_by_animal`, `memoryless_cohort_by_session`, `comparator_only_events`, `comparator_only_table`, `stratum_labels`, `report_tables`, `draw_figures`, `write_report`, `main`
+`write_report`, `main`
 
 ### `scripts/detector_comparison/report_inventory_comparison.py`
 
 Report one inventory comparison run: its counts per session and per animal.
 
-`epoch_status`, `oriented_pairs`, `match_strength_by_session`, `match_strength_by_animal`, `swr_matrix_by_animal`, `matrix_population`, `paired_labels_by_session`, `definition_disagreement_by_session`, `labels_by_animal`, `report_tables`, `draw_figures`, `write_report`, `main`
+`write_report`, `main`
 
 ### `scripts/detector_comparison/run_event_features.py`
 
@@ -1364,6 +1364,24 @@ The units every behavior model is fitted at: one declaration.
 
 _No module-level public symbols._
 
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/checks.py`
+
+The goodness of fit of a day fit of the mPFC series.
+
+`nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `cell_rows`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/comparison.py`
+
+The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
+
+`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/design.py`
+
+The mPFC series' design of a recording day and model.
+
+`KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`
+
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/event_rasters.py`
 
 One mPFC cell's spikes around the events of a set, event by event: what Figure 7's example rasters draw (``scripts/figures/generate_figure07.py``).
@@ -1376,59 +1394,29 @@ Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/
 
 `cell_patterns`, `candidates`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_rows.py`
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/family.py`
 
-The rows, the cells and the event sets of the mPFC series, for one recording day.
-
-`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series.py`
-
-The mPFC series: one Poisson model per cell and recording day, one model for each question.
-
-`lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`, `KernelColumns`, `kernel_pairs`, `centered_weights`, `kernel_columns`, `OwnHistory`, `PreparedDay`, `prepare_day`, `DayDesign`, `build_day_design`, `design_collinearity`, `RowsAt`, `design_at`, `baseline_columns`, `DaySearch`, `DayFit`, `fit_day`, `fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_checks.py`
-
-The goodness of fit of a day fit of the mPFC series.
-
-`nearest_event_lags`, `Axis`, `day_axes`, `own_lag_axis`, `cell_rows`, `expected_counts`, `residual_table`, `time_rescaling`, `DayChecks`, `day_checks`, `check_values`, `residual_curves`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_comparison.py`
-
-The held-out comparison of the mPFC series' models: per cell, on blocks of visits.
-
-`model_named`, `comparison_table`, `models_of`, `compared_models`, `day_folds`, `fold_boundary_counts`, `event_window`, `heldout_scores`, `progress_line`, `refused_cells`, `heldout_gains`, `day_gains`, `animal_gains`, `gain_summary`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_family.py`
-
-The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``mpfc_series_stages``.
+The mPFC series' part of the series' runner (``series_runner``): its family (:data:`series_runner.FAMILIES` ``["mpfc"]``, registered here) and the stages that make its days and fits, which its scripts (``scripts/replay_models/mpfc/``) run; the reading and assessing stages are in ``stages``.
 
 `days`, `day_keys`, `planned_parent`, `heldout_full_models`, `heldout_full_parent`, `depends_on`, `pieces`, `cohort_path`, `dropped_reach_of`, `cohort_file`, `truth_files`, `truth_path`, `fit_path`, `heldout_full_fit_path`, `prepared_day`, `Inputs`, `source_record`, `real_day_rows`, `load_inputs`, `inputs`, `fit_settings`, `plan_parser`, `planned_days`, `search_settings`, `make_plan`, `cell_choice`, `cohort_piece`, `fit_piece`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_io.py`
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/fit.py`
+
+The mPFC series' fit of a recording day and model.
+
+`baseline_columns`, `DaySearch`, `DayFit`, `fit_day`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/io.py`
 
 What the mPFC series' runner stores and reads: the cells a run fits, the stored day fits, the reading tables of one fit, the summaries of a run, and the readings joined to their planted truth, and the held-out summary of a cross-validation run.
 
 `CellChoice`, `cell_rates_hz`, `day_cell_rates`, `choose_cells`, `given_cells`, `subset_cells`, `stored_fit`, `save_day_fit`, `load_day_fit`, `cell_table`, `penalty_table`, `design_table`, `reading_tables`, `units_at_rate`, `summary_tables`, `plain_summary_tables`, `cell_truth`, `population_truth`, `response_truth`, `heldout_summary`, `heldout_comparison`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_simulation.py`
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/models.py`
 
-A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
+The mPFC series' table of models: the axes and bases, the terms, the models.
 
-`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `lead_in_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `HistorySupport`, `history_support`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_stages.py`
-
-The mPFC series' stages that read and assess a run's stored fits, which its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py`` (``scripts/replay_models/mpfc/``) run on the shared runner's pieces (``series_runner``, the family ``mpfc`` of ``mpfc_series_family``):
-
-`plain_tables`, `plain_piece`, `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `cell_rates_of`, `rate_tag`, `rate_of_tag`, `summary_folder`, `plain_summary`, `summarize_piece`, `heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`
-
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_statistics.py`
-
-The readings of the mPFC series over cells, recording days and animals.
-
-`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+`lag_cells`, `start_column_of`, `kernel_basis`, `penalty_eigenbasis`, `own_basis`, `KernelTerm`, `OwnHistoryTerm`, `kernel_key`, `default_settings`, `MpfcModel`, `on_base`, `model_of`, `model_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/plain_responses.py`
 
@@ -1436,9 +1424,39 @@ Observed firing around the events, with nothing fitted: the model-free companion
 
 `MatchedWindows`, `matched_windows`, `event_states`, `peri_event_rates`, `plain_differences`, `plain_curves`, `reindex_by`, `build_theta_design`, `fit_theta_modulation`, `theta_phase_modulation`
 
-### `src/continuum_swr_replay/analysis/replay_models/mpfc/synthetic_days.py`
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/readings.py`
 
-Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``mpfc_rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
+What is read from one fit of the mPFC series (a ``fit.DayFit``).
+
+`fit_key`, `kernel_curves`, `kernel_difference_curves`, `own_history_curves`, `clock_curves`, `simple_values`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/rows.py`
+
+The rows, the cells and the event sets of the mPFC series, for one recording day.
+
+`day_of`, `row_centers`, `epoch_codes`, `event_epochs`, `day_cells`, `spike_counts`, `history_lags`, `lead_in_bins`, `epoch_rows`, `nonlocal_event_sets`, `artifact_dropped_events`, `dropped_reach`, `swr_without_non_local`, `lfp_event_sets`, `swr_at_lfp_start`, `EpochInputs`, `DayRows`, `keep_rows`, `day_rows`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/simulation.py`
+
+A simulated response for the mPFC series: each cell's spikes drawn on the real rows of a recording day from a planted truth.
+
+`OwnHistoryShape`, `Nuisance`, `PlantedResponse`, `Scenario`, `spike_uniforms`, `lead_in_uniforms`, `ResponseCells`, `PlantedDay`, `plant_day`, `log_rate_without_history`, `poisson_quantile`, `HistorySupport`, `history_support`, `forward_counts`, `SimulatedDay`, `draw_response`, `TruthTables`, `truth_table`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/stages.py`
+
+The mPFC series' stages that read and assess a run's stored fits, which its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py`` (``scripts/replay_models/mpfc/``) run on the shared runner's pieces (``series_runner``, the family ``mpfc`` of ``family``):
+
+`plain_tables`, `plain_piece`, `read_piece`, `truth_of`, `truth_tables`, `cell_counts`, `cell_rates_of`, `rate_tag`, `rate_of_tag`, `summary_folder`, `plain_summary`, `summarize_piece`, `heldout_full_fit_piece`, `heldout_piece`, `heldout_tables`, `heldout_days_read`, `heldout_summary_piece`, `with_design`, `check_tables`, `checks_piece`, `checks_summary_tables`, `checks_summary_piece`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/summaries.py`
+
+The readings of the mPFC series over cells, recording days and animals.
+
+`cell_curves_by_day`, `cell_sd_by_day`, `responding_cells`, `responding_share_by_day`, `peak_of_curve`, `peak_times`, `peak_times_by_day`, `weighted_term`, `kind_similarity_by_day`, `peak_time_histogram`, `cell_values_by_day`, `penalty_states_by_day`, `curves_over_animals`, `values_over_animals`, `spread_of_days`, `beside_variants`
+
+### `src/continuum_swr_replay/analysis/replay_models/mpfc/validation/synthetic_days.py`
+
+Synthetic recording days for the mPFC series' tests and its check against mgcv (``scripts/checks/compare_mpfc_series_to_mgcv.py``): the rows, event sets and cells ``rows.day_rows`` gives, made by hand, and Poisson spike counts drawn from planted terms.
 
 `day_rows`, `spikeless_lead_in`, `lead_in`, `bump`, `summed_kernel`, `with_counts`, `close_visits`
 

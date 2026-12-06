@@ -21,7 +21,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
     event_rasters as er,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
 from scripts.figures import generate_figure07 as fig6
 

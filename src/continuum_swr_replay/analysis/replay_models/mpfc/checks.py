@@ -1,11 +1,11 @@
 """The goodness of fit of a day fit of the mPFC series.
 
-For one model's fit of a recording day (``mpfc_series.DayFit``) and the day
-it was fitted on (``mpfc_series.PreparedDay``), each cell's expected count on
+For one model's fit of a recording day (``fit.DayFit``) and the day
+it was fitted on (``design.PreparedDay``), each cell's expected count on
 each row is rebuilt from the fit (:func:`expected_counts`): the shared
 columns (``DayDesign.X``: the epochs' baselines, the base terms, the
 kernels), the cell's own-history columns from its observed spikes
-(``mpfc_series.OwnHistory``), the offset (the log of the row's length), and
+(``design.OwnHistory``), the offset (the log of the row's length), and
 the cell's silent epochs (an epoch with no spike of the cell is left out of
 its fit, ``DayFit.silent_epochs``: its rows are left out of its checks too,
 counted as ``rows_not_in_fit``). The checks, per cell, with the counts each
@@ -17,12 +17,12 @@ statistic, its usual band and the counts:
    ``in_model`` when the model has a term on it, whether it has or not, so
    that a term the model lacks is seen:
 
-   - ``lag_<set>`` for every event set of ``mpfc_rows.EVENT_SETS``, the sets
+   - ``lag_<set>`` for every event set of ``rows.EVENT_SETS``, the sets
      the model has no kernel for among them: a row's lag from the start of
      the NEAREST event of the set in its epoch whose start lies within the
      kernel's half-width of the row's center (the kernel's reach,
-     ``mpfc_series.kernel_columns``; ``E_swr@lfp`` at its ripple start), in
-     the cells of the kernel's reading grid (``mpfc_series.KERNEL_GRID_S``,
+     ``design.kernel_columns``; ``E_swr@lfp`` at its ripple start), in
+     the cells of the kernel's reading grid (``models.KERNEL_GRID_S``,
      each point the middle of its cell, the outer cells to +/-250 ms), and one
      cell for the rows with no event of the set in reach (``out_of_reach``).
      A row in reach of several events is in the cell of the nearest one (the
@@ -107,7 +107,7 @@ with it.
 A cell whose fit is not kept has one row in every table with
 ``why_no_check`` (``DayFit.why_no_value``) and NaN for every statistic.
 
-The reductions over cells, days and animals are ``mpfc_series_statistics``'
+The reductions over cells, days and animals are ``summaries``'
 (cell -> day -> animal): :func:`check_values` gives each cell's check
 statistics and whether each lies outside its band as a value table of cells
 (``cell_values_by_day``: the share of a day's cells outside a band, the mean
@@ -139,9 +139,12 @@ import pandas as pd
 from scipy.stats import norm
 
 from .. import series_form as sf
-from . import mpfc_rows as mr
-from . import mpfc_series as ms
-from .mpfc_series import lag_cells
+from . import design as mpfc_design
+from . import fit as mpfc_fit
+from . import models as mpfc_models
+from . import readings as mpfc_readings
+from . import rows as mr
+from .models import lag_cells
 
 __all__ = [
     "Axis",
@@ -231,13 +234,13 @@ def nearest_event_lags(
     -------
     lag : np.ndarray, shape (n_rows,)
         The row's center less the nearest start among the events of its epoch
-        whose start lies strictly within ``mpfc_series.KERNEL_HALF_WIDTH_S``
+        whose start lies strictly within ``models.KERNEL_HALF_WIDTH_S``
         of the center (the kernel's reach); on a tie, the earlier event (a
         positive lag); NaN with none.
     n_near : np.ndarray of int, shape (n_rows,)
         The events of the set in reach of the row.
     """
-    h = ms.KERNEL_HALF_WIDTH_S
+    h = mpfc_models.KERNEL_HALF_WIDTH_S
     center = mr.row_centers(rows)
     lag = np.full(len(rows), np.nan)
     n_near = np.zeros(len(rows), dtype=np.int64)
@@ -289,50 +292,56 @@ class Axis(NamedTuple):
     near: np.ndarray | None = None
 
 
-def day_axes(fit: ms.DayFit, prepared: ms.PreparedDay) -> list[Axis]:
+def day_axes(fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay) -> list[Axis]:
     """The axes shared by the day's cells (module docstring): a lag axis per
     event set, the two clocks, the reward state, the well and the epoch, each
     with ``in_model`` from the fit's design."""
     rows = prepared.rows
     columns = fit.design.term_columns
     out = []
-    points, edges = ms.lag_cells()
+    points, edges = mpfc_models.lag_cells()
     for event_set in mr.EVENT_SETS:
         events = prepared.events.get(event_set)
         if events is None:
             continue
-        lag, near = nearest_event_lags(rows, events, ms.start_column_of(event_set))
+        lag, near = nearest_event_lags(
+            rows, events, mpfc_models.start_column_of(event_set)
+        )
         codes, labels = sf.grid_cells(
             lag, edges, points, {OUT_OF_REACH: ~np.isfinite(lag)}
         )
         out.append(
             Axis(
                 f"lag_{event_set}",
-                ms.kernel_key(event_set) in columns,
+                mpfc_models.kernel_key(event_set) in columns,
                 codes,
                 labels,
                 near=near,
             )
         )
-    for clock, key in ((sf.ARRIVAL, ms.ARRIVAL_KEY), (sf.LEAVING, ms.LEAVING_KEY)):
+    for clock, key in (
+        (sf.ARRIVAL, mpfc_models.ARRIVAL_KEY),
+        (sf.LEAVING, mpfc_models.LEAVING_KEY),
+    ):
         p, e = sf.clock_cells(clock, fit.settings)
         codes, labels = sf.grid_cells(rows[clock].to_numpy(dtype=float), e, p, {})
         in_model = key in columns or (
-            clock == sf.ARRIVAL and ms.REWARD_EFFECT_KEY in columns
+            clock == sf.ARRIVAL and mpfc_models.REWARD_EFFECT_KEY in columns
         )
         out.append(Axis(clock, in_model, codes, labels, by_state=True))
     out.append(
         Axis(
             REWARD_STATE,
-            ms.REWARD_KEY in columns or ms.REWARD_EFFECT_KEY in columns,
+            mpfc_models.REWARD_KEY in columns
+            or mpfc_models.REWARD_EFFECT_KEY in columns,
             *sf.category_cells(_states(rows), sf.STATES),
         )
     )
     out.append(
         Axis(
             sf.WELL,
-            ms.WELL_KEY in columns,
-            *sf.category_cells(rows[sf.WELL].to_numpy(), ms.WELLS),
+            mpfc_models.WELL_KEY in columns,
+            *sf.category_cells(rows[sf.WELL].to_numpy(), mpfc_models.WELLS),
         )
     )
     labels = ["/".join(s) for s in prepared.sessions]
@@ -351,7 +360,7 @@ def _states(rows: pd.DataFrame) -> np.ndarray:
     return np.asarray(sf.STATES, dtype=object)[sf.state_index(rows)]
 
 
-def own_lag_axis(own: ms.OwnHistory, b: int, in_model: bool) -> Axis:
+def own_lag_axis(own: mpfc_design.OwnHistory, b: int, in_model: bool) -> Axis:
     """The lag (bins) since the cell's most recent earlier spike in the bins
     its own history reads at each row (the history support,
     ``OwnHistory``), 1 to ``own.n_lags`` bins, and ``none`` beyond or with
@@ -359,7 +368,7 @@ def own_lag_axis(own: ms.OwnHistory, b: int, in_model: bool) -> Axis:
 
     Parameters
     ----------
-    own : mpfc_series.OwnHistory
+    own : design.OwnHistory
         The day's history support, counts and lags.
     b : int
         The cell's position among the day's cells.
@@ -388,7 +397,9 @@ def own_lag_axis(own: ms.OwnHistory, b: int, in_model: bool) -> Axis:
 # --- The expected counts -----------------------------------------------------------
 
 
-def cell_rows(fit: ms.DayFit, prepared: ms.PreparedDay, b: int) -> np.ndarray:
+def cell_rows(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, b: int
+) -> np.ndarray:
     """True for the rows of cell position ``b``'s fit (not in a silent epoch)."""
     silent = fit.silent_epochs.get(int(fit.cell_ids[b]), {})
     names = ["/".join(s) for s in prepared.sessions]
@@ -398,7 +409,7 @@ def cell_rows(fit: ms.DayFit, prepared: ms.PreparedDay, b: int) -> np.ndarray:
     return out
 
 
-def _check_match(fit: ms.DayFit, prepared: ms.PreparedDay) -> None:
+def _check_match(fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay) -> None:
     if fit.day != prepared.day or fit.design.X.shape[0] != len(prepared.rows):
         raise ValueError(
             f"the fit is of {fit.day} on {fit.design.X.shape[0]} rows; the day "
@@ -409,14 +420,14 @@ def _check_match(fit: ms.DayFit, prepared: ms.PreparedDay) -> None:
 
 
 def expected_counts(
-    fit: ms.DayFit, prepared: ms.PreparedDay, b: int
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, b: int
 ) -> tuple[np.ndarray, np.ndarray]:
     """One cell's expected count on each row, from its fit.
 
     Parameters
     ----------
-    fit : mpfc_series.DayFit
-    prepared : mpfc_series.PreparedDay
+    fit : fit.DayFit
+    prepared : design.PreparedDay
         The day the fit was made on.
     b : int
         The cell's position in ``fit.cell_ids``.
@@ -447,7 +458,7 @@ def expected_counts(
     # a silent epoch's baseline, and a term out of the cell's fit (its
     # columns zero on every row of the fit), may be NaN
     allowed = np.zeros(beta.size, dtype=bool)
-    allowed[d.term_columns[ms.SESSION_KEY]] = True
+    allowed[d.term_columns[mpfc_models.SESSION_KEY]] = True
     for key in fit.cell_terms_left_out.get(int(fit.cell_ids[b]), {}):
         allowed[d.term_columns[key]] = True
     if np.any(silent & ~allowed):
@@ -700,8 +711,8 @@ class DayChecks(NamedTuple):
     by_epoch: pd.DataFrame
 
 
-def _key(fit: ms.DayFit, b: int, why: str) -> dict:
-    return {**ms.fit_key(fit, b), "why_no_check": why}
+def _key(fit: mpfc_fit.DayFit, b: int, why: str) -> dict:
+    return {**mpfc_readings.fit_key(fit, b), "why_no_check": why}
 
 
 def _seed(seed: int, day: tuple[str, str], cell: int) -> np.random.Generator:
@@ -716,14 +727,16 @@ def _framed(key: dict, table: pd.DataFrame, **extra) -> pd.DataFrame:
     return pd.concat([head, table], axis=1)
 
 
-def day_checks(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int = 0) -> DayChecks:
+def day_checks(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, *, seed: int = 0
+) -> DayChecks:
     """The goodness-of-fit checks of every cell of a day fit (module
     docstring).
 
     Parameters
     ----------
-    fit : mpfc_series.DayFit
-    prepared : mpfc_series.PreparedDay
+    fit : fit.DayFit
+    prepared : design.PreparedDay
         The day the fit was made on.
     seed : int
         The time-rescaling draws of cell ``c`` come from
@@ -740,7 +753,7 @@ def day_checks(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int = 0) -> Da
     states = _states(rows)
     shared = day_axes(fit, prepared)
     own = prepared.own_history()
-    own_in_model = ms.OWN_KEY in fit.design.term_columns
+    own_in_model = mpfc_models.OWN_KEY in fit.design.term_columns
     kernel_axes = [a for a in shared if a.name.startswith("lag_") and a.in_model]
     labels = ["/".join(s) for s in prepared.sessions]
     cells, residuals, calibration, acf, by_epoch = [], [], [], [], []
@@ -860,7 +873,7 @@ _STATISTICS: dict[str, tuple[str, str | None, str]] = {
 
 def check_values(checks: DayChecks) -> pd.DataFrame:
     """Each cell's check statistics and whether each lies outside its band,
-    as a value table of cells (``mpfc_series_statistics.cell_values_by_day``:
+    as a value table of cells (``summaries.cell_values_by_day``:
     the share of a day's cells outside each band is the day's mean of the
     ``<statistic>_outside_band`` value).
 
@@ -925,7 +938,7 @@ def check_values(checks: DayChecks) -> pd.DataFrame:
 
 def residual_curves(checks: DayChecks) -> pd.DataFrame:
     """Each grid axis's relative residual ``observed / expected - 1`` per cell,
-    as a curve table of cells (``mpfc_series_statistics.cell_curves_by_day``:
+    as a curve table of cells (``summaries.cell_curves_by_day``:
     the mean residual curve over a day's cells; ``curves_over_animals``).
 
     The axes with a grid point: the lag axes (``point`` the lag, s), the

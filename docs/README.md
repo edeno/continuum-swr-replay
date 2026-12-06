@@ -9,7 +9,7 @@ it stops drifting; add new docs to the matching home.
 |---|---|---|
 | catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `rate.models.MODELS`) |
 | catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content/models.py`'s `MODELS`) |
-| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
+| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc.models.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
 | results | `paper/reported/questions.md` (generated) | every reported value, under the question it answers, in the paper's outline |
@@ -30,7 +30,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   other methods do not, the events are real, what they are like), Part 3 the events and behavior, Part 4 the events and
   the mPFC. Part 0 is the introduction's survey of published replay studies.
 - **Series**: a set of regression models fitted together to answer a chain of questions: the rate series, the content
-  series and the mPFC series (the tables `rate.models.MODELS`, `content.models.MODELS`, `mpfc_series.MODELS`).
+  series and the mPFC series (the tables `rate.models.MODELS`, `content.models.MODELS`, `mpfc.models.MODELS`).
 - **Family**: one series' entry in the runner's `FAMILIES` (`rate`, `content`, `mpfc`; `analysis/replay_models/series_runner.py`),
   which sets what differs between series runs; the stages are shared.
 - **Unit of the fit**: what one fit covers: a session, a recording day or an animal
@@ -156,13 +156,13 @@ allowlist: any violation fails.
 | Check | `analysis/decode_quality/` | a saved decode | whether the decode is trustworthy: decoding error, state fractions, calibration, raw-data flags, posterior summaries | `scripts/decoding/measure_decoder_quality.py` |
 | Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
 | Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state | `scripts/event_evidence/` |
-| Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence | `scripts/detector_comparison/` |
+| Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence, and the two comparison reports' tables (`inventory_report.py`, `feature_report.py`) | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
 | Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, an epoch's well-visit intervals from the session cache (`covariates/visit_intervals.py`), design constants, track lookups | `scripts/behavior/` |
 | Join | `analysis/event_tables/` | events, behavior and the decode | the canonical event, arm, patch and stop tables and their contracts | `scripts/tables/` |
 | Model | `analysis/replay_models/` | the tables | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), the form, readings and held-out comparison they share, their runner (`series_runner.py`) and the run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) | `scripts/replay_models/{rate,content,mpfc}/` |
 | Report | `reported/` | the stored outputs | the summaries `paper/reported/<summary>.json`, the question list, the macros | `scripts/reported/` |
-| Draw | `visualization/` | the stored outputs | the figures' panels and style | `scripts/figures/` |
+| Draw | `visualization/` | the stored outputs | the figures' panels and style, and the two comparison reports' figures (`inventory_report_figures.py`, `feature_report_figures.py`) | `scripts/figures/`, the two reports in `scripts/detector_comparison/` |
 
 `scripts/workflows/` and `scripts/checks/` run across stages. The run's bookkeeping that needs no
 model is in `runs/series_pieces.py`, not in `replay_models/`.
@@ -187,7 +187,7 @@ series share), `content_cohort.py` (the content series' cohort step, whose rows 
 import none of them: a family registers itself in
 the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
 series from `content/family.py`, the mPFC series from
-`mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
+`mpfc/family.py`). `families/` is the one place that imports all three, so
 that a script that imports it knows every family; nothing in `src/` imports it. The layering
 test checks these too. In `content/`, the table of models is `models.py` (the columns, the term
 keys, the models), the rows, the unit step and the design `design.py`, the fit `fit.py`, the read

@@ -1608,7 +1608,7 @@ were retired on 2026-12-05 (`docs/history/2026-12-retired-model-families.md`). T
 series are simulated by their own runners, on the real rows and by the real fit: the rate
 series by `replay_models/rate/simulation.py` and `forward_draw.py`, the content
 series by `replay_models/content/simulation.py`, the mPFC series by
-`replay_models/mpfc/mpfc_series_simulation.py` ([../rate_series.md](../rate_series.md),
+`replay_models/mpfc/simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
 coverage of the interval rule over animals is checked by
 `scripts/checks/simulate_interval_coverage.py`.

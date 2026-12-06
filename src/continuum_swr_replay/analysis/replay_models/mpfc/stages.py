@@ -1,7 +1,7 @@
 """The mPFC series' stages that read and assess a run's stored fits, which
 its scripts ``read_mpfc_series.py`` and ``assess_mpfc_series.py``
 (``scripts/replay_models/mpfc/``) run on the shared runner's pieces
-(``series_runner``, the family ``mpfc`` of ``mpfc_series_family``):
+(``series_runner``, the family ``mpfc`` of ``family``):
 
 - ``plain`` (:func:`plain_piece`), ``read`` (:func:`read_piece`) and
   ``summarize`` (:func:`summarize_piece`; with a firing-rate setting, its own
@@ -32,14 +32,15 @@ from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs import stored_objects
 
 from .. import series_runner as rs
-from . import mpfc_rows as mr
-from . import mpfc_series as ms
-from . import mpfc_series_checks as chk
-from . import mpfc_series_comparison as cmp
-from . import mpfc_series_io as mio
-from . import mpfc_series_statistics as mss
+from . import checks as chk
+from . import comparison as cmp
+from . import design as mpfc_design
+from . import fit as mpfc_fit
+from . import io as mio
 from . import plain_responses as pr
-from .mpfc_series_family import (
+from . import rows as mr
+from . import summaries as mss
+from .family import (
     NAME,
     NOT_RECORDED,
     TRUTH_PARTS,
@@ -58,7 +59,7 @@ FAMILY = NAME
 #: The prefix of a summary's settings tag (:func:`rate_tag`).
 _RATE_TAG = "min_rate_"
 #: Where each fold's REML search starts (``--fold-starts``, set by
-#: ``assess_mpfc_series.py``'s ``main``; ``mpfc_series_comparison.FOLD_STARTS``).
+#: ``assess_mpfc_series.py``'s ``main``; ``comparison.FOLD_STARTS``).
 FOLD_STARTS = {"value": "cold"}
 
 
@@ -188,7 +189,7 @@ def cell_counts(cells: pd.DataFrame) -> pd.DataFrame:
 
 def cell_rates_of(run_dir: Path, read: Sequence[sp.Piece]) -> pd.DataFrame:
     """Each unit's firing rate over its day's rows
-    (``mpfc_series_io.day_cell_rates``) for the days of the pieces read, from
+    (``io.day_cell_rates``) for the days of the pieces read, from
     each day's cohort file (its cohort piece must be ok and unchanged)."""
     return pd.concat(
         [
@@ -236,7 +237,7 @@ def plain_summary(
     run_dir: Path, plan: rs.Plan, args, min_rate_hz: float | None
 ) -> tuple[dict, dict, dict | None]:
     """The ``plain`` stage's tables over units, days and animals
-    (``mpfc_series_io.plain_summary_tables``), the errors by name, and their
+    (``io.plain_summary_tables``), the errors by name, and their
     completeness (``series_runner.completeness`` of the stage); nothing when
     no ``plain`` piece is ok (the stage was not run). With a firing-rate
     setting, over the units at or above it."""
@@ -267,7 +268,7 @@ def summarize_piece(
     the ``plain`` stage's when it ran (:func:`plain_summary`); with a
     firing-rate setting (the tag, :func:`rate_tag`), over the units at or
     above it, the units left out counted per day
-    (``mpfc_series_io.UNITS_BELOW_RATE``) and the setting and those counts in
+    (``io.UNITS_BELOW_RATE``) and the setting and those counts in
     each table's provenance."""
     read, complete = rs.completeness(run_dir, plan, ("read",), args.allow_partial)
     min_rate_hz = rate_of_tag(tag)
@@ -341,7 +342,7 @@ def _cohort(run_dir: Path, piece: sp.Piece) -> Path:
     return path
 
 
-def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
+def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> mpfc_fit.DayFit:
     path = fit_path(run_dir, animal, date, model)
     sp.require_source(run_dir, sp.Piece("fit", animal, model=model, fit_by=date), path)
     return mio.load_day_fit(path)
@@ -352,7 +353,7 @@ def _stored_fit(run_dir: Path, animal: str, date: str, model: str) -> ms.DayFit:
 
 def _full_fit(
     plan: rs.Plan, run_dir: Path, piece: sp.Piece, model: str, tag: str
-) -> ms.DayFit:
+) -> mpfc_fit.DayFit:
     """A compared model's full-day fit of a piece's day: the run's stored fit
     where the plan fits the model (its fit piece), else the fit of its
     full-fit piece of the stage; either must be ok and unchanged."""
@@ -362,7 +363,7 @@ def _full_fit(
     path = heldout_full_fit_path(run_dir, tag, source)
     sp.require_source(run_dir, source, path, tag=tag)
     fit = stored_objects.load(path)
-    if not isinstance(fit, ms.DayFit) or fit.model.name != model:
+    if not isinstance(fit, mpfc_fit.DayFit) or fit.model.name != model:
         raise ValueError(f"{path} is not a stored day fit of {model}")
     return fit
 
@@ -381,7 +382,7 @@ def heldout_full_fit_piece(
         else _full_fit(plan, run_dir, piece, parent_name, tag)
     )
     clock = time.perf_counter()
-    fit = ms.fit_day(
+    fit = mpfc_fit.fit_day(
         cmp.model_named(piece.model),
         prepared_day(cohort),
         parent=parent,
@@ -389,8 +390,8 @@ def heldout_full_fit_piece(
     )
     seconds = time.perf_counter() - clock
     path = heldout_full_fit_path(run_dir, tag, piece)
-    # a drop-one model is not in mpfc_series.ALL_MODELS, which
-    # mpfc_series_io.load_day_fit reads: the fit is pickled whole but its
+    # a drop-one model is not in models.ALL_MODELS, which
+    # io.load_day_fit reads: the fit is pickled whole but its
     # shared design matrix
     sp.write_pickle(path, mio.stored_fit(fit))
     rs.provenance(
@@ -571,7 +572,9 @@ def heldout_summary_piece(
 # --- The checks ------------------------------------------------------------------------
 
 
-def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
+def with_design(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay
+) -> mpfc_fit.DayFit:
     """A stored fit with its shared design matrix built again on its day.
 
     Raises
@@ -579,7 +582,7 @@ def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
     ValueError
         If the design built again does not have the stored fit's columns.
     """
-    design = ms.build_day_design(fit.model, prepared)
+    design = mpfc_design.build_day_design(fit.model, prepared)
     if design.coef_names != fit.design.coef_names:
         raise ValueError(
             f"the design of {fit.model.name} built again on {'/'.join(fit.day)} has "
@@ -588,7 +591,9 @@ def with_design(fit: ms.DayFit, prepared: ms.PreparedDay) -> ms.DayFit:
     return dataclasses.replace(fit, design=dataclasses.replace(fit.design, X=design.X))
 
 
-def check_tables(fit: ms.DayFit, prepared: ms.PreparedDay, *, seed: int) -> dict:
+def check_tables(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, *, seed: int
+) -> dict:
     """Every table of one checks piece (:data:`CHECK_TABLES`)."""
     checks = chk.day_checks(with_design(fit, prepared), prepared, seed=seed)
     return {

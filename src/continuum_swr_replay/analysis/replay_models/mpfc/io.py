@@ -14,11 +14,11 @@ the same cells), chosen by ordering the cells by that rate (ties by id),
 cutting the order into ``n`` runs of near-equal length and drawing one cell of
 each run with the plan's seed and the day; or the ids the plan gives. A drawn
 response's counts of a cell do not depend on which other cells are drawn
-(``mpfc_series_simulation``: the streams are the cell's), so a run of fewer
+(``simulation``: the streams are the cell's), so a run of fewer
 cells draws each of its cells as a run of the whole day does.
 
 **A stored fit** (:func:`stored_fit`, :func:`save_day_fit`,
-:func:`load_day_fit`) is the ``mpfc_series.DayFit`` whole but the shared design
+:func:`load_day_fit`) is the ``fit.DayFit`` whole but the shared design
 matrix (the day's rows times the shared columns), which no reading reads: the
 coefficients and covariance of each cell, the statuses, the penalties with
 ``at_boundary`` and ``in_null_space``, the cells not fitted and why, the
@@ -46,9 +46,11 @@ from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.io import json_ready
 from continuum_swr_replay.tables.io import write_atomically
 
-from . import mpfc_rows as mr
-from . import mpfc_series as ms
-from . import mpfc_series_statistics as mss
+from . import fit as mpfc_fit
+from . import models as mpfc_models
+from . import readings as mpfc_readings
+from . import rows as mr
+from . import summaries as mss
 
 __all__ = [
     "CURVE_TABLES",
@@ -98,7 +100,7 @@ CURVE_TABLES: tuple[str, ...] = (
 )
 
 #: Each per-cell reading table and its ``reading`` in the truth
-#: (``mpfc_series_simulation.truth_table``).
+#: (``simulation.truth_table``).
 READING_OF: dict[str, str] = {
     "kernel_curves": "kernel",
     "kernel_difference_curves": "kernel_difference",
@@ -118,7 +120,7 @@ class CellChoice:
     Attributes
     ----------
     cell_ids : np.ndarray of int
-        ``mpfc_rows.CELL``, ascending.
+        ``rows.CELL``, ascending.
     record : dict
         How they were chosen (JSON-ready): ``rule``, the day's cells, and for a
         choice spread over the rates its seed, each run's rates and the chosen
@@ -162,7 +164,7 @@ def choose_cells(day: mr.DayRows, n: int, *, seed: int) -> CellChoice:
 
     Parameters
     ----------
-    day : mpfc_rows.DayRows
+    day : rows.DayRows
         With the real counts.
     n : int
         At least 1.
@@ -246,7 +248,7 @@ def subset_cells(day: mr.DayRows, cell_ids: Sequence[int]) -> mr.DayRows:
 # --- A stored fit ------------------------------------------------------------------
 
 
-def stored_fit(fit: ms.DayFit) -> ms.DayFit:
+def stored_fit(fit: mpfc_fit.DayFit) -> mpfc_fit.DayFit:
     """The fit without its shared design matrix (``design.X`` with no row; the
     readings never read it)."""
     design = dataclasses.replace(
@@ -255,7 +257,7 @@ def stored_fit(fit: ms.DayFit) -> ms.DayFit:
     return dataclasses.replace(fit, design=design)
 
 
-def save_day_fit(fit: ms.DayFit, path: Path) -> Path:
+def save_day_fit(fit: mpfc_fit.DayFit, path: Path) -> Path:
     """Store a day fit (:func:`stored_fit`) with a header, and its records as
     JSON lines beside it without the covariance; returns the records' file,
     ``<path stem>.records.jsonl``."""
@@ -283,7 +285,7 @@ def save_day_fit(fit: ms.DayFit, path: Path) -> Path:
     return records
 
 
-def load_day_fit(path: Path) -> ms.DayFit:
+def load_day_fit(path: Path) -> mpfc_fit.DayFit:
     """A fit stored by :func:`save_day_fit`.
 
     Raises
@@ -296,14 +298,14 @@ def load_day_fit(path: Path) -> ms.DayFit:
         header = stored_objects.load(handle)
         if not (isinstance(header, dict) and header.get("format") == FIT_FORMAT):
             raise ValueError(f"{path} is not a stored day fit of format {FIT_FORMAT}")
-        now = list(ms.model_of(header["model"]).terms)
+        now = list(mpfc_models.model_of(header["model"]).terms)
         if header["model_terms"] != now:
             raise ValueError(
                 f"{path}: the terms of {header['model']} differ from the table now; "
                 "read it with the code of its commit (its provenance), or fit it again"
             )
         fit = stored_objects.load(handle)
-    if not isinstance(fit, ms.DayFit):
+    if not isinstance(fit, mpfc_fit.DayFit):
         raise ValueError(f"{path} is not a stored day fit")
     return fit
 
@@ -311,7 +313,7 @@ def load_day_fit(path: Path) -> ms.DayFit:
 # --- The reading tables of one fit ----------------------------------------------------
 
 
-def cell_table(fit: ms.DayFit) -> pd.DataFrame:
+def cell_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
     """One row per cell of a fit: its status and reason, spikes, the fit's
     rows and visits, the Newton search, whether it was in the penalties'
     choice (and the grid), its silent epochs and edf (JSON), and its
@@ -325,7 +327,7 @@ def cell_table(fit: ms.DayFit) -> pd.DataFrame:
         searched = fit.search.record(b)
         rows.append(
             {
-                **ms.fit_key(fit),
+                **mpfc_readings.fit_key(fit),
                 mr.CELL: int(cell),
                 "status": fit.status[b],
                 "why_no_value": fit.why_no_value(b),
@@ -346,7 +348,7 @@ def cell_table(fit: ms.DayFit) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
+def penalty_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
     """One row per cell and penalty block of a fit: the block's term, how it
     was set, the cell's log penalty, ``at_boundary`` and ``in_null_space``
     (False for a block not chosen by REML), the cell's edf of the block's
@@ -362,7 +364,7 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
             reml = fit.penalty_set[j] == PenaltySet.REML
             rows.append(
                 {
-                    **ms.fit_key(fit),
+                    **mpfc_readings.fit_key(fit),
                     mr.CELL: int(cell),
                     "block": name,
                     "term": d.block_terms[j],
@@ -380,7 +382,7 @@ def penalty_table(fit: ms.DayFit) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def design_table(fit: ms.DayFit) -> pd.DataFrame:
+def design_table(fit: mpfc_fit.DayFit) -> pd.DataFrame:
     """One row per term of the model: its columns' names (JSON) and their
     count (none for a term whose every piece is left out of the day's
     design), ``left_out`` (the term's reason when a piece of it is left out
@@ -402,7 +404,7 @@ def design_table(fit: ms.DayFit) -> pd.DataFrame:
         names = [d.coef_names[j] for j in columns] if columns is not None else []
         rows.append(
             {
-                **ms.fit_key(fit),
+                **mpfc_readings.fit_key(fit),
                 "term": key,
                 "in_design": columns is not None,
                 "n_columns": len(names),
@@ -416,14 +418,14 @@ def design_table(fit: ms.DayFit) -> pd.DataFrame:
 
 
 def reading_tables(
-    fit: ms.DayFit, *, seed: int, peak_draws: int = mss.PEAK_DRAWS
+    fit: mpfc_fit.DayFit, *, seed: int, peak_draws: int = mss.PEAK_DRAWS
 ) -> dict[str, pd.DataFrame]:
     """Every reading of one fit, by table name: ``cells``
     (:func:`cell_table`), ``penalties`` (:func:`penalty_table`), ``design``
     (:func:`design_table`), and those the model has of
-    ``mpfc_series.kernel_curves``, ``kernel_difference_curves`` (SWR less No
+    ``readings.kernel_curves``, ``kernel_difference_curves`` (SWR less No
     SWR, for a model with both), ``own_history_curves``, ``clock_curves``,
-    ``simple_values`` and ``mpfc_series_statistics.peak_times``; each with
+    ``simple_values`` and ``summaries.peak_times``; each with
     ``why_no_value``.
 
     Parameters
@@ -440,18 +442,20 @@ def reading_tables(
         "design": design_table(fit),
     }
     terms = set(fit.model.terms)
-    pieces = [p for key in terms for p in ms.TERMS[key].build(fit.settings)]
-    if any(isinstance(p, ms.KernelTerm) for p in pieces):
-        out["kernel_curves"] = ms.kernel_curves(fit, seed=seed)
+    pieces = [p for key in terms for p in mpfc_models.TERMS[key].build(fit.settings)]
+    if any(isinstance(p, mpfc_models.KernelTerm) for p in pieces):
+        out["kernel_curves"] = mpfc_readings.kernel_curves(fit, seed=seed)
         out["peak_times"] = mss.peak_times(fit, n_draws=peak_draws, seed=seed)
-    if {ms.kernel_key("E_swr"), ms.kernel_key("E_noswr")} <= terms:
-        out["kernel_difference_curves"] = ms.kernel_difference_curves(fit, seed=seed)
-    if ms.OWN_KEY in terms:
-        out["own_history_curves"] = ms.own_history_curves(fit, seed=seed)
-    clocks = ms.clock_curves(fit, seed=seed)
+    if {mpfc_models.kernel_key("E_swr"), mpfc_models.kernel_key("E_noswr")} <= terms:
+        out["kernel_difference_curves"] = mpfc_readings.kernel_difference_curves(
+            fit, seed=seed
+        )
+    if mpfc_models.OWN_KEY in terms:
+        out["own_history_curves"] = mpfc_readings.own_history_curves(fit, seed=seed)
+    clocks = mpfc_readings.clock_curves(fit, seed=seed)
     if len(clocks):
         out["clock_curves"] = clocks
-    values = ms.simple_values(fit)
+    values = mpfc_readings.simple_values(fit)
     if len(values):
         out["simple_values"] = values
     return out
@@ -576,7 +580,7 @@ def summary_tables(
       the share and count of cells at the flat state and the quartiles of
       the cells' log penalties), ``__over_animals`` and
       ``__spread_over_days``;
-    - for each model of ``mpfc_series.MODELS`` with a variant among the
+    - for each model of ``models.MODELS`` with a variant among the
       tables' models, each ``__by_day`` and ``__over_animals`` table beside
       its variants (``beside_variants``):
       ``beside_variants/<table>__<model>``.
@@ -677,9 +681,9 @@ def summary_tables(
             mss.values_over_animals,
         )
     models = set().union(*(set(t["model"]) for t in tables.values() if "model" in t))
-    for model in ms.MODELS:
+    for model in mpfc_models.MODELS:
         if model not in models or not any(
-            v in models for v in ms.VARIANTS if v.startswith(f"{model} on ")
+            v in models for v in mpfc_models.VARIANTS if v.startswith(f"{model} on ")
         ):
             continue
         for name in [n for n in out if n.endswith(("__by_day", "__over_animals"))]:
@@ -789,7 +793,7 @@ def cell_truth(tables: Mapping[str, pd.DataFrame], truth: pd.DataFrame) -> pd.Da
         The per-cell reading tables (:data:`READING_OF`), of any days and
         models.
     truth : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).readings`` of the same days
+        ``simulation.truth_table(...).readings`` of the same days
         and models.
 
     Returns
@@ -857,7 +861,7 @@ def population_truth(
         ``responding_share__by_day`` (its ``share_responding`` rows), of
         :func:`summary_tables`.
     population : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).population`` of the same
+        ``simulation.truth_table(...).population`` of the same
         days and models.
 
     Returns
@@ -933,12 +937,12 @@ def response_truth(
     Parameters
     ----------
     responding : pd.DataFrame
-        ``mpfc_series_statistics.responding_cells`` (kernels and kernel
+        ``summaries.responding_cells`` (kernels and kernel
         differences).
     peaks : pd.DataFrame or None
-        ``mpfc_series_statistics.peak_times`` (kernels only).
+        ``summaries.peak_times`` (kernels only).
     cells : pd.DataFrame
-        ``mpfc_series_simulation.truth_table(...).cells``.
+        ``simulation.truth_table(...).cells``.
 
     Returns
     -------

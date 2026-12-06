@@ -3,10 +3,10 @@
 readings over cells, days and animals, without a new fit.
 
 Commands (each runs the pieces of one stage, as ``fit_mpfc_series.py``;
-the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
+the stages are in ``analysis/replay_models/mpfc/stages.py``):
 
 - ``plain``: per recording day, after its cohort piece, the observed
-  responses with nothing fitted (``mpfc_series_stages.plain_tables``,
+  responses with nothing fitted (``stages.plain_tables``,
   ``plain/<piece>/<table>.parquet``): ``windows`` (one matched control
   window per event of every set, clear of every event, its kernel window and
   the dropped events, drawn with the run's seed; or why an event has none),
@@ -15,7 +15,7 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   the log ratio, with bands from the counts). No theta-phase modulation.
 
 - ``read``: per recording day and model, from the stored fit, every reading
-  of ``mpfc_series_io.reading_tables`` (``readings/<piece>/<table>.parquet``):
+  of ``io.reading_tables`` (``readings/<piece>/<table>.parquet``):
   ``cells`` (each cell's status and reason, spikes, search, silent epochs,
   edf), ``penalties`` (each cell's log penalty of each block, how it was
   set, ``at_boundary``, ``in_null_space``, the choice), ``design`` (each term's columns, the
@@ -25,7 +25,7 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   fit piece that is not ``ok`` is refused.
 - ``summarize``: the whole run (``summaries/``): every reading table of every
   piece in one table, the readings over cells, days and animals with each
-  model beside its variants (``mpfc_series_io.summary_tables``; among them
+  model beside its variants (``io.summary_tables``; among them
   ``penalty_states__by_day`` and ``__over_animals``: per curve, the cells
   whose curve is flat and the quartiles of their log penalties), the cells'
   counts by model, day and status (``cell_counts``) and, for a simulated
@@ -34,19 +34,19 @@ the stages are in ``analysis/replay_models/mpfc/mpfc_series_stages.py``):
   ``truth__population``: each day's mean, SD and share of responding cells
   with the truth over the day's cells; ``truth__responses``: each cell's
   response class and peak with whether it truly responds and its true peak;
-  ``mpfc_series_io.cell_truth``, ``population_truth``, ``response_truth``);
+  ``io.cell_truth``, ``population_truth``, ``response_truth``);
   ``errors.json``. It reads every planned ``read`` piece and refuses when one
   is not ok, unless ``--allow-partial``. With this script's own option
   ``--min-rate-hz <Hz>`` (default: none, every unit), every summary table is
   over the units whose firing rate over their day's rows (the cohort file's
-  counts per second of rows, ``mpfc_series_io.day_cell_rates``) is at or
+  counts per second of rows, ``io.day_cell_rates``) is at or
   above it, and ``units_below_rate`` counts per day the units left out; the
   setting and those counts are in each table's provenance. Such a summary
   goes to ``summaries__min_rate_<value>hz/`` with its own piece status;
   ``summaries/`` is never replaced by it. When the ``plain`` stage ran, the
   summary also holds ``plain_window_counts`` and ``plain_curves__by_day``,
   ``__over_animals`` and ``__spread_over_days``
-  (``mpfc_series_io.plain_summary_tables``).
+  (``io.plain_summary_tables``).
 
 Usage::
 
@@ -72,7 +72,7 @@ from continuum_swr_replay.analysis.replay_models import (
 # the order of registration, which series_runner.read_plan's message lists)
 from continuum_swr_replay.analysis.replay_models import families  # noqa: F401
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_stages as stages,
+    stages as stages,
 )
 # isort: on
 
@@ -85,7 +85,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     setting, default none) taken off the command line first; a call for help
     prints it before the stage command's help, which does not know it. With
     the setting, the summary is a piece of its own: its status is under the
-    setting's tag (``mpfc_series_stages.rate_tag``) and its tables go to
+    setting's tag (``stages.rate_tag``) and its tables go to
     ``summaries__<tag>/``, so the default summary is neither replaced nor
     counted as done by it."""
     own = argparse.ArgumentParser(

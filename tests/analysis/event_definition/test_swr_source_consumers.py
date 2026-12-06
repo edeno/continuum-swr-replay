@@ -528,7 +528,7 @@ DECODE_FRAME_READERS = {
         "power and the source's SWRs); read_pickle reads the environment and the "
         "cohort files"
     ),
-    "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_family.py": (
+    "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py": (
         "reads it through with_swr_source (the time grid, head speed and the "
         "source's SWRs of an mPFC day's epochs); artifact_event_drops of the frame "
         "as saved; read_pickle also reads the day's stored cohort file"

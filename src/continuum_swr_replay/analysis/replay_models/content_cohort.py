@@ -17,7 +17,7 @@ so that the rate and the content models analyze the same events; and
 :func:`reference_log_duration` is ``L0``, the median log event duration over
 the cohort's events of both kinds. The content series fits these rows
 (``content.models``); the mPFC series builds an mPFC day's events from
-them (``mpfc.mpfc_rows``), and neither imports the other for them.
+them (``mpfc.rows``), and neither imports the other for them.
 """
 
 from __future__ import annotations

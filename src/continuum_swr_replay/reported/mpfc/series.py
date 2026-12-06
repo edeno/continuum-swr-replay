@@ -9,10 +9,10 @@ discipline of the behavior summary's series values
 (:mod:`~continuum_swr_replay.reported.behavior.rate`: every table whole and
 over every planned animal, the held-out stage's run made with the same fits).
 The statistics are functions of ``analysis.replay_models.mpfc``, called as
-the figure calls them: ``mpfc_series_statistics`` (``responding_cells``,
+the figure calls them: ``summaries`` (``responding_cells``,
 ``kind_similarity_by_day``, ``values_over_animals``,
 ``peak_time_histogram``) and the held-out entries of
-``mpfc_series_comparison`` (``HELDOUT_KIND_ENTRIES``,
+``comparison`` (``HELDOUT_KIND_ENTRIES``,
 ``HELDOUT_DEPENDENCE_ENTRIES``). This module selects rows and names the
 values.
 
@@ -45,15 +45,15 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
+    comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as msio,
+    io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics import (
+from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     JOINT,
     KINDS_MODEL,
     LFP_ONLY_KERNEL,
@@ -89,7 +89,7 @@ fitted."""
 
 KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
-``mpfc_series_statistics``, as Figure 7 reads them)."""
+``summaries``, as Figure 7 reads them)."""
 RESPONDING = "share_responding"
 
 KERNEL_CURVES, PEAK_TIMES = "kernel_curves", "peak_times"
@@ -354,11 +354,11 @@ def share_values(run: SeriesRun) -> list[Value]:
 def similarity_values(run: SeriesRun) -> list[Value]:
     """Figure 7c and the peak times of 7d, from ``Q-kinds``' stored kernels
     and peaks, computed as the figure computes them: each unit's response
-    (``mpfc_series_statistics.responding_cells``), per day the share of the
+    (``summaries.responding_cells``), per day the share of the
     units responding to both kinds whose two peaks have one sign and the
     rank correlation of the two peaks over the units
     (``kind_similarity_by_day``), summarized over the animals
-    (``values_over_animals``, :data:`~mpfc_series_statistics.SIMILARITY_DRAWS`
+    (``values_over_animals``, :data:`~summaries.SIMILARITY_DRAWS`
     draws); the units with both peaks (panel c's count), its days and
     animals; and each kind's median peak time of the responding units, an
     animal's the mean of its days' medians, averaged over the animals
@@ -468,7 +468,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
 
 def heldout_values(run: SeriesRun) -> list[Value]:
     """The held-out gain of each entry of Figure 7f and 7h
-    (``mpfc_series_comparison.HELDOUT_KIND_ENTRIES``,
+    (``comparison.HELDOUT_KIND_ENTRIES``,
     ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
     spike: the mean over the animals of each animal's gain (its units' summed
     gain over their summed held-out spikes, every day), its interval, the
