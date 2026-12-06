@@ -37,6 +37,7 @@ from . import comparison as cmp
 from . import design as mpfc_design
 from . import fit as mpfc_fit
 from . import io as mio
+from . import models as mpfc_models
 from . import plain_responses as pr
 from . import rows as mr
 from . import summaries as mss
@@ -383,7 +384,7 @@ def heldout_full_fit_piece(
     )
     clock = time.perf_counter()
     fit = mpfc_fit.fit_day(
-        cmp.model_named(piece.model),
+        mpfc_models.model_of(piece.model),
         prepared_day(cohort),
         parent=parent,
         **fit_settings(plan),

@@ -41,7 +41,8 @@ Commands:
   Stored as ``cohorts/<animal>__<date>.pkl``: a dict with ``format``
   (``family.COHORT_FORMAT``; a file of another format is refused by every
   stage that reads it), ``day`` (the ``DayRows``, with the real or drawn
-  counts on the rows and the lead-in bins), ``counts`` (``"real"`` or
+  counts on the rows and the lead-in bins, and the matched-count sets drawn
+  with the plan's ``seed``, ``rows.with_matched_sets``), ``counts`` (``"real"`` or
   ``"drawn"``), ``cell_choice``, ``read`` (the units read) and, for a drawn
   response, ``n_at_max_count``.
 - ``fit``: per day and model, ``fit.fit_day`` over the day's cells,
