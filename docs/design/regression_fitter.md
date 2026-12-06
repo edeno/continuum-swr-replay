@@ -1486,7 +1486,7 @@ The rules (a range must lie inside the term's range; a coefficient left out of a
 makes NaN only the contrasts that use it) are stated in `analysis/regression/contrasts.py`.
 The series' readings built from these contrasts are named in the series' modules
 (`replay_models/series_readings.py`, `rate/visit_rate_statistics.py`,
-`content/content_series_statistics.py`).
+`content/summaries.py`).
 
 ## Folds
 

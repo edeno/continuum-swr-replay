@@ -91,10 +91,10 @@ from .models import (
     VALUE_WITHIN_EVENT,
     WITHIN_EVENT_SLOPES,
     ContentModel,
-    _length_product,
-    _model,
-    _previous_event_columns,
+    length_product,
+    model_spec,
     model_terms,
+    previous_event_columns,
 )
 
 __all__ = [
@@ -395,10 +395,10 @@ def event_columns(
     read slope's column times ``len``. They use no constant of the unit, so
     held-out rows get them as the training rows do (the design's own
     constants, its centering and scales, come from the training rows)."""
-    spec = _model(model)
+    spec = model_spec(model)
     out = rows.copy()
     out[LOG_ARRIVAL] = settings.axis(out[ARRIVAL].to_numpy(dtype=float))
-    if _previous_event_columns(spec):
+    if previous_event_columns(spec):
         for column, has in PREV_HAS.items():
             out[has] = out[_PREV_LAG[column]].notna().to_numpy(dtype=float)
     out[LOG_LEAVING] = settings.axis(out[LEAVING].to_numpy(dtype=float))
@@ -410,7 +410,7 @@ def event_columns(
     if LEN_KEY in spec.terms:
         for column in READ_SLOPES:
             if column in out:
-                out[_length_product(column)] = out[column] * out[LEN]
+                out[length_product(column)] = out[column] * out[LEN]
     return out
 
 
@@ -454,8 +454,8 @@ def unit_rows(
         every such row; for ``joint:value-smooth``, if the unit's leaf rows
         have fewer than two values.
     """
-    spec = _model(model)
-    if _previous_event_columns(spec):
+    spec = model_spec(model)
+    if previous_event_columns(spec):
         for key, rows in sessions.items():
             if not {PREV_SELF, PREV_OTHER} <= set(rows.columns):
                 raise ValueError(
@@ -510,7 +510,7 @@ def unit_rows(
 _READ_COLUMNS = frozenset(
     (
         *READ_SLOPES,
-        *(_length_product(c) for c in READ_SLOPES),
+        *(length_product(c) for c in READ_SLOPES),
         LEN_X_ROLE["current"],
         LEN_X_ROLE["previous"],
     )
@@ -787,7 +787,7 @@ def axis_counts(
         the events and rows of each state in place of ``events`` and
         ``rows``), one entry per grid point, JSON-ready.
     """
-    terms = set(_model(model).terms)
+    terms = set(model_spec(model).terms)
     out: dict[str, dict] = {}
     for key, clock in CLOCK_CURVES:
         if key in terms:

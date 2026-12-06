@@ -192,7 +192,7 @@ that a script that imports it knows every family; nothing in `src/` imports it. 
 test checks these too. In `content/`, the table of models is `models.py` (the columns, the term
 keys, the models), the rows, the unit step and the design `design.py`, the fit `fit.py`, the read
 stage's tables of one fit `readings.py`, the family's runner entry `family.py`, then
-`comparison.py`, `checks.py`, `simulation.py` and `noise.py`; each imports only those before it in
+`summaries.py` (the readings over units and animals), `comparison.py`, `checks.py`, `simulation.py` and `noise.py`; each imports only those before it in
 the order `models`, `design`, `fit`, `readings`.
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in

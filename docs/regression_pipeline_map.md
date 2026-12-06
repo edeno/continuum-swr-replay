@@ -1286,12 +1286,6 @@ The held-out log likelihood of the models of the content series, and the gains.
 
 `compared_models`, `event_folds`, `score_events`, `heldout_scores`, `heldout_gains`, `gain_summary`
 
-### `src/continuum_swr_replay/analysis/replay_models/content/content_series_statistics.py`
-
-The content series' values and curves, per unit of the fit and over units.
-
-`unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
-
 ### `src/continuum_swr_replay/analysis/replay_models/content/content_weighted_rates.py`
 
 Content-weighted rates: the observed event rate split by what the events represent.
@@ -1320,7 +1314,7 @@ The content series' fit: one model of one kind in every unit of the fit (:func:`
 
 The content series: which arms a non-local event represents, one model for each question.
 
-`ContentModel`, `length_adjusted`, `model_term_pairs`, `model_terms`
+`length_product`, `ContentModel`, `model_spec`, `length_adjusted`, `previous_event_columns`, `model_term_pairs`, `model_terms`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content/noise.py`
 
@@ -1345,6 +1339,12 @@ The read stage's tables of a stored content series fit, and the comparison of th
 A simulated response for the content series: each event's nine shares drawn on the real rows from a planted truth.
 
 `arrival_curve`, `leaving_curve`, `Scenario`, `AnimalContext`, `animal_context`, `term_values`, `linear_predictor`, `expected_shares`, `visit_deviation`, `draw_response`, `truth_table`
+
+### `src/continuum_swr_replay/analysis/replay_models/content/summaries.py`
+
+The content series' values and curves, per unit of the fit and over units.
+
+`unit_estimands`, `day_levels`, `clock_curves`, `current_arm_clock_rows`, `current_arm_clock_curves`, `reward_effect_rows`, `reward_effect_curves`, `drift_curves`, `value_curves`, `lag_curves`, `familiarity_curves`, `recency_curves`, `count_effect_curves`, `compare_models`
 
 ### `src/continuum_swr_replay/analysis/replay_models/content_cohort.py`
 

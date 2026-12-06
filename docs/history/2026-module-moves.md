@@ -1759,7 +1759,7 @@ headers into three modules that import in one order, `models` then `design` then
 family's other modules lost the `content_series_` prefix. Functions and classes moved whole, names
 and bodies unchanged. Two classes the pinned content run stores moved, with their rows in
 `runs/stored_objects.MOVED`: `ContentModel` (to `models`) and `ContentSeriesFit` (to `fit`).
-`content_series_statistics.py` keeps its name: `statistics.py` is refused by
+`content_series_statistics.py` became `summaries.py` (below): `statistics.py` is refused by
 `tests/repository/test_package_dir_shadows_no_stdlib.py`.
 
 | Old module | New home |
@@ -1782,3 +1782,14 @@ and bodies unchanged. Two classes the pinned content run stores moved, with thei
 | `tests/analysis/replay_models/content/test_content_series_simulation.py` | `tests/analysis/replay_models/content/test_simulation.py` |
 | `tests/analysis/replay_models/content/test_content_series_variants.py` | `tests/analysis/replay_models/content/test_variants.py` |
 | `tests/analysis/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_readings.py` |
+
+Follow-up the same day: the readings over units take the scheme's name, and the private names the
+new modules read from each other became public (same module, same body).
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/content/content_series_statistics.py` | `analysis/replay_models/content/summaries.py` |
+| `tests/analysis/replay_models/content/test_current_arm_clock_curves.py` | `tests/analysis/replay_models/content/test_summaries.py` |
+| `content/models._model` (read by `design` and `fit`) | `content/models.model_spec` (`model` is taken: every caller's parameter) |
+| `content/models._previous_event_columns` (read by `design`) | `content/models.previous_event_columns` |
+| `content/models._length_product` (read by `design`) | `content/models.length_product` |

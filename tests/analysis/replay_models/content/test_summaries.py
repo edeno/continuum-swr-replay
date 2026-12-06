@@ -1,5 +1,5 @@
 """The current arm against another well arm over the visit
-(``content_series_statistics.current_arm_clock_curves``): the current role's
+(``content.summaries.current_arm_clock_curves``): the current role's
 level plus the current arm's clock curve, one contrast of the fit.
 
 Every fitted number here is a simulation number."""
@@ -12,9 +12,6 @@ import pytest
 
 from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
-)
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import (
@@ -22,6 +19,9 @@ from continuum_swr_replay.analysis.replay_models.content import (
 )
 from continuum_swr_replay.analysis.replay_models.content import (
     simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    summaries as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.support._content_series_tables import draw_shares, synthetic_sessions

@@ -46,7 +46,7 @@ from .models import (
     PER_DAY,
     REWARD_EFFECT_KEY,
     ContentModel,
-    _model,
+    model_spec,
     model_terms,
 )
 
@@ -167,7 +167,7 @@ def fit_content_series(
         If a session holds rows of another kind, or ``animal_fit`` is of
         another model, kind or settings.
     """
-    spec = _model(model)
+    spec = model_spec(model)
     if kind not in dt.KINDS:
         raise ValueError(f"kind must be one of {dt.KINDS}: {kind!r}")
     for key, rows in sessions.items():

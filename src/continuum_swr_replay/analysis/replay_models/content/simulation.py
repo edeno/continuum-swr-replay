@@ -56,7 +56,7 @@ depends on the scenario, so two scenarios' data sets share their day
 deviations and their random numbers (common random numbers).
 
 THE TRUTH (:func:`truth_table`): one row for every reading of
-``content_series_statistics`` (each estimand on each scale; each curve at
+``summaries`` (each estimand on each scale; each curve at
 each point of its grid), per unit of the fit, in the reading's units. It is
 the truth of the model with every planted term (in a model without one of
 them, another term may take a part of its effect).
@@ -111,10 +111,10 @@ from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import content_cohort
 from .. import series_form as sf
-from . import content_series_statistics as css
 from . import design as content_design
 from . import models as content_models
 from . import noise as cn
+from . import summaries as css
 
 __all__ = [
     "ANY_VARIANT",
@@ -1049,9 +1049,9 @@ def truth_table(
     context: AnimalContext | None = None,
 ) -> pd.DataFrame:
     """The planted truth of one animal's data set of one kind, for every
-    reading of ``content_series_statistics``, per unit of the fit.
+    reading of ``summaries``, per unit of the fit.
 
-    - ``values``: each estimand of ``content_series_statistics.ESTIMANDS``
+    - ``values``: each estimand of ``summaries.ESTIMANDS``
       on each scale of ``SCALES``. A role level is the UNWEIGHTED mean over
       the unit's recording days of the day's value (the lead's R1: an
       animal's value is the mean of its day values, whatever their sizes),
@@ -1109,7 +1109,7 @@ def truth_table(
       curve, the planted curve itself, at each count.
     - ``day_levels`` (name the role estimand; ``session_date`` the day), for
       a unit of several days: each day's value above, of each variant, the
-      truth of ``content_series_statistics.day_levels``.
+      truth of ``summaries.day_levels``.
 
     - ``prev_self_arm``, ``prev_other_arm`` (``joint:prev``; no effect of
       the previous event is planted, the covariates are made from the drawn

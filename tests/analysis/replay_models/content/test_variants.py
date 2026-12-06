@@ -21,14 +21,14 @@ from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models.content import (
     comparison as csc,
 )
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
-)
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
 from continuum_swr_replay.analysis.replay_models.content import (
     simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.content import (
+    summaries as css,
 )
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (

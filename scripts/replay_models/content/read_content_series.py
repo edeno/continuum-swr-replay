@@ -5,7 +5,7 @@ readings over units, without a new fit.
 Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
 
 - ``read``: per animal, kind, model and unit of the fit, from the stored fit,
-  the unit tables of ``content_series_statistics``
+  the unit tables of ``content.summaries``
   (``readings/<piece>/<table>.parquet``): ``units`` (each unit's fit, as the
   rate series' ``units`` table), ``values`` (``unit_estimands`` of every
   simple coefficient the model has, on every scale of ``SCALES``; a role level
@@ -15,7 +15,7 @@ Commands (each runs the pieces of one stage, as ``fit_content_series.py``):
   ``day_levels`` (each day's copy of the role levels, for a model with them),
   and each curve table the model has: ``clock_curves``,
   ``current_arm_clock_curves`` (the current role's level plus each clock's
-  curve, ``content_series_statistics.current_arm_clock_curves``),
+  curve, ``content.summaries.current_arm_clock_curves``),
   ``reward_effect_curves`` (``rew:cur`` plus the reward-effect curve, from
   C4 on), ``drift_curves``,
   ``lag_curves``, ``familiarity_curves``, ``recency_curves``, ``value_curves``,

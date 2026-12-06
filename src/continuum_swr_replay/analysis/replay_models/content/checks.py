@@ -5,7 +5,7 @@ arms) a predicted share ``p``: the softmax of the unit's linear predictor over
 the event's arms in the fit. Its likelihood assumes one draw per event and
 independent events (``models``, "THE LIKELIHOOD'S ASSUMPTION"). These
 checks compare the observed shares ``y`` with ``p`` without resting on that
-assumption, in the rate checks' form (``rate.series_checks``): each gives a
+assumption, in the rate checks' form (``rate.checks``): each gives a
 table with its statistic, its counts and, where one exists, a reference band;
 nothing is judged and nothing is dropped silently (a cell or a pair with no
 value has ``why_no_value``).

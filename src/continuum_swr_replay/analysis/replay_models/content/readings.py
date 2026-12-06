@@ -24,10 +24,10 @@ import pandas as pd
 from .. import content_cohort as cc
 from .. import series_readings, visit_covariates
 from . import checks
-from . import content_series_statistics as css
 from . import fit as content_fit
 from . import models as content_models
 from . import plain_shares as ps
+from . import summaries as css
 
 #: The unit of the ``rates`` stage's tables: each animal's events pooled.
 RATES_FIT_BY = "animal"
@@ -161,7 +161,7 @@ COMPARED = ("joint", "joint:prev")
 
 def model_comparisons(made: dict, errors: dict) -> dict[str, pd.DataFrame]:
     """Every reading of ``joint`` beside the same reading of ``joint:prev``
-    (:data:`COMPARED`; ``content_series_statistics.compare_models``): each
+    (:data:`COMPARED`; ``summaries.compare_models``): each
     summary table that holds both models (a values or curve table per unit,
     a curve table over the animals), and each pair of values tables over the
     animals (one per model, ``values__over_animals__<unit>__<model>``), as

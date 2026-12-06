@@ -20,12 +20,12 @@ from continuum_swr_replay.analysis.replay_models import series_readings as sr
 from continuum_swr_replay.analysis.replay_models.content import (
     checks as cc,
 )
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_statistics as css,
-)
 from continuum_swr_replay.analysis.replay_models.content import design as content_design
 from continuum_swr_replay.analysis.replay_models.content import fit as content_fit
 from continuum_swr_replay.analysis.replay_models.content import models as content_models
+from continuum_swr_replay.analysis.replay_models.content import (
+    summaries as css,
+)
 from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
 from tests.analysis.replay_models.test_content_cohort import _missing_session
 from tests.analysis.replay_models.test_not_at_risk import KEY as NOT_AT_RISK_KEY

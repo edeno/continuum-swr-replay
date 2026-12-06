@@ -815,7 +815,7 @@ def pair_title(
 # lead's move to the supplement, 2026-12-03) ----------------------------------
 
 #: The current arm's curve over the visit (the role's level plus the clock's
-#: curve, ``content_series_statistics.current_arm_clock_curves``) and its
+#: curve, ``content.summaries.current_arm_clock_curves``) and its
 #: clock column; the reward effect's curve.
 CURRENT_ARM_CURVES, CLOCK = "current_arm_clock_curves", "axis"
 REWARD_CURVES = "reward_effect_curves"
@@ -846,7 +846,7 @@ def draw_current_curve(
     marked at its edge; without the table (a run made before it was stored),
     the axes and the title with a note. By the time until leaving the other
     clock's curve is at its mean over the unit's current-arm rows
-    (``content_series_statistics.current_arm_clock_curves``)."""
+    (``content.summaries.current_arm_clock_curves``)."""
     if CURRENT_ARM_CURVES in tables:
         draw_both_kinds(
             ax, tables, CURRENT_ARM_CURVES, "point", **{CLOCK: MODEL_CLOCKS[clock]}
@@ -1363,7 +1363,7 @@ def draw_recency(
     set_title(ax, "Another well arm,\nthe data")
 
 
-#: The model's recency curve (``content_series_statistics.recency_curves``:
+#: The model's recency curve (``content.summaries.recency_curves``:
 #: the term ``s(log_trials_since_last_visit):oth_visited=1`` of ``joint``, on
 #: the other leaf arms visited before, decision C11), summing to zero over
 #: the unit's visited other-leaf rows: its odds are against their mean.
@@ -1455,7 +1455,7 @@ def draw_leaving_curve(ax: Axes, tables: Mapping[str, pd.DataFrame]) -> None:
     current well against another well arm by the time until leaving, 3 s to
     0 (:func:`draw_current_curve` on the leaving clock, as S5l draws it: the
     current role's level plus the current arm's leaving curve,
-    ``content_series_statistics.current_arm_clock_curves``, with no reward
+    ``content.summaries.current_arm_clock_curves``, with no reward
     and the other curves at their means over the unit's current-arm rows),
     both kinds overlaid, each animal thin, the mean and its simultaneous
     band, on the row's one odds axis (:data:`SUMMARY_ODDS`, the same odds

@@ -568,7 +568,7 @@ READ_SLOPES: tuple[str, ...] = (
 )
 
 
-def _length_product(column: str) -> str:
+def length_product(column: str) -> str:
     """The column of a read slope's column times ``len``."""
     return f"{column}_x_{LEN}"
 
@@ -701,7 +701,7 @@ MODELS: dict[str, ContentModel] = sf.series_models(
 )
 
 
-def _model(model: str | ContentModel) -> ContentModel:
+def model_spec(model: str | ContentModel) -> ContentModel:
     """A model given by name (of :data:`ALL_MODELS`) or given whole."""
     if isinstance(model, ContentModel):
         return model
@@ -726,7 +726,7 @@ def length_adjusted(model: str | ContentModel) -> ContentModel:
         For a model with no role level and no read slope (``C0``): its
         variant would be the model itself.
     """
-    spec = _model(model)
+    spec = model_spec(model)
     if ROLE_KEY not in spec.terms:
         raise ValueError(
             f"{spec.name} has no role level and no slope: its length-adjusted "
@@ -865,7 +865,7 @@ ALL_MODELS: dict[str, ContentModel] = {
 }
 
 
-def _previous_event_columns(spec: ContentModel) -> list[str]:
+def previous_event_columns(spec: ContentModel) -> list[str]:
     """The previous event's slopes a model has (:data:`PREV_TERM_KEYS`)."""
     return [c for c, key in PREV_TERM_KEYS.items() if key in spec.terms]
 
@@ -882,7 +882,7 @@ def _length_terms(built: Sequence[Term], settings: sf.VisitRateSettings) -> list
         Slope(LEN_X_ROLE["trunk"], "none"),
     ]
     read = [t.column for t in built if isinstance(t, Slope) and t.column in READ_SLOPES]
-    out += [Slope(_length_product(c), weak) for c in dict.fromkeys(read)]
+    out += [Slope(length_product(c), weak) for c in dict.fromkeys(read)]
     return out
 
 
@@ -901,7 +901,7 @@ def model_term_pairs(
     ValueError
         If a held or start penalty names no curve of the model.
     """
-    spec = _model(model)
+    spec = model_spec(model)
     keys: list[str] = []
     out: list[Term] = []
     for key in spec.terms:
@@ -909,7 +909,7 @@ def model_term_pairs(
             built = TERMS[key].build(settings)
             keys += [key] * len(built)
             out += built
-    for c in _previous_event_columns(spec):
+    for c in previous_event_columns(spec):
         keys.append(PREV_TERM_KEYS[c])
         out.append(Slope(c, settings.weak_log_penalty, support=PREV_HAS[c]))
     if LEN_KEY in spec.terms:

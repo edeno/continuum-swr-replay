@@ -11,7 +11,7 @@ and simultaneous band (:func:`unit_curve_rows`), each value over the units
 for each kind and their difference (:func:`summarize_estimands`), each curve
 over the animals (:func:`curve_over_animals`) and the spread over days
 (:func:`spread_over_days`). The families' own readings
-(``rate.visit_rate_statistics``, ``content.content_series_statistics``) make
+(``rate.visit_rate_statistics``, ``content.summaries``) make
 the unit tables; neither family imports the other.
 
 A value that cannot exist is NaN and has its reason in ``why_no_value``
