@@ -16,7 +16,7 @@ it stops drifting; add new docs to the matching home.
 | reference | `docs/task_description.md`, `docs/cached_trials_for_testing.md`, `docs/known_issues/` | task/data background |
 | cohort | `docs/epoch_register.md` | which run epochs are analyzed, and the reason for every other one (mirrors `data_loaders/epoch_register.py`) |
 | **design spec** (scientific/methodological) | **`docs/design/`** | analysis designs — human-discoverable for collaborators/reviewers |
-| history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited; not current instruction |
+| history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited (no longer in the repository); not current instruction |
 | implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files are in `.claude/skills/`) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
 | model tables (code) | `visit_rate.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |

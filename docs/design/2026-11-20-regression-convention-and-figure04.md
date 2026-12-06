@@ -57,7 +57,7 @@ model in the paper follows, and the models and panels of Figure 4 built on it.
 The lead asked for a check that does not rely on earlier audits ("Verify yourself", 2026-11-20). Three
 independent checks, three prototypes on simulated data, and scripts by the author re-ran the key points on
 2026-11-20. Their scripts, small result tables and plots are kept as scratch (ignored by git) in the main
-checkout under .claude/research/2026-11-20-regression-prototypes/. Every number in this section is a
+checkout, in the 2026-11-20 regression-prototypes folder. Every number in this section is a
 point-in-time diagnostic from those scripts. None is a reported value. The implementation turns each finding
 it depends on into a test or an analysis with a stored output (section 6).
 
@@ -564,8 +564,7 @@ answer are 1 to 5; 6 was open before.
 
 ### What the events outside the well visits are (exploration of all 242 epochs, 2026-11-20)
 
-Diagnostics; the scripts, tables and plots are scratch in the main checkout under
-.claude/research/2026-11-20-regression-prototypes/explore_outside_visits/.
+Diagnostics; the scripts, tables and plots are scratch in the main checkout, in the explore_outside_visits folder of the 2026-11-20 regression-prototypes folder.
 
 - The at-well label already is the lead's rule: a well visit runs from the first nose-poke in at a well to
   the last nose-poke out, and position is not used. The nose-poke times are cached for every epoch (an
@@ -685,7 +684,7 @@ Diagnostics; the scripts, tables and plots are scratch in the main checkout unde
 ### Twelfth round (lead, 2026-11-20): the uncertainty measures after the simulation
 
 A simulation on the real data structure (content made from a known model; 100 data sets for each of seven
-truths; `.claude/research/2026-11-20-regression-prototypes/proto_uncertainty_measures/REPORT.md`) gave:
+truths; the REPORT of proto_uncertainty_measures in the 2026-11-20 regression-prototypes folder) gave:
 
 - The belief variance is nearly recency within a session. Its test is correct (about 5 % false positives
   when the truth is recency alone) only when the recency curve in the model is flexible and not shrunk; a
@@ -858,7 +857,7 @@ The lead: "I would prefer a jax fitter for all models".
 - By the lead's rule on legacy code (ninth round), the NumPy solver is removed when the JAX one replaces
   it. Its outputs are kept as test fixtures.
 - The port design is
-  `.claude/research/2026-11-20-regression-prototypes/jax_fitter/DESIGN.md` (main checkout; a copy is in
+  the DESIGN of jax_fitter in the 2026-11-20 regression-prototypes folder (main checkout; a copy is in
   the plan folder as `jax-fitter-design.md`).
 
 ### Twenty-first round (lead, 2026-11-23, 12:32): precision and the port's acceptance
@@ -964,7 +963,7 @@ The author explained the two options for the rows of the content models' recency
 never-visited indicator: option A, one curve over every leaf arm (current and previous included); option
 B, the curve and the indicator on the other leaf arms only, with the role terms carrying everything for
 the current and previous arms. What was shown (the simulation is
-`.claude/research/2026-11-20-regression-prototypes/content_decisions/recency_options/REPORT.md`: 40 real
+the REPORT of content_decisions/recency_options in the 2026-11-20 regression-prototypes folder: 40 real
 sessions, planted truths, the real response not read; every number below is a simulation number):
 
 - On the real event-arm table every current-arm row has recency 1 trial and every previous-arm row has
@@ -1008,7 +1007,7 @@ date, before it. The content model's recency round, numbered twenty-fourth on th
 date.)
 
 What was shown to the lead: the realistic simulation of the weak penalty at prior SD 4, 2 and 1
-(`.claude/research/2026-11-20-regression-prototypes/proto_rate_realistic/REPORT.md`: every session gets
+(the REPORT of proto_rate_realistic in the 2026-11-20 regression-prototypes folder: every session gets
 a value, but the result on the reward coefficient depends on the SD more than on the data, because a
 session expects only 2 to 6 SWR events after an omitted reward); a toy calculation with two Poisson counts
 that gives the same pattern (`proto_rate_realistic/weak_penalty_toy/`); and the literature's advice to fit
@@ -1148,8 +1147,8 @@ model's per-session estimates are off by up to 0.47 (Q3a -0.22 / -0.15, Q7b -0.3
 them to between 0.03 and 0.18. The rate model's reward coefficient goes from +0.11 / +0.09 per session to
 +0.011 / +0.006 per animal. Per-session arm effects gave a smaller largest bias than shared ones (0.035
 against 0.062), and penalties selected by REML over-smoothed the curves that the tests read at their ends.
-The reports are `.claude/research/2026-11-20-regression-prototypes/design_d_trial/rate/REPORT.md`,
-`.../design_d_trial/content/REPORT.md` and `.../content_validation/unit_of_fit/tables.md`.
+The reports are the REPORT files of design_d_trial/rate and design_d_trial/content and the tables of
+content_validation/unit_of_fit, in the 2026-11-20 regression-prototypes folder.
 
 Open (the design note, section 11.4): whether the rate model's clock curves are shared inside a unit or
 are per session; the rate model at the day unit and the declared penalties of its clocks at a larger unit;
@@ -1161,7 +1160,7 @@ which target the paper states when sessions differ; which unit the headline valu
 twenty-fourth by its date.)
 
 What was shown to the lead: the rate follow-up's later-onset scenario
-(`.claude/research/2026-11-20-regression-prototypes/design_d_trial/rate/followup/REPORT.md`, section 3;
+(the REPORT of design_d_trial/rate/followup in the 2026-11-20 regression-prototypes folder, section 3;
 simulation numbers, `mgcv::bam`, the animal unit). With a later onset after an omission and no reward
 ratio planted, the one reward coefficient came out at 0.20 (SWR) and 0.17 (No SWR) and excluded zero in
 every data set; an arrival curve for each outcome read over a window returned the planted shape (4 to
@@ -1204,7 +1203,7 @@ after a reward against after an omission, at the same time since arrival and bef
 visits that last into the window; the visits that linger after an omission may differ from the rest,
 and the paper says so. The support (counts of the input tables, not results; model A's at-risk bins of
 the 242 sessions, by each bin's last outcome; no event counted;
-`.claude/research/2026-11-20-regression-prototypes/design_d_trial/rate/omission_support/`): per animal,
+the omission_support folder of design_d_trial/rate in the 2026-11-20 regression-prototypes folder): per animal,
 146 to 429 omission visits have bins at 4 to 10 s (208 to 620 at-risk seconds, against 3,321 to 4,669
 rewarded visits), and 375 to 955 at 2 to 4 s; per session a median of 4 at 4 to 10 s (10 % of sessions
 2 or fewer), which is why the window tests are read per animal, not per day. An animal or kind whose
@@ -1751,8 +1750,7 @@ after its first at-risk instant and ends inside it) is read at the first piece a
 with the same convention on the bin grid; its 1 ms steps are the nearly continuous reference.
 
 Design counts on the real tables (no fit;
-`.claude/research/2026-11-20-regression-prototypes/rate_at_risk_checks/same_bin_history.py`,
-`same_bin_history_2026-11-30.log`): 64,339 in-visit bins have an at-risk time that starts at an event's
+`same_bin_history.py` and its log of 2026-11-30 in the rate_at_risk_checks folder of the 2026-11-20 regression-prototypes folder): 64,339 in-visit bins have an at-risk time that starts at an event's
 end; they give 64,337 (bin, past event) pairs at lag 0 from an end inside the bin (29,337 SWR ends, 35,000
 No SWR ends; the 2 others end events that start outside the visit) and hold 482.4 of 126,404 in-visit
 at-risk seconds (0.38 %). 101 bins have their at-risk time in two pieces (0.3 at-risk seconds).
@@ -1812,7 +1810,7 @@ flagged a bin whose later event chained on and covered the rest of the bin (one 
 only when at-risk time follows the end of the chain from the event inside the bin.
 
 Design counts, 2026-11-30, moved here from `docs/rate_series.md` (no event read, nothing fitted;
-`.claude/research/2026-11-20-regression-prototypes/rate_series_doc_counts/design_counts.py` on the visits
+`design_counts.py` of the rate_series_doc_counts folder in the 2026-11-20 regression-prototypes folder, on the visits
 of `visits_dump.py` there, which builds them as
 `scripts/replay_models/rate/check_visit_covariate_collinearity.py` does; logs
 `design_counts_2026-11-30.log` and `visits_dump_2026-11-30.log`): 44,440 analyzed visits in 242 sessions.

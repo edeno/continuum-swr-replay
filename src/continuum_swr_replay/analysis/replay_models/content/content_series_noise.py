@@ -121,9 +121,9 @@ class NoiseParameters:
 #: ``content_series_simulation.LENGTH_SLOPES`` and by one draw of the visit's
 #: deviation ``content_series_simulation.VISIT_SD``, renormalized); 15,000
 #: events per kind on the grid (seed 20261201). Command:
-#: ``.claude/research/2026-12-01-content-series-validation/calibrate_content_noise.py``
-#: (its ``calibration_outputs/calibration_<kind>.csv`` holds the table, real
-#: against one full draw). It reproduces every bin's three statistics within
+#: ``calibrate_content_noise.py`` of the content-series validation study of
+#: 2026-12-01 (scratch, not in the repository; its per-kind calibration table
+#: held the real statistics against one full draw). It reproduces every bin's three statistics within
 #: 0.03 but those of SWR events of 0.1 s and longer: the sum of squares (0.61
 #: drawn, 0.57 real at 0.1 to 0.2 s; 0.49 against 0.42 at 0.2 s and longer)
 #: and the share with three or more arms at 0.1 to 0.2 s (0.50 against 0.45).

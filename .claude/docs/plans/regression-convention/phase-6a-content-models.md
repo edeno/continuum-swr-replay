@@ -90,7 +90,7 @@ real fit and state the answers in `docs/regression_models.md`):
   effects concentrated on few arms): `content_validation/REPORT.md` in the scratch folder, part 2.
 
 **Gate before any real fit: the uncertainty simulations.** Two semi-synthetic studies on the real data
-structure, in scratch (`/cumulus/edeno/continuum-swr-replay/.claude/research/2026-11-20-regression-prototypes/proto_uncertainty_measures/`):
+structure, in scratch (`scratch/2026-11-20-regression-prototypes/proto_uncertainty_measures/`):
 
 1. The first is done (`REPORT.md`, `sim_main_key_table.csv`, `sim_control_table.csv`; six leaf arms, 100 data
    sets per truth). It gave the decisions above: the belief variance is about 90 % predicted by recency

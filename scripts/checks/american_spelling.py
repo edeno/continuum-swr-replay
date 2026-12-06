@@ -447,7 +447,6 @@ _BINARY_SUFFIXES = {".png", ".pdf", ".jpg", ".jpeg", ".svg", ".gif", ".ico"}
 #: ``tests/repository/test_doc_paths_resolve.py`` does not check.
 _RECORD_PREFIXES = (
     ".claude/docs/plans/",
-    ".claude/docs/reviews/",
     "docs/known_issues/",
     "docs/history/",
 )

@@ -7,8 +7,9 @@ animal and at the day. For each seed it saves, per fit setting, the gaps of
 ``gaps`` (in the kind standard errors) to ``<out>/gap_bounds_<seed>.pkl``;
 ``--summarize`` prints, per curve and coefficient, the largest absolute gap
 over the seeds and the two settings and the bound, 1.5 times it rounded up to
-0.1 (the rule of the earlier study, ``.claude/research/
-2026-11-20-regression-prototypes/rate_event_kind_gap_bounds/gap_bounds.py``).
+0.1 (the rule of the earlier study, ``gap_bounds.py`` of the 2026-11-20
+regression-prototypes study of the event-kind gap bounds, scratch not in the
+repository).
 The seeds are the earlier study's: 1, 2 and 11 to 16.
 
 From the worktree root::

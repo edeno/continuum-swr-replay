@@ -215,7 +215,7 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   (Q-event, Q-control and Q-kinds, each against Q-lfp) are positive in 5 of 5 animals; Q-kinds against
   Q-event is not (2 of 5).
 - Why some held-out scores are very poor (branch `mpfc-cv-outliers`,
-  `.claude/research/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
+  `scratch/2026-12-04-mpfc-cv-outliers/`; refits reproduce the stored scores; no defect). The own
   history is a sum of a curve over the unit's spikes in the window, so a held-out window with more spikes
   than any training window is outside what the fit saw: j16 2021-07-06 unit 23 in the fold that holds the
   1,032-s visit (training at most 5 spikes in a window, held-out 13), and single bursts in four other units.

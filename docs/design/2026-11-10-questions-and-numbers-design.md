@@ -242,7 +242,7 @@ at the end.
    - **The claims table:**
      - line 49's comparison column names the same tracked script;
      - line 49's placement column names an untracked research script,
-       `.claude/research/refresh_followup/f1_scripts/state_evidence_by_swr.py`
+       `state_evidence_by_swr.py` of the refresh follow-up research notes
        (absent, and gitignored at `.gitignore:227`);
      - lines 112 and 119–120 say the values are pending.
    - **Not known from here:** whether the CSV was written by the tracked script.

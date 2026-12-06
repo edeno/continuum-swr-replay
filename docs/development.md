@@ -125,7 +125,7 @@ tests/                     # pytest suite — see tests/README.md
 ```
 
 > Documentation homes are indexed in [docs/README.md](README.md): published/scientific
-> docs live in `docs/` (incl. design specs in `docs/design/`); agent-process/scratch under `.claude/`.
+> docs live in `docs/` (incl. design specs in `docs/design/`); agent-process (plans and skills) under `.claude/`.
 > The import layering rules are in [docs/README.md](README.md) ("Code layout"); where moved
 > modules and scripts went is in [docs/history/2026-module-moves.md](history/2026-module-moves.md).
 > **Each series' models are one table in its module**: the rate series'

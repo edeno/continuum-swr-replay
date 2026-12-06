@@ -9,7 +9,7 @@ twenty-third round). At its end the port replaces the solver, and every fit is r
 equality.
 
 **Status:** not started. The full port design is [jax-fitter-design.md](jax-fitter-design.md) (a copy of
-`.claude/research/2026-11-20-regression-prototypes/jax_fitter/DESIGN.md`; read all of it). This file lists
+`scratch/2026-11-20-regression-prototypes/jax_fitter/DESIGN.md`; read all of it). This file lists
 the work in the plan's form; the design holds the reasons, the measurements and the code references.
 
 **Decided by the lead:**

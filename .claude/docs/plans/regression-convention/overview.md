@@ -36,7 +36,7 @@ As of 2026-11-23 (written on branch `role-content-models`; master is 5d976407):
 
 | Phase | State | Commit |
 |---|---|---|
-| 1, the shared fitter | done; interface differs from the plan's sketch (the "as built" note at the top of [phase-1-shared-fitter.md](phase-1-shared-fitter.md)) | merged 6e54eda8, cleaned up 98fe5c06 |
+| 1, the shared fitter | done; interface differs from the plan's sketch (the "as built" note at the top of phase-1-shared-fitter.md) | merged 6e54eda8, cleaned up 98fe5c06 |
 | 2, the convention's tools | done on master: the declared-penalty tools (the calibration function, its recovery test, the stored check), and the weak penalty on simple terms with the support rule on the design; each merged on 2026-11-23 with the lead's explicit yes | master 492dffb4, ec1ae69c and 502f9bc9 |
 | 3, the well visit in the tables | done; the 13 canonical tables published | d14ff888 |
 | 4, Figures 2 and 3 on the common subset | done, except 20 held-out tetrode values in `paper/reported/events.json` that were pending on 2026-11-21 until another session's rerun ended (not checked again on 2026-11-23); the fold task waits for `swr-trial-folds` | 5dc74fc6 |
@@ -151,11 +151,11 @@ reward-fraction smooth, and the trial number defined as the number of visits arr
 
 | Phase | Delivers | Depends on | Size (code + tests, LOC) |
 |---|---|---|---|
-| [1](phase-1-shared-fitter.md) (done) | `analysis/regression/` core: likelihoods, penalized Newton, exact REML derivatives, pooled REML, grid start; checks 1 to 5; mgcv script; older all-bins history model deleted | nothing (no table) | L, ~1,800 |
-| [2](phase-2-convention-tools.md) (done) | bases, collinearity, support rule, fit-row record, folds, bands, day-level reduction, declared-test list; the declared penalty by a target edf | 1 | M, ~1,100 |
+| 1 (done) | `analysis/regression/` core: likelihoods, penalized Newton, exact REML derivatives, pooled REML, grid start; checks 1 to 5; mgcv script; older all-bins history model deleted | nothing (no table) | L, ~1,800 |
+| 2 (done) | bases, collinearity, support rule, fit-row record, folds, bands, day-level reduction, declared-test list; the declared penalty by a target edf | 1 | M, ~1,100 |
 | [2b](phase-2b-simulation-engine.md) | the simulation engine (draws on each likelihood, `regression/simulation.py`, one runner), the rate model's first scenario list; the declared-penalty check moved onto it | 2 | M, ~700 |
 | [2c](phase-2c-jax-fitter.md) | one JAX fitter for every family (fixtures, plumbing, fixed-penalty fit, REML derivatives, GPU check); the NumPy solver removed | 2b (the lead's answer on the workload timing: given, twenty-third round) | L, ~1,500 added, ~1,000 removed |
-| [3](phase-3-visit-tables.md) (done) | visit clocks and stop-end kinds in the stop and event tables, two new uncertainty covariates, the visit at-risk bin design; one table rebuild; the same columns in the ContFrag tables; the dense stop time-bin table and table-side legacy removed (compatibility branches, re-exports, one-time table scripts) | precondition C3 (code independent of 1 and 2) | M, ~900 added, ~800 removed + a rebuild |
+| 3 (done) | visit clocks and stop-end kinds in the stop and event tables, two new uncertainty covariates, the visit at-risk bin design; one table rebuild; the same columns in the ContFrag tables; the dense stop time-bin table and table-side legacy removed (compatibility branches, re-exports, one-time table scripts) | precondition C3 (code independent of 1 and 2) | M, ~900 added, ~800 removed + a rebuild |
 | [4](phase-4-figures-2-3-common-subset.md) (done) | Figures 2, 3 and `events.json` on the common subset; the duplicate fold function removed | C3; the other session's branch on master | M, ~500 + producer re-runs |
 | [5a](phase-5a-rate-models.md) | visit rate model, models A and D, Q1, Q2, Q7a values; the per-bin ladder, its plotters, values and docs removed | 2b, 3 (in parallel with 2c); open questions b and g | L, ~1,300 added, ~5,000 removed |
 | [5b](phase-5b-rate-families-moved.md) | per-visit total reward effect, SWR-contrast covariates, uncertainty rate model, on the convention; the three old families removed | 5a | M, ~700 added, ~3,500 removed |

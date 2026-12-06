@@ -58,8 +58,9 @@ whose bins are at risk over their whole length, whatever happens in them,
 needs that correction; this module does not give it.
 
 Calibration with the true model, constant rates of both kinds (simulation:
-``.claude/research/2026-11-20-regression-prototypes/rate_series_checks_calibration/``,
-``calibrate_forms.py``, output ``forms_400.txt``; 400 data sets of 300 visits
+``calibrate_forms.py``, output ``forms_400.txt``, of the 2026-11-20
+regression-prototypes study of the series checks' calibration, scratch not in the
+repository; 400 data sets of 300 visits
 per case; the share of data sets beyond the 95 % KS band, with its binomial
 SE). Events drawn on the bin grid by the project's simulator: 0.045 +/- 0.010,
 0.045 +/- 0.010 and 0.062 +/- 0.012 at 0.5, 1 and 4 events per s of each

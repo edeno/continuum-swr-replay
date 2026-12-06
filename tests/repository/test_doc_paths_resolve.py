@@ -23,8 +23,7 @@ A path written with a placeholder (``scripts/qa/<name>.py``) or a glob
 ``(removed in <commit>)`` right after it, and is not checked.
 
 Historical records are not checked: implementation plans
-(``.claude/docs/plans/``), review and audit reports (``.claude/docs/reviews/``),
-the known-issues log (``docs/known_issues/``), the dated design specs
+(``.claude/docs/plans/``), the known-issues log (``docs/known_issues/``), the dated design specs
 (``docs/design/YYYY-MM-DD-*.md``) and the record of moved code
 (``docs/history/``) describe the tree as it was when they were written. Nor
 are the vendored agent skills (``.claude/skills/``), which name files relative
@@ -49,7 +48,6 @@ assert (SRC / PACKAGE / "__init__.py").is_file(), f"package not found under {SRC
 #: Tracked docs under these prefixes are historical and not checked.
 HISTORICAL_PREFIXES = (
     ".claude/docs/plans/",
-    ".claude/docs/reviews/",
     "docs/known_issues/",
     ".claude/skills/",
     "docs/history/",

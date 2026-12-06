@@ -1,7 +1,7 @@
 # Proposed organization of the paper's questions
 
 **Date:** 2026-11-12. **Status:** proposed outline, recorded at the project lead's
-request. It develops the [paper-questions review](../../.claude/docs/reviews/2026-11-11-paper-questions-review.md)
+request. It develops the paper-questions review of 2026-11-11 (not kept in the repository)
 and accompanies the [paper-development plan](2026-11-11-paper-development-plan.md).
 The [question registry](../../src/continuum_swr_replay/reported/questions.py)
 remains the current maintained inventory; the mappings below refer to its existing
