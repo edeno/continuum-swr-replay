@@ -721,9 +721,7 @@ def plot_position_error(ax: Axes, summary: pd.DataFrame) -> None:
 def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
     """Panels b-d: detection by path and duration, how far off onset and offset
     are, and how far off the decoded position is."""
-    gs = slot.subgridspec(
-        1, 5, width_ratios=[0.86, 0.86, 0.035, 0.55, 1.9], wspace=0.12
-    )
+    gs = slot.subgridspec(1, 5, width_ratios=[0.91, 0.91, 0.035, 0.5, 1.9], wspace=0.11)
     ax_sliding = fig.add_subplot(gs[0])
     ax_state_space = fig.add_subplot(gs[1])
     image = plot_detection(
