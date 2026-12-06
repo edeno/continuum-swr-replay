@@ -21,13 +21,15 @@ import numpy as np
 from .constants import REML_GRID_CENTER, check_log_penalty
 from .interleaved import InterleavedControl, interleaved_search
 from .likelihoods import Likelihood
-from .per_response import PerResponseFit, select_per_response
-from .reml import (
+from .penalty_search import (
     HeldEvaluator,
-    PenaltyBlock,
     grid_start,
     held_blocks,
     search_log_penalties,
+)
+from .per_response import PerResponseFit, select_per_response
+from .reml import (
+    PenaltyBlock,
 )
 from .responses import (
     INITIAL_START,
@@ -79,8 +81,8 @@ def select_response_penalties(
 
     The pooled score is the sum of the responses' Laplace REML scores, each at
     its own fit on ``[X | Z_b]`` in the penalties' eigenbasis. The choice is
-    :func:`.reml.select_penalties` (``start`` None) or
-    :func:`.reml.refine_penalties` (from ``start``) with each response as a
+    :func:`.penalty_search.select_penalties` (``start`` None) or
+    :func:`.penalty_search.refine_penalties` (from ``start``) with each response as a
     session of design ``[X | Z_b]``, by the same search functions: every
     response is fitted at the reference point (every log penalty at
     ``REML_GRID_CENTER``, or ``start``; a held one at its value). A response
@@ -89,7 +91,7 @@ def select_response_penalties(
     any point of the search, and it is fitted at the chosen log penalties
     afterward, with every column, its status recorded. Unlike
     ``select_penalties``, no column is left out of a set-aside response
-    (``reml.refit_session``), and no share of responses without a fit is an
+    (``penalty_search.refit_session``), and no share of responses without a fit is an
     error: the caller reads the statuses.
 
     Parameters
@@ -132,7 +134,7 @@ def select_response_penalties(
         them, the covariance, edf and Laplace score there; ``gradient`` is
         the working model's pooled REML gradient, not the Laplace score's,
         and NaN under ``choice="per_response"``),
-        and raises ``reml.PenaltySearchNotConverged`` when the iteration
+        and raises ``penalty_search.PenaltySearchNotConverged`` when the iteration
         does not converge. Not read by the nested search.
     control : InterleavedControl, optional
         The interleaved iteration's settings (the defaults when None).
@@ -161,7 +163,7 @@ def select_response_penalties(
         is not identified or whose fit fails numerically at the reference
         point; no response converging there; no finite pooled score on the
         grid; or a search that does not converge
-        (``reml.PenaltySearchNotConverged``).
+        (``penalty_search.PenaltySearchNotConverged``).
     """
     if not blocks:
         raise ValueError("no penalty to select; use fit_responses")

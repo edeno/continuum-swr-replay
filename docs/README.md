@@ -125,7 +125,10 @@ layer above:
    `shared_statistics.py` holds the statistics that know nothing of the task
    (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
-   `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
+   `regression/` is the shared fitter (arrays in, fits out; its modules, from the term specifications
+   (`terms.py`), the design they build (`design.py`), the REML score (`reml.py`) and the search over
+   penalties (`penalty_search.py`) to the fitting loop, are listed in
+   [design/regression_fitter.md](design/regression_fitter.md)), which knows nothing of the task and
    which any `analysis/` package may import; `regression/validation/` and
    `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
    reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published
@@ -139,8 +142,16 @@ layer above:
    imports `visualization/` or `reported/`.
 3. **`visualization/`** and **`reported/`** (the summary builders), side by side, then
    **`scripts/`** on top. `reported/` imports only the foundation and `analysis/` (it
-   names and describes the statistics that `analysis/` computes). Nothing in `src/`
-   imports `scripts/`.
+   names and describes the statistics that `analysis/` computes). The readers of
+   stored outputs and their checks are not builders: they live in the foundation
+   (`paths.EventsInputs`, `runs/staleness.py`, `runs/io.py`) or beside the analysis that
+   owns the output (`analysis/event_evidence/heldout_runs.py`,
+   `analysis/event_properties/content_runs.py`,
+   `analysis/detector_comparison/example_session.py`,
+   `analysis/event_properties/epoch_measurements.py`; the staleness composition
+   `output_staleness` in `analysis/event_definition/cohort_selection.py`), so the figures
+   read them without the builders (`tests/repository/test_readers_outside_reported.py`).
+   Nothing in `src/` imports `scripts/`.
 
 There are no package cycles, and no module cycles either, inside a package
 included (an import under `if TYPE_CHECKING:` does not run and does not

@@ -665,7 +665,7 @@ bins, visits), where a value can exist.
   different rows (the shared harness, `series_comparison`; [content_series.md](content_series.md)).
 - The score (the author's choice, R18): the Poisson log likelihood of each held-out bin with the exposure
   offset (with `-log y!`; `Likelihood.log_likelihood`), summed, at the training fit's linear predictor
-  (`terms.Design.linear_predictor`: a coefficient the fit left out adds nothing; any other coefficient
+  (`design.Design.linear_predictor`: a coefficient the fit left out adds nothing; any other coefficient
   that is not finite is an error, never a silent 0); the gain is the difference of two models' sums over the session-folds
   scored in both, in nats and in nats per held-out event.
 - Over units (`gain_summary`, the author's choice): the mean over the animals with the project's interval
@@ -1302,7 +1302,7 @@ What is built once, and what at each fit. A fit's design is built on each unit's
 standardizations, the sum-to-zero constraints and the knots are the unit's), so a day's or a fold's
 design is not rows of the animal's. Within one set of rows, a design column depends only on its term
 and on the values of the columns it reads: `rate.fit.PreparedCohort` (`prepare_cohort`) carries a
-design cache (`terms.DesignCache`) that keeps each smooth's constraint and each term's columns, keyed
+design cache (`design.DesignCache`) that keeps each smooth's constraint and each term's columns, keyed
 by the term and a digest of those values, so a column is computed once for all the models that have
 its term, for both kinds where it does not read the kind (the two kinds' rows are the same bins; the
 history terms and the response read the kind), and for a unit's design rows and fit rows; a model

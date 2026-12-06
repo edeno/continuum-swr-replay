@@ -59,6 +59,9 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
@@ -69,7 +72,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
-    build_design,
     log_penalty_from_prior_sd,
 )
 from continuum_swr_replay.analysis.regression.validation import (

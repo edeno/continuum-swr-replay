@@ -1912,3 +1912,116 @@ and the inventory report's `_distribution`, now in two modules. Paths are under
 | `scripts/detector_comparison/report_inventory_comparison.py`: `draw_figures` (and its private helpers `_footnote`, `_log_bins`, `_clipped`, `_heatmap_panels`) | `visualization/inventory_report_figures.py` |
 | `tests/scripts/detector_comparison/test_report_event_features.py`, every test but the report written from a run on disk | `tests/analysis/detector_comparison/test_feature_report.py` |
 | `tests/scripts/detector_comparison/test_report_inventory_comparison.py`, the tests of the tables (pools, label tables, pending marks, match strength) | `tests/analysis/detector_comparison/test_inventory_report.py` |
+
+## One distribution for both detection-comparison reports, 2026-12-06
+
+The lead's decision: the two reports take a column's distribution per group with one function, the grouped one.
+`analysis/detector_comparison/feature_report.distribution` moved, body unchanged, to
+`analysis/detector_comparison/report_inputs.distribution`, beside `QUANTILES`; `inventory_report._distribution`, which
+took the quantiles one group at a time, was removed, and its four calls call the shared function. The one output that
+changes is the sign of a zero quantile in the inventory report's `boundary_offsets_by_session.csv` and
+`boundary_offsets_by_animal.csv` ("0" against "-0"; the tables are equal as numbers). The test comparing the grouped
+function with a per-group computation moved to `tests/analysis/detector_comparison/test_report_inputs.py`, with the
+removed body as its local reference, `per_group_distribution`. Branch `one-distribution`.
+
+| Old place | New place |
+|---|---|
+| `analysis/detector_comparison/feature_report.distribution` | `analysis/detector_comparison/report_inputs.distribution` |
+| `analysis/detector_comparison/inventory_report._distribution` | removed (calls `report_inputs.distribution`) |
+| `tests/analysis/detector_comparison/test_feature_report.py::test_the_distribution_reads_the_inventory_reports_quantiles` | `tests/analysis/detector_comparison/test_report_inputs.py::test_the_distribution_is_the_per_group_definition` |
+
+## The shared fitter's terms and REML modules split by role, 2026-12-06
+
+`analysis/regression/terms.py` (2,283 lines) held what a term is (the specifications a model
+table is written with) and how a design is built from terms and rows. It is cut in two that
+import in one order, `terms` then `design`: `terms.py` keeps the term specifications, their
+names and the columns they read; the new `design.py` holds the bases, columns, constraints,
+penalty blocks, standardization, copies, the design check and the design object. Functions and
+classes moved whole, names and bodies unchanged. Four classes the pinned runs store moved, with
+their rows in `runs/stored_objects.MOVED`: `Design`, `DesignTerm`, `Standardization` and
+`_Built`. `terms.py` no longer imports JAX. `regression.sessions` imports `SessionKey` from
+`tables.session_keys`, its home, not through `terms`, which no longer exports it.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/terms.py`: `INTERCEPT`, `Penalty`, `_check_penalty`, `log_penalty_from_prior_sd`, `Category`, `_by_levels`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Term`, `_reads`, `term_reads`, `_coded`, `term_name`, `design_names`, `with_penalty` | stay (with the module docstring's terms and names) |
+| `analysis/regression/terms.py`: `SMALLEST_COLUMN_SIZE`, `copy_name`, `Standardization`, `standardization`, `Kind`, `_MEASURED`, `DesignTerm`, `_Built`, `_column_digest`, `DesignCache`, `_summed_basis`, `_Levels`, `_level_index`, `smooth_basis`, `_build_term`, `_build_category`, `_build_lag`, `_build_smooth`, `_build_slope`, `_identity`, `_covariate_scales`, `_finite`, `_column_sizes`, `_small_terms`, `_below_smallest`, `_check_order`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `_refuse_small`, `build_design` | `analysis/regression/design.py` (new; with the module docstring's design, standardization, design check, baselines and day copies) |
+| `tests/analysis/regression/test_terms.py`: the tests of the design (35) | `tests/analysis/regression/test_design.py` |
+| `tests/analysis/regression/test_terms.py`: the tests of the term specifications alone (7) | stay |
+
+The two private names of `terms.py` that `design.py` reads became public (same module, same
+body); the bare names are taken (`reads` is a `DesignTerm` property and a common local).
+
+| Old | New |
+|---|---|
+| `regression/terms._coded` | `regression/terms.coded_levels` |
+| `regression/terms._reads` | `regression/terms.columns_read` |
+
+`analysis/regression/reml.py` (2,380 lines) held the REML score of a fit at given penalties and the
+search over the penalties. It is cut in two that import in one order, `reml` then `penalty_search`:
+`reml.py` keeps the penalty algebra, the session made ready, the score with its derivatives and the
+pooled score; the new `penalty_search.py` holds the grid start, the Newton search on the log
+penalties, the screen and the sessions set aside, their refits, the search's records and the
+entries `select_penalties`, `refine_penalties` and `fit_at_penalties`. `fit_at_penalties` and
+`refit_session` sit on both sides (each fits at given penalties, but returns or records the search's
+result) and went to the later side. `response_search.py`, the entry of the many-responses search,
+is not a copy of it: it imports `grid_start`, `HeldEvaluator`, `held_blocks` and
+`search_log_penalties` from `penalty_search`. The one class of `reml` the pinned runs store,
+`PenaltyBlock`, stays, so `runs/stored_objects.MOVED` has no row for this move.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/reml.py`: `_LOG_2PI`, `FreeDirection`, `_directions`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `_eigenbasis`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `_inverse_and_edf`, `laplace_summary`, `_fixed_penalty_summary`, `_require_factored`, `_laplace_derivatives`, `_profiled_gaussian`, `reml_and_derivatives`, `_PreparedSession`, `_read_only`, `_prepared`, `_score_of`, `ranks`, `_label`, `_check_active`, `positions`, `_embed`, `_session_score`, `_labeled_score`, `_pooled_failure`, `_failure`, `pooled_reml`, `_pooled_reml`, `named_coordinates` | stay |
+| `analysis/regression/reml.py`: `PenaltySearchNotConverged`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `_Evaluator`, `HeldEvaluator`, `_grid`, `grid_start`, `_free`, `_term_scale`, `_Curvature`, `_try_step`, `search_log_penalties`, `_probe`, `_not_converged`, `at_boundary`, `_screen`, `_unidentified_text`, `RefitEnd`, `SessionRefit`, `ALONG_THE_INTERCEPT`, `_intercepts`, `refit_session`, `_refit_set_aside`, `_pooled_fit`, `by_status`, `held_blocks`, `_screened_search`, `refine_penalties`, `select_penalties`, `fit_at_penalties` | `analysis/regression/penalty_search.py` (new) |
+| `tests/analysis/regression/test_reml.py`: the tests of the search (43) | `tests/analysis/regression/test_penalty_search.py` |
+| `tests/analysis/regression/test_reml.py`: the tests of the score (26) | stay |
+
+The private names of `reml.py` that `penalty_search.py` reads became public (same module, same
+body); a bare name was taken where it is a common local (`label`, `failure`) or another function's
+(`pooled_reml`).
+
+| Old | New |
+|---|---|
+| `regression/reml._label` | `regression/reml.session_label` |
+| `regression/reml._check_active` | `regression/reml.check_active` |
+| `regression/reml._failure` | `regression/reml.session_failure` |
+| `regression/reml._pooled_failure` | `regression/reml.pooled_failure` |
+| `regression/reml._labeled_score` | `regression/reml.labeled_score` |
+| `regression/reml._pooled_reml` | `regression/reml.pooled_reml_at_indices` |
+
+## The readers of stored outputs leave the summary builders, 2026-12-06
+
+`reported/` is the package of summary builders: a builder names and describes values. The
+readers of stored outputs and the checks of them (where an output is, why it is stale, what a
+figure refuses) moved out of it, to the foundation when they need no `analysis/` import and
+beside the analysis that owns the stored output when they do, so that the figures read
+stored outputs without importing the builders. Bodies unchanged. Paths are under
+`src/continuum_swr_replay/`.
+
+| Old | New |
+|---|---|
+| `reported/values.rel`, `_shown`, `file_record`, `files_record` | `runs/io.py` (beside `sha256_file` and `files_sha256`) |
+| `tests/reported/test_reported_values.py`: the two tests of `file_record` and `files_record` | `tests/runs/test_io.py` |
+| `reported/inputs.EventsInputs`, `default_inputs` | `paths.py` (`reported/events` still offers `default_inputs` to `scripts/reported/summarize.py`, as every builder package does) |
+| `reported/inputs.input_staleness`, `event_table_staleness`, `run_staleness` | `runs/staleness.py` |
+| `reported/inputs.require_fold_fit`, `HeldoutRestriction`, `restriction_inputs_note`, `restriction_input_staleness`, `HELDOUT_EVENTS_RERUN`, `HELDOUT_RESTRICTION_RERUN`, `heldout_restriction_refusal`, `read_heldout_restriction`, `read_figure_restriction` | `analysis/event_evidence/heldout_runs.py` |
+| `reported/inputs.participation_staleness` | `analysis/event_evidence/participation.py` |
+| `reported/inputs.panel_refusal` | `visualization/draft_inputs.py` |
+| `reported/inputs.EXAMPLE_SESSION_RERUN`, `ExampleSessionNotCurrent`, `read_example_session`, `EXAMPLE_POSITION_COLUMNS`, `read_example_decode` | `analysis/detector_comparison/example_session.py` (new; it reads the decode through `inventory_run.decode_path`) |
+| `reported/events/content._MASS_PLACE`, `_content_mass_rows`, `_mass_by_place`, `_mass_by_event`, `_mass_by_patch`, `content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins` | `analysis/event_properties/content_runs.py` (new) |
+| `tests/reported/events/test_reported_events_staleness.py`: the test that every input is under the data root | `tests/test_paths.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of `event_table_staleness` | `tests/runs/test_staleness.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of the held-out event run's reader | `tests/analysis/event_evidence/test_heldout_runs.py` (new) |
+| `tests/reported/events/test_events_summary_subset.py`: the four tests of the content runs' readers | `tests/analysis/event_properties/test_content_runs.py` (new) |
+
+The same day `time_mask_staleness` moved beside `subset_staleness`, which made the last
+readers movable, and `reported/inputs.py` was removed:
+
+| Old | New |
+|---|---|
+| `analysis/behavior/covariates/visit_intervals.time_mask_staleness` | `analysis/event_definition/cohort_selection.py` |
+| `reported/inputs.checked_reference`, `read_checked`, `read_trigger_windows`, `read_gamma_trigger_windows` | `analysis/event_properties/epoch_measurements.py` (new) |
+| `reported/inputs.output_staleness` | `analysis/event_definition/cohort_selection.py` (beside `subset_staleness` and `time_mask_staleness`, two of its three parts; the third, `runs.staleness.event_table_staleness`, is in the foundation) |
+| `reported/inputs.py` (removed: emptied) | |
+| `tests/reported/test_reported_inputs_draft.py` | `tests/analysis/event_properties/test_epoch_measurements.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the test of `output_staleness`'s order | `tests/analysis/event_definition/test_cohort_selection.py` |

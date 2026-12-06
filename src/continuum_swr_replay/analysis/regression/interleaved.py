@@ -53,8 +53,10 @@ import numpy as np
 from .constants import LOG_PENALTY_BOUNDS, NULL_SPACE_EDF_TOL
 from .likelihoods import Poisson
 from .newton import CONVERGED, NewtonFit, factor_is_finite
-from .reml import (
+from .penalty_search import (
     PenaltySearchNotConverged,
+)
+from .reml import (
     RemlScore,
     log_pseudo_determinant,
     penalty_stack,

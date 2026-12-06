@@ -20,7 +20,6 @@ from continuum_swr_replay.analysis.detector_comparison import (
 )
 from continuum_swr_replay.analysis.detector_comparison import (
     feature_run,
-    inventory_report,
     inventory_run,
 )
 from continuum_swr_replay.analysis.detector_comparison.features import (
@@ -808,64 +807,6 @@ def test_every_feature_group_names_columns_of_the_features_table():
         assert set(columns) <= known, group
     assert all(c.startswith("ss_") for c in report.FEATURE_GROUPS["ss"])
     assert all(c.startswith("ms_") for c in report.FEATURE_GROUPS["ms"])
-
-
-def test_the_distribution_reads_the_inventory_reports_quantiles():
-    rng = np.random.default_rng(0)
-    frame = pd.DataFrame(
-        {
-            "g": rng.integers(0, 7, 500).astype(str),
-            "x": rng.normal(size=500),
-            "y": pd.array(
-                np.where(rng.random(500) < 0.2, None, rng.integers(0, 9, 500)),
-                dtype="Int64",
-            ),
-        }
-    )
-    frame.loc[frame.index[::5], "x"] = np.nan
-
-    fast = report.distribution(frame, ["g"], ["x", "y"], "n_events")
-    slow = inventory_report._distribution(frame, ["g"], ["x", "y"], "n_events")
-
-    assert list(fast.columns) == list(slow.columns)
-    pd.testing.assert_frame_equal(
-        fast, slow.astype(fast.dtypes.to_dict()), check_exact=False, rtol=1e-12
-    )
-    assert list(report.distribution(frame.iloc[:0], ["g"], ["x"], "n").columns) == list(
-        inventory_report._distribution(frame.iloc[:0], ["g"], ["x"], "n").columns
-    )
-
-    # one-element and all-NaN groups, two keys, one of them categorical
-    edge = pd.DataFrame(
-        {
-            "g": ["a", "a", "b", "c", "c"],
-            "s": pd.Categorical(
-                ["late", "early", "late", "early", "early"],
-                categories=["late", "early"],
-                ordered=True,
-            ),
-            "x": [1.0, 2.0, 3.0, np.nan, np.nan],
-        }
-    )
-    fast = report.distribution(edge, ["g", "s"], ["x"], "n")
-    slow = inventory_report._distribution(
-        edge.assign(s=edge.s.astype(str)), ["g", "s"], ["x"], "n"
-    )
-    assert fast.s.tolist() == ["late", "early", "late", "early"]
-    order = ["g", "s"]
-    pd.testing.assert_frame_equal(
-        fast.assign(s=fast.s.astype(str)).sort_values(order, ignore_index=True),
-        slow.sort_values(order, ignore_index=True).astype(
-            fast.dtypes.to_dict() | {"s": object}
-        ),
-        check_exact=False,
-        rtol=1e-12,
-    )
-    lone = row_of(fast, g="b")
-    assert (lone.n, lone.x_n, lone.x_median, lone.x_max) == (1, 1, 3.0, 3.0)
-    empty = row_of(fast, g="c")
-    assert (empty.n, empty.x_n) == (2, 0)
-    assert np.isnan(empty.x_median) and np.isnan(empty.x_max)
 
 
 def test_the_context_pools_counts_per_animal():

@@ -8,11 +8,13 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.regression import terms
+from continuum_swr_replay.analysis.regression import design as regression_design
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.terms import (
     Category,
     Slope,
-    build_design,
 )
 from continuum_swr_replay.analysis.replay_models import content_cohort, visit_covariates
 from continuum_swr_replay.analysis.replay_models import series_form as sf
@@ -395,7 +397,7 @@ def test_a_fit_with_its_design_cache_is_the_fit_without_it(monkeypatch, model):
     sessions = _unit(n_visits=40, keys=(KEY, ("a1", "20200102", "02_r1")))
     caches = []
 
-    class Recorded(terms.DesignCache):
+    class Recorded(regression_design.DesignCache):
         def __init__(self) -> None:
             super().__init__()
             caches.append(self)

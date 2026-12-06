@@ -134,7 +134,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `subset_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -198,9 +198,9 @@ Non-local events chosen from held-out data: the canonical event rule applied to 
 
 ### `src/continuum_swr_replay/analysis/event_evidence/heldout_runs.py`
 
-The checks of the stored held-out runs, and the held-out tetrode run's reader.
+The checks of the stored held-out runs, and the readers of the held-out tetrode run and the held-out event run.
 
-`require_trial_folds`, `require_tetrode_holdout_folds`, `read_tetrode_holdout`
+`require_trial_folds`, `require_tetrode_holdout_folds`, `read_tetrode_holdout`, `require_fold_fit`, `HeldoutRestriction`, `restriction_inputs_note`, `restriction_input_staleness`, `heldout_restriction_refusal`, `read_heldout_restriction`, `read_figure_restriction`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/likelihood_advantage.py`
 
@@ -218,7 +218,7 @@ Is the non-local activity of rest the activity of sharp-wave ripples? Three deco
 
 Tetrode participation and spike rate of non-local events, against Local rest.
 
-`local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`
+`local_rest_mask`, `control_starts`, `control_windows`, `windows_in_local_rest_anywhere`, `window_stops`, `tetrode_spike_counts`, `participation_and_rate`, `participation_statistics`, `participation_differences`, `participation_staleness`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/per_event_run.py`
 
@@ -285,6 +285,18 @@ Where along the track event content sits: each time bin's arm and place on it.
 How much the tetrodes fire, in the encoding model, at an event's decoded place.
 
 `real_places`, `place_ranks`, `nearest_places`, `epoch_place_rates`, `low_rate_events`, `low_rate_share_statistics`, `rank_tenth_shares`
+
+### `src/continuum_swr_replay/analysis/event_properties/content_runs.py`
+
+The readers of the content runs: the content-mass run (``scripts/event_properties/measure_content_mass_along_arms.py``) and the content-along-arms run (``scripts/event_properties/measure_content_along_arms.py``), read over the events of a table and summed into the tables that the statistics of ``content_along_arms`` take.
+
+`content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins`
+
+### `src/continuum_swr_replay/analysis/event_properties/epoch_measurements.py`
+
+The readers of the per-epoch measurements checked against the decodes: the brain-state reference, the counts by signal, and the windows around event starts and No-Spike starts (``scripts/event_properties/measure_trigger_windows.py``, ``measure_gamma_trigger_windows.py``).
+
+`checked_reference`, `read_checked`, `read_trigger_windows`, `read_gamma_trigger_windows`
 
 ### `src/continuum_swr_replay/analysis/event_properties/event_analysis.py`
 
@@ -496,9 +508,9 @@ Graph-spatial helpers for per-arm predictors and QC metrics.
 
 ### `src/continuum_swr_replay/analysis/behavior/covariates/visit_intervals.py`
 
-An epoch's well-visit intervals, from its cached port experiences, and whether an output was made from the present ones.
+An epoch's well-visit intervals, from its cached port experiences.
 
-`well_visit_times`, `time_mask_staleness`
+`well_visit_times`
 
 ### `src/continuum_swr_replay/analysis/behavior/spatial_mapping.py`
 
@@ -580,6 +592,12 @@ Linear functionals of a fit: a scalar ``c' beta`` and its exact variance.
 
 `Contrast`, `range_grid`, `range_mean_contrast`, `coefficient_contrast`, `used_coefficients`, `evaluate_contrast`
 
+### `src/continuum_swr_replay/analysis/regression/design.py`
+
+The design a list of model terms (:mod:`.terms`) builds on the pooled rows, the same for every session.
+
+`copy_name`, `Standardization`, `standardization`, `DesignTerm`, `DesignCache`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+
 ### `src/continuum_swr_replay/analysis/regression/folds.py`
 
 Folds of whole trials, balanced by destination well, long stays cut into pieces.
@@ -616,6 +634,12 @@ Rows padded to a few bucket sizes, so that a jitted kernel compiles once per buc
 
 `bucket_size`, `group_starts`, `group_sizes`, `pad_values`, `Rows`, `Groups`, `pad_rows`, `pad_groups`
 
+### `src/continuum_swr_replay/analysis/regression/penalty_search.py`
+
+The penalty strengths shared by the sessions: the search over the log penalties by pooled REML, whose score and derivatives are :mod:`.reml`'s.
+
+`PenaltySearchNotConverged`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `HeldEvaluator`, `grid_start`, `search_log_penalties`, `at_boundary`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+
 ### `src/continuum_swr_replay/analysis/regression/per_response.py`
 
 Each response's own log penalties, chosen by its own REML, on one shared design (:func:`.response_search.select_response_penalties` with ``choice="per_response"``).
@@ -636,9 +660,9 @@ The fit-row record: one row per (model, kind, unit of the fit) of every fit.
 
 ### `src/continuum_swr_replay/analysis/regression/reml.py`
 
-Penalty strengths by restricted maximum likelihood (REML), with exact derivatives.
+The REML score of a fit at given penalty strengths, with exact derivatives.
 
-`PenaltySearchNotConverged`, `FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `positions`, `pooled_reml`, `HeldEvaluator`, `grid_start`, `search_log_penalties`, `at_boundary`, `named_coordinates`, `RefitEnd`, `SessionRefit`, `refit_session`, `by_status`, `held_blocks`, `refine_penalties`, `select_penalties`, `fit_at_penalties`
+`FreeDirection`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `laplace_summary`, `reml_and_derivatives`, `ranks`, `session_label`, `check_active`, `positions`, `labeled_score`, `pooled_failure`, `session_failure`, `pooled_reml`, `pooled_reml_at_indices`, `named_coordinates`
 
 ### `src/continuum_swr_replay/analysis/regression/response_search.py`
 
@@ -672,9 +696,9 @@ The support rule: whether a session's design can estimate a simple term.
 
 ### `src/continuum_swr_replay/analysis/regression/terms.py`
 
-Model terms and the design they build, the same for every session.
+The model terms: the specifications a model is written with, the same for every session.
 
-`copy_name`, `log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Standardization`, `standardization`, `DesignTerm`, `term_reads`, `DesignCache`, `term_name`, `design_names`, `with_penalty`, `smooth_basis`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `build_design`
+`log_penalty_from_prior_sd`, `Category`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `columns_read`, `term_reads`, `coded_levels`, `term_name`, `design_names`, `with_penalty`
 
 ### `src/continuum_swr_replay/analysis/regression/units.py`
 

@@ -26,7 +26,7 @@ model, an event for a content model).
 A slope passes when both counts are at least ``MIN_UNITS``, a level when its
 own count is. The rule holds for every simple term, penalized or not. A
 smooth and a lag functional have no counts; like every term they are judged
-by the design check (:meth:`.terms.Design.small_terms`), and one whose
+by the design check (:meth:`.design.Design.small_terms`), and one whose
 columns are zero on every row of the session (a smooth by a level the
 session has no rows of, a lag functional whose lags are all zero) fails the
 support rule there: its columns could not be estimated.
@@ -56,7 +56,7 @@ by that level leaves the session with them (the level's
 same row rule holds for a level made inactive because the session has no
 finite maximum along it. A copy of a level for a group of a unit's rows (a
 session's copy of a baseline, a day's copy of a per-day level;
-:mod:`.terms`) is a level of that group: it is counted on every row of the
+:mod:`.design`) is a level of that group: it is counted on every row of the
 fit (it is zero outside its group), and when it fails, the rows of its level
 in its group are dropped and counted under its name. A copy has no
 dependents: a term by a per-day level is shared and keeps its other rows.
@@ -70,7 +70,9 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .terms import Design
+from .design import (
+    Design,
+)
 
 __all__ = [
     "MIN_UNITS",
@@ -238,7 +240,7 @@ def design_support(
     X : np.ndarray, shape (n_rows, p)
         The session's design.
     level_rows : mapping of tuple to np.ndarray of bool, shape (n_rows,)
-        Each level's rows (:attr:`.terms.SessionDesign.level_rows`): a
+        Each level's rows (:attr:`.design.SessionDesign.level_rows`): a
         level's support is counted on them (its design column is 1 there and
         0 elsewhere).
     unit : np.ndarray of int, shape (n_rows,)
@@ -250,7 +252,7 @@ def design_support(
         Term name -> its support, for the terms with a support rule (a level,
         a 0/1 slope, a continuous slope), in column order; then, for a smooth
         or a lag functional that fails the design check in the session
-        (:meth:`.terms.Design.small_terms`) or whose columns are zero on
+        (:meth:`.design.Design.small_terms`) or whose columns are zero on
         every row, its name -> a failing entry without counts
         (``Removed.TOO_SMALL`` or ``Removed.SUPPORT``), in column order. A
         slope that fails the design check fails, with that reason.

@@ -6,6 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
+)
 from continuum_swr_replay.analysis.regression.likelihoods import GroupedSoftmax
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.support import (
@@ -23,7 +26,6 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
-    build_design,
 )
 
 from .conftest import ROLE, by_session

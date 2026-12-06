@@ -21,6 +21,10 @@ from continuum_swr_replay.analysis.event_evidence import (
     restriction_totals,
     restriction_windows,
 )
+from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
+    read_heldout_restriction,
+    restriction_inputs_note,
+)
 from continuum_swr_replay.analysis.event_evidence.nonlocal_restriction import (
     ALL_CONTRASTS,
     FAMILY_SUFFIX,
@@ -60,23 +64,16 @@ from continuum_swr_replay.reported.events.common import (
     share_interval,
 )
 from continuum_swr_replay.reported.events.tetrode_holdout import ParticipationReads
-from continuum_swr_replay.reported.inputs import (
-    read_heldout_restriction,
-    restriction_inputs_note,
-    run_staleness,
-)
-from continuum_swr_replay.reported.values import (
-    Value,
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.epoch_records import MANIFEST
+from continuum_swr_replay.runs.io import (
     file_record,
     files_record,
-    over,
-    pend,
+    ok_table_paths,
+    read_complete_run,
     rel,
-    value_factory,
 )
-from continuum_swr_replay.runs.epoch_records import MANIFEST
-from continuum_swr_replay.runs.io import ok_table_paths, read_complete_run
-from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.runs.staleness import read_output_manifest, run_staleness
 
 
 def window_run_note_staleness(manifest: dict, what: str) -> str | None:

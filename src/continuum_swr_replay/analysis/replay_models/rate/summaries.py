@@ -56,7 +56,7 @@ value over the animals for each kind and for the difference between the
 kinds (:func:`summarize_estimands`, ``units.unit_summary``), and the spread
 over days (:func:`spread_over_days`). A coefficient is a linear functional of the
 fit's coefficients, mapped onto each record's coefficients by name
-(``terms.Design.contrast_on``, which refuses a contrast that reads a
+(``design.Design.contrast_on``, which refuses a contrast that reads a
 baseline), so its variance in a unit is exact: ``c' V c`` with ``V`` the
 fit's Bayesian covariance (``regression.contrasts``). Values of records of
 different units are refused. The estimates are on the log scale (a log rate
@@ -95,8 +95,10 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design
 
 from .. import series_form as sf
 from ..series_form import PAST_OUTCOME_COLUMNS

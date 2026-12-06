@@ -77,7 +77,7 @@ the rate series, per SD of its column over the unit's rows where it is read).
 The role levels are per recording day in an animal's fit (the lead's
 decision R1, 2026-11-27; :data:`PER_DAY`): the
 shared fitter copies each coded role level once for each day of a fit of
-several days (``regression.terms``, "Day copies"), each copy with the weak
+several days (``regression.design``, "Day copies"), each copy with the weak
 penalty; the curves and slopes stay shared in the animal. The animal's value
 is the plain mean of its active day copies, its variance from the full
 covariance (``Design.contrast_on``); a day copy without support is left out

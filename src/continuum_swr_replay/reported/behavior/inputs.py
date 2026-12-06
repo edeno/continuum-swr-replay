@@ -12,14 +12,12 @@ from continuum_swr_replay.paths import (
     rate_series_run_dir,
     series_heldout_dir,
 )
-from continuum_swr_replay.reported.values import (
-    rel,
-)
 from continuum_swr_replay.runs.fit_provenance import (
     check_fit_provenance,
     fit_provenance_path,
     recorded_input_paths,
 )
+from continuum_swr_replay.runs.io import rel
 
 
 @dataclass(frozen=True)

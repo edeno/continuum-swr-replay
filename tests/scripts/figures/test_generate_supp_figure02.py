@@ -15,7 +15,6 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence import heldout_runs
-from continuum_swr_replay.reported import inputs as stored_inputs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
     check_full_width,
@@ -876,7 +875,7 @@ def _patch_reading(monkeypatch, stored, seen, heldout=None, note=None):
         "read_heldout_restriction": lambda *args: heldout or _HeldoutRestriction(),
         "restriction_inputs_note": lambda folder, epochs: note,
     }.items():
-        monkeypatch.setattr(stored_inputs, name, value)
+        monkeypatch.setattr(heldout_runs, name, value)
     # the held-out tetrode run is read by its own reader: every column the
     # runner writes, the stored events' rows
     monkeypatch.setattr(

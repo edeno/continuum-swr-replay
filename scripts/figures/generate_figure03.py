@@ -151,6 +151,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
@@ -176,7 +177,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     read_summaries,
 )
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
-from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
@@ -251,7 +252,7 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
 
     In full, the event table and the speed folder must hold the epoch
     register's analyzed epochs and the speed run must be current
-    (``reported.inputs.output_staleness``, as the events summary checks it);
+    (``cohort_selection.output_staleness``, as the events summary checks it);
     a draft reads the events of those epochs and their speed files only, and
     keeps why the run is stale, if it is.
     """

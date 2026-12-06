@@ -77,6 +77,15 @@ MOVED: dict[tuple[str, str], tuple[str, str]] = {
         "continuum_swr_replay.analysis.replay_models.content.content_series",
         "ContentSeriesFit",
     ): ("continuum_swr_replay.analysis.replay_models.content.fit", "ContentSeriesFit"),
+    # the shared fitter's terms split into the term specifications (terms) and
+    # the design they build (design) (2026-12-06)
+    **{
+        ("continuum_swr_replay.analysis.regression.terms", name): (
+            "continuum_swr_replay.analysis.regression.design",
+            name,
+        )
+        for name in ("Design", "DesignTerm", "Standardization", "_Built")
+    },
     # the mPFC series' mpfc_series.py split into models, design, fit and
     # readings (2026-12-06)
     ("continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series", "MpfcModel"): (

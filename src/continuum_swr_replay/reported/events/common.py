@@ -10,21 +10,16 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
 )
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR
-from continuum_swr_replay.reported.inputs import EventsInputs, output_staleness
-from continuum_swr_replay.reported.values import (
-    Summary,
-    Tags,
-    Value,
-    file_record,
-    over,
-    pend,
-    rel,
-)
+from continuum_swr_replay.paths import ROOT_DIR, EventsInputs
+from continuum_swr_replay.reported.values import Summary, Tags, Value, over, pend
+from continuum_swr_replay.runs.io import file_record, rel
 
 TAGS = {
     "decoding_error": Tags(("2a.1",)),

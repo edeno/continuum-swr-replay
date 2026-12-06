@@ -20,6 +20,9 @@ from collections.abc import Mapping
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.influence import (
     fit_penalty,
     group_influence,
@@ -27,7 +30,6 @@ from continuum_swr_replay.analysis.regression.influence import (
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Likelihood
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design
 
 from .series_form import ARRIVAL, LEAVING, UNIT
 

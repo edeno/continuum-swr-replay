@@ -67,12 +67,14 @@ import scipy.linalg
 from threadpoolctl import threadpool_limits
 
 from .constants import NEWTON_DECREMENT_TOL
+from .design import (
+    Design,
+)
 from .likelihoods import Gaussian, GroupedSoftmax, Likelihood
 from .padding import pad_values
 from .record import FitRecord, PenaltySet
 from .reml import assemble_penalty
 from .runtime import float64_kernel, in_float64
-from .terms import Design
 
 __all__ = [
     "NOT_IDENTIFIED_TOL",

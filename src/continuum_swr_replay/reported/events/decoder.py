@@ -19,14 +19,8 @@ from continuum_swr_replay.reported.events.common import (
     animal_range_values,
 )
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, rel
 
 #: The ten equal Local-probability bins of the calibration curve, in order.
 CALIBRATION_BINS = (

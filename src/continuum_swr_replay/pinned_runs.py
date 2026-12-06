@@ -81,7 +81,7 @@ EVENT_FEATURES_RUN = "e2331f976fd1"
 Made by ``scripts/detector_comparison/run_event_features.py`` on the inventory
 comparison run ``e2331f976fd1`` and the memoryless run
 ``e2331f976fd1-seed20260922`` (the 5 ms step, its own running-only encoding
-model). The events summary's inputs (``reported/inputs.py``) and
+model). The events summary's inputs (``paths.EventsInputs``) and
 ``scripts/figures/generate_figure02.py`` read it."""
 
 STATE_SPACE_FEATURES_RUN = "30cf1cc432e9"

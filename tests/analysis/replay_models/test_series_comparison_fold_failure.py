@@ -18,12 +18,14 @@ import json
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.design import (
+    ColumnsTooSmall,
+)
 from continuum_swr_replay.analysis.regression.sessions import (
     DesignNotIdentified,
     NumericalFitFailure,
     UnitFitRefused,
 )
-from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (

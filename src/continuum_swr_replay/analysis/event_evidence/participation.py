@@ -19,16 +19,22 @@ poke-out, ``arrival <= t < departure``). Windows are drawn as
 of every valid start per length). Every event gets one by the same rule,
 wherever the event itself starts; an event longer than any stretch of Local
 rest inside one visit of its epoch has no control.
+
+The stored participation run is current when its controls are Local rest inside
+the current well visits (:func:`participation_staleness`).
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 
 import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    subset_staleness,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     Seed,
     keyed_rng,
@@ -37,6 +43,7 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
 from continuum_swr_replay.analysis.shared_statistics import animal_session_values
 from continuum_swr_replay.intervals import sample_step
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
+from continuum_swr_replay.session_cache import session_cache_staleness
 
 MARGIN_S = 0.1
 """Local rest keeps this far (s) from every SWR and non-local event."""
@@ -336,3 +343,18 @@ def participation_differences(statistics: pd.DataFrame) -> pd.DataFrame:
         row["n_animals"] = len(above)
         rows[group] = row
     return pd.DataFrame.from_dict(rows, orient="index").rename_axis("group")
+
+
+def participation_staleness(
+    manifest: dict, epoch_ids: Iterable[str], what: str
+) -> str | None:
+    """Why the participation run's controls are not Local rest inside the
+    current well visits, or None: its settings record no subset or another
+    (``cohort_selection.subset_staleness``; the run records the subset in its
+    settings), or it read other visits than the current session cache's
+    (``session_cache.session_cache_staleness``)."""
+    notes = (
+        subset_staleness(manifest.get("settings", {}), what),
+        session_cache_staleness(manifest, epoch_ids, what),
+    )
+    return "; ".join(note for note in notes if note) or None

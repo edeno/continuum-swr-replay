@@ -26,6 +26,9 @@ from continuum_swr_replay.analysis.event_evidence import (
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
     read_tetrode_holdout,
 )
+from continuum_swr_replay.analysis.event_evidence.participation import (
+    participation_staleness,
+)
 from continuum_swr_replay.analysis.event_properties import (
     event_statistics,
     low_rate_places,
@@ -50,21 +53,16 @@ from continuum_swr_replay.reported.events.common import (
     interval_and_animals_positive,
     per_spike_interval,
 )
-from continuum_swr_replay.reported.inputs import (
-    input_staleness,
-    participation_staleness,
-)
-from continuum_swr_replay.reported.values import (
-    Value,
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import (
     file_record,
     files_record,
-    over,
-    pend,
+    files_sha256,
+    ok_table_paths,
+    read_complete_run,
     rel,
-    value_factory,
 )
-from continuum_swr_replay.runs.io import files_sha256, ok_table_paths, read_complete_run
-from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.runs.staleness import input_staleness, read_output_manifest
 
 
 class ParticipationReads(NamedTuple):
