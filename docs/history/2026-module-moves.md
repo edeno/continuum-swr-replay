@@ -1599,3 +1599,4 @@ or `tests/`. Branch `one-definition`.
 | the literal 4.0 of `speed_threshold` in `analysis/detection/swr_detectors.DETECTOR_SETTINGS` (four detectors) and `CAREY_SETTINGS` | `parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`, whose docstring now defines running (speed at or above it; a missing speed neither) |
 | `1 / SAMPLING_FREQUENCY` written by hand in `analysis/event_definition/classified_table.py`, `analysis/event_properties/triggered_analysis.py` and `scripts/event_properties/measure_event_speed.py` | `parameters.DECODE_SAMPLE_S` (the same float) |
 | `reported/behavior/rate.FIRST_SECOND`, `visualization/content_series_panels.FEW_EVENTS_S` | `analysis/replay_models/series_form.FIRST_SECOND` |
+| `analysis/detection/artifacts/features.MADN_FACTOR`, `analysis/detection/ripple_tetrodes.MADN_SCALE`, the literal 1.4826 of `analysis/event_properties/class_or_continuum.robust_sd` | `analysis/shared_statistics.MAD_TO_SD` |

@@ -42,6 +42,9 @@
   -> animal, the mean over animals of each animal's mean over its sessions, and
   its standard error over animals.
 
+- :data:`MAD_TO_SD`: the factor that makes a median absolute deviation an
+  estimate of a normal SD.
+
 A signed-rank p over sessions treats the sessions as independent, which
 sessions of one animal are not: it describes consistency across sessions and is
 not a test on the animals.
@@ -58,6 +61,10 @@ import pandas as pd
 from numpy.typing import ArrayLike, NDArray
 from scipy.stats import t as student_t
 from scipy.stats import wilcoxon
+
+MAD_TO_SD = 1.4826
+"""The median absolute deviation times this estimates a normal SD (1 / the
+normal's 0.75 quantile, rounded as the project's robust units use it)."""
 
 MIN_SIGNED_RANK_DIFFERENCES = 6
 """The fewest non-zero differences a signed-rank p is computed for.

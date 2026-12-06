@@ -17,10 +17,11 @@ from numpy.typing import NDArray
 from scipy.ndimage import binary_dilation, median_filter
 from scipy.spatial import cKDTree
 
+from continuum_swr_replay.analysis.shared_statistics import MAD_TO_SD
+
 __all__ = [
     "J5_REACH",
     "L20_REACH",
-    "MADN_FACTOR",
     "SPIKE_LINE_COLUMNS",
     "channel_specificity",
     "level_jump",
@@ -36,8 +37,6 @@ __all__ = [
     "window_valid",
 ]
 
-MADN_FACTOR = 1.4826
-"""MAD x 1.4826 estimates a normal SD: the robust unit of every LFP threshold."""
 
 SCALE_FLOOR = 1e-6
 """Smallest robust scale divided by, so a flat channel gives 0, not NaN
@@ -75,7 +74,7 @@ def robust_scale(
     """
     data = values if valid is None or bool(np.all(valid)) else values[valid]
     center = np.median(data, axis=0)
-    scale: NDArray[np.floating] = MADN_FACTOR * np.median(np.abs(data - center), axis=0)
+    scale: NDArray[np.floating] = MAD_TO_SD * np.median(np.abs(data - center), axis=0)
     return scale
 
 

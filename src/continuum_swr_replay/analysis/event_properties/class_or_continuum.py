@@ -64,6 +64,7 @@ from sklearn.model_selection import GroupKFold
 from sklearn.preprocessing import SplineTransformer
 
 from continuum_swr_replay.analysis.detection.swr_detectors import DETECTOR_SETTINGS
+from continuum_swr_replay.analysis.shared_statistics import MAD_TO_SD
 from continuum_swr_replay.intervals import contiguous_true_runs
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
 
@@ -765,8 +766,9 @@ def _by_animal_and_pooled(events: pd.DataFrame):
 
 
 def robust_sd(x: NDArray) -> float:
-    """1.4826 times the median absolute deviation from the median."""
-    return float(1.4826 * np.median(np.abs(x - np.median(x))))
+    """``shared_statistics.MAD_TO_SD`` (1.4826) times the median absolute
+    deviation from the median."""
+    return float(MAD_TO_SD * np.median(np.abs(x - np.median(x))))
 
 
 def distribution_table(events: pd.DataFrame) -> pd.DataFrame:

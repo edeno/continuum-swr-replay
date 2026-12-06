@@ -39,6 +39,7 @@ from numpy.typing import NDArray
 from scipy.ndimage import gaussian_filter1d
 from scipy.signal import hilbert
 
+from continuum_swr_replay.analysis.shared_statistics import MAD_TO_SD
 from continuum_swr_replay.parameters import DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC
 
 __all__ = [
@@ -79,9 +80,6 @@ MAXIMUM_DROPPED_FRACTION = Fraction(1, 3)
 """The epoch fails when the rule would drop more than this share of its
 tetrodes: CA1 itself would then be in question, not a few tetrodes. Exact, so
 a third of 9 tetrodes (3) is allowed."""
-
-MADN_SCALE = 1.4826
-"""MAD to normal-consistent SD."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -259,7 +257,7 @@ def select_ripple_tetrodes(
         for column in range(n_tetrodes):
             values = envelope[finite, column]
             median = np.median(values)
-            madn = MADN_SCALE * np.median(np.abs(values - median))
+            madn = MAD_TO_SD * np.median(np.abs(values - median))
             envelope[:, column] -= median
             envelope[:, column] /= madn
     robust_z = envelope
