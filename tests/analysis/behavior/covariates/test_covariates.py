@@ -21,7 +21,6 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     value_uncertainty,
 )
 from continuum_swr_replay.analysis.event_tables import _common as table_common
-from continuum_swr_replay.tables import event_ids
 from continuum_swr_replay.tables.covariate_registry import (
     stamp_covariate_schema,
 )
@@ -46,7 +45,6 @@ CONTEXT_NAMES = [
     "add_trial_context",
     "behavioral_location_from_port_experiences",
     "summarize_behavioral_location",
-    "trial_context_at_times",
 ]
 
 CLOCK_NAMES = ["trial_arrival_times", "trial_outcome_times"]
@@ -331,38 +329,6 @@ def test_uncertainty_block_rejects_invalid_beta_variance():
 
     with pytest.raises(ValueError, match=r"\[0, 0.25\]"):
         covariates.attach_arm_uncertainty(np.array([0]), np.array([111]), cont)
-
-
-def test_value_block_plain_key_populates_suffixed_key_misses():
-    """Regression for the contfrag join-key bug: the contingency is keyed by the
-    plain hash_stop_id(animal,day,epoch,stop_idx); joining on ContFrag's own
-    brain_area/event_source-suffixed stop_id matches nothing (all-NaN). This locks
-    the builder's choice to recompute the plain key."""
-    animal, day, epoch = "x", 1, "02_r1"
-    stop_idx = np.array([0, 0])
-    arm = np.array([0, 6])  # one leaf, one trunk
-    plain = event_ids.hash_stop_id(
-        np.array([animal, animal]),
-        np.array([day, day]),
-        np.array([epoch, epoch]),
-        stop_idx,
-    )
-    suffixed = event_ids.hash_stop_id(
-        np.array([animal, animal]),
-        np.array([day, day]),
-        np.array([epoch, epoch]),
-        stop_idx,
-        brain_area="HPC",
-        event_source="SWR",
-    )
-    assert plain[0] != suffixed[0]  # the two keyings genuinely differ
-    cont = _toy_contingency(int(plain[0]))
-    # plain key -> leaf populated, trunk 0.0
-    p_plain, _ = covariates.attach_contingency_value_block(arm, plain, cont)
-    assert not np.isnan(p_plain[0]) and p_plain[1] == 0.0
-    # suffixed key (the bug) -> no match -> all NaN
-    p_suf, _ = covariates.attach_contingency_value_block(arm, suffixed, cont)
-    assert np.isnan(p_suf).all()
 
 
 def _single_arm_trials(n_trials: int, rewarded_indices: set[int]) -> pd.DataFrame:

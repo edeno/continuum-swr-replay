@@ -2,7 +2,7 @@
 """Write the shared regression fitter's reference outputs, the fixtures its tests
 compare it with.
 
-Runs every case of ``src/continuum_swr_replay/analysis/regression/reference_cases.py`` (each builds its
+Runs every case of ``src/continuum_swr_replay/analysis/regression/validation/reference_cases.py`` (each builds its
 inputs from a fixed seed and runs one public entry of
 ``continuum_swr_replay.analysis.regression``) and writes one file per group,
 ``tests/analysis/regression/data/numpy_reference/<group>.json``: the commit the
@@ -42,7 +42,7 @@ from pathlib import Path
 import numpy as np
 import scipy
 
-from continuum_swr_replay.analysis.regression import (
+from continuum_swr_replay.analysis.regression.validation import (
     reference_cases as reference,
 )
 from continuum_swr_replay.runs.provenance import git_commit, git_dirty

@@ -37,7 +37,7 @@ reason; or changed, with the commit) and do not delete the entry.
 | D8 | same function | A candidate whose pieces' dispersion is missing is "not above the threshold", so a replay call with an outside window counts as decided by it. | Whether to refuse. | No candidate has a missing value. Open. |
 | D9 | `sweep_statistics.py`: `sweep_pooled_timing_statistics`, `sweep_timing_exceedance` | The timing errors are in milliseconds, as the sweep summary stores them; durations elsewhere are in seconds. | Whether to return seconds. | Open. (`sweep_timing_statistics`, which this entry named, was removed 2026-11-17.) |
 | D10 | `tests/reported/test_reported_detection_values.py` | The test rebuilds the values from the committed sweep files and compares them with the committed summary, so the two must be regenerated together. It allows the last-digit difference between machines (A1). | Nothing; stated so that a failure after regenerating one of them is understood. | Kept. |
-| D11 | `.../memoryless_sequence/detect.py`: `_is_above` | The detector's comparison is a private name used from `event_table.py` and `detector_comparison/selection.py`. | Make it public. | Open. |
+| D11 | `.../memoryless_sequence/detect.py`: `is_above` | The detector's comparison is a private name used from `event_table.py` and `detector_comparison/selection.py`. | Make it public. | Done: `is_above`. |
 | D12 | `reported/detection.py` | Some descriptions type quantities that are tied to measure names or to the figure script ("20 Hz", "120 and 200 ms parts", "80 ms replay", "within 15 cm"). | Format them from the data where a value holds them. | Open. |
 
 ## Events summary

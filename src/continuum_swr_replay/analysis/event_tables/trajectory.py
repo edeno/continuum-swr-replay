@@ -20,7 +20,7 @@ from ...data_loaders.constants import TRACK_SEGMENT_TO_PATCH, TRUNK_ARMS
 from ...parameters import DEFAULT_NON_LOCAL_THRESHOLD
 from ..behavior.covariates.spatial import arm_adjacency, path_continuity
 from ..decode_quality.posterior_analysis import map_estimate_to_map_nodes
-from .summaries import _group_by_event
+from .summaries import group_by_event
 
 RollupResult = tuple[np.ndarray, dict[str, np.ndarray]]
 
@@ -58,7 +58,7 @@ SHARED_TRAJECTORY_COLUMNS: tuple[str, ...] = (
     "remote_fraction",
     "ab_slope_cm_s",
     "is_outbound",
-    # uncertainty_extra
+    # decode uncertainty
     "hpd_coverage_cm",
     "multimodal_fraction",
     # path_continuity
@@ -84,7 +84,7 @@ NONLOCAL_ONLY_COLUMNS: tuple[str, ...] = (
 
 #: non-state, non-signal data_over_time columns the rollup families read
 #: directly (``decoded_arm`` / ``track_segment_id`` are added by the table
-#: builder's ``_prepare_dot`` before the rollups run).
+#: builder's ``prepare_dot`` before the rollups run).
 _REQUIRED_DOT_COLUMNS: tuple[str, ...] = (
     "map_estimate",
     "step_distance",
@@ -146,7 +146,7 @@ def brain_state_means(
     state_probs : dict[str, np.ndarray]
         Per-timebin state posteriors to average, keyed by output column name
         (e.g. ``local_prob_mean`` -> ``Local_prob`` column). The Non-Local
-        table passes all four states; ContFrag passes Continuous/Fragmented.
+        table passes all four states.
     extra_means : dict[str, np.ndarray]
         Other per-timebin signals to average per event, keyed by output column
         name (e.g. ``ripple_power``, ``ripple_power_z``, ``mua_rate`` ...).
@@ -158,7 +158,7 @@ def brain_state_means(
         threshold) and ``nospike_fraction`` when a ``nospike_prob_mean`` state
         is supplied.
     """
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
 
     def _mean(values: np.ndarray) -> np.ndarray:
         # NaN-aware per-event mean: a raw LFP/MUA signal can carry NaN where a
@@ -173,8 +173,7 @@ def brain_state_means(
 
     out = {col: _mean(v) for col, v in {**state_probs, **extra_means}.items()}
 
-    # ``nonlocal_fraction`` only applies to the 4-state Non-Local model;
-    # the 2-state ContFrag model has no ``w_t`` (both states are non-local).
+    # ``nonlocal_fraction`` needs ``w_t``, the Non-Local model's per-bin probability.
     if nonlocal_prob is not None:
         out["nonlocal_fraction"] = _mean(
             np.asarray(nonlocal_prob, float) > non_local_threshold
@@ -239,7 +238,7 @@ def ahead_behind_summary(
 
 def _hpd_coverage_mean(event_id: np.ndarray, hpd: np.ndarray) -> np.ndarray:
     """Per-event mean of the per-timebin spatial HPD coverage (NaN-aware)."""
-    unique, inv, n_events = _group_by_event(event_id)
+    unique, inv, n_events = group_by_event(event_id)
     hpd = np.asarray(hpd, dtype=float)
     valid = np.isfinite(hpd)
     num = np.bincount(inv[valid], weights=hpd[valid], minlength=n_events)
@@ -342,43 +341,6 @@ def _count_ab_reversals(ahead_behind: np.ndarray, delta: float) -> int:
     return n_reversals
 
 
-def uncertainty_extra(
-    *,
-    event_id: np.ndarray,
-    hpd: np.ndarray,
-    arm_posterior: np.ndarray,
-    arm_adjacency: dict[int, set[int]],
-    coverage: float = 0.95,
-) -> RollupResult:
-    """Per-event decode-uncertainty extras.
-
-    Columns:
-
-    - ``hpd_coverage_cm`` — per-event mean of the per-timebin spatial HPD
-      coverage column (cm) already in ``data_over_time``.
-    - ``multimodal_fraction`` — fraction of in-event timebins whose ``coverage``
-      HPD arm set spans **more than one connected component** on the track graph
-      (threshold-free in the sense that adjacency is binary track topology). A
-      contiguous chain of arms is one component (unimodal).
-
-    Parameters
-    ----------
-    arm_posterior : np.ndarray, shape (T, n_arms)
-        Arm-marginal posterior (rows sum to 1); columns ordered by arm id.
-    arm_adjacency : dict[int, set[int]]
-        Arm -> set of graph-adjacent arms, from ``spatial.arm_adjacency``.
-    """
-    return _group_by_event(event_id)[0], {
-        "hpd_coverage_cm": _hpd_coverage_mean(event_id, hpd),
-        "multimodal_fraction": _multimodal_fraction(
-            event_id=event_id,
-            arm_posterior=arm_posterior,
-            arm_adjacency=arm_adjacency,
-            coverage=coverage,
-        ),
-    }
-
-
 def _multimodal_fraction(
     *,
     event_id: np.ndarray,
@@ -388,7 +350,7 @@ def _multimodal_fraction(
 ) -> np.ndarray:
     """Per-event fraction of timebins whose HPD arm set spans >1 component.
 
-    Split out from :func:`uncertainty_extra` because it is the *only* rollup
+    Split out from the other uncertainty rollup because it is the *only* rollup
     that needs the arm posterior -- ``hpd_coverage_cm`` reads the per-bin
     ``hpd`` column alone. Keeping them fused forced every caller without a
     posterior into a parallel branch that recomputed ``hpd_coverage_cm``.
@@ -397,7 +359,7 @@ def _multimodal_fraction(
         get_highest_posterior_threshold,
     )
 
-    _, inv, n_events = _group_by_event(event_id)
+    _, inv, n_events = group_by_event(event_id)
     arm_posterior = np.asarray(arm_posterior, dtype=float)
     arm_da = xr.DataArray(
         arm_posterior,
@@ -610,8 +572,8 @@ def compute_trajectory_rollups(
     """Orchestrate all trajectory rollups into one ``{column: per_event_array}``.
 
     Shared by both event-table builders. The truly-shared families
-    (``trajectory_dynamics``, ``ahead_behind_summary``, ``uncertainty_extra``,
-    ``path_continuity``, neural-signal means, continuous/fragmented state means)
+    (``trajectory_dynamics``, ``ahead_behind_summary``, the decode-uncertainty
+    rollups, ``path_continuity``, neural-signal means, continuous/fragmented state means)
     produce :data:`SHARED_TRAJECTORY_COLUMNS` identically across scenarios; the
     extra state means / fractions in :data:`NONLOCAL_ONLY_COLUMNS` are emitted
     only when ``state_prob_cols`` includes the 4-state model's columns. All
@@ -627,8 +589,8 @@ def compute_trajectory_rollups(
     continuous_col, fragmented_col : str
         ``nl`` columns for the continuous / fragmented state probability.
     nonlocal_prob : np.ndarray | None
-        Per-bin ``w_t`` for ``nonlocal_fraction`` (Non-Local only; ``None``
-        for ContFrag).
+        Per-bin ``w_t`` for ``nonlocal_fraction`` (``None`` when the
+        caller has none).
     arm_posterior : np.ndarray | None
         Arm-marginal posterior for ``multimodal_fraction``; when ``None`` the
         HPD-set-based columns are ``NaN``.
@@ -693,7 +655,7 @@ def compute_trajectory_rollups(
         stacked = np.column_stack([col(c) for c in names])
         modal = np.asarray(names)[np.argmax(stacked, axis=1)]
         is_nospike = (modal == state_prob_cols["nospike_prob_mean"]).astype(float)
-        unique, inv, n_events = _group_by_event(event_id)
+        unique, inv, n_events = group_by_event(event_id)
         counts = np.bincount(inv, minlength=n_events).astype(float)
         out["nospike_fraction"] = (
             np.bincount(inv, weights=is_nospike, minlength=n_events) / counts

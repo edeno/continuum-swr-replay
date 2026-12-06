@@ -1,7 +1,7 @@
 # NumPy reference outputs of the shared fitter
 
 The outputs of the shared regression fitter (`src/continuum_swr_replay/analysis/regression/`)
-on the cases of `src/continuum_swr_replay/analysis/regression/reference_cases.py`, one JSON file per group
+on the cases of `src/continuum_swr_replay/analysis/regression/validation/reference_cases.py`, one JSON file per group
 (`newton`, `reml`, `refit`, `select`, `sessions`, `calibration`; the module docstring lists
 what each covers). Each case builds its inputs from a fixed seed, so only the outputs are
 stored. Each file names the commit that made it, the command, the versions of Python, NumPy
@@ -86,7 +86,7 @@ Two kinds of output did not reproduce across those kernels, and are not stored:
 - The search's step along negative curvature (`_Curvature.downhill_probes`): it needs the
   search to stop within about 1e-4 of a maximum or a saddle of the score, which Newton on
   the absolute eigenvalues moves away from; no simulated set of sessions tried reached it.
-  `tests/analysis/regression/test_reml.py` reaches it with a made-up score.
+  `tests/analysis/regression/test_penalty_search.py` reaches it with a made-up score.
 
 ## Cases whose stopping decision is close to its tolerance
 

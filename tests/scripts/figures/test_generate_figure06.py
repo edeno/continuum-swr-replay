@@ -16,9 +16,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
+    models as content_models,
 )
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization.publication_style import (
@@ -41,7 +41,7 @@ from tests.support._rate_series_summaries import (
 
 @pytest.fixture(scope="module")
 def tables():
-    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    from continuum_swr_replay.analysis.replay_models.rate.comparison import (
         heldout_tables,
     )
 
@@ -189,8 +189,8 @@ def test_d_draws_the_previous_events_model(drawn, tables):
     """d: ``joint:prev``'s odds for the previous event's arm, same kind and
     other kind, on one odds axis labeled once."""
     for name, estimand in (
-        ("previous_same", cs.PREV_SELF),
-        ("previous_other", cs.PREV_OTHER),
+        ("previous_same", content_models.PREV_SELF),
+        ("previous_other", content_models.PREV_OTHER),
     ):
         ax = figure.panel_axes(drawn, name)
         assert_values(ax, tables[1], estimand, "per_raw_unit", figure.PREVIOUS_EVENT)
@@ -289,10 +289,14 @@ def test_main_reads_both_runs_and_records_what_it_read(
     )
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", rate.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_RUN", content.name)
-    monkeypatch.setattr(paths, "CONTENT_SERIES_HELDOUT", (content.name, "settings"))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", rate.name)
+    monkeypatch.setattr(pinned_runs, "CONTENT_SERIES_RUN", content.name)
+    monkeypatch.setattr(
+        pinned_runs, "CONTENT_SERIES_HELDOUT", (content.name, "settings")
+    )
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
     assert (tmp_path / "out" / "figure06.png").is_file()

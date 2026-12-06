@@ -11,18 +11,20 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mst,
-)
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
 from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    simulation as sim,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    summaries as mst,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 
-H = ms.KERNEL_HALF_WIDTH_S
+H = mpfc_models.KERNEL_HALF_WIDTH_S
 FLAT = dict.fromkeys(("arrival", "rew", "reward_curve", "leaving", "well"), 0.0)
 
 
@@ -45,7 +47,7 @@ def test_matched_windows_keep_their_rules():
     rows = day.rows
     every = pd.concat(
         [
-            e.assign(_set=name, _start=e[ms.KernelTerm(name).start_column])
+            e.assign(_set=name, _start=e[mpfc_models.KernelTerm(name).start_column])
             for name, e in day.events.items()
         ]
     )
@@ -69,6 +71,68 @@ def test_matched_windows_keep_their_rules():
             lo = s[ok] - H
             hi = np.maximum(same["event_end_s"].to_numpy(dtype=float)[ok], s[ok] + H)
             assert not np.any((lo < w.window_end_s) & (hi > w.window_start_s))
+
+
+def _with_dropped(day: mr.DayRows) -> mr.DayRows:
+    """The day with one dropped event (in no event set) of 0.95 s in each
+    visit of 3 s, on the side of the visit away from its non-local event."""
+    rows, events = day.rows, day.events["E_nonlocal"]
+    out = []
+    for (epoch, visit), mine in rows.groupby(["epoch", sf.UNIT]):
+        arrival = mine["bin_start_s"].min()
+        event = events[(events["epoch"] == epoch) & (events[sf.UNIT] == visit)]
+        late = event["event_start_s"].min() > arrival + 1.5
+        start = arrival + (0.05 if late else 2.0)
+        out.append(
+            {
+                "animal": mine["animal"].iloc[0],
+                "session_date": mine["session_date"].iloc[0],
+                "epoch": epoch,
+                "start_time": start,
+                "end_time": start + 0.95,
+            }
+        )
+    return dataclasses.replace(day, dropped_windows=pd.DataFrame(out))
+
+
+def _overlapping_dropped(windows: pd.DataFrame, dropped: pd.DataFrame) -> int:
+    placed = windows[windows["why_no_window"] == ""]
+    n = 0
+    for w in placed.itertuples(index=False):
+        same = dropped[dropped["epoch"] == w.epoch]
+        n += bool(
+            np.any(
+                (same["start_time"] < w.window_end_s)
+                & (same["end_time"] > w.window_start_s)
+            )
+        )
+    return n
+
+
+def test_a_matched_window_never_overlaps_a_dropped_event():
+    """The events the analyzed-time rule dropped are in no event set; a
+    control window keeps clear of their spans too (the day's
+    ``dropped_windows``)."""
+    day = _with_dropped(_sparse_day(0))
+    found = pr.matched_windows(day, seed=3)
+    windows = found.windows
+    assert (windows["why_no_window"] == "").sum() > 0.5 * len(windows)
+    assert _overlapping_dropped(windows, day.dropped_windows) == 0
+    # given apart from the day, the same
+    given = pr.matched_windows(
+        dataclasses.replace(day, dropped_windows=None),
+        seed=3,
+        dropped_windows=day.dropped_windows,
+    )
+    pd.testing.assert_frame_equal(given.windows, windows)
+    # a day without dropped windows draws as before
+    plain = _sparse_day(0)
+    pd.testing.assert_frame_equal(
+        pr.matched_windows(plain, seed=3).windows,
+        pr.matched_windows(
+            plain, seed=3, dropped_windows=day.dropped_windows.iloc[:0]
+        ).windows,
+    )
 
 
 def test_matched_windows_are_seeded_and_reproducible():
@@ -189,15 +253,19 @@ def test_the_rates_around_events_by_hand():
         & (rates["side"] == "event")
     ]
     edges = np.concatenate(
-        [[-H], (ms.KERNEL_GRID_S[:-1] + ms.KERNEL_GRID_S[1:]) / 2, [H]]
+        [
+            [-H],
+            (mpfc_models.KERNEL_GRID_S[:-1] + mpfc_models.KERNEL_GRID_S[1:]) / 2,
+            [H],
+        ]
     )
     center = (day.rows["bin_start_s"] + day.rows["bin_end_s"]).to_numpy() / 2
     for cell in (0, 1):
-        spikes = np.zeros(ms.KERNEL_GRID_S.size)
-        pairs = np.zeros(ms.KERNEL_GRID_S.size)
-        n_events = np.zeros(ms.KERNEL_GRID_S.size)
+        spikes = np.zeros(mpfc_models.KERNEL_GRID_S.size)
+        pairs = np.zeros(mpfc_models.KERNEL_GRID_S.size)
+        n_events = np.zeros(mpfc_models.KERNEL_GRID_S.size)
         for t in day.events["E_swr"]["event_start_s"]:
-            seen = np.zeros(ms.KERNEL_GRID_S.size, dtype=bool)
+            seen = np.zeros(mpfc_models.KERNEL_GRID_S.size, dtype=bool)
             for j in range(len(center)):
                 lag = center[j] - t
                 if abs(lag) < H:
@@ -282,7 +350,7 @@ def test_the_plain_curves_reduce_over_cells():
     curves = pr.plain_curves(diff)
     by_day = mst.cell_curves_by_day(curves)
     mine = by_day[by_day["term"] == "difference_hz(E_swr; all; all events)"]
-    assert len(mine) == ms.KERNEL_GRID_S.size
+    assert len(mine) == mpfc_models.KERNEL_GRID_S.size
     assert (mine["n_cells"] + mine["n_cells_without_value"] == 2).all()
 
 

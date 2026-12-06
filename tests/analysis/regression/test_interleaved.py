@@ -17,17 +17,19 @@ from continuum_swr_replay.analysis.regression.interleaved import (
     _working_reml,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import make_data
 from continuum_swr_replay.analysis.regression.newton import NO_FINITE_MAXIMUM
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    PenaltySearchNotConverged,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
-    PenaltySearchNotConverged,
 )
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
 )
 from continuum_swr_replay.analysis.regression.runtime import COMPILE_LOG, in_float64
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
     agreement,
@@ -435,13 +437,16 @@ def test_the_kernels_compile_once_whatever_the_iterations(monkeypatch) -> None:
     loose = select_response_penalties(
         Poisson(), X, Y, offset, blocks, control=InterleavedControl(1e-4), **kwargs
     )
-    first = {k: COMPILE_LOG.count(k) for k in ("_pass", "_working_reml")}
+    first = {
+        k: COMPILE_LOG.count(k)
+        for k in ("coefficient_step_and_row_pass", "_working_reml")
+    }
     tight = select_response_penalties(
         Poisson(), X, Y, offset, blocks, control=InterleavedControl(1e-12), **kwargs
     )
 
     assert tight.interleaved.n_iterations > loose.interleaved.n_iterations
-    assert first == {"_pass": 1, "_working_reml": 1}
+    assert first == {"coefficient_step_and_row_pass": 1, "_working_reml": 1}
     assert {k: COMPILE_LOG.count(k) for k in first} == first
 
 

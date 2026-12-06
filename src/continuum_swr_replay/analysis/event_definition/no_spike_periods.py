@@ -7,7 +7,7 @@ does not test it.
 A period is found by the non-local events' rule applied to the No-Spike state's
 probability (``nonlocal_event_rule.detect_nonlocal_events``, which takes any
 state's probability): a run of samples with the probability strictly above
-:data:`NO_SPIKE_THRESHOLD` that lasts the events' minimum
+``parameters.DEFAULT_NON_LOCAL_THRESHOLD`` (0.8) that lasts the events' minimum
 (``parameters.NON_LOCAL_MINIMUM_DURATION_S``, 7 samples on the decode grid),
 during which the animal is immobile throughout. As the other events are, a period
 is kept only when it lies wholly outside excluded time (the decode frame's
@@ -37,10 +37,6 @@ from continuum_swr_replay.parameters import (
 NO_SPIKE_PROBABILITY = "No-Spike_prob"
 """The decode frame's column of the No-Spike state's probability."""
 
-NO_SPIKE_THRESHOLD = DEFAULT_NON_LOCAL_THRESHOLD
-"""The probability a period stays strictly above: the non-local events'
-threshold, 0.8, which the events summary's "No-Spike above 0.8" also uses."""
-
 FRAME_COLUMNS = (NO_SPIKE_PROBABILITY, "head_speed", "in_excluded_time")
 """The decode frame's columns :func:`no_spike_periods` reads."""
 
@@ -49,7 +45,7 @@ def no_spike_periods(
     frame: pd.DataFrame,
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
-    threshold: float = NO_SPIKE_THRESHOLD,
+    threshold: float = DEFAULT_NON_LOCAL_THRESHOLD,
 ) -> pd.DataFrame:
     """One epoch's No-Spike periods (the module's rule).
 
@@ -59,7 +55,7 @@ def no_spike_periods(
         One epoch's decode frame, indexed by time (s), with
         :data:`FRAME_COLUMNS`.
     arrival_times, departure_times : np.ndarray, shape (n_visits,)
-        The epoch's well visits (``prepare_data.well_visit_times``).
+        The epoch's well visits (``visit_intervals.well_visit_times``).
     threshold : float, optional
         The probability a period stays strictly above.
 

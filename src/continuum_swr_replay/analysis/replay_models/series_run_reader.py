@@ -7,8 +7,8 @@ Only a run read whole is read: :func:`read_summaries` refuses a table marked
 partial or missing a planned animal (:func:`check_complete`). The held-out
 comparison is read from the scores of a run's held-out stage
 (:func:`read_heldout_scores`, the rate family's, turned into gains by
-``rate_series_comparison.heldout_tables`` in
-``rate_series_comparison.read_rate_heldout``), refused when that run's fits
+``rate.comparison.heldout_tables`` in
+``rate.comparison.read_rate_heldout``), refused when that run's fits
 are not those of the run the other panels read (:func:`check_same_fits`), or
 from the stored gains of the stage (:func:`read_heldout`, the content
 family's). The family-specific readers are in the family's package, which may
@@ -127,7 +127,7 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     ----------
     heldout_dir : Path
         The stage's settings folder, ``<run>/heldout/<settings>``
-        (``paths.RATE_SERIES_HELDOUT``); its scores are
+        (``pinned_runs.RATE_SERIES_HELDOUT``); its scores are
         ``summary/scores.parquet`` (``assess_rate_series.py heldout_summary``).
 
     Returns
@@ -146,7 +146,7 @@ def read_heldout_scores(heldout_dir: Path) -> pd.DataFrame:
     if not path.is_file():
         raise FileNotFoundError(
             f"The held-out stage {Path(heldout_dir).name!r} has no held-out scores "
-            f"({path}); paths.RATE_SERIES_HELDOUT names the stage the figure reads."
+            f"({path}); pinned_runs.RATE_SERIES_HELDOUT names the stage the figure reads."
         )
     scores = pd.read_parquet(path)
     check_complete(scores, "scores")
@@ -298,7 +298,7 @@ def rates_record(rates_dir: Path | None, run_dir: Path, names: Sequence[str]) ->
     }
 
 
-#: The tables of the held-out gains (``rate_series_comparison.heldout_tables``,
+#: The tables of the held-out gains (``rate.comparison.heldout_tables``,
 #: :func:`read_heldout`).
 HELDOUT_GAINS, HELDOUT_SUMMARY = "heldout_gains", "heldout_gain_summary"
 

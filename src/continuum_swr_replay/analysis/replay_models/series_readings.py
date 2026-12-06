@@ -1,8 +1,8 @@
 """The readings both behavior model series share: each unit's curve with its
 bands, and every reading over the units.
 
-A fit of the rate series (``rate.visit_rate.VisitRateFit``) or of the content
-series (``content.content_series.ContentSeriesFit``) gives one record per unit
+A fit of the rate series (``rate.fit.VisitRateFit``) or of the content
+series (``content.fit.ContentSeriesFit``) gives one record per unit
 of the fit. Its tables are read here by one written contract
 (:data:`UNIT_KEY_COLUMNS`, :data:`CURVE_IDENTITY_COLUMNS` or
 :data:`VALUE_IDENTITY_COLUMNS`, :data:`POINT_COLUMNS`, :data:`VALUE_COLUMNS`,
@@ -11,7 +11,7 @@ and simultaneous band (:func:`unit_curve_rows`), each value over the units
 for each kind and their difference (:func:`summarize_estimands`), each curve
 over the animals (:func:`curve_over_animals`) and the spread over days
 (:func:`spread_over_days`). The families' own readings
-(``rate.visit_rate_statistics``, ``content.content_series_statistics``) make
+(``rate.summaries``, ``content.summaries``) make
 the unit tables; neither family imports the other.
 
 A value that cannot exist is NaN and has its reason in ``why_no_value``
@@ -34,6 +34,7 @@ from typing import Any, Protocol
 
 import numpy as np
 import pandas as pd
+from numpy.typing import ArrayLike
 from scipy.stats import norm
 from scipy.stats import t as student_t
 
@@ -46,8 +47,10 @@ from continuum_swr_replay.analysis.regression.contrasts import (
     coefficient_contrast,
     evaluate_contrast,
 )
+from continuum_swr_replay.analysis.regression.design import (
+    Design,
+)
 from continuum_swr_replay.analysis.regression.record import FitRecord
-from continuum_swr_replay.analysis.regression.terms import Design
 from continuum_swr_replay.analysis.regression.units import (
     summarize_units,
     without_value_column,
@@ -110,6 +113,7 @@ __all__ = [
     "FitOfASeries",
     "animals_without",
     "as_ratio",
+    "ratio_from_log",
     "cells_over_animals",
     "curve_contrast_units",
     "curve_name",
@@ -139,8 +143,8 @@ __all__ = [
 
 
 class FitOfASeries(Protocol):
-    """A fit of either series: ``rate.visit_rate.VisitRateFit`` or
-    ``content.content_series.ContentSeriesFit``."""
+    """A fit of either series: ``rate.fit.VisitRateFit`` or
+    ``content.fit.ContentSeriesFit``."""
 
     kind: str
     settings: VisitRateSettings
@@ -219,12 +223,12 @@ _HISTORY_MEASURES = (
 )
 
 #: The measures of the counts along a content series curve's axis
-#: (``content_series.axis_counts``): the events and the rows in each cell.
+#: (``content.design.axis_counts``): the events and the rows in each cell.
 _CONTENT_MEASURES = ("events", "rows")
 
 #: Every count column a curve table can have, each named in full: a measure
-#: of the axis in each state (``<measure>_<state>``: ``visit_rate.STATES``,
-#: and the past outcomes ``visit_rate.PAST_STATES`` of the lag axis), and the
+#: of the axis in each state (``<measure>_<state>``: ``series_form.STATES``,
+#: and the past outcomes ``series_form.PAST_STATES`` of the lag axis), and the
 #: history's measures. The readings over units sum these, and only these,
 #: over the units.
 COUNT_COLUMNS: tuple[str, ...] = tuple(
@@ -246,7 +250,7 @@ NO_ROW_OF_A_KIND = "no row of a kind"
 
 #: The count of units without a value for each reason, in each summary over
 #: units (:func:`summarize_estimands`, :func:`curve_over_animals`,
-#: :func:`spread_over_days`): reason (``visit_rate.NO_VALUE_REASONS`` and
+#: :func:`spread_over_days`): reason (``series_form.NO_VALUE_REASONS`` and
 #: :data:`NO_ROW_OF_A_KIND`) -> its column, ``n_without_value_<reason>``.
 NO_VALUE_COUNT_COLUMNS: dict[str, str] = {
     reason: without_value_column(reason)
@@ -606,7 +610,7 @@ def _fit_by(values: pd.DataFrame) -> FitBy:
 
 
 def reasons(table: pd.DataFrame) -> np.ndarray:
-    """Each row's reason for no value (``visit_rate.no_value_reason`` of its
+    """Each row's reason for no value (``series_form.no_value_reason`` of its
     ``why_no_value``; ``""`` for a row with a value).
 
     Returns
@@ -617,7 +621,7 @@ def reasons(table: pd.DataFrame) -> np.ndarray:
     ------
     ValueError
         If a row without a finite estimate has no reason, a row with one has
-        a reason, or a reason is not one of ``visit_rate.NO_VALUE_REASONS``.
+        a reason, or a reason is not one of ``series_form.NO_VALUE_REASONS``.
     """
     finite = np.isfinite(table["estimate"].to_numpy(dtype=float))
     why = table["why_no_value"].fillna("").astype(str)
@@ -784,7 +788,7 @@ def unit_curve_rows(
     a kept fit, whose design lacks a term of ``terms`` (the design terms
     ``C`` reads; of the series' term ``key``), or with a coefficient the
     curve uses left out, and ``why_no_value`` says which
-    (``visit_rate.NO_VALUE_REASONS``; empty where the point has a value).
+    (``series_form.NO_VALUE_REASONS``; empty where the point has a value).
     Beside each point, the curve's ``term`` (the last of ``terms``) and how
     its penalty was set (``penalty_set``, ``log_penalty``, ``at_boundary``:
     the record's ``log_penalty`` entry).
@@ -795,7 +799,7 @@ def unit_curve_rows(
 
     With ``active_copies``, an entry of ``C`` on a per-day level copied in an
     animal's fit reads the plain mean of its copies the fitter kept
-    (``terms.Design.contrast_on`` with the record's ``left_out``), as a role
+    (``design.Design.contrast_on`` with the record's ``left_out``), as a role
     level's value is read; by default every copy is read (a copy left out
     makes the curve NaN).
 
@@ -1231,10 +1235,17 @@ def spread_over_days(table: pd.DataFrame) -> pd.DataFrame:
     return out[[*columns, "day_min", "day_max"]].reset_index()
 
 
+def ratio_from_log(log_ratio: ArrayLike) -> np.ndarray:
+    """A value stored on the log scale (a log rate ratio or a log odds ratio),
+    or an array of them, as the ratio itself: ``exp`` of each."""
+    return np.exp(np.asarray(log_ratio, dtype=float))
+
+
 def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
     """A summary over the units stored on the log scale (a log rate ratio or
     a log odds ratio: ``estimate``, ``low``, ``high``) as the ratio itself:
-    ``exp`` of each. The bounds stay bounds, since ``exp`` is increasing.
+    ``exp`` of each (:func:`ratio_from_log`). The bounds stay bounds, since
+    ``exp`` is increasing.
 
     Parameters
     ----------
@@ -1247,7 +1258,9 @@ def as_ratio(summary: Mapping[str, float]) -> dict[str, float]:
     dict
         ``estimate``, ``low`` and ``high``, each ``exp`` of the stored one.
     """
-    return {k: float(np.exp(float(summary[k]))) for k in ("estimate", "low", "high")}
+    return {
+        k: float(ratio_from_log(float(summary[k]))) for k in ("estimate", "low", "high")
+    }
 
 
 def cells_over_animals(
@@ -1563,7 +1576,7 @@ def summaries(
 MIN_AT_RISK_S = 0.0
 
 #: The reward states of the observed rates and their columns' state
-#: (``visit_rate.STATES``): rewarded is a rewarded visit from its pump onset
+#: (``series_form.STATES``): rewarded is a rewarded visit from its pump onset
 #: on, unrewarded a visit with no reward (an omission); the time of a rewarded
 #: visit before its pump onset is its own state, reported and not drawn.
 OBSERVED_STATES: dict[str, str] = {

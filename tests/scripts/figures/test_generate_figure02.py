@@ -20,12 +20,14 @@ import pytest
 import xarray as xr
 from matplotlib.colors import to_rgba
 
+from continuum_swr_replay import paths
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
 )
 from continuum_swr_replay.analysis.event_definition import (
     analyzed_time,
 )
+from continuum_swr_replay.analysis.event_evidence import heldout_runs
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     animal_signal_shares,
     boundary_offset_distribution,
@@ -43,7 +45,6 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
 from continuum_swr_replay.data_loaders.epoch_register import (
     analyzed_animals,
 )
-from continuum_swr_replay.reported import inputs as stored_inputs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.tables.io import write_table
 from continuum_swr_replay.visualization import (
@@ -461,7 +462,7 @@ def test_the_record_names_each_input_with_its_digest(figure02, processed_data_ro
     a file with its sha256 and a folder with its manifest's."""
     from continuum_swr_replay.runs.io import sha256_file
 
-    inputs = stored_inputs.default_inputs()
+    inputs = paths.default_inputs()
     inputs.event_table.parent.mkdir(parents=True, exist_ok=True)
     inputs.event_table.write_bytes(b"a table")
     inputs.trigger_windows.mkdir(parents=True)
@@ -813,7 +814,7 @@ def test_an_event_table_that_is_not_the_frames_is_refused(figure02):
 
 def _write_event_table(events: pd.DataFrame) -> None:
     """``events`` as the canonical event table of the data root."""
-    path = stored_inputs.default_inputs().event_table
+    path = paths.default_inputs().event_table
     path.parent.mkdir(parents=True, exist_ok=True)
     write_table(analyzed_time.stamp_swr_source(events), path)
 
@@ -908,19 +909,19 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     every reader before the held-out tetrode run's stubbed, a held-out tetrode
     run held out in folds of whole trials, and a per-bin facts run made from
     the current session cache, all under the data root ``root``."""
-    from continuum_swr_replay.analysis.event_evidence import heldout_runs
-    from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.paths import (
         EVENT_BIN_FACTS_DIR,
         EVENT_TETRODE_HOLDOUT_DIR,
+        HELDOUT_EVENTS_NAME,
+        HELDOUT_TIME_SUMS_NAME,
     )
 
     inside = figure02_events().assign(event_id=range(8))
     outside = inside.iloc[[3]].assign(event_id=99, visit_context="track_leaf_arm")
     _write_event_table(pd.concat([inside, outside]))
     _stored_inputs(figure02, monkeypatch, {**FRAME_COUNTS, "non_swr": 6, "total": 9})
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", root / "cache")
-    entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
+    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")
     (root / EVENT_TETRODE_HOLDOUT_DIR).mkdir(parents=True)
@@ -931,7 +932,7 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     (root / EVENT_BIN_FACTS_DIR / "manifest.json").write_text(
         json.dumps(
             {
-                "inputs": {"session_cache": prepare_data.session_cache_record(["e"])},
+                "inputs": {"session_cache": session_cache.session_cache_record(["e"])},
                 "epochs": {"e": {"status": "ok"}},
             }
         )
@@ -940,16 +941,13 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
     # the held-out event run is read by the shared reader, the held-out
     # tetrode run (with every column the runner writes) by its own
     rows = pd.DataFrame({"event_id": [*range(8), 99]})
-    monkeypatch.setattr(
-        stored_inputs,
-        "read_complete_run",
-        lambda *args, **kwargs: rows.assign(starts_in_well_visit=1),
-    )
-    monkeypatch.setattr(
-        heldout_runs,
-        "read_complete_run",
-        lambda *args, **kwargs: run_table(event_id=[*range(8), 99]),
-    )
+
+    def read_complete_run(folder, name, *args, **kwargs):
+        if name in (HELDOUT_EVENTS_NAME, HELDOUT_TIME_SUMS_NAME):
+            return rows.assign(starts_in_well_visit=1)
+        return run_table(event_id=[*range(8), 99])
+
+    monkeypatch.setattr(heldout_runs, "read_complete_run", read_complete_run)
     for name, value in {
         "parse_nwb_filename": lambda name: ("a", "d1"),
         "example_windows": lambda *args: {},
@@ -965,7 +963,7 @@ def _one_event_outside(figure02, root: Path, monkeypatch):
         "check_visit_context_starts": lambda table, visits: None,
     }.items():
         monkeypatch.setattr(figure02, name, value)
-    monkeypatch.setattr(stored_inputs, "restriction_inputs_note", lambda *args: None)
+    monkeypatch.setattr(heldout_runs, "restriction_inputs_note", lambda *args: None)
 
 
 def _heldout_events_run(
@@ -1092,7 +1090,7 @@ def test_a_restriction_run_off_the_current_decodes_or_swr_source_is_refused(
     def refuse(*args):
         raise AssertionError("panel k was drawn from other decodes")
 
-    monkeypatch.setattr(stored_inputs, "restriction_inputs_note", note)
+    monkeypatch.setattr(heldout_runs, "restriction_inputs_note", note)
     monkeypatch.setattr(figure02, "restriction_figure_statistics", refuse)
     with pytest.raises(ValueError) as refused:
         figure02.read_inputs(epoch_name="e1")
@@ -1116,10 +1114,13 @@ def test_the_heldout_events_that_start_inside_a_visit_are_read(
         {"heldout_event_id": range(5), "starts_in_well_visit": [1, 0, 1, 1, 0]}
     ).astype({"starts_in_well_visit": bool})
     read = {"heldout_events": heldout, "heldout_time_sums": pd.DataFrame(range(9))}
+    read_other = heldout_runs.read_complete_run
     monkeypatch.setattr(
-        stored_inputs,
+        heldout_runs,
         "read_complete_run",
-        lambda folder, name, epochs, draft=False: read[name],
+        lambda folder, name, epochs, draft=False: (
+            read[name] if name in read else read_other(folder, name, epochs)
+        ),
     )
     seen = []
 
@@ -1237,7 +1238,7 @@ def test_a_participation_run_the_summary_marks_pending_is_refused(
     from continuum_swr_replay.runs.io import sha256_file
 
     _write_event_table(figure02_events())
-    inputs = stored_inputs.default_inputs()
+    inputs = paths.default_inputs()
     current = {"event_table": {"sha256": sha256_file(inputs.event_table)}}
     folder = processed_data_root / EVENT_PARTICIPATION_DIR
     folder.mkdir()

@@ -14,11 +14,11 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models.rate import (
-    visit_rate as vr,
+    models as rate_models,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     heldout_tables,
 )
 from continuum_swr_replay.visualization.palettes import COLORS
@@ -57,7 +57,7 @@ def _variant_gains(scores):
 
 def _without_variants(scores):
     """The scores of a run made before 2026-12-03: no variant was fitted."""
-    return scores[~scores["model"].isin(vr.VARIANTS)]
+    return scores[~scores["model"].isin(rate_models.VARIANTS)]
 
 
 @pytest.fixture(scope="module")
@@ -166,7 +166,9 @@ def test_the_arrival_panel_draws_the_models_time_course(drawn, tables):
     """Panel b: the time course of a visit (main panel b before D51)."""
     ax = figure.panel_axes(drawn, "arrival")
     for kind in ("SWR", "No SWR"):
-        assert_curve(ax, tables, "clock_curves", "point", kind, term=vr.ARRIVAL_TERM)
+        assert_curve(
+            ax, tables, "clock_curves", "point", kind, term=rate_models.ARRIVAL_TERM
+        )
     assert ax.get_title() == "Time course of a visit\n(model)"
 
 
@@ -206,7 +208,11 @@ def test_the_wells_panel_draws_each_animals_well_levels(drawn, tables):
 
 def test_the_value_panel_draws_the_value_only_model(drawn, tables):
     assert_values(
-        figure.panel_axes(drawn, "value"), tables, vr.VALUE, "per_visit_sd", "Q-value"
+        figure.panel_axes(drawn, "value"),
+        tables,
+        rate_models.VALUE,
+        "per_visit_sd",
+        "Q-value",
     )
 
 
@@ -214,9 +220,9 @@ def test_the_uncertainty_panel_draws_the_joint_model_with_it(drawn, tables):
     """e: the uncertainty slope of ``joint:unc`` (the uncertainty left the
     joint model, the lead's decision of 2026-12-03), titled so."""
     ax = figure.panel_axes(drawn, "uncertainty")
-    assert_values(ax, tables, vr.UNCERTAINTY, "per_visit_sd", "joint:unc")
+    assert_values(ax, tables, rate_models.UNCERTAINTY, "per_visit_sd", "joint:unc")
     assert ax.get_title() == "Uncertainty\n(joint model with it)"
-    assert "joint:unc" in vr.VARIANTS
+    assert "joint:unc" in rate_models.VARIANTS
 
 
 def _held_out_labels(ax):
@@ -227,7 +233,9 @@ def test_the_heldout_panel_draws_each_variant_against_joint(drawn, tables):
     """i: for each variant, No SWR then SWR, a dot per animal at its gain and
     the mean over the animals from ``low`` to ``high``, on Figure 4j's axis."""
     ax = figure.panel_axes(drawn, "heldout")
-    assert [c for _, c in VARIANTS] == [f"{name} against joint" for name in vr.VARIANTS]
+    assert [c for _, c in VARIANTS] == [
+        f"{name} against joint" for name in rate_models.VARIANTS
+    ]
     assert _held_out_labels(ax) == [label for label, _ in VARIANTS]
     gains = tables["heldout_gains"]
     summary = tables["heldout_gain_summary"]
@@ -318,7 +326,7 @@ def write_cohorts(run, animals=("aa",)) -> None:
         swr, no_swr = session_rows(animal=animal)
         for kind, rows in (("swr", swr), ("no_swr", no_swr)):
             key = (animal, "20200101", "02_r1")
-            cohort = vr.CohortRows(
+            cohort = rate_models.CohortRows(
                 kind={"swr": "SWR", "no_swr": "No SWR"}[kind], rows=rows, counts={}
             )
             path = run / "cohorts" / f"{animal}__{kind}.pkl"
@@ -362,10 +370,12 @@ def test_main_reads_the_pinned_run_and_records_what_it_read(
     run = paths.rate_series_root() / "trial__response-real"
     write_plan(write_run(run, tables))
     write_cohorts(run)
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     monkeypatch.setattr(
         figure, "read_behavior", lambda stretch: (session_behavior(), {"made": "up"})
     )
@@ -483,7 +493,7 @@ def test_the_third_page_draws_the_rate_panels_no_main_figure_draws(third_page):
             for row in figure.PAGE3_LAYOUT for n in row}  # fmt: skip
     for kind in ("SWR", "No SWR"):
         assert_curve(axes["leaving"], tables, "clock_curves", "point", kind,
-                     term=vr.LEAVING_TERM)  # fmt: skip
+                     term=rate_models.LEAVING_TERM)  # fmt: skip
         assert_curve(axes["reward_history"], tables, "lag_curves", "lag", kind)
         assert_curve(axes["drift"], tables, "drift_curves", "point", kind)
     labels = [

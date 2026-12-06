@@ -89,7 +89,7 @@ the track segments; the wells are their end points.
             gain of the terms a to e test (the lead, 2026-12-04), in the order
             the text makes its claims, the arm role, the time since arrival,
             the time until leaving, the arms not visited recently, the reward
-            on this visit (``content_series_comparison.FIGURE5_HELDOUT_ENTRIES``),
+            on this visit (``content.comparison.FIGURE5_HELDOUT_ENTRIES``),
             drawn as the supplement's full panel S5p draws every entry
             (``content_series_panels.draw_heldout_entries``, on its axis),
             from the run's held-out stage.
@@ -107,7 +107,7 @@ linear. Nothing is fitted here.
 The reward data by class of arm and every held-out entry are the
 supplement's (S5o, S5p); the overlap of successive events and the previous
 event's arm are Figure 6's. The content run is
-:data:`paths.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
+:data:`pinned_runs.CONTENT_SERIES_RUN` (``--content-run-dir``; the ``rates`` stage's
 tables from ``--rates-dir``, by default the run's). The figure saves beside
 itself the content run's tables it read (``figure05.provenance.json``).
 
@@ -129,7 +129,7 @@ from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay.analysis.replay_models.content.content_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.content.comparison import (
     FIGURE5_HELDOUT_ENTRIES,
 )
 from continuum_swr_replay.analysis.replay_models.series_comparison import (
@@ -340,7 +340,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         default=None,
         help="The content series run of the panels "
-        "(default: paths.CONTENT_SERIES_RUN).",
+        "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",

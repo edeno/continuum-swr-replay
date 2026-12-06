@@ -3,9 +3,9 @@ design (:func:`.response_search.select_response_penalties` with
 ``choice="per_response"``).
 
 Response ``b`` has its own vector of log penalties ``rho_b`` (shape ``(m,)``)
-and is fitted and scored exactly as :func:`.reml.select_penalties` fits and
+and is fitted and scored exactly as :func:`.penalty_search.select_penalties` fits and
 scores one session of design ``[X | Z_b]``: its Laplace REML score alone is
-maximized by the Newton search of :func:`.reml._search` (the same curvature,
+maximized by the Newton search of :func:`.penalty_search.search_log_penalties` (the same curvature,
 eigenvalue floor, step halvings, last step, probes along negative curvature
 and stopping rule). The responses' searches run side by side: every round
 makes ONE batched evaluation of the responses still searching (a pass over the
@@ -63,7 +63,7 @@ from .interleaved import (
     ITERATION_LIMIT_STOP,
     NO_PROGRESS_STOP,
     InterleavedControl,
-    _pass,
+    coefficient_step_and_row_pass,
     relative_change,
     saturated,
     steps_each,
@@ -72,7 +72,12 @@ from .interleaved import (
     working_each,
 )
 from .newton import MAX_STEP_HALVINGS
-from .reml import RemlScore, at_boundary
+from .penalty_search import (
+    at_boundary,
+)
+from .reml import (
+    RemlScore,
+)
 from .responses import (
     ResponseFits,
     Responses,
@@ -265,7 +270,7 @@ def _fit_each(
 ) -> list:
     """Each response of ``indices`` fitted at its own log penalties ``rho``
     (shape ``(k, m)``) from ``starts`` (shape ``(k, P)``; zeros when None), a
-    chunk at a time (``newton._fit`` on the chunk, every rule and status): a
+    chunk at a time (``newton.fit_batch`` on the chunk, every rule and status): a
     list of :class:`NewtonFit`; with ``summaries``, each fit's score,
     covariance and edf from its ``A`` (no pass over the rows), as
     :class:`.reml.RemlScore`."""
@@ -419,7 +424,7 @@ _MOVING = (_LAST, _FULL, _PROBE, _JUMP)
 
 
 def _newton_step_one(rho, gradient, hessian, fixed):
-    """``reml._Curvature``'s Newton step and downhill probe for one response
+    """``penalty_search._Curvature``'s Newton step and downhill probe for one response
     (``rho``, ``gradient`` (f,), ``hessian`` (f, f)): the terms held at a bound
     left out, and those ``fixed``, the Hessian scaled by
     ``sqrt(max(1, |H_jj|))``, its eigenvalues made positive and floored at
@@ -584,7 +589,7 @@ class _ArraySearch:
         ``rho_free``, with their scores, gradients, Hessians and edf (of the
         free blocks) as arrays (inf and zeros where not fitted or not
         converged); their fits; the warm starts of ``which`` updated where
-        the score is finite (as ``reml._Evaluator``)."""
+        the score is finite (as ``penalty_search._Evaluator``)."""
         k, f = which.size, self.free.size
         # a response out of ``which`` has ended its search: it is not fitted again
         self.o.drop(self.kept[~which])
@@ -737,7 +742,7 @@ def _interleaved_each(o, kept, reference, free, screen_fits, control):
             n = c.size
             filled = np.r_[c, np.repeat(c[:1], size - n)]
             pad = np.r_[np.arange(n), np.zeros(size - n, dtype=int)]  # into c
-            out = _pass(
+            out = coefficient_step_and_row_pass(
                 o.lik,
                 o.X,
                 chunk.Z,

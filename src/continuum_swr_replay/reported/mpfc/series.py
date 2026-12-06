@@ -1,7 +1,7 @@
 """The mpfc summary's series values: what mPFC units do around SWR and No SWR
 events, read from the stored tables of a run of the mPFC model series
-(``docs/mpfc_series.md``; ``paths.MPFC_SERIES_RUN``) and of its
-cross-validation (``paths.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
+(``docs/mpfc_series.md``; ``pinned_runs.MPFC_SERIES_RUN``) and of its
+cross-validation (``pinned_runs.MPFC_SERIES_HELDOUT``), as Figure 7 draws them
 (``scripts/figures/generate_figure07.py``).
 
 Every number is read from a table the runs already hold, with the run-reading
@@ -9,10 +9,10 @@ discipline of the behavior summary's series values
 (:mod:`~continuum_swr_replay.reported.behavior.rate`: every table whole and
 over every planned animal, the held-out stage's run made with the same fits).
 The statistics are functions of ``analysis.replay_models.mpfc``, called as
-the figure calls them: ``mpfc_series_statistics`` (``responding_cells``,
+the figure calls them: ``summaries`` (``responding_cells``,
 ``kind_similarity_by_day``, ``values_over_animals``,
 ``peak_time_histogram``) and the held-out entries of
-``mpfc_series_comparison`` (``HELDOUT_KIND_ENTRIES``,
+``comparison`` (``HELDOUT_KIND_ENTRIES``,
 ``HELDOUT_DEPENDENCE_ENTRIES``). This module selects rows and names the
 values.
 
@@ -45,15 +45,15 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as msc,
+    comparison as msc,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_io as msio,
+    io as msio,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+    summaries as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc.mpfc_series_statistics import (
+from continuum_swr_replay.analysis.replay_models.mpfc.summaries import (
     JOINT,
     KINDS_MODEL,
     LFP_ONLY_KERNEL,
@@ -67,19 +67,22 @@ from continuum_swr_replay.reported.behavior.common import (
     BY_DAY,
     ESTIMATE_TEXT,
     FIT_BY_TEXT,
-    _finite,
-    _one_row,
-    _summary_values,
-    _without_value_note,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.mpfc.common import TAGS
-from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
+from continuum_swr_replay.reported.series_values import (
+    finite,
+    one_row,
+    summary_values,
+    without_value_note,
+)
+from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
+from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
-    "a draft: the mPFC series run (paths.MPFC_SERIES_RUN) and its "
-    "cross-validation (paths.MPFC_SERIES_HELDOUT) are draft runs that predate "
+    "a draft: the mPFC series run (pinned_runs.MPFC_SERIES_RUN) and its "
+    "cross-validation (pinned_runs.MPFC_SERIES_HELDOUT) are draft runs that predate "
     "the planned rebuild of the tables"
 )
 """The pending note every series value carries until the rebuilt tables are
@@ -87,7 +90,7 @@ fitted."""
 
 KERNELS = {"swr": mss.SWR_KERNEL, "no_swr": mss.NO_SWR_KERNEL}
 """Each kind's kernel by its key word (the models and terms are declared in
-``mpfc_series_statistics``, as Figure 7 reads them)."""
+``summaries``, as Figure 7 reads them)."""
 RESPONDING = "share_responding"
 
 KERNEL_CURVES, PEAK_TIMES = "kernel_curves", "peak_times"
@@ -230,7 +233,7 @@ def share_values(run: SeriesRun) -> list[Value]:
     over = run.tables[SHARES_OVER_ANIMALS]
 
     def row(model: str, term: str, estimand: str = RESPONDING) -> pd.Series:
-        return _one_row(
+        return one_row(
             over, SHARES_OVER_ANIMALS, model=model, term=term, estimand_id=estimand
         )
 
@@ -259,7 +262,7 @@ def share_values(run: SeriesRun) -> list[Value]:
     for word, term, what in shares:
         r = row(KINDS_MODEL, term)
         described = text(KINDS_MODEL, term, what)
-        _finite(r, ("estimate", "low", "high"), described)
+        finite(r, ("estimate", "low", "high"), described)
         values += pend(
             [
                 make(f"series_{word}", r["estimate"], "fraction", "pct", described),
@@ -268,7 +271,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 make(f"series_{word}_high", r["high"], "fraction", "pct",
                      f"{described}: upper bound of {_SHARE_INTERVAL}"),
             ],
-            _without_value_note(r, described),
+            without_value_note(r, described),
         )  # fmt: skip
     for word, estimand, what in (
         ("increase", "share_above_only", "an increase only (above zero, never below)"),
@@ -278,7 +281,7 @@ def share_values(run: SeriesRun) -> list[Value]:
         described = text(
             KINDS_MODEL, KERNELS["swr"], f"whose response to SWR events is {what}"
         )
-        _finite(r, ("estimate",), described)
+        finite(r, ("estimate",), described)
         values.append(
             make(
                 f"series_{word}_share_swr",
@@ -287,7 +290,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 "pct",
                 described,
                 tags=TAGS["series_signs"],
-                pending=_without_value_note(r, described),
+                pending=without_value_note(r, described),
             )
         )
     r = row(LFP_ONLY_MODEL, LFP_ONLY_KERNEL)
@@ -296,7 +299,7 @@ def share_values(run: SeriesRun) -> list[Value]:
         LFP_ONLY_KERNEL,
         "with a response to SWRs without a non-local event",
     )
-    _finite(r, ("estimate",), described)
+    finite(r, ("estimate",), described)
     spread = run.tables[SHARES_SPREAD]
     animals = spread[
         (spread["model"] == LFP_ONLY_MODEL)
@@ -308,7 +311,7 @@ def share_values(run: SeriesRun) -> list[Value]:
             f"{described}: the animals' values are of {sorted(animals.index)}, not "
             f"every planned animal ({sorted(run.planned)}) with a value."
         )
-    note = _without_value_note(r, described)
+    note = without_value_note(r, described)
     tags = TAGS["series_without_nonlocal"]
     values += [
         make("series_responding_share_swr_without_nonlocal", r["estimate"],
@@ -331,7 +334,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                 weighted,
                 f"whose response to {_KIND_TEXT[kind_word]} changes with {what}",
             )
-            _finite(r, ("estimate",), described)
+            finite(r, ("estimate",), described)
             values.append(
                 make(
                     f"series_depends_share_{word}_{kind_word}",
@@ -340,7 +343,7 @@ def share_values(run: SeriesRun) -> list[Value]:
                     "pct",
                     described,
                     tags=TAGS["series_dependence"],
-                    pending=_without_value_note(r, described),
+                    pending=without_value_note(r, described),
                 )
             )
     return values
@@ -352,11 +355,11 @@ def share_values(run: SeriesRun) -> list[Value]:
 def similarity_values(run: SeriesRun) -> list[Value]:
     """Figure 7c and the peak times of 7d, from ``Q-kinds``' stored kernels
     and peaks, computed as the figure computes them: each unit's response
-    (``mpfc_series_statistics.responding_cells``), per day the share of the
+    (``summaries.responding_cells``), per day the share of the
     units responding to both kinds whose two peaks have one sign and the
     rank correlation of the two peaks over the units
     (``kind_similarity_by_day``), summarized over the animals
-    (``values_over_animals``, :data:`~mpfc_series_statistics.SIMILARITY_DRAWS`
+    (``values_over_animals``, :data:`~summaries.SIMILARITY_DRAWS`
     draws); the units with both peaks (panel c's count), its days and
     animals; and each kind's median peak time of the responding units, an
     animal's the mean of its days' medians, averaged over the animals
@@ -375,7 +378,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
         "animals, then their days)"
     )
     values = []
-    rho = _one_row(over, "the similarity", estimand_id="peak_rank_correlation")
+    rho = one_row(over, "the similarity", estimand_id="peak_rank_correlation")
     cohort = "of Q-kinds' fits with a peak for both SWR and No SWR events"
     values += [
         make("series_units", rho["n_cells"], "count", "count",
@@ -406,9 +409,9 @@ def similarity_values(run: SeriesRun) -> list[Value]:
             "for SWR events and for No SWR events (Q-kinds)",
         ),
     ):
-        r = _one_row(over, "the similarity", estimand_id=estimand)
+        r = one_row(over, "the similarity", estimand_id=estimand)
         described = f"{what}; per recording day, then the animal-balanced mean"
-        _finite(r, ("estimate", "low", "high"), described)
+        finite(r, ("estimate", "low", "high"), described)
         values += pend(
             [
                 make(key, r["estimate"], kind, style, described),
@@ -417,7 +420,7 @@ def similarity_values(run: SeriesRun) -> list[Value]:
                 make(f"{key}_high", r["high"], kind, style,
                      f"{described}: upper bound of {interval}"),
             ],
-            _without_value_note(r, described),
+            without_value_note(r, described),
         )  # fmt: skip
     _, medians = mss.peak_time_histogram(peaks, calls, _ONE_BIN)
     for kind_word, term in KERNELS.items():
@@ -466,7 +469,7 @@ HELDOUT_WORDS: dict[tuple[str, str], tuple[str, Tags]] = {
 
 def heldout_values(run: SeriesRun) -> list[Value]:
     """The held-out gain of each entry of Figure 7f and 7h
-    (``mpfc_series_comparison.HELDOUT_KIND_ENTRIES``,
+    (``comparison.HELDOUT_KIND_ENTRIES``,
     ``HELDOUT_DEPENDENCE_ENTRIES``) on the full base, in nats per held-out
     spike: the mean over the animals of each animal's gain (its units' summed
     gain over their summed held-out spikes, every day), its interval, the
@@ -489,7 +492,7 @@ def heldout_values(run: SeriesRun) -> list[Value]:
                 f"animals {sorted(gains.index)}, not every planned animal "
                 f"({sorted(run.planned)}) with a gain."
             )
-        values += _summary_values(
+        values += summary_values(
             make,
             f"series_heldout_{word}",
             row,

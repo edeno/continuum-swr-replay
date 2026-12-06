@@ -605,7 +605,7 @@ def exposure_in_well_visits(
         The decode frame's grid (s) and head speed (cm/s)
         (``inventory_run.speed_trace``).
     arrival_times, departure_times : NDArray, shape (n_visits,)
-        The epoch's well visits (``event_tables.prepare_data.well_visit_times``).
+        The epoch's well visits (``behavior.covariates.visit_intervals.well_visit_times``).
 
     Returns
     -------
@@ -718,23 +718,6 @@ def left_out_epoch_seconds(
     return pd.DataFrame(rows)
 
 
-def left_out_seconds(
-    run_dir: Path, event_ids: Iterable[object], visits: Mapping[str, Visits]
-) -> dict[str, float]:
-    """:func:`left_out_epoch_seconds`, summed over the run's ``ok`` epochs:
-    ``nonlocal``, ``kay`` and ``outside_<covering>`` for each of
-    :data:`COVERINGS`, in seconds.
-
-    Raises
-    ------
-    ValueError
-        As :func:`left_out_epoch_seconds`.
-    """
-    seconds = left_out_epoch_seconds(run_dir, event_ids, visits)
-    names = ("nonlocal", "kay", *(f"outside_{name}" for name in COVERINGS))
-    return {name: float(seconds[name].sum()) for name in names}
-
-
 def left_out_animal_shares(epochs: pd.DataFrame) -> dict[str, float]:
     """The shares and rates of :func:`left_out_statistics`, epoch -> animal ->
     mean over animals, from one row per epoch.
@@ -827,7 +810,7 @@ def left_out_statistics(
           well visit, summed over the sessions it observed.
         - ``nonlocal_time_s``, ``kay_time_s``: seconds the selected non-local
           events, and the Kay SWRs that start inside a visit, span, summed
-          over the epochs (:func:`left_out_seconds`).
+          over the epochs.
         - For each of :data:`COVERINGS`, ``nonlocal_time_outside_<covering>_s``,
           the selected non-local event time it does not cover (summed), and
           ``..._fraction``, that time as a share of the selected non-local

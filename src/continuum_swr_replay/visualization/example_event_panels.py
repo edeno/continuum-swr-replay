@@ -40,7 +40,7 @@ from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_C
 
 SESSION_INPUTS = ("data", "results", "detector", "env")
 """An example session's inputs: its data, and the decode's results, detector
-and environment (``reported.inputs.read_example_decode``)."""
+and environment (``example_session.read_example_decode``)."""
 
 EXAMPLE_HALF_WINDOW_S = 0.2
 """Half the window drawn around each example's center (s)."""

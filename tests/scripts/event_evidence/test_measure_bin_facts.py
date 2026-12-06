@@ -12,15 +12,15 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_evidence.per_event_run import EpochInputs
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-)
 from continuum_swr_replay.paths import (
     BIN_FACTS_NAME,
     EVENT_NONLOCAL_RESTRICTION_DIR,
     NONLOCAL_RESTRICTION_NAME,
 )
 from continuum_swr_replay.runs.io import output_path
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from scripts.event_evidence import measure_bin_facts as runner
 from tests.support._analyzed_epochs import analyze
 from tests.support._session_cache_fixtures import write_session_cache_entries
@@ -101,7 +101,7 @@ def test_the_header_records_the_session_cache_of_every_epoch_of_the_restriction_
     """The well visits are read from the session cache: the run records the
     entries of every epoch it is over (the restriction run's ok epochs, not only
     those of ``--epochs``), in its inputs, where
-    ``prepare_data.session_cache_staleness`` reads it from the gathered manifest."""
+    ``session_cache.session_cache_staleness`` reads it from the gathered manifest."""
     epochs = [EPOCH, "wilbur20210329_04_r2_HPC"]
     write_session_cache_entries(epochs)
     restriction = processed_data_root / EVENT_NONLOCAL_RESTRICTION_DIR

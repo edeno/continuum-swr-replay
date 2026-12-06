@@ -102,7 +102,7 @@ coefficient), a thin line or a dot per animal.
         recency curve and the patch switch each apart and their group after
         them (decision C12); the uncertainty alone (open) and, since it left
         the joint model (the lead, 2026-12-03), the variants of the joint
-        model against it (filled; ``content_series.VARIANTS``): ``joint:unc``
+        model against it (filled; ``content.models.VARIANTS``): ``joint:unc``
         (the uncertainty slope on every leaf arm) beside its alone reading,
         ``joint:unc-visited`` (on the visited other well arms) after it,
         ``joint:value-smooth`` (the value as a smooth) and ``joint:evidence``
@@ -195,12 +195,9 @@ from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models import (
     content_cohort as cc,
-)
-from continuum_swr_replay.analysis.replay_models.content import (
-    content_series as cs,
 )
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     LENGTH_CELLS,
@@ -379,16 +376,16 @@ class ContentRows:
         """
         events = ccd.event_times(rows, stretch.visits)
         table = self.tables[_session_key(stretch)]
-        recorded = table.groupby(cs.UNIT)["event_start_s"].first()
+        recorded = table.groupby(cc.UNIT)["event_start_s"].first()
         gap = np.abs(
-            events["start_s"].to_numpy() - recorded.loc[events[cs.UNIT]].to_numpy()
+            events["start_s"].to_numpy() - recorded.loc[events[cc.UNIT]].to_numpy()
         )
         if (gap > START_TOLERANCE_S).any():
             raise ValueError(
                 "an event's start from its visit and time since arrival is not "
                 f"the event-arm table's (largest gap {gap.max():.4f} s)"
             )
-        spread = ccd.event_summary(rows).set_index(cs.UNIT)["spread"]
+        spread = ccd.event_summary(rows).set_index(cc.UNIT)["spread"]
         return {
             "event_arm_table": {
                 "path": self.table_file.name,
@@ -400,7 +397,7 @@ class ContentRows:
             },
             "source": self.rate.source,
             "events": {
-                kind: [int(e) for e in events.loc[events[cs.KIND] == kind, cs.UNIT]]
+                kind: [int(e) for e in events.loc[events[cc.KIND] == kind, cc.UNIT]]
                 for kind in ("SWR", "No SWR")
             },
             "spread_events": [int(e) for e in spread.index[spread.to_numpy()]],
@@ -814,8 +811,8 @@ def draw_clocks(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     the second draft), over the range the stored curves give (as Figure 4's
     curves; y limits fixed, a mean curve off the axis marked at its edge)."""
     for name, clock, axis in (
-        ("clock_arrival", cs.ARRIVAL, "arrival"),
-        ("clock_leaving", cs.LEAVING, "leaving"),
+        ("clock_arrival", cc.ARRIVAL, "arrival"),
+        ("clock_leaving", cc.LEAVING, "leaving"),
     ):
         ax = axes[name]
         draw_both_kinds(ax, tables, "clock_curves", "point", axis=clock)
@@ -1055,12 +1052,12 @@ def draw_curves(axes: Mapping[str, Axes], tables: Mapping[str, pd.DataFrame]) ->
     draw_current_curve(axes["current_curve"], tables)
     draw_model_difference(
         axes["current_difference"], tables, CURRENT_ARM_CURVES, "point",
-        **{CLOCK: cs.ARRIVAL},
+        **{CLOCK: cc.ARRIVAL},
     )  # fmt: skip
     draw_current_curve(axes["leaving_curve"], tables, "leaving", LEAVING_ODDS)
     draw_model_difference(
         axes["leaving_difference"], tables, CURRENT_ARM_CURVES, "point",
-        "leaving", LEAVING_ODDS, **{CLOCK: cs.LEAVING},
+        "leaving", LEAVING_ODDS, **{CLOCK: cc.LEAVING},
     )  # fmt: skip
     draw_reward_curve(axes["reward_curve"], tables)
     draw_model_difference(
@@ -1224,7 +1221,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         type=Path,
         default=None,
         help="The content series run of panels b to j "
-        "(default: paths.CONTENT_SERIES_RUN).",
+        "(default: pinned_runs.CONTENT_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",
@@ -1260,7 +1257,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     record = {
         "produced_by": produced_by(__file__),
         "git_commit": commit,
-        "rate_series_run": paths.RATE_SERIES_RUN,
+        "rate_series_run": pinned_runs.RATE_SERIES_RUN,
         "stretch": {
             **{k: v for k, v in stretch.record().items() if k != "criteria"},
             **choice,

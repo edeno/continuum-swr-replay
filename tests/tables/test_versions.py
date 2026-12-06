@@ -8,7 +8,7 @@ from continuum_swr_replay.tables import versions
 
 
 def test_reexports_match_centralized_values():
-    from continuum_swr_replay.analysis.event_tables.prepare_data import (
+    from continuum_swr_replay.session_cache import (
         BEHAVIORAL_CONTEXT_CACHE_VERSION,
     )
     from continuum_swr_replay.tables.covariate_registry import (
@@ -17,14 +17,6 @@ def test_reexports_match_centralized_values():
 
     assert COVARIATE_SCHEMA_VERSION == versions.COVARIATE_SCHEMA_VERSION
     assert BEHAVIORAL_CONTEXT_CACHE_VERSION == versions.BEHAVIORAL_CONTEXT_CACHE_VERSION
-
-
-def test_version_triple_covers_all_three():
-    assert set(versions.VERSION_TRIPLE) == {
-        "covariate_schema_version",
-        "behavioral_context_cache_version",
-        "manifest_schema",
-    }
 
 
 def test_compatible_versions_pass():
@@ -61,14 +53,14 @@ def test_require_schema_rejects_old_version():
 
 def test_stale_behavioral_cache_stamp_is_reported_not_raised():
     """A cache-version mismatch is a miss (a reason string), never an exception."""
-    from continuum_swr_replay.analysis.event_tables import prepare_data
+    from continuum_swr_replay import session_cache
 
-    assert prepare_data._behavioral_cache_version_error(None) is not None
+    assert session_cache._behavioral_cache_version_error(None) is not None
     assert "comrie_photogate_trials_v3" in str(
-        prepare_data._behavioral_cache_version_error("comrie_photogate_trials_v3")
+        session_cache._behavioral_cache_version_error("comrie_photogate_trials_v3")
     )
     assert (
-        prepare_data._behavioral_cache_version_error(
+        session_cache._behavioral_cache_version_error(
             versions.BEHAVIORAL_CONTEXT_CACHE_VERSION
         )
         is None

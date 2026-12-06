@@ -10,21 +10,16 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import (
     SWR_LABELS,
 )
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
-from continuum_swr_replay.paths import ROOT_DIR
-from continuum_swr_replay.reported.inputs import EventsInputs, output_staleness
-from continuum_swr_replay.reported.values import (
-    Summary,
-    Tags,
-    Value,
-    file_record,
-    over,
-    pend,
-    rel,
-)
+from continuum_swr_replay.paths import ROOT_DIR, EventsInputs
+from continuum_swr_replay.reported.values import Summary, Tags, Value, over, pend
+from continuum_swr_replay.runs.io import file_record, rel
 
 TAGS = {
     "decoding_error": Tags(("2a.1",)),
@@ -171,10 +166,10 @@ BOUT_SUBSET = (
 
 
 #: The event groups of the per-event runs, by the word their keys use.
-_RUN_GROUPS = {"non_swr": SWR_LABELS[False], "swr": SWR_LABELS[True]}
+RUN_GROUPS = {"non_swr": SWR_LABELS[False], "swr": SWR_LABELS[True]}
 
 
-def _per_spike_interval(
+def per_spike_interval(
     make: Callable[..., Value],
     key: str,
     row: pd.Series,
@@ -208,17 +203,17 @@ def _per_spike_interval(
     ]
 
 
-def _interval_and_animals_positive(
+def interval_and_animals_positive(
     make: Callable[..., Value],
     key: str,
     row: pd.Series,
     description: str,
     unit: str = "nats per spike",
 ) -> list[Value]:
-    """:func:`_per_spike_interval` to two significant digits, and the animals
+    """:func:`per_spike_interval` to two significant digits, and the animals
     whose value is above zero (``n_animals_positive``)."""
     return [
-        *_per_spike_interval(make, key, row, description, style="sig2", unit=unit),
+        *per_spike_interval(make, key, row, description, style="sig2", unit=unit),
         make(
             f"{key}_animals_positive",
             row["n_animals_positive"],
@@ -229,7 +224,7 @@ def _interval_and_animals_positive(
     ]
 
 
-def _animal_range_values(
+def animal_range_values(
     make: Callable[..., Value],
     key: str,
     shares: tuple[float, float, float],
@@ -273,7 +268,7 @@ def _animal_range_values(
     ]
 
 
-def _share_interval(
+def share_interval(
     make: Callable[..., Value], key: str, row: pd.Series, description: str
 ) -> list[Value]:
     """A share and the bounds of its 95 % interval (``estimate``, ``ci_low``,

@@ -29,8 +29,8 @@ piece.
 
 THE RESPONSE. With ``simulated:<scenario>:<seed>`` the events of both kinds
 are drawn forward in time on the real visits from a planted truth
-(``simulated_response``), and the cohort step makes the rows from the drawn
-events (``simulated_response.simulated_cohort``): every count, lag, exposure
+(``rate.simulation``), and the cohort step makes the rows from the drawn
+events (``rate.simulation.simulated_cohort``): every count, lag, exposure
 and duration of a simulated run is of the drawn events; only the design (the
 visits, their bins before any event, the covariates) is real. The truth is
 stored beside the data set (``truth/<animal>.parquet``). The response
@@ -66,6 +66,7 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import SUMMAR
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     KIND_GIVEN_AN_EVENT,
 )
+from continuum_swr_replay.runs import stored_objects
 from continuum_swr_replay.runs.cli import add_run_id_argument
 from continuum_swr_replay.runs.fit_provenance import (
     record_inputs,
@@ -73,22 +74,21 @@ from continuum_swr_replay.runs.fit_provenance import (
 )
 from continuum_swr_replay.runs.io import json_ready, sha256_file, write_json
 from continuum_swr_replay.runs.series_pieces import (
-    _CURRENT,
-    _DEVICE,
     ALLOW_REAL,
     STAGES,
     STAGES_OF_STORED_OUTPUTS,
     WITHOUT_ROWS,
     Piece,
     SourceNotReady,
-    _status,
-    _without_times,
     analyzed_sessions,
     clear_claims,
     code_state,
     cohort_path,
+    current_piece,
+    device_record,
     exit_on_failure,
     fit_path,
+    piece_status,
     plan_path,
     read_cohort,
     record_output,
@@ -99,6 +99,7 @@ from continuum_swr_replay.runs.series_pieces import (
     spread_sessions,
     stage_parser,
     without_labels,
+    without_times,
     write_pickle,
 )
 from continuum_swr_replay.tables.io import write_parquet_atomically
@@ -117,7 +118,7 @@ class Response:
     seed : int or None
         The seed of the drawn response (None for the real response).
     scenario : str or None
-        The scenario of a simulated response (``simulated_response.SCENARIOS``);
+        The scenario of a simulated response (``rate.simulation.SCENARIOS``);
         None for the others.
     """
 
@@ -134,7 +135,7 @@ class Response:
         text : str
         scenarios : mapping, optional
             The family's scenarios (:attr:`Family.scenarios`); default the
-            rate series' (``simulated_response.SCENARIOS``).
+            rate series' (``rate.simulation.SCENARIOS``).
 
         Raises
         ------
@@ -333,7 +334,7 @@ class Family:
     check_models: tuple[str, ...] | None = None
     pins_model_terms: bool = False
     heldout: Callable[[], sc.HeldoutFamily] | None = None
-    load_fit: Callable[[Path], object] = pd.read_pickle
+    load_fit: Callable[[Path], object] = stored_objects.load
     plan_script: str = "fit_rate_series.py"
     pieces: Callable[[Plan, str, str], list[Piece]] | None = None
     scripts: dict[str, str] = field(default_factory=dict)
@@ -422,7 +423,7 @@ def stage_scripts(series: str) -> dict[str, str]:
     ``scripts/replay_models/<series>/{fit,read,assess}_<series>_series.py``."""
     by_script = {
         "fit": ("cohort", "fit"),
-        "read": ("read", "rates", "summarize"),
+        "read": ("read", "plain", "rates", "summarize"),
         "assess": ("heldout", "heldout_summary", "checks", "checks_summary"),
     }
     return {
@@ -439,7 +440,7 @@ def fit_statuses(fit: object) -> dict:
 
 
 #: The stages of both series' runs, in order.
-_SERIES_STAGES = (
+SERIES_STAGES = (
     "cohort",
     "fit",
     "read",
@@ -454,9 +455,9 @@ _SERIES_STAGES = (
 
 #: The families a run can be of, by the plan's ``family``. Each family
 #: registers itself from its own module: the rate series from
-#: ``rate/rate_series_family.py``, the content series from
-#: ``content/content_series_family.py``, the mPFC series from
-#: ``mpfc/mpfc_series_family.py``; the ``families`` subpackage imports the
+#: ``rate/family.py``, the content series from
+#: ``content/family.py``, the mPFC series from
+#: ``mpfc/family.py``; the ``families`` subpackage imports the
 #: three.
 FAMILIES: dict[str, Family] = {}
 
@@ -478,11 +479,11 @@ class Plan:
         tables' sessions that the epoch register analyzes.
     kinds, models, fit_bys : list of str
         The kinds (:data:`KINDS`), the models (of the family's
-        :attr:`Family.plan_models`, for the rate ``visit_rate.ALL_MODELS``; a
+        :attr:`Family.plan_models`, for the rate ``rate.models.ALL_MODELS``; a
         kind's pieces are those of its table, :func:`models_of`) and the units
         (:data:`FIT_BYS`).
     settings : dict
-        The fields of ``visit_rate.VisitRateSettings`` but ``fit_by`` and
+        The fields of ``series_form.VisitRateSettings`` but ``fit_by`` and
         the penalties.
     seed : int
         The seed of the bands' draws and of the summaries' bootstrap.
@@ -559,7 +560,7 @@ def write_plan(run_dir: Path, plan: Plan) -> None:
     record = json_ready(dataclasses.asdict(plan))
     if path.exists():
         old = json_ready(dataclasses.asdict(Plan(**json.loads(path.read_text()))))
-        if _without_times(old) != _without_times(record):
+        if without_times(old) != without_times(record):
             raise SystemExit(
                 f"{path} holds another plan; a new plan is a new run (another --run-id)"
             )
@@ -762,6 +763,7 @@ def provenance(
     the output is recorded in the piece's status (:func:`record_output`)."""
     response = plan.parsed_response
     family = FAMILIES[plan.family]
+    current = current_piece()
     write_fit_provenance(
         output,
         plan.inputs,
@@ -787,9 +789,9 @@ def provenance(
                     fit_by: settings_id(plan.visit_settings(fit_by))
                     for fit_by in plan.fit_bys
                 },
-                "device": dict(_DEVICE),
+                "device": device_record(),
                 # the stage's (series_pieces.run_pieces), read once for all its outputs
-                "code": _CURRENT["record"]["code"] if _CURRENT else code_state(),
+                "code": current["record"]["code"] if current else code_state(),
                 **dict(extra or {}),
             }
         ),
@@ -935,7 +937,9 @@ def manifest(run_dir: Path) -> dict:
         read_tag_models(run_dir, tag)
     stages, codes = {}, []
     for name, (stage, tag) in folders.items():
-        status = {p.name: _status(run_dir, p, tag) for p in pieces(plan, stage, tag)}
+        status = {
+            p.name: piece_status(run_dir, p, tag) for p in pieces(plan, stage, tag)
+        }
         for s in status.values():
             if s and s.get("code") and s["code"] not in codes:
                 codes.append(s["code"])

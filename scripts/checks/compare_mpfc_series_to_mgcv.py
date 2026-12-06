@@ -20,7 +20,7 @@ this day).
 Three checks, each printed as a table:
 
 1. At fixed penalties (our log penalties chosen by REML pooled over the
-   cells, ``mpfc_series.fit_day``; for Q-kinds :func:`fixed_log_penalties`;
+   cells, ``fit.fit_day``; for Q-kinds :func:`fixed_log_penalties`;
    mgcv's ``sp`` set from them): per cell, the curves and their standard errors on the readings' grids (mgcv's
    ``Vp``, the Bayesian covariance, as ours), the epochs' baselines, the
    linear predictor on every row, the deviance, the edf and the REML score,
@@ -37,7 +37,7 @@ Three checks, each printed as a table:
 mgcv scales each penalty matrix, so its ``sp`` multiplies its own matrix: the
 log penalty on the shared fitter's matrix is ``log(sp tr(S_mgcv) / tr(S))``.
 The weak prior on a curve's null space (the shared fitter's held block on the
-null-space coordinate, :data:`mpfc_series.NULL_SPACE_SUFFIX`) is mgcv's
+null-space coordinate, :data:`models.NULL_SPACE_SUFFIX`) is mgcv's
 ``select = TRUE`` penalty ``U U'`` with its ``sp`` fixed at the weak sp: both
 are the squared length of the B-spline coefficients' projection on the null
 space (the constraints of both are orthonormal and remove the same
@@ -72,19 +72,26 @@ from scipy.special import gammaln
 
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import RSCRIPT
 from continuum_swr_replay.analysis.regression.pspline import (
     PSplineBasis,
     sum_to_zero_constraint,
 )
 from continuum_swr_replay.analysis.regression.responses import fit_responses
-from continuum_swr_replay.analysis.replay_models import series_form as sf
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_checks as mc,
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    find_rscript,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as md
+from continuum_swr_replay.analysis.replay_models import series_form as sf
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    checks as mc,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as md,
+)
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
@@ -111,42 +118,51 @@ OWN_PLANTED = -3.0 * np.exp(-OWN_PLANTED_LAGS_S / 0.006) + 0.4 * np.exp(
 
 #: The model with the own history: B6's own history and the two kernels on
 #: the epochs' baselines.
-OWN_MODEL = ms.MpfcModel(
+OWN_MODEL = mpfc_models.MpfcModel(
     "Q-kinds on B0 with the own history",
     "question",
     "the two kernels and the own history on the epochs' baselines",
-    (ms.SESSION_KEY, ms.OWN_KEY, ms.kernel_key("E_swr"), ms.kernel_key("E_noswr")),
+    (
+        mpfc_models.SESSION_KEY,
+        mpfc_models.OWN_KEY,
+        mpfc_models.kernel_key("E_swr"),
+        mpfc_models.kernel_key("E_noswr"),
+    ),
     None,
 )
 #: The models compared -> the parts of the R script's formula and the checks
 #: made on it. Q-kinds (the full base B6 and the two kernels) is compared at
 #: fixed penalties only: its pooled REML search takes the shared fitter more
 #: than ten minutes on this day.
-MODELS: dict[str, tuple[ms.MpfcModel, tuple[str, ...], tuple[str, ...]]] = {
+MODELS: dict[str, tuple[mpfc_models.MpfcModel, tuple[str, ...], tuple[str, ...]]] = {
     "Q-kinds on B0": (
-        ms.model_of("Q-kinds on B0"),
+        mpfc_models.model_of("Q-kinds on B0"),
         ("kernels",),
         ("fixed", "reml", "score"),
     ),
     OWN_MODEL.name: (OWN_MODEL, ("own", "kernels"), ("fixed", "reml", "score")),
-    "Q-kinds": (ms.model_of("Q-kinds"), ("clocks", "own", "kernels"), ("fixed",)),
+    "Q-kinds": (
+        mpfc_models.model_of("Q-kinds"),
+        ("clocks", "own", "kernels"),
+        ("fixed",),
+    ),
 }
 #: The log penalty of each clock curve in Q-kinds' fit at fixed penalties
 #: (its kernels and own history at :data:`OWN_MODEL`'s pooled choice).
 CLOCK_LOG_PENALTY = 4.0
 #: mgcv's label of each smooth -> its term key in the series.
 MGCV_TERMS = {
-    "s(Ls):Ws": ms.kernel_key("E_swr"),
-    "s(Ln):Wn": ms.kernel_key("E_noswr"),
-    "s(Lo):Wo": ms.OWN_KEY,
-    "s(la)": ms.ARRIVAL_KEY,
-    "s(la):rew": ms.REWARD_EFFECT_KEY,
-    "s(ll)": ms.LEAVING_KEY,
+    "s(Ls):Ws": mpfc_models.kernel_key("E_swr"),
+    "s(Ln):Wn": mpfc_models.kernel_key("E_noswr"),
+    "s(Lo):Wo": mpfc_models.OWN_KEY,
+    "s(la)": mpfc_models.ARRIVAL_KEY,
+    "s(la):rew": mpfc_models.REWARD_EFFECT_KEY,
+    "s(ll)": mpfc_models.LEAVING_KEY,
 }
 #: mgcv's name of each simple coefficient -> the shared fitter's.
 MGCV_COEFFICIENTS = {
     "rew": sf.REWARD,
-    **{f"Wlw{i}": ms.WELL_COLUMNS[w] for i, w in enumerate(ms.WELLS)},
+    **{f"Wlw{i}": mpfc_models.WELL_COLUMNS[w] for i, w in enumerate(mpfc_models.WELLS)},
 }
 #: The steps of the line through the pooled log penalties (check 3).
 LINE = (-2.0, -1.0, -0.5, 0.0, 0.5, 1.0, 2.0)
@@ -175,7 +191,7 @@ def make_day(seed: int = SEED) -> mr.DayRows:
     counts in the row's piece. The visits are 3 s apart and the lead-in bins
     (``mpfc_days.lead_in``) hold no spike, so the earlier rows of the piece
     are every bin with a spike that the model's own history
-    (``mpfc_series.OwnHistory``, which builds the columns here) reads, and
+    (``design.OwnHistory``, which builds the columns here) reads, and
     mgcv's own-history columns, counted within the piece
     (``compare_mpfc_series_to_mgcv.R``), are the model's.
 
@@ -186,7 +202,7 @@ def make_day(seed: int = SEED) -> mr.DayRows:
 
     Returns
     -------
-    mpfc_rows.DayRows
+    rows.DayRows
     """
     day = md.day_rows(
         seed,
@@ -227,7 +243,7 @@ def make_day(seed: int = SEED) -> mr.DayRows:
 # --- The shared fitter's fits -------------------------------------------------------------
 
 
-def block_names(design: ms.DayDesign) -> dict[str, str]:
+def block_names(design: mpfc_design.DayDesign) -> dict[str, str]:
     """Each penalized curve's term key -> its block name in ``design``."""
     return {
         key: name
@@ -238,21 +254,25 @@ def block_names(design: ms.DayDesign) -> dict[str, str]:
     }
 
 
-def readings(fit: ms.DayFit) -> dict[str, dict[str, np.ndarray]]:
+def readings(fit: mpfc_fit.DayFit) -> dict[str, dict[str, np.ndarray]]:
     """Each curve of the fit by its block name: ``estimate`` and ``se``, shape
     ``(n_cells, n_points)``; the reward effect (``rew`` plus its curve) under
     the reward-effect curve's block name."""
-    tables = [ms.kernel_curves(fit)]
-    if ms.OWN_KEY in fit.model.terms:
-        tables.append(ms.own_history_curves(fit))
-    if ms.ARRIVAL_KEY in fit.model.terms:
-        tables.append(ms.clock_curves(fit))
+    tables = [mpfc_readings.kernel_curves(fit)]
+    if mpfc_models.OWN_KEY in fit.model.terms:
+        tables.append(mpfc_readings.own_history_curves(fit))
+    if mpfc_models.ARRIVAL_KEY in fit.model.terms:
+        tables.append(mpfc_readings.clock_curves(fit))
     names = block_names(fit.design)
     n = fit.cell_ids.size
     out = {}
     for table in tables:
         for term, rows in table.groupby("term", sort=False):
-            name = names[ms.REWARD_EFFECT_KEY] if term == "reward_effect" else term
+            name = (
+                names[mpfc_models.REWARD_EFFECT_KEY]
+                if term == "reward_effect"
+                else term
+            )
             out[name] = {
                 c: rows[c].to_numpy(dtype=float).reshape(n, -1)
                 for c in ("estimate", "se")
@@ -260,7 +280,9 @@ def readings(fit: ms.DayFit) -> dict[str, dict[str, np.ndarray]]:
     return out
 
 
-def linear_predictor(fit: ms.DayFit, prepared: ms.PreparedDay) -> np.ndarray:
+def linear_predictor(
+    fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay
+) -> np.ndarray:
     """``X beta + Z_b beta_own + offset`` of each cell on the rows of its fit,
     shape ``(n_cells, n_rows)``: NaN on the rows of an epoch in which the cell
     is silent (out of its fit with that epoch's baseline, as the model treats
@@ -304,12 +326,12 @@ def worse(current: float, value: float) -> float:
 
 
 def scores_at(
-    model: ms.MpfcModel, prepared: ms.PreparedDay, rho: np.ndarray
+    model: mpfc_models.MpfcModel, prepared: mpfc_design.PreparedDay, rho: np.ndarray
 ) -> np.ndarray:
     """Each cell's REML score of the shared fitter at the log penalties
     ``rho`` (one per block of the design) plus ``sum(log y!)``: mgcv's
     ``gcv.ubre``, shape ``(n_cells,)``."""
-    design = ms.build_day_design(model, prepared)
+    design = mpfc_design.build_day_design(model, prepared)
     fits = fit_responses(
         Poisson(),
         design.X,
@@ -323,7 +345,7 @@ def scores_at(
     return fits.score + gammaln(prepared.counts.T + 1.0).sum(axis=1)
 
 
-def one_cell(prepared: ms.PreparedDay, b: int) -> ms.PreparedDay:
+def one_cell(prepared: mpfc_design.PreparedDay, b: int) -> mpfc_design.PreparedDay:
     """The day holding only cell position ``b``."""
     return dataclasses.replace(
         prepared,
@@ -334,7 +356,9 @@ def one_cell(prepared: ms.PreparedDay, b: int) -> ms.PreparedDay:
     )
 
 
-def fixed_log_penalties(pooled: dict[str, ms.DayFit], name: str) -> dict[str, float]:
+def fixed_log_penalties(
+    pooled: dict[str, mpfc_fit.DayFit], name: str
+) -> dict[str, float]:
     """The log penalties of model ``name``'s fit at fixed penalties, by block
     name: the pooled choice of the model, or for Q-kinds the pooled choice
     of :data:`OWN_MODEL` and :data:`CLOCK_LOG_PENALTY` on the clocks."""
@@ -343,22 +367,26 @@ def fixed_log_penalties(pooled: dict[str, ms.DayFit], name: str) -> dict[str, fl
         return dict(zip(fit.design.block_names, fit.rho[0].tolist(), strict=True))
     own = pooled[OWN_MODEL.name]
     rho = dict(zip(own.design.block_names, own.rho[0].tolist(), strict=True))
-    for key in (ms.ARRIVAL_KEY, ms.REWARD_EFFECT_KEY, ms.LEAVING_KEY):
+    for key in (
+        mpfc_models.ARRIVAL_KEY,
+        mpfc_models.REWARD_EFFECT_KEY,
+        mpfc_models.LEAVING_KEY,
+    ):
         rho[key] = CLOCK_LOG_PENALTY
     return rho
 
 
-def _by_block_name(prepared: ms.PreparedDay, name: str, rho: dict) -> dict:
+def _by_block_name(prepared: mpfc_design.PreparedDay, name: str, rho: dict) -> dict:
     """``rho`` keyed by term key or block name -> by the design's block names
     (the free blocks only)."""
-    names = block_names(ms.build_day_design(MODELS[name][0], prepared))
+    names = block_names(mpfc_design.build_day_design(MODELS[name][0], prepared))
     return {
         block: float(rho.get(block, rho.get(key, np.nan)))
         for key, block in names.items()
     }
 
 
-def fit_ours(prepared: ms.PreparedDay) -> dict:
+def fit_ours(prepared: mpfc_design.PreparedDay) -> dict:
     """The shared fitter's fits: ``pooled`` (model -> the REML choice pooled
     over the cells, by the nested search: the fixture's), ``fixed`` (model ->
     the fit at :func:`fixed_log_penalties`) and ``alone`` (model -> the day's
@@ -366,21 +394,23 @@ def fit_ours(prepared: ms.PreparedDay) -> dict:
     pooled, fixed, alone = {}, {}, {}
     for name, (model, _, checks) in MODELS.items():
         if "score" in checks or "reml" in checks:
-            pooled[name] = ms.fit_day(
-                model, prepared, choice=ms.POOLED, search="nested"
+            pooled[name] = mpfc_fit.fit_day(
+                model, prepared, choice=mpfc_fit.POOLED, search="nested"
             )
         if "reml" in checks:
-            alone[name] = ms.fit_day(model, prepared)
+            alone[name] = mpfc_fit.fit_day(model, prepared)
     for name, (model, _, _) in MODELS.items():
         rho = _by_block_name(prepared, name, fixed_log_penalties(pooled, name))
-        fixed[name] = ms.fit_day(model, prepared, log_penalties=rho)
+        fixed[name] = mpfc_fit.fit_day(model, prepared, log_penalties=rho)
     return {"pooled": pooled, "fixed": fixed, "alone": alone}
 
 
 # --- mgcv ---------------------------------------------------------------------------------
 
 
-def _session_index(prepared: ms.PreparedDay, frame: pd.DataFrame) -> np.ndarray:
+def _session_index(
+    prepared: mpfc_design.PreparedDay, frame: pd.DataFrame
+) -> np.ndarray:
     keys = [tuple(k) for k in prepared.sessions]
     return np.array(
         [
@@ -390,7 +420,7 @@ def _session_index(prepared: ms.PreparedDay, frame: pd.DataFrame) -> np.ndarray:
     )
 
 
-def export(prepared: ms.PreparedDay, work: Path) -> None:
+def export(prepared: mpfc_design.PreparedDay, work: Path) -> None:
     """The rows and the events as the R script reads them: the clocks on
     their log axes, the 0/1 columns, the rows' centers and lengths, each
     row's piece and the cells' counts; each event's epoch and start."""
@@ -403,7 +433,10 @@ def export(prepared: ms.PreparedDay, work: Path) -> None:
             "la": rows[sf.LOG_CLOCK[sf.ARRIVAL]],
             "ll": rows[sf.LOG_CLOCK[sf.LEAVING]],
             "rew": rows[sf.REWARD],
-            **{f"w{i}": rows[ms.WELL_COLUMNS[w]] for i, w in enumerate(ms.WELLS)},
+            **{
+                f"w{i}": rows[mpfc_models.WELL_COLUMNS[w]]
+                for i, w in enumerate(mpfc_models.WELLS)
+            },
             "len": rows["bin_end_s"] - rows["bin_start_s"],
         }
     )
@@ -424,7 +457,7 @@ def export(prepared: ms.PreparedDay, work: Path) -> None:
 NULL_CHECK_SEED = 3
 
 
-def null_checks(prepared: ms.PreparedDay) -> list[dict]:
+def null_checks(prepared: mpfc_design.PreparedDay) -> list[dict]:
     """For each curve of Q-kinds with a null-space block, a test vector ``b``
     of B-spline coefficients in the curve's constrained space and our weak
     prior's quadratic form there at unit strength, ``ours``.
@@ -438,23 +471,23 @@ def null_checks(prepared: ms.PreparedDay) -> list[dict]:
     is ``gamma' P gamma`` with ``P`` the null-space block's matrix embedded
     in the curve's coordinates (the null coordinate's ``gamma_0^2``).
     """
-    design = ms.build_day_design("Q-kinds", prepared)
+    design = mpfc_design.build_day_design("Q-kinds", prepared)
     settings = prepared.settings
     rng = np.random.default_rng(NULL_CHECK_SEED)
     out = []
     clocks = {
-        ms.ARRIVAL_KEY: (sf.ARRIVAL, None),
-        ms.REWARD_EFFECT_KEY: (sf.ARRIVAL, sf.REWARD),
-        ms.LEAVING_KEY: (sf.LEAVING, None),
+        mpfc_models.ARRIVAL_KEY: (sf.ARRIVAL, None),
+        mpfc_models.REWARD_EFFECT_KEY: (sf.ARRIVAL, sf.REWARD),
+        mpfc_models.LEAVING_KEY: (sf.LEAVING, None),
     }
     for j, name in enumerate(design.block_names):
-        if not name.endswith(ms.NULL_SPACE_SUFFIX):
+        if not name.endswith(mpfc_models.NULL_SPACE_SUFFIX):
             continue
-        label = name[: -len(ms.NULL_SPACE_SUFFIX)]
+        label = name[: -len(mpfc_models.NULL_SPACE_SUFFIX)]
         key = design.block_terms[j]
         cols = design.term_columns[key]
-        if key == ms.OWN_KEY:
-            _, U, _ = ms.own_basis()
+        if key == mpfc_models.OWN_KEY:
+            _, U, _ = mpfc_models.own_basis()
         else:
             clock, by = clocks[key]
             lo, hi, k = sf.CLOCK_BASES[clock]
@@ -481,13 +514,13 @@ def null_checks(prepared: ms.PreparedDay) -> list[dict]:
     return out
 
 
-def setup(prepared: ms.PreparedDay, jobs: list[dict]) -> dict:
+def setup(prepared: mpfc_design.PreparedDay, jobs: list[dict]) -> dict:
     """The R script's ``setup.json``: the bases, the weak penalty, each
     smooth's block name and penalty trace, the readings' grids, the
     null-space checks' test vectors (:func:`null_checks`), the jobs."""
-    kernel, _, _ = ms.kernel_basis()
-    own, _, _ = ms.own_basis()
-    full = ms.build_day_design("Q-kinds", prepared)
+    kernel, _, _ = mpfc_models.kernel_basis()
+    own, _, _ = mpfc_models.own_basis()
+    full = mpfc_design.build_day_design("Q-kinds", prepared)
     names = block_names(full)
     settings = prepared.settings
     clocks = {}
@@ -502,9 +535,9 @@ def setup(prepared: ms.PreparedDay, jobs: list[dict]) -> dict:
                 "lo": own.lo,
                 "hi": own.hi,
                 "k": own.n_basis,
-                "c": ms.OWN_AXIS_CONSTANT_S,
+                "c": mpfc_models.OWN_AXIS_CONSTANT_S,
                 "step": md.STEP,
-                "n_lags": int(np.floor(ms.OWN_MAX_LAG_S / md.STEP + 1e-9)),
+                "n_lags": int(np.floor(mpfc_models.OWN_MAX_LAG_S / md.STEP + 1e-9)),
             },
             **clocks,
         },
@@ -517,8 +550,10 @@ def setup(prepared: ms.PreparedDay, jobs: list[dict]) -> dict:
             for key in MGCV_TERMS.values()
         },
         "grids": {
-            "kernel": ms.KERNEL_GRID_S.tolist(),
-            "own_axis": np.log(ms.OWN_GRID_S + ms.OWN_AXIS_CONSTANT_S).tolist(),
+            "kernel": mpfc_models.KERNEL_GRID_S.tolist(),
+            "own_axis": np.log(
+                mpfc_models.OWN_GRID_S + mpfc_models.OWN_AXIS_CONSTANT_S
+            ).tolist(),
             "arrival_axis": settings.axis(sf.clock_grid(sf.ARRIVAL, settings)).tolist(),
             "leaving_axis": settings.axis(sf.clock_grid(sf.LEAVING, settings)).tolist(),
         },
@@ -534,7 +569,7 @@ def line_points(rho: float) -> list[float]:
     return [step for step in LINE if lo <= rho + step <= hi]
 
 
-def jobs_of(prepared: ms.PreparedDay, ours: dict) -> list[dict]:
+def jobs_of(prepared: mpfc_design.PreparedDay, ours: dict) -> list[dict]:
     """The R script's jobs: per model and cell, the fit at fixed penalties
     (``fixed``), mgcv's REML (``reml``) and the REML scores on the line
     through the pooled log penalties for each free block (``score``)."""
@@ -604,7 +639,7 @@ def job_id(
 
 
 def run_mgcv(
-    prepared: ms.PreparedDay, jobs: list[dict], rscript: Path, work: Path
+    prepared: mpfc_design.PreparedDay, jobs: list[dict], rscript: Path, work: Path
 ) -> dict:
     """mgcv's fits of the jobs, read from the R script's JSON; ``jobs`` by id."""
     export(prepared, work)
@@ -624,7 +659,7 @@ def _relative(ours: np.ndarray, theirs: np.ndarray) -> float:
     return float(np.max(np.abs(ours - theirs)) / np.max(np.abs(theirs)))
 
 
-def mgcv_log_penalties(job: dict, design: ms.DayDesign) -> dict[str, float]:
+def mgcv_log_penalties(job: dict, design: mpfc_design.DayDesign) -> dict[str, float]:
     """mgcv's ``sp`` of a job as log penalties on the shared fitter's
     matrices, by block name: ``log(sp tr(S_mgcv) / tr(S))``."""
     out = {}
@@ -635,7 +670,7 @@ def mgcv_log_penalties(job: dict, design: ms.DayDesign) -> dict[str, float]:
 
 
 def fixed_agreement(
-    name: str, fit: ms.DayFit, prepared: ms.PreparedDay, mgcv: dict
+    name: str, fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, mgcv: dict
 ) -> dict[str, float]:
     """The differences between our fit at fixed penalties and mgcv's, the
     largest over the cells.
@@ -671,7 +706,7 @@ def fixed_agreement(
         names = job["coef_names"]
         coef = dict(zip(names, job["coef"], strict=True))
         se_coef = dict(zip(names, job["se_coef"], strict=True))
-        sessions = d.term_columns[ms.SESSION_KEY]
+        sessions = d.term_columns[mpfc_models.SESSION_KEY]
         for i, j in enumerate(sessions):
             worst("baseline", abs(fit.beta[b, j] - coef[f"session{i}"]))
         for theirs, mine in MGCV_COEFFICIENTS.items():
@@ -691,7 +726,7 @@ def fixed_agreement(
 
 
 def reml_agreement(
-    name: str, fit: ms.DayFit, prepared: ms.PreparedDay, mgcv: dict
+    name: str, fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, mgcv: dict
 ) -> dict[str, float]:
     """The differences between the day's fit with each cell's own REML
     choice (``fit_day``'s per-cell choice) and mgcv's ``method = "REML"`` fit
@@ -735,7 +770,7 @@ def curvature(steps: Sequence[float], values: np.ndarray) -> float:
 
 
 def pooled_lines(
-    name: str, fit: ms.DayFit, prepared: ms.PreparedDay, mgcv: dict
+    name: str, fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, mgcv: dict
 ) -> list[dict]:
     """For each free block of the pooled fit, mgcv's REML scores summed over
     the cells on the line through the pooled log penalties, and ours.
@@ -786,7 +821,7 @@ def pooled_lines(
 
 
 def stacked_agreement(
-    name: str, fit: ms.DayFit, prepared: ms.PreparedDay, mgcv: dict
+    name: str, fit: mpfc_fit.DayFit, prepared: mpfc_design.PreparedDay, mgcv: dict
 ) -> dict[str, float]:
     """Our pooled choice against mgcv's fit of the cells stacked, each cell
     with its own copy of every term and the copies' smoothing parameters tied
@@ -829,7 +864,7 @@ def stacked_agreement(
     return out
 
 
-def fixture(mgcv: dict, prepared: ms.PreparedDay) -> dict:
+def fixture(mgcv: dict, prepared: mpfc_design.PreparedDay) -> dict:
     """mgcv's outputs as the fixture keeps them: the linear predictor on
     every :data:`FIXTURE_ROW_STEP`-th row only."""
     rows = np.arange(0, len(prepared.rows), FIXTURE_ROW_STEP)
@@ -875,9 +910,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=FIXTURE_DIR,
         help="Where mgcv's outputs are written (default: the test fixtures).",
     )
-    parser.add_argument("--rscript", type=Path, default=RSCRIPT)
+    parser.add_argument("--rscript", type=Path, default=None)
     args = parser.parse_args(argv)
-    prepared = ms.prepare_day(make_day())
+    args.rscript = args.rscript or find_rscript()
+    prepared = mpfc_design.prepare_day(make_day())
     print(
         f"simulated day: {len(prepared.rows)} rows, spikes per cell "
         f"{prepared.counts.sum(axis=0).tolist()}"

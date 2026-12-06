@@ -11,6 +11,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    time_mask_staleness,
+)
 from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     BASELINE_GROUP,
     SPIKE_EVIDENCE_METRICS,
@@ -18,7 +21,6 @@ from continuum_swr_replay.analysis.event_evidence.spike_evidence import (
     with_event_ids,
 )
 from continuum_swr_replay.analysis.event_properties import event_statistics
-from continuum_swr_replay.analysis.event_tables.prepare_data import time_mask_staleness
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_files
 from continuum_swr_replay.paths import NL_BOUTS_BY_SWR_STEM, ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
@@ -27,15 +29,8 @@ from continuum_swr_replay.reported.events.common import (
     TAGS,
     SummaryReads,
 )
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, rel
 
 _SPIKE_EVIDENCE_GROUPS = {
     "swr_remote": "SWR-remote",

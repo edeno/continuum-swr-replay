@@ -51,6 +51,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import session_cache
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
     read_swr_table,
@@ -58,9 +59,8 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     select_visit_context,
 )
-from continuum_swr_replay.analysis.event_tables import prepare_data
-from continuum_swr_replay.analysis.regression import (
-    reference_cases as reference,
+from continuum_swr_replay.analysis.regression.design import (
+    build_design,
 )
 from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
@@ -72,8 +72,10 @@ from continuum_swr_replay.analysis.regression.terms import (
     Offset,
     Slope,
     Smooth,
-    build_design,
     log_penalty_from_prior_sd,
+)
+from continuum_swr_replay.analysis.regression.validation import (
+    reference_cases as reference,
 )
 from continuum_swr_replay.analysis.replay_models.visit_design import (
     visit_timebins,
@@ -113,7 +115,7 @@ def rate_sessions() -> dict[tuple, pd.DataFrame]:
     out = {}
     for key in SESSIONS:
         session_stops = stops[(stops[KEYS] == key).all(axis=1)]
-        experiences = prepare_data.cached_port_experiences(
+        experiences = session_cache.cached_port_experiences(
             format_epoch_identifier(nwb_file_name(key[0], key[1]), key[2], "HPC")
         )
         bins = select_visit_context(

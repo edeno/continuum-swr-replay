@@ -4,10 +4,10 @@ The references an event's ``theta_z``, ``ripple_power_z`` and ``mua_rate_z`` are
 read against (``analysis.event_properties.brain_state_reference``): is a non-local
 event at rest a theta-like event, or a quiet-rest one? Quiet rest is the rest
 inside a well visit (the epoch's port experiences, read from the session cache:
-``event_tables.prepare_data.well_visit_times``); each row records the quiet-rest
+``behavior.covariates.visit_intervals.well_visit_times``); each row records the quiet-rest
 bins kept (``n_rest_bins``) and left out as outside every visit
 (``n_rest_bins_outside_visit``), and the manifest records the session-cache
-entries the visits were read from (``prepare_data.session_cache_record``). One
+entries the visits were read from (``session_cache.session_cache_record``). One
 row per epoch, for
 the ``ok`` epochs of an event features run, from the same decodes (each
 decode's sha256 must be the one the run recorded), written to
@@ -29,6 +29,9 @@ from typing import Any
 
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
@@ -38,10 +41,6 @@ from continuum_swr_replay.analysis.event_definition.well_visits import in_well_v
 from continuum_swr_replay.analysis.event_properties.brain_state_reference import (
     brain_state_reference,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.paths import (
     BRAIN_STATE_REFERENCE_DIR,
     event_features_root,
@@ -49,6 +48,9 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import analyzed_decodes, write_json
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 
 

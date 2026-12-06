@@ -148,7 +148,7 @@ def get_theta(nwb_file_name: str, epoch_name: str) -> ThetaData:
     }
 
 
-def _ripple_keys(nwb_file_name: str, epoch_name: str) -> tuple[dict, dict]:
+def ripple_keys(nwb_file_name: str, epoch_name: str) -> tuple[dict, dict]:
     """Return the restrictions that select an epoch's CA1 ripples and band.
 
     Parameters
@@ -223,7 +223,7 @@ def get_ripple(
     if ripple_detector_name != "Kay":
         raise ValueError("Invalid ripple detector name")
 
-    ripple_key, lfp_band_restriction = _ripple_keys(nwb_file_name, epoch_name)
+    ripple_key, lfp_band_restriction = ripple_keys(nwb_file_name, epoch_name)
     ripple_param_name = ripple_key["ripple_param_name"]
     lfp_band_key = (LFPBandV1 & lfp_band_restriction).fetch1("KEY")
 
@@ -296,7 +296,7 @@ def ripple_band_electrode_ids(nwb_file_name: str, epoch_name: str) -> NDArray[np
 
     quiet_spyglass()
 
-    _, lfp_band_restriction = _ripple_keys(nwb_file_name, epoch_name)
+    _, lfp_band_restriction = ripple_keys(nwb_file_name, epoch_name)
     band_key = (LFPBandV1 & lfp_band_restriction).fetch1("KEY")
     electrode_ids = (LFPBandSelection.LFPBandElectrode & band_key).fetch("electrode_id")
     return np.sort(np.asarray(electrode_ids, dtype=np.int64))
@@ -340,7 +340,10 @@ def kay_ripple_power_z(
         NaN there and inside `unobserved`.
     """
     # the detector's own valid samples: its private block rule, imported so the
-    # two cannot drift (it warns for each short block it drops)
+    # two cannot drift (it warns for each short block it drops). ``_valid_blocks``
+    # is the ripple_detection library's private name, at the commit pinned in
+    # ``[tool.uv.sources]`` (9766fd48); a public function of the library that
+    # returns the detector's valid-sample mask would replace it.
     from ripple_detection.detectors._blocks import _valid_blocks
 
     unobserved = np.asarray(unobserved, dtype=bool)
@@ -492,7 +495,7 @@ def get_spyglass_kay_inputs(
 
     quiet_spyglass()
 
-    ripple_key, _ = _ripple_keys(nwb_file_name, epoch_name)
+    ripple_key, _ = ripple_keys(nwb_file_name, epoch_name)
     key = (RippleTimesV1 & ripple_key).fetch1("KEY")
     ripple_param_dict: dict = (
         RippleParameters & {"ripple_param_name": key["ripple_param_name"]}
@@ -576,7 +579,7 @@ def get_ripple_band_inputs(nwb_file_name: str, epoch_name: str) -> RippleBandInp
 
     The fetch only reads: it inserts, populates and deletes nothing. It reads:
 
-    - the stored ``LFPBandV1`` band that ``_ripple_keys`` selects, with its
+    - the stored ``LFPBandV1`` band that ``ripple_keys`` selects, with its
       electrodes, references and electrode groups from
       ``LFPBandSelection.LFPBandElectrode``;
     - the raw LFP behind it, through ``LFPBandV1.make``'s own steps:
@@ -620,7 +623,7 @@ def get_ripple_band_inputs(nwb_file_name: str, epoch_name: str) -> RippleBandInp
 
     quiet_spyglass()
 
-    ripple_key, lfp_band_restriction = _ripple_keys(nwb_file_name, epoch_name)
+    ripple_key, lfp_band_restriction = ripple_keys(nwb_file_name, epoch_name)
     band_key = (LFPBandV1 & lfp_band_restriction).fetch1("KEY")
 
     # The band's electrodes, references and electrode groups, ascending by

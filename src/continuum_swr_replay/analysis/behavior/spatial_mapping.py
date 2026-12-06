@@ -1,7 +1,7 @@
-"""Map decoded replay positions to spatial units (arms, patches).
+"""Map decoded replay positions to spatial units (arms).
 
 Functions for converting MAP-estimated linear positions to track segment IDs
-(arms, 0-8) and patch IDs (1-3), and for finding arms adjacent to wells.
+(arms, 0-8), and for finding arms adjacent to wells.
 """
 
 from __future__ import annotations
@@ -58,33 +58,6 @@ def _nearest_bin_index(bin_positions: np.ndarray, x: np.ndarray) -> np.ndarray:
     if tied.any():
         idx[tied] = np.abs(bin_positions[None, :] - x[tied, None]).argmin(axis=1)
     return idx
-
-
-def map_estimate_to_patch(map_estimate: np.ndarray, env) -> np.ndarray:
-    """Map decoded linear position to patch ID (1, 2, or 3).
-
-    The arm of each MAP estimate (:func:`map_estimate_to_arm`, the nearest
-    real track place bin) mapped to its patch via TRACK_SEGMENT_TO_PATCH.
-
-    Parameters
-    ----------
-    map_estimate : array-like
-        MAP position estimates in linear cm.
-    env : Environment
-        Fitted environment object with place_bin_centers_nodes_df_.
-
-    Returns
-    -------
-    np.ndarray
-        Patch IDs (1, 2, or 3). NaN where map_estimate is NaN.
-    """
-    arms = map_estimate_to_arm(map_estimate, env)
-    result = np.full(len(arms), np.nan)
-    valid = ~np.isnan(arms)
-    result[valid] = [
-        TRACK_SEGMENT_TO_PATCH.get(int(arm), np.nan) for arm in arms[valid]
-    ]
-    return result
 
 
 def map_estimate_to_arm(map_estimate: np.ndarray, env) -> np.ndarray:

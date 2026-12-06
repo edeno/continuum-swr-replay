@@ -1,13 +1,12 @@
-"""An epoch's run-speed baseline, shared by the decoders and the read path.
+"""An epoch's run-speed baseline, shared by the decoder and the read path.
 
 ``run_speed_baseline`` is a robust, threshold-free per-epoch speed normalizer:
 a percentile of head speed over the epoch. The trajectory rollups divide an
 event's replay speed by it (``trajectory``'s ``compression_factor``).
 
-Both decoders' aggregators (``nonlocal_events.get_data_over_time`` and the
-ContFrag aggregator) write it into the decode frame over every bin. The read
-through the SWR source (``analyzed_time.with_swr_source``) computes it again over
-the bins outside the artifact mask, because it is an input: inputs use the
+The decoder's aggregator (``nonlocal_events.get_data_over_time``) writes it
+into the decode frame over every bin. The read through the SWR source (``analyzed_time.with_swr_source``) computes it again over the
+bins outside the artifact mask, because it is an input: inputs use the
 mask itself, as the ripple-power covariate does. The theta-power z-score, the
 frame's other epoch normalizer, is re-z-scored there too.
 """

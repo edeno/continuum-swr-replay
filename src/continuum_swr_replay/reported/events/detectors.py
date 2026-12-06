@@ -12,27 +12,19 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.detector_comparison import nonlocal_comparison
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-)
 from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.events.common import (
     DETECTOR_SUBSET,
     LEFT_OUT_SUBSET,
     TAGS,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    files_record,
-    over,
-    pend,
-    rel,
-    value_factory,
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, files_record, ok_table_paths, rel
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
 )
-from continuum_swr_replay.runs.io import ok_table_paths
 
 #: The other detectors of question 2b.3, by the word their keys use. Kay is the main
 #: figure's; the rest go to the supplement.
@@ -289,7 +281,7 @@ def nonlocal_found_values(memberships: pd.DataFrame, source: str) -> list[Value]
     for detector, row in overlap.iterrows():
         make = make_text if detector in TEXT_FOUND_DETECTORS else make_figure
         key = f"nonlocal_events_found_by_{words[detector]}_fraction"
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             key,
             (
@@ -380,7 +372,7 @@ def detections_with_nonlocal_values(events: pd.DataFrame, source: str) -> list[V
         events, TEXT_FOUND_DETECTORS
     )
     for detector, row in shares.iterrows():
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             f"{words[detector]}_with_nonlocal_fraction",
             (

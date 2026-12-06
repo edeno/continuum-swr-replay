@@ -1,0 +1,197 @@
+"""The stored runs the paper reads.
+
+This file is the list of the stored runs the paper reads: which run of each
+analysis is the canonical one. Replacing a draft run by a final one is an edit
+here and nowhere else. The functions that turn a pin into a folder
+(``rate_series_run_dir()``, ``swr_inventory_root()`` and the others) are in
+:mod:`continuum_swr_replay.paths`, which reads each pin when called.
+
+It is a Python module and not a configuration file ON PURPOSE: every summary
+records the digest of the modules its build loads, so a changed pin marks the
+summaries that depend on it as stale.
+"""
+
+from __future__ import annotations
+
+__all__ = [
+    "SWR_INVENTORY_RUN",
+    "ARTIFACT_INTERVALS_RUN",
+    "EVENT_FEATURES_RUN",
+    "STATE_SPACE_FEATURES_RUN",
+    "STATE_EVIDENCE_RUN",
+    "MEMORYLESS_PILOT_RUN",
+    "RATE_SERIES_RUN",
+    "CONTENT_SERIES_RUN",
+    "RATE_SERIES_HELDOUT",
+    "CONTENT_SERIES_HELDOUT",
+    "MPFC_SERIES_RUN",
+    "MPFC_SERIES_HELDOUT",
+]
+
+# The pinned runs: which stored run of each analysis is the canonical one. A run
+# folder is named by the commit its runner ran at (the first 12 characters, with
+# a seed when the runner takes one) or by a dated name. Each pin is a folder name
+# under the root its docstring names, and changing a pin is the whole switch to
+# another run. Code that a test patches reads a pin when called, as
+# ``pinned_runs.<PIN>``, not by importing the name.
+SWR_INVENTORY_RUN = "056eee0dcb5a"
+"""The SWR runner's run folder every analysis reads its SWRs from, under
+:func:`swr_inventory_root`.
+
+The run of ``scripts/detection/run_swr_detection.py`` made on 2026-10-10 at
+commit ``056eee0dcb5a`` (the runner names a run by its commit's first 12
+characters): all 255 epochs ``ok`` (the register's 242 analyzed and its 13
+``SUSTAINED_NOISE``), masked by the artifact run :data:`ARTIFACT_INTERVALS_RUN`,
+with each detector's pinned ``swr_detectors.DETECTOR_SETTINGS`` and, for all
+four detectors, the CA1 tetrodes kept by rule R-T
+(``ripple_tetrodes.select_ripple_tetrodes``). The run's ``manifest.json``
+records its settings and each epoch's provenance.
+``analysis/event_definition/swr_source.py`` reads it; the decoders, the other
+detectors and the detector comparison record it. To replace it, rerun the
+runner (``python scripts/detection/run_swr_detection.py --n-workers 8``) and
+set this constant to the new run's id. With :data:`ARTIFACT_INTERVALS_RUN`, it
+names the SWR source ``kay@056eee0dcb5a+artifacts@fbbff144a123``
+(``swr_source.swr_source_name``).
+"""
+
+ARTIFACT_INTERVALS_RUN: str | None = "fbbff144a123"
+"""The artifact detector's run whose intervals drop overlapping SWRs and leave
+the coverage, under :func:`artifact_intervals_root`.
+
+The run of ``scripts/detection/run_artifact_detection.py`` made on 2026-10-10
+at commit ``fbbff144a123`` over all 255 epochs (the run id is the commit's first
+12 characters), with the detector's constants in
+``analysis/detection/artifacts/detect.py`` at that commit; the run's
+``manifest.json`` records them. ``analysis/event_definition/swr_source.py``
+reads it, and through it the SWR runner, MUA detection, the decoders and every
+analysis. To replace it, rerun that script, set this constant to the new run's
+id, then rerun the SWR runner (which reads this constant when it starts) and set
+:data:`SWR_INVENTORY_RUN` to its run, so the SWRs are masked by the same
+artifact run. None would mean no artifact is masked (``artifacts@none``). The
+folder, ``artifact_intervals_root() / <run id>``, holds ``manifest.json`` and
+one ``{epoch_id}_artifact_intervals.parquet`` per epoch: the epoch's unpadded
+cores (``artifact_intervals.CORE_COLUMNS``), no rows when it has none. A missing
+file is an error, not an epoch without artifacts.
+"""
+
+EVENT_FEATURES_RUN = "e2331f976fd1"
+"""The event features run the events summary reads, under
+:func:`event_features_root` (242 epochs, all ``ok``).
+
+Made by ``scripts/detector_comparison/run_event_features.py`` on the inventory
+comparison run ``e2331f976fd1`` and the memoryless run
+``e2331f976fd1-seed20260922`` (the 5 ms step, its own running-only encoding
+model). The events summary's inputs (``paths.EventsInputs``) and
+``scripts/figures/generate_figure02.py`` read it."""
+
+STATE_SPACE_FEATURES_RUN = "30cf1cc432e9"
+"""The event features run, under :func:`event_features_root`, that the scripts
+measuring the events summary's derived inputs read
+(``scripts/event_properties/measure_event_start_and_rest_theta.py``,
+``scripts/event_properties/measure_ripple_class_structure.py``,
+``scripts/event_properties/measure_content_along_arms.py``): each epoch's
+decode sha256 and the ``state_space`` rows' ripple power and spike counts, none
+of which depend on the memoryless run. Made by
+``scripts/detector_comparison/run_event_features.py``, it is the run before
+:data:`EVENT_FEATURES_RUN`; in all 242 epochs the two record the same decode
+sha256 and the same ``state_space`` rows of those columns (checked 2026-11-14),
+so the derived measures were not remeasured after the memoryless rerun."""
+
+STATE_EVIDENCE_RUN = "_refresh_20261016"
+"""The held-out tetrode run, under the processed-data root, that the detection
+and events summaries read (242 epochs, all ``ok``). Its folder
+:data:`STATE_EVIDENCE_DIR` holds what
+``scripts/event_evidence/run_state_evidence.py`` wrote;
+``scripts/event_evidence/summarize_state_calibration_in_visits.py`` reads it
+too."""
+
+MEMORYLESS_PILOT_RUN = "e2331f976fd1-seed20260922"
+"""The memoryless run, under :func:`memoryless_root`, whose pilot epoch
+(chimi20200225_02_r1, the epoch of the detector's first real-data pilot) the
+caption's stray-window note reads: the main cohort run of
+``scripts/detection/run_memoryless_detection.py``, at the 5 ms step on its own
+running-only encoding model. The detection summary (``reported/detection.py``)
+reads it. The note first read the October pilot,
+``0c2548cacf2d-seed20260922``."""
+
+RATE_SERIES_RUN = "real-draft6__response-real"
+"""The rate series run, under :func:`rate_series_root`, that Figures 3 and 6,
+the supplements S4 and S5 (S5 reads only its stretch of a session) and the
+behavior summary's rate values read
+(``scripts/figures/generate_figure03.py``, ``generate_figure06.py``,
+``generate_supp_figure04.py``, ``generate_supp_figure05.py``,
+``reported/behavior/rate.py``): the folder of
+the run ``real-draft6`` of ``scripts/replay_models/rate/fit_rate_series.py``
+on the real event starts (``<run id>__response-<response>``), made at commit
+e6cc3f52 (clean): 238 sessions of the five animals planned, 4 left out
+(first exposure), 20 models (the joint model's variants ``joint:unc``,
+``joint:value-smooth`` and ``joint:evidence`` among them), every stage done
+(its ``manifest.json``). The figures and the builder read its ``summaries/``
+tables (``read_rate_series.py summarize``; the ``rates`` stage's observed
+rates among them). A draft run: its values are reported pending."""
+
+CONTENT_SERIES_RUN = "real-draft5__response-real"
+"""The content series run, under :func:`content_series_root`, that Figures 5
+and 6, the supplement S5 and the behavior summary's content series values read
+(``scripts/figures/generate_figure05.py``, ``generate_figure06.py``,
+``generate_supp_figure05.py``, ``reported/behavior/content_series.py``): the
+folder of the run ``real-draft5`` of
+``scripts/replay_models/content/fit_content_series.py`` on the real shares,
+made at commit e6cc3f52 (clean): 238 sessions of the five animals planned, 4
+left out (first exposure), 34 models (``joint:prev``, the previous event's
+arm, among them). Its ``rates`` stage made the tables the figures read beside
+the fits (the observed shares, the shares by the second, the previous arm's
+ratio, the successive overlap), so no folder of side tables is needed. Its
+one held-out stage, ``heldout/folds5_block5_reml_models41d0fcb1``, is pinned
+(:data:`CONTENT_SERIES_HELDOUT`); it holds the animal fits' folds only (50 of
+100 pieces, the day fits not run), and its summary is written. A draft run:
+its values are reported pending."""
+
+RATE_SERIES_HELDOUT: tuple[str, str] = (
+    "real-draft6__response-real",
+    "folds5_block5_reml_models103c7e0c",
+)
+"""The held-out stage of :data:`RATE_SERIES_RUN` whose variants S4i draws, whose
+gains Figures 3 and 6 draw, and which the behavior summary reads: the run folder, under
+:func:`rate_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the curves' penalties chosen by REML in each fold,
+``series_comparison.PENALTIES``; ``scripts/replay_models/rate/assess_rate_series.py
+heldout``), every piece of it done, the animal fits' and the day fits'. A
+draft: not validated on simulated data."""
+
+CONTENT_SERIES_HELDOUT: tuple[str, str] = (
+    "real-draft5__response-real",
+    "folds5_block5_reml_models41d0fcb1",
+)
+"""The held-out stage of :data:`CONTENT_SERIES_RUN` whose gains Figures 5f
+and 6e and the supplement S5p draw and the behavior summary reads: the run
+folder, under :func:`content_series_root`, and its settings folder under
+``heldout/`` (the run's one stage, which ``series_comparison.only_heldout_dir``
+found before it was pinned; ``scripts/replay_models/content/assess_content_series.py
+heldout``). A draft: its day fits were not scored."""
+
+MPFC_SERIES_RUN = "draft1__response-real"
+"""The mPFC series run, under :func:`mpfc_series_root`, that Figure 7 and the
+mpfc summary's series values read (``scripts/figures/generate_figure07.py``,
+``reported/mpfc/series.py``): the folder of the run ``draft1`` of
+``scripts/replay_models/mpfc/fit_mpfc_series.py`` on the real spikes
+(``<run id>__response-<response>``), made at commit 504f666c (clean): 11
+recording days of the five animals, the models of the series and their
+variants on the session base. The figure and the builder read its
+``summaries/`` tables (``read_mpfc_series.py summarize``). A draft run: its
+values are reported pending."""
+
+MPFC_SERIES_HELDOUT: tuple[str, str] = (
+    "draft2cv__response-real",
+    "folds5_block5_reml_modelsfd1279c1",
+)
+"""The held-out stage of the cross-validation of :data:`MPFC_SERIES_RUN` whose
+gains Figure 7 f and h draw and the mpfc summary reads: the run folder (the
+run ``draft2cv``, made at commit 2e0f1fc9 with the plan of ``draft1``: the
+same days, models, settings and input tables), under
+:func:`mpfc_series_root`, and its settings folder under ``heldout/`` (5 folds
+of blocks of 5 visits, the penalties chosen by REML in each fold;
+``scripts/replay_models/mpfc/assess_mpfc_series.py heldout``), its summary at
+the animal unit (``summary/gain_summary`` and ``animal_gains``). The figure
+and the summary both read the settings folder
+(``io.heldout_summary``). A draft."""

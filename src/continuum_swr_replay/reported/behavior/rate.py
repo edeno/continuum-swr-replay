@@ -6,9 +6,9 @@ Every number here is read from a table the run already holds: the run's
 ``summaries/`` (``scripts/replay_models/rate/read_rate_series.py summarize``)
 and its held-out stage's ``summary/`` (``assess_rate_series.py
 heldout_summary``). Those were computed at the run's stages by the tested
-functions of ``analysis.replay_models.rate`` (``visit_rate_statistics``:
+functions of ``analysis.replay_models.rate`` (``rate.summaries``:
 ``summarize_estimands``, ``curve_over_animals``; ``plain_rates``:
-``summarize_plain_rates``; ``rate_series_comparison``: ``gain_summary``). This
+``summarize_plain_rates``; ``rate.comparison``: ``gain_summary``). This
 module selects rows and counts its inputs; what it reads that no stored table
 holds whole is computed at the build by the functions of ``analysis``: the
 observed rates' windows and ratios (``plain_rates``), the highest point of a
@@ -32,7 +32,7 @@ bootstrap (``series_readings.summarize_curve_contrasts``).
   (``series_readings.as_ratio``): the reward on this visit, the highest
   point of each history curve and the kind model's first point;
 - :func:`heldout_values`: the held-out gains of Figure S4p's terms
-  (``rate_series_comparison.HELDOUT_TERMS``), the rival reading and the
+  (``rate.comparison.HELDOUT_TERMS``), the rival reading and the
   gains of the variants of the joint model against it (Figure S4i,
   ``SUPPLEMENT_HELDOUT_TERMS``).
 
@@ -58,31 +58,33 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models.content.content_series_statistics import (
+from continuum_swr_replay.analysis.replay_models.content.summaries import (
     LEAVING_CONTRAST_TIMES_S,
+)
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
+    HELDOUT_TERMS,
+    SUPPLEMENT_HELDOUT_TERMS,
 )
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import VARIANTS
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
     visits_at_risk_shares,
     window_rates,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
-    HELDOUT_TERMS,
-    SUPPLEMENT_HELDOUT_TERMS,
-)
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate import VARIANTS
 from continuum_swr_replay.analysis.replay_models.series_form import (
     DRAWN_CLOCK_ENDS_S,
+    FIRST_SECOND,
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
     curve_contrast_units,
     curve_peak,
     nearest_points,
+    ratio_from_log,
     summarize_curve_contrasts,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
@@ -103,27 +105,30 @@ from continuum_swr_replay.reported.behavior.common import (
     TESTED,
     TESTED_TEXT,
     VALUE_ONLY,
-    _bounded,
-    _not_stored_value,
-    _one_row,
-    _rows_where,
-    _summary_values,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
 from continuum_swr_replay.reported.formatting import milliseconds
-from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
+from continuum_swr_replay.reported.series_values import (
+    bounded,
+    not_stored_value,
+    one_row,
+    rows_where,
+    summary_values,
+)
+from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
+from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
     "a draft: the rate series run predates the planned rebuild of the tables "
-    "(paths.RATE_SERIES_RUN, a draft run), and its held-out comparison "
-    "(paths.RATE_SERIES_HELDOUT) has not been validated on simulated data"
+    "(pinned_runs.RATE_SERIES_RUN, a draft run), and its held-out comparison "
+    "(pinned_runs.RATE_SERIES_HELDOUT) has not been validated on simulated data"
 )
 """The pending note every rate value carries until the rebuilt tables are
 fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
 UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``visit_rate.VARIANTS``)."""
+"""The joint model with the uncertainty slope (``rate.models.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 
@@ -344,7 +349,7 @@ CLOCK_READING_S: dict[str, tuple[tuple[str, float], ...]] = {
 kinds' difference are read, and the clock contrasts made (fixed settings,
 read at the nearest stored grid point): after arrival, early, in the middle
 and late; before leaving, the last quarter second against 2 s before (the
-content series' times, ``content_series_statistics.LEAVING_CONTRAST_TIMES_S``)."""
+content series' times, ``content.summaries.LEAVING_CONTRAST_TIMES_S``)."""
 
 _CLOCK_TERMS = {"arrival": ARRIVAL_TERM, "leaving": LEAVING_TERM}
 _CLOCK_WORDS = {"arrival": "since arrival", "leaving": "until the final poke-out"}
@@ -577,8 +582,6 @@ ARRIVAL_DRAWN_END_S = DRAWN_CLOCK_ENDS_S["arrival"]
 """The end (s) of the time since arrival Figure 3e draws
 (``series_form.DRAWN_CLOCK_ENDS_S``): the highest cell of a mean curve is read
 over the cells drawn."""
-FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
-"""The first second after arrival (s): the cells it is made of."""
 LAST_DRAWN_CELL: tuple[float, float] = (7.5, 8.0)
 """The last cell Figure 3e draws after arrival (s)."""
 LEAVING_CELL: tuple[float, float] = (0.0, 0.25)
@@ -647,7 +650,7 @@ def table_names() -> list[str]:
 
 def variant_table_names() -> list[str]:
     """The values tables of the variants of the joint model
-    (``visit_rate.VARIANTS``) the builder reads when the run holds them."""
+    (``rate.models.VARIANTS``) the builder reads when the run holds them."""
     return _values_tables(set(VARIANTS))
 
 
@@ -720,7 +723,7 @@ def cohort_values(run: RateRun) -> list[Value]:
     summary rows read with a unit without a value) and the plain rates."""
     make = value_factory(cohort_values, run.source, TAGS["rate_cohort"])
     sessions = run.tables["plain_rates__over_animals__session"]
-    rows = {k: _one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
+    rows = {k: one_row(sessions, "plain_rates", kind=TESTED[k]) for k in _RATE_LINES}
     for column in ("n_animals", "n_days", "n_sessions", "visits", "at_risk_s"):
         if rows["swr"][column] != rows["no_swr"][column]:
             raise ValueError(
@@ -816,10 +819,10 @@ def cohort_values(run: RateRun) -> list[Value]:
     ]
     animals = run.tables["plain_rates__over_animals__animal"]
     for word in _RATE_LINES:
-        values += _summary_values(
+        values += summary_values(
             make,
             f"rate_plain_{word}",
-            _one_row(animals, "plain_rates__over_animals__animal", kind=TESTED[word]),
+            one_row(animals, "plain_rates__over_animals__animal", kind=TESTED[word]),
             f"{TESTED_TEXT[word]}: plain rate (each animal's events over its "
             "at-risk seconds, nothing adjusted), over the animals",
             f"the 95 % interval over the animals ({FIT_BY_TEXT[BY_ANIMAL]})",
@@ -847,7 +850,7 @@ def coefficient_values(run: RateRun) -> list[Value]:
         )
     ]
     values = [
-        _not_stored_value(
+        not_stored_value(
             make,
             "rate_coefficients_not_stored",
             "coefficients of a variant of the joint model whose values the run "
@@ -863,10 +866,10 @@ def coefficient_values(run: RateRun) -> list[Value]:
             name = f"values__over_animals__{fit_by}__{c.model}"
             table = run.tables[name]
             for word, tested in TESTED.items():
-                row = _one_row(
+                row = one_row(
                     table, name, estimand_id=c.estimand, scale=c.scale, tested=tested
                 )
-                values += _summary_values(
+                values += summary_values(
                     make,
                     f"rate_{c.word}_{fit_word}_{word}",
                     row,
@@ -915,7 +918,7 @@ def curve_values(run: RateRun) -> list[Value]:
         table = table[(table["model"] == JOINT) & (table["fit_by"] == BY_ANIMAL)]
         grids = {}
         for word, where in curve.lines.items():
-            line = _rows_where(table, **where)
+            line = rows_where(table, **where)
             grids[word] = np.sort(line[curve.point].to_numpy(dtype=float))
         grid = next(iter(grids.values()))
         if len(grid) == 0 or any(not np.array_equal(g, grid) for g in grids.values()):
@@ -936,8 +939,8 @@ def curve_values(run: RateRun) -> list[Value]:
                 )
             )
             for word, where in curve.lines.items():
-                row = _one_row(table, name, **where, **{curve.point: point})
-                values += _summary_values(
+                row = one_row(table, name, **where, **{curve.point: point})
+                values += summary_values(
                     make,
                     f"rate_{curve.word}_{word}_{point_word}",
                     row,
@@ -982,7 +985,7 @@ def observed_values(run: RateRun) -> list[Value]:
         kind = TESTED[word]
         text = f"{TESTED_TEXT[word]}: {_OBSERVED_TEXT}"
         row = first.loc[kind]
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_first_second_{word}",
             row,
@@ -1013,7 +1016,7 @@ def observed_values(run: RateRun) -> list[Value]:
             & (line["cell_end_s"] <= ARRIVAL_DRAWN_END_S + 1e-9)
         ]
         peak = curve_peak(drawn, "point")
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_peak_{word}",
             peak,
@@ -1034,13 +1037,13 @@ def observed_values(run: RateRun) -> list[Value]:
                 "s",
             )
         )
-        last = _one_row(
+        last = one_row(
             line,
             "observed_rates__over_animals__animal",
             cell_start_s=LAST_DRAWN_CELL[0],
             cell_end_s=LAST_DRAWN_CELL[1],
         )
-        values += _bounded(
+        values += bounded(
             make,
             f"rate_observed_last_drawn_{word}",
             last,
@@ -1166,8 +1169,8 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
             f"(nearest {times[against_word]:g} s): fixed settings"
         )
         for kind_word, (tested, text) in _CONTRAST_KINDS.items():
-            row = _one_row(summary, "clock contrasts", tested=tested)
-            values += _summary_values(
+            row = one_row(summary, "clock contrasts", tested=tested)
+            values += summary_values(
                 make,
                 f"rate_clock_{word}_{kind_word}",
                 row,
@@ -1190,14 +1193,14 @@ def clock_contrast_values(run: RateRun) -> list[Value]:
                 "count with no fit), the mean over the animals"
             )
             key = f"rate_rule_drop_leaving_against_earlier_{kind_word}"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(rule), what, "the t interval over the animals",
                 "rate ratio", TAGS["rate_clock_leaving"],
             )  # fmt: skip
             values += [
                 make(
                     f"{key}_{end}",
-                    float(np.exp(rule[end])),
+                    float(ratio_from_log(rule[end])),
                     "quantity",
                     "sig2",
                     f"{what}: the {end} animal's",
@@ -1313,7 +1316,7 @@ _BAND = (
 def _curve_line(run: RateRun, curve: Curve, where: Mapping[str, str]) -> pd.DataFrame:
     """One line of ``curve``: the joint model's animal fits, sorted by point."""
     name = f"{curve.table}__over_animals__animal"
-    rows = _rows_where(
+    rows = rows_where(
         run.tables[name], model=JOINT, fit_by=BY_ANIMAL, **where
     ).sort_values(curve.point)
     if rows.empty:
@@ -1335,7 +1338,7 @@ def ratio_values(run: RateRun) -> list[Value]:
         name = f"values__over_animals__{BY_ANIMAL}__{c.model}"
         table = run.tables[name]
         for kind_word, tested in TESTED.items():
-            row = _one_row(
+            row = one_row(
                 table, name, estimand_id=c.estimand, scale=c.scale, tested=tested
             )
             which = (
@@ -1348,7 +1351,7 @@ def ratio_values(run: RateRun) -> list[Value]:
                 "exponentiated"
             )
             key = f"rate_ratio_{c.word}_{kind_word}"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(row), what, interval, "rate ratio", c.tags
             )
             values.append(
@@ -1372,7 +1375,7 @@ def ratio_values(run: RateRun) -> list[Value]:
                 "every term), as a rate ratio"
             )
             key = f"rate_ratio_{curve_word}_{line_word}_peak"
-            values += _bounded(
+            values += bounded(
                 make, key, as_ratio(peak), what, _BAND, "rate ratio", curve.tags
             )
             values.append(
@@ -1394,7 +1397,7 @@ def ratio_values(run: RateRun) -> list[Value]:
             "an odds ratio (the mean over the animals of the animal fits' curves)"
         )
         key = f"rate_ratio_next_kind_{line_word}_first"
-        values += _bounded(
+        values += bounded(
             make, key, as_ratio(first), what, _BAND, "odds ratio", curve.tags
         )
         values.append(
@@ -1415,7 +1418,7 @@ def ratio_values(run: RateRun) -> list[Value]:
 
 
 def heldout_values(run: RateRun) -> list[Value]:
-    """The held-out gain of each term of ``rate_series_comparison.HELDOUT_TERMS``,
+    """The held-out gain of each term of ``rate.comparison.HELDOUT_TERMS``,
     of the rival reading and of each variant of the joint model against it
     (``SUPPLEMENT_HELDOUT_TERMS``), for each kind: the mean over the animals
     of the animal fits' gains, its interval, the animals with a positive gain
@@ -1439,7 +1442,7 @@ def heldout_values(run: RateRun) -> list[Value]:
         ),
     ):
         values.append(
-            _not_stored_value(
+            not_stored_value(
                 make,
                 f"rate_heldout_{key}_not_stored",
                 f"{what} whose gain the stored held-out summary does not hold",
@@ -1462,7 +1465,7 @@ def heldout_values(run: RateRun) -> list[Value]:
     )
     for word, label, comparison, tags in terms:
         for kind_word in _RATE_LINES:
-            row = _one_row(
+            row = one_row(
                 gains, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
             reading = (
@@ -1470,7 +1473,7 @@ def heldout_values(run: RateRun) -> list[Value]:
                 if comparison == RIVAL
                 else "the larger model's held-out log likelihood less the smaller's"
             )
-            values += _summary_values(
+            values += summary_values(
                 make,
                 f"rate_heldout_{word}_{kind_word}",
                 row,

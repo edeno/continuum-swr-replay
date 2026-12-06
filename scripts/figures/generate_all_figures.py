@@ -12,15 +12,15 @@ Figures it covers (``FIGURE_SCRIPTS``):
 - figure02 (``generate_figure02.py``): Model works on real data (example +
   distributions + triggered avg)
 - figure03 (``generate_figure03.py``): what SWR and no-SWR events are, and
-  when they occur in a visit (the rate series run ``paths.RATE_SERIES_RUN``)
+  when they occur in a visit (the rate series run ``pinned_runs.RATE_SERIES_RUN``)
 - figure04 (``generate_figure04.py``): where the content of SWR and no-SWR
   events lies on the track
 - figure05 (``generate_figure05.py``): how the content changes over a visit
-  and with experience (the content series run ``paths.CONTENT_SERIES_RUN``)
+  and with experience (the content series run ``pinned_runs.CONTENT_SERIES_RUN``)
 - figure06 (``generate_figure06.py``): from one event to the next (the rate
   and the content series runs)
 - figure07 (``generate_figure07.py``): mPFC units around SWR and no-SWR
-  events (the mPFC series run ``paths.MPFC_SERIES_RUN``)
+  events (the mPFC series run ``pinned_runs.MPFC_SERIES_RUN``)
 
 It does not draw the other figure scripts in ``scripts/figures/`` (the
 supplementary, gallery and diagnostic figures, such as

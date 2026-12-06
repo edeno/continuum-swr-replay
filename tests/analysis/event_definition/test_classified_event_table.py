@@ -18,7 +18,6 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.classified_table import (
-    assert_drawn_class_matches_ripples,
     build_classified_nonlocal_event_table,
     intervals_from_labels,
     match_swr,
@@ -506,22 +505,6 @@ def test_timing_offsets_via_columns(dot):
         (200 - 210) * DT
     )
     assert ev2["event_end"] - ev2["matched_swr_end"] == pytest.approx((220 - 230) * DT)
-
-
-def test_assert_drawn_matches_label_fires_on_boundary_mismatch():
-    # Column header says swr_contained, but the drawn SWR span (from another
-    # population) ends inside the event (-> only partial). The guard must raise.
-    chosen = {"swr_contained": pd.Series({"start_time": 1.0, "end_time": 2.0})}
-    ripple_times = pd.DataFrame({"start_time": [0.5], "end_time": [1.5]})
-    with pytest.raises(AssertionError, match="contradict"):
-        assert_drawn_class_matches_ripples(chosen, ripple_times)
-
-
-def test_assert_drawn_matches_label_passes_when_consistent():
-    # Ripple fully spans the event -> drawn class swr_contained == header.
-    chosen = {"swr_contained": pd.Series({"start_time": 1.0, "end_time": 2.0})}
-    ripple_times = pd.DataFrame({"start_time": [0.5], "end_time": [2.5]})
-    assert_drawn_class_matches_ripples(chosen, ripple_times)  # must not raise
 
 
 def test_events_and_swrs_are_read_on_the_one_time_index():

@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.series_comparison import (

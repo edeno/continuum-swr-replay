@@ -7,9 +7,9 @@ it stops drifting; add new docs to the matching home.
 
 | type | home | what it is |
 |---|---|---|
-| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `visit_rate.MODELS`) |
-| catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content_series.MODELS`) |
-| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc_series.MODELS`) |
+| catalog | `docs/rate_series.md` | the rate series' models: base, question and joint layers (mirrors `rate.models.MODELS`) |
+| catalog | `docs/content_series.md` | the content series' models, in the rate series' form: the form, the code, the validation, goodness of fit (the table is `content/models.py`'s `MODELS`) |
+| catalog | `docs/mpfc_series.md` | the mPFC series' models (one per cell and recording day), in the rate series' form (mirrors `mpfc.models.MODELS`) |
 | definitions | `docs/covariate_dictionary.md`, `docs/behavior_model_covariates.md` | canonical covariate definitions; the `qvals_table` data dictionary |
 | reference (models) | `docs/behavior_models.md` | the SpatialBanditTask generative models (Beta-Bernoulli, HMM, Q-learners) that produce the behavioral covariates |
 | results | `paper/reported/questions.md` (generated) | every reported value, under the question it answers, in the paper's outline |
@@ -19,7 +19,7 @@ it stops drifting; add new docs to the matching home.
 | history | `docs/history/` | where moved code and data went, and the dated audits the docs once cited (no longer in the repository); not current instruction |
 | implementation plan (agent process) | `.claude/docs/plans/` | working plans not yet carried out (the assistant's skill files are in `.claude/skills/`) |
 | code map (generated) | `docs/regression_pipeline_map.md` | every pipeline module with the public names it defines, grouped by stage; generated, and it gives no run order (the path from the data to the figures is [reproduce.md](reproduce.md)) |
-| model tables (code) | `visit_rate.MODELS`, `content_series.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
+| model tables (code) | `rate.models.MODELS`, `content.models.MODELS` (`src/continuum_swr_replay/analysis/replay_models/`) | the rate and the content series' models, each mirrored in its doc |
 
 Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.**
 
@@ -30,7 +30,7 @@ Rule of thumb: **published/scientific → `docs/`; agent-process → `.claude/`.
   other methods do not, the events are real, what they are like), Part 3 the events and behavior, Part 4 the events and
   the mPFC. Part 0 is the introduction's survey of published replay studies.
 - **Series**: a set of regression models fitted together to answer a chain of questions: the rate series, the content
-  series and the mPFC series (the tables `visit_rate.MODELS`, `content_series.MODELS`, `mpfc_series.MODELS`).
+  series and the mPFC series (the tables `rate.models.MODELS`, `content.models.MODELS`, `mpfc.models.MODELS`).
 - **Family**: one series' entry in the runner's `FAMILIES` (`rate`, `content`, `mpfc`; `analysis/replay_models/series_runner.py`),
   which sets what differs between series runs; the stages are shared.
 - **Unit of the fit**: what one fit covers: a session, a recording day or an animal
@@ -115,16 +115,25 @@ data flows; `docs/development.md` ("Project Structure") lists the same packages 
 same order. Code may import from its own layer and the layers below it, never from a
 layer above:
 
-1. **Foundation** (imported by every stage): `paths.py`, `parameters.py`, `data_types.py`,
-   `intervals.py`, `columns.py` (`require_columns`),
+1. **Foundation** (imported by every stage): `paths.py`, `pinned_runs.py`, `parameters.py`, `data_types.py`,
+   `intervals.py`, `columns.py` (`require_columns`), `session_cache.py` (the behavioral session
+   cache: where it is, reading an entry, the record of what a run read),
    `tables/` (canonical tables: schema, row ids, parquet I/O), `runs/` (provenance, CLI, batch
-   loops) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
+   loops, and `stored_objects.py`, the one loader of the model series' stored pickles with its table of
+   moved classes) and the first two stages, `data_loaders/` and `decoding/`. A foundation module imports
    only other foundation modules. In `analysis/`, `constants.py` imports only the foundation;
    `shared_statistics.py` holds the statistics that know nothing of the task
-   (the signed-rank test, the Benjamini-Hochberg correction, the animal-balanced
+   (the signed-rank test, the animal-balanced
    summary over sessions, the nested bootstrap) and imports nothing from the package;
-   `regression/` is the shared fitter (arrays in, fits out), which knows nothing of the task and
-   which any `analysis/` package may import; `literature_survey.py` computes the
+   `regression/` is the shared fitter (arrays in, fits out; its modules, from the term specifications
+   (`terms.py`), the design they build (`design.py`), the REML score (`reml.py`) and the search over
+   penalties (`penalty_search.py`) to the fitting loop, are listed in
+   [design/regression_fitter.md](design/regression_fitter.md)), which knows nothing of the task and
+   which any `analysis/` package may import; `regression/validation/` and
+   `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
+   reference cases and its mgcv data sets, the memoryless detector's re-implementation of the published
+   one): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
+   and the tests do; `literature_survey.py` computes the
    replay-study survey's numbers and needs no lab data.
 2. **`analysis/`**: one package per question, in the order below. In Part 1 and Part 2 each imports only the
    packages before it, and `detector_comparison` and `event_properties` (same rank) do not import
@@ -133,8 +142,16 @@ layer above:
    imports `visualization/` or `reported/`.
 3. **`visualization/`** and **`reported/`** (the summary builders), side by side, then
    **`scripts/`** on top. `reported/` imports only the foundation and `analysis/` (it
-   names and describes the statistics that `analysis/` computes). Nothing in `src/`
-   imports `scripts/`.
+   names and describes the statistics that `analysis/` computes). The readers of
+   stored outputs and their checks are not builders: they live in the foundation
+   (`paths.EventsInputs`, `runs/staleness.py`, `runs/io.py`) or beside the analysis that
+   owns the output (`analysis/event_evidence/heldout_runs.py`,
+   `analysis/event_properties/content_runs.py`,
+   `analysis/detector_comparison/example_session.py`,
+   `analysis/event_properties/epoch_measurements.py`; the staleness composition
+   `output_staleness` in `analysis/event_definition/cohort_selection.py`), so the figures
+   read them without the builders (`tests/repository/test_readers_outside_reported.py`).
+   Nothing in `src/` imports `scripts/`.
 
 There are no package cycles, and no module cycles either, inside a package
 included (an import under `if TYPE_CHECKING:` does not run and does not
@@ -150,13 +167,13 @@ allowlist: any violation fails.
 | Check | `analysis/decode_quality/` | a saved decode | whether the decode is trustworthy: decoding error, state fractions, calibration, raw-data flags, posterior summaries | `scripts/decoding/measure_decoder_quality.py` |
 | Find | `analysis/detection/` | the recordings and decodes | the inventories: the SWR and Carey detectors and their per-epoch runs (`swr_epoch.py`, `carey_epoch.py`), rule R-T, the artifact detector, the memoryless sequence detector, the paper's non-local detector applied to a decode (`nonlocal_events.py`), the simulated run Figure 1 shows it on (`simulated_run.py`) | `scripts/detection/` |
 | Check | `analysis/event_evidence/` | the decode and the events | whether the events are real: held-out spike evidence per event and per decoder state | `scripts/event_evidence/` |
-| Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence | `scripts/detector_comparison/` |
+| Compare | `analysis/detector_comparison/` | the inventories | the inventories on one schema and compared on the same recordings: overlap, exposure, counts, event features, held-out evidence, and the two comparison reports' tables (`inventory_report.py`, `feature_report.py`) | `scripts/detector_comparison/` |
 | Describe | `analysis/event_properties/` | the events and the signals around them | what the events are like and how SWR and non-SWR events differ: event statistics, the property contrasts, class or continuum, gamma, theta, brain-state references, content occupancy | `scripts/event_properties/` |
-| Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, design constants, track lookups | `scripts/behavior/` |
+| Task | `analysis/behavior/` | the stored behavioral-model values (the `qvals_table`) | what the animal did and what the behavioral model says: covariates, an epoch's well-visit intervals from the session cache (`covariates/visit_intervals.py`), design constants, track lookups | `scripts/behavior/` |
 | Join | `analysis/event_tables/` | events, behavior and the decode | the canonical event, arm, patch and stop tables and their contracts | `scripts/tables/` |
 | Model | `analysis/replay_models/` | the tables | the Part 3 rate and content series, the Part 4 mPFC series (`mpfc/`), the form, readings and held-out comparison they share, their runner (`series_runner.py`) and the run reader (`series_run_reader.py`, which the figures and the summary builders read a run through) | `scripts/replay_models/{rate,content,mpfc}/` |
 | Report | `reported/` | the stored outputs | the summaries `paper/reported/<summary>.json`, the question list, the macros | `scripts/reported/` |
-| Draw | `visualization/` | the stored outputs | the figures' panels and style | `scripts/figures/` |
+| Draw | `visualization/` | the stored outputs | the figures' panels and style, and the two comparison reports' figures (`inventory_report_figures.py`, `feature_report_figures.py`) | `scripts/figures/`, the two reports in `scripts/detector_comparison/` |
 
 `scripts/workflows/` and `scripts/checks/` run across stages. The run's bookkeeping that needs no
 model is in `runs/series_pieces.py`, not in `replay_models/`.
@@ -179,11 +196,23 @@ other, and the top-level modules (`series_form.py`, `series_readings.py`,
 store of a series' fits), `visit_design.py`, `visit_cohort.py` (the cohort step the three
 series share), `content_cohort.py` (the content series' cohort step, whose rows the mPFC series reads too), `visit_tables.py` (their input tables), the covariate and timing modules)
 import none of them: a family registers itself in
-the runner's `FAMILIES` (the rate series from `rate/rate_series_family.py`, the content
-series from `content/content_series_family.py`, the mPFC series from
-`mpfc/mpfc_series_family.py`). `families/` is the one place that imports all three, so
+the runner's `FAMILIES` (the rate series from `rate/family.py`, the content
+series from `content/family.py`, the mPFC series from
+`mpfc/family.py`). `families/` is the one place that imports all three, so
 that a script that imports it knows every family; nothing in `src/` imports it. The layering
-test checks these too.
+test checks these too. In `content/`, the table of models is `models.py` (the columns, the term
+keys, the models), the rows, the unit step and the design `design.py`, the fit `fit.py`, the read
+stage's tables of one fit `readings.py`, the family's runner entry `family.py`, then
+`summaries.py` (the readings over units and animals), `comparison.py`, `checks.py`, `simulation.py` and `noise.py`; each imports only those before it in
+the order `models`, `design`, `fit`, `readings`.
+
+Inside a series' folder a file name says its role: `models.py` (the columns, the term keys and
+the table of models), `fit.py`, `readings.py` (what is read from one fit), `summaries.py` (the
+readings over units and animals), `family.py` (the family's entry for the runner), `comparison.py`
+(the held-out comparison), `checks.py`, `simulation.py` and `io.py`; a module imports only the ones
+before it in the order models, design, fit, readings. In `rate/`, `fit.py` also holds the family of
+a fit and the counts along each curve's axis that each record keeps (`RATE_FAMILY` holds them, and
+the fit reads it).
 
 Where each moved, renamed or split module went (2026-10 and 2026-11) is recorded in
 [history/2026-module-moves.md](history/2026-module-moves.md). The older behavior model families retired on 2026-12-05, what
@@ -207,6 +236,8 @@ Three tiers:
    (`replay_content_dir()`, `table_path(name, root)`), not
    inline. How the tables are stored and read is in
    [data-lineage.md](data-lineage.md).
+   Which stored run of each analysis the paper reads is listed in
+   `continuum_swr_replay.pinned_runs`.
 
    The canonical tables (events, event-arms, event-patches, sequences, stops) are built
    by `scripts/tables/prepare_replay_content_data.py`, and `qvals_table` by

@@ -12,8 +12,6 @@ save_figure
     Save figure in multiple formats with proper DPI
 save_checked
     Check a publication figure's size, save it and write its record
-figure_size_from_panels
-    Calculate optimal figure size from panel dimensions
 cm_to_inch
     Convert centimeters to inches
 label_panels
@@ -78,12 +76,10 @@ Presentation figure:
 from __future__ import annotations
 
 import logging
-import warnings
 from pathlib import Path
 from typing import Literal
 
 import matplotlib as mpl
-import matplotlib.pyplot as plt
 import numpy as np
 import seaborn as sns
 from matplotlib.axes import Axes
@@ -119,12 +115,6 @@ PAGE_HEIGHT: float = 247.0 * MM_TO_INCHES  # ~9.7 inches
 GOLDEN_RATIO: float = (np.sqrt(5) - 1.0) / 2.0
 """Golden ratio for aesthetically pleasing aspect ratios (~0.618)."""
 
-# Presentation dimensions (16:9 aspect ratio)
-SLIDE_WIDTH: float = 10.0  # inches
-"""Standard slide width for 16:9 presentations."""
-
-SLIDE_HEIGHT: float = 5.625  # inches (10 / 16 * 9)
-"""Standard slide height for 16:9 presentations."""
 
 # ==============================================================================
 # Standard Panel Sizes (Nature Journal Requirements)
@@ -137,76 +127,6 @@ PANEL_SINGLE: tuple[float, float] = (ONE_COLUMN, ONE_COLUMN * GOLDEN_RATIO)
 """Single panel for one-column figures (3.5" × 2.16").
 
 Use for simple plots: single histogram, line plot, scatter plot.
-"""
-
-PANEL_SINGLE_SQUARE: tuple[float, float] = (ONE_COLUMN, ONE_COLUMN)
-"""Square single panel (3.5" × 3.5").
-
-Use for: heatmaps, 2D histograms, correlation matrices.
-"""
-
-PANEL_SINGLE_TALL: tuple[float, float] = (ONE_COLUMN, ONE_COLUMN * 1.2)
-"""Tall single panel (3.5" × 4.2").
-
-Use for: stacked subplots, multi-row comparisons.
-"""
-
-PANEL_WIDE: tuple[float, float] = (TWO_COLUMN, TWO_COLUMN * GOLDEN_RATIO * 0.5)
-"""Wide panel spanning full page (7.0" × 2.16").
-
-Use for: time series, triggered averages, rasters.
-"""
-
-PANEL_HALF: tuple[float, float] = (ONE_COLUMN * 0.5, ONE_COLUMN * 0.5 * GOLDEN_RATIO)
-"""Half-width panel for dense multi-panel figures (1.75" × 1.08").
-
-Use for: small multiples, grid layouts with many panels.
-"""
-
-# Multi-panel figure sizes
-FIGURE_TWO_PANEL_HORIZONTAL: tuple[float, float] = (
-    TWO_COLUMN,
-    ONE_COLUMN * GOLDEN_RATIO,
-)
-"""Two panels side-by-side (7.0" × 2.16").
-
-Use for: paired comparisons, before/after, two conditions.
-"""
-
-FIGURE_TWO_PANEL_VERTICAL: tuple[float, float] = (
-    ONE_COLUMN,
-    ONE_COLUMN * GOLDEN_RATIO * 2,
-)
-"""Two panels stacked vertically (3.5" × 4.33").
-
-Use for: related metrics shown together, cause/effect.
-"""
-
-FIGURE_THREE_PANEL_HORIZONTAL: tuple[float, float] = (
-    TWO_COLUMN,
-    TWO_COLUMN / 3 * GOLDEN_RATIO,
-)
-"""Three panels in a row (7.0" × 1.44").
-
-Use for: three conditions, three time points, three groups.
-"""
-
-FIGURE_FOUR_PANEL_GRID: tuple[float, float] = (
-    TWO_COLUMN,
-    TWO_COLUMN * GOLDEN_RATIO,
-)
-"""2×2 grid of panels (7.0" × 4.33").
-
-Use for: comparing 4 conditions/groups, factorial designs.
-"""
-
-FIGURE_SIX_PANEL_GRID: tuple[float, float] = (
-    TWO_COLUMN,
-    TWO_COLUMN,
-)
-"""2×3 or 3×2 grid of panels (7.0" × 7.0").
-
-Use for: comparing 6 conditions, multi-animal comparisons.
 """
 
 
@@ -370,7 +290,6 @@ visualization libraries worldwide.
 PAPER_FONT_MIN: int = 7  # Minimum for readability
 PAPER_AXIS_LABEL: int = 7
 PAPER_TICK_LABEL: int = 6
-PAPER_PANEL_LABEL: int = 8
 PAPER_LEGEND: int = 5
 
 # Presentation figure typography (visible from 30+ feet)
@@ -763,92 +682,6 @@ def cm_to_inch(cm: float) -> float:
     return cm / 2.54
 
 
-def figure_size_from_panels(
-    nrows: int = 1,
-    ncols: int = 1,
-    *,
-    panel_width_cm: float = 4.5,
-    panel_height_cm: float | None = None,
-    wspace_cm: float = 0.8,
-    hspace_cm: float = 0.8,
-    left_margin_cm: float = 0.5,
-    right_margin_cm: float = 0.5,
-    top_margin_cm: float = 0.5,
-    bottom_margin_cm: float = 0.5,
-) -> tuple[float, float]:
-    """Calculate optimal figure size from panel dimensions.
-
-    Useful for creating multi-panel figures where you want to control
-    individual panel sizes rather than overall figure size.
-
-    Parameters
-    ----------
-    nrows : int, default=1
-        Number of rows
-    ncols : int, default=1
-        Number of columns
-    panel_width_cm : float, default=4.5
-        Width of each panel in cm
-    panel_height_cm : float, optional
-        Height of each panel in cm. If None, uses panel_width_cm * GOLDEN_RATIO
-    wspace_cm : float, default=0.8
-        Horizontal spacing between panels in cm
-    hspace_cm : float, default=0.8
-        Vertical spacing between panels in cm
-    left_margin_cm : float, default=0.5
-        Left margin in cm
-    right_margin_cm : float, default=0.5
-        Right margin in cm
-    top_margin_cm : float, default=0.5
-        Top margin in cm
-    bottom_margin_cm : float, default=0.5
-        Bottom margin in cm
-
-    Returns
-    -------
-    tuple of float
-        Figure size (width, height) in inches
-
-    Examples
-    --------
-    2x2 grid with default spacing:
-
-    >>> figsize = figure_size_from_panels(nrows=2, ncols=2)
-    >>> fig, axes = plt.subplots(2, 2, figsize=figsize)
-
-    Custom panel dimensions:
-
-    >>> figsize = figure_size_from_panels(
-    ...     nrows=1, ncols=3,
-    ...     panel_width_cm=5.0,
-    ...     panel_height_cm=3.0,
-    ...     wspace_cm=1.0
-    ... )
-
-    """
-    if panel_height_cm is None:
-        panel_height_cm = panel_width_cm * GOLDEN_RATIO
-
-    total_width_cm = (
-        left_margin_cm
-        + (ncols * panel_width_cm)
-        + ((ncols - 1) * wspace_cm)
-        + right_margin_cm
-    )
-
-    total_height_cm = (
-        bottom_margin_cm
-        + (nrows * panel_height_cm)
-        + ((nrows - 1) * hspace_cm)
-        + top_margin_cm
-    )
-
-    width_inches = cm_to_inch(total_width_cm)
-    height_inches = cm_to_inch(total_height_cm)
-
-    return (width_inches, height_inches)
-
-
 # ==============================================================================
 # Panel Labeling
 # ==============================================================================
@@ -946,125 +779,6 @@ def label_panels(
 # ==============================================================================
 
 
-def validate_figure_quality(context: str | None = None) -> bool:
-    """Check current figure for common quality issues.
-
-    Validates:
-    - Font sizes meet minimum requirements
-    - No layout warnings
-    - DPI appropriate for context
-    - Constrained layout enabled
-
-    Parameters
-    ----------
-    context : {"paper", "presentation"} | None, optional
-        Which font/DPI thresholds to validate against. When ``None``
-        (default), the context is inferred from ``fig.dpi``: ≥ 300 →
-        ``"paper"``, otherwise ``"presentation"``.
-
-        Note: on Retina-class macOS backends matplotlib reports
-        ``fig.dpi = 2 × requested_dpi`` even when the user asked for
-        ``dpi=150``. Pass ``context="presentation"`` explicitly to
-        avoid being routed to the (stricter) paper thresholds in
-        that case.
-
-    Returns
-    -------
-    bool
-        True if figure passes all checks
-
-    Examples
-    --------
-    >>> fig, ax = plt.subplots(figsize=(3.5, 2.5), dpi=450,
-    ...                        constrained_layout=True)
-    >>> ax.plot(x, y)
-    >>> if validate_figure_quality(context="paper"):
-    ...     save_figure(fig, "figure_1")
-
-    """
-    fig = plt.gcf()
-    passed = True
-
-    if fig.dpi < 150:
-        warnings.warn(
-            f"Low DPI ({fig.dpi}). Use 450 for papers, 150 for presentations.",
-            stacklevel=2,
-        )
-        passed = False
-
-    layout_engine = fig.get_layout_engine()
-    if layout_engine is None or not hasattr(layout_engine, "execute"):
-        warnings.warn(
-            "constrained_layout not enabled. "
-            "Use constrained_layout=True to prevent overlaps.",
-            stacklevel=2,
-        )
-        passed = False
-
-    if context is None:
-        # Heuristic fallback. Retina-class backends double the
-        # reported DPI, so a 150-dpi presentation figure shows up as
-        # 300 here. We can't fully disambiguate without explicit
-        # context; the user-facing ``context`` keyword is the
-        # reliable knob.
-        is_paper = fig.dpi >= 300
-    else:
-        if context not in ("paper", "presentation"):
-            raise ValueError(
-                f"context must be 'paper' or 'presentation', got {context!r}"
-            )
-        is_paper = context == "paper"
-
-    min_axis_label = PAPER_AXIS_LABEL if is_paper else PRES_AXIS_LABEL
-    min_tick_label = PAPER_TICK_LABEL if is_paper else PRES_TICK_LABEL
-    context_name = "paper" if is_paper else "presentation"
-
-    for ax in fig.get_axes():
-        if ax.xaxis.label.get_text():
-            xlabel_size = float(ax.xaxis.label.get_fontsize())
-            if xlabel_size < min_axis_label:
-                warnings.warn(
-                    f"X-axis label too small ({xlabel_size}pt < {min_axis_label}pt "
-                    f"minimum for {context_name}). Use ax.set_xlabel(..., fontsize={min_axis_label}).",
-                    stacklevel=2,
-                )
-                passed = False
-
-        if ax.yaxis.label.get_text():
-            ylabel_size = float(ax.yaxis.label.get_fontsize())
-            if ylabel_size < min_axis_label:
-                warnings.warn(
-                    f"Y-axis label too small ({ylabel_size}pt < {min_axis_label}pt "
-                    f"minimum for {context_name}). Use ax.set_ylabel(..., fontsize={min_axis_label}).",
-                    stacklevel=2,
-                )
-                passed = False
-
-        x_tick_labels = ax.xaxis.get_ticklabels()
-        if x_tick_labels:
-            x_tick_size = float(x_tick_labels[0].get_fontsize())
-            if x_tick_size < min_tick_label:
-                warnings.warn(
-                    f"X-axis tick labels too small ({x_tick_size}pt < {min_tick_label}pt "
-                    f"minimum for {context_name}). Use ax.tick_params(axis='x', labelsize={min_tick_label}).",
-                    stacklevel=2,
-                )
-                passed = False
-
-        y_tick_labels = ax.yaxis.get_ticklabels()
-        if y_tick_labels:
-            y_tick_size = float(y_tick_labels[0].get_fontsize())
-            if y_tick_size < min_tick_label:
-                warnings.warn(
-                    f"Y-axis tick labels too small ({y_tick_size}pt < {min_tick_label}pt "
-                    f"minimum for {context_name}). Use ax.tick_params(axis='y', labelsize={min_tick_label}).",
-                    stacklevel=2,
-                )
-                passed = False
-
-    return passed
-
-
 # ==============================================================================
 # Public API
 # ==============================================================================
@@ -1077,19 +791,8 @@ __all__ = [
     "TWO_COLUMN",
     "PAGE_HEIGHT",
     "GOLDEN_RATIO",
-    "SLIDE_WIDTH",
-    "SLIDE_HEIGHT",
     # Constants - Panel Sizes (Nature Journal)
     "PANEL_SINGLE",
-    "PANEL_SINGLE_SQUARE",
-    "PANEL_SINGLE_TALL",
-    "PANEL_WIDE",
-    "PANEL_HALF",
-    "FIGURE_TWO_PANEL_HORIZONTAL",
-    "FIGURE_TWO_PANEL_VERTICAL",
-    "FIGURE_THREE_PANEL_HORIZONTAL",
-    "FIGURE_FOUR_PANEL_GRID",
-    "FIGURE_SIX_PANEL_GRID",
     # Constants - Formats
     "VALID_FORMATS",
     # Constants - Color Palettes
@@ -1099,7 +802,6 @@ __all__ = [
     "PAPER_FONT_MIN",
     "PAPER_AXIS_LABEL",
     "PAPER_TICK_LABEL",
-    "PAPER_PANEL_LABEL",
     "PAPER_LEGEND",
     # Constants - Font Sizes (Presentation)
     "PRES_BODY",
@@ -1113,8 +815,6 @@ __all__ = [
     "save_figure",
     # Functions - Utilities
     "cm_to_inch",
-    "figure_size_from_panels",
     "get_figure_size",
     "label_panels",
-    "validate_figure_quality",
 ]

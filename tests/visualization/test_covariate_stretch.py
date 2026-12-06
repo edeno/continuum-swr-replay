@@ -58,3 +58,22 @@ def test_the_diagrams_own_no_stretch_error_is_recognized():
     empty = pd.DataFrame(columns=[*SESSION_COLUMNS, "visit_index"])
     with pytest.raises(cst.NoStretchError):
         cst._choose_content_stretch(empty, empty, empty, ccd.StretchSettings())
+
+
+def test_a_found_stretch_keeps_the_content_rows_of_its_visits(run_dir, monkeypatch):
+    """The stretch found is returned with the content rows of its visits only
+    (the window's visits, read by the window's visit column)."""
+    window = pd.DataFrame(
+        {**dict(zip(SESSION_COLUMNS, KEY, strict=True)), "well_visit_id": [7, 8]}
+    )
+    monkeypatch.setattr(
+        ccd, "choose_content_stretch", lambda *args: (window, window.iloc[:1])
+    )
+    monkeypatch.setattr(diagram, "stretch_of", lambda swr, no_swr, w: "stretch")
+    content = pd.DataFrame({"well_visit_id": [6, 7, 8, 9], "x": [0, 1, 2, 3]})
+    stretch, rows, read, record = cst.read_content_stretch(
+        run_dir, "a1", lambda key: content
+    )
+    assert stretch == "stretch"
+    assert rows["x"].tolist() == [1, 2]
+    assert record["searched"] == "animal"

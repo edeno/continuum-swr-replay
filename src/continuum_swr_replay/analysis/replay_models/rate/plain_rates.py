@@ -56,7 +56,7 @@ from ..series_readings import (
     with_rates,
 )
 from ..visit_design import EVENT_KINDS
-from .visit_rate import EXPOSURE, RESPONSE, UNIT, CohortRows
+from .models import EXPOSURE, RESPONSE, UNIT, CohortRows
 
 __all__ = [
     "ALL_VISITS",
@@ -95,7 +95,7 @@ def plain_rates(cohort: Mapping[SessionKey, CohortRows]) -> pd.DataFrame:
     ----------
     cohort : mapping of (animal, session_date, epoch) to CohortRows
         Each session's rows of one kind (``visit_cohort.cohort_rows``), as
-        ``visit_rate.fit_visit_rate`` takes them.
+        ``fit.fit_visit_rate`` takes them.
 
     Returns
     -------

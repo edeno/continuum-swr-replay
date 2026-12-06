@@ -7,10 +7,10 @@ columns (``series_form.outcome_columns``) and each bin's past events
 (:func:`history_columns`) -> with ``qvals``, each bin's visit covariates
 (``visit_covariates``), as :class:`CohortRows`, with the counts of what was
 kept and dropped. :func:`not_at_risk_starts` lists the event starts the design
-does not count. The rate series fits these rows (``rate.visit_rate``); the
+does not count. The rate series fits these rows (``rate.fit``); the
 content series leaves out the same starts and reads the bins' at-risk time
-(``content.content_series``, ``content.content_weighted_rates``); the mPFC
-series reads the bins of a session with no event (``mpfc.mpfc_rows``). So the
+(``content.models``, ``content.content_weighted_rates``); the mPFC
+series reads the bins of a session with no event (``mpfc.rows``). So the
 three series analyze the same events, and none imports another for its rows.
 
 A bin's history (:func:`history_columns`) is the lags from the ends of the
@@ -28,11 +28,11 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 
-from continuum_swr_replay.analysis.behavior.design_constants import RATE_BIN_S
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context,
 )
+from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
 
 from .series_form import outcome_columns
@@ -171,7 +171,7 @@ def history_columns(
 
 def _require_int_counts(counts: Mapping, where: str) -> None:
     """Refuse cohort counts whose values are not whole numbers or flags (a
-    nested mapping is read the same way): ``visit_rate._summed`` sums them."""
+    nested mapping is read the same way): ``rate.fit._summed`` sums them."""
     for name, value in counts.items():
         if isinstance(value, Mapping):
             _require_int_counts(value, f"{where}[{name!r}]")
@@ -235,7 +235,7 @@ def _label_counts(table: pd.DataFrame) -> dict[str, dict]:
     }
 
 
-def _counted(
+def bins_and_events(
     rows: pd.DataFrame, name: str, events: str | None = RESPONSE
 ) -> dict[str, int]:
     """``bins_<name>`` and ``events_<name>``: the rows (bins) of ``rows`` and
@@ -296,7 +296,7 @@ def cohort_rows(
         ``events_selected`` (by ``select_visit_context``);
         ``bins_selected_split_at_risk`` (the selected bins whose at-risk
         time is in two pieces, ``visit_timebins``' ``split_at_risk``). A
-        model's rows are counted at the fit (``visit_rate.model_rows``).
+        model's rows are counted at the fit (``rate.fit.model_rows``).
     """
     _kind(kind)
     bins = visit_timebins(
@@ -335,7 +335,7 @@ def cohort_rows(
             .sum()
         ),
     }
-    counts |= _counted(selected, "selected")
+    counts |= bins_and_events(selected, "selected")
     # bins whose at-risk time is in two pieces: history read at the first
     counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
     if qvals is not None:

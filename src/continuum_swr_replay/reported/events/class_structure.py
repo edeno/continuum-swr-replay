@@ -17,24 +17,18 @@ from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
 )
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_animals
 from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD
-from continuum_swr_replay.paths import ROOT_DIR, STATE_SPACE_FEATURES_RUN
+from continuum_swr_replay.paths import ROOT_DIR
+from continuum_swr_replay.pinned_runs import STATE_SPACE_FEATURES_RUN
 from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
     TIME_SUBSET,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
-from continuum_swr_replay.reported.inputs import input_staleness
-from continuum_swr_replay.reported.values import (
-    Value,
-    file_record,
-    over,
-    pend,
-    rel,
-    value_factory,
-)
-from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.reported.values import Value, over, pend, value_factory
+from continuum_swr_replay.runs.io import file_record, rel
+from continuum_swr_replay.runs.staleness import input_staleness, read_output_manifest
 
 
 def spike_evidence_staleness(
@@ -212,7 +206,7 @@ def state_by_signal_values(counts: pd.DataFrame, source: str) -> list[Value]:
             row = statistics.loc[measure]
             text = what.format(signal=name, level=f"{level_words} ({level:g} z)")
             key = f"{word}_{key_word}"
-            values += _animal_range_values(
+            values += animal_range_values(
                 make,
                 key,
                 (row["animal_mean"], row["animal_min"], row["animal_max"]),
@@ -263,7 +257,7 @@ def nonlocal_mua_values(counts: pd.DataFrame, source: str) -> list[Value]:
             f"the MUA level of the values below: {level_words}",
             "z",
         ),
-        *_animal_range_values(
+        *animal_range_values(
             make,
             key_above,
             (
@@ -284,7 +278,7 @@ def nonlocal_mua_values(counts: pd.DataFrame, source: str) -> list[Value]:
             ),
             lowest_style="pct",
         ),
-        *_animal_range_values(
+        *animal_range_values(
             make,
             key_below,
             (

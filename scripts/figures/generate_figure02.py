@@ -78,8 +78,16 @@ from matplotlib.ticker import NullLocator
 from matplotlib.transforms import ScaledTranslation, blended_transform_factory
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import (
     nonlocal_comparison,
+)
+from continuum_swr_replay.analysis.detector_comparison.example_session import (
+    EXAMPLE_SESSION_RERUN,
+    ExampleSessionNotCurrent,
+    read_example_decode,
 )
 from continuum_swr_replay.analysis.detector_comparison.inventory_run import (
     SWR_DEFINITIONS,
@@ -97,9 +105,11 @@ from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
+    read_figure_restriction,
     read_tetrode_holdout,
 )
 from continuum_swr_replay.analysis.event_evidence.participation import (
+    participation_staleness,
     participation_statistics,
 )
 from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
@@ -117,6 +127,10 @@ from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
 )
 from continuum_swr_replay.analysis.event_properties.class_or_continuum import (
     KAY_ZSCORE_THRESHOLD,
+)
+from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
+    read_checked,
+    read_trigger_windows,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     boundary_offset_distribution,
@@ -139,15 +153,12 @@ from continuum_swr_replay.analysis.event_properties.triggered_analysis import (
     stored_triggered_curves,
     stored_windows_of,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    well_visit_times,
-)
 from continuum_swr_replay.analysis.shared_statistics import animal_mean
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epoch_ids
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
-from continuum_swr_replay.intervals import contiguous_true_runs
+from continuum_swr_replay.intervals import contiguous_true_runs, strict_overlap_matrix
 from continuum_swr_replay.parameters import (
     DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     DEFAULT_NON_LOCAL_THRESHOLD,
@@ -155,36 +166,29 @@ from continuum_swr_replay.parameters import (
     EXAMPLE_NWB_FILE,
 )
 from continuum_swr_replay.paths import (
-    EVENT_FEATURES_RUN,
     PARTICIPATION_NAME,
+    EventsInputs,
+    default_inputs,
     event_features_root,
 )
+from continuum_swr_replay.pinned_runs import EVENT_FEATURES_RUN
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import (
-    EXAMPLE_SESSION_RERUN,
-    EventsInputs,
-    ExampleSessionNotCurrent,
-    default_inputs,
-    event_table_staleness,
-    panel_refusal,
-    participation_staleness,
-    read_checked,
-    read_example_decode,
-    read_figure_restriction,
-    read_trigger_windows,
-)
-from continuum_swr_replay.reported.values import rel
 from continuum_swr_replay.runs.io import (
     ok_epochs,
     read_complete_run,
     read_manifest,
+    rel,
     sha256_file,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
-from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.runs.staleness import (
+    event_table_staleness,
+    read_output_manifest,
+)
 from continuum_swr_replay.visualization.draft_inputs import (
     DRAFT_HELP,
     DraftReading,
+    panel_refusal,
     stored_input,
 )
 from continuum_swr_replay.visualization.evidence_drawings import (
@@ -247,7 +251,7 @@ from continuum_swr_replay.visualization.signal_share_panels import (
 from continuum_swr_replay.visualization.simulated_run_panels import ANIMAL_POS_COLOR
 
 FIGURE = "Figure 2"
-"""The figure's name in its refusals (``reported.inputs.panel_refusal``)."""
+"""The figure's name in its refusals (``draft_inputs.panel_refusal``)."""
 
 # ---------------------------------------------------------------------------
 # Data choices
@@ -466,8 +470,8 @@ def read_inputs(
         How the inputs are read (``draft_inputs.DraftReading``; in full by
         default). A draft (``--draft``) reads the event table's events of the
         epoch register's analyzed epochs and those epochs' part of each
-        per-epoch input (the ``draft`` readers of ``reported.inputs`` and
-        ``runs.io.read_complete_run``), an epoch outside the cohort left out
+        per-epoch input (the ``draft`` readers of ``epoch_measurements``, of
+        ``heldout_runs`` and ``runs.io.read_complete_run``), an epoch outside the cohort left out
         instead of refused, and a stale run read with its reason kept for the
         draft's record. In full, an input that does not hold the analyzed
         epochs, or is stale, is refused.
@@ -626,7 +630,7 @@ FIGURE_INPUTS = (
     "nonlocal_restriction",
     "bin_facts",
 )
-"""The inputs of ``reported.inputs.EventsInputs`` the figure reads, beside
+"""The inputs of ``paths.EventsInputs`` the figure reads, beside
 the example session."""
 
 
@@ -658,7 +662,7 @@ def read_participation(
         If, unless ``draft``, the run was not made from the current event
         table, its settings do not record the analyses' subset, or it did not
         read the current session cache
-        (``reported.inputs.participation_staleness``): the events summary
+        (``participation.participation_staleness``): the events summary
         marks its values pending then.
     """
     folder = inputs.event_participation
@@ -742,14 +746,21 @@ def example_windows(
     if abs(starts[k] - LOCAL_SWR_START_S) > 1e-3:
         raise AssertionError("the Local SWR is not one of the source's SWRs")
     start, end = float(starts[k]), float(ripple_times["end_time"].iloc[k])
-    if ((events["event_start_s"] < end) & (events["event_end_s"] > start)).any():
+    if strict_overlap_matrix(
+        events["event_start_s"].to_numpy(),
+        events["event_end_s"].to_numpy(),
+        np.array([start]),
+        np.array([end]),
+    ).any():
         raise AssertionError("a non-local event overlaps the Local SWR")
     local = float(
         results.acausal_state_probabilities.sel(
             time=slice(start, end), states="Local"
         ).mean()
     )
-    if not local > 0.8:  # NaN (no decode bin in the SWR) fails too
+    if (
+        not local > DEFAULT_NON_LOCAL_THRESHOLD
+    ):  # NaN (no decode bin in the SWR) fails too
         raise AssertionError(
             f"the decode is not mostly Local in the Local SWR ({local})"
         )
@@ -761,7 +772,7 @@ def read_windows(
     folder: Path, draft: bool = False
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The stored windows around event starts and the frames' event counts
-    (``reported.inputs.read_trigger_windows``; with ``draft``, the analyzed
+    (``epoch_measurements.read_trigger_windows``; with ``draft``, the analyzed
     epochs' only), refused as the events summary refuses a per-epoch
     measurement that is not current."""
     try:
@@ -779,7 +790,7 @@ def read_windows(
 
 def read_session(nwb_file_name: str, epoch_name: str) -> dict:
     """The example session of panels a and b, from stored outputs alone
-    (``reported.inputs.read_example_decode``): its ``ripple_times`` are the SWR
+    (``example_session.read_example_decode``): its ``ripple_times`` are the SWR
     source's SWRs, the ones the event table's classes are computed against.
 
     Raises

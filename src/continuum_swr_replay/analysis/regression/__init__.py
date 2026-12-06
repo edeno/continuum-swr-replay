@@ -9,8 +9,11 @@ package may import it.
 - ``likelihoods``: Poisson with an offset, Bernoulli, Gaussian with a scale and
   the grouped softmax, each with its derivatives on the linear-predictor scale.
 - ``newton``: the penalized Newton fit at fixed penalty strengths.
-- ``reml``: penalty strengths by REML with exact derivatives, one per smooth
-  term and shared by the sessions (pooled), from a grid start.
+- ``reml``: the REML score of a fit at given penalty strengths, with exact
+  derivatives, and its sum over the sessions (pooled).
+- ``penalty_search``: the penalty strengths by REML, one per smooth term and
+  shared by the sessions, from a grid start (``select_penalties``), with the
+  sessions set aside and their refits.
 - ``responses``: many responses on one shared design, each with its own
   coefficients and its own columns, and REML pooled over the responses.
 - ``response_search``: the entry of the many-responses choice of penalties
@@ -18,8 +21,11 @@ package may import it.
   ``per_response``, whose searches it runs.
 - ``pspline``: the cubic B-spline basis on fixed, equally spaced knots, its
   second-order difference penalty and the sum-to-zero constraint.
-- ``terms``: the model terms, the design they build on the pooled rows, the
-  names of terms and coefficients, the standardization and the design check.
+- ``terms``: the model terms (the specifications a model is written with),
+  the names of terms and coefficients and the columns a term reads.
+- ``design``: the design the terms build on the pooled rows (bases,
+  constraints, penalty blocks, the standardization, the copies of baselines
+  and of per-day levels) and the design check.
 - ``collinearity``: how well the other terms explain each term, on the
   information-weighted design (VIF, mgcv's concurvity).
 - ``support``: the support rule of a simple term and the guard that a
@@ -45,9 +51,10 @@ package may import it.
   other modules do not.
 - ``padding``: rows and groups padded to bucket sizes, with the weight that
   marks the real rows.
-- ``reference_cases`` and ``mgcv_data_sets``: reference code for the checks,
-  the fitter's seeded reference cases and the rule that compares them, and the
-  synthetic data sets of the mgcv comparisons.
+- ``validation``: ``reference_cases`` and ``mgcv_data_sets``, reference code
+  for the checks (the fitter's seeded reference cases and the rule that
+  compares them, and the synthetic data sets of the mgcv comparisons); nothing
+  outside it imports them.
 
 Submodules are imported by name; nothing is re-exported here.
 """

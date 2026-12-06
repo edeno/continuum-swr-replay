@@ -12,19 +12,21 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.regression import sessions as loop
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    PenaltySearchNotConverged,
+)
 from continuum_swr_replay.analysis.regression.record import PenaltySet
-from continuum_swr_replay.analysis.regression.reml import PenaltySearchNotConverged
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._visit_rate_cohorts import planted_cohort
 
-from .content.test_content_series_comparison import _drawn
+from .content.test_comparison import _drawn
 
 KEYS = [("rat", d, e) for d in ("20200101", "20200102") for e in ("02_r1", "04_r2")]
 REML = sc.HeldoutSettings(penalties="reml")
@@ -78,12 +80,12 @@ def _same_fits(one, two) -> None:
 
 @pytest.mark.parametrize("fit_by", ["animal", "day"])
 def test_a_reml_fold_fit_does_not_read_the_full_fit_rate(rate_cohort, fit_by):
-    spec = vr.MODELS["B4"]
-    animal = vr.VisitRateSettings(fit_by="animal")
+    spec = rate_models.MODELS["B4"]
+    animal = rate_models.VisitRateSettings(fit_by="animal")
     full = rc.RATE.fit_full(rate_cohort, spec, "SWR", animal)
     moved, curve = _at_the_bound(full, rc.RATE, spec)
     train = _training(rate_cohort, rc.RATE)
-    settings = vr.VisitRateSettings(fit_by=fit_by)
+    settings = rate_models.VisitRateSettings(fit_by=fit_by)
     one, two = (
         sc.fold_fit(train, spec, "SWR", settings, "reml", f, rc.RATE)
         for f in (full, moved)
@@ -98,7 +100,7 @@ def test_a_reml_fold_fit_does_not_read_the_full_fit_rate(rate_cohort, fit_by):
 def test_a_reml_fold_fit_does_not_read_the_full_fit_content():
     drawn = _drawn()
     spec = csc.CONTENT.resolve("C2")
-    animal = vr.VisitRateSettings(fit_by="animal")
+    animal = rate_models.VisitRateSettings(fit_by="animal")
     (animal_name,) = {k[0] for k in drawn}
     one = {k: v for k, v in drawn.items() if k[0] == animal_name}
     full = csc.CONTENT.fit_full(one, spec, "No SWR", animal)
@@ -112,10 +114,12 @@ def test_a_reml_fold_fit_does_not_read_the_full_fit_content():
 
 
 def test_held_still_reads_and_checks_the_full_fit(rate_cohort):
-    spec = vr.MODELS["B4"]
+    spec = rate_models.MODELS["B4"]
     train = _training(rate_cohort, rc.RATE)
     with pytest.raises((ValueError, AttributeError)):
-        sc.fold_fit(train, spec, "SWR", vr.VisitRateSettings(), "held", None, rc.RATE)
+        sc.fold_fit(
+            train, spec, "SWR", rate_models.VisitRateSettings(), "held", None, rc.RATE
+        )
 
 
 def test_a_reml_fold_whose_penalty_search_fails_is_not_scored(rate_cohort, monkeypatch):
@@ -136,9 +140,9 @@ def test_a_reml_fold_whose_penalty_search_fails_is_not_scored(rate_cohort, monke
     scores = sc.heldout_fold_scores(
         rate_cohort,
         family=rc.RATE,
-        models=[vr.MODELS["B4"]],
+        models=[rate_models.MODELS["B4"]],
         kind="SWR",
-        settings=vr.VisitRateSettings(fit_by="animal"),
+        settings=rate_models.VisitRateSettings(fit_by="animal"),
         heldout=REML,
         full_fits=None,
         fold=0,

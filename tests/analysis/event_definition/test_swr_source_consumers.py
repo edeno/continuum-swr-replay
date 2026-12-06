@@ -345,7 +345,12 @@ def test_the_stop_only_bootstrap_publishes_with_the_sources_stamp(
     monkeypatch.setattr(
         script,
         "load_behavioral_context",
-        lambda session, from_cache: (pd.DataFrame(), pd.DataFrame(), object(), True),
+        lambda session, from_cache, cache_dir: (
+            pd.DataFrame(),
+            pd.DataFrame(),
+            object(),
+            True,
+        ),
     )
     monkeypatch.setattr(
         script, "build_stop_table", lambda *args, **kwargs: _stop_frame()
@@ -409,7 +414,7 @@ def test_the_widloski_runner_stamps_its_table(source):
 FIGURE_SCRIPTS = (
     (
         "scripts/figures/generate_figure02.py",
-        "src/continuum_swr_replay/reported/inputs.py",
+        "src/continuum_swr_replay/analysis/detector_comparison/example_session.py",
         "read_example_decode(",
     ),
 )
@@ -422,7 +427,7 @@ def test_the_figures_draw_the_sources_intervals(script, builder, call):
 
     # The plotted ``data["ripple_times"]`` is the session's source intervals from
     # the source-read frame, before anything draws or gates it: Figure 2, which
-    # reads stored outputs alone, takes its ``data`` from ``reported.inputs.read_example_decode``,
+    # reads stored outputs alone, takes its ``data`` from ``example_session.read_example_decode``,
     # which builds it with them ...
     if call is not None:
         assert call in text
@@ -477,7 +482,9 @@ STORED_RIPPLE_READERS = {
     "scripts/figures/generate_figure02.py": "replaced by swr_intervals",
     # the example session of the example-event columns (Figure 3's supplement):
     # its ``ripple_times`` is ``swr_intervals`` of the source-read frame
-    "src/continuum_swr_replay/reported/inputs.py": "replaced by swr_intervals",
+    "src/continuum_swr_replay/analysis/detector_comparison/example_session.py": (
+        "replaced by swr_intervals"
+    ),
 }
 
 #: Files that unpickle a decode frame without the source, and why none of them reads its SWRs.
@@ -523,7 +530,7 @@ DECODE_FRAME_READERS = {
         "power and the source's SWRs); read_pickle reads the environment and the "
         "cohort files"
     ),
-    "src/continuum_swr_replay/analysis/replay_models/mpfc/mpfc_series_family.py": (
+    "src/continuum_swr_replay/analysis/replay_models/mpfc/family.py": (
         "reads it through with_swr_source (the time grid, head speed and the "
         "source's SWRs of an mPFC day's epochs); artifact_event_drops of the frame "
         "as saved; read_pickle also reads the day's stored cohort file"

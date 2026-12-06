@@ -1216,19 +1216,6 @@ def fit_fold_detector(
     }
 
 
-STORED_FIT_KEYS = (
-    "fold",
-    "n_training_bins",
-    "discrete_transition",
-    "initial_discrete",
-    "em_iterations",
-    "converged",
-    "marginal_log_likelihoods",
-)
-"""The keys of a stored fold record (one entry of a restriction record's
-``folds``) that :func:`fold_detector_from_record` reads."""
-
-
 def fold_detector_from_record(
     canonical: Any,
     time: NDArray,
@@ -1286,7 +1273,9 @@ def fold_detector_from_record(
     is_training : ndarray of bool, shape (n_time,)
         The fold's encoding training bins (``tetrode_holdout.fold_training_masks``).
     fold_record : dict
-        The fold's stored record (:data:`STORED_FIT_KEYS`).
+        The fold's stored record: ``fold``, ``n_training_bins``, ``discrete_transition``,
+        ``initial_discrete``, ``em_iterations``, ``converged`` and
+        ``marginal_log_likelihoods``.
 
     Returns
     -------

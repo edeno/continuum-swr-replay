@@ -18,27 +18,29 @@ import json
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.regression.design import (
+    ColumnsTooSmall,
+)
 from continuum_swr_replay.analysis.regression.sessions import (
     DesignNotIdentified,
     NumericalFitFailure,
     UnitFitRefused,
 )
-from continuum_swr_replay.analysis.regression.terms import ColumnsTooSmall
 from continuum_swr_replay.analysis.regression.units import without_value_column
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.rate import (
-    rate_series_comparison as rc,
+    comparison as rc,
 )
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._visit_rate_cohorts import planted_cohort
 
-from .content.test_content_series_comparison import KEYS as CONTENT_KEYS
-from .content.test_content_series_comparison import _drawn
+from .content.test_comparison import KEYS as CONTENT_KEYS
+from .content.test_comparison import _drawn
 
-DAY = vr.VisitRateSettings(fit_by="day")
+DAY = rate_models.VisitRateSettings(fit_by="day")
 #: The folds' penalties of the tests that are not about them.
 HELD = sc.HeldoutSettings(penalties="held")
 RATE_KEYS = [
@@ -95,7 +97,7 @@ def _rate_full_fits(cohort: dict) -> dict:
         m.name: rc.RATE.fit_full(
             cohort, m, "SWR", dataclasses.replace(DAY, fit_by="animal")
         )
-        for m in (vr.MODELS["B0"], vr.MODELS["B1"])
+        for m in (rate_models.MODELS["B0"], rate_models.MODELS["B1"])
     }
 
 
@@ -103,7 +105,7 @@ def _rate_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
     return sc.heldout_scores(
         cohort,
         family=family,
-        models=[vr.MODELS["B0"], vr.MODELS["B1"]],
+        models=[rate_models.MODELS["B0"], rate_models.MODELS["B1"]],
         kind="SWR",
         settings=DAY,
         heldout=HELD,
@@ -119,7 +121,7 @@ def _rate_fold_scores(cohort: dict, family: sc.HeldoutFamily) -> list[pd.DataFra
         sc.heldout_fold_scores(
             cohort,
             family=family,
-            models=[vr.MODELS["B0"], vr.MODELS["B1"]],
+            models=[rate_models.MODELS["B0"], rate_models.MODELS["B1"]],
             kind="SWR",
             settings=DAY,
             heldout=HELD,
@@ -257,14 +259,14 @@ def test_a_full_data_fit_that_is_refused_still_raises(rate_cohort, refusal):
         sc.heldout_scores(
             rate_cohort,
             family=family,
-            models=[vr.MODELS["B0"]],
+            models=[rate_models.MODELS["B0"]],
             kind="SWR",
             settings=DAY,
         )
 
 
 def _reml_day_scores(cohort: dict, family: sc.HeldoutFamily) -> pd.DataFrame:
-    models = [vr.MODELS["B0"], vr.MODELS["B1"]]
+    models = [rate_models.MODELS["B0"], rate_models.MODELS["B1"]]
     full_fits = {
         m.name: rc.RATE.fit_full(
             cohort, m, "SWR", dataclasses.replace(DAY, fit_by="animal")

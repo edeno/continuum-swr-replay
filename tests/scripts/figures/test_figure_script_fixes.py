@@ -18,6 +18,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.reported.formatting import format_number
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from tests.support._figure02_tables import figure02_events
 
@@ -327,6 +328,10 @@ def test_figure04_content_track_map_names_the_center_a_junction_and_a_well(offli
     plt.close(fig)
 
 
+def percent_text_of(share):
+    return format_number(share, "pctnum")
+
+
 def test_figure04_content_profiles_carry_the_even_content_line(offline):
     """Figure 4b draws what content spread evenly over the track would give: one
     density across both halves, labeled, and its share at a well beside the two
@@ -350,7 +355,7 @@ def test_figure04_content_profiles_carry_the_even_content_line(offline):
         "trunk_arm_fraction": 0.3,
     }
     fig, ax = plt.subplots()
-    figure03.draw_profiles(ax, profiles, shares, even)
+    figure03.draw_profiles(ax, profiles, shares, even, percent_text=percent_text_of)
     # the zones 20 cm from the center, from a patch junction and from a well
     zones = [patch for patch in ax.patches if patch.get_gid() == "zone"]
     spans = [(round(p.get_x(), 6), round(p.get_x() + p.get_width(), 6)) for p in zones]
@@ -365,7 +370,9 @@ def test_figure04_content_profiles_carry_the_even_content_line(offline):
     animals = pd.concat(
         dict.fromkeys(("a", "b", "c"), profiles), names=["animal"]
     ).reorder_levels(["is_swr", "animal", "arm_type", "segment"])
-    figure03.draw_profiles(ax, profiles, shares, even, animals)
+    figure03.draw_profiles(
+        ax, profiles, shares, even, animals, percent_text=percent_text_of
+    )
     thin = [line for line in ax.lines if line.get_gid() == "animal"]
     assert len(thin) == 3 * 2 * 2
     np.testing.assert_allclose(thin[0].get_ydata(), 0.3)
@@ -486,26 +493,25 @@ def test_figure03_and_the_gamma_figure_read_the_events_that_start_in_a_visit(
 
 @pytest.mark.parametrize("problem", ["subset", "session_cache"])
 def test_the_gamma_levels_refuse_a_reference_not_made_over_the_subset(
-    offline, monkeypatch, tmp_path, problem
+    offline, monkeypatch, tmp_path, processed_data_root, problem
 ):
     """Quiet rest is the rest inside a well visit: a gamma reference whose
     manifest records another subset, or none, or another session cache's
     visits than the current one, is refused."""
     import dataclasses
 
+    from continuum_swr_replay import session_cache
     from continuum_swr_replay.analysis.event_definition.cohort_selection import (
         ANALYZED_SUBSET,
     )
-    from continuum_swr_replay.analysis.event_tables import prepare_data
     from tests.support._analyzed_epochs import analyze
 
     figure = offline("scripts.figures.generate_supp_figure03")
     analyze(monkeypatch, ["e"])
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", tmp_path / "cache")
-    entry = prepare_data.behavioral_context_cache_path({"session_id": "e"})
+    entry = session_cache.behavioral_context_cache_path({"session_id": "e"})
     entry.parent.mkdir(parents=True)
     entry.write_bytes(b"the visits")
-    current = prepare_data.session_cache_record(["e"])
+    current = session_cache.session_cache_record(["e"])
     folder = tmp_path / "event_gamma"
     folder.mkdir()
     inputs = dataclasses.replace(figure.default_inputs(), event_gamma=folder)

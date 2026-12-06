@@ -49,10 +49,10 @@ from ..behavior.spatial_mapping import (
     stay_indicator as _stay_indicator,
 )
 from ._common import (
-    _EVENT_SEQUENCE_TABLE_BUILD_COLUMNS,
-    _EVENT_TABLE_BUILD_COLUMNS,
-    _in_event_mask,
-    _prepare_dot,
+    EVENT_SEQUENCE_TABLE_BUILD_COLUMNS,
+    EVENT_TABLE_BUILD_COLUMNS,
+    complete_event_mask,
+    prepare_dot,
 )
 from ._common import (
     align_posterior_to_dot as _align_posterior_to_dot,
@@ -152,7 +152,7 @@ def _annotate_dot_for_events(
     animal, day, epoch = one_session(dot, "_annotate_dot_for_events")
     animal, day, epoch = str(animal), int(day), str(epoch)
 
-    dot = _prepare_dot(dot, env)
+    dot = prepare_dot(dot, env)
     mua_overlap_keys = (
         event_strict_overlap_keys(dot, "non_local_event", "MUA_event")
         if "MUA_event" in dot.columns
@@ -524,7 +524,7 @@ def _merge_classified_event_facts(
 
     Both come from the same second pass over the event labels
     (:func:`build_classified_nonlocal_event_table`), which covers the identical
-    complete window the aggregate pass does -- ``_in_event_mask`` validates the
+    complete window the aggregate pass does -- ``complete_event_mask`` validates the
     speed/probability contract without clipping. Timing is therefore *derived
     once*, here, rather than recomputed by the aggregate pass and checked for
     agreement afterward. Merged on ``event_id``; every model-cohort event must
@@ -612,7 +612,7 @@ def build_event_table(
     event-label window:
 
     - **Event aggregates** (arms, patches, context flags, content, posterior
-      summaries) use every bin in an accepted label. ``_in_event_mask``
+      summaries) use every bin in an accepted label. ``complete_event_mask``
       validates that all bins meet the saved speed and probability contracts;
       it never clips individual bins.
     - **Event timing and SWR classification** come from
@@ -752,12 +752,12 @@ def build_event_table(
     )
 
     # Filter to the in-event timebins the rest of the builder aggregates over.
-    in_event_mask = _in_event_mask(dot, nonlocal_threshold)
+    in_event_mask = complete_event_mask(dot, nonlocal_threshold)
     nl = dot.loc[in_event_mask]
 
     # Empty-output short-circuit — return a correctly-typed empty frame
     # so downstream concat does not blow up on column mismatch.
-    column_order = list(_EVENT_TABLE_BUILD_COLUMNS)
+    column_order = list(EVENT_TABLE_BUILD_COLUMNS)
     if len(nl) == 0:
         return stamp_covariate_schema(pd.DataFrame(columns=column_order), table="event")
 
@@ -861,10 +861,10 @@ def build_event_sequence_table(
     animal, day, epoch = one_session(dot, "build_event_sequence_table")
     animal, day, epoch = str(animal), int(day), str(epoch)
 
-    dot = _prepare_dot(dot, env)
-    in_event_mask = _in_event_mask(dot, nonlocal_threshold)
+    dot = prepare_dot(dot, env)
+    in_event_mask = complete_event_mask(dot, nonlocal_threshold)
 
-    column_order = list(_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS)
+    column_order = list(EVENT_SEQUENCE_TABLE_BUILD_COLUMNS)
     if not in_event_mask.any():
         return stamp_covariate_schema(
             pd.DataFrame(columns=column_order), table="event_sequence"

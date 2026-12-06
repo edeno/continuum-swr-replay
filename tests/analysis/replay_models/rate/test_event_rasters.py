@@ -7,18 +7,18 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import event_rasters as er
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 
 
 def _bins(rows):
     """Bins from tuples (visit, since, until, rew, visit rewarded, starts)."""
     columns = [
-        vr.UNIT,
-        vr.ARRIVAL,
-        vr.LEAVING,
-        vr.REWARD,
-        vr.VISIT_REWARDED,
-        vr.RESPONSE,
+        rate_models.UNIT,
+        rate_models.ARRIVAL,
+        rate_models.LEAVING,
+        rate_models.REWARD,
+        rate_models.VISIT_REWARDED,
+        rate_models.RESPONSE,
     ]
     return pd.DataFrame(rows, columns=columns)
 
@@ -39,7 +39,7 @@ def _cohort(kind="SWR"):
             (3, 0.3, 0.3, 0, 0, 1),
         ]
     )
-    return {("a1", "20200101", "02_r1"): vr.CohortRows(kind, rows, {})}
+    return {("a1", "20200101", "02_r1"): rate_models.CohortRows(kind, rows, {})}
 
 
 def test_visit_events_by_hand():

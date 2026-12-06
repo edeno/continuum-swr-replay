@@ -109,6 +109,40 @@ def test_each_function_lists_the_analysis_functions_it_and_its_helpers_call(pack
     assert as_helper["second_values"].through == ()
 
 
+def test_a_helper_of_another_reported_module_is_followed_like_a_local_one(package):
+    """A helper a builder function calls from another module of ``reported``
+    (not a builder function, not in ``analysis``) gives its ``analysis`` calls,
+    and its own helpers' in turn, a cycle included."""
+    root = package / "reported"
+    (root / "shared.py").write_text(
+        "from continuum_swr_replay.analysis.stats import median_of, share\n\n"
+        "def shared_values(t):\n"
+        "    median_of(t)\n"
+        "    return _again(t)\n\n"
+        "def _again(t):\n"
+        "    share(t)\n"
+        "    return shared_values(t)\n"
+    )
+    parts = root / "tiny" / "parts.py"
+    parts.write_text(
+        "from continuum_swr_replay.reported.shared import shared_values\n\n"
+        "def first_values(t):\n"
+        "    return shared_values(t)\n"
+    )
+    (root / "tiny" / "__init__.py").write_text("")
+    calls = builder_calls(
+        builder_files("tiny", root),
+        "continuum_swr_replay.reported.tiny",
+        {"first_values"},
+        root,
+    )
+    assert calls["first_values"].analysis == (
+        "analysis.stats.median_of",
+        "analysis.stats.share",
+    )
+    assert calls["first_values"].through == ()
+
+
 def test_two_modules_defining_one_name_are_an_error(package):
     root = package / "reported"
     (root / "tiny" / "more.py").write_text("def first_values(t):\n    return t\n")

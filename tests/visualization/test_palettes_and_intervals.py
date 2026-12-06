@@ -7,22 +7,14 @@ generalized :func:`intervals_to_timebins` in
 
 from __future__ import annotations
 
-import networkx as nx
 import numpy as np
 import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
-from continuum_swr_replay.data_loaders.constants import (
-    TRACK_SEGMENT_TO_PATCH,
-    WELL_PATCH_MAPPING,
-)
 from continuum_swr_replay.visualization.palettes import (
-    ALL_ARMS,
     COLORS,
-    build_arm_color_map,
     detector_color,
-    patch_grouped_arm_palette,
 )
 from continuum_swr_replay.visualization.plots import (
     _intervals_to_mask,
@@ -32,73 +24,7 @@ from continuum_swr_replay.visualization.plots import (
 # ── patch_grouped_arm_palette ──
 
 
-class TestPatchGroupedPalette:
-    def test_covers_every_arm(self):
-        palette = patch_grouped_arm_palette()
-        assert set(palette.keys()) == set(ALL_ARMS)
-
-    def test_rgba_tuple_shape(self):
-        palette = patch_grouped_arm_palette()
-        for arm, rgba in palette.items():
-            assert len(rgba) == 4, f"arm {arm} has non-RGBA color: {rgba}"
-            assert all(0.0 <= v <= 1.0 for v in rgba[:3])
-
-    def test_same_patch_shares_hue(self):
-        """Arms in the same patch should have similar red/green/blue
-        dominance so the palette reads as "patch by color"."""
-        palette = patch_grouped_arm_palette()
-        for patch_id in (1, 2, 3):
-            arms_in_patch = [
-                a for a, p in TRACK_SEGMENT_TO_PATCH.items() if p == patch_id
-            ]
-            colors = np.array([palette[a][:3] for a in arms_in_patch])
-            # All three arms in the patch should agree on which channel
-            # is brightest (B for Blues, G for Greens, R for Reds).
-            dominant = np.argmax(colors, axis=1)
-            assert len(np.unique(dominant)) == 1, (
-                f"patch {patch_id} arms {arms_in_patch} disagree on dominant "
-                f"channel: {dominant}"
-            )
-
-    def test_trunk_arm_darker_than_leaf(self):
-        """Trunk arms use the darkest sample of their patch colormap,
-        so their luminance should be lower than either leaf arm."""
-        palette = patch_grouped_arm_palette()
-        for patch_id in (1, 2, 3):
-            arms = [a for a, p in TRACK_SEGMENT_TO_PATCH.items() if p == patch_id]
-            leaves = [a for a in arms if a in WELL_PATCH_MAPPING]
-            trunks = [a for a in arms if a not in WELL_PATCH_MAPPING]
-            trunk_lum = sum(palette[trunks[0]][:3])
-            for leaf in leaves:
-                leaf_lum = sum(palette[leaf][:3])
-                assert trunk_lum <= leaf_lum, (
-                    f"trunk arm {trunks[0]} brighter than leaf arm {leaf} "
-                    f"in patch {patch_id}"
-                )
-
-
 # ── build_arm_color_map (legacy) ──
-
-
-class TestLegacyArmColorMap:
-    def test_covers_every_arm_even_when_edge_order_partial(self):
-        g = nx.Graph()
-        for u, v, eid in [
-            (0, 6, 0),
-            (1, 6, 1),
-            (2, 7, 2),
-            (3, 7, 3),
-            (4, 8, 4),
-            (5, 8, 5),
-            (6, 9, 6),
-            (7, 9, 7),
-            (8, 9, 8),
-        ]:
-            g.add_edge(u, v, edge_id=eid)
-        # edge_order only visits two of the nine edges
-        partial_order = np.array([(0, 6), (1, 6)])
-        palette = build_arm_color_map(g, partial_order)
-        assert set(palette.keys()) >= set(ALL_ARMS)
 
 
 # ── intervals_to_timebins ──

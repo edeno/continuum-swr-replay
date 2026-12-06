@@ -7,34 +7,41 @@ import csv
 import dataclasses
 import json
 import pickle
+import re
 
 import numpy as np
 import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.replay_models import series_runner as rs
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series as ms
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_checks as chk,
+    checks as chk,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_comparison as cmp,
+    comparison as cmp,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import design as mpfc_design
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    family as msf,
+)
+from continuum_swr_replay.analysis.replay_models.mpfc import fit as mpfc_fit
+from continuum_swr_replay.analysis.replay_models.mpfc import io as mio
+from continuum_swr_replay.analysis.replay_models.mpfc import models as mpfc_models
+from continuum_swr_replay.analysis.replay_models.mpfc import plain_responses as pr
+from continuum_swr_replay.analysis.replay_models.mpfc import readings as mpfc_readings
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import (
+    simulation as sim,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_family as msf,
-)
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_series_io as mio
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_simulation as sim,
+    stages as stages,
 )
 from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_stages as stages,
+    summaries as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import (
-    mpfc_series_statistics as mss,
+from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+    synthetic_days as mpfc_days,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc import synthetic_days as mpfc_days
 from continuum_swr_replay.data_loaders import epoch_register
 from continuum_swr_replay.runs import series_pieces as sp
 from continuum_swr_replay.runs.fit_provenance import fit_provenance_path
@@ -84,7 +91,7 @@ def write_register(path):
 
 
 def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
-    """A day of ``synthetic_days`` under the keys' animal and date, with real
+    """A day of ``validation.synthetic_days`` under the keys' animal and date, with real
     counts of four cells at different rates."""
     animal, date = keys[0][0], keys[0][1]
     seed = DAYS[(animal, date)]
@@ -109,9 +116,23 @@ def synthetic_day(keys) -> tuple[mr.DayRows, dict]:
     lead = np.random.default_rng(seed + 20).poisson(
         np.exp(log_rates), (len(day.lead_in), N_CELLS)
     )
-    return dataclasses.replace(day, lead_in_counts=lead.astype(np.uint16)), {
-        "synthetic": True
-    }
+    day = dataclasses.replace(day, lead_in_counts=lead.astype(np.uint16))
+    if animal == "a1":
+        # the first day's dropped windows: one next to the first visit's rows
+        # of its first epoch (1.0 to 2.2 s), one far from any row
+        day = dataclasses.replace(
+            day,
+            dropped_windows=pd.DataFrame(
+                {
+                    "animal": animal,
+                    "session_date": date,
+                    "epoch": keys[0][2],
+                    "start_time": [2.3005, 3.5],
+                    "end_time": [2.35, 3.6],
+                }
+            ),
+        )
+    return day, {"synthetic": True}
 
 
 def fake_inputs() -> msf.Inputs:
@@ -162,7 +183,9 @@ def run(tmp_path_factory):
         monkeypatch.setenv("CSR_PROCESSED_DATA_DIR", str(root))
         _setup(monkeypatch, tmp_path_factory.mktemp("register") / "register.csv")
         run_dir = _plan(response="simulated:every_effect:3", models=MODELS)
-        _run(run_dir, fit_script, "cohort", "fit")
+        _run(run_dir, fit_script, "cohort")
+        _run(run_dir, read_script, "plain")
+        _run(run_dir, fit_script, "fit")
         _run(run_dir, read_script, "read", "summarize")
         _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELDOUT)
         _run(run_dir, assess_script, "heldout", "heldout_summary", extra=HELD)
@@ -180,13 +203,13 @@ def _direct_fits():
     for (animal, date), _ in DAYS.items():
         day, _ = synthetic_day([(animal, date, e) for e in EPOCHS])
         drawn = sim.draw_response(day, "every_effect", seed=3)
-        prepared = ms.prepare_day(drawn.day)
-        variant = ms.fit_day("Q-kinds on B0", prepared)
+        prepared = mpfc_design.prepare_day(drawn.day)
+        variant = mpfc_fit.fit_day("Q-kinds on B0", prepared)
         out[(animal, date)] = {
             "day": drawn,
-            "Q-kinds": ms.fit_day("Q-kinds", prepared),
+            "Q-kinds": mpfc_fit.fit_day("Q-kinds", prepared),
             "Q-kinds on B0": variant,
-            "Q-lfp-only on B0": ms.fit_day(
+            "Q-lfp-only on B0": mpfc_fit.fit_day(
                 "Q-lfp-only on B0", prepared, parent=variant
             ),
         }
@@ -207,7 +230,7 @@ def test_the_plan_holds_the_sorted_days_analyzed_epochs(run):
     }
     assert plan.not_analyzed == {"FIRST_EXPOSURE": [["a1", "20200101", "06_r3"]]}
     assert plan.models == list(MODELS)
-    assert plan.model_terms["Q-kinds"] == list(ms.MODELS["Q-kinds"].terms)
+    assert plan.model_terms["Q-kinds"] == list(mpfc_models.MODELS["Q-kinds"].terms)
     assert [p.name for p in rs.pieces(plan, "cohort")] == [
         "a1__20200101",
         "a2__20200102",
@@ -243,7 +266,7 @@ def test_the_stored_fit_is_the_fit_of_the_series_called_directly(run, direct):
             assert fit.design.X.shape == (0, want.design.n_shared)
             assert fit.status == want.status
             assert fit.search.start == want.search.start
-            assert fit.search.choice == want.search.choice == ms.PER_CELL
+            assert fit.search.choice == want.search.choice == mpfc_fit.PER_CELL
             assert fit.search.method == want.search.method == "interleaved"
             np.testing.assert_allclose(fit.beta, want.beta, rtol=1e-9, atol=1e-12)
             np.testing.assert_allclose(
@@ -272,7 +295,7 @@ def test_a_models_search_starts_from_its_parents_fit_of_the_day(run):
             msf.fit_path(run, animal, date, "Q-kinds on B0")
         )
         assert record["search"]["start"] == "parent start"
-        assert record["search"]["choice"] == ms.PER_CELL
+        assert record["search"]["choice"] == mpfc_fit.PER_CELL
         # a CPU reports no memory limit
         assert record["device_bytes_limit"] is None
         # B6, Q-kinds' parent, is not in the plan: no parent
@@ -298,7 +321,9 @@ def test_the_readings_are_the_series_readings_of_the_stored_fit(run, direct):
     folder = run / "readings" / "a1__Q-kinds__20200101"
     stored = sp.without_labels(pd.read_parquet(folder / "kernel_curves.parquet"))
     fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
-    pd.testing.assert_frame_equal(stored, ms.kernel_curves(fit, seed=plan.seed))
+    pd.testing.assert_frame_equal(
+        stored, mpfc_readings.kernel_curves(fit, seed=plan.seed)
+    )
     names = {p.stem for p in folder.glob("*.parquet")}
     assert names == {
         "cells",
@@ -326,7 +351,8 @@ def test_the_summaries_are_the_statistics_of_the_readings(run, direct):
         mio.load_day_fit(msf.fit_path(run, a, d, m)) for (a, d) in DAYS for m in MODELS
     ]
     curves = pd.concat(
-        [ms.kernel_curves(f, seed=plan.seed) for f in fits], ignore_index=True
+        [mpfc_readings.kernel_curves(f, seed=plan.seed) for f in fits],
+        ignore_index=True,
     )
     by_day = pd.concat(
         [mss.cell_curves_by_day(curves), mss.cell_sd_by_day(curves)], ignore_index=True
@@ -422,17 +448,270 @@ def test_a_finished_piece_is_skipped(run):
     assert after == before
 
 
+def _records(run_dir, animal, date, model):
+    path = msf.fit_path(run_dir, animal, date, model)
+    lines = path.with_name(f"{path.stem}.records.jsonl").read_text().splitlines()
+    return [json.loads(line) for line in lines]
+
+
+def test_the_fit_stage_records_the_days_collinearity_once_for_its_cells(run):
+    for animal, date in DAYS:
+        fit = mio.load_day_fit(msf.fit_path(run, animal, date, "Q-kinds"))
+        prepared = mpfc_design.prepare_day(
+            pd.read_pickle(msf.cohort_path(run, animal, date))["day"]
+        )
+        want = mpfc_design.design_collinearity(
+            mpfc_design.build_day_design("Q-kinds", prepared)
+        )
+        assert set(fit.collinearity["terms"]) == set(want["terms"])
+        for key, entry in want["terms"].items():
+            for measure, value in entry.items():
+                np.testing.assert_allclose(
+                    fit.collinearity["terms"][key][measure], value
+                )
+        records = _records(run, animal, date, "Q-kinds")
+        assert all(r["collinearity"] == records[0]["collinearity"] for r in records)
+        assert set(records[0]["collinearity"]) == set(want["terms"])
+        provenance = json.loads(
+            fit_provenance_path(msf.fit_path(run, animal, date, "Q-kinds")).read_text()
+        )
+        assert provenance["collinearity"] == "measure"
+        assert provenance["collinearity_seconds"] >= 0
+
+
+def test_a_fit_stage_run_with_collinearity_skip_leaves_the_records_empty(setup):
+    run_dir = _plan(models=("Q-kinds on B0",))
+    _run(run_dir, fit_script, "cohort")
+    _run(run_dir, fit_script, "fit", extra=["--collinearity", "skip"])
+    for animal, date in DAYS:
+        fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "Q-kinds on B0"))
+        assert fit.collinearity is None
+        assert all(
+            r["collinearity"] == {}
+            for r in _records(run_dir, animal, date, "Q-kinds on B0")
+        )
+        provenance = json.loads(
+            fit_provenance_path(
+                msf.fit_path(run_dir, animal, date, "Q-kinds on B0")
+            ).read_text()
+        )
+        assert provenance["collinearity"] == "skip"
+        assert provenance["collinearity_seconds"] is None
+
+
+def test_the_cohort_counts_the_dropped_events_that_reach_its_rows(setup):
+    run_dir = _plan(models=("B0",))
+    _run(run_dir, fit_script, "cohort")
+    path = msf.cohort_path(run_dir, "a1", "20200101")
+    reach = msf.dropped_reach_of(msf.cohort_file(path))
+    assert reach == {
+        "a1/20200101/02_r1": {
+            "n_dropped": 2,
+            "n_dropped_reaching_rows": 1,
+            "n_rows_in_reach": 75,
+            "seconds_in_reach": pytest.approx(0.15),
+        },
+        "a1/20200101/04_r2": {
+            "n_dropped": 0,
+            "n_dropped_reaching_rows": 0,
+            "n_rows_in_reach": 0,
+            "seconds_in_reach": 0.0,
+        },
+    }
+    record = json.loads(fit_provenance_path(path).read_text())
+    assert record["dropped_events_reaching_rows"] == reach
+    # the stored day keeps its dropped windows (the drawn response's too)
+    assert len(msf.cohort_file(path)["day"].dropped_windows) == 2
+    # a day without its dropped windows, and a file made before the count
+    other = msf.cohort_path(run_dir, "a2", "20200102")
+    assert msf.dropped_reach_of(msf.cohort_file(other)) == msf.NOT_RECORDED
+    old = {k: v for k, v in msf.cohort_file(other).items() if k != "dropped_reach"}
+    assert msf.dropped_reach_of(old) == msf.NOT_RECORDED
+
+
+def test_the_plain_stage_stores_each_days_observed_responses(run):
+    plan = rs.read_plan(run)
+    for animal, date in DAYS:
+        piece = sp.Piece("plain", animal, fit_by=date)
+        assert _status(run, "plain", piece.name)["status"] == "ok"
+        day = msf.cohort_file(msf.cohort_path(run, animal, date))["day"]
+        folder = run / "plain" / piece.name
+        stored = {
+            p.stem: sp.without_labels(pd.read_parquet(p))
+            for p in folder.glob("*.parquet")
+        }
+        assert set(stored) == set(stages.PLAIN_TABLES)
+        # the functions called directly, with the run's seed
+        windows = pr.matched_windows(day, seed=plan.seed)
+        rates = pr.peri_event_rates(day, windows)
+        pd.testing.assert_frame_equal(stored["windows"], windows.windows)
+        pd.testing.assert_frame_equal(stored["rates"], rates)
+        pd.testing.assert_frame_equal(
+            stored["differences"], pr.plain_differences(rates)
+        )
+        counts = stored["window_counts"]
+        assert set(counts["animal"]) == {animal}
+        pd.testing.assert_frame_equal(
+            counts.drop(columns=["animal", "session_date"]), windows.counts
+        )
+        assert set(stored["rates"]["side"]) == {"event", "control"}
+        record = json.loads(
+            fit_provenance_path(folder / "differences.parquet").read_text()
+        )
+        assert record["seed"] == plan.seed
+        assert record["cohort"] == str(msf.cohort_path(run, animal, date))
+        # the first day keeps its two dropped windows; no window lies on one
+        if animal == "a1":
+            assert record["n_dropped_windows"] == 2
+            dropped = day.dropped_windows
+            placed = windows.windows[windows.windows["why_no_window"] == ""]
+            for w in placed.itertuples(index=False):
+                same = dropped[dropped["epoch"] == w.epoch]
+                assert not (
+                    (same["start_time"] < w.window_end_s)
+                    & (same["end_time"] > w.window_start_s)
+                ).any()
+        else:
+            assert record["n_dropped_windows"] == msf.NOT_RECORDED
+    # the summary reduces them unit -> day -> animal
+    gathered = rs.gathered(run, rs.pieces(plan, "plain"))
+    want = mio.plain_summary_tables(
+        gathered["differences"],
+        gathered["window_counts"],
+        n_draws=plan.n_draws,
+        seed=plan.seed,
+    )
+    for name, table in want.items():
+        stored = _summary(run, name)
+        pd.testing.assert_frame_equal(stored[table.columns], table)
+    assert {"plain_curves__by_day", "plain_curves__over_animals"} <= set(want)
+    # a finished piece is skipped
+    counts = rs.run_stage(run, "plain", lambda plan, piece: pytest.fail("ran again"))
+    assert counts["skipped"] == len(DAYS) and counts["ok"] == 0
+
+
+def _summaries(folder):
+    return {
+        p.stem: sp.without_labels(pd.read_parquet(p)) for p in folder.glob("*.parquet")
+    }
+
+
+def test_a_summary_with_a_rate_setting_goes_to_its_own_folder(setup):
+    run_dir = _plan(models=("Q-kinds on B0",))
+    _run(run_dir, fit_script, "cohort", "fit")
+    _run(run_dir, read_script, "read", "summarize")
+    every = _summaries(run_dir / "summaries")
+    default_status = _status(run_dir, "summarize", "all")
+    rates = pd.concat(
+        [
+            mio.day_cell_rates(msf.cohort_file(msf.cohort_path(run_dir, a, d))["day"])
+            for a, d in DAYS
+        ],
+        ignore_index=True,
+    )
+    threshold = float(rates["rate_hz"].median())
+    read_script.main(
+        ["--min-rate-hz", str(threshold), "summarize", "--run-dir", str(run_dir)]
+    )
+    tag = stages.rate_tag(threshold)
+    assert stages.rate_of_tag(tag) == threshold
+    folder = stages.summary_folder(run_dir, tag)
+    assert folder == run_dir / f"summaries__{tag}" and folder.is_dir()
+    below = sp.without_labels(
+        pd.read_parquet(folder / f"{mio.UNITS_BELOW_RATE}.parquet")
+    )
+    for (a, d), _ in DAYS.items():
+        mine = rates[(rates["animal"] == a) & (rates["session_date"] == d)]
+        row = below[(below["animal"] == a) & (below["session_date"] == d)].iloc[0]
+        left = mine.loc[mine["rate_hz"] < threshold, mr.CELL].tolist()
+        assert json.loads(row["left_out_cell_ids"]) == left
+        assert row["n_units"] == N_CELLS and row["n_units_left_out"] == len(left)
+    assert below["n_units_left_out"].sum() > 0
+    gathered = rs.gathered(
+        run_dir, rs.completeness(run_dir, rs.read_plan(run_dir), ("read",), False)[0]
+    )
+    want, _ = mio.summary_tables(
+        gathered,
+        n_draws=50,
+        seed=rs.read_plan(run_dir).seed,
+        min_rate_hz=threshold,
+        cell_rates=rates,
+    )
+    by_day = sp.without_labels(
+        pd.read_parquet(folder / "kernel_curves__by_day.parquet")
+    )
+    pd.testing.assert_frame_equal(
+        by_day[want["kernel_curves__by_day"].columns], want["kernel_curves__by_day"]
+    )
+    record = json.loads(
+        fit_provenance_path(folder / "kernel_curves__by_day.parquet").read_text()
+    )
+    assert record["min_rate_hz"] == threshold
+    assert sum(record["units_below_rate"].values()) == below["n_units_left_out"].sum()
+    # its own piece status; the default summary's is untouched, and so are
+    # its tables, without a table of units below a rate
+    assert _status(run_dir, f"summarize__{tag}", "all")["status"] == "ok"
+    assert _status(run_dir, "summarize", "all") == default_status
+    assert not (run_dir / "summaries" / f"{mio.UNITS_BELOW_RATE}.parquet").exists()
+    after = _summaries(run_dir / "summaries")
+    assert set(after) == set(every)
+    for name, table in every.items():
+        pd.testing.assert_frame_equal(after[name], table)
+    # a second run of the setting is a finished piece, skipped
+    finished = _status(run_dir, f"summarize__{tag}", "all")["finished"]
+    read_script.main(
+        ["--min-rate-hz", str(threshold), "summarize", "--run-dir", str(run_dir)]
+    )
+    assert _status(run_dir, f"summarize__{tag}", "all")["finished"] == finished
+    # only summarize takes the setting
+    with pytest.raises(SystemExit, match="summarize"):
+        read_script.main(["--min-rate-hz", "1", "read", "--run-dir", str(run_dir)])
+
+
+def test_a_rate_tag_reads_back_to_its_value_and_is_a_safe_folder_name():
+    for value in (0.5, 1.0, 1e-05, 2.25, 10.0, 0.1 + 0.2):
+        tag = stages.rate_tag(value)
+        assert stages.rate_of_tag(tag) == value
+        assert re.fullmatch(r"[A-Za-z0-9._+-]+", tag)
+    assert stages.rate_of_tag("") is None
+    for bad in (-1.0, float("nan"), float("inf")):
+        with pytest.raises(ValueError):
+            stages.rate_tag(bad)
+
+
+def test_the_reported_inputs_read_the_default_summary_beside_a_thresholded_one(
+    run, tmp_path
+):
+    from continuum_swr_replay.reported.mpfc import series as reported
+
+    tag = stages.rate_tag(0.0)  # every unit kept, in a folder of its own
+    read_script.main(["--min-rate-hz", "0", "summarize", "--run-dir", str(run)])
+    assert stages.summary_folder(run, tag).is_dir()
+    heldout = run / "heldout" / _tag(run, *HELDOUT)
+    found = reported.read_series_run(run, heldout)
+    assert all(
+        p.parent in (run, run / "summaries") or heldout in p.parents
+        for p in found.paths
+    )
+    for name, table in found.tables.items():
+        models = reported.TABLE_MODELS[name]
+        stored = pd.read_parquet(run / "summaries" / f"{name}.parquet")
+        if models:
+            stored = stored[stored["model"].isin(models)].reset_index(drop=True)
+        pd.testing.assert_frame_equal(table.reset_index(drop=True), stored)
+
+
 def test_a_worker_makes_each_day_ready_once(setup, monkeypatch):
     run_dir = _plan(models=MODELS)
     _run(run_dir, fit_script, "cohort")
     days_made = []
-    prepare_day = ms.prepare_day
+    prepare_day = mpfc_design.prepare_day
 
     def counted(day, *args, **kwargs):
         days_made.append(tuple(day.rows[["animal", "session_date"]].iloc[0]))
         return prepare_day(day, *args, **kwargs)
 
-    monkeypatch.setattr(ms, "prepare_day", counted)
+    monkeypatch.setattr(mpfc_design, "prepare_day", counted)
     _run(run_dir, fit_script, "fit")
     # the pieces are ordered by depth (Q-lfp-only on B0 below Q-kinds on B0),
     # and a worker takes next a free piece of the day it holds
@@ -881,7 +1160,7 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
         "a2__Q-kinds_on_B0__20200102",
     ]
     fits = direct[("a1", "20200101")]
-    prepared = ms.prepare_day(fits["day"].day)
+    prepared = mpfc_design.prepare_day(fits["day"].day)
     want = chk.day_checks(fits["Q-kinds"], prepared, seed=plan.seed)
     stored = sp.without_labels(
         pd.read_parquet(run / "checks" / "a1__Q-kinds__20200101" / "cells.parquet")
@@ -900,7 +1179,7 @@ def test_the_checks_are_the_checks_of_the_fit_on_its_day(run, direct):
 
 def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
     fit = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds"))
-    prepared = ms.prepare_day(
+    prepared = mpfc_design.prepare_day(
         pd.read_pickle(msf.cohort_path(run, "a2", "20200102"))["day"]
     )
     other = mio.load_day_fit(msf.fit_path(run, "a1", "20200101", "Q-kinds on B0"))
@@ -911,7 +1190,7 @@ def test_a_stored_fit_whose_design_is_built_otherwise_is_refused(run):
 def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     default = rs.read_plan(_plan(models=("B1",)))
     assert {k: default.settings[k] for k in ("choice", "search", "finish")} == {
-        "choice": ms.PER_CELL,
+        "choice": mpfc_fit.PER_CELL,
         "search": "interleaved",
         "finish": False,
     }
@@ -925,14 +1204,14 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
     )
     plan = rs.read_plan(run_dir)
     assert msf.fit_settings(plan) == {
-        "choice": ms.POOLED,
+        "choice": mpfc_fit.POOLED,
         "search": "nested",
         "finish": False,
     }
     _run(run_dir, fit_script, "cohort", "fit")
     for animal, date in DAYS:
         fit = mio.load_day_fit(msf.fit_path(run_dir, animal, date, "B1"))
-        assert (fit.search.choice, fit.search.method) == (ms.POOLED, "nested")
+        assert (fit.search.choice, fit.search.method) == (mpfc_fit.POOLED, "nested")
         # the pooled choice: one vector on every cell's row
         np.testing.assert_array_equal(fit.rho, np.tile(fit.rho[0], (len(fit.rho), 1)))
     old = dataclasses.replace(
@@ -944,7 +1223,7 @@ def test_the_plan_records_the_choice_and_search_and_the_fit_uses_them(setup):
 
 def test_the_plan_names_the_simulated_cells_nuisance_values(setup):
     """``--nuisance measured`` draws the cells with the rate distribution
-    measured on the real cells (``mpfc_series_simulation.MEASURED``); the
+    measured on the real cells (``simulation.MEASURED``); the
     default is the author's values, and the plan and the cohort record which."""
     default = rs.read_plan(_plan(models=("B1",)))
     assert default.settings["nuisance"] == "author"

@@ -19,8 +19,7 @@ What this module fixes
 - **Every cohort of an analysis frame** (:func:`with_swr_source`): every SWR,
   MUA and non-local event in excluded time is dropped whole, and so is a kept
   event that overlaps an SWR or MUA event dropped there; the other events keep
-  their numbers, and NonLocal and ContFrag frames give the same SWR and MUA
-  cohorts. :func:`artifact_event_drops` gives every event of a frame with its
+  their numbers. :func:`artifact_event_drops` gives every event of a frame with its
   reason.
 - **The per-bin labels** (:func:`swr_event_labels`): exactly the convention
   ``SWR_event`` has had since the unified immobility change. That is
@@ -329,7 +328,7 @@ def excluded_intervals(epoch_id: str) -> pd.DataFrame:
     -------
     pd.DataFrame
         ``start_time`` and ``end_time`` (seconds), closed, disjoint and in time
-        order; no rows while ``paths.ARTIFACT_INTERVALS_RUN`` is unset.
+        order; no rows while ``pinned_runs.ARTIFACT_INTERVALS_RUN`` is unset.
 
     Raises
     ------
@@ -619,9 +618,6 @@ def artifact_event_drops(
     - then one pass: a kept event of any of them that overlaps an SWR or MUA
       event dropped for excluded time (one the speed rule keeps) is
       ``overlaps_dropped_event``.
-
-    NonLocal and ContFrag frames of one epoch therefore give the same SWR and
-    MUA cohorts.
 
     Parameters
     ----------

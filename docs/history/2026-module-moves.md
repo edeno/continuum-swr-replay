@@ -1604,3 +1604,446 @@ their `event_end_s` moves too, and the mPFC test
 `test_the_nonlocal_sets_are_the_rate_series_events` fails on this branch by 0.002 s, expected until the mPFC
 series adapts (its builder passes the span as the duration). Runs made before this change (the pinned
 `paths.CONTENT_SERIES_RUN`) hold rows with the old end and no `event_duration_s` column.
+
+## Private names other modules import became public, 2026-12-06
+
+- `reported/behavior/common.py` helpers `_rows_where`, `_one_row`, `_finite`, `_without_value_note`,
+  `_not_stored_value`, `_summary_values`, `_bounded` are `rows_where`, `one_row`, `finite`, `without_value_note`,
+  `not_stored_value`, `summary_values`, `bounded` in the new `reported/series_values.py`; the rate, content and
+  mPFC builders import them from there.
+- `reported/events/common.py`: `_animal_range_values`, `_RUN_GROUPS`, `_per_spike_interval`, `_share_interval`,
+  `_interval_and_animals_positive` lost their underscore.
+- `detector_comparison/features`: `_grid_rows`, `_over_rows`; `memoryless_sequence/detect._is_above`;
+  `memoryless_sequence/likelihood._drop_the_unreachable_row`; `data_loaders/lfp._ripple_keys`;
+  `event_evidence/restriction_windows`: `_window_bounds`, `_check_facts_time`;
+  `event_evidence/state_evidence/windows`: `_valid_starts`, `_with_keys`;
+  `event_tables/_common._EVENT_SEQUENCE_TABLE_COLUMNS`; `runs/series_pieces._without_times`: all lost their underscore.
+  `series_pieces._status`, `_CURRENT` and `_DEVICE` stay private (see the commit message).
+
+## The cumulative drawer out of the held-out gain panels, 2026-12-06
+
+`visualization/heldout_gain_panels.draw_cumulative_by_animal` is `visualization/distribution_panels.draw_cumulative_by_animal`
+(the same body, its mean now taken with `shared_statistics.animal_mean`): the drawer of a cumulative distribution, a thin
+line per animal and their mean, which Figure 4c and Supplementary Figure S3b call. `heldout_gain_panels` keeps only the
+held-out gain drawing.
+
+## Definitions removed because nothing called them, 2026-12-06
+
+A syntax-tree pass found these without a caller in `src/` or `scripts/`; each was re-checked by grep and
+its tests went with it. Paths are under `src/continuum_swr_replay/`.
+
+| Place | Removed |
+|---|---|
+| `analysis/shared_statistics.py` | `benjamini_hochberg`, `akaike_information_criterion`, `bayesian_information_criterion`, `mcfadden_pseudo_r2`, `session_median_statistics`, `day_level_test`, `session_mean_curve`, `animal_balanced_curve`, `animal_curve_sem` (`signed_rank_p` stays: `estimand_summary` calls it) |
+| `analysis/behavior/` | `covariates/context.trial_context_at_times`, `covariates/definitions.QVALS_SOURCED_COVARIATES`, `QVALS_ROW_GATED_COVARIATES`, `design_constants.ARM_FE_PREDICTORS`, `spatial_mapping.map_estimate_to_patch`, the four ContFrag products of `covariates/interactions.INTERACTION_FACTORS` and `LEGACY_PRODUCT_NAMES` |
+| `analysis/constants.py` | `OUTCOME_TIME_SEMANTICS`, `BINS_PROBABILITY`, `BINS_DISTANCE_CM`, `BINS_HPD_CM`, `BINS_SPEED_CM_PER_SEC`, `DEFAULT_WINDOW_EVENT_TRIGGERED_SEC` |
+| `analysis/` (others) | `decode_quality/quality_metrics.compute_non_local_event_context`, `detection/memoryless_sequence/encoding.run_encoding`, `event_table.observed_intervals`, `detector_comparison/nonlocal_comparison.left_out_seconds`, `event_definition/swr_source.artifact_run_of`, `classified_table.assert_drawn_class_matches_ripples`, `event_evidence/nonlocal_restriction.STORED_FIT_KEYS`, `event_properties/content_along_arms.log2_density_ratio`, `event_statistics.animal_signal_levels`, `triggered_analysis.animal_window_medians`, `triggering_events_in`, `TRIGGERING_EVENT_TYPES`, `event_tables/_common.strict_mean`, `trajectory.uncertainty_extra`, `replay_models/rate/event_history._LIST_TYPE` |
+| `visualization/` | `figure_utilities`: `SLIDE_WIDTH`, `SLIDE_HEIGHT`, `PANEL_SINGLE_SQUARE`, `PANEL_SINGLE_TALL`, `PANEL_WIDE`, `PANEL_HALF`, the five `FIGURE_*_PANEL_*` sizes, `PAPER_PANEL_LABEL`, `figure_size_from_panels`, `validate_figure_quality`; `palettes`: `CONTFRAG_COLORS`, `build_arm_color_map`, `patch_grouped_arm_palette`, `_LEAF_ARMS` |
+| elsewhere | `runs/cli.fit_figure_parser`, `tables/standardization.z_reference_path`, `tables/versions.VERSION_TRIPLE`, `tables/session_keys.session_key_frame`; the `hash_stop_id` keywords `brain_area` and `event_source`; the `cache_key` parameter of `prepare_data.behavioral_context_cache_path` and `load_behavioral_context` |
+
+## One home for each scientific constant and rule, 2026-12-06
+
+Each constant and rule below had more than one copy; one stayed, the others import it. Values and
+results are unchanged. Paths are under `src/continuum_swr_replay/` unless they start with `scripts/`
+or `tests/`. Branch `one-definition`.
+
+| Old place | New place |
+|---|---|
+| `analysis/event_definition/nonlocal_event_rule.py`: `strict_overlap_matrix`, `positive_duration_interval_mask` | `intervals.py` |
+| `tests/analysis/event_definition/test_event_detection.py::TestStrictOverlapMatrix` | `tests/test_intervals.py` |
+| the containment test written in `classified_table.match_swr` and in `nonlocal_event_rule.classify_swr_overlap_geometry` | `intervals.strict_containment_matrix` |
+| the strict overlap test written in `analysis/detector_comparison/overlap.overlap_pairs` and the open one in `scripts/figures/generate_figure02.py:example_windows` | `intervals.strict_overlap_matrix` |
+| `analysis/event_properties/state_by_signal.STATE_THRESHOLD`, `analysis/event_definition/no_spike_periods.NO_SPIKE_THRESHOLD`, `analysis/event_evidence/participation.LOCAL_THRESHOLD` (a literal 0.8), the literal 0.8 of `scripts/figures/generate_figure02.py:example_windows` | `parameters.DEFAULT_NON_LOCAL_THRESHOLD`, the one probability above which the decoder is in a state |
+| the literal 4.0 of `speed_threshold` in `analysis/detection/swr_detectors.DETECTOR_SETTINGS` (four detectors) and `CAREY_SETTINGS` | `parameters.DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC`, whose docstring now defines running (speed at or above it; a missing speed neither) |
+| `1 / SAMPLING_FREQUENCY` written by hand in `analysis/event_definition/classified_table.py`, `analysis/event_properties/triggered_analysis.py` and `scripts/event_properties/measure_event_speed.py` | `parameters.DECODE_SAMPLE_S` (the same float) |
+| `reported/behavior/rate.FIRST_SECOND`, `visualization/content_series_panels.FEW_EVENTS_S` | `analysis/replay_models/series_form.FIRST_SECOND` |
+| `analysis/detection/artifacts/features.MADN_FACTOR`, `analysis/detection/ripple_tetrodes.MADN_SCALE`, the literal 1.4826 of `analysis/event_properties/class_or_continuum.robust_sd` | `analysis/shared_statistics.MAD_TO_SD` |
+| `analysis/event_tables/retrospective_metrics._PATCH_TO_TRUNK_ARM` (a literal) | `data_loaders/constants.PATCH_TO_TRUNK_ARM`, derived from `TRACK_SEGMENT_TO_PATCH` |
+| `visualization/series_figure_standards.rate_ratio`, and the inline `np.exp` of `reported/behavior/rate.py`'s rule-drop ends | `analysis/replay_models/series_readings.ratio_from_log`, which `as_ratio` calls for each of its three values |
+| `analysis/behavior/design_constants.RATE_BIN_S` | `analysis/replay_models/series_form.RATE_BIN_S`, beside `HISTORY_AXIS_CONSTANT_S`, which is one bin |
+
+## Run-record helpers of the retired families removed, 2026-12-06
+
+Five functions of `runs/` served the model families retired on 2026-12-05 and had no caller:
+`fit_provenance.matching_sidecar` and `remove_bundle` (a fit "bundle" and its contract),
+`fit_provenance.load_per_sd_scale` (the per-SD units of a contrast table), `staleness.table_hashes`
+and `staleness.stale_counts` (the records of a PFC bundle). The series write no bundle. Read them at
+commit 6d2b7fa7a.
+
+## Paths of one machine leave the code, 2026-12-06
+
+- `analysis/regression/mgcv_data_sets.RSCRIPT` (a path under a home directory) is `find_rscript()`:
+  `$CSR_MGCV_RSCRIPT`, else the `Rscript` on `PATH`. The scripts' `--rscript` defaults to it.
+- `mgcv_data_sets.FIXTURE_DIR` (a `tests/` path inside the package) is defined by the two scripts that
+  write there, `scripts/checks/compare_regression_to_mgcv.py` and `compare_interleaved_to_bam.py`.
+- `scripts/checks/compare_regression_to_neurospatial.py` reads neurospatial's commit from the checkout
+  the imported package lives in, not from a fixed folder.
+- `scripts/checks/table_parity.py` no longer edits `sys.path`.
+
+## The pinned runs get their own module, 2026-12-06
+
+The twelve pins moved out of `paths.py` into `src/continuum_swr_replay/pinned_runs.py`, a foundation
+module that imports nothing of the package: replacing a draft run by a final one is an edit there and
+nowhere else. It is a Python module and not a configuration file on purpose: every summary records the
+digest of the modules its build loads, so a changed pin marks the summaries that depend on it as stale.
+`paths.py` keeps the functions that turn a pin into a folder (`rate_series_run_dir()`,
+`series_heldout_dir()`, ...) and reads each pin when called, as `pinned_runs.<PIN>`; it does not re-export
+them. A test patches a pin on `pinned_runs`. No value changed.
+
+| Old place | New place |
+|---|---|
+| `paths.SWR_INVENTORY_RUN`, `paths.ARTIFACT_INTERVALS_RUN` | `pinned_runs.SWR_INVENTORY_RUN`, `pinned_runs.ARTIFACT_INTERVALS_RUN` |
+| `paths.EVENT_FEATURES_RUN`, `paths.STATE_SPACE_FEATURES_RUN`, `paths.STATE_EVIDENCE_RUN`, `paths.MEMORYLESS_PILOT_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_RUN`, `paths.CONTENT_SERIES_RUN`, `paths.MPFC_SERIES_RUN` | the same names in `pinned_runs` |
+| `paths.RATE_SERIES_HELDOUT`, `paths.CONTENT_SERIES_HELDOUT`, `paths.MPFC_SERIES_HELDOUT` | the same names in `pinned_runs` |
+
+## Modules that only check results got a `validation` subpackage, 2026-12-06
+
+Branch `validation-package`. Nothing in the package outside a `validation` subpackage imports them
+(`tests/repository/test_import_layering.py`, rule `validation_imported_only_by_validation`); the scripts under
+`scripts/checks/` and the tests do.
+
+| Old place | New place |
+|---|---|
+| `analysis/regression/reference_cases.py` | `analysis/regression/validation/reference_cases.py` |
+| `analysis/regression/mgcv_data_sets.py` | `analysis/regression/validation/mgcv_data_sets.py` |
+| `analysis/detection/memoryless_sequence/matlab_reference.py` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py` |
+| `tests/analysis/regression/test_mgcv_data_sets.py` | `tests/analysis/regression/validation/test_mgcv_data_sets.py` |
+| `tests/analysis/detection/memoryless_sequence/test_matlab_reference.py` | `tests/analysis/detection/memoryless_sequence/validation/test_matlab_reference.py` |
+
+## The last private names other modules import became public, 2026-12-06
+
+A name another module imports is public. These lost their underscore (same module, same body):
+`event_tables/_common`: `EVENT_TABLE_BUILD_COLUMNS`, `EVENT_ARM_TABLE_BUILD_COLUMNS`,
+`EVENT_SEQUENCE_TABLE_BUILD_COLUMNS`, `STOP_TABLE_BUILD_COLUMNS`, `prepare_dot`;
+`event_tables/summaries.group_by_event`;
+`regression/newton`: `Problem`, `Iteration`, `check_design_finite`, `fit_one`, `rounding_slack`;
+`regression/likelihoods`: `mirrored`, `upper_pairs`;
+`replay_models/content_cohort.missing_counts`;
+`content_series_readings.share_tables`.
+
+Names whose public spelling was taken (a keyword, or a parameter or local of that name in the module or in an
+importer) got a name that says what the thing is:
+
+| Old | New |
+|---|---|
+| `event_tables/_common._in_event_mask` | `complete_event_mask` |
+| `regression/newton._factored` | `factor_is_finite` |
+| `regression/newton._reach` | `column_reach` |
+| `regression/newton._running_away` | `running_away_from_reach` |
+| `regression/newton._fit` (read as `newton._fit`) | `fit_batch` |
+| `regression/likelihoods._gram` | `weighted_gram` |
+| `regression/reml._log_pdet` | `log_pseudo_determinant` |
+| `regression/reml._rotate` | `rotate_by_eigenvectors` |
+| `regression/reml._search` | `search_log_penalties` |
+| `regression/interleaved._pass` | `coefficient_step_and_row_pass` |
+| `replay_models/visit_cohort._counted` | `bins_and_events` |
+| `runs/series_pieces._status` | `piece_status` |
+| `replay_models/series_runner._SERIES_STAGES` | `SERIES_STAGES` |
+
+`series_pieces._CURRENT` and `_DEVICE` stay private mutable state; `series_runner` reads them through
+`series_pieces.current_piece()` and `device_record()`. Left as they are: `ripple_detection`'s `_valid_blocks`
+and neurospatial's `_glm`, `_glm_numpy` (another library's private names, commented at the import), and
+`mpfc_series._epoch_slices` (read by `mpfc_series_comparison`; the mPFC series' file).
+
+## Stored classes that move, 2026-12-06
+
+The series' stored cohorts and fits are pickles, which name each class by its module. From
+2026-12-06 every reader of them reads through `runs/stored_objects.load`, which looks each stored
+address up in `stored_objects.MOVED` (one class) and `MOVED_MODULES` (a whole module) first. A
+commit that moves a class whose instances the pinned runs store adds its row there, and
+`tests/runs/test_stored_addresses.py` fails without it; the classes the pinned runs name are listed
+in `tests/runs/data/stored_addresses.json` (`scripts/checks/list_stored_classes.py`). The tables
+are deleted at the next refit of the series. No class had moved then.
+
+## The behavioral session cache leaves the table builder, 2026-12-06
+
+`analysis/event_tables/prepare_data.py` built the canonical tables and also read the
+behavioral session cache, so a reader tracing where the well visits came from landed in a
+table builder. The functions moved whole; `prepare_data.py` keeps the build
+(`build_session_tables`, `assemble_canonical_tables`, `standardize_event_arm`). The module
+global `prepare_data.SESSION_CACHE_DIR`, which the table driver and the collinearity check
+assigned, is gone: every reader takes `cache_dir`, which defaults to `session_cache_dir()`,
+and those two scripts pass their `--behavior-cache-dir` down.
+
+| Old module | New home |
+|---|---|
+| `analysis/event_tables/prepare_data.py`: `session_cache_dir`, `PORT_EXPERIENCE_CACHE_COLUMNS`, `OUTCOME_CLOCK_TRIAL_COLUMNS`, `behavioral_context_cache_path`, `_behavioral_cache_version_error`, `_read_cache_entry`, `_cache_entry_problem`, `load_behavioral_context`, `cached_port_experiences`, `session_cache_record`, `session_cache_staleness` | `session_cache.py` (new, a foundation module) |
+| `analysis/event_tables/prepare_data.py`: `well_visit_times`, `time_mask_staleness` | `analysis/behavior/covariates/visit_intervals.py` (new) |
+| `analysis/event_tables/prepare_data.SESSION_CACHE_DIR` (removed) | the `cache_dir` argument of each reader |
+| `tests/analysis/event_tables/test_prepare_data_cache.py` (removed: moved) | `tests/test_session_cache.py` |
+
+## The rate series' modules named by their role, 2026-12-06
+
+In each series' folder (`analysis/replay_models/rate/`, `content/`, `mpfc/`) a file name says one
+role: `models.py` (the columns, the term keys, the table of models), `fit.py`, `readings.py` (what
+is read from one fit), `family.py` (the family's entry for the runner), `comparison.py` (the
+held-out comparison), `checks.py`, `simulation.py`, `io.py`. The rate series' modules moved whole
+(`git mv`); names and bodies are unchanged. `rate/visit_rate_statistics.py` keeps its name:
+`statistics` is a standard-library module that a module of the package may not shadow
+(`tests/repository/test_package_dir_shadows_no_stdlib.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/rate_series_family.py` | `analysis/replay_models/rate/family.py` |
+| `analysis/replay_models/rate/rate_series_comparison.py` | `analysis/replay_models/rate/comparison.py` |
+| `analysis/replay_models/rate/series_checks.py` | `analysis/replay_models/rate/checks.py` |
+| `analysis/replay_models/rate/simulated_response.py` | `analysis/replay_models/rate/simulation.py` |
+| `analysis/replay_models/rate/series_io.py` | `analysis/replay_models/rate/io.py` |
+| `tests/analysis/replay_models/rate/test_rate_series_comparison.py`, `test_rate_series_comparison_unchanged.py` | `test_comparison.py`, `test_comparison_unchanged.py` |
+| `tests/analysis/replay_models/rate/test_series_checks.py`, `test_simulated_response.py`, `test_series_io.py` | `test_checks.py`, `test_simulation.py`, `test_io.py` |
+
+`rate/visit_rate.py` was split along its section headers. Names and bodies are unchanged;
+importers read the models as `rate_models` and the readings as `rate_readings`. The names
+`visit_rate` re-exported from `series_form`, `visit_cohort` and `regression.terms` are re-exported
+by `models.py`. `model_reads` stayed with the fit: it reads `RATE_FAMILY`. The fit, the family of a
+fit and the counts along each curve's axis stay in `visit_rate.py`: the rate family's digest,
+which each stored fit's header records, names `visit_rate.axis_counts`. `runs/stored_objects.MOVED`
+maps the stored `visit_rate.SeriesModel` and `visit_rate.CohortRows`.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: the columns (`REW_X_VALUE`, `EVIDENCE`, `NEUTRAL_FILLED`, `WELLS`, `WELL_COLUMNS`, `BASELINE`), the term keys (`*_KEY`, `APPLIES`, `COUNT_AFTER`, `COUNT_TERMS`, `curve_applies`, `well_columns`, `well_terms`, `NotBuiltError`, `TERMS`), the table of models (`SeriesModel`, `BASE`, `SUPPLEMENTAL`, `MODELS`, `VARIANTS`, `ALL_MODELS`, `on_b4`), the curves' names (`*_TERM`, `COUNT_CURVE_TERMS`), `DERIVED_TIMING`, `timing_atoms`, `terms_of`, `model_terms`, `READ_SLOPES`, `build_visit_rate_design` | `rate/models.py` (new) |
+| `rate/visit_rate.py`: `probe`, `reward_effect_rows`, `history_curve_rows`, `slope_readings`, `count_effect_rows` | `rate/readings.py` (new) |
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | stay |
+
+A digest stored with a run names objects by the addresses of the run's commit. From 2026-12-06 the
+rate family's digest (`rate/io.family_digest`) reads each address through
+`runs/stored_objects.stored_address`, the inverse of `MOVED`, so a move entered there does not
+change the digest and `load_fit` still reads the pinned run's fits
+(`tests/analysis/replay_models/rate/test_io.py` holds the pinned run's digests).
+
+The fit side followed: `rate/visit_rate.py` moved whole to `rate/fit.py` (`git mv`; its test
+`test_visit_rate.py` to `test_fit.py`), importers read it as `rate_fit` (`rate_fitting` in
+`rate/family.py`, whose function `rate_fit` takes that name). The counts along each curve's axis
+stay beside the fit, because `RATE_FAMILY` holds `axis_counts`. `runs/stored_objects.MOVED` maps
+the stored `visit_rate.SeriesFamily`, `visit_rate.VisitRateFit` and `visit_rate.axis_counts` to
+`rate.fit`, so the stored fits load and the family digest is unchanged.
+
+| Old module | New home |
+|---|---|
+| `rate/visit_rate.py`: `model_reads`, `axis_counts`, `SeriesFamily`, `RATE_FAMILY`, `model_rows`, `unit_rows`, `PreparedCohort`, `prepare_cohort`, `VisitRateFit`, `fit_visit_rate` | `rate/fit.py` |
+
+`rate/visit_rate_statistics.py` (the readings over units and over animals) moved whole to
+`rate/summaries.py`, the scheme's name for it (`statistics` would shadow the standard library's
+module), with its test (`test_visit_rate_statistics.py` to `test_summaries.py`).
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/rate/visit_rate_statistics.py` | `analysis/replay_models/rate/summaries.py` |
+
+The two private names of `rate/models.py` that `rate/fit.py` imports became public (same module,
+same body): `_model` is `model_spec` (the bare `model` is a parameter of the functions that call it),
+`_require_weak_penalty` is `require_weak_penalty`.
+
+| Old | New |
+|---|---|
+| `rate/models._model` | `rate/models.model_spec` |
+| `rate/models._require_weak_penalty` | `rate/models.require_weak_penalty` |
+
+## The content series' modules split and named by role, 2026-12-06
+
+`content/content_series.py` (1,912 lines) held the columns, the term keys, the table of models, the
+rows, the unit step, the counts along the curves' axes and the fit. It is cut along its section
+headers into three modules that import in one order, `models` then `design` then `fit`; the
+family's other modules lost the `content_series_` prefix. Functions and classes moved whole, names
+and bodies unchanged. Two classes the pinned content run stores moved, with their rows in
+`runs/stored_objects.MOVED`: `ContentModel` (to `models`) and `ContentSeriesFit` (to `fit`).
+`content_series_statistics.py` became `summaries.py` (below): `statistics.py` is refused by
+`tests/repository/test_package_dir_shadows_no_stdlib.py`.
+
+| Old module | New home |
+|---|---|
+| `analysis/replay_models/content/content_series.py`: the columns, the term keys and the table of models: `ALL_MODELS`, `ARM_SESSION_KEY`, `ARRIVAL_KEY`, `BASE`, `BASELINE`, `BELIEF_SLOPES`, `CLOCK_CURVES`, `ContentModel`, `COUNT_CURVES`, `DRIFT_KEY`, `EVIDENCE_VISITED`, `EVIDENCE_VISITED_KEY`, `FAMILIARITY_KEY`, `HISTORY_KEY`, `LEAVING_KEY`, `LEN_KEY`, `LENGTH_ADJUSTED`, `length_adjusted`, `LOG_ARRIVAL`, `LOG_LEAVING`, `model_term_pairs`, `model_terms`, `MODELS`, `PATCH_SWITCH_KEY`, `PER_DAY`, `PREV_HAS`, `PREV_KEY`, `PREV_OTHER`, `PREV_OTHER_LAG`, `PREV_SELF`, `PREV_SELF_LAG`, `PREV_TERM_KEYS`, `PREVIOUS_EVENT_ADJUSTED`, `READ_SLOPES`, `RECENCY_KEY`, `REW_X_CUR_KEY`, `REWARD_EFFECT_KEY`, `ROLE_KEY`, `RULE_CHANGE_KEY`, `SUPPLEMENTAL`, `TERMS`, `UNCERT_VISITED`, `UNCERT_VISITED_SUFFIX`, `UNCERTAINTY_KEY`, `UNCERTAINTY_VISITED`, `UNCERTAINTY_VISITED_KEY`, `VALUE_KEY`, `VALUE_SMOOTH_KEY`, `VALUE_WITHIN_EVENT`, `VARIANTS`, `WITHIN_EVENT_SLOPES` | `analysis/replay_models/content/models.py` (with the module docstring) |
+| `analysis/replay_models/content/content_series.py`: the rows, the unit step, the design and the counts along the curves' axes: `AXIS_COUNTS`, `axis_counts`, `build_content_design`, `event_columns`, `fitted_cohort`, `FittedCohort`, `previous_event_shares`, `RECENCY_GRID`, `recency_grid_cells`, `reference_arms`, `refuse_event_level_columns`, `REWARD_AXIS`, `unit_rows`, `VALUE_AXIS`, `value_within_event`, `with_previous_events`, `within_event_deviation` | `analysis/replay_models/content/design.py` |
+| `analysis/replay_models/content/content_series.py`: the fit: `ContentSeriesFit`, `fit_content_series` | `analysis/replay_models/content/fit.py` |
+| `content_series.ROLES`, `REFERENCE_ROLE`, `ARM_REWARD_LAGS`, `ARM_VISIT_LAGS`, `EVENT_END`, `EVENT_START`, `EVIDENCE_ARM`, `OTH_VISITED` and the other cohort columns read through it | `replay_models/content_cohort.py`, where they are defined (no longer re-exported) |
+| `analysis/replay_models/content/content_series_family.py` | `analysis/replay_models/content/family.py` |
+| `analysis/replay_models/content/content_series_comparison.py` | `analysis/replay_models/content/comparison.py` |
+| `analysis/replay_models/content/content_series_checks.py` | `analysis/replay_models/content/checks.py` |
+| `analysis/replay_models/content/content_series_simulation.py` | `analysis/replay_models/content/simulation.py` |
+| `analysis/replay_models/content/content_series_noise.py` | `analysis/replay_models/content/noise.py` |
+| `analysis/replay_models/content/content_series_readings.py` | `analysis/replay_models/content/readings.py` |
+| `tests/analysis/replay_models/content/test_content_series.py` | `tests/analysis/replay_models/content/test_fit.py` |
+| `tests/analysis/replay_models/content/test_content_series_rows.py` | `tests/analysis/replay_models/content/test_models.py` |
+| `tests/analysis/replay_models/content/test_content_series_checks.py` | `tests/analysis/replay_models/content/test_checks.py` |
+| `tests/analysis/replay_models/content/test_content_series_comparison.py` | `tests/analysis/replay_models/content/test_comparison.py` |
+| `tests/analysis/replay_models/content/test_content_series_noise.py` | `tests/analysis/replay_models/content/test_noise.py` |
+| `tests/analysis/replay_models/content/test_content_series_simulation.py` | `tests/analysis/replay_models/content/test_simulation.py` |
+| `tests/analysis/replay_models/content/test_content_series_variants.py` | `tests/analysis/replay_models/content/test_variants.py` |
+| `tests/analysis/replay_models/content/test_fitted_shares.py` | `tests/analysis/replay_models/content/test_readings.py` |
+
+Follow-up the same day: the readings over units take the scheme's name, and the private names the
+new modules read from each other became public (same module, same body).
+
+| Old | New |
+|---|---|
+| `analysis/replay_models/content/content_series_statistics.py` | `analysis/replay_models/content/summaries.py` |
+| `tests/analysis/replay_models/content/test_current_arm_clock_curves.py` | `tests/analysis/replay_models/content/test_summaries.py` |
+| `content/models._model` (read by `design` and `fit`) | `content/models.model_spec` (`model` is taken: every caller's parameter) |
+| `content/models._previous_event_columns` (read by `design`) | `content/models.previous_event_columns` |
+| `content/models._length_product` (read by `design`) | `content/models.length_product` |
+
+## The mPFC series' modules take the role names, 2026-12-06
+
+The rate, content and mPFC series use one naming scheme: the same file name for the same role in
+`analysis/replay_models/rate/`, `content/` and `mpfc/`, without the family prefix (the lead's decision,
+2026-12-06). In `mpfc/`, `mpfc_series.py` is split along its section headers and the other modules lose
+their prefix. No body changed. The pinned runs' pickles still load: `runs/stored_objects.MOVED` maps
+`mpfc_series.MpfcModel`, `DayDesign`, `DaySearch` and `DayFit` to their new modules, and `MOVED_MODULES`
+maps each module that moved whole. The readings over cells, days and animals are `summaries.py`, not
+`statistics.py`, which would shadow the standard library
+(`tests/repository/test_package_dir_shadows_no_stdlib.py`).
+
+| Old module (`analysis/replay_models/mpfc/`) | New home |
+|---|---|
+| `mpfc_series.py`, from the top to `# --- A day made ready` (the axes and bases, the terms, the table of models) | `models.py` |
+| `mpfc_series.py`, `# --- A day made ready` and `# --- The design of a day and model` | `design.py` |
+| `mpfc_series.py`, `# --- The fit of a day and model` | `fit.py` |
+| `mpfc_series.py`, `# --- The readings of one fit` | `readings.py` |
+| `mpfc_series_family.py` | `family.py` |
+| `mpfc_series_stages.py` | `stages.py` |
+| `mpfc_series_comparison.py` | `comparison.py` |
+| `mpfc_series_checks.py` | `checks.py` |
+| `mpfc_series_simulation.py` | `simulation.py` |
+| `mpfc_series_io.py` | `io.py` |
+| `mpfc_series_statistics.py` | `summaries.py` |
+| `mpfc_rows.py` | `rows.py` |
+| `synthetic_days.py` | `validation/synthetic_days.py` |
+
+Importers read the four modules of the split as `mpfc_models`, `mpfc_design`, `mpfc_fit` and
+`mpfc_readings`; a module that moved whole keeps the alias each file gave it.
+
+## The two detection-comparison reports leave the scripts, 2026-12-06
+
+The two reports in `scripts/detector_comparison/` kept their tables and figures in the script. What
+computes a table moved whole (name, signature and body unchanged) into a module of
+`analysis/detector_comparison/`, with the tables' and figures' captions; what draws moved into
+`visualization/`. The scripts keep their names and command lines: they read the run, call the two
+modules and write the tables, figures, `report.md` and `captions.md` (`write_report`, `main`,
+`PRODUCED_BY`, `FIGURE_ROOT`, `REPORT_DIR`, and the event features report's `BOUNDARY_TABLES`). The
+two reports' quantile tables keep their own functions: the event features report's `distribution`
+and the inventory report's `_distribution`, now in two modules. Paths are under
+`src/continuum_swr_replay/` unless they start with `scripts/` or `tests/`. Branch `report-modules`.
+
+| Old place | New place |
+|---|---|
+| `scripts/detector_comparison/report_event_features.py`: `SESSION`, `POPULATION`, `SESSION_PAIRS`, `FEATURE_GROUPS`, `DERIVED_FEATURES`, `SPIKES_PER_ROW_BINS`, `SPIKES_PER_ROW_LABELS`, `LABELED_FEATURES`, `MISSING_FEATURES`, `UNSCORABLE_REASONS`, `UNKNOWN_REASONS`, `REJECTION_COUNTS`, `REJECTION_FLAGS`, `DISAGREEMENTS`, `COMPOSITION`, `COHORT_COUNTS`, `CONTEXT_CATEGORIES`, `COMPARATOR_COUNTS`, `EVIDENCE_COLUMNS`, `REJECTION_STAGE_COUNTS`, `REJECTION_REASON_COUNTS`, `REJECTION_SUMS`, `TABLE_CAPTIONS`, `FIGURE_CAPTIONS` (and the private caption pieces), `distribution`, `epoch_status`, `context_by_session`, `feature_tables`, `missing_by_session`, `never_missing`, `with_spikes_per_row`, `evidence_coverage_by_session`, `rejection_by_session`, `rejection_by_animal`, `memoryless_cohort_by_session`, `comparator_only_events`, `comparator_only_table`, `stratum_labels`, `report_tables` (and their private helpers) | `analysis/detector_comparison/feature_report.py` |
+| `scripts/detector_comparison/report_event_features.py`: `DISTRIBUTION_FEATURES`, `DECODER_PAIRS`, `draw_figures` (and its private helpers `_subplots`, `_footnote`, `_no_data`, `_detectors_of`, `_stacked`, `_evidence_by`) | `visualization/feature_report_figures.py` |
+| `scripts/detector_comparison/report_inventory_comparison.py`: `SESSION`, `AGREEMENTS`, `TABLE_CAPTIONS`, `FIGURE_CAPTIONS` (and the private caption pieces), `epoch_status`, `_distribution`, `COVERED_FRACTIONS`, `MATCH_IOU`, `MATCH_STRENGTH_COUNTS`, `oriented_pairs`, `match_strength_by_session`, `match_strength_by_animal`, `swr_matrix_by_animal`, `matrix_population`, `paired_labels_by_session`, `definition_disagreement_by_session`, `LABEL_SUMS`, `labels_by_animal`, `report_tables` (and their private helpers) | `analysis/detector_comparison/inventory_report.py` |
+| `scripts/detector_comparison/report_inventory_comparison.py`: `draw_figures` (and its private helpers `_footnote`, `_log_bins`, `_clipped`, `_heatmap_panels`) | `visualization/inventory_report_figures.py` |
+| `tests/scripts/detector_comparison/test_report_event_features.py`, every test but the report written from a run on disk | `tests/analysis/detector_comparison/test_feature_report.py` |
+| `tests/scripts/detector_comparison/test_report_inventory_comparison.py`, the tests of the tables (pools, label tables, pending marks, match strength) | `tests/analysis/detector_comparison/test_inventory_report.py` |
+
+## One distribution for both detection-comparison reports, 2026-12-06
+
+The lead's decision: the two reports take a column's distribution per group with one function, the grouped one.
+`analysis/detector_comparison/feature_report.distribution` moved, body unchanged, to
+`analysis/detector_comparison/report_inputs.distribution`, beside `QUANTILES`; `inventory_report._distribution`, which
+took the quantiles one group at a time, was removed, and its four calls call the shared function. The one output that
+changes is the sign of a zero quantile in the inventory report's `boundary_offsets_by_session.csv` and
+`boundary_offsets_by_animal.csv` ("0" against "-0"; the tables are equal as numbers). The test comparing the grouped
+function with a per-group computation moved to `tests/analysis/detector_comparison/test_report_inputs.py`, with the
+removed body as its local reference, `per_group_distribution`. Branch `one-distribution`.
+
+| Old place | New place |
+|---|---|
+| `analysis/detector_comparison/feature_report.distribution` | `analysis/detector_comparison/report_inputs.distribution` |
+| `analysis/detector_comparison/inventory_report._distribution` | removed (calls `report_inputs.distribution`) |
+| `tests/analysis/detector_comparison/test_feature_report.py::test_the_distribution_reads_the_inventory_reports_quantiles` | `tests/analysis/detector_comparison/test_report_inputs.py::test_the_distribution_is_the_per_group_definition` |
+
+## The shared fitter's terms and REML modules split by role, 2026-12-06
+
+`analysis/regression/terms.py` (2,283 lines) held what a term is (the specifications a model
+table is written with) and how a design is built from terms and rows. It is cut in two that
+import in one order, `terms` then `design`: `terms.py` keeps the term specifications, their
+names and the columns they read; the new `design.py` holds the bases, columns, constraints,
+penalty blocks, standardization, copies, the design check and the design object. Functions and
+classes moved whole, names and bodies unchanged. Four classes the pinned runs store moved, with
+their rows in `runs/stored_objects.MOVED`: `Design`, `DesignTerm`, `Standardization` and
+`_Built`. `terms.py` no longer imports JAX. `regression.sessions` imports `SessionKey` from
+`tables.session_keys`, its home, not through `terms`, which no longer exports it.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/terms.py`: `INTERCEPT`, `Penalty`, `_check_penalty`, `log_penalty_from_prior_sd`, `Category`, `_by_levels`, `Smooth`, `LinearFunctional`, `SmoothSum`, `Slope`, `Offset`, `Term`, `_reads`, `term_reads`, `_coded`, `term_name`, `design_names`, `with_penalty` | stay (with the module docstring's terms and names) |
+| `analysis/regression/terms.py`: `SMALLEST_COLUMN_SIZE`, `copy_name`, `Standardization`, `standardization`, `Kind`, `_MEASURED`, `DesignTerm`, `_Built`, `_column_digest`, `DesignCache`, `_summed_basis`, `_Levels`, `_level_index`, `smooth_basis`, `_build_term`, `_build_category`, `_build_lag`, `_build_smooth`, `_build_slope`, `_identity`, `_covariate_scales`, `_finite`, `_column_sizes`, `_small_terms`, `_below_smallest`, `_check_order`, `SessionDesign`, `LinearPredictor`, `Design`, `UnitFitRefused`, `ColumnsTooSmall`, `_refuse_small`, `build_design` | `analysis/regression/design.py` (new; with the module docstring's design, standardization, design check, baselines and day copies) |
+| `tests/analysis/regression/test_terms.py`: the tests of the design (35) | `tests/analysis/regression/test_design.py` |
+| `tests/analysis/regression/test_terms.py`: the tests of the term specifications alone (7) | stay |
+
+The two private names of `terms.py` that `design.py` reads became public (same module, same
+body); the bare names are taken (`reads` is a `DesignTerm` property and a common local).
+
+| Old | New |
+|---|---|
+| `regression/terms._coded` | `regression/terms.coded_levels` |
+| `regression/terms._reads` | `regression/terms.columns_read` |
+
+`analysis/regression/reml.py` (2,380 lines) held the REML score of a fit at given penalties and the
+search over the penalties. It is cut in two that import in one order, `reml` then `penalty_search`:
+`reml.py` keeps the penalty algebra, the session made ready, the score with its derivatives and the
+pooled score; the new `penalty_search.py` holds the grid start, the Newton search on the log
+penalties, the screen and the sessions set aside, their refits, the search's records and the
+entries `select_penalties`, `refine_penalties` and `fit_at_penalties`. `fit_at_penalties` and
+`refit_session` sit on both sides (each fits at given penalties, but returns or records the search's
+result) and went to the later side. `response_search.py`, the entry of the many-responses search,
+is not a copy of it: it imports `grid_start`, `HeldEvaluator`, `held_blocks` and
+`search_log_penalties` from `penalty_search`. The one class of `reml` the pinned runs store,
+`PenaltyBlock`, stays, so `runs/stored_objects.MOVED` has no row for this move.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/reml.py`: `_LOG_2PI`, `FreeDirection`, `_directions`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `_eigenbasis`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `_inverse_and_edf`, `laplace_summary`, `_fixed_penalty_summary`, `_require_factored`, `_laplace_derivatives`, `_profiled_gaussian`, `reml_and_derivatives`, `_PreparedSession`, `_read_only`, `_prepared`, `_score_of`, `ranks`, `_label`, `_check_active`, `positions`, `_embed`, `_session_score`, `_labeled_score`, `_pooled_failure`, `_failure`, `pooled_reml`, `_pooled_reml`, `named_coordinates` | stay |
+| `analysis/regression/reml.py`: `PenaltySearchNotConverged`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `_Evaluator`, `HeldEvaluator`, `_grid`, `grid_start`, `_free`, `_term_scale`, `_Curvature`, `_try_step`, `search_log_penalties`, `_probe`, `_not_converged`, `at_boundary`, `_screen`, `_unidentified_text`, `RefitEnd`, `SessionRefit`, `ALONG_THE_INTERCEPT`, `_intercepts`, `refit_session`, `_refit_set_aside`, `_pooled_fit`, `by_status`, `held_blocks`, `_screened_search`, `refine_penalties`, `select_penalties`, `fit_at_penalties` | `analysis/regression/penalty_search.py` (new) |
+| `tests/analysis/regression/test_reml.py`: the tests of the search (43) | `tests/analysis/regression/test_penalty_search.py` |
+| `tests/analysis/regression/test_reml.py`: the tests of the score (26) | stay |
+
+The private names of `reml.py` that `penalty_search.py` reads became public (same module, same
+body); a bare name was taken where it is a common local (`label`, `failure`) or another function's
+(`pooled_reml`).
+
+| Old | New |
+|---|---|
+| `regression/reml._label` | `regression/reml.session_label` |
+| `regression/reml._check_active` | `regression/reml.check_active` |
+| `regression/reml._failure` | `regression/reml.session_failure` |
+| `regression/reml._pooled_failure` | `regression/reml.pooled_failure` |
+| `regression/reml._labeled_score` | `regression/reml.labeled_score` |
+| `regression/reml._pooled_reml` | `regression/reml.pooled_reml_at_indices` |
+
+## The readers of stored outputs leave the summary builders, 2026-12-06
+
+`reported/` is the package of summary builders: a builder names and describes values. The
+readers of stored outputs and the checks of them (where an output is, why it is stale, what a
+figure refuses) moved out of it, to the foundation when they need no `analysis/` import and
+beside the analysis that owns the stored output when they do, so that the figures read
+stored outputs without importing the builders. Bodies unchanged. Paths are under
+`src/continuum_swr_replay/`.
+
+| Old | New |
+|---|---|
+| `reported/values.rel`, `_shown`, `file_record`, `files_record` | `runs/io.py` (beside `sha256_file` and `files_sha256`) |
+| `tests/reported/test_reported_values.py`: the two tests of `file_record` and `files_record` | `tests/runs/test_io.py` |
+| `reported/inputs.EventsInputs`, `default_inputs` | `paths.py` (`reported/events` still offers `default_inputs` to `scripts/reported/summarize.py`, as every builder package does) |
+| `reported/inputs.input_staleness`, `event_table_staleness`, `run_staleness` | `runs/staleness.py` |
+| `reported/inputs.require_fold_fit`, `HeldoutRestriction`, `restriction_inputs_note`, `restriction_input_staleness`, `HELDOUT_EVENTS_RERUN`, `HELDOUT_RESTRICTION_RERUN`, `heldout_restriction_refusal`, `read_heldout_restriction`, `read_figure_restriction` | `analysis/event_evidence/heldout_runs.py` |
+| `reported/inputs.participation_staleness` | `analysis/event_evidence/participation.py` |
+| `reported/inputs.panel_refusal` | `visualization/draft_inputs.py` |
+| `reported/inputs.EXAMPLE_SESSION_RERUN`, `ExampleSessionNotCurrent`, `read_example_session`, `EXAMPLE_POSITION_COLUMNS`, `read_example_decode` | `analysis/detector_comparison/example_session.py` (new; it reads the decode through `inventory_run.decode_path`) |
+| `reported/events/content._MASS_PLACE`, `_content_mass_rows`, `_mass_by_place`, `_mass_by_event`, `_mass_by_patch`, `content_mass_along_arms`, `content_mass_tables`, `with_event_start_end`, `content_along_arms_bins` | `analysis/event_properties/content_runs.py` (new) |
+| `tests/reported/events/test_reported_events_staleness.py`: the test that every input is under the data root | `tests/test_paths.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of `event_table_staleness` | `tests/runs/test_staleness.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the three tests of the held-out event run's reader | `tests/analysis/event_evidence/test_heldout_runs.py` (new) |
+| `tests/reported/events/test_events_summary_subset.py`: the four tests of the content runs' readers | `tests/analysis/event_properties/test_content_runs.py` (new) |
+
+The same day `time_mask_staleness` moved beside `subset_staleness`, which made the last
+readers movable, and `reported/inputs.py` was removed:
+
+| Old | New |
+|---|---|
+| `analysis/behavior/covariates/visit_intervals.time_mask_staleness` | `analysis/event_definition/cohort_selection.py` |
+| `reported/inputs.checked_reference`, `read_checked`, `read_trigger_windows`, `read_gamma_trigger_windows` | `analysis/event_properties/epoch_measurements.py` (new) |
+| `reported/inputs.output_staleness` | `analysis/event_definition/cohort_selection.py` (beside `subset_staleness` and `time_mask_staleness`, two of its three parts; the third, `runs.staleness.event_table_staleness`, is in the foundation) |
+| `reported/inputs.py` (removed: emptied) | |
+| `tests/reported/test_reported_inputs_draft.py` | `tests/analysis/event_properties/test_epoch_measurements.py` |
+| `tests/reported/events/test_reported_events_staleness.py`: the test of `output_staleness`'s order | `tests/analysis/event_definition/test_cohort_selection.py` |

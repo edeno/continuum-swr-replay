@@ -1,6 +1,6 @@
 """The behavior summary's content series values: what the content of SWR and
 No SWR events is over a visit, read from the stored summaries of the content
-series run (``docs/content_series.md``; ``paths.CONTENT_SERIES_RUN``).
+series run (``docs/content_series.md``; ``pinned_runs.CONTENT_SERIES_RUN``).
 
 This is the content SERIES of Figures 4 and 5; :mod:`.content` holds the
 older content models. Every number is read from a table the run already
@@ -20,7 +20,7 @@ are functions of ``analysis.replay_models``: ``content.plain_shares``
   unit (the scale Figures 5c and 6d draw), for SWR, No SWR and SWR over No
   SWR;
 - :func:`content_heldout_values`: the held-out gain of each entry of
-  ``content_series_comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
+  ``content.comparison.HELDOUT_ENTRIES`` (S5p, Figures 5f and 6e),
   animal fits, read from the run's one held-out stage
   (``series_comparison.only_heldout_dir``).
 
@@ -48,7 +48,7 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.replay_models.content import (
-    content_series_comparison as csc,
+    comparison as csc,
 )
 from continuum_swr_replay.analysis.replay_models.content import plain_shares as ps
 from continuum_swr_replay.analysis.replay_models.series_form import (
@@ -74,18 +74,21 @@ from continuum_swr_replay.reported.behavior.common import (
     TESTED,
     TESTED_TEXT,
     VALUE_ONLY,
-    _bounded,
-    _not_stored_value,
-    _one_row,
-    _summary_values,
-    _without_value_note,
 )
 from continuum_swr_replay.reported.behavior.inputs import fit_staleness
-from continuum_swr_replay.reported.values import Tags, Value, pend, rel, value_factory
+from continuum_swr_replay.reported.series_values import (
+    bounded,
+    not_stored_value,
+    one_row,
+    summary_values,
+    without_value_note,
+)
+from continuum_swr_replay.reported.values import Tags, Value, pend, value_factory
+from continuum_swr_replay.runs.io import rel
 
 DRAFT_NOTE = (
     "a draft: the content series run predates the planned rebuild of the tables "
-    "(paths.CONTENT_SERIES_RUN, a draft run)"
+    "(pinned_runs.CONTENT_SERIES_RUN, a draft run)"
 )
 """The pending note every content series value carries until the rebuilt
 tables are fitted."""
@@ -143,7 +146,7 @@ class Estimand:
 SCALE_TEXT = {
     "per_raw_unit": "per raw unit",
     "per_row_sd": (
-        "per SD (content_series_statistics.SCALES: per SD of its column over the "
+        "per SD (content.summaries.SCALES: per SD of its column over the "
         "unit's rows where it is read)"
     ),
 }
@@ -317,7 +320,7 @@ def _require_animal_units(gains: pd.DataFrame, summary: pd.DataFrame) -> None:
                     f"animals {sorted(finite['animal'])}, not every planned animal "
                     f"({planned})."
                 )
-            row = _one_row(summary, "gain_summary", comparison=comparison, kind=kind)
+            row = one_row(summary, "gain_summary", comparison=comparison, kind=kind)
             if row["n_animals"] != len(planned) or row["n_units_without_value"]:
                 raise ValueError(
                     f"The held-out summary of {comparison!r} ({kind}) is not over "
@@ -464,7 +467,7 @@ def model_values(run: ContentRun) -> list[Value]:
     for e in ESTIMANDS:
         name = VALUE_TABLES[e.model]
         for kind_word, tested in TESTED.items():
-            row = _one_row(
+            row = one_row(
                 run.tables[name],
                 name,
                 estimand_id=e.estimand,
@@ -482,9 +485,9 @@ def model_values(run: ContentRun) -> list[Value]:
                 "exponentiated: an odds ratio"
             )
             key = f"content_series_{e.word}_{kind_word}"
-            note = _without_value_note(row, what)
+            note = without_value_note(row, what)
             made = [
-                *_bounded(
+                *bounded(
                     make, key, as_ratio(row), what, interval, "odds ratio", e.tags
                 ),
                 make(
@@ -543,7 +546,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     the mean over the animals of the animal fits' gains, its interval, the
     animals with a positive gain and the animals. Each comparison's row is
     read where the stored summary holds it with the question the series
-    declares for it now (``content_series_comparison.COMPARISONS``; the rule
+    declares for it now (``content.comparison.COMPARISONS``; the rule
     of ``content_series_panels.stored_terms``, which the figure draws); one
     row per comparison and kind (its ``reading``: ``step``, ``adjusted`` or
     ``group``). An entry the summary does not hold is counted and named in
@@ -557,7 +560,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
         (label, c) for label, c in csc.HELDOUT_ENTRIES if (c, _QUESTIONS[c]) in stored
     ]
     values = [
-        _not_stored_value(
+        not_stored_value(
             make,
             "content_series_heldout_entries_not_stored",
             "entries of the held-out panel (S5p) whose gain the stored held-out "
@@ -573,7 +576,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
     for label, comparison in entries:
         word, tags = HELDOUT_WORDS[comparison]
         for kind_word in KIND_WORDS:
-            row = _one_row(
+            row = one_row(
                 summary, "gain_summary", comparison=comparison, kind=TESTED[kind_word]
             )
             what = (
@@ -584,7 +587,7 @@ def content_heldout_values(run: ContentRun) -> list[Value]:
                 f"{row['n_folds']} folds of blocks of {row['block_visits']} visits "
                 f"in a row, penalties {row['penalties']}"
             )
-            values += _summary_values(
+            values += summary_values(
                 make,
                 f"content_series_heldout_{word}_{kind_word}",
                 row,

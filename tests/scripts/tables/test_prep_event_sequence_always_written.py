@@ -4,7 +4,7 @@
 The retrospective-alignment pass and ``write_regeneration_manifest.py`` read
 ``event_sequence_table`` unconditionally, so a run in which no session had a
 posterior must still publish it: an empty frame with the canonical columns of
-:data:`_EVENT_SEQUENCE_TABLE_COLUMNS`, which the retrospective helpers treat as
+:data:`EVENT_SEQUENCE_TABLE_COLUMNS`, which the retrospective helpers treat as
 a legitimate input.
 """
 
@@ -17,9 +17,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from continuum_swr_replay.analysis.event_tables import prepare_data
 from continuum_swr_replay.analysis.event_tables._common import (
-    _EVENT_SEQUENCE_TABLE_COLUMNS,
+    EVENT_SEQUENCE_TABLE_COLUMNS,
 )
 from continuum_swr_replay.tables.io import read_table, write_table
 from scripts.tables import prepare_replay_content_data as prepare_cli
@@ -85,7 +84,7 @@ def _run_prepare(monkeypatch, tmp_path, tables):
     monkeypatch.setattr(
         prepare_cli,
         "_build_all_session_tables",
-        lambda sessions, contingency, *, from_cache, t0: tables,
+        lambda sessions, contingency, *, from_cache, t0, cache_dir: tables,
     )
     monkeypatch.setattr(
         prepare_cli,
@@ -97,8 +96,6 @@ def _run_prepare(monkeypatch, tmp_path, tables):
         "publish_swr_table",
         lambda frame, path, *, table, basename: write_table(frame, path / basename),
     )
-    # run_prepare_data points the behavioral cache at the output folder.
-    monkeypatch.setattr(prepare_data, "SESSION_CACHE_DIR", None)
     args = argparse.Namespace(
         output_dir=tmp_path,
         behavior_cache_dir=None,
@@ -134,7 +131,7 @@ def test_an_empty_event_sequence_table_is_published(published):
     sequence = read_table(published / "event_sequence_table")
 
     assert len(sequence) == 0
-    assert list(sequence.columns) == list(_EVENT_SEQUENCE_TABLE_COLUMNS)
+    assert list(sequence.columns) == list(EVENT_SEQUENCE_TABLE_COLUMNS)
 
 
 def test_the_other_tables_are_published_beside_it(published):
@@ -146,7 +143,7 @@ def test_empty_canonical_frame_roundtrips_through_storage(tmp_path):
     """An empty frame with the canonical schema survives write_table ->
     read_table with its column order intact: what the retrospective pass
     receives when no session contributed sequences."""
-    cols = list(_EVENT_SEQUENCE_TABLE_COLUMNS)
+    cols = list(EVENT_SEQUENCE_TABLE_COLUMNS)
     df = pd.DataFrame(columns=cols)
     path = write_table(df, tmp_path / "event_sequence_table")
     loaded = read_table(path)

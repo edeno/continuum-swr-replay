@@ -390,7 +390,7 @@ def draw_peak_times(
     ax: Axes, hist: pd.DataFrame, medians: pd.DataFrame, terms: Mapping[str, str]
 ) -> None:
     """The responding cells' peak times: each kind's histogram (the mean of
-    the animals' shares, ``mpfc_series_statistics.peak_time_histogram``) as
+    the animals' shares, ``summaries.peak_time_histogram``) as
     translucent filled steps on the same axes, and above it a strip with a
     dot per animal at its median peak time (the mean of its days' medians)
     and a bar at the mean of the animals' medians, one line per kind.

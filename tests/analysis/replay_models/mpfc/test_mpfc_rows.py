@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -10,7 +12,7 @@ from continuum_swr_replay.analysis.replay_models import content_cohort as cc
 from continuum_swr_replay.analysis.replay_models import series_form as sf
 from continuum_swr_replay.analysis.replay_models import visit_cohort
 from continuum_swr_replay.analysis.replay_models import visit_covariates as vc
-from continuum_swr_replay.analysis.replay_models.mpfc import mpfc_rows as mr
+from continuum_swr_replay.analysis.replay_models.mpfc import rows as mr
 from continuum_swr_replay.intervals import interval_mask
 from tests.support._content_series_tables import (
     event_arm_rows,
@@ -637,3 +639,81 @@ def test_the_dropped_events_are_the_non_local_events_and_swrs():
     dropped = mr.artifact_dropped_events(drops)
 
     np.testing.assert_allclose(dropped.to_numpy(), [[0.5, 0.6], [4.0, 4.1], [5.0, 5.1]])
+
+
+# --- the dropped events that reach the rows ------------------------------------------
+
+
+def _dropped(*windows) -> pd.DataFrame:
+    return pd.DataFrame(
+        [
+            dict(zip(("animal", "session_date", "epoch"), key, strict=True))
+            | {"start_time": start, "end_time": end}
+            for key, start, end in windows
+        ],
+        columns=["animal", "session_date", "epoch", "start_time", "end_time"],
+    )
+
+
+def test_a_dropped_event_next_to_rows_is_counted_and_one_far_from_any_is_not():
+    """The synthetic day's first visit of each epoch has rows of 2 ms from
+    1.0 to 2.2 s (centers 1.001 to 2.199 s), its second from 5.2 s. A dropped
+    event at 2.3005 to 2.35 s has its kernel window (2.0505, 2.8005) s over
+    the rows centered at 2.051 to 2.199 s: 75 rows, 0.15 s; one at 3.5 to
+    3.6 s reaches none; the second epoch has no dropped event."""
+    from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+        synthetic_days as md,
+    )
+
+    rows = md.day_rows(0, n_visits=2).rows
+    near, far = (*KEY, 2.3005, 2.35), (*KEY, 3.5, 3.6)
+    found = mr.dropped_reach(
+        rows, _dropped((KEY, near[3], near[4]), (KEY, far[3], far[4]))
+    )
+    assert set(found) == {"/".join(KEY), "/".join(KEY2)}
+    first = found["/".join(KEY)]
+    assert first["n_dropped"] == 2
+    assert first["n_dropped_reaching_rows"] == 1
+    assert first["n_rows_in_reach"] == 75
+    assert first["seconds_in_reach"] == pytest.approx(0.15)
+    assert found["/".join(KEY2)] == {
+        "n_dropped": 0,
+        "n_dropped_reaching_rows": 0,
+        "n_rows_in_reach": 0,
+        "seconds_in_reach": 0.0,
+    }
+
+
+def test_a_long_dropped_event_reaches_the_rows_to_its_end_and_a_row_is_counted_once():
+    """An event from 1.5 to 1.9 s reaches the rows centered in (1.25, 1.9):
+    1.251 to 1.899 s, 325 rows; a second one at 1.6 s, inside its reach, adds
+    the rows to 1.85 s, which it already holds."""
+    from continuum_swr_replay.analysis.replay_models.mpfc.validation import (
+        synthetic_days as md,
+    )
+
+    rows = md.day_rows(0, n_visits=2, epochs=("02_r1",)).rows
+    found = mr.dropped_reach(
+        rows, _dropped((KEY, 1.5005, 1.9005), (KEY, 1.6005, 1.6105))
+    )
+    entry = found["/".join(KEY)]
+    assert entry["n_dropped_reaching_rows"] == 2
+    assert entry["n_rows_in_reach"] == 325
+    assert entry["seconds_in_reach"] == pytest.approx(0.65)
+
+
+def test_the_day_keeps_each_epochs_dropped_windows_with_its_session():
+    time, speed, excluded = _axis()
+    _, _, content = _nonlocal_session()
+    swrs = pd.DataFrame({"SWR_event": [1], "start_time": [1.2], "end_time": [1.3]})
+    epoch = _epoch(
+        KEY, _experiences(), time, speed, excluded, content, swrs, _visit_bins()
+    )
+    epoch = dataclasses.replace(
+        epoch, dropped_windows=pd.DataFrame({"start_time": [7.0], "end_time": [7.2]})
+    )
+    units = pd.DataFrame(
+        {"sort_group_id": [1], "unit_id": [0], "spike_times": [np.array([1.1])]}
+    )
+    day = mr.day_rows(units, [epoch])
+    pd.testing.assert_frame_equal(day.dropped_windows, _dropped((KEY, 7.0, 7.2)))

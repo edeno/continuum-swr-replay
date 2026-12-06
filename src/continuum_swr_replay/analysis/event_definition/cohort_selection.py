@@ -7,7 +7,11 @@ visit (``analysis.constants.STARTS_IN_WELL_VISIT``: ``in_visit`` and
 :func:`count_visit_context`
 counts the rows per label, kept and dropped, for a summary to record.
 :func:`subset_staleness` says why an output's manifest does not record the
-subset (:data:`ANALYZED_SUBSET`), and :func:`check_visit_context_starts`
+subset (:data:`ANALYZED_SUBSET`), :func:`time_mask_staleness` adds why an output
+whose content depends on the well visits was not made from the present session
+cache entries, :func:`output_staleness` composes them with the event table's
+check (``runs.staleness.event_table_staleness``) for every stored output the
+events summary and the figures read, and :func:`check_visit_context_starts`
 refuses a table whose labels disagree with the visits a time mask reads.
 :func:`select_events_in` keeps the rows of a stored per-event table (one that
 carries ``event_id``) whose event is among those selected, so a table made over
@@ -22,7 +26,8 @@ The older occupancy-state stop cohort (``select_stop_cohort``,
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -35,6 +40,12 @@ from continuum_swr_replay.analysis.constants import (
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import in_well_visit
 from continuum_swr_replay.columns import require_columns
+from continuum_swr_replay.runs.io import rel
+from continuum_swr_replay.runs.staleness import (
+    event_table_staleness,
+    read_output_manifest,
+)
+from continuum_swr_replay.session_cache import session_cache_staleness
 
 #: Column names a stop table carries for the absolute-time bounds of one
 #: immobility bout. Both are inclusive edges in seconds on the same clock as
@@ -148,6 +159,77 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
             "and the time inside one; rerun it before citing"
         )
     return None
+
+
+def time_mask_staleness(
+    manifest: Mapping[str, Any],
+    epoch_ids: Iterable[str],
+    what: str,
+    *,
+    cache_dir: Path | None = None,
+) -> str | None:
+    """Why a time-masked output is not over the analyses' subset and the current
+    well visits, or None: ``cohort_selection.subset_staleness`` and
+    ``session_cache.session_cache_staleness`` (in ``cache_dir``, default
+    ``session_cache_dir``), joined."""
+    notes = [
+        subset_staleness(manifest, what),
+        session_cache_staleness(manifest, epoch_ids, what, cache_dir=cache_dir),
+    ]
+    return "; ".join(note for note in notes if note) or None
+
+
+def output_staleness(
+    folder: Path,
+    *,
+    event_table_sha256: str | None = None,
+    subset: bool = True,
+    epoch_ids: Iterable[str] | None = None,
+    visits_of: Iterable[str] | None = None,
+) -> str | None:
+    """Why a stored output is stale, or None: the first of its reasons. The one
+    composition of the staleness rules over an output's ``manifest.json``: the
+    events summary's checks (``reported.events.common.SummaryReads``) and the
+    figures' are this function.
+
+    In this order: it was not made from the current event table
+    (``event_table_staleness``, checked when ``event_table_sha256`` is given);
+    for a time-masked output (``epoch_ids`` given, the epochs it holds) it is
+    not over the analyses' subset from the current well visits
+    (:func:`time_mask_staleness`), otherwise, with ``subset``, not
+    over the subset (``cohort_selection.subset_staleness``); with
+    ``visits_of``, it was not made from the current visits of those epochs
+    (``session_cache.session_cache_staleness``).
+
+    Parameters
+    ----------
+    folder : Path
+        The output's folder, with its ``manifest.json``.
+    event_table_sha256 : str, optional
+        The current canonical event table's SHA-256.
+    subset : bool, optional
+        Check that it was made over the analyses' subset (the default).
+    epoch_ids : iterable of str, optional
+        The epochs a time-masked output holds.
+    visits_of : iterable of str, optional
+        The epochs whose well visits it must have read.
+    """
+    manifest = read_output_manifest(folder)
+    what = rel(folder)
+    reasons = (
+        None
+        if event_table_sha256 is None
+        else event_table_staleness(manifest, event_table_sha256, what),
+        time_mask_staleness(manifest, epoch_ids, what)
+        if epoch_ids is not None
+        else subset_staleness(manifest, what)
+        if subset
+        else None,
+        None
+        if visits_of is None
+        else session_cache_staleness(manifest, visits_of, what),
+    )
+    return next((reason for reason in reasons if reason is not None), None)
 
 
 def _visit_contexts(contexts: str | Sequence[str]) -> tuple[str, ...]:

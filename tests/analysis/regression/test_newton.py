@@ -372,7 +372,7 @@ def test_an_infinite_step_runs_away_only_on_columns_without_a_zero() -> None:
     rng = np.random.default_rng(0)
     big = rng.normal(size=(3 * newton._REACH_CHUNK_ROWS + 7, 4))
     big[5, 2] = 0.0
-    reach, zero = newton._reach(big)
+    reach, zero = newton.column_reach(big)
     np.testing.assert_array_equal(reach, np.max(np.abs(big), axis=0))
     np.testing.assert_array_equal(zero, [False, False, True, False])
 
@@ -463,7 +463,7 @@ def test_last_step_never_raises_f_nor_lands_unconverged(to: float) -> None:
     lik = Poisson()
     beta = np.array([[-0.5]])
     with jax.enable_x64(True):
-        problem = newton._Problem.of(lik, X, y, offset, newton._free_columns(S))
+        problem = newton.Problem.of(lik, X, y, offset, newton._free_columns(S))
         S_device = jax.device_put(S)
         F, loglik, eta = problem.evaluate(S_device, beta)
         r = problem.iterate(S_device, beta, eta, F, newton.MAX_STEP_LENGTH)
@@ -619,9 +619,9 @@ def _batch_against_alone(lik, X, responses, aux) -> list[NewtonFit]:
     alone = [penalized_newton(lik, X, r, aux, S, start) for r in responses]
     with jax.enable_x64(True):
         free = newton._free_columns(S)
-        problems = [newton._Problem.of(lik, X, r, aux, free) for r in responses]
+        problems = [newton.Problem.of(lik, X, r, aux, free) for r in responses]
         Y = jax.device_put(np.concatenate([np.asarray(q.Y) for q in problems]))
-        batch = newton._fit(
+        batch = newton.fit_batch(
             dataclasses.replace(problems[0], Y=Y),
             S,
             np.zeros((len(responses), p)),
@@ -700,13 +700,13 @@ def test_the_carried_linear_predictor_stays_near_x_beta(monkeypatch) -> None:
     measured; the rounding of the large early predictors is carried, so it is
     51 eps of the final ``max |eta|``)."""
     seen = []
-    iterate = newton._Problem.iterate
+    iterate = newton.Problem.iterate
 
     def recorded(self, S_device, beta, eta, F, cap):
         seen.append((beta[0].copy(), np.asarray(eta)[0].copy()))
         return iterate(self, S_device, beta, eta, F, cap)
 
-    monkeypatch.setattr(newton._Problem, "iterate", recorded)
+    monkeypatch.setattr(newton.Problem, "iterate", recorded)
     rng = np.random.default_rng(3)
     n, p = 2000, 6
     X = np.column_stack([np.ones(n), rng.normal(size=(n, p - 1))])
@@ -769,7 +769,7 @@ def test_no_kernel_copies_the_transposed_design(family: str) -> None:
         aux = {"poisson": np.zeros(n), "bernoulli": None, "gaussian": 1.0}[family]
         y = rng.integers(0, 2, size=n).astype(float)
     with jax.enable_x64(True):
-        problem = newton._Problem.of(lik, X, y, aux, np.eye(p))
+        problem = newton.Problem.of(lik, X, y, aux, np.eye(p))
         r = problem.rows
         n_bucket = r.X.shape[0]
         beta, F = np.zeros((1, p)), np.zeros(1)

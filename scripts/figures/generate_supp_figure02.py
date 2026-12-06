@@ -65,12 +65,14 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_table_epochs,
 )
 from continuum_swr_replay.analysis.event_evidence.heldout_runs import (
+    read_figure_restriction,
     read_tetrode_holdout,
 )
 from continuum_swr_replay.analysis.event_evidence.restriction_totals import (
@@ -91,6 +93,10 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.summary import 
 from continuum_swr_replay.analysis.event_evidence.tetrode_holdout import (
     holdout_statistics,
     window_scores,
+)
+from continuum_swr_replay.analysis.event_properties.epoch_measurements import (
+    read_checked,
+    read_trigger_windows,
 )
 from continuum_swr_replay.analysis.event_properties.event_statistics import (
     HPD_BIN_EDGES_CM,
@@ -126,18 +132,11 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     require_analyzed_epochs,
 )
 from continuum_swr_replay.parameters import DECODE_SAMPLE_S
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.reported.formatting import format_number
-from continuum_swr_replay.reported.inputs import (
-    default_inputs,
-    output_staleness,
-    panel_refusal,
-    read_checked,
-    read_figure_restriction,
-    read_trigger_windows,
-)
-from continuum_swr_replay.reported.values import rel
-from continuum_swr_replay.runs.io import sha256_file
+from continuum_swr_replay.runs.io import rel, sha256_file
 from continuum_swr_replay.runs.staleness import read_output_manifest
+from continuum_swr_replay.visualization.draft_inputs import panel_refusal
 from continuum_swr_replay.visualization.evidence_drawings import draw_boundary_cases
 from continuum_swr_replay.visualization.figure_utilities import save_figure
 from continuum_swr_replay.visualization.heldout_gain_panels import (
@@ -194,7 +193,7 @@ warnings.filterwarnings("ignore")
 # ---------------------------------------------------------------------------
 
 FIGURE = "Figure 2's supplement"
-"""The figure's name in its refusals (``reported.inputs.panel_refusal``)."""
+"""The figure's name in its refusals (``draft_inputs.panel_refusal``)."""
 TIMING_CASES = (
     ("Same start and end", "together", "together"),
     ("Starts later", "later", "together"),
@@ -417,7 +416,7 @@ def read_inputs() -> dict:
     ------
     ValueError
         If a held-out event run, or what it was made from, is not current
-        (``reported.inputs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
+        (``heldout_runs.HELDOUT_RESTRICTION_RERUN`` names what to make again).
     """
     inputs = default_inputs()
     table = read_swr_table(inputs.event_table)
@@ -474,7 +473,7 @@ def _refuse_stale(
     epoch_ids: Iterable[str] | None = None,
 ) -> None:
     """Refuse an output the events summary marks pending
-    (``reported.inputs.output_staleness``): not made from the current event
+    (``cohort_selection.output_staleness``): not made from the current event
     table (when ``event_table`` is given), not over the analyses' subset, or,
     for a time-masked output (``epoch_ids`` given), not from the current well
     visits."""
@@ -510,7 +509,7 @@ def read_state_calibration(folder: Path) -> pd.DataFrame:
 def read_traces(folder: Path, events: pd.DataFrame) -> dict:
     """The No-Spike panel's trace and the traces panel's, from the stored
     windows around event starts and No-Spike starts
-    (``reported.inputs.read_trigger_windows``).
+    (``epoch_measurements.read_trigger_windows``).
 
     Returns
     -------
@@ -606,7 +605,7 @@ def read_mua_shares(folder: Path) -> pd.DataFrame:
     ValueError
         If the counts were not made over the analyses' subset from the current
         well visits and the decodes the event features run records, for the
-        analyzed epochs (``reported.inputs.checked_reference``, as Figure 2i).
+        analyzed epochs (``epoch_measurements.checked_reference``, as Figure 2i).
     """
     try:
         counts = read_checked(folder, "counts by signal")

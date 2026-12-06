@@ -61,7 +61,7 @@ from continuum_swr_replay.analysis.shared_statistics import animal_mean_interval
 from continuum_swr_replay.columns import require_columns
 
 from ..visit_design import EVENT_KINDS, TIME_TOLERANCE_S
-from .visit_rate import EXPOSURE, LEAVING, VisitRateSettings, cell_index, clock_cells
+from .models import EXPOSURE, LEAVING, VisitRateSettings, cell_index, clock_cells
 
 __all__ = [
     "ROOM_END",
@@ -228,16 +228,16 @@ def expected_drop(
     Parameters
     ----------
     rows : pd.DataFrame
-        Bins of one kind's rows: ``visit_rate.LEAVING`` (s),
+        Bins of one kind's rows: ``series_form.LEAVING`` (s),
         ``visit_cohort.EXPOSURE`` (at-risk s), :data:`ROOM_START` and
         :data:`ROOM_END` (:func:`bin_rooms`).
     durations_s : np.ndarray, shape (n_durations,)
         The kind's durations (:func:`event_durations`).
     settings : VisitRateSettings, optional
         When ``edges`` is None, the cells are the leaving clock's
-        (``visit_rate.clock_cells``) at these settings (the default
+        (``series_form.clock_cells``) at these settings (the default
         settings if None), so that the drop joins the fitted leaving curve
-        (``visit_rate_statistics.clock_curves``) on ``point``.
+        (``summaries.clock_curves``) on ``point``.
     edges : np.ndarray, shape (n_cells + 1,), optional
         Other cells (s): cell ``j`` is ``[edges[j], edges[j + 1])``.
     center : bool

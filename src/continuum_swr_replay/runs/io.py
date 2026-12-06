@@ -1,12 +1,14 @@
 """How a run writes its files: atomically, as strict JSON, and with their hashes;
 and how a reader finds a run's epochs.
 
-Every runner's outputs, manifests and caches are written through
-``tables.io.write_atomically`` (the one atomic write, below this package so
-``tables.io.write_table`` shares it), so a crash or a kill never leaves a
-half-written file under its final name, and a reader that trusts any file that
-exists (a resume, a cache) never reads one. :func:`replace_outputs` writes one
-epoch's files as a set. Records go through :func:`json_ready` before
+The runners' per-epoch outputs, manifests, canonical tables, stored fits and
+caches are written through ``tables.io.write_atomically`` (the one atomic
+write, below this package so ``tables.io.write_table`` shares it), so a crash
+or a kill never leaves a half-written file under its final name, and a reader
+that trusts any file that exists (a resume, a cache) never reads one.
+:func:`replace_outputs` writes one epoch's files as a set. The summary CSVs
+and the figures that scripts write (``to_csv``, ``savefig``) are plain writes,
+not atomic. Records go through :func:`json_ready` before
 :func:`write_json`, which refuses NaN and infinity.
 
 A run folder holds ``manifest.json`` (:func:`read_manifest`) with a record of
@@ -41,12 +43,15 @@ from continuum_swr_replay.data_loaders.epoch_register import (
     coverage_refusal,
     files_by_epoch,
 )
+from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.tables.io import write_atomically, write_table
 
 __all__ = [
     "analyzed_decodes",
     "analyzed_run_epochs",
     "array_sha256",
+    "file_record",
+    "files_record",
     "files_sha256",
     "is_nonempty_file",
     "json_ready",
@@ -56,6 +61,7 @@ __all__ = [
     "output_path",
     "read_manifest",
     "recorded_output",
+    "rel",
     "remove_unanalyzed_epoch_files",
     "replace_outputs",
     "requested_analyzed",
@@ -85,6 +91,48 @@ def files_sha256(paths: Iterable[str | Path]) -> str:
         digest.update(path.name.encode())
         digest.update(bytes.fromhex(sha256_file(path)))
     return digest.hexdigest()
+
+
+def rel(path: Path) -> str:
+    """``path`` relative to the repository when it is under it: how a builder
+    names an input in a value's ``source``."""
+    return (
+        str(path.relative_to(ROOT_DIR)) if path.is_relative_to(ROOT_DIR) else str(path)
+    )
+
+
+def _shown(path: Path, root: Path) -> str:
+    """``path`` relative to ``root`` when it is under it, before or after
+    symlinks are followed (a worktree's ``Processed-Data`` is often a link)."""
+    for candidate, base in (
+        (path.absolute(), root.absolute()),
+        (path.resolve(), root.resolve()),
+    ):
+        if candidate.is_relative_to(base):
+            return str(candidate.relative_to(base))
+    return str(path)
+
+
+def file_record(path: Path, root: Path) -> dict[str, Any]:
+    """An input file's path (relative to ``root`` when under it) and sha256."""
+    return {"path": _shown(path, root), "sha256": sha256_file(path)}
+
+
+def files_record(
+    name: str, paths: Iterable[Path], root: Path, note: str = ""
+) -> dict[str, Any]:
+    """Many input files as one record: their count and one sha256 over each
+    file's name and sha256, in sorted order (``runs.io.files_sha256``)."""
+    paths = sorted(paths)
+    folder = _shown(paths[0].parent, root) if paths else ""
+    record: dict[str, Any] = {
+        "path": f"{folder}/{name}",
+        "n_files": len(paths),
+        "sha256": files_sha256(paths),
+    }
+    if note:
+        record["note"] = note
+    return record
 
 
 def array_sha256(values: NDArray) -> str:

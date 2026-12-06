@@ -1,7 +1,7 @@
 """Make the two mgcv fixtures of the rate tests (simulation; no real row).
 
 ``b5`` writes ``mgcv_rate_b5.json`` (read by
-``test_visit_rate.py::test_the_rate_model_matches_mgcv``): mgcv's REML fit of
+``test_fit.py::test_the_rate_model_matches_mgcv``): mgcv's REML fit of
 ``MGCV_B5_MODEL`` on ``mgcv_rate_unit()``. ``kind`` writes
 ``mgcv_event_kind.json`` (read by
 ``test_event_kind_model.py::test_the_kind_model_matches_mgcv``): mgcv's fit of
@@ -31,15 +31,18 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (
+    find_rscript,
+)
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
 from continuum_swr_replay.analysis.replay_models.rate import event_kind_model as ek
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
-from continuum_swr_replay.analysis.replay_models.rate.visit_rate_statistics import (
+from continuum_swr_replay.analysis.replay_models.rate import fit as rate_fit
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
+from continuum_swr_replay.analysis.replay_models.rate.summaries import (
     clock_curves,
     history_curves,
 )
 
-RSCRIPT = "/home/edeno/miniconda3/envs/csr-mgcv/bin/Rscript"
 HERE = Path(__file__).resolve().parent
 COMMAND = (
     "env -u CSR_PROCESSED_DATA_DIR PYTHONPATH=src:. JAX_PLATFORMS=cpu "
@@ -50,12 +53,12 @@ COMMAND = (
 FIRST_KIND_SEED = 9
 #: The most seeds the kind fixture tries.
 N_KIND_SEEDS = 10
-CLOCKS = (("arrival", vr.ARRIVAL), ("leaving", vr.LEAVING))
+CLOCKS = (("arrival", rate_models.ARRIVAL), ("leaving", rate_models.LEAVING))
 NAMES = {
-    "s(la)": vr.ARRIVAL_TERM,
-    "s(ll)": vr.LEAVING_TERM,
-    "s(Ls):Ws": vr.HISTORY_SELF_TERM,
-    "s(Ln):Wn": vr.HISTORY_OTHER_TERM,
+    "s(la)": rate_models.ARRIVAL_TERM,
+    "s(ll)": rate_models.LEAVING_TERM,
+    "s(Ls):Ws": rate_models.HISTORY_SELF_TERM,
+    "s(Ln):Wn": rate_models.HISTORY_OTHER_TERM,
 }
 
 
@@ -71,11 +74,11 @@ def _matrix(column: pd.Series, pad: float) -> tuple[np.ndarray, np.ndarray]:
     return L, W
 
 
-def _bases(settings: vr.VisitRateSettings) -> dict:
+def _bases(settings: rate_models.VisitRateSettings) -> dict:
     """The knot ranges of the clock curves and the history curves."""
     bases = {}
     for name, clock in CLOCKS:
-        lo, hi, k = vr.CLOCK_BASES[clock]
+        lo, hi, k = rate_models.CLOCK_BASES[clock]
         lo_axis, hi_axis = settings.axis(np.array([lo, hi]))
         bases[name] = {"lo": float(lo_axis), "hi": float(hi_axis), "k": k}
     c = settings.history_axis_constant_s
@@ -93,11 +96,15 @@ def _frame(rows: pd.DataFrame, bases: dict, response: dict) -> pd.DataFrame:
             **response,
             "session": rows["session"],
             "la": np.clip(
-                rows[vr.LOG_ARRIVAL], bases["arrival"]["lo"], bases["arrival"]["hi"]
+                rows[rate_models.LOG_ARRIVAL],
+                bases["arrival"]["lo"],
+                bases["arrival"]["hi"],
             ),
-            "rew": rows[vr.REWARD],
+            "rew": rows[rate_models.REWARD],
             "ll": np.clip(
-                rows[vr.LOG_LEAVING], bases["leaving"]["lo"], bases["leaving"]["hi"]
+                rows[rate_models.LOG_LEAVING],
+                bases["leaving"]["lo"],
+                bases["leaving"]["hi"],
             ),
         }
     )
@@ -113,7 +120,7 @@ def _write(path: Path, reference: dict) -> None:
 
 
 def make_b5(rscript: str) -> None:
-    from tests.analysis.replay_models.rate.test_visit_rate import (
+    from tests.analysis.replay_models.rate.test_fit import (
         ANIMAL_FIT,
         MGCV_B5,
         MGCV_B5_MODEL,
@@ -123,16 +130,19 @@ def make_b5(rscript: str) -> None:
     cohort = mgcv_rate_unit()
     parts = []
     for i, (_, rows) in enumerate(cohort.items()):
-        kept, _ = vr.model_rows(rows.rows, MGCV_B5_MODEL, ANIMAL_FIT)
+        kept, _ = rate_fit.model_rows(rows.rows, MGCV_B5_MODEL, ANIMAL_FIT)
         parts.append(kept.assign(session=i))
     rows = pd.concat(parts, ignore_index=True)
     c = ANIMAL_FIT.history_axis_constant_s
     bases = _bases(ANIMAL_FIT)
-    grids = {name: vr.clock_grid(clock, ANIMAL_FIT) for name, clock in CLOCKS}
+    grids = {name: rate_models.clock_grid(clock, ANIMAL_FIT) for name, clock in CLOCKS}
     grid, _ = eh.history_cells(c)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
-        response = {"count": rows[vr.RESPONSE], "exposure": rows[vr.EXPOSURE]}
+        response = {
+            "count": rows[rate_models.RESPONSE],
+            "exposure": rows[rate_models.EXPOSURE],
+        }
         _frame(rows, bases, response).to_csv(tmp / "rows.csv", index=False)
         L, W = _matrix(rows[eh.LOG_SAME_KIND], bases["history"]["hi"])
         pd.DataFrame(L).to_csv(tmp / "Ls.csv", index=False)
@@ -157,17 +167,17 @@ def make_b5(rscript: str) -> None:
         "coef_rew": mgcv["coef_rew"],
         "se_rew": mgcv["se_rew"],
         "clocks": {
-            vr.ARRIVAL_TERM: {
+            rate_models.ARRIVAL_TERM: {
                 "grid": grids["arrival"].tolist(),
                 "curve": mgcv["curve_la"],
             },
-            vr.LEAVING_TERM: {
+            rate_models.LEAVING_TERM: {
                 "grid": grids["leaving"].tolist(),
                 "curve": mgcv["curve_ll"],
             },
         },
         "history": {
-            vr.HISTORY_SELF_TERM: {
+            rate_models.HISTORY_SELF_TERM: {
                 "grid": grid.tolist(),
                 "curve": mgcv["curve_Ls"],
                 "se": mgcv["se_Ls"],
@@ -175,7 +185,7 @@ def make_b5(rscript: str) -> None:
         },
     }
     _write(MGCV_B5, reference)
-    fit = vr.fit_visit_rate(
+    fit = rate_fit.fit_visit_rate(
         cohort, model=MGCV_B5_MODEL, kind="SWR", settings=ANIMAL_FIT
     )
     (record,) = fit.records
@@ -202,14 +212,18 @@ def _kind_attempt(seed: int, rscript: str) -> tuple[dict, dict]:
     (record,) = fit.records
     parts = []
     for i, (_, rows) in enumerate(cohort.items()):
-        kept, _ = vr.model_rows(rows.rows, MGCV_MODEL, ANIMAL_FIT, ek.KIND_FAMILY)
+        kept, _ = rate_fit.model_rows(rows.rows, MGCV_MODEL, ANIMAL_FIT, ek.KIND_FAMILY)
         parts.append(kept.assign(session=i))
     rows = pd.concat(parts, ignore_index=True)
     c = ANIMAL_FIT.history_axis_constant_s
     bases = _bases(ANIMAL_FIT)
     grid, _ = eh.history_cells(c)
-    order = (vr.ARRIVAL_TERM, vr.LEAVING_TERM, vr.HISTORY_SELF_TERM)
-    order += (vr.HISTORY_OTHER_TERM,)
+    order = (
+        rate_models.ARRIVAL_TERM,
+        rate_models.LEAVING_TERM,
+        rate_models.HISTORY_SELF_TERM,
+    )
+    order += (rate_models.HISTORY_OTHER_TERM,)
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         response = {"is_swr": rows[ek.KIND_RESPONSE]}
@@ -227,14 +241,17 @@ def _kind_attempt(seed: int, rscript: str) -> tuple[dict, dict]:
         (tmp / "setup.json").write_text(json.dumps(setup))
         mgcv = _run_r(rscript, "mgcv_event_kind.R", tmp)
     history = history_curves(fit, seed=0)
-    j = record.coef_names.index(vr.REWARD)
+    j = record.coef_names.index(rate_models.REWARD)
     agree = (
         record.n_rows == mgcv["n_rows"]
         and all(abs(record.edf[NAMES[k]] - v) <= 1e-3 for k, v in mgcv["edf"].items())
         and abs(record.coef[j] - mgcv["coef_rew"]) <= 1e-5
         and abs(np.sqrt(record.vcov[j][j]) - mgcv["se_rew"]) <= 1e-5
     )
-    for term, key in ((vr.HISTORY_SELF_TERM, "Ls"), (vr.HISTORY_OTHER_TERM, "Ln")):
+    for term, key in (
+        (rate_models.HISTORY_SELF_TERM, "Ls"),
+        (rate_models.HISTORY_OTHER_TERM, "Ln"),
+    ):
         mine = history[history["term"] == term]
         agree &= bool(
             np.allclose(mine["estimate"], mgcv[f"curve_{key}"], rtol=0, atol=1e-5)
@@ -283,12 +300,12 @@ def make_kind(rscript: str) -> None:
         "coef_rew": mgcv["coef_rew"],
         "se_rew": mgcv["se_rew"],
         "history": {
-            vr.HISTORY_SELF_TERM: {
+            rate_models.HISTORY_SELF_TERM: {
                 "grid": grid,
                 "curve": mgcv["curve_Ls"],
                 "se": mgcv["se_Ls"],
             },
-            vr.HISTORY_OTHER_TERM: {
+            rate_models.HISTORY_OTHER_TERM: {
                 "grid": grid,
                 "curve": mgcv["curve_Ln"],
                 "se": mgcv["se_Ln"],
@@ -301,9 +318,11 @@ def make_kind(rscript: str) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("fixture", choices=("b5", "kind"))
-    parser.add_argument("--rscript", default=RSCRIPT)
+    parser.add_argument("--rscript", default=None)
     args = parser.parse_args()
-    (make_b5 if args.fixture == "b5" else make_kind)(args.rscript)
+    (make_b5 if args.fixture == "b5" else make_kind)(
+        str(args.rscript or find_rscript())
+    )
 
 
 if __name__ == "__main__":

@@ -52,11 +52,13 @@ import numpy as np
 
 from .constants import LOG_PENALTY_BOUNDS, NULL_SPACE_EDF_TOL
 from .likelihoods import Poisson
-from .newton import CONVERGED, NewtonFit, _factored
-from .reml import (
+from .newton import CONVERGED, NewtonFit, factor_is_finite
+from .penalty_search import (
     PenaltySearchNotConverged,
+)
+from .reml import (
     RemlScore,
-    _log_pdet,
+    log_pseudo_determinant,
     penalty_stack,
     summed,
 )
@@ -202,7 +204,7 @@ def saturated(lik, Y, weight):
 
 
 @float64_kernel(static_argnames=("lik", "rows"))
-def _pass(
+def coefficient_step_and_row_pass(
     lik, X, Z, Y, aux, weight, s, extra, beta_old, loglik_old, beta_new, check, rows
 ):
     """The coefficient step of ``bgam.fitd`` and the pass over the rows.
@@ -270,7 +272,7 @@ def _working_one(H, g, b, extra, s_j, ranks, rho, masks):
     A = H + jnp.diag(jnp.sum(s_j, axis=0) + extra)
     f = H @ b + g
     factor = jax.scipy.linalg.cho_factor(A, lower=True)
-    ok = _factored(A, factor)
+    ok = factor_is_finite(A, factor)
     bw = jax.scipy.linalg.cho_solve(factor, f)
     covariance = jax.scipy.linalg.cho_solve(factor, jnp.eye(P))
     covariance = 0.5 * (covariance + covariance.T)
@@ -473,7 +475,7 @@ class _State:
             )
         o, rho = self.o, self.rho
         S = summed(penalty_stack(o.basis, rho, o.n_columns))
-        log_pdet = np.float64(_log_pdet(o.basis, rho))
+        log_pdet = np.float64(log_pseudo_determinant(o.basis, rho))
         scores: list[RemlScore] = []
         for c in self.chunks:
             k = c.indices.size
@@ -645,7 +647,7 @@ def interleaved_search(
         deviance = []
         for c in chunks:
             chunk = o.chunk_of(c.indices, size)
-            beta, loglik, F, halvings, H, g = _pass(
+            beta, loglik, F, halvings, H, g = coefficient_step_and_row_pass(
                 o.lik,
                 o.X,
                 chunk.Z,
@@ -737,7 +739,9 @@ def interleaved_search(
         gradient = totals[1]
         for c, bw in zip(chunks, solutions, strict=True):
             c.proposed = bw
-        crit = 0.5 * (total + totals[3] - len(kept) * _log_pdet(o.basis, rho))
+        crit = 0.5 * (
+            total + totals[3] - len(kept) * log_pseudo_determinant(o.basis, rho)
+        )
         in_null = excess <= NULL_SPACE_EDF_TOL
         step = np.asarray(
             steps_each(

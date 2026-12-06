@@ -77,7 +77,7 @@ the commit it ran at, with a seed when the runner takes one.
 
 Two settings tie the decodes to the detector runs:
 `ARTIFACT_INTERVALS_RUN` and `SWR_INVENTORY_RUN` in
-`src/continuum_swr_replay/paths.py` name the artifact and
+`src/continuum_swr_replay/pinned_runs.py` name the artifact and
 SWR runs every decode and every analysis reads. A decode refuses to start
 without them. The rule for which time and which events are analyzed is
 described in [development.md](development.md#canonical-per-event-classification-table).

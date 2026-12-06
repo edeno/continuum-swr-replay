@@ -34,7 +34,7 @@ summaries is planned (see `TODO.md`).
 - Figures 3, 5, 6, 7 and Supplementary Figures S4 and S5 are drawn from pinned
   draft runs of the model series on the real data (the constants
   `RATE_SERIES_RUN`, `CONTENT_SERIES_RUN`, `MPFC_SERIES_RUN` and the held-out
-  stages in `src/continuum_swr_replay/paths.py`). Every value of the behavior and
+  stages in `src/continuum_swr_replay/pinned_runs.py`). Every value of the behavior and
   mPFC summaries is marked pending.
 - The events summary (`paper/reported/events.json`) cannot be rebuilt until the
   table rebuild. The survey and detection summaries can be rebuilt now. The
@@ -75,7 +75,7 @@ summaries is planned (see `TODO.md`).
 All scripts are in `scripts/`; commands run with `uv run --frozen python <script>`.
 A run id that a step prints (a run is named by the first 12 characters of the
 commit it ran at) is written `<... run id>`; the steps that read it take it from
-a flag or from a constant in `src/continuum_swr_replay/paths.py` (named in the
+a flag or from a constant in `src/continuum_swr_replay/pinned_runs.py` (named in the
 step). After a change to the table code, start at step 4; after a change to
 fitting code only, start at step 11.
 
@@ -90,7 +90,7 @@ and names them in its log.
 - `detection/run_swr_detection.py`: the four SWR inventories (Kay, Karlsson, Yu,
   Zugaro), `replay_detection_comparison/swr/<run id>/`, masked by the artifact run.
 - Then set the two pins the decoders read: `ARTIFACT_INTERVALS_RUN` and
-  `SWR_INVENTORY_RUN` in `paths.py`. A decode refuses to start without them.
+  `SWR_INVENTORY_RUN` in `pinned_runs.py`. A decode refuses to start without them.
   Run the artifact script first: the SWR script reads `ARTIFACT_INTERVALS_RUN`
   when it starts.
 
@@ -131,7 +131,7 @@ do not depend on each other.
 - 5d. `detector_comparison/run_event_features.py --inventory-run-id <inventory run id>`
   (needs the stop table of step 4): each compared event's features,
   `replay_detection_comparison/event_features/<run id>/`. Then set
-  `EVENT_FEATURES_RUN` and `STATE_SPACE_FEATURES_RUN` in `paths.py` to the run (the
+  `EVENT_FEATURES_RUN` and `STATE_SPACE_FEATURES_RUN` in `pinned_runs.py` to the run (the
   scripts below read it: those with `--event-features-run
   <event-features run id>` take it as a flag, `measure_event_speed.py`,
   `measure_content_along_arms.py`, `measure_content_mass_along_arms.py`,
@@ -183,7 +183,7 @@ in this order). All read the decodes (3); 8.3 to 8.7 also read the event table (
    likelihood at the decoded and the actual positions, `event_likelihood_advantage/`;
 8. `run_state_evidence.py` (database, CPU workers): held-out spike evidence for each
    decoder state; writes `Processed-Data/_refresh_<date>/state_evidence`; set
-   `STATE_EVIDENCE_RUN` in `paths.py` to the `_refresh_<date>` folder. Then
+   `STATE_EVIDENCE_RUN` in `pinned_runs.py` to the `_refresh_<date>` folder. Then
    `split_state_evidence_by_swr.py <that state_evidence folder>` splits the non-local
    bouts by SWR, and `summarize_state_calibration_in_visits.py` summarizes the
    calibration inside the well visits (`state_calibration_in_visits/`; Figure 2's
@@ -264,7 +264,7 @@ The stages, in order: `cohort fit read rates summarize` and, for the held-out ga
 `replay_models/rate/fit_rate_series.py`, `replay_models/content/fit_content_series.py`
 and `replay_models/mpfc/fit_mpfc_series.py`; the stage scripts beside them are
 `read_*_series.py` and `assess_*_series.py`. The figures read the runs pinned in
-`paths.py`:
+`pinned_runs.py`:
 
 | Run (constant) | Read by |
 | --- | --- |
@@ -273,7 +273,7 @@ and `replay_models/mpfc/fit_mpfc_series.py`; the stage scripts beside them are
 | mPFC series: `MPFC_SERIES_RUN`, held-out stage `MPFC_SERIES_HELDOUT` | Figure 7 |
 
 A figure script takes another run with `--rate-run-dir`, `--content-run-dir` or
-`--run-dir`. Do not name a new run in `paths.py` until it is the one the
+`--run-dir`. Do not name a new run in `pinned_runs.py` until it is the one the
 summaries should read.
 
 **12. Figures of Parts 3 and 4.** After step 11 (S4's script also reads the lab
@@ -298,7 +298,7 @@ what they read:
 | --- | --- |
 | `survey` | the survey CSV in `paper/tables/` (no lab data) |
 | `detection` | the detection sweep, controls and held-out summaries and the recording numbers in `paper/reported/inputs/detection/` (7); the held-out tetrode run `STATE_EVIDENCE_RUN` (8.8); the pilot epoch of the memoryless run `MEMORYLESS_PILOT_RUN` (5b) |
-| `events` | the event table and the outputs of steps 5 to 9 (the list is `EventsInputs` in `src/continuum_swr_replay/reported/inputs.py`) |
+| `events` | the event table and the outputs of steps 5 to 9 (the list is `EventsInputs` in `src/continuum_swr_replay/paths.py`) |
 | `behavior` | the rate and content runs and their held-out stages (11) |
 | `mpfc` | the mPFC run and its held-out stage (11) |
 

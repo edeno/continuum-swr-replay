@@ -10,7 +10,7 @@ not enforce that the three move in lockstep, and they legitimately do not.
   onto every table (``covariate_registry.stamp_covariate_schema``).
 - ``BEHAVIORAL_CONTEXT_CACHE_VERSION`` -- the versioned behavioral-context cache
   key; a change forces a cache rebuild rather than silently reinterpreting old
-  pickles (``prepare_data.load_behavioral_context``).
+  pickles (``session_cache.load_behavioral_context``).
 - ``MANIFEST_SCHEMA`` -- the regeneration-manifest format
   (``write_regeneration_manifest``).
 
@@ -25,13 +25,6 @@ from __future__ import annotations
 COVARIATE_SCHEMA_VERSION = "covariate_contract_v5_dio_poke_trials"
 BEHAVIORAL_CONTEXT_CACHE_VERSION = "comrie_photogate_trials_v4"
 MANIFEST_SCHEMA = "covariate_regeneration_bundle_v1"
-
-#: The three versions as one record, for the manifest and for logging.
-VERSION_TRIPLE: dict[str, str] = {
-    "covariate_schema_version": COVARIATE_SCHEMA_VERSION,
-    "behavioral_context_cache_version": BEHAVIORAL_CONTEXT_CACHE_VERSION,
-    "manifest_schema": MANIFEST_SCHEMA,
-}
 
 
 def assert_versions_compatible(

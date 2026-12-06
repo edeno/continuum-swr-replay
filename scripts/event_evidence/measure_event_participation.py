@@ -6,7 +6,7 @@ read through the SWR source) and one control window of the same length drawn fro
 Local rest inside one well visit of the same epoch
 (``analysis.event_evidence.participation``: every bin of the window is Local rest
 and in the same visit, the visits read from the session cache only,
-``prepare_data.well_visit_times``), count each HPC tetrode's spikes and write:
+``visit_intervals.well_visit_times``), count each HPC tetrode's spikes and write:
 
 - ``{epoch_id}_participation.parquet`` per epoch: one row per window (``kind`` ``"event"`` or
   ``"control"``), with ``event_id``, ``group`` (``"SWR"`` or ``"no SWR"``, the
@@ -25,7 +25,7 @@ them, the events Local rest anywhere in the epoch would leave without one
 (``n_without_control_any_local_rest``). The settings record the subset
 (``cohort_selection.ANALYZED_SUBSET``) and the control rule
 (``participation.CONTROL_RULE``); the inputs, the event table's SHA-256 and the
-session-cache entries' (``prepare_data.session_cache_record``, over every epoch
+session-cache entries' (``session_cache.session_cache_record``, over every epoch
 of the event table).
 
 Spike times are read from the lab's database through ``load_data`` (read only).
@@ -47,6 +47,9 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
     read_dot_with_swr_source,
@@ -76,14 +79,10 @@ from continuum_swr_replay.analysis.event_evidence.state_evidence.windows import 
     SWR_LABELS,
     event_bins,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import parse_epoch_identifier
 from continuum_swr_replay.intervals import sample_step
-from continuum_swr_replay.parameters import ROOT_DIR
+from continuum_swr_replay.parameters import DEFAULT_NON_LOCAL_THRESHOLD, ROOT_DIR
 from continuum_swr_replay.paths import (
     EVENT_PARTICIPATION_DIR,
     PARTICIPATION_NAME,
@@ -91,6 +90,9 @@ from continuum_swr_replay.paths import (
 )
 from continuum_swr_replay.runs.io import output_path
 from continuum_swr_replay.runs.provenance import produced_by, provenance_record
+from continuum_swr_replay.session_cache import (
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_table
 
 PRODUCED_BY = produced_by(__file__)
@@ -223,7 +225,7 @@ def main(argv: list[str] | None = None) -> None:
         "provenance": provenance_record(ROOT_DIR),
         "settings": {
             "seed": SEED,
-            "local_threshold": pt.LOCAL_THRESHOLD,
+            "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
             "margin_s": pt.MARGIN_S,
             "subset": ANALYZED_SUBSET,
             "control_rule": pt.CONTROL_RULE,

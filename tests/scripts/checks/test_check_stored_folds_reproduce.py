@@ -11,15 +11,15 @@ import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.analysis.event_evidence import tetrode_holdout
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-)
 from continuum_swr_replay.paths import (
     EVENT_NONLOCAL_RESTRICTION_DIR,
     EVENT_TETRODE_HOLDOUT_DIR,
     NONLOCAL_RESTRICTION_BINS_NAME,
 )
 from continuum_swr_replay.runs.io import output_path
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
+)
 from scripts.checks import check_stored_folds_reproduce as check
 
 EPOCHS = ("aa20200101_02_r1_HPC", "bb20200101_02_r1_HPC")

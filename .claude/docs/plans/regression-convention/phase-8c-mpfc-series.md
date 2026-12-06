@@ -332,8 +332,8 @@ end (the rate history's form); the weak penalty's width; the names of the two se
   2026-12-04; none taken up): the mPFC held-out gain and its pooling as one call of
   `series_comparison.heldout_gains` (it needs key columns inside a session-fold and the event-window split),
   the shared runner's held-out summary piece with a family hook, `GainColumns`' rule that two reasons are
-  listed together, `_why_no_gain` public, one animal mark and one completeness check. A question for the
-  lead: `mpfc_series_statistics.kernel_resemblance` has no caller outside its test.
+  listed together, `_why_no_gain` public, one animal mark and one completeness check. `mpfc_series_statistics.kernel_resemblance`
+  had no caller outside its test: removed with its tests on 2026-12-06, on the lead's word.
 
 ## Rules that came from the other families and hold here
 

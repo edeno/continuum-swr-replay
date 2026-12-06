@@ -6,11 +6,11 @@
   grain, but lives here so prepare_data's empty-session short-circuits and the
   parity/provenance tests can import them without importing every grain module.
 - The posterior alignment (``align_posterior_to_dot``), the NaN-strict reducers
-  (``safe_mode``, ``first_row_floats``, ``strict_mean``, ``strict_sum``) and the
+  (``safe_mode``, ``first_row_floats``, ``strict_sum``) and the
   response-matrix alignment (``align_count_matrix``,
   ``assert_event_label_alignment``, ``assert_single_session_alignment``) that
-  the NonLocal builders here and the ContFrag builder (``contfrag/tables.py``)
-  both run; the choice analyses read the strict reducers too.
+  the NonLocal builders here run; the choice analyses read the strict reducers
+  too.
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ EVENT_ARM_STANDARDIZED_COLS = (
 )
 
 
-def _prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
+def prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
     """Return a copy of ``dot`` annotated with ``decoded_arm`` and ``nonlocal_prob``.
 
     ``decoded_arm`` comes from :func:`map_estimate_to_arm` (junction bins
@@ -75,7 +75,7 @@ def _prepare_dot(dot: pd.DataFrame, env) -> pd.DataFrame:
     return dot
 
 
-def _in_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
+def complete_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
     """Return complete bins of Non-Local labels that satisfy their contract.
 
     Event labels are created upstream from probability-thresholded intervals
@@ -115,7 +115,7 @@ def _in_event_mask(dot: pd.DataFrame, nonlocal_threshold: float) -> pd.Series:
 #:
 #: Kept central so the empty-session short-circuit returns the right shape and
 #: so downstream consumers can rely on column order.
-_EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -178,20 +178,20 @@ _EVENT_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "matched_swr_event",
     "matched_swr_start",
     "matched_swr_end",
-    # Trajectory rollups (shared with ContFrag) + Non-Local-only state means.
+    # Trajectory rollups + Non-Local-only state means.
     *SHARED_TRAJECTORY_COLUMNS,
     *NONLOCAL_ONLY_COLUMNS,
 )
 
 _EVENT_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_TABLE_BUILD_COLUMNS), table="event"
+        pd.DataFrame(columns=EVENT_TABLE_BUILD_COLUMNS), table="event"
     ).columns
 )
 
 
 #: Canonical column order for ``stop_table``.
-_STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -241,13 +241,13 @@ _STOP_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 _STOP_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_STOP_TABLE_BUILD_COLUMNS), table="stop"
+        pd.DataFrame(columns=STOP_TABLE_BUILD_COLUMNS), table="stop"
     ).columns
 )
 
 
 #: Canonical column order for ``event_arm_table``.
-_EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     # Canonical persisted column order (broadcast event-level fields,
     # per-arm responses/predictors, interaction products, then the
     # standardized ``_z`` placeholders filled globally in prepare_data).
@@ -340,13 +340,13 @@ _EVENT_ARM_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
 
 _EVENT_ARM_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_ARM_TABLE_BUILD_COLUMNS), table="event_arm"
+        pd.DataFrame(columns=EVENT_ARM_TABLE_BUILD_COLUMNS), table="event_arm"
     ).columns
 )
 
 
 #: Canonical column order for ``event_sequence_table``.
-_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
+EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     "animal",
     "session_date",
     "epoch",
@@ -359,9 +359,9 @@ _EVENT_SEQUENCE_TABLE_BUILD_COLUMNS: tuple[str, ...] = (
     *(f"arm_posterior_{a}" for a in ALL_ARMS),
 )
 
-_EVENT_SEQUENCE_TABLE_COLUMNS: tuple[str, ...] = tuple(
+EVENT_SEQUENCE_TABLE_COLUMNS: tuple[str, ...] = tuple(
     stamp_covariate_schema(
-        pd.DataFrame(columns=_EVENT_SEQUENCE_TABLE_BUILD_COLUMNS),
+        pd.DataFrame(columns=EVENT_SEQUENCE_TABLE_BUILD_COLUMNS),
         table="event_sequence",
     ).columns
 )
@@ -434,20 +434,6 @@ def first_row_floats(
         column: first[column].to_numpy(dtype=float, na_value=np.nan)
         for column in columns
     }
-
-
-def strict_mean(series: pd.Series) -> float:
-    """``Series.mean`` with ``skipna=False``.
-
-    pandas' default ``"mean"`` aggregator silently drops NaN, so a
-    groupby reduction over a column that contains a mix of finite and
-    NaN values emits the mean of the surviving rows. For Stage-5/6
-    stop-level / arm-level aggregations that's a per-event survivorship
-    bias: a stop with one finite event and one NaN event reports the
-    finite event's value while ``n_events`` still counts both. Use
-    this aggregator instead so any NaN propagates to the output.
-    """
-    return float(series.mean(skipna=False))
 
 
 def strict_sum(series: pd.Series) -> float:

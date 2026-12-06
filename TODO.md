@@ -118,14 +118,6 @@ Work that is deferred on purpose. Each item says when it should be done.
   name their own runners. A reason that is a value (what is not current, and what to
   rerun) would need no splitting and could not drift from the text.
   *When:* when another figure refuses on a staleness reason.
-- [ ] **The figures' readers live in the reported-values package.** The figures import
-  `read_heldout_restriction`, `checked_reference`, `restriction_inputs_note`,
-  `heldout_restriction_refusal` and `event_table_staleness` from
-  `reported/inputs.py`, which the events builder imports too. The behavior and
-  mPFC builders keep their inputs in their own packages (`behavior/inputs.py`,
-  `mpfc/inputs.py`). Move the events inputs into the events package, as the other
-  two have them, and the readers the figures use to a module outside `reported/`.
-  *When:* at the next reorganization of `reported/`.
 
 ## Artifacts and SWR detection
 
@@ -297,7 +289,7 @@ The review of the restriction and held-out tetrode runs before the
   frame, a saved detector) reuses an epoch's record after that epoch is re-decoded; only
   `--overwrite` recomputes it. `scripts/event_evidence/score_nonlocal_restriction.py` records
   each epoch's input digests (`epoch_inputs`), which only the events summary reads back (its
-  decode digests, `reported.events.restriction_input_staleness`), not the resume;
+  decode digests, `heldout_runs.restriction_input_staleness`), not the resume;
   `score_tetrode_holdout.py` records only the trials' digest and
   `score_event_likelihood_advantage.py` none. Let a task
   give `epochs_to_run` a per-epoch input function and rerun an epoch whose digests differ.
@@ -311,6 +303,12 @@ The review of the restriction and held-out tetrode runs before the
   because that allows one process per card. Move the shared part into `runs/device` and have
   both use it.
   *When:* when a third runner needs several workers on a card.
+- [ ] **Stored fits in a format that names no module** (the lead, 2026-12-06: pickles are not
+  durable objects). The series store cohorts, fits and readings as pickles that record each
+  class's module; `runs/stored_objects.MOVED` lets a class move until the next refit. Before that
+  refit, choose a format for what the later stages and the deposit must read (tables as parquet,
+  arrays as NetCDF or NPZ, settings as JSON) and what a stage rebuilds from it.
+  *When:* before the next refit of the series.
 
 ## Checks
 
@@ -342,7 +340,7 @@ reviewer's, on a synthetic session of 40,000 rows and 56 columns, 4 threads.
   column whose values are all very small ends a fit at the step limit (a prototype,
   2026-11-21: one N(0,1) column multiplied by 1e-4 on simulated designs of 600 rows;
   a Poisson fit from a far start then ends "no finite maximum" although its maximum is
-  finite). The design check (`analysis/regression/terms.py`: `ColumnsTooSmall`, `SMALLEST_COLUMN_SIZE`) refuses such a
+  finite). The design check (`analysis/regression/design.py`: `ColumnsTooSmall`, `SMALLEST_COLUMN_SIZE`) refuses such a
   column before any fit. Two replacement rules failed the saved failure cases: a cap of
   10 on the change of the linear predictor cannot find a separation along a smooth's line
   and runs out of steps from a saturated start; no cap, with halving alone, overshoots

@@ -15,7 +15,7 @@ from continuum_swr_replay.reported.events.common import (
     EVENTS_SUBSET,
     TAGS,
     SummaryReads,
-    _animal_range_values,
+    animal_range_values,
 )
 from continuum_swr_replay.reported.formatting import milliseconds
 from continuum_swr_replay.reported.values import Value, over, value_factory
@@ -283,7 +283,7 @@ def boundary_timing_values(events: pd.DataFrame, source: str) -> list[Value]:
             f"SWR-overlapping events that start {words[start]} the matched SWR's "
             f"start and end {words[end]} its end"
         )
-        values += _animal_range_values(
+        values += animal_range_values(
             make,
             f"{key}_share",
             (row["share"], row["animal_min"], row["animal_max"]),

@@ -63,7 +63,7 @@ before); where the content lies is Figure 4 now (``generate_figure04.py``).
             gain of the terms e to g test (the lead, 2026-12-04), in the order
             the text makes its claims, the time course of a visit, before
             leaving, the reward on this visit
-            (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``), drawn as the
+            (``rate.comparison.FIGURE3_HELDOUT_TERMS``), drawn as the
             supplement's full panel S4p draws every term
             (``rate_series_panels.draw_heldout``, on its axis): in nats per
             held-out event, No SWR then SWR, a dot per animal and the mean
@@ -105,10 +105,14 @@ distributions are the mean over animals of each animal's), the events summary's
 each animal's median (ticks; ``event_statistics.animal_class_medians``), the
 medians the summary's ``<property>_animals_in_direction`` counts compare; the
 two marks keyed once, in the legend strip at the right (:data:`MEDIAN_KEY`).
+The triangle marks the median the text reports: the mean over animals of each
+animal's median. The cumulative curve beside panel c has no 50 % line, because
+its crossing of 50 % is the median of the animals' mean distribution, a
+different number.
 
-The rate run is :data:`paths.RATE_SERIES_RUN` (``--rate-run-dir``; the
+The rate run is :data:`pinned_runs.RATE_SERIES_RUN` (``--rate-run-dir``; the
 ``rates`` stage's tables from ``--rates-dir``, by default the run's; h's
-held-out stage :data:`paths.RATE_SERIES_HELDOUT`, or the named run's one
+held-out stage :data:`pinned_runs.RATE_SERIES_HELDOUT`, or the named run's one
 stage, refused when its fits are not the run's). The
 figure refuses a run that was not read whole, or a summary that is not over
 every animal drawn beside it (``series_run_reader.check_complete``,
@@ -147,6 +151,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
+    output_staleness,
     select_visit_context,
 )
 from continuum_swr_replay.analysis.event_properties.event_speed import (
@@ -158,7 +163,7 @@ from continuum_swr_replay.analysis.event_properties.event_statistics import (
     property_distribution,
     state_composition_statistics,
 )
-from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+from continuum_swr_replay.analysis.replay_models.rate.comparison import (
     FIGURE3_HELDOUT_TERMS,
     read_rate_heldout,
 )
@@ -171,7 +176,8 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     rates_record,
     read_summaries,
 )
-from continuum_swr_replay.reported.inputs import default_inputs, output_staleness
+from continuum_swr_replay.analysis.shared_statistics import animal_mean
+from continuum_swr_replay.paths import default_inputs
 from continuum_swr_replay.runs.io import sha256_file
 from continuum_swr_replay.runs.provenance import produced_by
 from continuum_swr_replay.visualization.content_series_panels import (
@@ -246,7 +252,7 @@ def read_inputs(reading: DraftReading | None = None) -> dict:
 
     In full, the event table and the speed folder must hold the epoch
     register's analyzed epochs and the speed run must be current
-    (``reported.inputs.output_staleness``, as the events summary checks it);
+    (``cohort_selection.output_staleness``, as the events summary checks it);
     a draft reads the events of those epochs and their speed files only, and
     keeps why the run is stale, if it is.
     """
@@ -277,7 +283,7 @@ def read_rate_inputs(
     ``run_dir`` (``series_comparison.series_run``), the observed rates of
     panels e and f (``rate_series_panels.OBSERVED_TABLES``) from
     ``rates_dir``'s ``summaries/`` (None: the run's) and panel h's held-out
-    gains (``rate_series_comparison.FIGURE3_HELDOUT_TERMS``) from the
+    gains (``rate.comparison.FIGURE3_HELDOUT_TERMS``) from the
     held-out stage ``heldout``, whose run must have the same fits as
     ``run_dir``."""
     return (
@@ -379,11 +385,14 @@ def _mean_percent(events: pd.DataFrame, column: str, edges) -> pd.DataFrame:
     each animal's (``event_statistics.property_distribution``): one column per
     kind's name, one row per bin in the order of ``edges``."""
     distribution = property_distribution(events, column, np.asarray(edges))
-    mean = distribution.groupby(["group", "bin_low"])["percent"].mean()
     return pd.DataFrame(
-        {name: mean[group].sort_index().to_numpy()
-         for group, name in GROUP_NAMES.items()}
-    )  # fmt: skip
+        {
+            name: animal_mean(
+                distribution[distribution["group"] == group], "bin_low", "percent"
+            ).to_numpy()
+            for group, name in GROUP_NAMES.items()
+        }
+    )
 
 
 def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
@@ -396,7 +405,6 @@ def draw_cumulative(ax, events: pd.DataFrame, key: str) -> None:
     if events[column].isna().any():
         raise ValueError(f"{label}: an event has no value")
     grid = np.linspace(edges[0], edges[-1], 301)
-    ax.axhline(50, color="0.8", lw=0.5)
     # an event below the axis counts from its start; one above it in no bin
     percent = _mean_percent(
         events.assign(**{column: (scale * events[column]).clip(lower=edges[0])}),
@@ -571,7 +579,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "--rate-run-dir",
         type=Path,
         default=None,
-        help="The rate series run of panels e to h, with its one held-out stage (default: paths.RATE_SERIES_RUN).",
+        help="The rate series run of panels e to h, with its one held-out stage (default: pinned_runs.RATE_SERIES_RUN).",
     )
     parser.add_argument(
         "--rates-dir",

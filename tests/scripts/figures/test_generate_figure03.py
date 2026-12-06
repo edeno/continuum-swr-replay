@@ -16,7 +16,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pytest
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.reported.questions import FIGURES
 from continuum_swr_replay.visualization import figure_utilities
 from continuum_swr_replay.visualization.draft_inputs import DraftReading
@@ -93,7 +93,7 @@ def drawn(figure):
 
 def _rates(figure):
     """The made-up rate tables with h's held-out gains."""
-    from continuum_swr_replay.analysis.replay_models.rate.rate_series_comparison import (
+    from continuum_swr_replay.analysis.replay_models.rate.comparison import (
         heldout_tables,
     )
 
@@ -219,7 +219,7 @@ def test_h_draws_the_held_out_gains_of_the_terms_the_text_tests(figure, drawn):
     """h: the subset of the rate series' terms, in the text's order (timing,
     then reward), drawn as S4p draws its terms (a dot per animal and kind)."""
     from continuum_swr_replay.analysis.replay_models.rate import (
-        rate_series_comparison as rsc,
+        comparison as rsc,
     )
 
     assert figure.FIGURE3_HELDOUT_TERMS is rsc.FIGURE3_HELDOUT_TERMS
@@ -269,10 +269,12 @@ def test_main_records_the_rate_run_it_read(
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
     )
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     monkeypatch.setattr(figure, "read_inputs", lambda reading: {"events": _events()})
     with matplotlib.rc_context():
         figure.main(["--output-dir", str(tmp_path / "out")])
@@ -385,7 +387,7 @@ def test_a_stale_speed_run_is_refused_without_draft_and_recorded_with_it(
     figure, monkeypatch, tmp_path
 ):
     """The speed run's manifest is checked as the events summary checks it
-    (``reported.inputs.output_staleness``): made from another event table, it
+    (``cohort_selection.output_staleness``): made from another event table, it
     is refused without --draft; a draft reads it and records why it is stale."""
     events, analyzed = _speed_inputs(figure, monkeypatch, tmp_path)
     (tmp_path / "events.parquet").write_bytes(b"another event table")
@@ -418,10 +420,12 @@ def test_a_draft_carries_its_mark_and_records_it(
     run = write_plan(
         write_run(paths.rate_series_root() / "trial__response-real", summary_tables())
     )
-    monkeypatch.setattr(paths, "RATE_SERIES_RUN", run.name)
+    monkeypatch.setattr(pinned_runs, "RATE_SERIES_RUN", run.name)
     heldout = paths.rate_series_root() / "trial-heldout__response-real"
     write_heldout(write_plan(heldout), heldout_scores())
-    monkeypatch.setattr(paths, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS))
+    monkeypatch.setattr(
+        pinned_runs, "RATE_SERIES_HELDOUT", (heldout.name, HELDOUT_SETTINGS)
+    )
     seen = []
 
     def read_inputs(reading):

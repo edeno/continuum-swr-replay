@@ -31,7 +31,7 @@ out of the measures of its scope and counted (``counts``); a scope where every
 visit lacks a covariate is skipped and counted.
 
 :func:`model_curve_bases` gives each curve covariate's basis as the model
-builds it (``visit_rate``: the drift's P-spline on the visit index, the
+builds it (``models``: the drift's P-spline on the visit index, the
 count curves' on ``log(1 + n)``), with the sum-to-zero constraint on the
 scope's visits.
 """
@@ -50,14 +50,19 @@ from continuum_swr_replay.analysis.regression.collinearity import (
     concurvity,
     vif,
 )
-from continuum_swr_replay.analysis.regression.terms import Smooth, smooth_basis
+from continuum_swr_replay.analysis.regression.design import (
+    smooth_basis,
+)
+from continuum_swr_replay.analysis.regression.terms import (
+    Smooth,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.tables.standardization import Reference, attach_standardized
 
 from ..covariate_timing import assert_predictor_timing
 from ..visit_covariates import MISSING_REASONS, VISIT_COVARIATES
-from . import visit_rate as vr
+from . import models as rate_models
 
 __all__ = [
     "ALL",
@@ -141,9 +146,11 @@ def _session_indicators(rows: pd.DataFrame) -> np.ndarray:
 
 
 def _model_smooth(key: str) -> Smooth:
-    """The ``Smooth`` the series term ``key`` builds (``visit_rate.TERMS``)."""
+    """The ``Smooth`` the series term ``key`` builds (``models.TERMS``)."""
     (smooth,) = [
-        t for t in vr.TERMS[key].build(vr.VisitRateSettings()) if isinstance(t, Smooth)
+        t
+        for t in rate_models.TERMS[key].build(rate_models.VisitRateSettings())
+        if isinstance(t, Smooth)
     ]
     return smooth
 
@@ -151,22 +158,22 @@ def _model_smooth(key: str) -> Smooth:
 def model_curve_bases() -> dict[str, Callable[[np.ndarray], np.ndarray]]:
     """Each curve covariate of the series -> its basis as the model builds it.
 
-    The basis of the model's own ``Smooth`` (``visit_rate.TERMS``;
-    ``terms.smooth_basis``): the drift's on the visit index
-    (:data:`visit_rate.TRIAL`), a count's (:data:`visit_rate.COUNT_TERMS`) on
+    The basis of the model's own ``Smooth`` (``models.TERMS``;
+    ``design.smooth_basis``): the drift's on the visit index
+    (:data:`series_form.TRIAL`), a count's (:data:`models.COUNT_TERMS`) on
     ``log(1 + n)``. Each is clamped to its range and constrained to sum to
     zero over the rows given. The count curves' ``by`` (where a curve
     applies) is not read: the gate sees the count from the session's start.
     """
-    drift = _model_smooth(vr.DRIFT_KEY)
+    drift = _model_smooth(rate_models.DRIFT_KEY)
 
     def count_basis(key: str) -> Callable[[np.ndarray], np.ndarray]:
         smooth = _model_smooth(key)
         return lambda x: smooth_basis(smooth, np.log1p(x))
 
     return {
-        vr.TRIAL: partial(smooth_basis, drift),
-        **{column: count_basis(key) for key, column in vr.COUNT_TERMS.items()},
+        rate_models.TRIAL: partial(smooth_basis, drift),
+        **{column: count_basis(key) for key, column in rate_models.COUNT_TERMS.items()},
     }
 
 

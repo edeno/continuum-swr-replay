@@ -23,7 +23,7 @@ from typing import NamedTuple
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.visit_covariates import (
     AFTER_PATCH_SWITCH,
     AFTER_RULE_CHANGE,
@@ -76,7 +76,7 @@ def synthetic_visit_rows(
     clocks at the bin center. A rewarded visit's pump onset is
     ``pump_delay_s`` after its first poke-in (uniform, at most its length);
     an omission is known 0.3 s after it (or at the final poke-out). The
-    outcome columns come from ``visit_rate.outcome_columns`` on these port
+    outcome columns come from ``series_form.outcome_columns`` on these port
     experiences, the path the real cohort takes. The counts are zero.
 
     Parameters
@@ -138,8 +138,8 @@ def synthetic_visit_rows(
                         "bin_end_s": arrival[visit] + right,
                         "exposure": right - left,
                         "count": 0.0,
-                        vr.ARRIVAL: center,
-                        vr.LEAVING: length - center,
+                        rate_models.ARRIVAL: center,
+                        rate_models.LEAVING: length - center,
                     }
                 )
             )
@@ -167,20 +167,20 @@ def synthetic_visit_rows(
     rows = pd.concat(parts, ignore_index=True)
     rows["visit_context"] = "in_visit"
     rows["well_visit_id"] = pd.array(rows["well_visit_id"], dtype="Int64")
-    rows = pd.concat([rows, vr.outcome_columns(rows, experiences)], axis=1)
+    rows = pd.concat([rows, rate_models.outcome_columns(rows, experiences)], axis=1)
     for column, value in zip(("animal", "session_date", "epoch"), key, strict=True):
         rows.insert(0, column, value)
     return rows
 
 
-def synthetic_cohort_rows(rows: pd.DataFrame, kind: str) -> vr.CohortRows:
+def synthetic_cohort_rows(rows: pd.DataFrame, kind: str) -> rate_models.CohortRows:
     """Synthetic rows as the cohort step gives them (no step counts but the
     rows selected)."""
     counts = {
         "bins_selected": len(rows),
-        "events_selected": int(rows[vr.RESPONSE].sum()),
+        "events_selected": int(rows[rate_models.RESPONSE].sum()),
     }
-    return vr.CohortRows(kind, rows, counts)
+    return rate_models.CohortRows(kind, rows, counts)
 
 
 # --- The planted rate ----------------------------------------------------------
@@ -203,9 +203,9 @@ class PlantedClocks:
 
     def log_rate(self, rows: pd.DataFrame) -> np.ndarray:
         """``f_s + f_u`` at each row, shape ``(n_rows,)``."""
-        return self.arrival(rows[vr.ARRIVAL].to_numpy(dtype=float)) + self.leaving(
-            rows[vr.LEAVING].to_numpy(dtype=float)
-        )
+        return self.arrival(
+            rows[rate_models.ARRIVAL].to_numpy(dtype=float)
+        ) + self.leaving(rows[rate_models.LEAVING].to_numpy(dtype=float))
 
 
 class Planted(NamedTuple):
@@ -224,7 +224,7 @@ def _scaled(
     rows: pd.DataFrame, log_rate: np.ndarray, total: float | None
 ) -> np.ndarray:
     """``exposure * exp(log_rate)``, scaled to ``total`` when given."""
-    expected = rows[vr.EXPOSURE].to_numpy(dtype=float) * np.exp(log_rate)
+    expected = rows[rate_models.EXPOSURE].to_numpy(dtype=float) * np.exp(log_rate)
     if total is not None:
         if not (total > 0 and expected.sum() > 0):
             raise ValueError("a positive total needs rows with exposure")
@@ -233,9 +233,9 @@ def _scaled(
 
 
 def _rewarded(rows: pd.DataFrame) -> np.ndarray:
-    reward = rows[vr.REWARD].to_numpy(dtype=float)
+    reward = rows[rate_models.REWARD].to_numpy(dtype=float)
     if not np.isin(reward, (0.0, 1.0)).all():
-        raise ValueError(f"{vr.REWARD} must be 0 or 1 on every row")
+        raise ValueError(f"{rate_models.REWARD} must be 0 or 1 on every row")
     return reward
 
 
@@ -250,7 +250,7 @@ def from_curves(
     curves ``clocks`` and the reward effect ``effect`` (``g``, over time since
     arrival), ``b0`` set so that the session's expected total is ``total``
     (when given; else ``b0 = 0``)."""
-    g = effect(rows[vr.ARRIVAL].to_numpy(dtype=float)) * _rewarded(rows)
+    g = effect(rows[rate_models.ARRIVAL].to_numpy(dtype=float)) * _rewarded(rows)
     return Planted(_scaled(rows, clocks.log_rate(rows) + g, total))
 
 
@@ -282,8 +282,8 @@ LOG_RATIO = float(np.log(1.5))
 #: Three sessions of one animal on one day.
 KEYS = [("rat", "20200101", e) for e in ("02_r1", "04_r2", "06_r3")]
 #: One fit for each animal, one for each day.
-ANIMAL = vr.VisitRateSettings(fit_by="animal")
-DAY = vr.VisitRateSettings(fit_by="day")
+ANIMAL = rate_models.VisitRateSettings(fit_by="animal")
+DAY = rate_models.VisitRateSettings(fit_by="day")
 
 
 def with_visit_covariates(
@@ -327,7 +327,7 @@ def with_visit_covariates(
     value = rng.uniform(0.2, 0.8, n)
     if value_from_length:
         first = rows.drop_duplicates("well_visit_id")
-        length = (first[vr.ARRIVAL] + first[vr.LEAVING]).to_numpy()
+        length = (first[rate_models.ARRIVAL] + first[rate_models.LEAVING]).to_numpy()
         rank = np.argsort(np.argsort(length)) / max(n - 1, 1)
         value = 0.2 + 0.6 * rank
     true_value = value.copy()
@@ -374,7 +374,7 @@ def planted_cohort(
     rows_seed: int | None = None,
     kind: str = "SWR",
     **rows_kwargs,
-) -> dict[tuple, vr.CohortRows]:
+) -> dict[tuple, rate_models.CohortRows]:
     """Sessions of synthetic bins whose counts are drawn from a planted rate.
 
     Parameters
@@ -410,7 +410,7 @@ def planted_cohort(
 
     Returns
     -------
-    dict of key to vr.CohortRows
+    dict of key to rate_models.CohortRows
     """
     first_seed = seed if rows_seed is None else rows_seed
     rng = np.random.default_rng(seed)

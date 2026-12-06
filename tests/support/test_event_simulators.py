@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from continuum_swr_replay.analysis.replay_models.rate import event_history as eh
-from continuum_swr_replay.analysis.replay_models.rate import visit_rate as vr
+from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from tests.support._continuous_time_simulation import (
     continuous_cohort,
     simulate_continuous_session,
@@ -43,8 +43,8 @@ def _ct_rows(session, kind: str = "SWR"):
 
 def _starts_and_at_risk(rows, where=None) -> tuple[float, float]:
     where = np.ones(len(rows), bool) if where is None else where
-    return float(rows.loc[where, vr.RESPONSE].sum()), float(
-        rows.loc[where, vr.EXPOSURE].sum()
+    return float(rows.loc[where, rate_models.RESPONSE].sum()), float(
+        rows.loc[where, rate_models.EXPOSURE].sum()
     )
 
 

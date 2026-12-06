@@ -17,7 +17,7 @@ second-order difference penalty and a sum-to-zero constraint. mgcv fits them
 with ``gam(..., bs = "ps", method = "REML")`` and the same knots
 (``compare_regression_to_mgcv.R``, run with the ``csr-mgcv`` environment's
 Rscript); the shared fitter selects the penalties with
-:func:`~continuum_swr_replay.analysis.regression.reml.select_penalties`. The
+:func:`~continuum_swr_replay.analysis.regression.penalty_search.select_penalties`. The
 script prints, for each data set, the agreement in the log penalty, the edf,
 the REML score, the centered curve and its standard error on a grid, the 0/1
 coefficient and its standard error, and the Gaussian scale, and writes mgcv's
@@ -56,31 +56,42 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     Likelihood,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import (  # noqa: F401
-    BIN_S,
-    DATA_SETS,
-    FIXTURE_DIR,
-    GRID,
-    HI,
-    LO,
-    N_BASIS,
-    N_STOPS,
-    REPO,
-    RSCRIPT,
-    SMOOTHS,
-    bins_of,
-    make_data,
-    stop_bins,
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
     in_null_space,
-    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import (  # noqa: F401
+    BIN_S,
+    DATA_SETS,
+    GRID,
+    HI,
+    LO,
+    N_BASIS,
+    N_STOPS,
+    RSCRIPT_ENV,
+    SMOOTHS,
+    bins_of,
+    find_rscript,
+    make_data,
+    stop_bins,
 )
 from continuum_swr_replay.runs.device import default_jax_platforms
 from continuum_swr_replay.runs.io import write_json
+
+FIXTURE_DIR = (
+    Path(__file__).resolve().parents[2]
+    / "tests"
+    / "analysis"
+    / "regression"
+    / "data"
+    / "mgcv"
+)
+"""Where the comparison's outputs are stored: the tests' fixtures."""
 
 R_SCRIPT = Path(__file__).with_suffix(".R")
 
@@ -217,8 +228,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=FIXTURE_DIR,
         help="Where mgcv's outputs are written (default: the test fixtures).",
     )
-    parser.add_argument("--rscript", type=Path, default=RSCRIPT)
+    parser.add_argument(
+        "--rscript",
+        type=Path,
+        default=None,
+        help=f"The Rscript of an R environment with mgcv (default: ${RSCRIPT_ENV}, else the Rscript on PATH).",
+    )
     args = parser.parse_args(argv)
+    args.rscript = args.rscript or find_rscript()
     args.out_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as work:
         for name in DATA_SETS:

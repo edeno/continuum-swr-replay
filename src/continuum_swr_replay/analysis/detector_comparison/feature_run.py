@@ -7,8 +7,8 @@ and its example figures read; and the inventory comparison's and the memoryless
 run's tables those two read beside a run, for the epochs its manifest marks
 ``ok`` (:func:`read_inputs`). The run's manifest and its ``ok`` epochs are read
 by ``runs.io`` (``read_manifest``, ``ok_epochs``, ``ok_table_paths``). The run
-the events summary reads is ``paths.EVENT_FEATURES_RUN``; the run the derived
-measures read is ``paths.STATE_SPACE_FEATURES_RUN``.
+the events summary reads is ``pinned_runs.EVENT_FEATURES_RUN``; the run the derived
+measures read is ``pinned_runs.STATE_SPACE_FEATURES_RUN``.
 Design: ``docs/design/replay_detection_comparison/04-event-features.md``.
 """
 

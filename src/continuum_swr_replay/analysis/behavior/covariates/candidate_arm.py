@@ -1,9 +1,8 @@
 """Shared derivation of candidate-arm predictors.
 
-Replay and ContFrag have different event detectors and response definitions,
-but a covariate with the same canonical name must have one implementation.
-This module owns the common nine-arm choice-set expansion after a source has
-constructed its event rows and response columns.
+A covariate with one canonical name has one implementation. This module owns
+the nine-arm choice-set expansion after the event rows and response columns
+are built.
 """
 
 from __future__ import annotations
@@ -147,8 +146,7 @@ def attach_candidate_arm_covariates(
     port_experiences, track_graph
         Canonical reward-port experience history and task graph.
     contingency_stop_id
-        Qvals join key for each candidate row. Replay uses its canonical
-        ``stop_id``; ContFrag supplies the corresponding plain Replay stop key.
+        Qvals join key for each candidate row. The canonical ``stop_id``.
     contingency
         Canonical qvals table, or ``None`` when values are unavailable.
     include_belief_variance

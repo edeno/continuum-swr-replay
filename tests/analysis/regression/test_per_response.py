@@ -1,6 +1,6 @@
 """Each response's own log penalties on one shared design
 (``select_response_penalties(choice="per_response")``): each response's
-choice is ``reml.select_penalties`` on that response alone, whatever the
+choice is ``penalty_search.select_penalties`` on that response alone, whatever the
 other responses, the chunks or the search."""
 
 from __future__ import annotations
@@ -13,13 +13,14 @@ import pytest
 from continuum_swr_replay.analysis.regression.constants import NULL_SPACE_EDF_TOL
 from continuum_swr_replay.analysis.regression.interleaved import InterleavedControl
 from continuum_swr_replay.analysis.regression.likelihoods import Bernoulli, Poisson
-from continuum_swr_replay.analysis.regression.mgcv_data_sets import make_data
 from continuum_swr_replay.analysis.regression.newton import CONVERGED, NO_FINITE_MAXIMUM
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
-    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
@@ -27,6 +28,7 @@ from continuum_swr_replay.analysis.regression.response_search import (
 from continuum_swr_replay.analysis.regression.responses import (
     PER_RESPONSE_CHOICE,
 )
+from continuum_swr_replay.analysis.regression.validation.mgcv_data_sets import make_data
 from scripts.checks.compare_interleaved_to_bam import (
     VARIANTS,
     agreement,
@@ -46,7 +48,7 @@ SEARCHES = ("nested", "interleaved")
 
 
 def _alone(D, y, offset, blocks, lik=None, **kwargs):
-    """``reml.select_penalties`` on one data set (the Poisson unless ``lik``),
+    """``penalty_search.select_penalties`` on one data set (the Poisson unless ``lik``),
     and its blocks."""
     return select_penalties(
         lik or Poisson(), [SessionData(D, y, offset, **kwargs)], blocks
@@ -802,7 +804,7 @@ def test_the_default_path_is_each_response_alone(name):
 def test_the_bernoulli_through_each_responses_searches():
     """Bernoulli responses with an own block, in chunks of 2: each response's
     choice by the nested search and by the interleaved search with the finish
-    is ``reml.select_penalties`` on it alone (log penalties within 1e-6 off
+    is ``penalty_search.select_penalties`` on it alone (log penalties within 1e-6 off
     the null space, the same null-space state, coefficients within 1e-6 of
     the largest); the answer alone is within 0.05 of it in a log penalty off
     the null space and 0.25 of the standard error in each coefficient

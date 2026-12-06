@@ -10,10 +10,8 @@ from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from continuum_swr_replay.paths import ROOT_DIR
 from continuum_swr_replay.reported.code_record import CodeRecord, commit_label
 from continuum_swr_replay.reported.questions import tag_problems
-from continuum_swr_replay.runs.io import files_sha256, sha256_file
 
 SCHEMA_VERSION = 6
 """The layout of a summary file. Bump it when a field is added or renamed.
@@ -397,48 +395,6 @@ def summary_tag_problems(summary: Summary) -> dict[str, list[str]]:
         for key, value in summary.values.items()
     }
     return {key: found for key, found in problems.items() if found}
-
-
-def rel(path: Path) -> str:
-    """``path`` relative to the repository when it is under it: how a builder
-    names an input in a value's ``source``."""
-    return (
-        str(path.relative_to(ROOT_DIR)) if path.is_relative_to(ROOT_DIR) else str(path)
-    )
-
-
-def _shown(path: Path, root: Path) -> str:
-    """``path`` relative to ``root`` when it is under it, before or after
-    symlinks are followed (a worktree's ``Processed-Data`` is often a link)."""
-    for candidate, base in (
-        (path.absolute(), root.absolute()),
-        (path.resolve(), root.resolve()),
-    ):
-        if candidate.is_relative_to(base):
-            return str(candidate.relative_to(base))
-    return str(path)
-
-
-def file_record(path: Path, root: Path) -> dict[str, Any]:
-    """An input file's path (relative to ``root`` when under it) and sha256."""
-    return {"path": _shown(path, root), "sha256": sha256_file(path)}
-
-
-def files_record(
-    name: str, paths: Iterable[Path], root: Path, note: str = ""
-) -> dict[str, Any]:
-    """Many input files as one record: their count and one sha256 over each
-    file's name and sha256, in sorted order (``runs.io.files_sha256``)."""
-    paths = sorted(paths)
-    folder = _shown(paths[0].parent, root) if paths else ""
-    record: dict[str, Any] = {
-        "path": f"{folder}/{name}",
-        "n_files": len(paths),
-        "sha256": files_sha256(paths),
-    }
-    if note:
-        record["note"] = note
-    return record
 
 
 def values_by_key(summaries: Mapping[str, Summary]) -> dict[str, Value]:

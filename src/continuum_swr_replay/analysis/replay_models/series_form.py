@@ -1,5 +1,5 @@
 """The form both behavior model series share: the rate series
-(``rate.visit_rate``) and the content series (``content.content_series``).
+(``rate.models``) and the content series (``content.models``).
 
 What a series is made of, whatever its response: the visit's columns and
 their log axes, the curves' bases and the grids they are read on, the
@@ -24,7 +24,6 @@ from continuum_swr_replay.analysis.behavior.covariates.history import (
     prepare_port_experiences,
 )
 from continuum_swr_replay.analysis.behavior.design_constants import (
-    RATE_BIN_S,
     REWARD_HISTORY_N_LAGS,
 )
 from continuum_swr_replay.analysis.regression.constants import (
@@ -77,6 +76,7 @@ __all__ = [
     "clock_grid",
     "CLOCK_GRID_POINTS",
     "DRAWN_CLOCK_ENDS_S",
+    "FIRST_SECOND",
     "COEFFICIENT_LEFT_OUT",
     "coefficient_left_out",
     "COUNT_BASES",
@@ -91,6 +91,7 @@ __all__ = [
     "fit_not_kept",
     "grid_cells",
     "HISTORY_AXIS_CONSTANT_S",
+    "RATE_BIN_S",
     "HISTORY_AXIS_CONSTANT_SENSITIVITY_S",
     "lag_functional",
     "LAG_N_BASIS",
@@ -256,6 +257,11 @@ WEAK_PRIOR_SD = 2.0
 WEAK_PRIOR_SD_SENSITIVITY: tuple[float, float] = (1.0, 4.0)
 
 
+#: The width (s) of a rate design's time bin, the visit rate series' bins (15 ms;
+#: refractory <60 ms, bursty ~100 ms). Fine bins are needed for the
+#: event-history terms and the time-rescaling check.
+RATE_BIN_S = 0.015
+
 #: The constant ``c`` of the history curves' lag axis ``log(lag + c)`` (s):
 #: one bin (the author's number), with the sensitivity pair beside it
 #: (``rate.event_history``).
@@ -311,7 +317,7 @@ class VisitRateSettings:
         ``fit_by.BEHAVIOR_FIT_BY`` (the first is the default); ``"session"``
         is the earlier design, kept for the validation and for comparison.
     held_log_penalties : mapping of str to float or None
-        Curve (its design name, such as ``visit_rate.ARRIVAL_TERM``) -> a log
+        Curve (its design name, such as ``rate.models.ARRIVAL_TERM``) -> a log
         penalty held at this value in every unit, in place of the value REML
         chooses: for example a penalty taken from another fit. None: every
         curve's penalty is chosen in each unit. Kept as a read-only copy;
@@ -517,8 +523,8 @@ def with_given_penalties(
 
 @dataclass(frozen=True)
 class BaseSeriesModel:
-    """One model of a series (the rate series' ``visit_rate.SeriesModel``,
-    the content series' ``content_series.ContentModel``).
+    """One model of a series (the rate series' ``rate.models.SeriesModel``,
+    the content series' ``content.models.ContentModel``).
 
     Attributes
     ----------
@@ -809,6 +815,11 @@ OBSERVED_CELLS: dict[str, tuple[float, float]] = {
 #: read over the cells drawn (the highest observed rate, the merged first
 #: cells of the content shares) use it.
 DRAWN_CLOCK_ENDS_S: dict[str, float] = {"arrival": 8.0, "leaving": 3.0}
+
+#: The first second after arrival (s), as the cells it is made of: few events
+#: start there. The rate summary reads the plain rate over it and the content
+#: figures shade it (Figure 5b, S5o).
+FIRST_SECOND: tuple[float, float] = (0.0, 1.0)
 
 
 def observed_cells(clock: str) -> tuple[np.ndarray, np.ndarray]:

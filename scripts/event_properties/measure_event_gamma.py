@@ -12,7 +12,7 @@ Is a non-local event at rest accompanied by a rise in slow or fast gamma
    that start inside a well visit, ``cohort_selection.select_visit_context``),
    and the epoch's running and quiet-rest levels (``brain_state_reference``;
    quiet rest is the rest inside a well visit, the epoch's port experiences
-   read from the session cache: ``event_tables.prepare_data.well_visit_times``);
+   read from the session cache: ``behavior.covariates.visit_intervals.well_visit_times``);
 4. the level of quiet-rest and of running windows as long as each class's
    events, ``--n-windows`` drawn per event (``gamma_power.matched_level``): an
    event's mean over its bins is compared with these, not with the median of
@@ -30,7 +30,7 @@ decode grid, so that gamma around the events can be drawn without the LFP),
 canonical event table the events were read from, the subset they are
 (``cohort_selection.ANALYZED_SUBSET``) and the session-cache entry the visits
 were read from (the manifest one digest over the entries,
-``prepare_data.session_cache_record``). A failing epoch is recorded and the
+``session_cache.session_cache_record``). A failing epoch is recorded and the
 rest run; a rerun skips the epochs already written from the same event table,
 subset and cache entry unless ``--overwrite``.
 
@@ -54,7 +54,10 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import pinned_runs
+from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
+    well_visit_times,
+)
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
@@ -71,11 +74,6 @@ from continuum_swr_replay.analysis.event_properties.gamma_power import (
 from continuum_swr_replay.analysis.event_properties.gamma_power import (
     epoch_gamma as epoch_gamma_measures,
 )
-from continuum_swr_replay.analysis.event_tables.prepare_data import (
-    behavioral_context_cache_path,
-    session_cache_record,
-    well_visit_times,
-)
 from continuum_swr_replay.data_loaders.epoch_register import require_analyzed_epochs
 from continuum_swr_replay.data_loaders.lfp import get_ripple_band_inputs
 from continuum_swr_replay.paths import (
@@ -90,6 +88,10 @@ from continuum_swr_replay.runs.io import (
     write_json,
 )
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
+from continuum_swr_replay.session_cache import (
+    behavioral_context_cache_path,
+    session_cache_record,
+)
 from continuum_swr_replay.tables.io import write_parquet_atomically
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
@@ -308,7 +310,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         {
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
-            "swr_run": paths.SWR_INVENTORY_RUN,
+            "swr_run": pinned_runs.SWR_INVENTORY_RUN,
             "event_table": {"path": str(event_table), "sha256": event_table_sha256},
             "subset": ANALYZED_SUBSET,
             "session_cache": session_cache_record(

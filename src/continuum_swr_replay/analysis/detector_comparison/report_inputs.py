@@ -45,6 +45,34 @@ QUANTILE_COLUMNS = (
 )
 
 
+def distribution(
+    frame: pd.DataFrame, keys: Sequence[str], columns: Sequence[str], count: str
+) -> pd.DataFrame:
+    """Per ``keys`` group, the row count and each column's percentiles.
+
+    ``count`` is the group's number of rows; for each column, ``<column>_n`` is
+    its number of non-missing values, ``<column>_<label>`` its quantile at each
+    of :data:`QUANTILES` by pandas' linear rule (missing values left out), and
+    ``<column>_max`` its maximum. The quantiles are taken with grouped
+    quantiles, with no Python call per group. A categorical key keeps its
+    order and only its observed values.
+    """
+    named = [count, *(f"{c}_{s}" for c in columns for s in ("n", *QUANTILES, "max"))]
+    if frame.empty:
+        return pd.DataFrame(columns=[*keys, *named])
+    values = frame[list(columns)].astype(np.float64)
+    grouped = values.groupby([frame[key] for key in keys], observed=True, sort=True)
+    quantiles = grouped.quantile(list(QUANTILES.values()))
+    present, top = grouped.count(), grouped.max()
+    parts: dict[str, pd.Series] = {count: grouped.size()}
+    for column in columns:
+        parts[f"{column}_n"] = present[column]
+        for label, q in QUANTILES.items():
+            parts[f"{column}_{label}"] = quantiles[column].xs(q, level=-1)
+        parts[f"{column}_max"] = top[column]
+    return pd.DataFrame(parts).reset_index()
+
+
 def caption_with_pending(*sentences: str) -> str:
     """The sentences as one caption, closed by :data:`PENDING_SENTENCE`."""
     return " ".join((*sentences, PENDING_SENTENCE))

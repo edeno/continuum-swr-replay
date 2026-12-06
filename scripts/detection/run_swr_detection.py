@@ -19,7 +19,7 @@ Per epoch:
    ``filter_ripple_lfp_time`` drops them, and ``head_speed`` is interpolated
    linearly onto the LFP times.
 3. **Artifacts.** The epoch's artifact intervals are the configured artifact
-   run's cores (``paths.ARTIFACT_INTERVALS_RUN``, read once when the
+   run's cores (``pinned_runs.ARTIFACT_INTERVALS_RUN``, read once when the
    run starts and recorded in its settings) padded by the one table every
    stage uses (``event_definition.artifact_masks.PADDING_S``: S by 1 s, a step with an LFP
    signature by 0.3 s, a spike-only line by 0.1 s). Their time is the artifact
@@ -174,9 +174,9 @@ from continuum_swr_replay.analysis.event_definition.artifact_masks import (
 )
 from continuum_swr_replay.data_loaders.epoch_register import epochs_to_run
 from continuum_swr_replay.data_loaders.lfp import (
-    _ripple_keys,
     get_ripple_band_inputs,
     get_spyglass_kay_inputs,
+    ripple_keys,
 )
 from continuum_swr_replay.data_loaders.position import get_epoch_position_info
 from continuum_swr_replay.parameters import ROOT_DIR
@@ -215,12 +215,12 @@ def output_paths(identifier: str, output_dir: Path) -> dict[str, Path]:
 def canonical_kay_events(nwb_file_name: str, epoch_name: str) -> pd.DataFrame:
     """The canonical Spyglass Kay events: ``RippleTimesV1``'s, read only.
 
-    Restricted by ``_ripple_keys``, as ``get_ripple`` reads them; one row of
+    Restricted by ``ripple_keys``, as ``get_ripple`` reads them; one row of
     ``RippleTimesV1`` must match.
     """
     from spyglass.ripple.v1 import RippleTimesV1
 
-    ripple_key, _ = _ripple_keys(nwb_file_name, epoch_name)
+    ripple_key, _ = ripple_keys(nwb_file_name, epoch_name)
     return (RippleTimesV1 & ripple_key).fetch1_dataframe()
 
 
