@@ -18,7 +18,12 @@ from continuum_swr_replay.analysis.regression.design import (
 )
 from continuum_swr_replay.analysis.regression.likelihoods import Poisson
 from continuum_swr_replay.analysis.regression.newton import CONVERGED
-from continuum_swr_replay.analysis.regression.reml import SessionData, select_penalties
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    select_penalties,
+)
+from continuum_swr_replay.analysis.regression.reml import (
+    SessionData,
+)
 from continuum_swr_replay.analysis.regression.terms import (
     Offset,
 )

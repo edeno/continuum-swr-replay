@@ -9,8 +9,11 @@ package may import it.
 - ``likelihoods``: Poisson with an offset, Bernoulli, Gaussian with a scale and
   the grouped softmax, each with its derivatives on the linear-predictor scale.
 - ``newton``: the penalized Newton fit at fixed penalty strengths.
-- ``reml``: penalty strengths by REML with exact derivatives, one per smooth
-  term and shared by the sessions (pooled), from a grid start.
+- ``reml``: the REML score of a fit at given penalty strengths, with exact
+  derivatives, and its sum over the sessions (pooled).
+- ``penalty_search``: the penalty strengths by REML, one per smooth term and
+  shared by the sessions, from a grid start (``select_penalties``), with the
+  sessions set aside and their refits.
 - ``responses``: many responses on one shared design, each with its own
   coefficients and its own columns, and REML pooled over the responses.
 - ``response_search``: the entry of the many-responses choice of penalties

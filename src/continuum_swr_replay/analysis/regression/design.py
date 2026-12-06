@@ -156,7 +156,7 @@ __all__ = [
 #: session's rows. Measured (simulated designs of 600 rows: an intercept, three
 #: N(0,1) columns and a P-spline of 7 columns, Poisson, Bernoulli and grouped
 #: softmax, five seeds, each N(0,1) column multiplied in turn by 1e-4 to 1e-2,
-#: fitted by ``reml.fit_at_penalties`` at log penalty 2): every fit whose column's
+#: fitted by ``penalty_search.fit_at_penalties`` at log penalty 2): every fit whose column's
 #: largest absolute value was 3.3e-3 or less ended at the step limit in at least
 #: one case, and every fit at 6.0e-3 or more converged. 1e-2 is three times the
 #: largest that failed.

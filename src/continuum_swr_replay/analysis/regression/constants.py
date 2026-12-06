@@ -139,7 +139,7 @@ AT_BOUNDARY_MARGIN = 0.5
 NULL_SPACE_EDF_TOL = 0.01
 
 # The most rounds of columns made inactive in the refit of a session set aside
-# by the penalty search (the rule is in ``reml.select_penalties``).
+# by the penalty search (the rule is in ``penalty_search.select_penalties``).
 REFIT_MAX_ROUNDS = 5
 
 # A penalty search raises when more than MAX_FAILING_SHARE of the sessions end

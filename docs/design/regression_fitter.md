@@ -13,7 +13,8 @@ is [2026-11-20-regression-convention-and-figure04.md](2026-11-20-regression-conv
 | `constants.py` | every numerical rule below; change a value only there |
 | `likelihoods.py` | the four likelihoods and their derivatives on the linear-predictor scale, as JAX kernels on padded rows |
 | `newton.py` | the penalized Newton fit at fixed penalty strengths: a host loop around a JAX iteration kernel |
-| `reml.py` | the REML score with exact derivatives, pooled over sessions, and the penalty search (the score at a fit, `A^-1` and the edf in JAX) |
+| `reml.py` | the REML score of a fit at given penalties with exact derivatives, pooled over sessions (the score at a fit, `A^-1` and the edf in JAX) |
+| `penalty_search.py` | the search over the penalties shared by the sessions (`select_penalties`, `refine_penalties`): the grid start, Newton on the log penalties, the sessions set aside and their refits (`refit_session`), and the fit at given penalties (`fit_at_penalties`) |
 | `responses.py` | many responses on one shared design (the cells of a recording day), each with its own coefficients and own columns, and REML pooled over the responses |
 | `response_search.py` | the entry of the many-responses choice of penalties (`select_response_penalties`), above `responses.py`, `interleaved.py` and `per_response.py`, whose searches it runs |
 | `pspline.py` | the cubic B-spline basis on fixed, equally spaced knots, its second-order difference penalty and the sum-to-zero constraint |
@@ -678,7 +679,7 @@ final rows) is in `sessions.py`'s docstring.
 
 ## Sessions without a finite maximum
 
-`reml.refit_session` fits a session at given log penalties and, while the fit has no
+`penalty_search.refit_session` fits a session at given log penalties and, while the fit has no
 finite maximum along unpenalized design columns only, makes the columns running away
 inactive and fits again, at most `REFIT_MAX_ROUNDS` rounds; a direction through a penalty
 block, any other status, or the intercept among the columns running away leaves the
@@ -791,7 +792,7 @@ knots even on that axis. In an animal's fit its penalty is chosen by REML:
 start value 6 for a curve) as the loop does at fixed penalties, and when that fit converges
 with nothing left out, searches REML on the unit's rows with every other block held at its
 design value (`held`: the weak penalty of `rew` stays fixed): Newton from the start values
-(`reml.refine_penalties`), and the grid start of `reml.select_penalties` when that does not
+(`penalty_search.refine_penalties`), and the grid start of `penalty_search.select_penalties` when that does not
 converge or ends with a chosen term at a bound; then it fits the unit again at the chosen
 values. The record's `log_penalty` gives each chosen value with `"set": "reml"`,
 `at_boundary`, the search's path and its score, and `edf` its edf; a term whose search did not
@@ -847,10 +848,10 @@ softmax are refused.
 - `select_response_penalties(lik, X, Y, aux, blocks, *, own_block, n_own, held, start,
   response_chunk, row_chunk)` (in `response_search.py`) chooses one log penalty per block by REML pooled over the
   responses, the sum of their Laplace scores, each response with its own coefficients. It
-  is `reml.select_penalties` (from the grid; `start` None) or `reml.refine_penalties`
+  is `penalty_search.select_penalties` (from the grid; `start` None) or `penalty_search.refine_penalties`
   (from `start`, without the grid) with each response a session of design `[X | Z_b]`:
   the screen at the reference point, the grid and the Newton search are the same
-  functions (`reml.grid_start`, `reml.search_log_penalties`, `reml.HeldEvaluator`), and the fits
+  functions (`penalty_search.grid_start`, `penalty_search.search_log_penalties`, `penalty_search.HeldEvaluator`), and the fits
   are in the penalties' eigenbasis, rotated back. `held` holds blocks at given values.
   It returns the log penalties, `at_boundary` (as `PenaltySearch.at_boundary`), the
   pooled score and its gradient, the responses in the choice and those set aside, the
@@ -1052,7 +1053,7 @@ search's optimum with fewer passes over the rows. It is mgcv's `bam` iteration
    the identity), and also the held blocks, a block held at a bound by a gradient
    pointing out of it, and a block whose edf is that of its penalty's null space in every
    kept response (as a converged direction).
-5. Unless `finish=False`: the nested search (`reml.search_log_penalties`) from the iteration's log
+5. Unless `finish=False`: the nested search (`penalty_search.search_log_penalties`) from the iteration's log
    penalties, each response warm-started from its coefficients, to the nested search's
    own stopping rule.
 
@@ -1166,7 +1167,7 @@ times. With the finish the choice equals the nested search's on every response b
 3-event one (log penalties off the null space within 3.4e-6, coefficients within 6e-8 of
 the largest): that response's score has two optima, and from mgcv's start the nested
 search stops in the worse one (score 19.108, every block at 20) while the iteration and
-the finish reach the better one (19.013), as `reml.select_penalties` does from its grid
+the finish reach the better one (19.013), as `penalty_search.select_penalties` does from its grid
 (`test_low_count_responses_return_finite_readings`). The per-response choice is a local
 search from mgcv's start with no grid, so "each response's choice equals
 `select_penalties` on it alone" holds where the score has one optimum.
@@ -1242,7 +1243,7 @@ chosen by its own Laplace REML score alone (`per_response.py`), with `search="ne
    information and score at its coefficients stay on the device between the pass and the
    small-matrix kernel; the step (eigenvalues made positive and floored, the cap) is one
    compiled function over the responses.
-3. The exact search: each response runs `reml.search_log_penalties`'s rules (the same curvature,
+3. The exact search: each response runs `penalty_search.search_log_penalties`'s rules (the same curvature,
    eigenvalue floor, halvings, last step, probes along negative curvature and stopping
    rule) on its own score, the responses side by side. Every round is one batched
    evaluation (each response's Newton fit at its own penalty, then its own score,
@@ -1329,7 +1330,7 @@ reference cases; the walk itself can stop short of the bound, 18.6 to 20, where 
 left is below its tolerance) without the walk's evaluations.
 
 **Checks** (`tests/analysis/regression/test_per_response.py`): each response's choice
-equals `reml.select_penalties` on that response alone (log penalties within 1e-6 off
+equals `penalty_search.select_penalties` on that response alone (log penalties within 1e-6 off
 the null space, the same null-space state, coefficients within 1e-6 of the largest), by
 both searches, with and without an own block, for a masked response (against its
 reduced rows and active columns), and for three responses that differ strongly (a clear
@@ -1726,7 +1727,7 @@ rows are done, before the record, and when one of them raises. The arrays (`X`, 
 `aux`, `active`) are made read-only when the session is made ready: a caller that changes
 the data makes a new `SessionData` with new arrays. A `SessionData` made by
 `dataclasses.replace` (a refit with columns made inactive) is made ready again, and
-`reml.refit_session` releases each such copy when it returns.
+`penalty_search.refit_session` releases each such copy when it returns.
 
 The session made ready keeps its last fit from zero coefficients, with its log
 penalties and the Newton rules it was made under (`NEWTON_DECREMENT_TOL`,
@@ -2002,7 +2003,7 @@ make the count the number of row buckets.
 
 **Importing the fitter imports JAX.** `likelihoods`, `newton` and `reml` import JAX, and
 so every module of the fitter that imports them (`sessions`, `calibration`, `record`,
-`design`, `support`, `collinearity`, `simulation`) and the modules that import those (the
+`design`, `penalty_search`, `support`, `collinearity`, `simulation`) and the modules that import those (the
 rate model's `rate.fit` and `rate.summaries`). `terms`, `folds`,
 `bands`, `contrasts`, `pspline`, `padding` and `constants` do not. Importing `sessions`
 took 1.6 s against 1.1 s before (three runs each, under load, 2026-11-23).
@@ -2043,7 +2044,7 @@ gradient and Hessian (165 to 191 ms).
 
 The fit at fixed penalties in JAX, against the NumPy solver before it, by
 `scripts/checks/time_regression_fitter.py` (its `--child` cases) and two small Bernoulli
-fits of 23 columns through `reml.refit_session` (300 and 1,500 rows, 200 calls each). One
+fits of 23 columns through `penalty_search.refit_session` (300 and 1,500 rows, 200 calls each). One
 thread, each process pinned to one CPU, the code versions run in turn in the same minutes
 (NumPy, JAX before, JAX after each change, then again), on a machine under heavy load
 (1-minute load average 60 to 130 on 96 CPUs, no idle core; 2026-11-23). Each cell is the

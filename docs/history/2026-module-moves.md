@@ -1918,3 +1918,35 @@ body); the bare names are taken (`reads` is a `DesignTerm` property and a common
 |---|---|
 | `regression/terms._coded` | `regression/terms.coded_levels` |
 | `regression/terms._reads` | `regression/terms.columns_read` |
+
+`analysis/regression/reml.py` (2,380 lines) held the REML score of a fit at given penalties and the
+search over the penalties. It is cut in two that import in one order, `reml` then `penalty_search`:
+`reml.py` keeps the penalty algebra, the session made ready, the score with its derivatives and the
+pooled score; the new `penalty_search.py` holds the grid start, the Newton search on the log
+penalties, the screen and the sessions set aside, their refits, the search's records and the
+entries `select_penalties`, `refine_penalties` and `fit_at_penalties`. `fit_at_penalties` and
+`refit_session` sit on both sides (each fits at given penalties, but returns or records the search's
+result) and went to the later side. `response_search.py`, the entry of the many-responses search,
+is not a copy of it: it imports `grid_start`, `HeldEvaluator`, `held_blocks` and
+`search_log_penalties` from `penalty_search`. The one class of `reml` the pinned runs store,
+`PenaltyBlock`, stays, so `runs/stored_objects.MOVED` has no row for this move.
+
+| Old module | New home |
+|---|---|
+| `analysis/regression/reml.py`: `_LOG_2PI`, `FreeDirection`, `_directions`, `PenaltyBlock`, `SessionData`, `RemlScore`, `PooledScore`, `in_null_space`, `check_blocks`, `assemble_penalty`, `penalty_stack`, `summed`, `free_basis`, `log_pseudo_determinant`, `_eigenbasis`, `rotate_by_eigenvectors`, `rotate_both`, `null_dimension`, `coefficient_derivatives`, `block_masks`, `_inverse_and_edf`, `laplace_summary`, `_fixed_penalty_summary`, `_require_factored`, `_laplace_derivatives`, `_profiled_gaussian`, `reml_and_derivatives`, `_PreparedSession`, `_read_only`, `_prepared`, `_score_of`, `ranks`, `_label`, `_check_active`, `positions`, `_embed`, `_session_score`, `_labeled_score`, `_pooled_failure`, `_failure`, `pooled_reml`, `_pooled_reml`, `named_coordinates` | stay |
+| `analysis/regression/reml.py`: `PenaltySearchNotConverged`, `SetAsideSession`, `PenaltySearch`, `PooledFit`, `_Evaluator`, `HeldEvaluator`, `_grid`, `grid_start`, `_free`, `_term_scale`, `_Curvature`, `_try_step`, `search_log_penalties`, `_probe`, `_not_converged`, `at_boundary`, `_screen`, `_unidentified_text`, `RefitEnd`, `SessionRefit`, `ALONG_THE_INTERCEPT`, `_intercepts`, `refit_session`, `_refit_set_aside`, `_pooled_fit`, `by_status`, `held_blocks`, `_screened_search`, `refine_penalties`, `select_penalties`, `fit_at_penalties` | `analysis/regression/penalty_search.py` (new) |
+| `tests/analysis/regression/test_reml.py`: the tests of the search (43) | `tests/analysis/regression/test_penalty_search.py` |
+| `tests/analysis/regression/test_reml.py`: the tests of the score (26) | stay |
+
+The private names of `reml.py` that `penalty_search.py` reads became public (same module, same
+body); a bare name was taken where it is a common local (`label`, `failure`) or another function's
+(`pooled_reml`).
+
+| Old | New |
+|---|---|
+| `regression/reml._label` | `regression/reml.session_label` |
+| `regression/reml._check_active` | `regression/reml.check_active` |
+| `regression/reml._failure` | `regression/reml.session_failure` |
+| `regression/reml._pooled_failure` | `regression/reml.pooled_failure` |
+| `regression/reml._labeled_score` | `regression/reml.labeled_score` |
+| `regression/reml._pooled_reml` | `regression/reml.pooled_reml_at_indices` |

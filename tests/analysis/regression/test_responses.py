@@ -1,6 +1,6 @@
 """Many responses on one shared design: the fit at fixed penalties against one
 Newton fit per response, chunking, and pooled REML over the responses against
-``reml.select_penalties`` with each response as its own session."""
+``penalty_search.select_penalties`` with each response as its own session."""
 
 from __future__ import annotations
 
@@ -27,6 +27,10 @@ from continuum_swr_replay.analysis.regression.newton import (
     NOT_IDENTIFIED,
     penalized_newton,
 )
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    refine_penalties,
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.pspline import (
     PSplineBasis,
     difference_penalty,
@@ -36,8 +40,6 @@ from continuum_swr_replay.analysis.regression.reml import (
     SessionData,
     assemble_penalty,
     free_basis,
-    refine_penalties,
-    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.response_search import (
     select_response_penalties,
@@ -406,7 +408,7 @@ def test_the_pooled_score_and_its_derivatives_are_pooled_reml(rho, free):
 
     pooled = ours()
     sessions = _sessions(X, Y, offset, Z, True)
-    theirs = in_float64(reml._pooled_reml)(
+    theirs = in_float64(reml.pooled_reml_at_indices)(
         Poisson(),
         sessions,
         range(len(sessions)),

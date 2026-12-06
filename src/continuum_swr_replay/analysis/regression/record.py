@@ -22,7 +22,9 @@ from typing import NamedTuple
 from continuum_swr_replay.tables.session_keys import SessionKey, unit_key
 
 from .newton import CONVERGED
-from .reml import RefitEnd
+from .penalty_search import (
+    RefitEnd,
+)
 
 __all__ = [
     "REML_OUTCOMES",
@@ -38,7 +40,7 @@ class NoFit(StrEnum):
     """Why a session has no kept fit (a record's ``no_fit``).
 
     ``NO_ROWS`` and ``NO_EVENTS`` are the loop's; the others are the ways
-    :func:`.reml.refit_session` ends without a fit, its :class:`.reml.RefitEnd`
+    :func:`.penalty_search.refit_session` ends without a fit, its :class:`.penalty_search.RefitEnd`
     but ``CONVERGED``, of the same names and values.
     """
 

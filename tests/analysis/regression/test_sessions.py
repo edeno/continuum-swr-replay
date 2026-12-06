@@ -13,7 +13,7 @@ import pandas as pd
 import pytest
 from scipy.optimize import brentq
 
-from continuum_swr_replay.analysis.regression import reml, runtime
+from continuum_swr_replay.analysis.regression import penalty_search, reml, runtime
 from continuum_swr_replay.analysis.regression import sessions as sessions_module
 from continuum_swr_replay.analysis.regression.constants import LOG_PENALTY_BOUNDS
 from continuum_swr_replay.analysis.regression.design import (
@@ -27,11 +27,13 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    fit_at_penalties,
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.record import NoFit, PenaltySet
 from continuum_swr_replay.analysis.regression.reml import (
     SessionData,
-    fit_at_penalties,
-    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.sessions import (
     NOT_FITTED,
@@ -2318,7 +2320,7 @@ def _clock_sessions(n_sessions: int, seed: int) -> dict:
 
 def test_reml_terms_choose_each_units_penalty_and_hold_the_others() -> None:
     """With ``reml_terms``, each unit's smooth penalty is the one REML
-    chooses on that unit's rows (``reml.select_penalties`` with the weak
+    chooses on that unit's rows (``penalty_search.select_penalties`` with the weak
     slope held), recorded as ``"set": "reml"``; the weak slope keeps its
     fixed value; without ``reml_terms`` the fit is at the design's values."""
     sessions = _clock_sessions(2, seed=5)
@@ -2556,7 +2558,7 @@ def test_a_flat_curve_at_the_upper_bound_keeps_the_warm_start(monkeypatch) -> No
     grid (one call), and the record says why; any other error of the warm
     start is raised, not sent to the grid."""
     from continuum_swr_replay.analysis.regression import sessions as loop
-    from continuum_swr_replay.analysis.regression.reml import (
+    from continuum_swr_replay.analysis.regression.penalty_search import (
         PenaltySearchNotConverged,
     )
 
@@ -3240,7 +3242,7 @@ def test_a_failed_penalty_search_is_refused_naming_its_unit(monkeypatch) -> None
     grid search raising) is a ``UnitFitRefused`` carrying the unit's key."""
 
     def not_converged(*args, **kwargs):
-        raise reml.PenaltySearchNotConverged("forced")
+        raise penalty_search.PenaltySearchNotConverged("forced")
 
     def grid_fails(*args, **kwargs):
         raise ValueError("forced grid failure")

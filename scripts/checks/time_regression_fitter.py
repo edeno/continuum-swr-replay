@@ -6,7 +6,7 @@ Every case calls a public entry of ``continuum_swr_replay.analysis.regression``
 on inputs built from a fixed seed, so the same cases time any fitter behind
 that interface (the NumPy solver today, a JAX one later):
 
-1. ``fit_<family>``: one session at fixed log penalties (``reml.refit_session``):
+1. ``fit_<family>``: one session at fixed log penalties (``penalty_search.refit_session``):
    ``rate`` (37,000 bins of visits, two P-splines of the clocks since arrival
    and until departure, 43 and 33 basis functions, a weakly penalized 0/1
    slope, an offset; 76 columns), ``content`` (400 events of nine candidate
@@ -18,7 +18,7 @@ that interface (the NumPy solver today, a JAX one later):
    one P-spline of the clock since arrival, 43 basis functions over 0 to 20 s).
 3. ``calibration_30``: ``calibration.log_penalty_for_edf`` over the same 30
    sessions, to a median edf of 6 (about 18 passes of the loop).
-4. ``select_cost``: ``reml.select_penalties`` on the case of "Cost" in
+4. ``select_cost``: ``penalty_search.select_penalties`` on the case of "Cost" in
    ``docs/design/regression_fitter.md``: ``--cost-sessions`` sessions (242 by
    default) of 40,000 bins, two smooths, 56 coefficients (4.3 GB of design at
    242 sessions).
@@ -74,10 +74,12 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
-from continuum_swr_replay.analysis.regression.reml import (
-    SessionData,
+from continuum_swr_replay.analysis.regression.penalty_search import (
     refit_session,
     select_penalties,
+)
+from continuum_swr_replay.analysis.regression.reml import (
+    SessionData,
 )
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (

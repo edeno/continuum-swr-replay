@@ -26,11 +26,13 @@ from continuum_swr_replay.analysis.regression.likelihoods import (
     GroupedSoftmax,
     Poisson,
 )
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    fit_at_penalties,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
     SessionData,
-    fit_at_penalties,
 )
 from continuum_swr_replay.analysis.regression.terms import (
     INTERCEPT,

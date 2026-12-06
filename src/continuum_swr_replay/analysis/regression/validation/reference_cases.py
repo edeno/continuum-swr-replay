@@ -15,9 +15,9 @@ groups, one stored file each (:data:`GROUPS`):
   likelihood with one and two smooths at several log penalties, with a smooth
   beside penalized simple terms and as a P-spline of 40 columns (each
   likelihood), and a design not identified beside a penalty block.
-- ``refit``: :func:`.reml.refit_session` on sessions with no finite maximum:
+- ``refit``: :func:`.penalty_search.refit_session` on sessions with no finite maximum:
   columns left out over rounds, along a penalty, along the intercept.
-- ``select``: :func:`.reml.select_penalties` on small sets of sessions, with a
+- ``select``: :func:`.penalty_search.select_penalties` on small sets of sessions, with a
   session set aside and refitted, one left without a fit, one whose fit fails
   at a grid point, a search of six outer steps, and four smooths (the grid of
   one term at a time).
@@ -64,18 +64,20 @@ from continuum_swr_replay.analysis.regression.newton import (
     NewtonFit,
     penalized_newton,
 )
+from continuum_swr_replay.analysis.regression.penalty_search import (
+    PooledFit,
+    SessionRefit,
+    refit_session,
+    select_penalties,
+)
 from continuum_swr_replay.analysis.regression.pspline import PSplineBasis
 from continuum_swr_replay.analysis.regression.reml import (
     PenaltyBlock,
-    PooledFit,
     RemlScore,
     SessionData,
-    SessionRefit,
     assemble_penalty,
     free_basis,
-    refit_session,
     reml_and_derivatives,
-    select_penalties,
 )
 from continuum_swr_replay.analysis.regression.sessions import fit_sessions
 from continuum_swr_replay.analysis.regression.terms import (
