@@ -1136,7 +1136,7 @@ Count the non-local events, and those with no SWR, at other settings of the even
 
 Rebuild the canonical tables, in dependency order.
 
-`Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `sidecar_times`, `written_artifacts`, `fit_roots`, `check_provenance`, `print_plan`, `main`
+`Run`, `select`, `missing_prerequisites`, `run_env`, `schedule`, `print_plan`, `main`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/evidence.py`
 
