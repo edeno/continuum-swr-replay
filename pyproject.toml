@@ -126,11 +126,23 @@ ignore_missing_imports = true
 allow_any_generics = true
 
 # Not clean yet; remove a line when its package passes ``mypy src/``.
-# What is not listed here (the package root, columns, data_types, decoding,
-# parameters, pinned_runs) is checked, and CI fails on a new error in it.
+# What is not listed here (the package root, analysis.event_definition, columns,
+# data_types, decoding, parameters, pinned_runs) is checked, and CI fails on a new error in it.
 [[tool.mypy.overrides]]
 module = [
-    "continuum_swr_replay.analysis.*",
+    "continuum_swr_replay.analysis.behavior.*",
+    "continuum_swr_replay.analysis.constants",
+    "continuum_swr_replay.analysis.decode_quality.*",
+    "continuum_swr_replay.analysis.detection.*",
+    "continuum_swr_replay.analysis.detector_comparison.*",
+    "continuum_swr_replay.analysis.event_evidence.*",
+    "continuum_swr_replay.analysis.event_properties.*",
+    "continuum_swr_replay.analysis.event_tables.*",
+    "continuum_swr_replay.analysis.literature_survey",
+    "continuum_swr_replay.analysis.regression.*",
+    "continuum_swr_replay.analysis.replay_models.*",
+    "continuum_swr_replay.analysis.shared_statistics",
+    "continuum_swr_replay.analysis.validation.*",
     "continuum_swr_replay.data_loaders.*",
     "continuum_swr_replay.intervals",
     "continuum_swr_replay.paths",

@@ -330,14 +330,15 @@ The review of the restriction and held-out tetrode runs before the
 ## Checks
 
 - [ ] **Type checking.** `mypy src/` runs in CI and `make check` and passes: the package
-  root, `columns`, `data_types`, `decoding`, `parameters` and `pinned_runs` are checked, and the
+  root, `analysis/event_definition`, `columns`, `data_types`, `decoding`, `parameters` and `pinned_runs`
+  are checked, and the
   other packages are listed in `[[tool.mypy.overrides]]` (`ignore_errors = true`) in `pyproject.toml`.
   Without the overrides it reports 1,343 errors in 178 of 370 files (2026-12-06), by package:
   `analysis/replay_models` 491, `analysis/regression` 410, `visualization` 127, `analysis/detection` 52,
   `analysis/event_evidence` 42, the modules of `analysis/` itself 37, `analysis/event_tables` 37, `runs` 33,
   `analysis/behavior` 32, `analysis/detector_comparison` 23, `reported` 18, `analysis/event_properties` 18,
-  `tables` 4, `data_loaders` 5, `analysis/decode_quality` 6, `analysis/event_definition` 2, `intervals` 3,
-  `session_cache` 2, `paths` 1. The small ones are mostly `no-any-return` from numpy and pandas calls
+  `tables` 4, `data_loaders` 5, `analysis/decode_quality` 6, `intervals` 3,
+  `session_cache` 2, `paths` 1 (and `analysis/event_definition` 2, fixed and checked since 2026-12-07). The small ones are mostly `no-any-return` from numpy and pandas calls
   and `json`/`pickle` loads, which need a decision on the return types, not a bare annotation.
   Fix a package, then remove its line from the overrides.
   *When:* as a separate cleanup, package by package.

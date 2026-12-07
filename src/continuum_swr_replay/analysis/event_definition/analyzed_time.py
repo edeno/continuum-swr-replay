@@ -1036,7 +1036,8 @@ def analyzed_bins(frame: pd.DataFrame) -> NDArray[np.bool_]:
             f"{IN_EXCLUDED_TIME_COLUMN!r} must be boolean, not {column.dtype}: "
             "read every frame through analyzed_time.read_dot_with_swr_source"
         )
-    return ~column.to_numpy()
+    analyzed: NDArray[np.bool_] = ~column.to_numpy()
+    return analyzed
 
 
 def immobile_analyzed_bins(
@@ -1067,7 +1068,8 @@ def immobile_analyzed_bins(
     ValueError, TypeError
         As :func:`analyzed_bins`.
     """
-    return (frame["head_speed"].to_numpy() < speed_threshold) & analyzed_bins(frame)
+    immobile: NDArray[np.bool_] = frame["head_speed"].to_numpy() < speed_threshold
+    return immobile & analyzed_bins(frame)
 
 
 def rest_bins(frame: pd.DataFrame, in_visit: NDArray[np.bool_]) -> NDArray[np.bool_]:

@@ -82,8 +82,8 @@ builders called from a wheel still compute every value.
   cores with `taskset`, and set `JAX_PLATFORMS=cpu` where the GPU build is
   installed.
 - **mypy** runs in CI and in `make check` (not in pre-commit) as `mypy src/`. It
-  checks the packages that pass today: the package root, `columns`, `data_types`,
-  `decoding`, `parameters` and `pinned_runs`. The others are listed in
+  checks the packages that pass today: the package root, `analysis/event_definition`,
+  `columns`, `data_types`, `decoding`, `parameters` and `pinned_runs`. The others are listed in
   `[[tool.mypy.overrides]]` of `pyproject.toml` with `ignore_errors = true`. A package
   joins the checked set when `mypy src/` with its line removed reports no error; remove
   the line in the same change. `TODO.md` lists what is left, by package.
