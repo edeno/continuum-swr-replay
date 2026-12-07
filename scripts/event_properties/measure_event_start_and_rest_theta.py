@@ -38,9 +38,12 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
 from continuum_swr_replay.analysis.event_definition import analyzed_time
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -93,7 +96,9 @@ def measure_epoch(job: tuple[str, str, pd.DataFrame, int]) -> pd.DataFrame:
     )
     env = pd.read_pickle(paths.environment)
     in_visit = in_analyzed_visit_time(
-        dot.index.to_numpy(), *well_visit_times(identifier)
+        dot.index.to_numpy(),
+        *well_visit_times(identifier),
+        exclusions=active_epoch_exclusions(identifier),
     )
     rng = np.random.default_rng([SEED, zlib.crc32(identifier.encode())])
     try:
@@ -157,7 +162,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),
                 },
-                "subset": ANALYZED_SUBSET,
+                "subset": analyzed_subset(),
                 "session_cache": session_cache_record(identifiers),
                 "visit_context_counts": {
                     label: int(n)

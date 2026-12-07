@@ -35,6 +35,9 @@ from continuum_swr_replay.analysis.constants import REMOTE_CM
 from continuum_swr_replay.analysis.detection.nonlocal_events import (
     validate_dot_event_contract,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
 )
@@ -347,6 +350,8 @@ def in_analyzed_subset(
     metrics: pd.DataFrame,
     event_ids: Sequence[int],
     visits: Mapping[str, tuple[np.ndarray, np.ndarray]],
+    *,
+    active_exclusions: Sequence[str] | None = None,
 ) -> np.ndarray:
     """Which scored windows the analyses read.
 
@@ -368,6 +373,9 @@ def in_analyzed_subset(
     visits : Mapping
         Each epoch's id to its visits' ``(arrival_times, departure_times)``
         (``behavior.covariates.visit_intervals.well_visit_times``).
+    active_exclusions : sequence of str, optional
+        The active analysis exclusions (``analysis_exclusions.active_reasons``;
+        None: the default set): a quiet window starting in one is not read.
 
     Returns
     -------
@@ -391,6 +399,8 @@ def in_analyzed_subset(
     rows = np.flatnonzero(~is_event)
     for epoch_id, at in baseline.groupby("epoch_id").indices.items():
         keep[rows[at]] = in_analyzed_visit_time(
-            baseline["start_time"].to_numpy(dtype=float)[at], *visits[epoch_id]
+            baseline["start_time"].to_numpy(dtype=float)[at],
+            *visits[epoch_id],
+            exclusions=active_epoch_exclusions(epoch_id, active_exclusions),
         )
     return keep

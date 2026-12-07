@@ -22,23 +22,27 @@ past events of its visit, of the kind and of the other kind, up to
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 import pyarrow as pa
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
     count_visit_context,
     select_visit_context_uncapped,
 )
+from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     within_visit_time_cap,
 )
 from continuum_swr_replay.analysis.replay_models.series_form import RATE_BIN_S
 from continuum_swr_replay.parameters import NON_LOCAL_DEAD_TIME_S, NON_LOCAL_MIN_GAP_S
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .series_form import outcome_columns
 from .visit_covariates import attach_visit_covariates, visit_covariates
@@ -68,6 +72,10 @@ __all__ = [
 #: The reason :func:`not_at_risk_starts` gives an event of the default set
 #: that starts after the cap on the time since its visit's first poke-in.
 AFTER_VISIT_TIME_CAP = "after_visit_time_cap"
+
+#: The reason :func:`not_at_risk_starts` gives an event of the default set that
+#: carries an active analysis exclusion (``analysis_exclusions``).
+IN_ANALYSIS_EXCLUSION = "in_analysis_exclusion"
 
 #: The bin's at-risk seconds, the Poisson offset's column.
 EXPOSURE = "exposure"
@@ -267,6 +275,7 @@ def cohort_rows(
     dead_time_s: float = NON_LOCAL_DEAD_TIME_S,
     min_gap_s: float = NON_LOCAL_MIN_GAP_S,
     visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
 ) -> CohortRows:
     """One session's rows of one kind, by the cohort step (module docstring).
 
@@ -299,6 +308,13 @@ def cohort_rows(
         ``time_since_visit_start_s``): the outcome columns, the history and
         the visit covariates are made before, so an event after the cap
         stays in every history and no visit's place in the session changes.
+    active_exclusions : sequence of str, optional
+        The analysis exclusions whose bins leave the cohort, after the cap
+        (``analysis_exclusions.active_reasons``; None: the default set, the
+        run's ``VisitRateSettings.analysis_exclusions``): a bin whose
+        ``[bin_start_s, bin_end_s]`` touches an active reason's interval.
+        Applied only while a run of them is pinned; then ``counts`` also holds
+        ``bins_in_analysis_exclusion`` and ``events_in_analysis_exclusion``.
 
     Returns
     -------
@@ -369,6 +385,13 @@ def cohort_rows(
     )
     counts |= bins_and_events(selected.loc[capped], "after_visit_time_cap")
     selected = selected.loc[~capped].reset_index(drop=True)
+    # the analysis exclusions, after the cap, while a run of them is pinned
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is not None:
+        excluded_bins = _in_active_exclusion(
+            selected, "bin_start_s", "bin_end_s", active_exclusions
+        )
+        counts |= bins_and_events(selected.loc[excluded_bins], "in_analysis_exclusion")
+        selected = selected.loc[~excluded_bins].reset_index(drop=True)
     counts |= bins_and_events(selected, "selected")
     # bins whose at-risk time is in two pieces: history read at the first
     counts["bins_selected_split_at_risk"] = int(selected["split_at_risk"].sum())
@@ -383,6 +406,7 @@ def not_at_risk_starts(
     kind: str,
     excluded_intervals: pd.DataFrame | None = None,
     visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """The event starts of a kind that the rate design does not count, with
     the design's reason: those with no at-risk time before them
@@ -391,8 +415,11 @@ def not_at_risk_starts(
     start after the cap on the time since their visit's first poke-in
     (``visit_time_cap_s``, as :func:`cohort_rows` takes it; reason
     :data:`AFTER_VISIT_TIME_CAP`; an event listed for the first reason keeps
-    it). The content series leaves out the same events, so that both
-    families analyze the same events.
+    it), and, while an analysis-exclusion run is pinned, those whose
+    ``analysis_exclusions`` label names an active reason (``active_exclusions``,
+    as :func:`cohort_rows` takes it; reason :data:`IN_ANALYSIS_EXCLUSION`). The
+    content series leaves out the same events, so that both families analyze
+    the same events.
 
     Returns
     -------
@@ -426,14 +453,65 @@ def not_at_risk_starts(
     default = default["event_start_s"].to_numpy(dtype=float)
     near = np.abs(start[:, None] - default[None, :]) <= TIME_TOLERANCE_S
     late = default[capped & ~near.any(axis=0)]
+    labeled = np.empty(0, dtype=float)
+    if pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is not None:
+        analysis_exclusions.require_labels_when_pinned(events, "the events")
+        kind_events = select_visit_context_uncapped(
+            events[events["is_swr"] == EVENT_KINDS[kind]]
+        )
+        active = analysis_exclusions.carries_active(
+            kind_events[analysis_exclusions.LABEL_COLUMN], active_exclusions
+        )
+        labeled = kind_events["event_start_s"].to_numpy(dtype=float)[active]
+        listed = np.concatenate([start, late])
+        labeled = labeled[
+            ~(np.abs(labeled[:, None] - listed[None, :]) <= TIME_TOLERANCE_S).any(
+                axis=1
+            )
+        ]
     return pd.DataFrame(
         {
-            "event_start_s": np.concatenate([start, late]),
+            "event_start_s": np.concatenate([start, late, labeled]),
             "reason": np.concatenate(
-                [reason, np.full(late.size, AFTER_VISIT_TIME_CAP, dtype=object)]
+                [
+                    reason,
+                    np.full(late.size, AFTER_VISIT_TIME_CAP, dtype=object),
+                    np.full(labeled.size, IN_ANALYSIS_EXCLUSION, dtype=object),
+                ]
             ),
             "in_default_set": np.concatenate(
-                [near.any(axis=1), np.ones(late.size, dtype=bool)]
+                [
+                    near.any(axis=1),
+                    np.ones(late.size, dtype=bool),
+                    np.ones(labeled.size, dtype=bool),
+                ]
             ),
         }
+    )
+
+
+def _in_active_exclusion(
+    table: pd.DataFrame,
+    start_column: str,
+    end_column: str,
+    active_exclusions: Sequence[str] | None,
+) -> np.ndarray:
+    """True for each row whose window touches an active analysis exclusion of
+    its epoch (``analysis_exclusions.exclusion_labels``)."""
+    if table.empty:
+        return np.zeros(0, dtype=bool)
+    epochs = event_epoch_ids(table)
+    exclusions = {
+        epoch_id: analysis_exclusions.epoch_exclusions(epoch_id)
+        for epoch_id in pd.unique(epochs)
+    }
+    labels = analysis_exclusions.with_exclusion_labels(
+        table[[*SESSION_COLUMNS, start_column, end_column]],
+        start_column,
+        end_column,
+        exclusions,
+        epochs,
+    )[analysis_exclusions.LABEL_COLUMN]
+    return np.asarray(
+        analysis_exclusions.carries_active(labels, active_exclusions), dtype=bool
     )

@@ -16,7 +16,9 @@ Immobility and excluded time are separate rules (``immobility``,
 
 Inside a visit, a time is analyzed only up to the cap on the time since the
 visit's first poke-in (``analysis.constants.VISIT_TIME_CAP_S``):
-:func:`within_visit_time_cap` is the one statement of that rule.
+:func:`within_visit_time_cap` is the one statement of that rule. A time inside
+an active analysis exclusion is not analyzed either
+(``analysis_exclusions.ActiveExclusions``, a required keyword of every caller).
 """
 
 from __future__ import annotations
@@ -24,6 +26,9 @@ from __future__ import annotations
 import numpy as np
 
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 
 __all__ = [
     "analyzed_visit_index",
@@ -107,12 +112,14 @@ def in_analyzed_visit_time(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     cap_s: float | None = VISIT_TIME_CAP_S,
+    *,
+    exclusions: ActiveExclusions,
 ) -> np.ndarray:
     """True where a time is analyzed visit time: inside a well visit
-    (``arrival <= t < departure``) and no later than the cap after that
-    visit's first poke-in (:func:`within_visit_time_cap`). The one time mask
-    of a quantity summed over the visits (seconds, time bins, SWRs by their
-    first sample, per-bin scores).
+    (``arrival <= t < departure``), no later than the cap after that visit's
+    first poke-in (:func:`within_visit_time_cap`), and in no active analysis
+    exclusion. The one time mask of a quantity summed over the visits
+    (seconds, time bins, SWRs by their first sample, per-bin scores).
 
     Parameters
     ----------
@@ -122,12 +129,21 @@ def in_analyzed_visit_time(
         As :func:`well_visit_index`.
     cap_s : float or None
         The cap (s); None: no cap (a sensitivity check only).
+    exclusions : ActiveExclusions
+        The epoch's analysis exclusions and the active reasons
+        (``analysis_exclusions.active_epoch_exclusions``), or
+        ``analysis_exclusions.NO_EXCLUSIONS`` on purpose.
 
     Returns
     -------
     np.ndarray of bool, shape (n_times,)
     """
-    return analyzed_visit_index(times, arrival_times, departure_times, cap_s) >= 0
+    return (
+        analyzed_visit_index(
+            times, arrival_times, departure_times, cap_s, exclusions=exclusions
+        )
+        >= 0
+    )
 
 
 def analyzed_visit_index(
@@ -135,11 +151,13 @@ def analyzed_visit_index(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     cap_s: float | None = VISIT_TIME_CAP_S,
+    *,
+    exclusions: ActiveExclusions,
 ) -> np.ndarray:
     """The visit each analyzed time lies in (:func:`well_visit_index`), -1
-    where the time is not analyzed visit time (outside every visit, or later
-    than the cap after its visit's first poke-in;
-    :func:`in_analyzed_visit_time`).
+    where the time is not analyzed visit time (outside every visit, later
+    than the cap after its visit's first poke-in, or in an active analysis
+    exclusion; :func:`in_analyzed_visit_time`).
 
     Returns
     -------
@@ -147,6 +165,7 @@ def analyzed_visit_index(
     """
     times = np.asarray(times, dtype=float)
     visit = well_visit_index(times, arrival_times, departure_times)
+    visit = np.where(exclusions.mask(times), -1, visit).astype(np.int64)
     if cap_s is None:
         return visit
     inside = visit >= 0

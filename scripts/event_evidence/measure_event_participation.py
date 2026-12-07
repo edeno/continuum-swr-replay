@@ -50,13 +50,16 @@ import pandas as pd
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
     read_dot_with_swr_source,
     read_swr_table,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import (
     event_epoch_ids,
@@ -148,7 +151,11 @@ def epoch_table(
     s, e = event_bins(
         time, events["event_start_s"].to_numpy(), events["event_end_s"].to_numpy()
     )
-    visit_index = analyzed_visit_index(time, *well_visit_times(epoch_id))
+    visit_index = analyzed_visit_index(
+        time,
+        *well_visit_times(epoch_id),
+        exclusions=active_epoch_exclusions(epoch_id),
+    )
     seed = (SEED, epoch_id)
     controls = pt.control_windows(s, e, local_rest, visit_index, seed=seed)
     anywhere = pt.windows_in_local_rest_anywhere(s, e, local_rest, seed=seed)
@@ -228,7 +235,7 @@ def main(argv: list[str] | None = None) -> None:
             "seed": SEED,
             "local_threshold": DEFAULT_NON_LOCAL_THRESHOLD,
             "margin_s": pt.MARGIN_S,
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "control_rule": pt.CONTROL_RULE,
         },
         "inputs": {

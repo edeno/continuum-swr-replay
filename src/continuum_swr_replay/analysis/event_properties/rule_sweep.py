@@ -38,6 +38,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     with_swr_source,
 )
@@ -48,7 +51,9 @@ from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     detect_nonlocal_events,
     nonlocal_probability,
 )
-from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
+from continuum_swr_replay.analysis.event_definition.swr_source import (
+    event_epoch_ids,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
 )
@@ -134,7 +139,11 @@ def detect_classified_events(
 
 
 def epoch_sweep_counts(
-    raw: pd.DataFrame, arrival: np.ndarray, departure: np.ndarray
+    raw: pd.DataFrame,
+    arrival: np.ndarray,
+    departure: np.ndarray,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's events that start inside a well visit, and those with no
     SWR, at each swept setting.
@@ -145,6 +154,8 @@ def epoch_sweep_counts(
         The epoch's decode frame as stored.
     arrival, departure : ndarray
         The epoch's well visits (first poke-in, final poke-out).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -160,7 +171,12 @@ def epoch_sweep_counts(
     ) -> pd.DataFrame:
         events = detect_classified_events(raw, probability_threshold, minimum_samples)
         return events[
-            in_analyzed_visit_time(events["event_start"].to_numpy(), arrival, departure)
+            in_analyzed_visit_time(
+                events["event_start"].to_numpy(),
+                arrival,
+                departure,
+                exclusions=exclusions,
+            )
         ]
 
     rule_events = events_in_visits(

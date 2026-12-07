@@ -4,6 +4,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_properties import rule_sweep as sweep
 
 
@@ -48,7 +51,9 @@ def test_epoch_counts_detect_again_at_each_setting_and_count_those_in_a_visit(
         sweep, "kay_criterion", lambda z, first, last: np.arange(8) * 0.5
     )
     raw = pd.DataFrame({"SWR_zscore": 0.0}, index=np.arange(0, 60, 0.002))
-    counts = sweep.epoch_sweep_counts(raw, np.array([0.0]), np.array([10.0]))
+    counts = sweep.epoch_sweep_counts(
+        raw, np.array([0.0]), np.array([10.0]), exclusions=NO_EXCLUSIONS
+    )
     assert len(calls) == len(set(calls)) == 6 + 5  # the rule detected once
     by_value = counts.set_index(["setting", "value"])
     assert by_value.loc[("probability_threshold", 0.5), "n_events"] == 5

@@ -289,16 +289,20 @@ def active_epoch_exclusions(
 
 
 def require_labels_when_pinned(table: pd.DataFrame, what: str) -> None:
-    """Refuse a table without :data:`LABEL_COLUMN` while a run is pinned.
+    """Refuse a table without :data:`LABEL_COLUMN` while a run is pinned, and
+    one whose labels the rule does not write.
 
     With ``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN`` None a table without the
     column passes and reads as "no row labeled", so nothing changes; with a run
-    pinned the column is required, and a table built before is refused.
+    pinned the column is required, and a table built before is refused. Where
+    the column is present, every label is ``""`` or reasons of :data:`REASONS`
+    joined in their order.
 
     Raises
     ------
     ValueError
-        Naming the pin, when a run is pinned and the table has no labels.
+        Naming the pin, when a run is pinned and the table has no labels; or
+        naming the malformed labels.
     """
     run = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
     if run is not None and LABEL_COLUMN not in table.columns:
@@ -307,6 +311,19 @@ def require_labels_when_pinned(table: pd.DataFrame, what: str) -> None:
             f"pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is {run!r}: rebuild the "
             "canonical tables (one atomic set) with the run pinned"
         )
+    if LABEL_COLUMN not in table.columns:
+        return
+    order = {reason: k for k, reason in enumerate(REASONS)}
+    bad = []
+    for label in pd.unique(table[LABEL_COLUMN]):
+        if not isinstance(label, str):
+            bad.append(label)
+            continue
+        ranks = [order.get(part, -1) for part in label.split(LABEL_SEPARATOR) if label]
+        if -1 in ranks or ranks != sorted(set(ranks)):
+            bad.append(label)
+    if bad:
+        raise ValueError(f"{what} has malformed {LABEL_COLUMN} labels {bad[:5]}")
 
 
 def analysis_only_run_dir() -> Path | None:

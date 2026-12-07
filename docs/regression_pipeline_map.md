@@ -152,7 +152,7 @@ Canonical per-non-local-event classification table.
 
 Which events and stops an analysis is about.
 
-`events_in_stops`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
+`events_in_stops`, `analyzed_subset`, `subset_staleness`, `time_mask_staleness`, `output_staleness`, `select_visit_context_uncapped`, `select_analyzed_events`, `select_visit_context`, `count_visit_context`, `select_events_in`, `check_visit_context_starts`
 
 ### `src/continuum_swr_replay/analysis/event_definition/decode_masks.py`
 
@@ -1346,6 +1346,12 @@ The skeleton the per-epoch counts runners share.
 
 `run`
 
+### `src/continuum_swr_replay/analysis/event_tables/exclusion_labels.py`
+
+The analysis-exclusion labels of the event, event x arm, event x patch and stop tables (``event_definition.analysis_exclusions``).
+
+`exclusion_label_columns`, `attach_exclusion_labels`, `require_exclusion_labels`
+
 ### `src/continuum_swr_replay/analysis/event_tables/table_runner.py`
 
 The runner parts the table drivers share.
@@ -1710,7 +1716,7 @@ The held-out comparison of a series' models: one harness for every family.
 
 The form both behavior model series share: the rate series (``rate.models``) and the content series (``content.models``).
 
-`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
+`arrival_n_basis`, `VisitRateSettings`, `optional_seconds`, `exclusion_reasons`, `TermDefinition`, `clock_basis`, `clock_smooth`, `count_smooth`, `value_smooth`, `lag_functional`, `drift_smooth`, `value_cells`, `with_given_penalties`, `BaseSeriesModel`, `joint_terms`, `series_models`, `variant`, `term_curve_names`, `curve_terms`, `state_index`, `clock_cells`, `observed_cells`, `even_cells`, `clock_grid`, `drift_grid`, `drift_cells`, `cell_index`, `grid_cells`, `quantile_cells`, `category_cells`, `outcome_columns`, `no_value`, `no_value_reason`, `fit_not_kept`, `term_left_out`, `coefficient_left_out`, `unit_columns`, `pooled_units`, `unit_keys`, `model_settings`, `resolve_animal_fit`
 
 ### `src/continuum_swr_replay/analysis/replay_models/series_io.py`
 
@@ -1734,7 +1740,7 @@ The one reader of a model series run (rate, content and mPFC): the figures (Figu
 
 The runner of the model series (rate, content and mPFC): the plan of a run, the families, and the stages every family shares.
 
-`Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`
+`Response`, `require_response_allowed`, `models_of`, `Family`, `animal_truth`, `no_dependency`, `heldout_parents`, `lazy`, `stage_scripts`, `fit_statuses`, `Plan`, `plan_settings`, `run_folder`, `write_plan`, `read_plan`, `require_code`, `pieces`, `summarize_checks`, `write_parquet`, `input_hashes`, `check_inputs`, `provenance`, `planned_sources`, `completeness`, `gathered`, `run_stage`, `manifest`, `heldout_tag`, `tag_models`, `tag_penalties`, `tag_folds`, `write_tag_models`, `read_tag_models`, `plan_parser`, `make_plan`, `run_admin`, `add_heldout_arguments`, `heldout_settings`, `heldout_full_fit_pieces`, `heldout_full_fit_path`, `heldout_full_fit_piece`, `heldout_full_fits`, `heldout_piece`, `heldout_units_read`, `heldout_summary_piece`, `require_planned_models`, `start_stage`, `require_collinearity_allowed`, `fit_piece`, `write_tables`, `write_cohort`, `read_piece`, `write_summaries`, `summarize_piece`, `checks_piece`, `checks_summary_piece`, `command_parser`, `stage_main`
 
 ### `src/continuum_swr_replay/analysis/replay_models/stored_designs.py`
 

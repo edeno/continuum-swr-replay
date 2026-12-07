@@ -21,6 +21,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     immobile_analyzed_bins,
 )
@@ -48,6 +51,8 @@ def no_spike_periods(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     threshold: float = DEFAULT_NON_LOCAL_THRESHOLD,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's No-Spike periods (the module's rule).
 
@@ -60,6 +65,8 @@ def no_spike_periods(
         The epoch's well visits (``visit_intervals.well_visit_times``).
     threshold : float, optional
         The probability a period stays strictly above.
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -79,7 +86,10 @@ def no_spike_periods(
     )
     keep = ~excluded.reindex(periods["non_local_event"]).to_numpy(dtype=bool)
     keep &= in_analyzed_visit_time(
-        periods["start_time"].to_numpy(dtype=float), arrival_times, departure_times
+        periods["start_time"].to_numpy(dtype=float),
+        arrival_times,
+        departure_times,
+        exclusions=exclusions,
     )
     return periods.loc[keep, ["start_time", "end_time", "duration"]].reset_index(
         drop=True
@@ -92,6 +102,8 @@ def level_outside_periods(
     arrival_times: np.ndarray,
     departure_times: np.ndarray,
     column: str,
+    *,
+    exclusions: ActiveExclusions,
 ) -> float:
     """The median of ``column`` over one epoch's immobile analyzed time inside a
     well visit, outside its No-Spike periods: the level the signal holds when
@@ -107,6 +119,8 @@ def level_outside_periods(
     arrival_times, departure_times : np.ndarray
         The epoch's well visits.
     column : str
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -116,7 +130,9 @@ def level_outside_periods(
     time = frame.index.to_numpy(dtype=float)
     chosen = (
         immobile_analyzed_bins(frame)
-        & in_analyzed_visit_time(time, arrival_times, departure_times)
+        & in_analyzed_visit_time(
+            time, arrival_times, departure_times, exclusions=exclusions
+        )
         & ~interval_mask(time, periods)
     )
     values = frame[column].to_numpy(dtype=float)[chosen]

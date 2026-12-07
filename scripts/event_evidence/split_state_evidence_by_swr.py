@@ -51,11 +51,14 @@ import pandas as pd
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_dot_with_swr_source,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_source_name
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
@@ -100,7 +103,10 @@ def label_epoch(run_dir: Path, epoch_id: str, decode_dir: Path) -> pd.DataFrame:
     try:
         labeled = split_non_local_by_swr(windows, frame["SWR_event"].to_numpy() > 0)
         return mark_bouts_in_well_visits(
-            labeled, frame.index.to_numpy(dtype=float), *well_visit_times(epoch_id)
+            labeled,
+            frame.index.to_numpy(dtype=float),
+            *well_visit_times(epoch_id),
+            exclusions=active_epoch_exclusions(epoch_id),
         )
     except ValueError as exc:
         raise ValueError(f"{epoch_id}: {exc}") from exc
@@ -132,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "swr_source": swr_source_name(),
             "decode_dir": str(decode_dir),
             "epochs": epochs,
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(epochs),
             "bouts": json_ready(counts.to_dict(orient="records")),
         },

@@ -6,6 +6,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.no_spike_periods import (
     level_outside_periods,
     no_spike_periods,
@@ -50,7 +53,7 @@ def _frame() -> tuple[pd.DataFrame, np.ndarray, np.ndarray]:
 
 def test_a_period_is_the_event_rule_on_the_no_spike_state_in_a_visit():
     frame, arrival, departure = _frame()
-    periods = no_spike_periods(frame, arrival, departure)
+    periods = no_spike_periods(frame, arrival, departure, exclusions=NO_EXCLUSIONS)
     assert len(periods) == 1
     assert periods.loc[0, "start_time"] == pytest.approx(10 * STEP)
     assert periods.loc[0, "end_time"] == pytest.approx(19 * STEP)
@@ -61,7 +64,7 @@ def test_a_period_is_the_event_rule_on_the_no_spike_state_in_a_visit():
 def test_the_threshold_is_strictly_above():
     frame, arrival, departure = _frame()
     frame.loc[frame.index[10:20], "No-Spike_prob"] = 0.8
-    assert no_spike_periods(frame, arrival, departure).empty
+    assert no_spike_periods(frame, arrival, departure, exclusions=NO_EXCLUSIONS).empty
 
 
 def test_the_level_outside_periods_is_over_immobile_analyzed_time_in_a_visit():
@@ -69,18 +72,25 @@ def test_the_level_outside_periods_is_over_immobile_analyzed_time_in_a_visit():
     runs that are not periods; samples after the visit, in excluded time or
     moving do not count."""
     frame, arrival, departure = _frame()
-    periods = no_spike_periods(frame, arrival, departure)
+    periods = no_spike_periods(frame, arrival, departure, exclusions=NO_EXCLUSIONS)
     # inside the visit (150 samples), outside the period (10) and the excluded
     # and moving samples (2): 138 samples, of which 5 + 9 + 9 are 5, the rest 1
-    level = level_outside_periods(frame, periods, arrival, departure, "MUA_zscore")
+    level = level_outside_periods(
+        frame, periods, arrival, departure, "MUA_zscore", exclusions=NO_EXCLUSIONS
+    )
     assert level == pytest.approx(1.0)
     frame["MUA_zscore"] = np.where(frame.index < 0.3, 2.0, 9.0)
     assert level_outside_periods(
-        frame, periods, arrival, departure, "MUA_zscore"
+        frame, periods, arrival, departure, "MUA_zscore", exclusions=NO_EXCLUSIONS
     ) == pytest.approx(2.0)
 
 
 def test_a_frame_without_a_column_is_refused():
     frame, arrival, departure = _frame()
     with pytest.raises(ValueError, match="in_excluded_time"):
-        no_spike_periods(frame.drop(columns="in_excluded_time"), arrival, departure)
+        no_spike_periods(
+            frame.drop(columns="in_excluded_time"),
+            arrival,
+            departure,
+            exclusions=NO_EXCLUSIONS,
+        )

@@ -56,6 +56,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.replay_models import series_comparison as sc
 from continuum_swr_replay.analysis.replay_models.series_form import (
     SETTING_TYPES,
@@ -543,6 +544,20 @@ class Plan:
 
     def session_keys(self, animal: str) -> list[tuple[str, str, str]]:
         return [tuple(key) for key in self.sessions[animal]]
+
+
+def plan_settings(args: argparse.Namespace, names: Sequence[str]) -> dict:
+    """A plan's settings from its command line: each of the family's settings,
+    except ``analysis_exclusions`` at its default (None) while no run of them is
+    pinned, so that a plan made then is the plan made before the setting
+    existed (``VisitRateSettings.analysis_exclusions``)."""
+    settings = {name: getattr(args, name) for name in names}
+    if (
+        settings.get("analysis_exclusions", ()) is None
+        and pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN is None
+    ):
+        del settings["analysis_exclusions"]
+    return settings
 
 
 def run_folder(
@@ -1174,7 +1189,7 @@ def make_plan(
         kinds=list(args.kinds),
         models=list(args.models),
         fit_bys=[f for f in FIT_BYS if f in args.fit_by],
-        settings={name: getattr(args, name) for name in FAMILIES[family].settings},
+        settings=plan_settings(args, FAMILIES[family].settings),
         seed=args.seed
         if args.seed is not None
         else (args.response.seed if args.response.simulated else 0),

@@ -9,6 +9,9 @@ import pytest
 from continuum_swr_replay.analysis.behavior.covariates.context import (
     behavioral_location_from_port_experiences,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_well_visit,
     well_visit_index,
@@ -95,14 +98,20 @@ def test_the_analyzed_visit_time_stops_at_the_cap():
     arrivals, departures = np.array([0.0, 200.0]), np.array([100.0, 230.0])
     times = np.array([-1.0, 0.0, 59.9, 60.0, 60.1, 99.0, 150.0, 210.0, 230.0])
     np.testing.assert_array_equal(
-        in_analyzed_visit_time(times, arrivals, departures, 60.0),
+        in_analyzed_visit_time(
+            times, arrivals, departures, 60.0, exclusions=NO_EXCLUSIONS
+        ),
         [False, True, True, True, False, False, False, True, False],
     )
     np.testing.assert_array_equal(
-        analyzed_visit_index(times, arrivals, departures, 60.0),
+        analyzed_visit_index(
+            times, arrivals, departures, 60.0, exclusions=NO_EXCLUSIONS
+        ),
         [-1, 0, 0, 0, -1, -1, -1, 1, -1],
     )
     np.testing.assert_array_equal(
-        in_analyzed_visit_time(times, arrivals, departures, None),
+        in_analyzed_visit_time(
+            times, arrivals, departures, None, exclusions=NO_EXCLUSIONS
+        ),
         in_well_visit(times, arrivals, departures),
     )

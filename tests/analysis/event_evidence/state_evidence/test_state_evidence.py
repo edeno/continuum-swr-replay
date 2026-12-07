@@ -21,6 +21,9 @@ from non_local_detector.likelihoods.clusterless_kde import (
 from scipy.stats import t as student_t
 from scipy.stats import ttest_1samp
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    NO_EXCLUSIONS,
+)
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     CALIBRATION_METRICS,
     ENCODING_LABELS,
@@ -1441,7 +1444,9 @@ def test_calibration_windows_in_well_visits_keep_the_immobile_ones_that_start_in
             "start_time": [1.0, 5.0, 9.0, 5.0, 5.0],
         }
     )
-    kept = calibration_windows_in_well_visits(windows, np.array([4.0]), np.array([9.0]))
+    kept = calibration_windows_in_well_visits(
+        windows, np.array([4.0]), np.array([9.0]), exclusions=NO_EXCLUSIONS
+    )
     assert kept.index.tolist() == [1]
 
 

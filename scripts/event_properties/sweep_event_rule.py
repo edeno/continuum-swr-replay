@@ -41,12 +41,15 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     read_swr_table,
     read_verified_dot,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     select_analyzed_events,
 )
 from continuum_swr_replay.analysis.event_properties.rule_sweep import (
@@ -84,7 +87,11 @@ def _epoch(job: tuple[str, str]) -> pd.DataFrame:
     identifier, expected_sha256 = job
     raw = read_verified_dot(inventory_run.decode_path(identifier), expected_sha256)
     animal, day, epoch = (raw[c].iloc[0] for c in ("animal", "day", "epoch"))
-    counts = epoch_sweep_counts(raw, *well_visit_times(identifier))
+    counts = epoch_sweep_counts(
+        raw,
+        *well_visit_times(identifier),
+        exclusions=active_epoch_exclusions(identifier),
+    )
     counts.insert(0, "epoch", str(epoch))
     counts.insert(0, "session_date", int(day))
     counts.insert(0, "animal", str(animal))
@@ -125,7 +132,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "produced_by": produced_by(__file__),
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(identifiers),
             "inputs": {
                 "event_table": {

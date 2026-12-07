@@ -35,6 +35,9 @@ import numpy as np
 import pandas as pd
 from numpy.typing import NDArray
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    ActiveExclusions,
+)
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
 )
@@ -104,6 +107,8 @@ def bin_facts(
     spike_times: Sequence[NDArray],
     visits: tuple[NDArray, NDArray],
     swr_observed: NDArray,
+    *,
+    exclusions: ActiveExclusions,
 ) -> pd.DataFrame:
     """One epoch's per-bin facts: each decode bin's spikes, well-visit flag and
     SWR-observed flag.
@@ -121,6 +126,8 @@ def bin_facts(
     swr_observed : np.ndarray of bool, shape (n_time,)
         Whether SWR detection was observed at each bin (the decode frame's
         ``swr_observed``, read through the SWR source).
+    exclusions : ActiveExclusions
+        The epoch's active analysis exclusions (``well_visits.in_analyzed_visit_time``).
 
     Returns
     -------
@@ -143,7 +150,9 @@ def bin_facts(
         {
             "time": time,
             "n_spikes": counts.astype(np.int32),
-            "in_well_visit": in_analyzed_visit_time(time, *visits),
+            "in_well_visit": in_analyzed_visit_time(
+                time, *visits, exclusions=exclusions
+            ),
             "swr_observed": swr_observed,
         }
     )

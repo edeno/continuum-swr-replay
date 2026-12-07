@@ -12,6 +12,10 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     nonlocal_probability,
 )
+from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
+    attach_exclusion_labels,
+    exclusion_label_columns,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.intervals import interval_mask
 from continuum_swr_replay.parameters import (
@@ -151,7 +155,7 @@ def build_stop_table(
         speed_col="head_speed",
         speed_threshold=DEFAULT_IMMOBILITY_THRESHOLD_CM_PER_SEC,
     )
-    column_order = list(STOP_TABLE_BUILD_COLUMNS)
+    column_order = [*STOP_TABLE_BUILD_COLUMNS, *exclusion_label_columns()]
     if bout_starts.size == 0:
         return pd.DataFrame(columns=column_order)
 
@@ -299,6 +303,8 @@ def build_stop_table(
         animal, day, epoch, per_bout["stop_idx"].to_numpy()
     )
 
+    # The analysis exclusions over the stop's window, while a run is pinned.
+    per_bout = attach_exclusion_labels(per_bout, "stop_start", "stop_end")
     return stamp_covariate_schema(per_bout[column_order], table="stop")
 
 

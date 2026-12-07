@@ -60,9 +60,12 @@ from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
 )
 from continuum_swr_replay.analysis.detector_comparison import inventory_run
 from continuum_swr_replay.analysis.event_definition import analyzed_time, swr_source
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -127,7 +130,11 @@ def epoch_gamma(
         pd.read_pickle(inventory_run.decode_path(identifier))
     )
     grid_time, _ = inventory_run.speed_trace(dot)
-    in_visit = in_analyzed_visit_time(grid_time, *well_visit_times(identifier))
+    in_visit = in_analyzed_visit_time(
+        grid_time,
+        *well_visit_times(identifier),
+        exclusions=active_epoch_exclusions(identifier),
+    )
     columns, reference, on_grid = epoch_gamma_measures(
         lfp,
         lfp_time,
@@ -227,7 +234,7 @@ def _run(
         path.exists()
         and per_bin_path.exists()
         and _written_from(ref_path)
-        == (event_table_sha256, ANALYZED_SUBSET, cache_sha256)
+        == (event_table_sha256, analyzed_subset(), cache_sha256)
         and not overwrite
     ):
         return identifier, {"status": "ok", "reused": True}
@@ -242,7 +249,7 @@ def _run(
     write_parquet_atomically(table, path)
     write_parquet_atomically(per_bin, per_bin_path)
     reference["event_table_sha256"] = event_table_sha256
-    reference["subset"] = ANALYZED_SUBSET
+    reference["subset"] = analyzed_subset()
     reference["session_cache_sha256"] = cache_sha256
     write_json(ref_path, reference, default=float, final_newline=True)
     return identifier, {"status": "ok", "wall_clock_s": time.perf_counter() - started}
@@ -321,7 +328,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "commit": described_commit(),
             "swr_run": pinned_runs.SWR_INVENTORY_RUN,
             "event_table": {"path": str(event_table), "sha256": event_table_sha256},
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(
                 identifier
                 for identifier, result in epochs.items()

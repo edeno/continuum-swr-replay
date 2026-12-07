@@ -562,6 +562,9 @@ def _canonical(value: object) -> object:
         return tuple(
             (f.name, _canonical(getattr(value, f.name)))
             for f in dataclasses.fields(value)
+            # the analysis exclusions at their default leave the id as it was
+            # before the setting existed (``VisitRateSettings``)
+            if not (f.name == "analysis_exclusions" and getattr(value, f.name) is None)
         )
     if isinstance(value, Mapping):
         items = [(_canonical(k), _canonical(v)) for k, v in value.items()]

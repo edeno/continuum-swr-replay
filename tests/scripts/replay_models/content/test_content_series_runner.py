@@ -57,7 +57,7 @@ def tables() -> tuple[vt.ContentTables, Callable]:
     ), partial(_bins, event_arms, experiences)
 
 
-def _not_at_risk(event_arms, key, kind, cap=None) -> pd.DataFrame:
+def _not_at_risk(event_arms, key, kind, cap=None, exclusions=None) -> pd.DataFrame:
     """A stand-in for the rate design's list (these sessions have no stops):
     the first No SWR event of the first session, on a stop's first sample."""
     listed = pd.DataFrame({"event_start_s": [], "reason": [], "in_default_set": []})

@@ -49,6 +49,9 @@ from pathlib import Path
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     SWR_OBSERVED_COLUMN,
 )
@@ -106,6 +109,7 @@ def run_epoch(
         epoch.loaded["spike_times"],
         visits,
         epoch.frame[SWR_OBSERVED_COLUMN].to_numpy(dtype=bool),
+        exclusions=active_epoch_exclusions(epoch_id),
     )
     n_spikes = int(table["n_spikes"].sum())
     restriction_record = record_path(

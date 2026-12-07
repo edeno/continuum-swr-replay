@@ -27,6 +27,7 @@ from continuum_swr_replay.analysis.behavior.design_constants import (
     REWARD_HISTORY_N_LAGS,
 )
 from continuum_swr_replay.analysis.constants import VISIT_TIME_CAP_S
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     check_visit_time_cap,
 )
@@ -61,6 +62,7 @@ from .visit_covariates import SINCE_PATCH_SWITCH, SINCE_RULE_CHANGE
 from .visit_covariates import TRIAL as _VISIT_INDEX
 
 __all__ = [
+    "exclusion_reasons",
     "ARRIVAL",
     "arrival_n_basis",
     "AXIS_CONSTANT_S",
@@ -378,6 +380,14 @@ class VisitRateSettings:
         (60 s). The two sensitivity checks of the cap set both: a cap of 20 s
         with a range of 20 s, and no cap with a range of 20 s (the series
         before the cap: the rows past 20 s clamped onto its end).
+    analysis_exclusions : tuple of str or None
+        The analysis exclusions whose rows and bins leave the cohort
+        (``analysis_exclusions.active_reasons``): None, the default set
+        (``DEFAULT_ACTIVE_REASONS``, every approved reason); ``()``, no new
+        rule applied. They apply only while a run of them is pinned
+        (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``). On the command line:
+        ``--analysis-exclusions default``, ``none`` or a comma-separated list
+        (:func:`exclusion_reasons`).
     """
 
     weak_prior_sd: float = WEAK_PRIOR_SD
@@ -388,11 +398,18 @@ class VisitRateSettings:
     start_log_penalties: Mapping[str, float] | None = None
     visit_time_cap_s: float | None = VISIT_TIME_CAP_S
     arrival_range_s: float = CLOCK_BASES[ARRIVAL][1]
+    analysis_exclusions: tuple[str, ...] | None = None
 
     def __post_init__(self) -> None:
         if not (np.isfinite(self.weak_prior_sd) and self.weak_prior_sd > 0):
             raise ValueError(f"weak_prior_sd must be positive: {self.weak_prior_sd}")
         check_visit_time_cap(self.visit_time_cap_s)
+        if self.analysis_exclusions is not None:
+            object.__setattr__(
+                self,
+                "analysis_exclusions",
+                analysis_exclusions.active_reasons(self.analysis_exclusions),
+            )
         for name in ("axis_constant_s", "history_axis_constant_s", "arrival_range_s"):
             value = getattr(self, name)
             if not (np.isfinite(value) and value > 0):
@@ -417,6 +434,9 @@ class VisitRateSettings:
         ValueError
             Naming the settings the stored copy lacks.
         """
+        # written before the analysis exclusions existed: no run of them was
+        # pinned, so the default set applied none (the value None)
+        state = {"analysis_exclusions": None, **state}
         missing = sorted({f.name for f in fields(self)} - set(state))
         if missing:
             raise ValueError(
@@ -448,10 +468,31 @@ def optional_seconds(text: str) -> float | None:
     return None if text.strip().lower() == "none" else float(text)
 
 
+def exclusion_reasons(text: str) -> tuple[str, ...] | None:
+    """The analysis exclusions on the command line
+    (``VisitRateSettings.analysis_exclusions``): ``default`` (None, the default
+    set), ``none`` (no new rule) or reasons joined by commas.
+
+    Raises
+    ------
+    ValueError
+        If a reason is not one of ``analysis_exclusions.REASONS``.
+    """
+    words = text.strip().lower()
+    if words == "default":
+        return None
+    if words == "none":
+        return ()
+    return analysis_exclusions.active_reasons(
+        part.strip() for part in words.split(",") if part.strip()
+    )
+
+
 #: How a plan's command line reads a setting that is not a plain number
 #: (``series_runner.plan_parser``), by its field of :class:`VisitRateSettings`.
-SETTING_TYPES: dict[str, Callable[[str], float | None]] = {
+SETTING_TYPES: dict[str, Callable[[str], object]] = {
     "visit_time_cap_s": optional_seconds,
+    "analysis_exclusions": exclusion_reasons,
 }
 
 

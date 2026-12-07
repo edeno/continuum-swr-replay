@@ -32,7 +32,7 @@ from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -194,7 +194,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                     "path": str(event_table),
                     "sha256": sha256_file(event_table),
                 },
-                "subset": ANALYZED_SUBSET,
+                "subset": analyzed_subset(),
                 "visit_context_counts": {
                     label: int(n)
                     for label, n in count_visit_context(table)["n"].items()

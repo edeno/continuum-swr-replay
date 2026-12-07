@@ -96,3 +96,57 @@ def test_every_allowed_module_exists():
     for allowed in ALLOWED.values():
         for relative in allowed:
             assert (REPO / relative).is_file(), relative
+
+
+#: The per-sample selections, whose ``exclusions`` keyword every caller passes.
+PER_SAMPLE = frozenset({"in_analyzed_visit_time", "analyzed_visit_index"})
+
+#: The mPFC series' modules, owned by another session: listed for it, not checked.
+MPFC = (
+    "src/continuum_swr_replay/analysis/replay_models/mpfc/",
+    "scripts/replay_models/mpfc/",
+)
+
+
+def _calls_without_exclusions(path: Path) -> list[int]:
+    """The lines of ``path`` that call a per-sample selection without
+    ``exclusions=``."""
+    lines = []
+    for node in ast.walk(ast.parse(path.read_text(), filename=str(path))):
+        if not isinstance(node, ast.Call):
+            continue
+        func = node.func
+        name = func.attr if isinstance(func, ast.Attribute) else getattr(func, "id", "")
+        if name in PER_SAMPLE and "exclusions" not in {k.arg for k in node.keywords}:
+            lines.append(node.lineno)
+    return lines
+
+
+def test_every_per_sample_selection_names_its_analysis_exclusions():
+    """Analysis exclusions (``analysis_exclusions``, the lead's decision of
+    2026-12-07): in-visit seconds, bins and samples leave out the active
+    reasons, so every caller of the per-sample selection says which, by
+    ``exclusions=`` (``analysis_exclusions.active_epoch_exclusions`` of the
+    epoch, or ``NO_EXCLUSIONS`` on purpose)."""
+    offenders = {}
+    for root in ("src", "scripts"):
+        for path in sorted((REPO / root).rglob("*.py")):
+            relative = path.relative_to(REPO).as_posix()
+            if relative.startswith(MPFC):
+                continue
+            if lines := _calls_without_exclusions(path):
+                offenders[relative] = lines
+    assert not offenders, (
+        "these call in_analyzed_visit_time or analyzed_visit_index without "
+        f"exclusions=: {offenders}"
+    )
+
+
+def test_the_exclusions_rule_finds_a_call_without_them(tmp_path):
+    path = tmp_path / "x.py"
+    path.write_text(
+        "from w import in_analyzed_visit_time as f, analyzed_visit_index\n"
+        "analyzed_visit_index(t, a, d)\n"
+        "w.in_analyzed_visit_time(t, a, d, exclusions=e)\n"
+    )
+    assert _calls_without_exclusions(path) == [2]

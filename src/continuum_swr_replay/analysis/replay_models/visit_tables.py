@@ -259,11 +259,12 @@ def session_not_at_risk(
     key: tuple,
     kind: str,
     visit_time_cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """A session's event starts of ``kind`` that the rate design does not
     count (``visit_cohort.not_at_risk_starts`` on the rate series' tables of the
     session, as its cohort step reads them, with the run's cap on the time
-    since arrival)."""
+    since arrival and its analysis exclusions)."""
     stops, events, experiences, excluded = tables.session(key)
     return vc.not_at_risk_starts(
         stops,
@@ -272,6 +273,7 @@ def session_not_at_risk(
         kind=kind,
         excluded_intervals=excluded,
         visit_time_cap_s=visit_time_cap_s,
+        active_exclusions=active_exclusions,
     )
 
 

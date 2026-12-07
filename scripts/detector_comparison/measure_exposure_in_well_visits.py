@@ -45,7 +45,7 @@ from continuum_swr_replay.analysis.detector_comparison.nonlocal_comparison impor
 from continuum_swr_replay.analysis.detector_comparison.schema import STATE_SPACE
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.paths import (
     EXPOSURE_IN_VISITS_DIR,
@@ -138,7 +138,7 @@ def main(argv: Sequence[str] | None = None) -> None:
             "commit": described_commit(),
             "event_features_run": args.event_features_run,
             "inventory_run": inventory,
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(table["epoch_id"]),
             "n_epochs": len(table),
             "epochs": table["epoch_id"].tolist(),

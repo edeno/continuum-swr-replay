@@ -65,7 +65,7 @@ from continuum_swr_replay.analysis.detector_comparison.schema import (
 from continuum_swr_replay.analysis.event_definition import analyzed_time
 from continuum_swr_replay.analysis.event_definition.analyzed_time import read_swr_table
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
     count_visit_context,
     select_analyzed_events,
 )
@@ -385,7 +385,7 @@ def run_analyze(args: argparse.Namespace) -> None:
     manifest = {
         "produced_by": produced_by(__file__),
         "commit": described_commit(),
-        "subset": ANALYZED_SUBSET,
+        "subset": analyzed_subset(),
         "inputs": record["inputs"],
         "checks": record["checks"],
         "settings": {

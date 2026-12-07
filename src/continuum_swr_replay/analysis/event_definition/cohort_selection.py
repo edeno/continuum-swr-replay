@@ -37,11 +37,13 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.constants import (
     STARTS_IN_WELL_VISIT,
     VISIT_CONTEXTS,
     VISIT_TIME_CAP_S,
 )
+from continuum_swr_replay.analysis.event_definition import analysis_exclusions
 from continuum_swr_replay.analysis.event_definition.swr_source import event_epoch_ids
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_well_visit,
@@ -146,7 +148,28 @@ ANALYZED_SUBSET = (
     "counts when its first sample is inside)"
 )
 """What an output made over the analyses' one subset records as its ``subset``
-(in its manifest), so a reader can refuse or mark pending one made otherwise."""
+(in its manifest) while no analysis-exclusion run is pinned, so a reader can
+refuse or mark pending one made otherwise; :func:`analyzed_subset` is the text
+for the active analysis exclusions of a pinned run."""
+
+
+def analyzed_subset(active_exclusions: Sequence[str] | None = None) -> str:
+    """What an output made over the analyses' subset records as its ``subset``.
+
+    :data:`ANALYZED_SUBSET`, and, while an analysis-exclusion run is pinned
+    (``pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN``), the active reasons it leaves
+    out (``analysis_exclusions.active_reasons`` of ``active_exclusions``; None:
+    the default set), so an output records what it excluded.
+    """
+    run = pinned_runs.ANALYSIS_ONLY_INTERVALS_RUN
+    if run is None:
+        return ANALYZED_SUBSET
+    active = analysis_exclusions.active_reasons(active_exclusions)
+    named = ", ".join(active) if active else "none"
+    return (
+        f"{ANALYZED_SUBSET}; leaving out the rows and time that carry an active "
+        f"analysis exclusion of run {run} ({named})"
+    )
 
 
 def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
@@ -164,7 +187,7 @@ def subset_staleness(manifest: Mapping[str, Any], what: str) -> str | None:
     what : str
         The output, for the note.
     """
-    if manifest.get("subset") != ANALYZED_SUBSET:
+    if manifest.get("subset") != analyzed_subset():
         return (
             f"{what} was not made over the analyzed events and time (those that "
             "start inside a well visit, no later than the cap after its first "
@@ -310,6 +333,7 @@ def select_analyzed_events(
     contexts: str | Sequence[str] = STARTS_IN_WELL_VISIT,
     *,
     cap_s: float | None = VISIT_TIME_CAP_S,
+    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """The analyzed rows of a table: those whose ``visit_context`` is one of
     ``contexts`` and that start no later than the cap after their visit's
@@ -330,6 +354,13 @@ def select_analyzed_events(
         start inside a visit; a row of another label is not capped.
     cap_s : float or None
         The cap (s); None: no cap (a sensitivity check only).
+    active_exclusions : sequence of str, optional
+        The analysis exclusions that leave the selection
+        (``analysis_exclusions.active_reasons``); None: the default set
+        (``DEFAULT_ACTIVE_REASONS``), ``()``: no new rule. A row whose
+        ``analysis_exclusions`` label names an active reason is left out. A
+        table without labels passes only while no run is pinned
+        (``analysis_exclusions.require_labels_when_pinned``).
 
     Returns
     -------
@@ -341,9 +372,17 @@ def select_analyzed_events(
     ValueError
         As :func:`select_visit_context_uncapped`, if the table has no
         ``time_since_visit_start_s``, or a row that starts inside a visit has
-        none.
+        none; if a run is pinned and the table has no labels.
     """
+    analysis_exclusions.require_labels_when_pinned(table, "the table to select from")
     labeled = select_visit_context_uncapped(table, contexts)
+    if analysis_exclusions.LABEL_COLUMN in labeled.columns:
+        excluded = analysis_exclusions.carries_active(
+            labeled[analysis_exclusions.LABEL_COLUMN], active_exclusions
+        )
+        labeled = labeled.loc[~excluded].reset_index(drop=True)
+    else:
+        analysis_exclusions.active_reasons(active_exclusions)
     if cap_s is None:
         return labeled
     require_columns(labeled, [_SINCE_ARRIVAL], "the table to select from")

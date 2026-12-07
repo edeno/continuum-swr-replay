@@ -63,7 +63,7 @@ from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals_by_session,
 )
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.replay_models.rate import models as rate_models
 from continuum_swr_replay.analysis.replay_models.rate.visit_covariate_gate import (
@@ -180,7 +180,7 @@ def main(argv: Sequence[str] | None = None) -> None:
     terms, pairs, gate_counts = gate_tables(visits)
     extra = json_ready(
         {
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "analyzed_visits": (
                 "the well visits with an in-visit bin of visit_timebins (no events "
                 "read) kept by select_analyzed_events, in the analyzed epochs of "

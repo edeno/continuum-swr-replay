@@ -14,6 +14,10 @@ from continuum_swr_replay.analysis.event_definition.classified_table import (
 from continuum_swr_replay.analysis.event_definition.nonlocal_event_rule import (
     event_strict_overlap_keys,
 )
+from continuum_swr_replay.analysis.event_tables.exclusion_labels import (
+    attach_exclusion_labels,
+    exclusion_label_columns,
+)
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.data_loaders.constants import (
     ALL_ARMS,
@@ -757,7 +761,7 @@ def build_event_table(
 
     # Empty-output short-circuit — return a correctly-typed empty frame
     # so downstream concat does not blow up on column mismatch.
-    column_order = list(EVENT_TABLE_BUILD_COLUMNS)
+    column_order = [*EVENT_TABLE_BUILD_COLUMNS, *exclusion_label_columns()]
     if len(nl) == 0:
         return stamp_covariate_schema(pd.DataFrame(columns=column_order), table="event")
 
@@ -800,6 +804,9 @@ def build_event_table(
     per_event = _attach_stop_ids(per_event, session_key, bout_starts, bout_ends)
 
     per_event = _attach_visit_clocks(per_event, port_experiences, bout_ends)
+
+    # The analysis exclusions over the event's window, while a run is pinned.
+    per_event = attach_exclusion_labels(per_event, "event_start_s", "event_end_s")
 
     return stamp_covariate_schema(per_event[column_order], table="event")
 

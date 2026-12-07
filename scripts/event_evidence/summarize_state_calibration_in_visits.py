@@ -39,8 +39,11 @@ from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.analysis.behavior.covariates.visit_intervals import (
     well_visit_times,
 )
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.cohort_selection import (
-    ANALYZED_SUBSET,
+    analyzed_subset,
 )
 from continuum_swr_replay.analysis.event_evidence.state_evidence import (
     IN_VISIT_CALIBRATION_METRICS,
@@ -86,7 +89,11 @@ def epoch_windows(run_dir: Path, epoch_id: str) -> tuple[pd.DataFrame, dict[str,
     windows = pd.read_parquet(
         run_dir / "per_epoch" / f"{epoch_id}_windows.parquet", columns=COLUMNS
     )
-    kept = calibration_windows_in_well_visits(windows, *well_visit_times(epoch_id))
+    kept = calibration_windows_in_well_visits(
+        windows,
+        *well_visit_times(epoch_id),
+        exclusions=active_epoch_exclusions(epoch_id),
+    )
     n_immobile = int(
         ((windows["kind"] == "calib") & (windows["regime"] == "immobile")).sum()
     )
@@ -133,7 +140,7 @@ def main(argv: Sequence[str] | None = None) -> None:
                 "path": str(run_dir),
                 "manifest_sha256": sha256_file(run_dir / "manifest.json"),
             },
-            "subset": ANALYZED_SUBSET,
+            "subset": analyzed_subset(),
             "session_cache": session_cache_record(epochs),
             "n_epochs": len(epochs),
             "windows": "immobile calibration windows whose first sample is inside "

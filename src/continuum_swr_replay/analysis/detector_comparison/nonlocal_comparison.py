@@ -26,7 +26,7 @@ an event's state shares are the shares of its rows in each state, and in none
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -56,6 +56,9 @@ from continuum_swr_replay.analysis.detector_comparison.schema import (
     STATE_SPACE,
     native_event_keys,
     typed_table,
+)
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
 )
 from continuum_swr_replay.analysis.event_definition.well_visits import (
     in_analyzed_visit_time,
@@ -110,7 +113,12 @@ _EVENT_KEYS = ["animal", "day", "epoch", "detector", "event_key"]
 Visits = tuple[np.ndarray, np.ndarray]
 
 
-def visit_starts(run_dir: Path, visits: Mapping[str, Visits]) -> pd.DataFrame:
+def visit_starts(
+    run_dir: Path,
+    visits: Mapping[str, Visits],
+    *,
+    active_exclusions: Sequence[str] | None = None,
+) -> pd.DataFrame:
     """Whether each compared event of the run starts inside a well visit.
 
     Parameters
@@ -120,6 +128,10 @@ def visit_starts(run_dir: Path, visits: Mapping[str, Visits]) -> pd.DataFrame:
         manifest marks ``ok`` give each event's ``event_start_s``.
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
+    active_exclusions : sequence of str, optional
+        The active analysis exclusions (``analysis_exclusions.active_reasons``;
+        None: the default set): an event starting in one is not in a visit's
+        analyzed time.
 
     Returns
     -------
@@ -144,7 +156,9 @@ def visit_starts(run_dir: Path, visits: Mapping[str, Visits]) -> pd.DataFrame:
     ):
         table = pd.read_parquet(path, columns=[*_EVENT_KEYS, "event_start_s"])
         starts = in_analyzed_visit_time(
-            table["event_start_s"].to_numpy(dtype=np.float64), *visits[identifier]
+            table["event_start_s"].to_numpy(dtype=np.float64),
+            *visits[identifier],
+            exclusions=active_epoch_exclusions(identifier, active_exclusions),
         )
         tables.append(table[_EVENT_KEYS].assign(starts_in_well_visit=starts))
     return pd.concat(tables, ignore_index=True)
@@ -647,7 +661,11 @@ def _selected(table: pd.DataFrame, event_ids: Iterable[object]) -> np.ndarray:
 
 
 def left_out_epoch_seconds(
-    run_dir: Path, event_ids: Iterable[object], visits: Mapping[str, Visits]
+    run_dir: Path,
+    event_ids: Iterable[object],
+    visits: Mapping[str, Visits],
+    *,
+    active_exclusions: Sequence[str] | None = None,
 ) -> pd.DataFrame:
     """Seconds of the selected non-local events' time outside each other
     inventory, in each of the run's ``ok`` epochs.
@@ -668,6 +686,8 @@ def left_out_epoch_seconds(
         The selected non-local events' ``event_id``.
     visits : Mapping
         Each ok epoch's id to its visits' ``(arrival_times, departure_times)``.
+    active_exclusions : sequence of str, optional
+        As :func:`visit_starts`.
 
     Returns
     -------
@@ -707,7 +727,9 @@ def left_out_epoch_seconds(
         kay = table[table["detector"] == "kay"]
         kay = kay[
             in_analyzed_visit_time(
-                kay["event_start_s"].to_numpy(dtype=np.float64), *visits[identifier]
+                kay["event_start_s"].to_numpy(dtype=np.float64),
+                *visits[identifier],
+                exclusions=active_epoch_exclusions(identifier, active_exclusions),
             )
         ]
         row = dict(table[list(SESSION_COLUMNS_DAY)].iloc[0])

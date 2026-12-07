@@ -10,6 +10,9 @@ import numpy as np
 import pandas as pd
 import xarray as xr
 
+from continuum_swr_replay.analysis.event_definition.analysis_exclusions import (
+    active_epoch_exclusions,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     excluded_intervals,
 )
@@ -566,7 +569,12 @@ def epoch_trigger_windows(
         ``n_no_spike_periods``: the periods.
     """
     rows = [event_start_windows(frame, event_types, TRIGGERED_SIGNALS, window_sec)]
-    periods = no_spike_periods(frame, arrival_times, departure_times)
+    exclusions = active_epoch_exclusions(
+        swr_epoch_id_of_session(*frame[["animal", "day", "epoch"]].iloc[0])
+    )
+    periods = no_spike_periods(
+        frame, arrival_times, departure_times, exclusions=exclusions
+    )
     if not periods.empty:
         session = frame[["animal", "day", "epoch"]].iloc[0]
         windows = get_signal_windows(
@@ -587,7 +595,12 @@ def epoch_trigger_windows(
     record = {
         "n_events": frame_event_counts(event_types),
         "no_spike_level": level_outside_periods(
-            frame, periods, arrival_times, departure_times, NO_SPIKE_SIGNAL
+            frame,
+            periods,
+            arrival_times,
+            departure_times,
+            NO_SPIKE_SIGNAL,
+            exclusions=exclusions,
         ),
         "n_no_spike_periods": len(periods),
     }
