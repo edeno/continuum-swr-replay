@@ -329,12 +329,18 @@ The review of the restriction and held-out tetrode runs before the
 
 ## Checks
 
-- [ ] **Type checking.** `mypy src/` reported 1,305 errors in 158 of 321 files
-  on 2026-12-05, most of them in `analysis/replay_models` (627) and `analysis/regression` (405);
-  `data_loaders`, `tables`, `decoding`, `analysis/decode_quality` and `analysis/event_definition` have 10 or fewer
-  each. The configuration in `pyproject.toml` (`disallow_untyped_defs`) asks for more than the code meets. Fix the
-  nearly clean packages and check those in CI with per-package overrides, then the rest.
-  *When:* as a separate cleanup, before mypy is relied on.
+- [ ] **Type checking.** `mypy src/` runs in CI and `make check` and passes: the package
+  root, `columns`, `data_types`, `decoding`, `parameters` and `pinned_runs` are checked, and the
+  other packages are listed in `[[tool.mypy.overrides]]` (`ignore_errors = true`) in `pyproject.toml`.
+  Without the overrides it reports 1,343 errors in 178 of 370 files (2026-12-06), by package:
+  `analysis/replay_models` 491, `analysis/regression` 410, `visualization` 127, `analysis/detection` 52,
+  `analysis/event_evidence` 42, the modules of `analysis/` itself 37, `analysis/event_tables` 37, `runs` 33,
+  `analysis/behavior` 32, `analysis/detector_comparison` 23, `reported` 18, `analysis/event_properties` 18,
+  `tables` 4, `data_loaders` 5, `analysis/decode_quality` 6, `analysis/event_definition` 2, `intervals` 3,
+  `session_cache` 2, `paths` 1. The small ones are mostly `no-any-return` from numpy and pandas calls
+  and `json`/`pickle` loads, which need a decision on the return types, not a bare annotation.
+  Fix a package, then remove its line from the overrides.
+  *When:* as a separate cleanup, package by package.
 
 ## Regression fitter
 

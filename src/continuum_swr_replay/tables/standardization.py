@@ -20,7 +20,8 @@ and its scientific support are auditable; re-applying it reproduces the `_z` exa
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+import os
+from collections.abc import Iterable, Sequence
 from typing import Any
 
 import numpy as np
@@ -33,7 +34,7 @@ Reference = dict[str, dict[str, Any]]
 
 def attach_standardized(
     df: pd.DataFrame,
-    cols,
+    cols: Iterable[str],
     reference: Reference | None = None,
     *,
     support_mask: Sequence[bool] | np.ndarray | pd.Series | None = None,
@@ -188,7 +189,7 @@ def attach_standardized(
 
 def assert_standardized_present(
     df: pd.DataFrame,
-    cols,
+    cols: Iterable[str],
     *,
     support_mask: Sequence[bool] | np.ndarray | pd.Series | None = None,
 ) -> None:
@@ -314,7 +315,9 @@ def assert_standardized_matches_reference(
         )
 
 
-def save_reference(reference: Reference | dict[str, Reference], path) -> None:
+def save_reference(
+    reference: Reference | dict[str, Reference], path: str | os.PathLike[str]
+) -> None:
     """Write a standardization reference to JSON (sorted, stable).
 
     Accepts either a flat :data:`Reference` (``{column: moments}``, the
@@ -325,7 +328,7 @@ def save_reference(reference: Reference | dict[str, Reference], path) -> None:
         json.dump(reference, f, indent=2, sort_keys=True)
 
 
-def load_reference(path) -> Reference | dict[str, Reference]:
+def load_reference(path: str | os.PathLike[str]) -> Reference | dict[str, Reference]:
     """Read a standardization reference written by :func:`save_reference`.
 
     The payload shape follows the file: a flat :data:`Reference` from a

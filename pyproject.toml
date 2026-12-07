@@ -125,6 +125,23 @@ ignore_missing_imports = true
 # Scientific code often uses dynamic types appropriately
 allow_any_generics = true
 
+# Not clean yet; remove a line when its package passes ``mypy src/``.
+# What is not listed here (the package root, columns, data_types, decoding,
+# parameters, pinned_runs) is checked, and CI fails on a new error in it.
+[[tool.mypy.overrides]]
+module = [
+    "continuum_swr_replay.analysis.*",
+    "continuum_swr_replay.data_loaders.*",
+    "continuum_swr_replay.intervals",
+    "continuum_swr_replay.paths",
+    "continuum_swr_replay.reported.*",
+    "continuum_swr_replay.runs.*",
+    "continuum_swr_replay.session_cache",
+    "continuum_swr_replay.tables.*",
+    "continuum_swr_replay.visualization.*",
+]
+ignore_errors = true
+
 [tool.pytest.ini_options]
 # ``testpaths = ["tests"]`` already keeps collection out of ``src/``;
 # the previous ``collect_ignore_glob`` entry triggered a
