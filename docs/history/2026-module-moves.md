@@ -2515,3 +2515,17 @@ Figure 2's panel tests that called a drawing directly moved to `tests/visualizat
 draw the whole figure stay with the scripts. The event tables the event tests shared through other
 test files are in `tests/support/_event_property_tables.py` and `_figure03_tables.py`, and the figure
 tests' `conftest.py` imports the one `paper_style` fixture (`tests/support/_paper_style.py`).
+
+## Figure 7's script, second pass (2026-12-06)
+
+`generate_figure07.py` keeps its docstring, its layout constants, `generate_figure`, `read_run`,
+`read_inputs` and `Inputs`, `save`, the parser and `main`. The legend, the gallery and the examples
+table moved with their bodies unchanged. `save` follows the other thin scripts: it makes the record, then
+`save_checked` checks, saves the figure and writes the record, and the gallery is written after. Branch
+`mpfc-figure07-thin2`.
+
+| Old | New |
+|---|---|
+| `generate_figure07._stack_height`, `_example_axes`, `draw_legend`, `ROW_HEIGHTS`, `STACK_GAP`, `EXAMPLE_GAP`, `LEFT`, `RIGHT`, `TOP_IN`, `BOTTOM_IN` | `visualization/mpfc_series_panels.py` (`stack_height`, `example_axes` lose their underscore; the gallery uses them too) |
+| `generate_figure07.gallery_pages`, `_example_title`, `WIDTH`, `TITLE_IN`; the drawing part of `save_gallery` | `visualization/mpfc_example_gallery.py` (new: `gallery_pages`, `example_title`, `save_gallery_pages`) |
+| the table part of `generate_figure07.save_gallery` | `analysis/replay_models/mpfc/example_cells.mark_in_figure` |

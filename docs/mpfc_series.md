@@ -907,7 +907,7 @@ tables `example_table`, `ripple_table`, `strong_table`, their candidates, the si
 `ExampleSelection` that also writes its part of the provenance's details); the response calls are
 `io.responding_cells_of`, as the summary's `responding_cells`. Every panel is drawn by a function of `visualization/mpfc_series_panels.py`
 (`draw_example` for each column of a, `draw_images`, `draw_similarity`, `draw_population_panel`, `draw_shares`,
-`draw_heldout` and `draw_dependence` for b to h), which reads no file. Panels (the script's docstring has the details):
+`draw_heldout` and `draw_dependence` for b to h; `example_axes` for a's columns, `draw_legend` for the kinds' legend), which reads no file. The gallery of candidates (`--gallery-dir`) is drawn by `visualization/mpfc_example_gallery.py` and its table of the candidates, each marked whether the figure draws it, is `example_cells.mark_in_figure`. Panels (the script's docstring has the details):
 
 | Panel | What it reads |
 | --- | --- |

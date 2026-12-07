@@ -1470,7 +1470,7 @@ One mPFC cell's spikes around the events of a set, event by event: what Figure 7
 
 Which mPFC cells Figure 7 shows, by a stated rule (the draft, ``scripts/figures/generate_figure07.py``): the example cells of panel a and the gallery of candidates, and the order of the cells in the images of panel b.
 
-`cell_patterns`, `candidates`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`, `pattern_order`, `cell_event_counts`, `example_table`, `ripple_table`, `strong_table`, `ExampleSelection`, `select_examples`
+`cell_patterns`, `candidates`, `image_order`, `ripple_patterns`, `ripple_candidates`, `ripple_pattern_counts`, `response_strength`, `strong_eligibility`, `strong_groups`, `strong_columns`, `strong_examples`, `pattern_order`, `cell_event_counts`, `example_table`, `ripple_table`, `strong_table`, `ExampleSelection`, `mark_in_figure`, `select_examples`
 
 ### `src/continuum_swr_replay/analysis/replay_models/mpfc/family.py`
 

@@ -26,6 +26,7 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
+from continuum_swr_replay.visualization import mpfc_example_gallery as meg
 from continuum_swr_replay.visualization import mpfc_series_panels as msp
 from scripts.figures import generate_figure07 as fig6
 
@@ -145,7 +146,7 @@ def _shares() -> tuple[pd.DataFrame, pd.DataFrame]:
     return over, spread
 
 
-def _example(rng, pattern: str, cell: int) -> fig6.Example:
+def _example(rng, pattern: str, cell: int) -> msp.Example:
     edges = np.linspace(-0.25, 0.25, 251)
     rasters = {}
     for kind, n in (("No SWR", 40), ("SWR", 30)):
@@ -179,7 +180,7 @@ def _example(rng, pattern: str, cell: int) -> fig6.Example:
     }
     observed = {k: er.joined_lag_rates(cells, er.HISTOGRAM_CELLS) for k in msp.KINDS}
     rates = {k: er.fitted_lag_rate(cells, curves[k]) for k in msp.KINDS}
-    return fig6.Example(
+    return msp.Example(
         "a1", "20200101", cell, pattern, 1234, rasters, observed, rates, curves
     )
 
@@ -503,7 +504,7 @@ def test_the_gallery_is_written_only_into_a_folder_that_is_named(inputs, tmp_pat
 
 
 def test_the_gallery_has_a_page_per_pattern(inputs):
-    pages = fig6.gallery_pages(inputs.gallery)
+    pages = meg.gallery_pages(inputs.gallery)
     assert len(pages) == len(fig6.ex.PATTERNS)
     for page in pages:
         plt.close(page)
@@ -546,7 +547,7 @@ def test_the_figure_is_saved_at_the_journals_full_width(inputs, font):
         labels = [t.get_text() for t in legend.get_texts()]
     assert all(label.endswith(" events)") for label in labels), labels
     assert [label.split(" (n = ")[0] for label in labels] == [
-        k for k in fig6.KIND_COLORS if k in inputs.events_by_kind
+        k for k in msp.KIND_COLORS if k in inputs.events_by_kind
     ]
     plt.close(fig)
 
