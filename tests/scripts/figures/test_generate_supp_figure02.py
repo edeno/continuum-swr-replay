@@ -20,6 +20,7 @@ from continuum_swr_replay.visualization.publication_style import (
     drawn_extent,
 )
 from scripts.figures import generate_supp_figure02 as figure
+from tests.support._event_property_tables import hpd_events
 from tests.support._figure02_tables import (
     GAIN_SPLIT,
     OUTSIDE,
@@ -107,9 +108,8 @@ def _hpd() -> pd.DataFrame:
     from continuum_swr_replay.analysis.event_properties.event_statistics import (
         hpd_distribution,
     )
-    from tests.analysis.event_properties.test_event_statistics import _hpd_events
 
-    return hpd_distribution(_hpd_events())
+    return hpd_distribution(hpd_events())
 
 
 def _probability() -> pd.DataFrame:
