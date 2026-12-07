@@ -9,10 +9,13 @@ a thin line or a dot per animal and the mean over the animals, rate changes
 drawn as ``exp`` of the stored log rate change.
 
 The figure's panels are drawn here (an example column of panel a,
-:func:`draw_example`; panels b to h, :func:`draw_images` to
-:func:`draw_heldout`), each into the axes it is given, from what the script
-read; the script reads the run, lays the figure out (its grid, sizes,
-letters and legend) and checks it. Nothing here reads a run or a file.
+:func:`draw_example`, with the axes of its columns, :func:`example_axes`;
+panels b to h, :func:`draw_images` to :func:`draw_heldout`; the kinds'
+legend, :func:`draw_legend`), each into the axes it is given, from what the
+script read; the script reads the run, lays the figure out (its grid, sizes
+and letters) and checks it. The gallery of candidate example units
+(``mpfc_example_gallery``) draws its pages from the same example columns.
+Nothing here reads a run or a file.
 """
 
 from __future__ import annotations
@@ -27,6 +30,7 @@ import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.colors import ListedColormap, TwoSlopeNorm
+from matplotlib.figure import Figure
 
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     example_cells as ex,
@@ -60,6 +64,7 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     MEAN_LW,
     check_drawn_summary,
     draw_band,
+    draw_kind_legend,
     set_title,
 )
 
@@ -68,6 +73,15 @@ __all__ = [
     "DEPENDENCE_PAIRS",
     "DIFFERENCE",
     "EXAMPLE_ROWS",
+    "EXAMPLE_GAP",
+    "BOTTOM_IN",
+    "LEFT",
+    "RIGHT",
+    "ROW_HEIGHTS",
+    "STACK_GAP",
+    "TOP_IN",
+    "example_axes",
+    "stack_height",
     "Example",
     "HELDOUT_GROUP_GAP",
     "HeldoutAxis",
@@ -88,6 +102,7 @@ __all__ = [
     "draw_animal_shares",
     "draw_dependence",
     "draw_example",
+    "draw_legend",
     "draw_heldout",
     "draw_images",
     "draw_kernel_image",
@@ -547,9 +562,20 @@ class HeldoutAxis:
 
 HELDOUT_GROUP_GAP = 0.5
 
-#: Panel a's rows, top to bottom (the figure's script gives each its height):
+#: Panel a's rows, top to bottom (:data:`ROW_HEIGHTS` gives each its height):
 #: any one can be left out and the column is laid out without it.
 EXAMPLE_ROWS = ("raster", "rate", "kernel")
+#: The figure's and the gallery's page margins: the left and right edges
+#: (shares of the width) and the room above and below the columns (in).
+LEFT, RIGHT = 0.075, 0.975
+TOP_IN, BOTTOM_IN = 0.36, 0.42
+#: The height (in) of each of panel a's rows (:data:`EXAMPLE_ROWS`, top to
+#: bottom: any one can be left out there and the column is laid out without
+#: it) and the gap between them.
+ROW_HEIGHTS = {"raster": 0.76, "rate": 0.39, "kernel": 0.39}
+STACK_GAP = 0.05
+#: The gap between example columns (a share of a column's width).
+EXAMPLE_GAP = 0.5
 #: Panel d's peak-time bins (s): two points of the 10 ms reading grid a bin
 #: (20 ms), the last bin holding the grid's last point alone.
 PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
@@ -570,6 +596,41 @@ class PanelInputs(Protocol):
     similarity_days: pd.DataFrame
     heldout: dict[str, pd.DataFrame] | None
     record: dict
+
+
+def stack_height() -> float:
+    """Panel a's column height (in): its rows and the gaps between them."""
+    return sum(ROW_HEIGHTS[r] for r in EXAMPLE_ROWS) + STACK_GAP * (
+        len(EXAMPLE_ROWS) - 1
+    )
+
+
+def example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
+    """``n`` example columns, each an axes per row of :data:`EXAMPLE_ROWS`."""
+    columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP)
+    ratios = []
+    for k, row in enumerate(EXAMPLE_ROWS):
+        ratios += [ROW_HEIGHTS[row]] + (
+            [STACK_GAP] if k < len(EXAMPLE_ROWS) - 1 else []
+        )
+    out = []
+    for k in range(n):
+        stack = columns[k].subgridspec(len(ratios), 1, hspace=0, height_ratios=ratios)
+        axes: dict[str, Axes] = {}
+        for j, row in enumerate(EXAMPLE_ROWS):
+            first = next(iter(axes.values()), None)
+            axes[row] = fig.add_subplot(stack[2 * j], sharex=first)
+        out.append(axes)
+    return out
+
+
+def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
+    """The kinds in one strip above the panels with each kind's number of
+    events (``events``: over the days, the events reaching a kept row), the
+    kinds present, by the figures' one legend
+    (``series_figure_standards.draw_kind_legend``). Call it last, after the
+    letters."""
+    draw_kind_legend(fig, events, {k: c for k, c in KIND_COLORS.items() if k in events})
 
 
 def draw_example(

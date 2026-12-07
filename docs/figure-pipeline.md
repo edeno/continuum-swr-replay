@@ -130,7 +130,8 @@ that draw a model). Each one
 has one owner in `visualization/series_figure_standards.py` (the width's are in
 `publication_style` and `panel_layout`). Do not set them in a figure script.
 The rate panels are in `visualization/rate_series_panels.py` (S4's too), the content
-panels in `visualization/content_series_panels.py`, and S5's own panels (b to n and
+panels in `visualization/content_series_panels.py`, Figure 6's c to e in
+`visualization/event_to_event_panels.py`, and S5's own panels (b to n and
 q) in `visualization/content_supplement_panels.py`. What S4a and S5a draw over
 their stretch of visits is read by `visualization/covariate_stretch.py`. The figures and the
 summary builders read a series run through one reader,

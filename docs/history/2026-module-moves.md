@@ -2515,3 +2515,45 @@ Figure 2's panel tests that called a drawing directly moved to `tests/visualizat
 draw the whole figure stay with the scripts. The event tables the event tests shared through other
 test files are in `tests/support/_event_property_tables.py` and `_figure03_tables.py`, and the figure
 tests' `conftest.py` imports the one `paper_style` fixture (`tests/support/_paper_style.py`).
+
+## Supplementary Figure S1's checks and drawings out of its script (2026-12-06)
+
+`generate_supp_figure01.py` keeps its docstring, `SUMMARY_PATH`, `RECORDING_NUMBERS_PATH`, its layout
+constants, `make_figure`, `figure_details` and `main`. The checks and the drawings moved with their
+bodies unchanged, but for one seam: `write_recording_numbers` takes the script's `produced_by` as an
+argument (`produced_by(__file__)` names the script, and a package module is not under `scripts/`), so
+the file it writes is byte for byte the same. Branch `thin-s1`.
+
+| Old | New |
+|---|---|
+| `generate_supp_figure01.CAPTION_SETTINGS`, `check_caption_settings`, `Example`, `EXAMPLES`, `EXAMPLE_GROUPS`, `sliding_events`, `simulated_events`, `check_recording_claims`, `write_recording_numbers` | `analysis/detection/memoryless_sequence/comparison_claims.py` (new), the same names |
+| `generate_supp_figure01.SLIDING`, `STATE_SPACE`, `SIMULATED_COLOR`, `SLIDING_COLOR`, `STATE_SPACE_COLOR`, `EVENT_ROWS`, `plot_event_rows`, `plot_examples`, `plot_detection`, `plot_edge_error`, `plot_position_error`, `plot_sweep` | `visualization/memoryless_comparison_panels.py` (new), the same names |
+
+The two tests of the settings and the examples moved to
+`tests/analysis/detection/memoryless_sequence/test_comparison_claims.py`.
+
+## Figure 6's drawings and S4's panel a out of their scripts (2026-12-06)
+
+`generate_figure06.py` keeps its docstring, its layout (`LAYOUT`, `JOINED`, the widths, `panel_axes`,
+`generate_figure`), its `read_inputs` (it names the two runs' tables and calls `series_run_reader`) and
+`main`. `generate_supp_figure04.py` keeps its layouts, `read_inputs` and `read_page3_inputs` (each names
+tables and calls the readers) and `main`. The bodies are unchanged. Branch `thin-f6-s4`.
+
+| Old | New |
+|---|---|
+| `generate_figure06.draw_previous_event`, `draw_successive`, `draw_heldout_pair`, `PREVIOUS_EVENT`, `SUCCESSIVE`, `PREVIOUS_ODDS`, `SUCCESSIVE_LABEL`, `SUCCESSIVE_AXIS`, `FAMILY_TITLES` | `visualization/event_to_event_panels.py` (new; `content_series_panels.py` is past 1,500 lines), the same names (the script imports `PREVIOUS_EVENT` and `SUCCESSIVE` to name the tables it reads) |
+| `generate_supp_figure04.draw_diagram(fig, stretch, behavior)` | `visualization/rate_covariate_diagram.draw_diagram(fig, stretch, behavior, top_in, left_in, width_in)`; the script passes its `DIAGRAM_TOP`, `DIAGRAM_LEFT`, `DIAGRAM_WIDTH` |
+
+## Figure 7's script, second pass (2026-12-06)
+
+`generate_figure07.py` keeps its docstring, its layout constants, `generate_figure`, `read_run`,
+`read_inputs` and `Inputs`, `save`, the parser and `main`. The legend, the gallery and the examples
+table moved with their bodies unchanged. `save` follows the other thin scripts: it makes the record, then
+`save_checked` checks, saves the figure and writes the record, and the gallery is written after. Branch
+`mpfc-figure07-thin2`.
+
+| Old | New |
+|---|---|
+| `generate_figure07._stack_height`, `_example_axes`, `draw_legend`, `ROW_HEIGHTS`, `STACK_GAP`, `EXAMPLE_GAP`, `LEFT`, `RIGHT`, `TOP_IN`, `BOTTOM_IN` | `visualization/mpfc_series_panels.py` (`stack_height`, `example_axes` lose their underscore; the gallery uses them too) |
+| `generate_figure07.gallery_pages`, `_example_title`, `WIDTH`, `TITLE_IN`; the drawing part of `save_gallery` | `visualization/mpfc_example_gallery.py` (new: `gallery_pages`, `example_title`, `save_gallery_pages`) |
+| the table part of `generate_figure07.save_gallery` | `analysis/replay_models/mpfc/example_cells.mark_in_figure` |

@@ -141,14 +141,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pandas as pd
 from matplotlib.axes import Axes
-from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.figure import Figure
 
 import continuum_swr_replay.visualization.figure_utilities as figure_utilities
@@ -175,25 +174,35 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 )
 from continuum_swr_replay.visualization.figure_utilities import (
     figure_record,
-    save_figure,
-    write_figure_record,
+    save_checked,
+)
+from continuum_swr_replay.visualization.mpfc_example_gallery import (
+    gallery_pages,
+    save_gallery_pages,
 )
 from continuum_swr_replay.visualization.mpfc_series_panels import (
+    BOTTOM_IN,
+    EXAMPLE_GAP,
     EXAMPLE_ROWS,
     JOINT,
-    KIND_COLORS,
     KINDS_MODEL,
+    LEFT,
     LFP_ONLY_MODEL,
+    RIGHT,
+    TOP_IN,
     Example,
     HeldoutAxis,
     draw_dependence,
     draw_example,
     draw_heldout,
     draw_images,
+    draw_legend,
     draw_population_panel,
     draw_shares,
     draw_similarity,
+    example_axes,
     label_below,
+    stack_height,
 )
 from continuum_swr_replay.visualization.panel_layout import (
     fit_full_width,
@@ -201,12 +210,8 @@ from continuum_swr_replay.visualization.panel_layout import (
 )
 from continuum_swr_replay.visualization.publication_style import (
     FULL_WIDTH_IN,
-    check_full_width,
     check_placement,
     set_publication_style,
-)
-from continuum_swr_replay.visualization.series_figure_standards import (
-    draw_kind_legend,
 )
 
 #: The figure (in ``--output-dir``), the gallery and the examples table (in
@@ -341,72 +346,24 @@ def read_inputs(run_dir: Path, heldout_dir: Path | None = None) -> Inputs:
 
 # --- Layout ----------------------------------------------------------------------------
 
-#: The figure's width (in), its parts' heights and gaps (in).
-WIDTH = 6.5
-LEFT, RIGHT = 0.075, 0.975
-TOP_IN, BOTTOM_IN = 0.36, 0.42
-TITLE_IN = 0.42
+#: The figure's parts' heights and gaps (in); its margins, panel a's rows'
+#: heights and the gap between its example columns are
+#: ``mpfc_series_panels``' (the gallery's pages share them).
 #: The room above panel a's columns: none in the figure (no titles), the
 #: gallery's labels there.
 FIGURE_TITLE_IN = 0.05
-#: The height (in) of each of panel a's rows (``mpfc_series_panels.EXAMPLE_ROWS``,
-#: top to bottom: any one can be left out there and the column is laid out
-#: without it).
-ROW_HEIGHTS = {"raster": 0.76, "rate": 0.39, "kernel": 0.39}
-STACK_GAP = 0.05
 ROW_B_IN, ROW_C_IN, ROW_D_IN, ROW_E_IN = 0.9, 0.66, 0.62, 0.62
 GAP_AB, GAP_BC, GAP_CD, GAP_DE = 0.72, 0.74, 0.61, 0.49
 #: The two lower rows' columns (shares of the width): panels e and g; the
 #: held-out panels' row labels (and the gap from e and g); the held-out axes
 #: of f and h.
 LOWER_COLUMNS = (1.9, 2.0, 1.9)
-#: The gap between example columns (a share of a column's width).
-EXAMPLE_GAP = 0.5
-
-
-def _stack_height() -> float:
-    """Panel a's column height (in): its rows and the gaps between them."""
-    return sum(ROW_HEIGHTS[r] for r in EXAMPLE_ROWS) + STACK_GAP * (
-        len(EXAMPLE_ROWS) - 1
-    )
-
-
-def _example_axes(fig: Figure, spec, n: int) -> list[dict[str, Axes]]:
-    """``n`` example columns, each an axes per row of :data:`EXAMPLE_ROWS`."""
-    columns = spec.subgridspec(1, n, wspace=EXAMPLE_GAP)
-    ratios = []
-    for k, row in enumerate(EXAMPLE_ROWS):
-        ratios += [ROW_HEIGHTS[row]] + (
-            [STACK_GAP] if k < len(EXAMPLE_ROWS) - 1 else []
-        )
-    out = []
-    for k in range(n):
-        stack = columns[k].subgridspec(len(ratios), 1, hspace=0, height_ratios=ratios)
-        axes: dict[str, Axes] = {}
-        for j, row in enumerate(EXAMPLE_ROWS):
-            first = next(iter(axes.values()), None)
-            axes[row] = fig.add_subplot(stack[2 * j], sharex=first)
-        out.append(axes)
-    return out
-
-
-def _example_title(example: Example) -> str:
-    return f"{example.animal} {example.session_date}\nunit {example.cell_id}"
-
-
-def draw_legend(fig: Figure, events: Mapping[str, int]) -> None:
-    """The kinds in one strip above the panels with each kind's number of
-    events (``events``: over the days, the events reaching a kept row), the
-    kinds present, by the figures' one legend
-    (``series_figure_standards.draw_kind_legend``). Call it last, after the
-    letters."""
-    draw_kind_legend(fig, events, {k: c for k, c in KIND_COLORS.items() if k in events})
 
 
 def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     """The draft figure, its letters placed and its placement checked."""
     n = len(inputs.figure_examples)
-    row_a = FIGURE_TITLE_IN + _stack_height()
+    row_a = FIGURE_TITLE_IN + stack_height()
     height = (
         TOP_IN + row_a + GAP_AB + ROW_B_IN + GAP_BC + ROW_C_IN + GAP_CD + ROW_D_IN
         + GAP_DE + ROW_E_IN + BOTTOM_IN
@@ -420,7 +377,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
             ROW_C_IN, GAP_CD, ROW_D_IN, GAP_DE, ROW_E_IN,
         ],
     )  # fmt: skip
-    a = _example_axes(fig, grid[1], n)
+    a = example_axes(fig, grid[1], n)
     for k, (axes, example) in enumerate(zip(a, inputs.figure_examples, strict=True)):
         draw_example(axes, example, None, k == 0)
     if n % 2:
@@ -476,93 +433,17 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     return fig, panels
 
 
-def gallery_pages(examples: Sequence[Example]) -> list[Figure]:
-    """The gallery: a page per pattern, its candidates drawn as panel a."""
-    pages = []
-    pieces = []
-    for pattern in ex.ALL_PATTERNS:
-        mine = [e for e in examples if e.pattern == pattern]
-        for start in range(0, len(mine), ex.PER_PATTERN):
-            pieces.append((pattern, start, mine[start : start + ex.PER_PATTERN]))
-    for pattern, start, mine in pieces:
-        row_a = TITLE_IN + _stack_height()
-        height = TOP_IN + 0.3 + row_a + BOTTOM_IN + 0.2
-        fig = plt.figure(figsize=(WIDTH, height), layout="none")
-        grid = fig.add_gridspec(
-            2, 1, left=LEFT, right=RIGHT, top=1 - (TOP_IN + 0.3) / height,
-            bottom=(BOTTOM_IN + 0.2) / height, hspace=0,
-            height_ratios=[TITLE_IN, row_a - TITLE_IN],
-        )  # fmt: skip
-        columns = _example_axes(fig, grid[1], ex.PER_PATTERN)
-        for k, axes in enumerate(columns):
-            if k >= len(mine):
-                for ax in axes.values():
-                    ax.set_visible(False)
-                continue
-            draw_example(
-                axes,
-                mine[k],
-                f"{_example_title(mine[k])}\nrank {start + k + 1}",
-                k == 0,
-            )
-            axes[EXAMPLE_ROWS[-1]].set_xlabel("Time from event start (ms)")
-        # the legend above the examples' titles, then the page's title above it
-        kinds = list(mine[0].rasters)
-        draw_legend(
-            fig,
-            {kind: sum(len(e.rasters[kind].events) for e in mine) for kind in kinds},
-        )
-        fig.suptitle(
-            f"Candidates: {pattern} (draft; rank by the rule of example_cells)",
-            y=1 - 0.05 / height,
-            va="top",
-            fontsize=8,
-        )
-        pages.append(fig)
-    return pages
-
-
-def save_gallery(inputs: Inputs, gallery_dir: Path) -> None:
-    """The gallery of candidate example units (a PDF and a PNG per page) and
-    the table of the chosen units, each marked whether the figure draws it,
-    in ``gallery_dir``."""
-    gallery_dir.mkdir(parents=True, exist_ok=True)
-    pages = gallery_pages(inputs.gallery)
-    with PdfPages(gallery_dir / f"{GALLERY}.pdf") as pdf:
-        for k, page in enumerate(pages, start=1):
-            pdf.savefig(page)
-            page.savefig(gallery_dir / f"{GALLERY}_page{k}.png", dpi=200)
-            plt.close(page)
-    chosen = inputs.candidates.assign(
-        in_figure=lambda t: list(
-            zip(t["animal"], t["session_date"], t["cell_id"], strict=True)
-        )
-    )
-    figure_keys = set(
-        zip(
-            inputs.figure_units["animal"],
-            inputs.figure_units["session_date"],
-            inputs.figure_units["cell_id"],
-            strict=True,
-        )
-    )
-    chosen["in_figure"] = chosen["in_figure"].map(lambda k: k in figure_keys)
-    chosen.to_csv(gallery_dir / f"{EXAMPLES}.csv", index=False)
-
-
 def save(
     inputs: Inputs,
     output_dir: Path,
     run_dir: Path,
     gallery_dir: Path | None = None,
 ) -> None:
-    """The figure (``save_figure``, as Figure 5's) and its provenance in
+    """The figure (``save_checked``, as Figure 5's) and its provenance in
     ``output_dir``; with ``gallery_dir``, the gallery and the examples table
-    in it (:func:`save_gallery`)."""
+    in it (``mpfc_example_gallery``, ``example_cells.mark_in_figure``)."""
     output_dir.mkdir(parents=True, exist_ok=True)
     fig, _ = generate_figure(inputs)
-    # the journal's limits and the full width, from one measurement
-    check_full_width(fig)
     # the commit is read before the figure's own files are overwritten
     record = figure_record(
         FIGURE,
@@ -586,12 +467,13 @@ def save(
             "events_by_kind": inputs.events_by_kind,
         },
     )
-    logging.info(f"Saving to {output_dir}...")
-    save_figure(fig, FIGURE, base_dir=output_dir)
+    save_checked(fig, FIGURE, output_dir, record)
     plt.close(fig)
     if gallery_dir is not None:
-        save_gallery(inputs, gallery_dir)
-    write_figure_record(record, output_dir)
+        save_gallery_pages(gallery_pages(inputs.gallery), gallery_dir, GALLERY)
+        ex.mark_in_figure(inputs.candidates, inputs.figure_units).to_csv(
+            gallery_dir / f"{EXAMPLES}.csv", index=False
+        )
 
 
 def main(argv: Sequence[str] | None = None) -> None:
