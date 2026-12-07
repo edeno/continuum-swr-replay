@@ -37,7 +37,7 @@ from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
-from matplotlib.patches import Patch
+from matplotlib.patches import Patch, Rectangle
 from matplotlib.text import Text
 
 __all__ = [
@@ -303,6 +303,8 @@ def enforce_contrast(fig: Figure) -> None:
                         [darkened(face, DATA_CONTRAST) for face in faces]
                     )
         for patch in ax.patches:
+            if not isinstance(patch, Rectangle):
+                continue  # a bar is a rectangle; a schematic's shape is not data
             face = to_rgba(patch.get_facecolor())
             if face[3] >= 0.9 and contrast(face) > 1.05:
                 patch.set_facecolor(darkened(face, DATA_CONTRAST))
