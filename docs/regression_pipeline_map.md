@@ -346,6 +346,12 @@ Slow- and fast-gamma power of CA1 on the decode grid: z-scored per epoch, and it
 
 `band_power`, `stretch_band_power`, `recorded_mask`, `zscore_on`, `event_means`, `samples_in_intervals`, `power_change_db`, `matched_level`, `epoch_gamma`
 
+### `src/continuum_swr_replay/analysis/event_properties/gamma_trigger_windows.py`
+
+One epoch's slow- and fast-gamma windows around event starts (Figure 3's supplement, S3 i and j).
+
+`measure`
+
 ### `src/continuum_swr_replay/analysis/event_properties/low_rate_places.py`
 
 The held-out tetrode evidence of events decoded at low-rate places, and the place information of the scored spikes against the events' controls.
@@ -1118,7 +1124,7 @@ Measure each event's start distance and the theta-like share of duration-matched
 
 Store each epoch's slow- and fast-gamma windows around event starts.
 
-`measure`, `main`
+`main`
 
 ### `scripts/event_properties/measure_nonlocal_by_signal.py`
 
