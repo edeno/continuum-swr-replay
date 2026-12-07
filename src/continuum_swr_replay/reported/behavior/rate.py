@@ -68,7 +68,10 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 from continuum_swr_replay.analysis.replay_models.rate.event_rule_drop import (
     drop_contrast,
 )
-from continuum_swr_replay.analysis.replay_models.rate.models import VARIANTS
+from continuum_swr_replay.analysis.replay_models.rate.models import (
+    UNCERTAINTY_MODEL,
+    VARIANTS,
+)
 from continuum_swr_replay.analysis.replay_models.rate.plain_rates import (
     ALL_VISITS,
     cell_rate_ratios,
@@ -132,8 +135,6 @@ DRAFT_NOTE = (
 fitted and the held-out comparison is validated on simulated data."""
 
 BASE = "B7"
-UNCERTAINTY_MODEL = "joint:unc"
-"""The joint model with the uncertainty slope (``rate.models.VARIANTS``)."""
 KIND_MODEL = "SWR given an event"
 """The kind model's ``kind`` in the curve tables (``visit_design.KIND_GIVEN_AN_EVENT``)."""
 

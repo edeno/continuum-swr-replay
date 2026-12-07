@@ -159,6 +159,7 @@ from continuum_swr_replay.analysis.replay_models.rate.comparison import (
 from continuum_swr_replay.analysis.replay_models.rate.event_rasters import (
     choose_example_session,
 )
+from continuum_swr_replay.analysis.replay_models.rate.models import UNCERTAINTY_MODEL
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     HELDOUT_GAINS,
     heldout_paths,
@@ -186,7 +187,6 @@ from continuum_swr_replay.visualization.publication_style import (
 from continuum_swr_replay.visualization.rate_series_panels import (
     PATCH_STAY,
     RULE_CHANGE,
-    UNCERTAINTY_MODEL,
     VALUE_ONLY,
     draw_arrival,
     draw_drift,
