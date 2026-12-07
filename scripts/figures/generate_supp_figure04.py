@@ -173,7 +173,7 @@ from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.visualization import raster_panels as rp
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
 from continuum_swr_replay.visualization.covariate_stretch import (
-    read_decode_frame,
+    read_behavior_with_dio,
     read_stretch,
 )
 from continuum_swr_replay.visualization.figure_utilities import save_checked
@@ -288,64 +288,6 @@ def read_inputs(run_dir: Path, heldout: Path) -> dict[str, pd.DataFrame]:
     ``run_dir`` (``check_same_fits``)."""
     tables = read_summaries(run_dir, TABLES, [values_over_animals(UNCERTAINTY_MODEL)])
     return tables | read_rate_heldout(run_dir, heldout, SUPPLEMENT_HELDOUT_TERMS)
-
-
-def read_behavior(
-    stretch: diagram.Stretch,
-) -> tuple[diagram.Behavior, dict, list[Path]]:
-    """The animal's behavior over the stretch's time window, a record of the
-    window and the DIO events read, and the two decode files read (the
-    figure's inputs).
-
-    The position (``linear_position``, cm), speed (``head_speed``, cm/s),
-    the session's head in the room (``head_position_x``, ``head_position_y``),
-    the non-local states' probabilities and the ripple power
-    (``rate_covariate_diagram.DECODE_COLUMNS``) are the epoch's decode frame's, the arms' places on the linearized track
-    its decode environment's (``decode_paths``, under
-    ``paths.processed_data_dir()``); the beam breaks and the pump onsets are
-    the session's DIO events (``data_loaders.events.load_dios``, which only
-    reads the lab's Spyglass database), each beam break's well from its
-    channel (``POKE_EVENT_TO_WELL``, ``PUMP_EVENT_TO_WELL``).
-
-    Raises
-    ------
-    FileNotFoundError
-        If the epoch's decode frame or environment is missing.
-    """
-    from continuum_swr_replay.data_loaders.constants import (
-        POKE_EVENT_TO_WELL,
-        PUMP_EVENT_TO_WELL,
-    )
-    from continuum_swr_replay.data_loaders.events import load_dios
-    from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
-
-    files, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
-    lo, hi = record["window_s"]
-    position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
-    decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
-    decode = frame.loc[lo:hi, decode_columns]
-    head_position = frame[["head_position_x", "head_position_y"]]
-    dios = load_dios(nwb_file_name, (lo, hi))
-    pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
-    pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
-    pumps = dios["pump_events"].reset_index()
-    pumps = pumps.assign(well=pumps["event_name"].map(PUMP_EVENT_TO_WELL))
-    behavior = diagram.Behavior(
-        position=position,
-        pokes=pokes[["start_time", "end_time", "well"]].reset_index(drop=True),
-        pumps=pumps[["start_time", "well"]].reset_index(drop=True),
-        track_graph=environment.track_graph,
-        edge_order=environment.edge_order,
-        edge_spacing=environment.edge_spacing,
-        head_position=head_position,
-        decode=decode,
-    )
-    record["dio"] = {
-        "nwb_file_name": nwb_file_name,
-        "n_pokes": len(behavior.pokes),
-        "n_pumps": len(behavior.pumps),
-    }
-    return behavior, record, [files.data_over_time, files.environment]
 
 
 def draw_diagram(
@@ -496,7 +438,7 @@ def generate_figure(
     behavior: diagram.Behavior,
 ) -> Figure:
     """Draw the figure from :func:`read_inputs`'s tables,
-    :func:`read_stretch`'s stretch and :func:`read_behavior`'s behavior over
+    :func:`read_stretch`'s stretch and :func:`read_behavior_with_dio`'s behavior over
     it: panel a above the summary panels,
     laid out by :data:`LAYOUT`, the kinds named above the panels, its letters
     placed and its placement checked.
@@ -696,7 +638,7 @@ def main(argv: Sequence[str] | None = None) -> None:
 
     run_dir, heldout = series_run("rate", args.run_dir)
     stretch, cohorts = read_stretch(run_dir)
-    behavior, behavior_record, decode_files = read_behavior(stretch)
+    behavior, behavior_record, decode_files = read_behavior_with_dio(stretch)
     tables = read_inputs(run_dir, heldout)
     page3_tables = read_page3_inputs(run_dir, heldout)
     rates_dir = args.rates_dir or run_dir

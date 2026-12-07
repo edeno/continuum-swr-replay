@@ -1,9 +1,16 @@
-"""The stretch of visits that the covariate diagrams draw: panel a of the
-supplement to Figure 4 (``generate_supp_figure04.py``) and of the supplement to
-Figure 5 (``generate_supp_figure05.py``) are drawn over real stretches of
-visits chosen by stated criteria: :func:`read_stretch` for Figure S4a,
-:func:`read_content_stretch` for Figure S5a (a shorter stretch in which every
-visit holds a content event).
+"""The stretch of visits that the covariate diagrams draw, and what they draw
+over it: panel a of the supplement to Figure 4 (``generate_supp_figure04.py``)
+and of the supplement to Figure 5 (``generate_supp_figure05.py``) are drawn
+over real stretches of visits chosen by stated criteria: :func:`read_stretch`
+for Figure S4a, :func:`read_content_stretch` for Figure S5a (a shorter stretch
+in which every visit holds a content event).
+
+Over the stretch, Figure S4a draws the animal's behavior with the session's
+DIO events and the decode's states (:func:`read_behavior_with_dio`), and
+Figure S5a the behavior with the decoded posterior and no DIO event
+(:func:`read_behavior_with_posterior`) beside the stretch's content rows
+(:class:`ContentRows`); :func:`read_content_diagram` reads all of Figure S5a's
+inputs and the record of them.
 """
 
 from __future__ import annotations
@@ -13,11 +20,13 @@ from dataclasses import replace
 from functools import cache
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 
-from continuum_swr_replay import paths
+from continuum_swr_replay import paths, pinned_runs
 from continuum_swr_replay.analysis.replay_models import content_cohort
 from continuum_swr_replay.runs import stored_objects
+from continuum_swr_replay.runs.io import rel
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 from continuum_swr_replay.visualization import content_covariate_diagram as ccd
 from continuum_swr_replay.visualization import rate_covariate_diagram as diagram
@@ -244,3 +253,229 @@ def read_decode_frame(stretch: diagram.Stretch) -> tuple:
     frame = read_dot_with_swr_source(files.data_over_time)
     environment = pd.read_pickle(files.environment)
     return files, nwb_file_name, frame, environment, {"window_s": [lo, hi]}
+
+
+def read_behavior_with_dio(
+    stretch: diagram.Stretch,
+) -> tuple[diagram.Behavior, dict, list[Path]]:
+    """The animal's behavior over the stretch's time window, a record of the
+    window and the DIO events read, and the two decode files read (the
+    figure's inputs).
+
+    The position (``linear_position``, cm), speed (``head_speed``, cm/s),
+    the session's head in the room (``head_position_x``, ``head_position_y``),
+    the non-local states' probabilities and the ripple power
+    (``rate_covariate_diagram.DECODE_COLUMNS``) are the epoch's decode frame's, the arms' places on the linearized track
+    its decode environment's (``decode_paths``, under
+    ``paths.processed_data_dir()``); the beam breaks and the pump onsets are
+    the session's DIO events (``data_loaders.events.load_dios``, which only
+    reads the lab's Spyglass database), each beam break's well from its
+    channel (``POKE_EVENT_TO_WELL``, ``PUMP_EVENT_TO_WELL``).
+
+    Raises
+    ------
+    FileNotFoundError
+        If the epoch's decode frame or environment is missing.
+    """
+    from continuum_swr_replay.data_loaders.constants import (
+        POKE_EVENT_TO_WELL,
+        PUMP_EVENT_TO_WELL,
+    )
+    from continuum_swr_replay.data_loaders.events import load_dios
+    from continuum_swr_replay.data_loaders.trials import get_poke_in_poke_out_times
+
+    files, nwb_file_name, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
+    position = frame.loc[lo:hi, ["linear_position", "head_speed"]]
+    decode_columns = [c for columns in diagram.DECODE_COLUMNS.values() for c in columns]
+    decode = frame.loc[lo:hi, decode_columns]
+    head_position = frame[["head_position_x", "head_position_y"]]
+    dios = load_dios(nwb_file_name, (lo, hi))
+    pokes = get_poke_in_poke_out_times(dios["beam_breaks"].reset_index())
+    pokes = pokes.assign(well=pokes["event_name"].map(POKE_EVENT_TO_WELL))
+    pumps = dios["pump_events"].reset_index()
+    pumps = pumps.assign(well=pumps["event_name"].map(PUMP_EVENT_TO_WELL))
+    behavior = diagram.Behavior(
+        position=position,
+        pokes=pokes[["start_time", "end_time", "well"]].reset_index(drop=True),
+        pumps=pumps[["start_time", "well"]].reset_index(drop=True),
+        track_graph=environment.track_graph,
+        edge_order=environment.edge_order,
+        edge_spacing=environment.edge_spacing,
+        head_position=head_position,
+        decode=decode,
+    )
+    record["dio"] = {
+        "nwb_file_name": nwb_file_name,
+        "n_pokes": len(behavior.pokes),
+        "n_pumps": len(behavior.pumps),
+    }
+    return behavior, record, [files.data_over_time, files.environment]
+
+
+#: The tolerance (s) within which an event's start from the rows (its
+#: visit's first poke-in plus its time since arrival) must equal the
+#: event-arm table's ``event_start_s``.
+START_TOLERANCE_S = 1e-3
+
+
+def _session_key(stretch: diagram.Stretch) -> tuple[str, str, str]:
+    first = stretch.visits.iloc[0]
+    return tuple(str(first[k]) for k in SESSION_COLUMNS)  # type: ignore[return-value]
+
+
+class ContentRows:
+    """Each session's content series rows, made from the inputs the runner's
+    cohort stage reads (``scripts/replay_models/content/fit_content_series.py``):
+    the event-arm table (``paths.table_path("event_arm_table")``), the rate
+    series' visit covariates of the session (the rate tables' ``visits``)
+    and the cached port experiences (``visit_tables.load_tables``); then
+    ``content_cohort.content_rows``. ``len`` is read against the session's
+    own median duration (the runner's is the cohort's); the figure does not
+    draw it. Nothing is fitted or written."""
+
+    def __init__(self) -> None:
+        from continuum_swr_replay.analysis.replay_models import visit_tables
+
+        self.rate = visit_tables.load_tables()
+        self.table_file, self.tables = visit_tables.read_event_arms()
+
+    def __call__(self, key: tuple[str, str, str]) -> pd.DataFrame | None:
+        """The session's rows (every kind), None for a session with no event
+        in the event-arm table."""
+        if key not in self.tables:
+            return None
+        experiences = self.rate.session(key)[2]
+        visits = self.rate.visits(key)
+        return content_cohort.content_rows(
+            self.tables[key], {key: experiences}, visits
+        ).rows
+
+    def record(self, stretch: diagram.Stretch, rows: pd.DataFrame) -> tuple[list, dict]:
+        """What the stretch's rows were read from, after checking each
+        event's start against the event-arm table: the files (the event-arm
+        table, the rate tables and the session cache's entry, for the
+        figure's inputs) and what the record's details hold of the rows.
+
+        Raises
+        ------
+        ValueError
+            If an event's start from its visit's first poke-in and its time
+            since arrival is not the event-arm table's ``event_start_s``.
+        """
+        events = ccd.event_times(rows, stretch.visits)
+        table = self.tables[_session_key(stretch)]
+        recorded = table.groupby(content_cohort.UNIT)["event_start_s"].first()
+        gap = np.abs(
+            events["start_s"].to_numpy()
+            - recorded.loc[events[content_cohort.UNIT]].to_numpy()
+        )
+        if (gap > START_TOLERANCE_S).any():
+            raise ValueError(
+                "an event's start from its visit and time since arrival is not "
+                f"the event-arm table's (largest gap {gap.max():.4f} s)"
+            )
+        spread = ccd.event_summary(rows).set_index(content_cohort.UNIT)["spread"]
+        cache = self.rate.source["session_cache"]
+        inputs = [
+            self.table_file,
+            *self.rate.inputs.values(),
+            {**cache, "path": rel(Path(cache["path"]))},
+        ]
+        return inputs, {
+            "source": {
+                k: v for k, v in self.rate.source.items() if k != "session_cache"
+            },
+            "events": {
+                kind: [
+                    int(e)
+                    for e in events.loc[
+                        events[content_cohort.KIND] == kind, content_cohort.UNIT
+                    ]
+                ]
+                for kind in ("SWR", "No SWR")
+            },
+            "spread_events": [int(e) for e in spread.index[spread.to_numpy()]],
+            "n_rows": len(rows),
+        }
+
+
+def read_behavior_with_posterior(
+    stretch: diagram.Stretch,
+) -> tuple[diagram.Behavior, ccd.Posterior, dict, list[Path]]:
+    """The animal's position, the track and the decoded position over the
+    stretch's time window, a record of the window and the posterior read (its
+    ``results.nc`` named, not hashed: several gigabytes), and the decode
+    frame and environment read (the figure's inputs, hashed).
+
+    The position (``linear_position``) and the session's head in the room
+    are the epoch's decode frame's; the track its decode environment's; the
+    posterior the decode's ``results.nc`` (``acausal_posterior``, summed over
+    the states with a position, ``example_event_panels.summed_posterior``, as
+    Figure 2a). No database is read.
+    """
+    from continuum_swr_replay.decoding.results import open_results
+    from continuum_swr_replay.visualization.example_event_panels import (
+        summed_posterior,
+    )
+
+    files, _, frame, environment, record = read_decode_frame(stretch)
+    lo, hi = record["window_s"]
+    behavior = diagram.Behavior(
+        position=frame.loc[lo:hi, ["linear_position", "head_speed"]],
+        pokes=pd.DataFrame(columns=["start_time", "end_time", "well"]),
+        pumps=pd.DataFrame(columns=["start_time", "well"]),
+        track_graph=environment.track_graph,
+        edge_order=environment.edge_order,
+        edge_spacing=environment.edge_spacing,
+        head_position=frame[["head_position_x", "head_position_y"]],
+        decode=pd.DataFrame(),
+    )
+    results = open_results(files.results)
+    window = results.sel(time=slice(lo, hi))
+    posterior = ccd.Posterior(
+        time=window.time.to_numpy(),
+        position=np.asarray(environment.place_bin_centers_).ravel(),
+        probability=summed_posterior(window, environment),
+    )
+    results.close()
+    record["decode_results"] = {"path": files.results.name}
+    record["posterior"] = (
+        "acausal_posterior summed over Local, Non-Local Continuous "
+        "and Non-Local Fragmented"
+    )
+    return behavior, posterior, record, [files.data_over_time, files.environment]
+
+
+def read_content_diagram() -> tuple:
+    """What Figure S5a draws and what it was read from: the stretch, its
+    content rows (:class:`ContentRows`), the behavior and the posterior over
+    it (:func:`read_behavior_with_posterior`), the files read (the content
+    rows' inputs, the cohort files and the decode frame and environment) and
+    the figure record's details of them.
+
+    The run is the rate series run (``paths.rate_series_run_dir()``); the
+    search starts in the animal of Figure S4a's stretch (:func:`read_stretch`).
+    """
+    run_dir = paths.rate_series_run_dir()
+    near, _ = read_stretch(run_dir)
+    content = ContentRows()
+    stretch, rows, cohorts, choice = read_content_stretch(
+        run_dir, _session_key(near)[0], content
+    )
+    rows_inputs, rows_record = content.record(stretch, rows)
+    behavior, posterior, decode_record, decode_files = read_behavior_with_posterior(
+        stretch
+    )
+    inputs = [*rows_inputs, *cohorts, *decode_files]
+    details = {
+        "rate_series_run": pinned_runs.RATE_SERIES_RUN,
+        "stretch": {
+            **{k: v for k, v in stretch.record().items() if k != "criteria"},
+            **choice,
+            "searched_first": f"Figure S4a's animal, {_session_key(near)[0]}",
+        },
+        "content_rows": rows_record,
+        "decode": decode_record,
+    }
+    return stretch, rows, behavior, posterior, inputs, details
