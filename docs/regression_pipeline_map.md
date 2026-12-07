@@ -1028,7 +1028,7 @@ Tetrode participation and spike rate of each non-local event, against Local rest
 
 Held-out spike evidence for each decoder state, on every canonical HPC decode.
 
-`caveats`, `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch`, `run_epochs`, `write_csv`, `readme`, `summarize`, `build_parser`, `resummarize`, `main`
+`run_epochs`, `summarize`, `build_parser`, `resummarize`, `main`
 
 ### `scripts/event_evidence/score_event_likelihood_advantage.py`
 
@@ -1160,7 +1160,7 @@ Rebuild the canonical tables, in dependency order.
 
 One epoch's held-out spike evidence: its per-window table and validation record.
 
-`decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `epoch_rows`
+`decode_files`, `stored_log_likelihood`, `relative_error`, `time_held_out_record`, `epoch_table`, `epoch_rows`, `require_cpu`, `decode_file_stats`, `reuse_reason`, `canonical_epochs`, `output_paths`, `run_settings`, `run_epoch`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/evidence.py`
 
@@ -1173,6 +1173,12 @@ Held-out evidence of every window, by tetrode half (see the package notes).
 Code versions and the decode's stamp, shared by the state-evidence runners.
 
 `code_version`, `saved_decode_masks`
+
+### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/report.py`
+
+The state-evidence run's report: its README text and its pooled tables on disk.
+
+`caveats`, `write_csv`, `read_epoch_windows`, `write_summary_tables`, `readme`
 
 ### `src/continuum_swr_replay/analysis/event_evidence/state_evidence/summary.py`
 
