@@ -81,6 +81,7 @@ from continuum_swr_replay.analysis.replay_models.series_form import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     as_ratio,
+    count_effect_table,
     curve_contrast_units,
     curve_peak,
     nearest_points,
@@ -93,6 +94,10 @@ from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     check_complete,
     check_same_fits,
     read_summaries,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.data_loaders.epoch_register import format_epoch_identifier
 from continuum_swr_replay.reported.behavior.common import (
@@ -515,7 +520,7 @@ CURVES: tuple[Curve, ...] = (
     ),
     Curve(
         "rule_change",
-        "count_effect_curves_trials_since_block_change",
+        count_effect_table(SINCE_RULE_CHANGE),
         "trials_since_block_change",
         _RATE_LINES,
         None,
@@ -527,7 +532,7 @@ CURVES: tuple[Curve, ...] = (
     ),
     Curve(
         "patch_stay",
-        "count_effect_curves_visits_since_patch_entry",
+        count_effect_table(SINCE_PATCH_SWITCH),
         "visits_since_patch_entry",
         _RATE_LINES,
         None,

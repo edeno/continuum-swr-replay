@@ -56,7 +56,7 @@ CURVE_TABLES = {
     "recency_curves": ((content_models.RECENCY_KEY,), css.recency_curves),
     "value_curves": ((content_models.VALUE_SMOOTH_KEY,), css.value_curves),
     **{
-        f"count_effect_curves_{count}": (
+        series_readings.count_effect_table(count): (
             (key,),
             lambda fit, seed, count=count: css.count_effect_curves(
                 fit, count, seed=seed

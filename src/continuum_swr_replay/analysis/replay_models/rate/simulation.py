@@ -95,6 +95,7 @@ from continuum_swr_replay.intervals import subtract
 from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS
 
 from .. import series_form as sf
+from .. import series_readings
 from .. import visit_cohort as vc
 from ..visit_covariates import (
     UNCERTAINTY,
@@ -896,7 +897,7 @@ def _truth_rows(
     counts = np.asarray(rate_models.COUNT_GRID[:-1], dtype=float)
     for key, count in rate_models.COUNT_TERMS.items():
         effect = EFFECTS[key] if key in planted else (lambda n: np.zeros(np.shape(n)))
-        add(f"count_effect_curves_{count}", count, counts, effect(counts))
+        add(series_readings.count_effect_table(count), count, counts, effect(counts))
         level = np.nan
         if count in rows:
             n = rows.loc[rate_models.curve_applies(rows, count), count].to_numpy(

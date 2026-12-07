@@ -49,12 +49,17 @@ from continuum_swr_replay.analysis.replay_models.rate.summaries import (
 )
 from continuum_swr_replay.analysis.replay_models.series_readings import (
     REWARD_AT_EVENT_TIMES,
+    count_effect_table,
     ratio_from_log,
 )
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.columns import require_columns
 from continuum_swr_replay.visualization.palettes import (
@@ -754,8 +759,8 @@ UNCERTAINTY_MODEL = "joint:unc"
 whose uncertainty panel e draws."""
 
 
-RULE_CHANGE = "count_effect_curves_trials_since_block_change"
-PATCH_STAY = "count_effect_curves_visits_since_patch_entry"
+RULE_CHANGE = count_effect_table(SINCE_RULE_CHANGE)
+PATCH_STAY = count_effect_table(SINCE_PATCH_SWITCH)
 
 
 #: The lowest ratio of the reward and arrival panels' axes: the arrival
