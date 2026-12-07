@@ -2532,6 +2532,18 @@ the file it writes is byte for byte the same. Branch `thin-s1`.
 The two tests of the settings and the examples moved to
 `tests/analysis/detection/memoryless_sequence/test_comparison_claims.py`.
 
+## Figure 6's drawings and S4's panel a out of their scripts (2026-12-06)
+
+`generate_figure06.py` keeps its docstring, its layout (`LAYOUT`, `JOINED`, the widths, `panel_axes`,
+`generate_figure`), its `read_inputs` (it names the two runs' tables and calls `series_run_reader`) and
+`main`. `generate_supp_figure04.py` keeps its layouts, `read_inputs` and `read_page3_inputs` (each names
+tables and calls the readers) and `main`. The bodies are unchanged. Branch `thin-f6-s4`.
+
+| Old | New |
+|---|---|
+| `generate_figure06.draw_previous_event`, `draw_successive`, `draw_heldout_pair`, `PREVIOUS_EVENT`, `SUCCESSIVE`, `PREVIOUS_ODDS`, `SUCCESSIVE_LABEL`, `SUCCESSIVE_AXIS`, `FAMILY_TITLES` | `visualization/event_to_event_panels.py` (new; `content_series_panels.py` is past 1,500 lines), the same names (the script imports `PREVIOUS_EVENT` and `SUCCESSIVE` to name the tables it reads) |
+| `generate_supp_figure04.draw_diagram(fig, stretch, behavior)` | `visualization/rate_covariate_diagram.draw_diagram(fig, stretch, behavior, top_in, left_in, width_in)`; the script passes its `DIAGRAM_TOP`, `DIAGRAM_LEFT`, `DIAGRAM_WIDTH` |
+
 ## Figure 7's script, second pass (2026-12-06)
 
 `generate_figure07.py` keeps its docstring, its layout constants, `generate_figure`, `read_run`,
