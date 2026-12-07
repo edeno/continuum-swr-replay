@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Fully check every stored fit of a finished rate or content series run.
+"""Fully check every stored fit of a finished rate, content or mPFC series run.
 
 A read of a fit (the ``read`` stage, the figures) checks only what needs no
 matrix of the data's rows; the full check (the support, the columns left
@@ -32,7 +32,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--run-dir", type=Path, required=True, help="The run folder.")
     parser.add_argument(
         "--family",
-        choices=("rate", "content"),
+        choices=("rate", "content", "mpfc"),
         default=None,
         help="The series; default the plan's (run.json).",
     )
