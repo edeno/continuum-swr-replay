@@ -319,15 +319,20 @@ def test_the_class_structure_analysis_reads_the_selected_events(
     monkeypatch.setattr(
         structure.cc, "step_table", lambda events, windows, knots: _steps()
     )
-    for name, value in {
-        "plot_distributions": lambda *args: None,
-        "plot_property": lambda *args: None,
-        "plot_spot_checks": lambda *args: None,
-        "distribution_simulation": lambda *args: _simulated(),
-        "step_simulation": lambda *args: _step_simulated(),
-        "spot_check_events": lambda events: pd.DataFrame({"event_id": [5]}),
-    }.items():
-        monkeypatch.setattr(structure, name, value)
+    for module, name, value in (
+        (structure.panels, "plot_distributions", lambda *args: None),
+        (structure.panels, "plot_property", lambda *args: None),
+        (structure.panels, "plot_spot_checks", lambda *args: None),
+        (structure, "read_spot_check_windows", lambda spots: {}),
+        (structure.cc, "distribution_simulation", lambda *args: _simulated()),
+        (structure.cc, "step_simulation", lambda *args: _step_simulated()),
+        (
+            structure.cc,
+            "spot_check_events",
+            lambda events: pd.DataFrame({"event_id": [5]}),
+        ),
+    ):
+        monkeypatch.setattr(module, name, value)
 
     structure.main(["analyze", "--n-dip-reps", "1", "--n-step-reps", "1"])
 

@@ -314,6 +314,7 @@ __all__ = [
     "TRIAL",
     "TermDefinition",
     "UNCERTAINTY_KEY",
+    "UNCERTAINTY_MODEL",
     "UNIT",
     "VALUE_KEY",
     "VALUE_SMOOTH_KEY",
@@ -756,6 +757,10 @@ VARIANTS: dict[str, SeriesModel] = {
         ),
     )
 }
+
+#: The name of the joint model with the uncertainty slope (:data:`VARIANTS`),
+#: whose slope Figure S4e draws and the behavior summary reports.
+UNCERTAINTY_MODEL = f"joint{sf.UNCERTAINTY_SUFFIX}"
 
 #: Every model by name: :data:`MODELS` and :data:`VARIANTS`.
 ALL_MODELS: dict[str, SeriesModel] = {**MODELS, **VARIANTS}

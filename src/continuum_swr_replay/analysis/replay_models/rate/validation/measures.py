@@ -54,6 +54,14 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm
 
+from continuum_swr_replay.analysis.replay_models.series_readings import (
+    count_effect_table,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
+)
+
 __all__ = [
     "CURVES",
     "DIFFERENCE",
@@ -88,8 +96,8 @@ CURVES: dict[str, str] = {
     "history_curves": "lag_s",
     "drift_curves": "point",
     "value_curves": "point",
-    "count_effect_curves_trials_since_block_change": "trials_since_block_change",
-    "count_effect_curves_visits_since_patch_entry": "visits_since_patch_entry",
+    count_effect_table(SINCE_RULE_CHANGE): SINCE_RULE_CHANGE,
+    count_effect_table(SINCE_PATCH_SWITCH): SINCE_PATCH_SWITCH,
 }
 #: What one measure is made per (never pooled over models).
 GROUP: list[str] = [

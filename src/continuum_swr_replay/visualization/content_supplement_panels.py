@@ -30,10 +30,17 @@ from continuum_swr_replay.analysis.replay_models import (
 from continuum_swr_replay.analysis.replay_models.content.plain_shares import (
     LENGTH_CELLS,
 )
+from continuum_swr_replay.analysis.replay_models.series_readings import (
+    count_effect_table,
+)
 from continuum_swr_replay.analysis.replay_models.series_run_reader import (
     BY_ANIMAL,
     HELDOUT_GAINS,
     HELDOUT_SUMMARY,
+)
+from continuum_swr_replay.analysis.replay_models.visit_covariates import (
+    SINCE_PATCH_SWITCH,
+    SINCE_RULE_CHANGE,
 )
 from continuum_swr_replay.visualization.content_series_panels import (
     CLASS_LABELS,
@@ -88,9 +95,9 @@ from continuum_swr_replay.visualization.series_figure_standards import (
     visit_time_axis,
 )
 
-PATCH_SWITCH = "count_effect_curves_visits_since_patch_entry"
+PATCH_SWITCH = count_effect_table(SINCE_PATCH_SWITCH)
 
-RULE_CHANGE = "count_effect_curves_trials_since_block_change"
+RULE_CHANGE = count_effect_table(SINCE_RULE_CHANGE)
 
 #: The third page's panels k, l and m: the model's curves of the current arm
 #: by the time since arrival and by the time until leaving, and of the
