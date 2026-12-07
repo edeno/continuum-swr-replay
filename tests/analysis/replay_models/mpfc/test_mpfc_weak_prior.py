@@ -150,13 +150,16 @@ def test_the_own_historys_prior_is_sigma_on_the_line_in_unit_bspline_length():
         assert beta @ P @ beta == pytest.approx((u @ b) ** 2 / sd**2, rel=1e-12)
 
 
-#: How close two fits of one model in two bases must be. Each fit stops by its own
-#: Newton rule (a decrement below ``NEWTON_DECREMENT_TOL``, 1e-8), which bounds the
-#: objective, not the coefficients: the two usually agree to 1e-10, and differed by
-#: 4e-7 once when one fit stopped a step earlier (a loaded host, 2026-12-06). A
-#: 0.1 % change of the penalties moves the coefficients by 7e-4, so 1e-5 still
-#: tells the same optimum from another one. The score is second order in the
-#: coefficients' difference and keeps its 1e-8.
+#: How close two fits of one model in two bases must be, for the coefficients,
+#: the score and the edf. Each fit stops by its own Newton rule (a decrement
+#: below ``NEWTON_DECREMENT_TOL``, 1e-8), which bounds the objective, not the
+#: coefficients: the two usually agree to 1e-10, and differ by 4e-7 in the
+#: coefficients, 1e-7 in the score and 4e-8 in the edf when rounding makes one
+#: fit stop a step earlier (with ``OMP_NUM_THREADS=1``, 2026-12-07). The score
+#: holds the log determinant of the penalized Hessian, so it moves in first
+#: order with the coefficients. A 0.1 % change of the penalties moves the
+#: coefficients by 7e-4, the score by 1e-3 and the edf by 2e-3, so 1e-5 still
+#: tells the same optimum from another one.
 SAME_OPTIMUM = 1e-5
 
 
@@ -234,7 +237,7 @@ def test_the_eigenbasis_changes_nothing_but_the_prior():
         for cols, V in rotation.values():
             beta[cols] = V @ beta[cols]
         np.testing.assert_allclose(beta, b.fits[i].beta, rtol=0, atol=SAME_OPTIMUM)
-    np.testing.assert_allclose(a.score, b.score, rtol=0, atol=1e-8)
+    np.testing.assert_allclose(a.score, b.score, rtol=0, atol=SAME_OPTIMUM)
     np.testing.assert_allclose(a.edf_total, b.edf_total, rtol=0, atol=SAME_OPTIMUM)
 
 
