@@ -81,12 +81,21 @@ the ordering, and the No SWR image in that order is the comparison.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+
 import numpy as np
 import pandas as pd
 
 from continuum_swr_replay.columns import require_columns
 
+from . import event_rasters as er
+from .event_rasters import DIFFERENCE, KERNELS, RIPPLE_KERNELS, RIPPLE_ONLY
+
 __all__ = [
+    "ALL_PATTERNS",
+    "KEY",
+    "PER_PATTERN",
+    "STRONG_PER_GROUP",
     "MIN_EVENTS",
     "MIN_RATE_HZ",
     "MIN_STRONG_EVENTS",
@@ -97,15 +106,20 @@ __all__ = [
     "PATTERNS",
     "SIMILAR_RATIO",
     "candidates",
+    "cell_event_counts",
     "cell_patterns",
+    "example_table",
     "image_order",
     "ripple_candidates",
     "ripple_pattern_counts",
+    "pattern_order",
     "ripple_patterns",
+    "ripple_table",
     "response_strength",
     "strong_columns",
     "strong_eligibility",
     "strong_groups",
+    "strong_table",
 ]
 
 #: The fewest spikes on the rows of a cell's fit for an example.
@@ -138,7 +152,9 @@ PATTERNS = (
 )
 
 _RESPONDS = ("above", "below", "both")
-_KEY = ["animal", "session_date", "cell_id"]
+#: A unit's key in the summary tables.
+KEY = ["animal", "session_date", "cell_id"]
+_KEY = KEY
 _COLUMNS = [
     *_KEY,
     "n_spikes",
@@ -588,3 +604,140 @@ def strong_examples(
             break
         cut += 1
     return ranked[ranked["rank"] <= per_group].reset_index(drop=True), columns
+
+
+# --- Figure 7's tables of units ---------------------------------------------------------
+
+#: Candidates per pattern in the gallery, and per group of the figure's
+#: strongest examples (pages of :data:`PER_PATTERN`).
+PER_PATTERN, STRONG_PER_GROUP = 5, 10
+#: Every pattern of the gallery, in its pages' order: the strongest units'
+#: groups, the patterns, the ripple-only patterns.
+ALL_PATTERNS = (
+    *(f"strongest: {g}" for g in STRONG_GROUPS),
+    *PATTERNS,
+    *RIPPLE_PATTERNS,
+)
+
+
+def pattern_order(column: pd.Series) -> pd.Series:
+    if column.name == "pattern":
+        return column.map({p: k for k, p in enumerate(ALL_PATTERNS)})
+    return column
+
+
+def cell_event_counts(
+    by_epoch: Mapping[str, pd.Series], cells: pd.DataFrame
+) -> pd.DataFrame:
+    """Each cell's events of each kind that reach a row of its fit: the
+    events reaching a row per epoch (``event_rasters.kinds_reaching_by_epoch``), summed over
+    the epochs the cell is not silent in."""
+    out = []
+    for _, cell in cells.iterrows():
+        silent = set(er.silent_epochs(cell["silent_epochs"]))
+        counts = {
+            kind: int(sum(n for epoch, n in series.items() if epoch not in silent))
+            for kind, series in by_epoch.items()
+        }
+        out.append(
+            {
+                "cell_id": int(cell["cell_id"]),
+                "n_events_swr": counts["SWR"],
+                "n_events_noswr": counts["No SWR"],
+                "n_events_lfp_only": counts[RIPPLE_ONLY],
+            }
+        )
+    return pd.DataFrame(out)
+
+
+def _by_term(table: pd.DataFrame, value: str, **pivot: object) -> pd.DataFrame:
+    """``table``'s ``value`` with a column per term, a row per unit
+    (``pivot_table`` with ``pivot``)."""
+    return table.pivot_table(index=KEY, columns="term", values=value, **pivot)
+
+
+def _with_terms(
+    table: pd.DataFrame, wide: pd.DataFrame, names: Mapping[str, str]
+) -> pd.DataFrame:
+    """``table`` with the terms ``names`` of ``wide`` (:func:`_by_term`), each
+    renamed (term -> column), joined on the unit (a unit without one: NaN)."""
+    columns = wide[list(names)].rename(columns=names).reset_index()
+    return table.merge(columns, on=KEY, how="left")
+
+
+def _fit_kept(table: pd.DataFrame) -> pd.DataFrame:
+    """``table`` with ``fit_kept`` (its ``why_no_value`` empty) in place of
+    ``why_no_value``."""
+    return table.assign(fit_kept=table["why_no_value"] == "").drop(
+        columns="why_no_value"
+    )
+
+
+def example_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell of the days with checks, in ``example_cells``' columns."""
+    peaks = _by_term(summaries["peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
+    )
+    table = _with_terms(
+        table, peaks, {KERNELS["SWR"]: "peak_swr", KERNELS["No SWR"]: "peak_noswr"}
+    )
+    table = _with_terms(
+        table,
+        wide,
+        {
+            KERNELS["SWR"]: "call_swr",
+            KERNELS["No SWR"]: "call_noswr",
+            DIFFERENCE: "call_difference",
+        },
+    )
+    return _fit_kept(table)
+
+
+def ripple_table(
+    summaries: Mapping[str, pd.DataFrame],
+    calls: pd.DataFrame,
+    event_counts: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per cell, in ``example_cells.ripple_patterns``' columns, from
+    the ``joint`` fits."""
+    names = {"No SWR": "noswr", "SWR": "swr", RIPPLE_ONLY: "lfp_only"}
+    peaks = _by_term(summaries["joint_peak_times"], "peak_value", dropna=False)
+    wide = _by_term(calls, "call", aggfunc="first")
+    table = summaries["joint_cells"][[*KEY, "n_spikes", "why_no_value"]].merge(
+        event_counts, on=KEY, how="inner", validate="one_to_one"
+    )
+    for kind, term in RIPPLE_KERNELS.items():
+        table = _with_terms(table, peaks, {term: f"peak_{names[kind]}"})
+        table = _with_terms(table, wide, {term: f"call_{names[kind]}"})
+    called = [c for c in table if c.startswith("call_")]
+    table[called] = table[called].fillna("")
+    return _fit_kept(table)
+
+
+def strong_table(
+    summaries: Mapping[str, pd.DataFrame],
+    event_counts: pd.DataFrame,
+    rates: pd.DataFrame,
+) -> pd.DataFrame:
+    """One row per unit in ``example_cells.strong_eligibility``' columns, from
+    the ``Q-kinds`` fits: the mean rate over the rows of its fit (the checks'
+    spikes over seconds), its events of each kind, each kernel's strength and
+    sign (``example_cells.response_strength`` of the stored kernel curves)."""
+    strength = response_strength(summaries["kernel_curves"])
+    strengths = _by_term(strength, "strength", dropna=False)
+    signs = _by_term(strength, "strength_sign", dropna=False)
+    table = (
+        summaries["cells"][[*KEY, "why_no_value"]]
+        .merge(rates, on=KEY, how="left", validate="one_to_one")
+        .merge(event_counts, on=KEY, how="inner", validate="one_to_one")
+    )
+    for kind, name in (("SWR", "swr"), ("No SWR", "noswr")):
+        table = _with_terms(table, strengths, {KERNELS[kind]: f"strength_{name}"})
+        table = _with_terms(table, signs, {KERNELS[kind]: f"sign_{name}"})
+    return _fit_kept(table)

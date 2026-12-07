@@ -37,7 +37,13 @@ from continuum_swr_replay.analysis.replay_models.mpfc import (
 from continuum_swr_replay.analysis.replay_models.mpfc import (
     summaries as mss,
 )
-from continuum_swr_replay.analysis.replay_models.mpfc.event_rasters import EventRaster
+from continuum_swr_replay.analysis.replay_models.mpfc.event_rasters import (
+    DIFFERENCE,
+    KERNELS,
+    RIPPLE_ONLY,
+    EventRaster,
+    Example,
+)
 from continuum_swr_replay.visualization.heldout_gain_panels import (
     MEAN_OFFSET,
     NEUTRAL_DOTS,
@@ -100,10 +106,10 @@ __all__ = [
     "label_below",
 ]
 
-#: The SWRs without a non-local event (``E_lfp_only``): their name and color.
-#: ``palettes.COLORS`` has no entry for them, so a neutral dark gray
+#: The SWRs without a non-local event (``E_lfp_only``): their color (their
+#: name, ``RIPPLE_ONLY``, is ``event_rasters``'). ``palettes.COLORS`` has no
+#: entry for them, so a neutral dark gray
 #: (``heldout_gain_panels.NEUTRAL_DOTS``).
-RIPPLE_ONLY = "SWR without a non-local event"
 RIPPLE_ONLY_COLOR = NEUTRAL_DOTS
 #: Every kind a panel may draw, by name: its color.
 KIND_COLORS = {**KINDS, RIPPLE_ONLY: RIPPLE_ONLY_COLOR}
@@ -489,9 +495,9 @@ def draw_peak_times(
 #: the SWRs without a non-local event (e), declared in
 #: ``summaries`` with the terms (the mpfc summary reads them too).
 KINDS_MODEL, JOINT, LFP_ONLY_MODEL = mss.KINDS_MODEL, mss.JOINT, mss.LFP_ONLY_MODEL
-#: Each kind's kernel term.
-KERNELS = {"No SWR": mss.NO_SWR_KERNEL, "SWR": mss.SWR_KERNEL}
-DIFFERENCE = mss.KIND_DIFFERENCE
+#: Each kind's kernel term (``KERNELS``) and the kinds' difference
+#: (``DIFFERENCE``) are ``event_rasters``', with the one cell
+#: (:class:`Example`) panel a draws.
 #: The curves of panel d's spread: (model, term) -> kind.
 SPREAD_KINDS = {
     (KINDS_MODEL, KERNELS["No SWR"]): "No SWR",
@@ -551,21 +557,6 @@ PEAK_EDGES = np.round(np.arange(-0.245, 0.2551, 0.02), 3)
 RELATIVE_LABEL = "Firing rate\nrelative to\nbaseline"
 #: The same words along panel b's color bar, in two lines.
 BAR_LABEL = "Firing rate relative\nto baseline"
-
-
-@dataclass
-class Example:
-    """One cell as panel a draws it."""
-
-    animal: str
-    session_date: str
-    cell_id: int
-    pattern: str
-    n_spikes: int
-    rasters: dict[str, EventRaster]
-    observed: dict[str, pd.DataFrame]
-    rates: dict[str, pd.DataFrame]
-    curves: dict[str, pd.DataFrame]
 
 
 class PanelInputs(Protocol):
