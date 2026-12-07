@@ -894,10 +894,17 @@ summary through the mPFC run reader (`analysis/replay_models/mpfc/run_reader.py`
 summary does: the held-out summary optional (placeholders without one) and the held-out stage's run not
 compared with the run's fits, where the summary requires both; what was read is the provenance's `read`. It replaced
 the older mPFC figure on 2026-12-03 (its analysis was removed on 2026-12-05,
-[history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted: it reads the summaries, the checks and the
-cohort files, and calls `event_rasters`, `example_cells` and `summaries`. The script reads (`read_inputs`,
-`read_run`, the cohort files and checks of each day) and lays the figure out (`generate_figure`: the grid, sizes,
-letters, legend and checks); every panel is drawn by a function of `visualization/mpfc_series_panels.py`
+[history/2026-module-moves.md](history/2026-module-moves.md)). Nothing is fitted, and the script is a driver: it names
+the summary tables it reads (`SUMMARY_TABLES`), calls the package (`read_inputs`) and lays the figure out
+(`generate_figure`: the grid, sizes, letters, legend and checks). The reading is the run reader's: `read_run` (the
+summaries and the held-out summary), `read_days` (each day's cohort file, one day at a time, and the checks'
+`cells` of `Q-kinds` and `joint`, in the checks folder `family.checks_dir` names: each kind's events, each unit's
+events and rate, `DaysReading`) and `read_examples` (the days of the units drawn and their checks' `residuals`, each
+unit's example made by `event_rasters.make_example`); each returns the files it read, which are the provenance's
+`inputs` in the order read. The choice of the units drawn is `example_cells.select_examples` (the three rules'
+tables `example_table`, `ripple_table`, `strong_table`, their candidates, the six columns and the seventh, in an
+`ExampleSelection` that also writes its part of the provenance's details); the response calls are
+`io.responding_cells_of`, as the summary's `responding_cells`. Every panel is drawn by a function of `visualization/mpfc_series_panels.py`
 (`draw_example` for each column of a, `draw_images`, `draw_similarity`, `draw_population_panel`, `draw_shares`,
 `draw_heldout` and `draw_dependence` for b to h), which reads no file. Panels (the script's docstring has the details):
 

@@ -12,15 +12,17 @@ read and, in its details, the units drawn). With
 chosen units are written into that folder too (an aid for choosing the
 examples; not committed).
 
-Nothing is fitted here. The script reads the run's summaries and the held-out
-summary through the mPFC run reader (``analysis/replay_models/mpfc/run_reader``,
-which the mpfc summary reads through too), its checks
-(goodness of fit) and its cohort files (each day's rows, 2 ms spike counts and
-events), and calls the analysis functions of ``analysis/replay_models/mpfc``
-(``event_rasters``, ``example_cells``, ``summaries``) on them. The script
-reads its inputs and lays the figure out (the grid, sizes, letters, legend
-and checks); every panel is drawn by a function of
-``visualization/mpfc_series_panels``. The two kinds in their
+Nothing is fitted here, and the script is a driver: it names the summary
+tables it reads (:data:`SUMMARY_TABLES`), calls the package, and lays the
+figure out (the grid, sizes, letters, legend and checks). The mPFC run reader
+(``analysis/replay_models/mpfc/run_reader``, which the mpfc summary reads
+through too) reads the run's summaries and the held-out summary
+(``read_run``), each day's cohort file (rows, 2 ms spike counts and events)
+and checks (goodness of fit; ``read_days``) and the days of the units drawn
+(``read_examples``, each unit's example made by ``event_rasters.make_example``);
+``example_cells.select_examples`` chooses the units drawn (the figure's
+columns, the gallery's candidates) and writes its part of the record. Every
+panel is drawn by a function of ``visualization/mpfc_series_panels``. The two kinds in their
 colors (``palettes.COLORS``: "SWR", "No SWR"), named once above the panels
 with each kind's events: over all the run's days, the events of the set that
 reach a kept row of the day (the rows ``design.prepare_day`` keeps;
@@ -279,7 +281,7 @@ def read_run(run_dir: Path, heldout_dir: Path | None) -> mrr.RunReading:
     return mrr.read_run(run_dir, heldout_dir, SUMMARY_TABLES, heldout="optional")
 
 
-# --- The example cells ---------------------------------------------------------------
+# --- The figure's inputs --------------------------------------------------------------
 
 
 @dataclass
