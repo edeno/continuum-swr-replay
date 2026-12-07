@@ -4,20 +4,20 @@ Status: implemented
 
 **Status (2026-10-09):** the project lead chose this design on 2026-10-09: one mask for every
 stage, thresholds placed by one rule, and no post-step second. Implemented in
-`src/continuum_swr_replay/analysis/hippocampus/artifacts/` and
+`src/continuum_swr_replay/analysis/detection/artifacts/` and
 `scripts/detection/run_artifact_detection.py` (Task 16 of the full pipeline refresh,
 [2026-10-03-full-pipeline-refresh-design.md](2026-10-03-full-pipeline-refresh-design.md)).
 The SWR runner, MUA detection and both HPC decoders use the mask (Task 17a), and so does the
 Widloski runner (Task 17b: the mask's bins are missing in its likelihood). Task 18
 applies one analyzed-time rule (the lead, 2026-10-10;
-`analysis/events/eligibility.py`). *Excluded time* is the mask widened by
-0.3 s on each side (`analysed_time.excluded_intervals`). An event of any kind, an exposure
+`analysis/event_definition/eligibility.py`). *Excluded time* is the mask widened by
+0.3 s on each side (`analyzed_time.excluded_intervals`). An event of any kind, an exposure
 second, a time bin with its history window, and a peri-event window are analyzed only
 wholly outside it. A kept event that overlaps an SWR or MUA event dropped there is
 dropped too. Inputs read the mask itself: the decoders' missing bins, the detectors'
 normalization, and the ripple-power covariate. The covariate is the Kay detector's own
 consensus over rule R-T's tetrodes, with the mask out of its normalization
-(`data_loaders/lfp.with_ripple_power`). **Not yet applied:** `swr_source.ARTIFACT_INTERVALS_RUN_ID` stays
+(`data_loaders/lfp.with_ripple_power`). **Not yet applied:** `pinned_runs.ARTIFACT_INTERVALS_RUN` stays
 None until runbook R9 runs the detector on all epochs and sets it.
 
 **Where the numbers come from.** Unless a number names a later run, it is a dated
@@ -86,7 +86,7 @@ the giant-day events.
   - the Widloski runner and every analysis.
 - **Artifact time is unobserved.**
   - An event of any kind that overlaps the mask leaves every cohort; it is not counted as
-    non-SWR. `analysed_time`'s coverage (`swr_observed_*`) excludes the mask.
+    non-SWR. `analyzed_time`'s coverage (`swr_observed_*`) excludes the mask.
   - The mask's time leaves every rate exposure, and every normalization leaves it out.
 - **No post-step second.** No rodent lab we read pads after an artifact. The Buzsáki lab's
   `bz_FindRipples` drops flagged events and pads nothing. Ripple-band power does stay below its
@@ -320,10 +320,10 @@ From C2 §1a (versions as fetched 2026-10-09) and the literature review:
     `spike_ood`;
   - `detect_artifacts(time, ca1_lfp, reference_lfp, spike_times, spike_marks,
     sampling_frequency, *, valid=None) -> pd.DataFrame`, which returns the unpadded cores.
-- **`events/artifact_masks.py`:** `PADDING_S`, `artifact_intervals(cores, span)` (the mask).
+- **`event_definition/artifact_masks.py`:** `PADDING_S`, `artifact_intervals(cores, span)` (the mask).
   The generic closed-interval functions it uses (`interval_mask(time, intervals)`,
   `subtract_intervals`, `masked_seconds`) are in `src/continuum_swr_replay/intervals.py`.
-- **`events/artifact_intervals.py`:**
+- **`event_definition/artifact_intervals.py`:**
   - the cores file (`CORE_COLUMNS`: `kind`, `signatures`, `core_start`, `core_end`, `spec_max`,
     `n_windows`, `ref_j5_max`, `ca1_frac_max`, `spk_frac_max`, `spk_ood_max`) and the manifest;
   - `read_epoch_cores` checks the manifest's run id, the epoch's status and the file's sha256.

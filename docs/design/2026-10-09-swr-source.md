@@ -3,9 +3,9 @@
 Status: implemented
 
 **Status (2026-10-09):** decided by the project lead on 2026-10-05; implemented in
-`src/continuum_swr_replay/analysis/events/swr_source.py`, the only place the source is
+`src/continuum_swr_replay/analysis/event_definition/swr_source.py`, the only place the source is
 configured, and read through
-`src/continuum_swr_replay/analysis/events/analysed_time.py`. Part of the full
+`src/continuum_swr_replay/analysis/event_definition/analyzed_time.py`. Part of the full
 pipeline refresh ([2026-10-03-full-pipeline-refresh-design.md](2026-10-03-full-pipeline-refresh-design.md),
 Task 15). Artifact masking (Task 16) plugs into the hook described below.
 
@@ -31,7 +31,7 @@ tables, the Widloski-detector table's SWR columns, and the PFC path's SWR interv
   artifact mask of run `fbbff144a123` and rule R-T for all four detectors. It replaced R3's
   run `50a98592acee` (no mask, no R-T; j1620210710 `02_r1` and `04_r2` had failed there on a lab-database
   inconsistency, and both are `ok` now).
-  `SWR_INVENTORY_RUN_ID` is the one value to change for another run.
+  `pinned_runs.SWR_INVENTORY_RUN` is the one value to change for another run.
 
 ## Why: the 2.0 inventory against the stored events
 
@@ -73,13 +73,13 @@ What the comparison shows:
 
 ## Interface
 
-`analysis/events/swr_source.py` (the inventory, its run ids and the source's name) and
-`analysis/events/analysed_time.py` (the stamp, excluded time and the decode-frame read point):
+`analysis/event_definition/swr_source.py` (the inventory, its run ids and the source's name) and
+`analysis/event_definition/analyzed_time.py` (the stamp, excluded time and the decode-frame read point):
 
-- **`SWR_INVENTORY_RUN_ID`, `SWR_DETECTOR` (`"kay"`), `paths.swr_inventory_root()`.** These are
+- **`pinned_runs.SWR_INVENTORY_RUN`, `SWR_DETECTOR` (`"kay"`), `paths.swr_inventory_root()`.** These are
   the only definitions; the root is defined in `paths.py`, with the other output
   locations. The SWR runner writes under the same `paths.swr_inventory_root()`.
-- **`ARTIFACT_INTERVALS_RUN_ID`, `paths.artifact_intervals_root()`** (the directory). Task 16's hook, configured
+- **`pinned_runs.ARTIFACT_INTERVALS_RUN`, `paths.artifact_intervals_root()`** (the directory). Task 16's hook, configured
   once like the run id. The run id is None today: no artifact is masked.
   `artifact_intervals(epoch_id)` reads the artifact detector's run
   (`artifact_intervals_root() / <run id>`: `manifest.json` and one
@@ -101,7 +101,7 @@ What the comparison shows:
     event-sequence, stop, event-onset and stop-timebin tables, Replay and ContFrag alike,
     and the Widloski events table. Only qvals does not.
   - Its producer stamps it after reading its decode frames through the source.
-  - `publish_swr_table` (`analysed_time`) refuses such a table without the current stamp;
+  - `publish_swr_table` (`analyzed_time`) refuses such a table without the current stamp;
     `publish_canonical` refuses one with no stamp.
   - The shard assemblers and the ContFrag covariate refresh refuse an input stamped with
     another source.
@@ -174,7 +174,7 @@ What the comparison shows:
   - `regenerate_stop_table.py`;
   - the ContFrag tables (`prepare_contfrag_replay_content_data.py`,
     `refresh_contfrag_behavioral_covariates.py`);
-  - the pooled loaders `load_data_over_time` and `load_contfrag_data_over_time` (Figures 2
+  - the pooled loaders `load_data_over_time` and `load_contfrag_data_over_time` (since removed; Figures 2
     and 3, the decoder-validation supplement);
   - `run_quality_metrics.py`, `analyze_content_occupancy.py` and
     `analyze_event_spike_evidence.py`;
@@ -197,7 +197,7 @@ What the comparison shows:
 - **`plot_session_tables`**'s `swr_lfp` panel shades the `swr_intervals=` the caller
   passes and refuses to draw without them.
 
-`tests/analysis/events/test_swr_source_consumers.py` runs each reader on a frame whose stored labels
+`tests/analysis/event_definition/test_swr_source_consumers.py` runs each reader on a frame whose stored labels
 disagree with the source, under a configured artifact run that masks one source SWR. Two
 static checks there keep it that way: no module outside an explained list names
 the stored ripples, and none unpickles a decode frame without the
@@ -221,7 +221,7 @@ source.
   An older decode's, and any `load_data` call made without those inputs, is still
   Spyglass's consensus over every CA1 tetrode.
 - **Every cohort of an analysis frame** follows one analyzed-time rule since Task 18
-  (`events.eligibility`). `with_swr_source` drops whole every SWR, MUA or non-local event
+  (`event_definition.eligibility`). `with_swr_source` drops whole every SWR, MUA or non-local event
   in excluded time, which is the mask widened by 0.3 s (`excluded_intervals`). It also
   drops any kept event that overlaps an SWR or MUA event dropped there.
   `artifact_event_drops` gives each event's reason, and `swr_observed` is False in

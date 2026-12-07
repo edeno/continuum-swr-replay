@@ -8,7 +8,7 @@ Status: implemented
 `analysis/detection/swr_epoch.py`) once per epoch, before any of
 the four detectors (Task 17b of the full pipeline refresh,
 [2026-10-03-full-pipeline-refresh-design.md](2026-10-03-full-pipeline-refresh-design.md)).
-**Not yet applied:** the configured SWR inventory (`swr_source.SWR_INVENTORY_RUN_ID`) predates
+**Not yet applied:** the configured SWR inventory (`pinned_runs.SWR_INVENTORY_RUN`) predates
 the rule; the next SWR runner run applies it. The reference veto R-rip was studied and is not
 used. Companion note: [2026-10-09-artifact-detection.md](2026-10-09-artifact-detection.md) (the
 artifact mask).
@@ -268,7 +268,7 @@ reviewed blind were not SWRs.
   events and only 37–79 % at unrewarded ports, and lowers j16's featureless share only from
   43 % to 33 %.
 - **No visit-onset or padded-speed rule is added.** The canonical whole-event immobility rule
-  (every sample < 4 cm/s, `analysis/events/immobility.py`) is unchanged.
+  (every sample < 4 cm/s, `analysis/event_definition/immobility.py`) is unchanged.
 
 ## Limits
 
