@@ -24,6 +24,11 @@ class PanelEntry:
 
     slug: str
     description: str
+    placement: str | None = None
+    """``"full"`` or ``"half"`` on a slide, in place of
+    ``slide_spec.placement``'s rule."""
+    examples: tuple[str, ...] = ()
+    """For a row of examples, each example's slug, in the panel's order."""
 
 
 @dataclass(frozen=True)
@@ -98,6 +103,13 @@ PAGES: dict[str, CatalogPage] = {
                 "simulated-examples-by-pattern",
                 "Close-ups of five simulated periods, one per kind of spiking "
                 "pattern, with their decode and state probabilities.",
+                examples=(
+                    "example-spiking-at-animal",
+                    "example-sweep",
+                    "example-scattered-spiking",
+                    "example-remote-spiking",
+                    "example-no-spiking",
+                ),
             ),
         },
     ),
@@ -114,6 +126,14 @@ PAGES: dict[str, CatalogPage] = {
                 "example-events-by-swr-overlap",
                 "Six example events: inside an SWR, starting before it, ending "
                 "after it, two with no SWR, and an SWR with Local content.",
+                examples=(
+                    "example-event-inside-swr",
+                    "example-event-starts-before-swr",
+                    "example-event-ends-after-swr",
+                    "example-no-swr-trajectory",
+                    "example-no-swr-stationary",
+                    "example-swr-mostly-local",
+                ),
             ),
             "c": _P(
                 "swrs-by-content",
@@ -312,6 +332,15 @@ PAGES: dict[str, CatalogPage] = {
                 "example-mpfc-units",
                 "Example mPFC units around the events of each kind: rasters, "
                 "firing rate with the model's, and response curves.",
+                examples=(
+                    "unit-1-increases",
+                    "unit-2-increases",
+                    "unit-3-increases",
+                    "unit-4-decreases",
+                    "unit-5-decreases",
+                    "unit-6-decreases",
+                    "unit-7-not-to-swrs-alone",
+                ),
             ),
             "b": _P(
                 "response-curves-all-units",

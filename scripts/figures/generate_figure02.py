@@ -110,6 +110,7 @@ from continuum_swr_replay.visualization.panel_export import (
 )
 from continuum_swr_replay.visualization.panel_layout import (
     add_panel_axes,
+    add_panel_examples,
     center_heading,
     fit_full_width,
     fit_panel,
@@ -454,6 +455,7 @@ def generate_figure(inputs: dict) -> Figure:
             LETTERS["examples"]: [ax for column in examples for ax in column],
         },
     )
+    add_panel_examples(fig, LETTERS["examples"], examples)
     draw_kind_legend(fig, inputs["events_by_kind"])
     return fig
 

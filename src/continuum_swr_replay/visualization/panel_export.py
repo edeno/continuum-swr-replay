@@ -23,6 +23,20 @@ the crop holds of the page is the panel's alone, the others hidden or not),
 and :func:`clipped_by_crop` that the panel's drawing lies wholly inside the
 crop; either stops the export.
 
+With ``--presentation SCALE`` (``presentation_style``) the figure is drawn for
+a talk, and, by the lead's decision of 2026-12-07 for the presentation mode
+only, its placement is checked panel by panel: a panel shown alone on a slide
+is checked alone. ``publication_style.check_placement`` defers to the export,
+which checks each panel's texts with every other artist hidden
+(``crowded_texts``) and does not export, but lists (``refused_<label>.json``),
+a panel whose own texts collide; a panel may then reach into its neighbor's
+room, which its PNG does not show. Each panel is placed on a 13.333 x 7.5 in
+slide (``slide_spec``), saved at that size's resolution with the PNG's dpi set
+to it, and its sizes there are measured into the manifest with whether it
+meets the slide spec; a panel that is a row of examples
+(``panel_layout.PANEL_EXAMPLES``) is also saved one example per file. The paper
+mode is unchanged.
+
 Names (:func:`file_name`) follow one pattern, lower case but for the ``S`` of
 a supplement, ASCII, no spaces, sortable: ``fig03_c_<slug>.png``,
 ``figS4-p2_b_<slug>.png`` (the page when a figure has more than one),
@@ -57,12 +71,26 @@ from continuum_swr_replay import pinned_runs
 from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.panel_catalog import PAGES, CatalogPage
-from continuum_swr_replay.visualization.panel_layout import LETTERED_PANELS
+from continuum_swr_replay.visualization.panel_layout import (
+    LETTERED_PANELS,
+    PANEL_EXAMPLES,
+)
 from continuum_swr_replay.visualization.presentation_style import (
+    enforce_contrast,
     thicken_lines,
     use_presentation_style,
 )
-from continuum_swr_replay.visualization.publication_style import PANEL_LETTER_GID
+from continuum_swr_replay.visualization.publication_style import (
+    PANEL_LETTER_GID,
+    crowded_texts,
+)
+from continuum_swr_replay.visualization.slide_spec import (
+    SIZE_KEYS,
+    enlargement,
+    measure,
+    placement,
+    spec_failures,
+)
 
 __all__ = [
     "DRAFT_MARK_GID",
@@ -89,6 +117,12 @@ drawn; ``--panels-dpi``): the smallest panel of the paper's figures, about
 1.05 in at its longest side (Supplementary Figure S2c), is then about 1,700 px
 long. A panel is saved at this resolution unless that makes its long side
 longer than :data:`MAX_LONG_SIDE_PX` (:func:`panel_dpi`)."""
+SLIDE_DPI = 300
+"""The least resolution of a presentation panel at its placed size on the
+slide (its PNG's dpi, by which a slide program inserts it at that size)."""
+SLIDE_MIN_PX = {"full": 2400, "half": 1600}
+"""The least pixels of a presentation panel: a full panel's width, a half
+panel's long side."""
 MAX_LONG_SIDE_PX = 4000
 """The longest side of an exported PNG (pixels): a full-width panel (about
 6.6 in) at :data:`PANEL_DPI` would be over 10,000 px long and, with an image
@@ -130,6 +164,15 @@ MANIFEST_COLUMNS = (
     "dpi",
     "width_px",
     "height_px",
+    "placement",
+    "enlargement",
+    "placed_width_in",
+    "placed_height_in",
+    *SIZE_KEYS,
+    "text_contrast_min",
+    "data_contrast_min",
+    "meets_slide_spec",
+    "fails",
 )
 """The manifest's columns: the file; the figure (``"Figure 5"``, ``"Figure
 S4"``) and its page (1 for a figure of one page); the panel's letter, or the
@@ -358,7 +401,7 @@ def file_name(label: str, panel: str, slug: str) -> str:
     name = f"{label}_{panel}_{slug}.png"
     if not (
         re.fullmatch(r"fig(\d\d|S\d)(-p\d)?", label)
-        and re.fullmatch(r"[a-z]|legend|colorbar|key", panel)
+        and re.fullmatch(r"[a-z](-\d+of\d+)?|legend|colorbar|key", panel)
         and re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", slug)
     ):
         raise ValueError(f"{name!r} does not follow the panels' name pattern")
@@ -419,6 +462,8 @@ class PanelExport:
         self.dpi: int = args.panels_dpi
         self.script = produced_by(script)
         self.scale: float | None = args.presentation
+        self.refused: list[dict[str, str]] = []
+        """The panels a presentation render did not export, and why."""
         if self.scale is not None:
             paper = (repository_root() / "paper").resolve()
             output = Path(args.output_dir).resolve()
@@ -452,11 +497,13 @@ class PanelExport:
         """
         if self.directory is None:
             return []
+        self.refused = []
         if name not in PAGES:
             raise ValueError(f"{name} has no entry in panel_catalog.PAGES")
         page = PAGES[name]
         if self.scale is not None:
             thicken_lines(fig, self.scale)
+            enforce_contrast(fig)
         parts = figure_parts(fig, list(page.shared))
         _check_catalog(name, page, parts)
         self.directory.mkdir(parents=True, exist_ok=True)
@@ -487,30 +534,27 @@ class PanelExport:
                 file, needs, panel = shared_files[key], [], entry.role
             box = boxes[key]
             others = {other: b for other, b in boxes.items() if other != key}
-            pad = PANEL_PAD_PT * fig.dpi / 72
-            crop = box.padded(pad)
-            intruders = neighbors_in_crop(box, others)
+            if self.scale is not None:
+                # presentation mode (the lead's decision of 2026-12-07): the
+                # panel is checked alone, its neighbors hidden; a panel whose
+                # own texts collide is not exported but listed
+                crowded = self._crowded_alone(fig, keep, every)
+                if crowded:
+                    self.refused.append({"file": file, "collisions": crowded})
+                    logging.warning(f"{name}: {file} not exported: {crowded}")
+                    continue
+                intruders = []
+            else:
+                intruders = neighbors_in_crop(box, others)
             if intruders:
                 raise ValueError(
                     f"{name}: the drawing of {key} runs into the drawing of "
                     + ", ".join(intruders)
                 )
-            dpi = panel_dpi(max(crop.width, crop.height) / fig.dpi, self.dpi)
-            with _only_visible(fig, keep, every):
-                if clipped_by_crop(fig, crop):
-                    raise ValueError(f"{name}: the crop of {key} cuts its drawing")
-                path = self.directory / file
-                fig.savefig(
-                    path,
-                    dpi=dpi,
-                    bbox_inches=Bbox(np.asarray(crop.get_points()) / fig.dpi),
-                    facecolor="none" if self.transparent else "white",
-                    transparent=self.transparent,
-                )
-            with Image.open(path) as image:
-                width, height = image.size
-                if ink_at_edge(image):
-                    raise ValueError(f"{name}: {file} has ink at its edge: cut")
+            where = getattr(entry, "placement", None)
+            path, extra = self._save(fig, name, keep, every, box, file, where)
+            width, height = extra.pop("width_px"), extra.pop("height_px")
+            dpi = extra.pop("dpi")
             written.append(path)
             rows.append(
                 {
@@ -530,12 +574,198 @@ class PanelExport:
                     "dpi": round(dpi),
                     "width_px": width,
                     "height_px": height,
+                    **extra,
                 }
             )
+        if self.scale is not None:
+            rows += self._export_examples(fig, name, page, parts, every, record)
+            written += [self.directory / row["file"] for row in rows[len(written) :]]
         fig.canvas.draw_idle()
         _write_manifest(self.directory, page.label, rows)
+        if self.scale is not None:
+            refused = self.directory / f"refused_{page.label}.json"
+            refused.write_text(json.dumps(self.refused, indent=2) + "\n")
         logging.info(f"Saved {len(written)} panels of {name} to {self.directory}")
         return written
+
+    @staticmethod
+    def _crowded_alone(
+        fig: Figure, keep: Sequence[Artist], every: Sequence[Artist]
+    ) -> str:
+        """The presentation mode's placement check of one panel: the texts of
+        ``keep`` that run into each other (``publication_style.crowded_texts``)
+        with every other artist hidden, in words; empty when none do."""
+        with _only_visible(fig, keep, every):
+            gaps = crowded_texts(fig)
+        return "; ".join(
+            f"{g.first.get_text()!r} and {g.second.get_text()!r} "
+            f"{g.gap_pt:.1f} pt apart"
+            for g in gaps
+            if PANEL_LETTER_GID not in (g.first.get_gid(), g.second.get_gid())
+        )
+
+    def _save(
+        self,
+        fig: Figure,
+        name: str,
+        keep: Sequence[Artist],
+        every: Sequence[Artist],
+        box: Bbox,
+        file: str,
+        where: str | None,
+    ) -> tuple[Path, dict[str, Any]]:
+        """Save what ``keep`` draws (its drawn ``box``), every other artist of
+        ``every`` hidden, as ``file``, after the crop's checks; return the
+        path and the manifest's columns of resolution, size and, for a
+        presentation render, placement and measured sizes."""
+        crop = box.padded(PANEL_PAD_PT * fig.dpi / 72)
+        width_in, height_in = crop.width / fig.dpi, crop.height / fig.dpi
+        extra: dict[str, Any] = {}
+        placed_dpi = None
+        if self.scale is None:
+            dpi = panel_dpi(max(width_in, height_in), self.dpi)
+        else:
+            where = where or placement(width_in, height_in)
+            scale = enlargement(width_in, height_in, where)
+            placed_w, placed_h = width_in * scale, height_in * scale
+            placed_dpi = max(
+                SLIDE_DPI,
+                SLIDE_MIN_PX[where]
+                / (placed_w if where == "full" else max(placed_w, placed_h)),
+            )
+            dpi = placed_dpi * scale
+            extra |= {
+                "placement": where,
+                "enlargement": round(scale, 3),
+                "placed_width_in": round(placed_w, 2),
+                "placed_height_in": round(placed_h, 2),
+            }
+        path = self.directory / file  # type: ignore[operator]
+        with _only_visible(fig, keep, every):
+            if clipped_by_crop(fig, crop):
+                raise ValueError(f"{name}: the crop of {file} cuts its drawing")
+            if self.scale is not None:
+                extra |= measure(fig, keep, extra["enlargement"])
+            fig.savefig(
+                path,
+                dpi=dpi,
+                bbox_inches=Bbox(np.asarray(crop.get_points()) / fig.dpi),
+                facecolor="none" if self.transparent else "white",
+                transparent=self.transparent,
+            )
+        with Image.open(path) as image:
+            image.load()
+            if ink_at_edge(image):
+                raise ValueError(f"{name}: {file} has ink at its edge: cut")
+            extra |= {"width_px": image.size[0], "height_px": image.size[1], "dpi": dpi}
+            if placed_dpi is not None:
+                # inserted on a slide at its placed size
+                image.save(path, dpi=(placed_dpi, placed_dpi))
+                extra["dpi"] = placed_dpi
+        if self.scale is not None:
+            failures = spec_failures(extra)
+            extra |= {
+                "meets_slide_spec": not failures,
+                "fails": "; ".join(failures),
+            }
+        return path, extra
+
+    def _export_examples(
+        self,
+        fig: Figure,
+        name: str,
+        page: CatalogPage,
+        parts: FigureParts,
+        every: Sequence[Artist],
+        record: Mapping[str, Any] | None,
+    ) -> list[dict[str, Any]]:
+        """One file per example of a panel of examples
+        (``panel_layout.PANEL_EXAMPLES``), each with the labels the paper
+        shows once for the row made visible on it (:func:`shared_labels`),
+        checked alone for crowded texts (``publication_style.crowded_texts``)."""
+        rows = []
+        for letter, columns in PANEL_EXAMPLES.get(fig, {}).items():
+            entry = page.panels[letter]
+            if len(entry.examples) != len(columns):
+                raise ValueError(
+                    f"{name}: panel {letter} draws {len(columns)} examples, the "
+                    f"catalog names {len(entry.examples)}"
+                )
+            for k, (column, slug) in enumerate(
+                zip(columns, entry.examples, strict=True)
+            ):
+                file = file_name(page.label, f"{letter}-{k + 1}of{len(columns)}", slug)
+                with shared_labels(columns, k):
+                    fig.draw_without_rendering()
+                    crowded = self._crowded_alone(fig, column, every)
+                    if crowded:
+                        self.refused.append({"file": file, "collisions": crowded})
+                        logging.warning(f"{name}: {file} not exported: {crowded}")
+                        continue
+                    _, extra = self._save(
+                        fig, name, column, every, drawn_box(column), file, None
+                    )
+                extra["dpi"] = round(extra["dpi"])
+                rows.append(
+                    {
+                        "file": file,
+                        "figure": _figure_title(name),
+                        "page": page.page,
+                        "panel": f"{letter}-{k + 1}of{len(columns)}",
+                        "slug": slug,
+                        "description": f"Example {k + 1} of {len(columns)} of panel "
+                        f"{letter}: {entry.description}",
+                        "needs": "",
+                        "script": self.script,
+                        "git_commit": (record or {}).get(
+                            "git_commit", described_commit()
+                        ),
+                        "date": datetime.date.today().isoformat(),
+                        "pinned_runs": ";".join(pins_in_record(record)),
+                        "draft": bool((record or {}).get("draft", False)),
+                        "presentation_scale": self.scale,
+                        **extra,
+                    }
+                )
+        return rows
+
+
+@contextmanager
+def shared_labels(columns: Sequence[Sequence[Axes]], k: int) -> Iterator[None]:
+    """Show on example ``k`` of a row of examples (``columns``, each the
+    example's axes top to bottom, one per row) what the paper shows once for
+    the row: each row's y label and y tick labels as the first example's, and
+    the x label of the bottom row as the example that has one; restored on
+    leaving."""
+    undo = []
+    first = columns[0]
+    for ax, ref in zip(columns[k], first, strict=True):
+        if ref.get_ylabel() and not ax.get_ylabel():
+            label = ref.yaxis.label
+            ax.set_ylabel(
+                label.get_text(),
+                fontsize=label.get_fontsize(),
+                color=label.get_color(),
+                labelpad=ref.yaxis.labelpad,
+            )
+            undo.append(lambda ax=ax: ax.set_ylabel(""))
+        shown = any(t.get_visible() for t in ref.yaxis.get_ticklabels())
+        if shown and ax.yaxis.get_tick_params().get("labelleft") is False:
+            ax.tick_params(labelleft=True)
+            undo.append(lambda ax=ax: ax.tick_params(labelleft=False))
+    bottom = columns[k][-1]
+    source = next((c[-1] for c in columns if c[-1].get_xlabel()), None)
+    if source is not None and not bottom.get_xlabel():
+        label = source.xaxis.label
+        bottom.set_xlabel(
+            label.get_text(), fontsize=label.get_fontsize(), color=label.get_color()
+        )
+        undo.append(lambda: bottom.set_xlabel(""))
+    try:
+        yield
+    finally:
+        for step in undo:
+            step()
 
 
 def _check_catalog(name: str, page: CatalogPage, parts: FigureParts) -> None:

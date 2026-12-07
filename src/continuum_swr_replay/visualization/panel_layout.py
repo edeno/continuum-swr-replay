@@ -41,7 +41,9 @@ from continuum_swr_replay.visualization.publication_style import (
 
 __all__ = [
     "LETTERED_PANELS",
+    "PANEL_EXAMPLES",
     "add_panel_axes",
+    "add_panel_examples",
     "FIT_PASSES",
     "FIT_TOLERANCE_PT",
     "WIDTH_FIT_PASSES",
@@ -248,6 +250,23 @@ LETTERED_PANELS: WeakKeyDictionary[Figure, dict[str, list[Axes]]] = WeakKeyDicti
 """By figure, each letter's axes as :func:`place_letters` was given them: the
 one record of which axes make each lettered panel, read by
 ``panel_export`` to save each panel on its own."""
+
+
+PANEL_EXAMPLES: WeakKeyDictionary[Figure, dict[str, list[list[Axes]]]] = (
+    WeakKeyDictionary()
+)
+"""By figure, the panels that are a row of examples: each example's axes, top
+to bottom (``panel_export`` saves each example on its own in a presentation
+render)."""
+
+
+def add_panel_examples(
+    fig: Figure, letter: str, examples: Sequence[Sequence[Axes]]
+) -> None:
+    """Name the lettered panel ``letter`` of ``fig`` a row of examples, each
+    its axes top to bottom, the same rows in each (:data:`PANEL_EXAMPLES`).
+    Nothing is drawn or moved."""
+    PANEL_EXAMPLES.setdefault(fig, {})[letter] = [list(axes) for axes in examples]
 
 
 def add_panel_axes(fig: Figure, panels: Mapping[str, Sequence[Axes]]) -> None:

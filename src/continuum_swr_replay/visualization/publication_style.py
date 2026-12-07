@@ -620,6 +620,13 @@ def check_placement(
         Naming each text a data line crosses and its panel.
     """
 
+    if presentation_scale() is not None:
+        # The lead's decision of 2026-12-07, for the presentation mode only: a
+        # panel shown alone on a slide is checked alone. The figure's panels are
+        # saved one by one with the others hidden, and each is checked there
+        # (``panel_export``, ``crowded_texts`` on that panel's artists).
+        return
+
     def where(text: Text) -> str:
         return f"panel {_panel_of(text, panels)}" if panels else "no panel"
 

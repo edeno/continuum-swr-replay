@@ -43,7 +43,10 @@ def test_every_font_size_is_scaled_once():
         width = plt.rcParams["xtick.major.width"]
         use_presentation_style(2.0)
         assert presentation_scale() == 2.0
-        assert plt.rcParams["xtick.major.width"] == 2 * width
+        from continuum_swr_replay.visualization.presentation_style import (
+            AXIS_WIDTH_RATIO,
+        )
+        assert plt.rcParams["xtick.major.width"] == 2 * width * AXIS_WIDTH_RATIO
         fig, ax = plt.subplots()
         text = ax.text(0, 0, "x", fontsize=6)
         assert text.get_fontsize() == 12
@@ -65,7 +68,7 @@ def test_lines_are_thickened_and_ticks_left_alone():
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
         from continuum_swr_replay.visualization.presentation_style import (
-            thicken_lines,
+            AXIS_WIDTH_RATIO, MARKER_RATIO, thicken_lines,
         )
         fig, ax = plt.subplots()
         (line,) = ax.plot([0, 1], lw=1.0, marker="o", ms=3)
@@ -75,9 +78,11 @@ def test_lines_are_thickened_and_ticks_left_alone():
         tick_width = tick.get_markeredgewidth()
         spine = ax.spines["left"].get_linewidth()
         thicken_lines(fig, 2.0)
-        assert line.get_linewidth() == 2.0 and line.get_markersize() == 6
-        assert dots.get_sizes()[0] == 40 and dots.get_linewidths()[0] == 1.0
-        assert ax.spines["left"].get_linewidth() == 2 * spine
+        assert line.get_linewidth() == 2.0
+        assert abs(line.get_markersize() - 3 * 2 * MARKER_RATIO) < 1e-9
+        assert abs(dots.get_sizes()[0] - 10 * (2 * MARKER_RATIO) ** 2) < 1e-9
+        assert dots.get_linewidths()[0] == 1.0
+        assert abs(ax.spines["left"].get_linewidth() - 2 * spine * AXIS_WIDTH_RATIO) < 1e-9
         assert tick.get_markeredgewidth() == tick_width
         """
     )
@@ -122,5 +127,31 @@ def test_a_figure_is_made_taller_by_the_scale_and_only_in_the_style():
         assert tuple(plt.figure(figsize=(4, 3)).get_size_inches()) == (4, 3)
         use_presentation_style(1.5)
         assert tuple(plt.figure(figsize=(4, 3)).get_size_inches()) == (4, 4.5)
+        """
+    )
+
+
+def test_light_text_and_data_are_darkened_to_their_floors():
+    _run(
+        """
+        import matplotlib
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+        from continuum_swr_replay.visualization.presentation_style import (
+            contrast, enforce_contrast,
+        )
+        fig, ax = plt.subplots()
+        word = ax.text(0, 0, "Local", color="#a6cee3")
+        note = ax.text(0, 1, "note", color="0.6")
+        black = ax.text(0, 2, "kept", color="k")
+        (main,) = ax.plot([0, 1], color="#fdbf6f")
+        (thin,) = ax.plot([0, 1], color="#f0f0f0", alpha=0.3)
+        enforce_contrast(fig)
+        assert contrast(word.get_color()) >= 4.5
+        assert contrast(note.get_color()) >= 7
+        assert black.get_color() in ("k", (0.0, 0.0, 0.0, 1.0))
+        assert contrast(main.get_color()) >= 3
+        assert contrast((*matplotlib.colors.to_rgb(thin.get_color()), 0.3)) >= 1.5
+        assert thin.get_alpha() == 0.3
         """
     )

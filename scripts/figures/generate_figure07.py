@@ -209,6 +209,7 @@ from continuum_swr_replay.visualization.panel_export import (
     add_panel_options,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    add_panel_examples,
     fit_full_width,
     place_letters,
 )
@@ -428,6 +429,7 @@ def generate_figure(inputs: Inputs) -> tuple[Figure, dict[str, list[Axes]]]:
     place_letters(fig, panels, ["a", "bc", "d", "ef", "gh"], ["abdeg", "fh"])
     draw_legend(fig, inputs.events_by_kind)
     check_placement(fig, panels)
+    add_panel_examples(fig, "a", [list(column.values()) for column in a])
     return fig, panels
 
 

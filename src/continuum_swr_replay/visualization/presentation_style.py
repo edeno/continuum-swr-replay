@@ -33,19 +33,49 @@ from typing import Any
 import numpy as np
 from matplotlib import rcParams
 from matplotlib.collections import Collection, PathCollection
+from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.text import Text
 
 __all__ = [
+    "AXIS_WIDTH_RATIO",
+    "DATA_CONTRAST",
+    "MARKER_RATIO",
+    "NEUTRAL_TEXT_CONTRAST",
+    "TEXT_CONTRAST",
+    "THIN_CONTRAST",
     "TICK_RC_KEYS",
+    "contrast",
+    "darkened",
+    "enforce_contrast",
     "presentation_scale",
     "thicken_lines",
     "use_presentation_style",
 ]
 
 _scale: float | None = None
+
+AXIS_WIDTH_RATIO = 0.6
+"""The axes' spines and tick marks thicken by the scale times this: the
+paper's 0.6 pt axes against 0.9 pt data lines would be 1.8 against 2.7 pt on
+a slide (the scale times the enlargement about 3); at 0.6 they are about
+1.1 pt, thinner than every data line (the slide spec: 1 to 1.5 pt)."""
+MARKER_RATIO = 1.3
+"""Markers grow by the scale times this: the paper's 2 to 3.5 pt markers
+would be 6 to 10 pt on a slide, under the spec's 8 to 12 pt."""
+TEXT_CONTRAST = 4.5
+"""The least WCAG contrast of a text against white (WCAG AA)."""
+NEUTRAL_TEXT_CONTRAST = 7.0
+"""The least contrast of a gray text: projectors wash out color, so a gray
+note costs nothing to make dark gray (WCAG AAA)."""
+DATA_CONTRAST = 3.0
+"""The least contrast of an opaque data line, marker or bar."""
+THIN_CONTRAST = 1.5
+"""The least contrast of a translucent line (an animal's thin line) blended
+over white: lighter than the main line but visible on a projector."""
 
 TICK_RC_KEYS = (
     "xtick.major.width",
@@ -105,29 +135,117 @@ def use_presentation_style(scale: float) -> None:
 
     Figure.__init__ = taller_init  # type: ignore[method-assign]
     for key in TICK_RC_KEYS:
-        rcParams[key] = float(rcParams[key]) * scale
+        ratio = AXIS_WIDTH_RATIO if key.endswith("width") else 1.0
+        rcParams[key] = float(rcParams[key]) * scale * ratio
 
 
 def thicken_lines(fig: Figure, scale: float) -> None:
-    """Multiply the width of every line, spine, edge and marker ``fig`` draws
-    by ``scale`` (a scatter's marker areas by ``scale`` squared). Call it once,
-    after the figure is drawn and laid out: a width changes no layout. Tick
-    marks are left alone (:func:`use_presentation_style` scaled them)."""
+    """Thicken what ``fig`` draws for a talk, after it is drawn and laid out (a
+    width changes no layout): every line and edge ``scale`` times, the axes'
+    spines ``scale`` times :data:`AXIS_WIDTH_RATIO` (thinner than the data,
+    as the tick marks, which :func:`use_presentation_style` scaled), and every
+    marker ``scale`` times :data:`MARKER_RATIO` (a scatter's areas by its
+    square)."""
     ticks = {
         id(line)
         for ax in fig.axes
         for axis in (ax.xaxis, ax.yaxis)
         for line in axis.get_ticklines(minor=False) + axis.get_ticklines(minor=True)
     }
+    spines = {id(spine) for ax in fig.axes for spine in ax.spines.values()}
+    marker = scale * MARKER_RATIO
     for line in fig.findobj(Line2D):
         if id(line) in ticks:
             continue
         line.set_linewidth(line.get_linewidth() * scale)
-        line.set_markersize(line.get_markersize() * scale)
+        line.set_markersize(line.get_markersize() * marker)
         line.set_markeredgewidth(line.get_markeredgewidth() * scale)
     for collection in fig.findobj(Collection):
         collection.set_linewidth(np.asarray(collection.get_linewidth()) * scale)
         if isinstance(collection, PathCollection):
-            collection.set_sizes(np.asarray(collection.get_sizes()) * scale**2)
+            collection.set_sizes(np.asarray(collection.get_sizes()) * marker**2)
     for patch in fig.findobj(Patch):
-        patch.set_linewidth(patch.get_linewidth() * scale)
+        ratio = AXIS_WIDTH_RATIO if id(patch) in spines else 1.0
+        patch.set_linewidth(patch.get_linewidth() * scale * ratio)
+
+
+def relative_luminance(color: Any) -> float:
+    """WCAG 2 relative luminance of a matplotlib color, its alpha blended
+    over white."""
+    r, g, b, a = to_rgba(color)
+    rgb = np.array([r, g, b]) * a + (1 - a)
+    linear = np.where(rgb <= 0.03928, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
+    return float(linear @ [0.2126, 0.7152, 0.0722])
+
+
+def contrast(color: Any) -> float:
+    """WCAG 2 contrast ratio of ``color`` (blended over white) against white."""
+    return 1.05 / (relative_luminance(color) + 0.05)
+
+
+def darkened(color: Any, target: float) -> tuple[float, float, float, float]:
+    """``color`` made darker along its hue (its channels scaled down together)
+    until its contrast against white is at least ``target``; unchanged when
+    it already is."""
+    r, g, b, a = to_rgba(color)
+    rgb = np.array([r, g, b])
+    while contrast((*rgb, a)) < target and rgb.max() > 0:
+        rgb = rgb * 0.97
+    return (*(float(v) for v in rgb), a)
+
+
+def _is_gray(color: Any) -> bool:
+    r, g, b, _ = to_rgba(color)
+    return max(r, g, b) - min(r, g, b) < 0.06
+
+
+def _data_lines(ax: Any) -> list[Line2D]:
+    return [
+        line
+        for line in ax.lines
+        if line.get_visible() and line.get_transform() == ax.transData
+    ]
+
+
+def enforce_contrast(fig: Figure) -> None:
+    """Darken, along the same hue, every text and main data color of ``fig``
+    below its contrast floor against the white background: a text
+    :data:`TEXT_CONTRAST` (a gray text :data:`NEUTRAL_TEXT_CONTRAST`, so that
+    gray notes become dark gray); an opaque data line, marker, scatter or bar
+    :data:`DATA_CONTRAST`. A translucent line (an animal's thin line) keeps
+    its alpha unless, blended over white, it falls under
+    :data:`THIN_CONTRAST`, then its color is darkened until it passes. The
+    project's palette is not changed: only this figure's artists. Call it
+    once, after the figure is drawn, in presentation mode."""
+    for text in fig.findobj(Text):
+        if text.get_visible() and text.get_text().strip():
+            color = text.get_color()
+            target = NEUTRAL_TEXT_CONTRAST if _is_gray(color) else TEXT_CONTRAST
+            text.set_color(darkened(color, target))
+    for ax in fig.axes:
+        for line in _data_lines(ax):
+            alpha = line.get_alpha()
+            if alpha is None or alpha >= 0.9:
+                line.set_color(darkened(line.get_color(), DATA_CONTRAST))
+                for side in ("face", "edge"):
+                    get = getattr(line, f"get_marker{side}color")
+                    if to_rgba(get())[3] > 0:
+                        getattr(line, f"set_marker{side}color")(
+                            darkened(get(), DATA_CONTRAST)
+                        )
+            else:
+                r, g, b, _ = to_rgba(line.get_color())
+                while contrast((r, g, b, alpha)) < THIN_CONTRAST and max(r, g, b) > 0:
+                    r, g, b = r * 0.97, g * 0.97, b * 0.97
+                line.set_color((r, g, b))
+        for collection in ax.collections:
+            if isinstance(collection, PathCollection):
+                faces = collection.get_facecolors()
+                if len(faces) and np.all(faces[:, 3] >= 0.9):
+                    collection.set_facecolors(
+                        [darkened(face, DATA_CONTRAST) for face in faces]
+                    )
+        for patch in ax.patches:
+            face = to_rgba(patch.get_facecolor())
+            if face[3] >= 0.9 and contrast(face) > 1.05:
+                patch.set_facecolor(darkened(face, DATA_CONTRAST))

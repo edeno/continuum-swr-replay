@@ -60,6 +60,7 @@ from continuum_swr_replay.visualization.panel_export import (
     add_panel_options,
 )
 from continuum_swr_replay.visualization.panel_layout import (
+    add_panel_examples,
     fit_full_width,
     place_letters,
 )
@@ -197,6 +198,8 @@ def generate_figure(sim: DecodedSimulation) -> Figure:
         ceiling=drawn_extent(fig, rows[0]).y1,
     )
     check_placement(fig, panels)
+    # e is a row of examples, each its three axes (top to bottom)
+    add_panel_examples(fig, "e", [axes_e[k : k + 3] for k in range(0, len(axes_e), 3)])
 
     return fig
 
