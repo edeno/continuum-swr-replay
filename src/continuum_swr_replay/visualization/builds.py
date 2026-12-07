@@ -40,6 +40,7 @@ from matplotlib.collections import Collection
 from matplotlib.colors import to_rgba
 from matplotlib.lines import Line2D
 from matplotlib.patches import Patch
+from matplotlib.text import Text
 
 from continuum_swr_replay.visualization.direct_labels import DIRECT_LABEL_GID
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
@@ -56,9 +57,9 @@ def data_artists(ax: Axes) -> list[Artist]:
     ]
     found += [
         t
-        for t in ax.texts
+        for t in (*ax.texts, *ax.lines)
         if t.get_visible() and str(t.get_gid()).startswith(DIRECT_LABEL_GID)
-    ]
+    ]  # the direct labels and their sample marks
     return found
 
 
@@ -156,7 +157,11 @@ def build_steps(
     others = [a for a in every if id(a) not in shown]
     labels = [a for a in others if str(a.get_gid()).startswith(DIRECT_LABEL_GID)]
     if others and len(labels) == len(others):
-        names = ", ".join(a.get_text() for a in labels)  # type: ignore[attr-defined]
+        names = ", ".join(
+            " ".join(a.get_text().split())  # type: ignore[attr-defined]
+            for a in labels
+            if isinstance(a, Text)
+        )
         steps.append((f"Names the lines: {names}.", others))
     elif others:
         steps.append(

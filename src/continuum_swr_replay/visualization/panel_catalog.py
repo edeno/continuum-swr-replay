@@ -38,6 +38,12 @@ class PanelEntry:
     (``direct_labels``): None places them by the rule, ``"off"`` places none
     (the legend stays), or each name's height by hand (a fraction of the
     rightmost axes' height)."""
+    marks: bool = False
+    """Whether a direct label at its group's line starts with a sample of the
+    line (color, dash, width): where the lines cross, or a name sits away
+    from its line's end."""
+    breaks: tuple[str, ...] = ()
+    """Direct labels' names shown on two lines (``direct_labels.broken``)."""
 
 
 @dataclass(frozen=True)
@@ -175,6 +181,7 @@ PAGES: dict[str, CatalogPage] = {
                 "Ripple power, MUA, theta power and speed around the start of "
                 "SWR and no-SWR events.",
                 placement="full",  # in the half box its texts stay under 16 pt
+                marks=True,  # labels far from the lines' ends
             ),
             "h": _P(
                 "tetrode-participation",
@@ -204,7 +211,11 @@ PAGES: dict[str, CatalogPage] = {
         "fig03",
         1,
         {
-            "a": _P("event-duration", "How long no-SWR and SWR events last."),
+            "a": _P(
+                "event-duration",
+                "How long no-SWR and SWR events last.",
+                marks=True,  # labels above the histograms, away from their lines
+            ),
             "b": _P(
                 "spatial-extent",
                 "How far along the track the decoded position spreads during an event.",
@@ -213,6 +224,7 @@ PAGES: dict[str, CatalogPage] = {
                 "speed-of-represented-position",
                 "How fast the represented position moves during an event, and "
                 "the share of events at or below each speed.",
+                marks=True,  # labels above the curves, away from their lines
             ),
             "d": _P(
                 "continuous-and-fragmented-probability",
@@ -228,6 +240,7 @@ PAGES: dict[str, CatalogPage] = {
                 "content-along-arms",
                 "Content per cm from the center to a junction and from a "
                 "junction to a well, relative to content spread evenly.",
+                marks=True,  # the kinds' lines cross at the well
             ),
             "g": _P(
                 "content-distance-from-animal",
@@ -253,6 +266,7 @@ PAGES: dict[str, CatalogPage] = {
                 "event-rate-over-visit",
                 "The rate of each kind of event by the time since arrival at a "
                 "well and the time until leaving it.",
+                marks=True,  # the kinds' lines cross; labels away from their ends
             ),
             "b": _P(
                 "event-rate-rewarded-vs-unrewarded",
@@ -285,6 +299,7 @@ PAGES: dict[str, CatalogPage] = {
                 "content-share-current-previous-other-arms",
                 "The share of content on the current well's arm, the previous "
                 "well's arm and the other patches' arms over a visit.",
+                marks=True,  # the kinds' lines cross
             ),
             "c": _P(
                 "current-arm-odds-model",
@@ -319,6 +334,7 @@ PAGES: dict[str, CatalogPage] = {
                 "rate-after-past-event",
                 "The model's rate of each kind by the time since a past SWR or "
                 "no-SWR event, relative to no past event.",
+                marks=True,  # the kinds' lines cross
             ),
             "b": _P(
                 "swr-odds-after-past-event",
@@ -329,6 +345,7 @@ PAGES: dict[str, CatalogPage] = {
                 "content-overlap-with-previous-event",
                 "The overlap of an event's content with the previous event's, "
                 "minus chance, by the time between them.",
+                marks=True,  # labels pushed below the chance note, away from their lines
             ),
             "d": _P(
                 "previous-event-arm-odds-model",
@@ -361,6 +378,7 @@ PAGES: dict[str, CatalogPage] = {
                     "unit-6-decreases",
                     "unit-7-not-to-swrs-alone",
                 ),
+                breaks=("SWR without a non-local event",),  # one line widens the panel
             ),
             "b": _P(
                 "response-curves-all-units",
@@ -379,6 +397,7 @@ PAGES: dict[str, CatalogPage] = {
                 "population-spread-and-peak-times",
                 "The spread and mean of the units' response curves over time, "
                 "and when the responding units peak.",
+                marks=True,  # labels in the right cell, away from the left cells' lines
             ),
             "e": _P(
                 "fraction-of-responding-units",

@@ -9,6 +9,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from continuum_swr_replay.visualization.builds import build_steps
+from continuum_swr_replay.visualization.direct_labels import groups_of, label_groups
 from continuum_swr_replay.visualization.palettes import EVENT_KINDS
 from continuum_swr_replay.visualization.presentation_style import darkened
 
@@ -45,4 +46,16 @@ def test_rows_go_top_to_bottom_and_a_single_group_has_two_steps():
     words = [words for words, _ in build_steps([bottom, top], "rows")]
     assert words[1:] == ["Adds Top.", "Adds Bottom."]
     assert len(build_steps([bottom, top])) == 2
+    plt.close(fig)
+
+
+def test_a_direct_labels_sample_mark_comes_in_its_labels_step():
+    fig, ax = plt.subplots()
+    line = ax.plot([0, 1], [0, 1], color=SWR, lw=2, label="SWR")[0]
+    label_groups([ax], groups_of(ax.legend()), marks=True)
+    mark = next(a for a in ax.lines if str(a.get_gid()).endswith("|mark"))
+    steps = build_steps([ax])
+    assert all(mark not in artists for artists in [steps[0][1]])
+    swr = next(artists for words, artists in steps if words == "SWR events.")
+    assert line in swr and mark in swr
     plt.close(fig)

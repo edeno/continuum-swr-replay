@@ -10,6 +10,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from continuum_swr_replay.visualization.direct_labels import (
+    broken,
     groups_of,
     label_groups,
 )
@@ -54,3 +55,30 @@ def test_a_group_named_on_an_axis_is_not_labeled(two_lines):
     ax.set_xticks([0, 2], ["No SWR", "SWR"])
     labels = label_groups([ax], groups_of(legend))
     assert [label.get_text() for label in labels] == ["dashed"]
+
+
+def test_a_sample_mark_copies_its_lines_style_and_moves_with_its_label(two_lines):
+    fig, ax, legend = two_lines
+    labels = label_groups([ax], groups_of(legend), marks=True)
+    marks = {
+        str(line.get_gid()).split("|")[1]: line
+        for line in ax.lines
+        if str(line.get_gid()).endswith("|mark")
+    }
+    assert set(marks) == {"No SWR", "SWR", "dashed"}
+    assert marks["dashed"].get_linestyle() == "--"
+    assert marks["No SWR"].get_linewidth() == 2
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    for label in labels:
+        mark = marks[label.get_text()].get_window_extent(renderer)
+        text = label.get_window_extent(renderer)
+        assert mark.x1 < text.x0  # before the name
+        assert text.y0 < 0.5 * (mark.y0 + mark.y1) < text.y1  # at its height
+
+
+def test_a_name_in_breaks_is_shown_on_two_lines(two_lines):
+    fig, ax, legend = two_lines
+    labels = label_groups([ax], groups_of(legend), breaks=("No SWR",))
+    assert "No\nSWR" in [label.get_text() for label in labels]
+    assert broken("SWR without a non-local event") == "SWR without a\nnon-local event"

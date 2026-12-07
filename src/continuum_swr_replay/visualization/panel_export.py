@@ -66,6 +66,7 @@ from matplotlib.axes import Axes
 from matplotlib.axes._base import _TransformedBoundsLocator
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.transforms import Bbox
 from PIL import Image
 
@@ -74,6 +75,7 @@ from continuum_swr_replay.paths import repository_root
 from continuum_swr_replay.runs.provenance import described_commit, produced_by
 from continuum_swr_replay.visualization.builds import build_steps
 from continuum_swr_replay.visualization.direct_labels import (
+    DIRECT_LABEL_GID,
     Group,
     every_label,
     groups_of,
@@ -1078,7 +1080,7 @@ def _label_panels(fig: Figure, page: CatalogPage) -> dict[str, list[Group]]:
                 groups += entries
                 legend.set_visible(False)
         places = entry.labels if isinstance(entry.labels, Mapping) else None
-        labels = label_groups(axes, groups, places)
+        labels = label_groups(axes, groups, places, entry.marks, entry.breaks)
         found[letter] = groups
         LABELED[id(fig), letter] = [label.get_text() for label in labels]
     return found
@@ -1096,20 +1098,31 @@ def _example_labels(
     its rightmost example) hidden, ``groups`` named on this example, darkened
     for text as the figure's texts were; restored on leaving."""
     fig = column[0].figure
-    panel = every_label(fig.axes)
+    panel = [*every_label(fig.axes), *_marks(fig)]
     for label in panel:
         label.set_visible(False)
     places = entry.labels if isinstance(entry.labels, Mapping) else None
-    added = label_groups(column, groups, places)
+    added = label_groups(column, groups, places, entry.marks, entry.breaks)
     for label in added:
         label.set_color(darkened(label.get_color(), TEXT_CONTRAST))
+    marks = [mark for mark in _marks(fig) if mark.get_visible()]
     try:
         yield
     finally:
-        for label in added:
-            label.remove()
+        for artist in [*added, *marks]:
+            artist.remove()
         for label in panel:
             label.set_visible(True)
+
+
+def _marks(fig: Figure) -> list[Line2D]:
+    """The sample marks of ``fig``'s direct labels (``direct_labels``)."""
+    return [
+        line
+        for ax in fig.axes
+        for line in ax.lines
+        if str(line.get_gid()).startswith(DIRECT_LABEL_GID)
+    ]
 
 
 def _kind_counts(page: CatalogPage, letter: str, parts: FigureParts) -> str:
