@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import pytest
 
 from continuum_swr_replay.visualization.slide_spec import (
+    choose_render,
     enlargement,
     measure,
     placement,
@@ -61,3 +62,18 @@ def test_what_misses_the_spec_is_named():
     assert "smallest text 12 pt" in failures
     assert "data line not thicker than the axes" in failures
     assert "smallest marker 5 pt" in failures
+
+
+def test_the_render_nearest_the_target_is_chosen_and_a_small_panel_placed_smaller():
+    rows = [
+        {"presentation_scale": s, "enlargement": 2.0, "dpi": 300, "text_min_pt": 12 * s,
+         "placed_width_in": 6.0, "placed_height_in": 3.0, "meets_slide_spec": False}
+        for s in (1.0, 1.5, 2.0)
+    ]  # fmt: skip
+    assert choose_render(rows)["presentation_scale"] == 1.5
+    small = [{**rows[0], "enlargement": 4.0, "text_min_pt": 24.0}]
+    chosen = choose_render(small)
+    assert chosen["enlargement"] == pytest.approx(3.0)
+    assert chosen["placed_width_in"] == pytest.approx(4.5)
+    assert chosen["text_min_pt"] == pytest.approx(18.0)
+    assert chosen["dpi"] == 400

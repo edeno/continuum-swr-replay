@@ -140,6 +140,7 @@ Step 6: the mPFC series, fitted on mPFC spikes and the canonical event tables; F
 ## `figures/` — publication figures
 The last step: each script draws one figure from stored outputs and the committed summaries, never fitting a model.
 Each also takes `--panels-dir` (each lettered panel as its own PNG, for a talk) and `--presentation SCALE` ([../docs/figure-pipeline.md](../docs/figure-pipeline.md#panels-for-a-talk)).
+- `collect_slide_panels.py` — gathers, from presentation renders at several scales, each panel's PNG from the render whose text lands nearest the slide spec at its placed size, with its manifest (`visualization/panel_export.py:collect_slide_panels`).
 - `generate_figure01.py` — Figure 1, the switching state-space model: its states, how each scores spikes and how position moves, shown on a simulated run (reads no lab data; writes `paper/figures/figure01/`).
 - `generate_figure02.py` — Figure 2, the non-local events against SWRs on the recordings: the decode of the example session, examples, overlap with SWRs, and the stored event and signal tables (writes `paper/figures/figure02/`). `--draft` renders a marked draft from the event inputs made before the table rebuild; without it the figure refuses those inputs.
 - `generate_figure07.py` — Figure 7, mPFC units around SWR and No SWR events, from the stored tables of the mPFC series run `pinned_runs.MPFC_SERIES_RUN` (a draft run; nothing is fitted; writes `paper/figures/figure07/`).

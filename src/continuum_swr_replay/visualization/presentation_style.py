@@ -63,9 +63,11 @@ AXIS_WIDTH_RATIO = 0.6
 paper's 0.6 pt axes against 0.9 pt data lines would be 1.8 against 2.7 pt on
 a slide (the scale times the enlargement about 3); at 0.6 they are about
 1.1 pt, thinner than every data line (the slide spec: 1 to 1.5 pt)."""
-MARKER_RATIO = 1.3
-"""Markers grow by the scale times this: the paper's 2 to 3.5 pt markers
-would be 6 to 10 pt on a slide, under the spec's 8 to 12 pt."""
+MARKER_RATIO = 1.6
+"""Markers grow by the scale times this: the paper's dots of 1.7 to 2.5 pt
+(an animal's dot, a scatter's) would be 5 to 7.5 pt on a slide (scale times
+enlargement about 3), under the spec's 8 to 12 pt; at 1.6 they are 8 to
+12 pt."""
 TEXT_CONTRAST = 4.5
 """The least WCAG contrast of a text against white (WCAG AA)."""
 NEUTRAL_TEXT_CONTRAST = 7.0
@@ -141,7 +143,10 @@ def use_presentation_style(scale: float) -> None:
 
 def thicken_lines(fig: Figure, scale: float) -> None:
     """Thicken what ``fig`` draws for a talk, after it is drawn and laid out (a
-    width changes no layout): every line and edge ``scale`` times, the axes'
+    width changes no layout): an axes whose data lines are all thinner than
+    the paper's data line (``lines.linewidth``) first has them widened
+    together until its thickest is that; then every line and edge ``scale``
+    times, the axes'
     spines ``scale`` times :data:`AXIS_WIDTH_RATIO` (thinner than the data,
     as the tick marks, which :func:`use_presentation_style` scaled), and every
     marker ``scale`` times :data:`MARKER_RATIO` (a scatter's areas by its
@@ -153,6 +158,24 @@ def thicken_lines(fig: Figure, scale: float) -> None:
         for line in axis.get_ticklines(minor=False) + axis.get_ticklines(minor=True)
     }
     spines = {id(spine) for ax in fig.axes for spine in ax.spines.values()}
+    # an axes whose data lines are all thinner than the style's line (a
+    # histogram's outline, lines joining an animal's dots) has them brought
+    # up together, so that its thickest is the style's: the data stay the
+    # thickest lines of the panel
+    floor = float(rcParams["lines.linewidth"])  # the paper's data line
+    for ax in fig.axes:
+        lines = [
+            line
+            for line in ax.lines
+            if line.get_visible()
+            and line.get_transform() == ax.transData
+            and line.get_linestyle() not in ("None", "", " ")
+            and line.get_linewidth() > 0
+        ]
+        thickest = max((line.get_linewidth() for line in lines), default=0.0)
+        if 0 < thickest < floor:
+            for line in lines:
+                line.set_linewidth(line.get_linewidth() * floor / thickest)
     marker = scale * MARKER_RATIO
     for line in fig.findobj(Line2D):
         if id(line) in ticks:

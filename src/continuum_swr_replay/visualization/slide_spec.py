@@ -37,6 +37,8 @@ __all__ = [
     "FULL_ASPECT",
     "SIZE_KEYS",
     "TARGET_ENLARGED_SCALE",
+    "choose_render",
+    "placed_smaller",
     "enlargement",
     "measure",
     "placement",
@@ -98,7 +100,7 @@ def _markers(ax: Axes) -> list[float]:
         line.get_markersize()
         for line in ax.lines
         if line.get_visible()
-        and line.get_marker() not in (None, "None", "", " ")
+        and line.get_marker() not in (None, "None", "", " ", "|", "_", *range(12))
         and line.get_markersize() > 0
     ]
     for collection in ax.collections:
@@ -205,3 +207,42 @@ def spec_failures(sizes: dict[str, Any]) -> list[str]:
     if data is not None and data < 3:
         failures.append(f"data contrast {data}:1")
     return failures
+
+
+def choose_render(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Of one panel's rows from renders at several presentation scales (the
+    manifests' rows: ``presentation_scale``, ``enlargement``, the sizes),
+    the one to put on a slide: among those that meet the spec, else among
+    all, the one whose scale times enlargement is nearest
+    :data:`TARGET_ENLARGED_SCALE`; a row whose scale times enlargement is
+    over the target is placed smaller (:func:`placed_smaller`), so that a
+    small panel does not need text smaller than the paper's."""
+    meeting = [row for row in candidates if row.get("meets_slide_spec")]
+    pool = meeting or list(candidates)
+
+    def distance(row: dict[str, Any]) -> float:
+        return abs(
+            float(row["presentation_scale"]) * row["enlargement"]
+            - TARGET_ENLARGED_SCALE
+        )
+
+    best = dict(min(pool, key=distance))
+    product = float(best["presentation_scale"]) * best["enlargement"]
+    if product > TARGET_ENLARGED_SCALE * 1.1:
+        best = placed_smaller(best, TARGET_ENLARGED_SCALE / product)
+    return best
+
+
+def placed_smaller(row: dict[str, Any], factor: float) -> dict[str, Any]:
+    """``row`` placed ``factor`` times its size on the slide: its placed size,
+    enlargement and sizes scaled, its resolution divided, the spec checked
+    again."""
+    row = dict(row)
+    for key in ("placed_width_in", "placed_height_in", "enlargement", *SIZE_KEYS):
+        if row.get(key) is not None:
+            row[key] = round(row[key] * factor, 3 if key == "enlargement" else 2)
+    row["dpi"] = round(row["dpi"] / factor)
+    failures = spec_failures(row)
+    row["meets_slide_spec"] = not failures
+    row["fails"] = "; ".join(failures)
+    return row

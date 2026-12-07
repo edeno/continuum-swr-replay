@@ -86,6 +86,7 @@ from continuum_swr_replay.visualization.publication_style import (
 )
 from continuum_swr_replay.visualization.slide_spec import (
     SIZE_KEYS,
+    choose_render,
     enlargement,
     measure,
     placement,
@@ -103,6 +104,7 @@ __all__ = [
     "PanelExport",
     "add_panel_options",
     "clipped_by_crop",
+    "collect_slide_panels",
     "drawn_box",
     "figure_parts",
     "file_name",
@@ -802,3 +804,32 @@ def _write_manifest(directory: Path, label: str, rows: list[dict[str, Any]]) -> 
         writer = csv.DictWriter(handle, fieldnames=MANIFEST_COLUMNS)
         writer.writeheader()
         writer.writerows(every)
+
+
+def collect_slide_panels(source: Path, output: Path) -> list[dict[str, Any]]:
+    """Gather into ``output`` each panel's PNG from the presentation render
+    that suits it best (``slide_spec.choose_render``), from the renders of
+    ``source`` (each a panels folder with its ``manifest.json``, at any depth),
+    with the PNG's dpi set to its placed size, and write the manifests there.
+    Returns the rows."""
+    candidates: dict[str, list[dict[str, Any]]] = {}
+    for manifest in sorted(Path(source).rglob("manifest.json")):
+        for row in json.loads(manifest.read_text()):
+            if row.get("presentation_scale") not in (None, ""):
+                row["source"] = str(manifest.parent / row["file"])
+                candidates.setdefault(row["file"], []).append(row)
+    output.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for file, group in sorted(candidates.items()):
+        row = choose_render(group)
+        with Image.open(row.pop("source")) as image:
+            image.save(output / file, dpi=(row["dpi"], row["dpi"]))
+        rows.append(row)
+    (output / "manifest.json").write_text(json.dumps(rows, indent=2) + "\n")
+    with open(output / "manifest.csv", "w", newline="") as handle:
+        writer = csv.DictWriter(
+            handle, fieldnames=MANIFEST_COLUMNS, extrasaction="ignore"
+        )
+        writer.writeheader()
+        writer.writerows(rows)
+    return rows

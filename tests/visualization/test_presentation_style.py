@@ -70,8 +70,12 @@ def test_lines_are_thickened_and_ticks_left_alone():
         from continuum_swr_replay.visualization.presentation_style import (
             AXIS_WIDTH_RATIO, MARKER_RATIO, thicken_lines,
         )
+        plt.rcParams["lines.linewidth"] = 0.9
         fig, ax = plt.subplots()
         (line,) = ax.plot([0, 1], lw=1.0, marker="o", ms=3)
+        other = fig.add_axes((0.6, 0.6, 0.2, 0.2))
+        (thin,) = other.plot([0, 1], lw=0.3)
+        (thinner,) = other.plot([0, 1], lw=0.15)
         dots = ax.scatter([0], [0], s=10, lw=0.5)
         fig.draw_without_rendering()
         tick = ax.xaxis.get_ticklines()[0]
@@ -79,6 +83,9 @@ def test_lines_are_thickened_and_ticks_left_alone():
         spine = ax.spines["left"].get_linewidth()
         thicken_lines(fig, 2.0)
         assert line.get_linewidth() == 2.0
+        # an axes of thin data lines is brought up to the paper's data line
+        assert abs(thin.get_linewidth() - 0.9 * 2) < 1e-9
+        assert abs(thinner.get_linewidth() - 0.45 * 2) < 1e-9
         assert abs(line.get_markersize() - 3 * 2 * MARKER_RATIO) < 1e-9
         assert abs(dots.get_sizes()[0] - 10 * (2 * MARKER_RATIO) ** 2) < 1e-9
         assert dots.get_linewidths()[0] == 1.0
