@@ -49,8 +49,10 @@ __all__ = [
     "spec_failures",
 ]
 
-BOXES = {"full": (12.3, 6.0), "half": (6.0, 6.0)}
-"""The largest width and height (in) of a panel on a 13.333 x 7.5 in slide."""
+BOXES = {"full": (12.3, 6.0), "half": (6.0, 6.0), "tall": (6.0, 7.0)}
+"""The largest width and height (in) of a panel on a 13.333 x 7.5 in slide
+(``"tall"``: a file alone on a slide, used only where it brings the file to
+the spec, :func:`choose_render`)."""
 FULL_ASPECT = 2.2
 """A panel at least this many times as wide as tall is placed ``full``."""
 TARGET_ENLARGED_SCALE = 3.0
@@ -239,6 +241,12 @@ def choose_render(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
             - TARGET_ENLARGED_SCALE
         )
 
+    if not meeting:
+        # a tall file alone on a slide (an example's column) may stand up to
+        # the slide's height, where that brings it to the spec
+        tall = [row for row in map(placed_tall, candidates) if row["meets_slide_spec"]]
+        if tall:
+            return dict(min(tall, key=distance))
     best = dict(min(pool, key=distance))
     product = float(best["presentation_scale"]) * best["enlargement"]
     if product > TARGET_ENLARGED_SCALE * 1.1:
@@ -251,6 +259,19 @@ def choose_render(candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
         if smaller["meets_slide_spec"]:
             best = smaller
     return best
+
+
+def placed_tall(row: dict[str, Any]) -> dict[str, Any]:
+    """``row`` (a half placement) placed in the :data:`BOXES` ``"tall"`` box
+    as large as it allows, its spec checked there; ``row`` itself when it is
+    not half placed or would not grow."""
+    if row.get("placement") != "half":
+        return dict(row)
+    box_w, box_h = BOXES["tall"]
+    factor = min(box_w / row["placed_width_in"], box_h / row["placed_height_in"])
+    if factor <= 1.0:
+        return dict(row)
+    return {**placed_smaller(row, factor), "placement": "tall"}
 
 
 def placed_smaller(row: dict[str, Any], factor: float) -> dict[str, Any]:

@@ -89,3 +89,23 @@ def test_a_panel_whose_only_miss_is_a_thick_line_is_placed_smaller():
     assert chosen["meets_slide_spec"]
     assert chosen["line_main_pt"] == pytest.approx(4.0)
     assert chosen["text_min_pt"] == pytest.approx(18 * 4 / 4.2, abs=0.01)
+
+
+def test_a_half_file_failing_only_by_size_may_stand_tall():
+    from continuum_swr_replay.visualization.slide_spec import choose_render
+
+    row = {
+        "presentation_scale": 1.0,
+        "enlargement": 2.0,
+        "placement": "half",
+        "placed_width_in": 2.5,
+        "placed_height_in": 6.0,
+        "dpi": 600,
+        "text_min_pt": 15.0,
+        "meets_slide_spec": False,
+        "fails": "smallest text 15 pt",
+    }
+    best = choose_render([row])
+    assert best["placement"] == "tall" and best["meets_slide_spec"]
+    assert best["placed_height_in"] == 7.0 and best["text_min_pt"] == 17.5
+    assert choose_render([{**row, "text_min_pt": 12.0}])["placement"] == "half"
