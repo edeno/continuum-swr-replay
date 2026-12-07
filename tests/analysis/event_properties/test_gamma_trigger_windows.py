@@ -6,8 +6,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
+from continuum_swr_replay.analysis.event_properties import gamma_trigger_windows
 from continuum_swr_replay.paths import EVENT_GAMMA_DIR
-from scripts.event_properties import measure_gamma_trigger_windows as runner
 
 EPOCH = "chimi20200212_02_r1_HPC"
 TIME = np.arange(6) * 0.002
@@ -45,11 +45,15 @@ def test_the_gamma_columns_join_the_frame_and_go_through_event_start_windows(
         seen.update(frame=frame, event_types=event_types, signals=signals)
         return pd.DataFrame({"kind": ["overlap"], "signal": ["slow_gamma_z"]})
 
-    monkeypatch.setattr(runner, "get_event_types", lambda dot: {"events": dot})
-    monkeypatch.setattr(runner, "event_start_windows", windows)
-    monkeypatch.setattr(runner, "frame_event_counts", lambda types: {"total": 3})
+    monkeypatch.setattr(
+        gamma_trigger_windows, "get_event_types", lambda dot: {"events": dot}
+    )
+    monkeypatch.setattr(gamma_trigger_windows, "event_start_windows", windows)
+    monkeypatch.setattr(
+        gamma_trigger_windows, "frame_event_counts", lambda types: {"total": 3}
+    )
 
-    rows, record = runner.measure(_frame(), np.ones(6, dtype=bool))
+    rows, record = gamma_trigger_windows.measure(_frame(), np.ones(6, dtype=bool))
 
     assert rows["signal"].tolist() == ["slow_gamma_z"]
     assert seen["signals"] == ("slow_gamma_z", "fast_gamma_z")
@@ -62,4 +66,4 @@ def test_the_gamma_columns_join_the_frame_and_go_through_event_start_windows(
 def test_a_gamma_trace_on_another_time_grid_is_refused(processed_data_root):
     _write_trace(processed_data_root, TIME + 0.001)
     with pytest.raises(ValueError, match="time grid is not the decode frame's"):
-        runner.measure(_frame(), np.ones(6, dtype=bool))
+        gamma_trigger_windows.measure(_frame(), np.ones(6, dtype=bool))

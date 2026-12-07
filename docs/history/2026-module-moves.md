@@ -2412,3 +2412,18 @@ Not merged, because they are not the same rule: `state_evidence.epoch.require_cp
 `JAX_PLATFORMS` names no CUDA platform); `run_epoch`'s timing and memory block beside
 `runs.batch.epoch_record` (it adds `cpu_s` and stamps a failed record with the code and the
 decode files).
+
+## Small pieces of script logic in the package, 2026-12-06
+
+Computations and checks that sat in a script moved into the package unchanged (bodies identical; a
+script keeps its name, command line, printed lines and exit codes); the tests of each moved with it.
+
+| Old | New |
+|---|---|
+| `scripts/figures/generate_supp_figure01.py`: `detection_grid`, `check_summary_claims` | `analysis/detection/memoryless_sequence/sweep_statistics.py`: the same names |
+| `scripts/checks/compare_memoryless_to_reference.py`: `window_counts`, `fields_and_thresholds` | `analysis/detection/memoryless_sequence/validation/matlab_reference.py`: the same names (the script and the reference's tests read them there) |
+| `scripts/checks/simulate_interval_coverage.py`: `DAYS_PER_ANIMAL`, `SESSIONS_PER_DAY`, `STRUCTURE_SEED`, `SCHEMES`, `Setting`, `SETTINGS`, `cohort`, `_animal_day_session_weights`, `intervals`, `simulate`, `BandSetting`, `BAND_SETTINGS`, `BAND_HARD_SETTINGS`, `simulate_band` | `analysis/validation/interval_coverage.py` (new: a `validation` subpackage beside `shared_statistics.py`, which only `validation` code, the scripts under `scripts/checks/` and the tests import): the same names; the script keeps `main` |
+| `scripts/event_properties/sweep_event_rule.py`: `check_rule_counts` | `analysis/event_properties/rule_sweep.py`: the same name; its tests (`tests/scripts/event_properties/test_sweep_event_rule.py`, removed) are in `tests/analysis/event_properties/test_rule_sweep.py` |
+| `scripts/event_properties/measure_gamma_trigger_windows.py`: `measure`, `SIGNALS` | `analysis/event_properties/gamma_trigger_windows.py` (new; not `triggered_analysis.py`, which must stay free of `non_local_detector` and dask, `tests/repository/test_lazy_imports.py`): the same names; its tests are `tests/analysis/event_properties/test_gamma_trigger_windows.py` |
+| `scripts/tables/prepare_replay_content_data.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `_refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, the guarded import `_DataJointError`, and the check of the stops' `n_selected_events` against the event rows inside `run_prepare_data` | `analysis/event_tables/table_runner.py`: `populate_behavioral_context_cache`, `build_stop_table_scope`, `refuse_to_clobber_complete_stop_table`, `_STOP_SPLIT_COLUMNS`, `DataJointError` (the script's session loop catches it too), and `check_selected_event_sum(event_table_all, stop_table_all)` (its body the block of `run_prepare_data`, which calls it); what the build validates, writes and refuses is unchanged |
+| `scripts/tables/write_regeneration_manifest.py`: `_require_one_swr_source`, `_release_files` | `analysis/event_definition/swr_source.require_one_swr_source` and `tables/io.release_files` (public names; the SWR-source check reads a release's files, which the script's file inventory also lists, so the lister went to the foundation both import); the two SWR-source tests are in `tests/analysis/event_definition/test_swr_source.py` |

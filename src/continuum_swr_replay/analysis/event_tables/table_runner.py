@@ -1,8 +1,13 @@
 """The runner parts the table drivers share.
 
 The drivers in ``scripts/tables`` import it.
-It selects the sessions a build covers (:func:`find_sessions`), reads the
-per-animal shards a split build writes (:func:`read_disjoint_shards`) and
+It selects the sessions a build covers (:func:`find_sessions`), fills the
+behavioral session cache without building tables
+(:func:`populate_behavioral_context_cache`), builds the stop table alone for the
+qvals bootstrap (:func:`build_stop_table_scope`, which refuses to overwrite a
+complete one, :func:`refuse_to_clobber_complete_stop_table`), reads the
+per-animal shards a split build writes (:func:`read_disjoint_shards`), checks a
+full build's stops against its events (:func:`check_selected_event_sum`) and
 publishes a finished table set (:func:`publish_replay_tables`). The tables
 themselves are built by ``continuum_swr_replay.analysis.event_tables.prepare_data``.
 (The ContFrag table build that shared these was retired on 2026-12-05.)
@@ -17,21 +22,36 @@ from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import pandas as pd
+import pyarrow.parquet as pq
 
+try:  # datajoint does not connect on import; guard so offline runs still work
+    from datajoint.errors import DataJointError
+except ImportError:  # pragma: no cover - datajoint always present in practice
+
+    class DataJointError(Exception):
+        """Placeholder so the skip clause is well-formed without datajoint."""
+
+
+from continuum_swr_replay.analysis.detection.nonlocal_events import (
+    validate_dot_event_contract,
+)
 from continuum_swr_replay.analysis.event_definition.analyzed_time import (
     publish_swr_table,
+    read_dot_with_swr_source,
     require_swr_source,
     stamp_swr_source,
 )
 from continuum_swr_replay.analysis.event_definition.swr_source import swr_epoch_id
+from continuum_swr_replay.analysis.event_tables.stop_table import build_stop_table
 from continuum_swr_replay.data_loaders.epoch_register import analyzed_epochs
 from continuum_swr_replay.decoding.files import decode_paths
 from continuum_swr_replay.decoding.identifiers import (
     parse_nwb_filename,
 )
-from continuum_swr_replay.paths import processed_data_dir
+from continuum_swr_replay.paths import processed_data_dir, table_path
+from continuum_swr_replay.session_cache import load_behavioral_context
 from continuum_swr_replay.tables.io import read_table
-from continuum_swr_replay.tables.session_keys import session_key_set
+from continuum_swr_replay.tables.session_keys import SESSION_COLUMNS, session_key_set
 
 
 def find_sessions(max_per_animal: int | None = None) -> list[dict]:
@@ -101,6 +121,158 @@ def find_sessions(max_per_animal: int | None = None) -> list[dict]:
     return selected
 
 
+def populate_behavioral_context_cache(
+    sessions: list[dict], *, from_cache: bool, cache_dir: Path | None = None
+) -> None:
+    """Populate and validate versioned behavioral caches without building tables.
+
+    This is the safe parallelization boundary for a full regeneration: callers
+    may assign disjoint animal/session sets to independent processes because
+    every cache file has a unique session key. The scientific tables are still
+    assembled once, serially, after all expected caches exist.
+    """
+    failures: list[dict[str, str]] = []
+    for index, session in enumerate(sessions, start=1):
+        try:
+            trials, experiences, graph, hit_cache = load_behavioral_context(
+                session, from_cache=from_cache, cache_dir=cache_dir
+            )
+        except (FileNotFoundError, OSError, ValueError, DataJointError) as exc:
+            failures.append(
+                {
+                    "nwb_file_name": session["nwb_file_name"],
+                    "epoch": session["epoch_name"],
+                    "reason": str(exc),
+                }
+            )
+            continue
+        if trials is None or experiences is None or graph is None:
+            failures.append(
+                {
+                    "nwb_file_name": session["nwb_file_name"],
+                    "epoch": session["epoch_name"],
+                    "reason": "behavioral context or track graph unavailable",
+                }
+            )
+            continue
+        logging.info(
+            "cache [%d/%d] %s %s: %s",
+            index,
+            len(sessions),
+            session["nwb_file_name"],
+            session["epoch_name"],
+            "validated existing entry" if hit_cache else "refreshed from Spyglass",
+        )
+
+    if failures:
+        raise RuntimeError(
+            "behavioral cache build is incomplete: "
+            f"{len(failures)} of {len(sessions)} session(s) failed; "
+            f"sample={failures[:10]}"
+        )
+
+
+_STOP_SPLIT_COLUMNS = frozenset({"n_nonlocal_swr_events", "n_nonlocal_non_swr_events"})
+
+
+def refuse_to_clobber_complete_stop_table(output_dir: Path) -> None:
+    """Raise if ``output_dir`` already holds a *complete* stop table.
+
+    A complete stop table carries the SWR split columns that only the full
+    build produces. The ``--stop-only`` bootstrap produces a split-less table,
+    so overwriting a complete one would silently downgrade it.
+    """
+    target = table_path("stop_table", output_dir)
+    if not target.exists():
+        return
+    if _STOP_SPLIT_COLUMNS.issubset(pq.read_schema(target).names):
+        raise FileExistsError(
+            f"{target} is a complete stop table (has the SWR split); the "
+            "--stop-only bootstrap would overwrite it with a split-less table. "
+            "Point --output-dir at a staging directory instead."
+        )
+
+
+def build_stop_table_scope(
+    sessions: list[dict],
+    *,
+    from_cache: bool,
+    output_dir: Path,
+    cache_dir: Path | None = None,
+) -> pd.DataFrame:
+    """Build only the qvals-authoritative stop table for one scope.
+
+    Qvals requires current stop IDs/times, while the complete event-arm table
+    requires qvals before behavioral-model columns can be standardized. This
+    explicit bootstrap avoids publishing an all-NaN value block.
+    """
+    # Fail fast, before any session work: this bootstrap deliberately omits the
+    # SWR split (n_nonlocal_swr_events / n_nonlocal_non_swr_events), which the
+    # full build adds via add_nonlocal_swr_split once the event table exists.
+    # Writing it over a *complete* canonical stop table would downgrade that
+    # table and desynchronize it from the event/arm tables (the atomic-set
+    # invariant in CLAUDE.md), and every downstream rate fit would then KeyError
+    # on the missing split columns. Refuse rather than clobber.
+    refuse_to_clobber_complete_stop_table(output_dir)
+
+    frames: list[pd.DataFrame] = []
+    failures: list[dict[str, str]] = []
+    for index, session in enumerate(sessions, start=1):
+        try:
+            dot = read_dot_with_swr_source(session["dot_file"])
+            validate_dot_event_contract(dot)
+            trials, experiences, graph, hit_cache = load_behavioral_context(
+                session, from_cache=from_cache, cache_dir=cache_dir
+            )
+            if trials is None or experiences is None or graph is None:
+                raise ValueError("behavioral context or track graph unavailable")
+            frames.append(build_stop_table(dot, trials, experiences, graph))
+            logging.info(
+                "stop [%d/%d] %s %s: behavioral context from %s",
+                index,
+                len(sessions),
+                session["nwb_file_name"],
+                session["epoch_name"],
+                "cache" if hit_cache else "Spyglass",
+            )
+        except (FileNotFoundError, OSError, ValueError, DataJointError) as exc:
+            failures.append(
+                {
+                    "nwb_file_name": session["nwb_file_name"],
+                    "epoch": session["epoch_name"],
+                    "reason": str(exc),
+                }
+            )
+
+    if failures:
+        raise RuntimeError(
+            "stop-only build is incomplete: "
+            f"{len(failures)} of {len(sessions)} session(s) failed; "
+            f"sample={failures[:10]}. No stop table was written."
+        )
+    stop_table = pd.concat(frames, ignore_index=True)
+    if stop_table["stop_id"].isna().any() or stop_table["stop_id"].duplicated().any():
+        raise ValueError("stop-only build requires globally unique nonmissing stop_id")
+    observed_sessions = stop_table[list(SESSION_COLUMNS)].drop_duplicates()
+    if len(observed_sessions) != len(sessions):
+        raise ValueError(
+            f"stop-only build retained {len(observed_sessions)} of "
+            f"{len(sessions)} expected sessions"
+        )
+    refuse_to_clobber_complete_stop_table(output_dir)  # re-check after the slow build
+    output_dir.mkdir(parents=True, exist_ok=True)
+    # Built above from decode frames read through the SWR source.
+    stamp_swr_source(stop_table)
+    path = publish_swr_table(
+        stop_table,
+        output_dir,
+        table="stop",
+        basename="stop_table",
+    )
+    logging.info("saved stop_table -> %s (%d rows)", path, len(stop_table))
+    return stop_table
+
+
 def read_disjoint_shards(
     shard_dirs: Sequence[Path],
     basenames: Mapping[str, str],
@@ -167,6 +339,38 @@ def read_disjoint_shards(
             f"expected {expected_sessions}"
         )
     return shards
+
+
+def check_selected_event_sum(
+    event_table_all: pd.DataFrame, stop_table_all: pd.DataFrame
+) -> None:
+    """Refuse a table set whose stops' selected events do not sum to the event
+    table's rows (the cross-table gate of the full build, before anything is
+    written).
+
+    Raises
+    ------
+    RuntimeError
+        If the stop table's ``n_selected_events`` sum to another number than
+        the event table's rows.
+    """
+    # Cross-table invariant gate — run BEFORE saving, not after. A
+    # failed check means the concatenated frames disagree across
+    # tables; persisting them would publish an inconsistent dataset
+    # to downstream consumers. The full invariant sweep runs in
+    # tests/analysis/event_tables/test_replay_tables.py; this is a cheap end-to-end
+    # guard for the concat path.
+    sum_n_events = int(stop_table_all["n_selected_events"].sum())
+    if sum_n_events != len(event_table_all):
+        raise RuntimeError(
+            "the tables disagree and are not written: the stop table's "
+            f"n_selected_events sum to {sum_n_events}, the event table holds "
+            f"{len(event_table_all)} events"
+        )
+    logging.info(
+        "cross-table invariant OK: Σ n_selected_events == len(event_table) == %d",
+        len(event_table_all),
+    )
 
 
 def publish_replay_tables(

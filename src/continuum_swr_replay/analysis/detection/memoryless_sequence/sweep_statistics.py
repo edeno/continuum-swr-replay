@@ -21,6 +21,8 @@ import numpy as np
 import pandas as pd
 
 __all__ = [
+    "check_summary_claims",
+    "detection_grid",
     "sweep_grid_statistics",
     "sweep_jump_pass_statistics",
     "sweep_measures",
@@ -313,3 +315,56 @@ def sweep_timing_exceedance(summary: pd.DataFrame) -> pd.DataFrame:
             "replay sweep summary: timing_exceedance lacks a share at some threshold"
         )
     return shares.sort_index()
+
+
+def detection_grid(summary: pd.DataFrame, measure: str) -> pd.DataFrame:
+    """Detection rate as path length by duration (Supplementary Figure S1 b)."""
+    rows = summary[
+        (summary["summary"] == "detection_rate_by_path_and_duration")
+        & (summary.measure == measure)
+    ]
+    return rows.pivot(index="path_cm", columns="duration_s", values="value")
+
+
+def check_summary_claims(summary: pd.DataFrame) -> None:
+    """The figure's framing of the sweep, checked against the summary.
+
+    Companion to the figure's ``check_recording_claims``
+    (``scripts/figures/generate_supp_figure01.py``). The figure says the
+    sliding-window detector reports no replay that is held still, that the
+    state-space model reports most of them, and that the sliding window starts
+    its events early and ends them late where the state-space model does not.
+    """
+    held_still = {
+        measure: detection_grid(summary, measure).loc[0.0]
+        for measure in ("sliding_matches", "state_space_matches")
+    }
+    if (held_still["sliding_matches"] > 0).any():
+        raise RuntimeError(
+            "The figure says the sliding-window detector reports no replay held "
+            "still; the sweep has one."
+        )
+    if not (held_still["state_space_matches"] > 0.5).all():
+        raise RuntimeError(
+            "The figure says the state-space model reports most replays held "
+            "still at every duration; the sweep disagrees."
+        )
+    pooled = sweep_pooled_timing_statistics(summary)
+    early_and_late = (
+        pooled["sliding_start_error_ms_median"]
+        < pooled["state_space_start_error_ms_median"]
+        < 0
+        < pooled["state_space_end_error_ms_median"]
+        < pooled["sliding_end_error_ms_median"]
+    )
+    longer_tail = all(
+        pooled[f"sliding_{edge}_error_ms_far_share"]
+        > pooled[f"state_space_{edge}_error_ms_far_share"]
+        for edge in ("start", "end")
+    )
+    if not (early_and_late and longer_tail):
+        raise RuntimeError(
+            "The figure contrasts the sliding window's early starts, late ends and "
+            "long tail of timing errors with the state-space model's; the sweep's "
+            "pooled errors do not differ that way."
+        )

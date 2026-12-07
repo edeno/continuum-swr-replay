@@ -176,7 +176,7 @@ The non-local event rule and the SWR-overlap classification of those events.
 
 The paper's one SWR source: the direct ripple_detection 2.0 Kay inventory.
 
-`SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
+`SwrSourceError`, `swr_inventory_dir`, `artifact_intervals_dir`, `swr_source_name`, `require_one_swr_source`, `swr_epoch_id`, `swr_inventory_paths`, `inventory_manifest`, `swr_epoch_id_of_session`, `event_epoch_ids`, `event_table_epochs`, `swr_source_files`, `swr_inventory_record`, `ripple_power_inputs`, `read_observed`, `artifact_intervals`, `EpochSource`, `epoch_source`, `read_swr_inventory`, `classify`, `swr_events`
 
 ### `src/continuum_swr_replay/analysis/event_definition/well_visits.py`
 
@@ -346,6 +346,12 @@ Slow- and fast-gamma power of CA1 on the decode grid: z-scored per epoch, and it
 
 `band_power`, `stretch_band_power`, `recorded_mask`, `zscore_on`, `event_means`, `samples_in_intervals`, `power_change_db`, `matched_level`, `epoch_gamma`
 
+### `src/continuum_swr_replay/analysis/event_properties/gamma_trigger_windows.py`
+
+One epoch's slow- and fast-gamma windows around event starts (Figure 3's supplement, S3 i and j).
+
+`measure`
+
 ### `src/continuum_swr_replay/analysis/event_properties/low_rate_places.py`
 
 The held-out tetrode evidence of events decoded at low-rate places, and the place information of the scored spikes against the events' controls.
@@ -374,7 +380,7 @@ The share of events with no SWR among the events whose content is resolved.
 
 How the count of non-local events and the share with no SWR depend on the event rule's settings: a sensitivity check, not a change to the events.
 
-`detect_classified_events`, `epoch_sweep_counts`, `rule_rows`, `sweep_statistics`, `criterion_agreement`
+`detect_classified_events`, `epoch_sweep_counts`, `rule_rows`, `check_rule_counts`, `sweep_statistics`, `criterion_agreement`
 
 ### `src/continuum_swr_replay/analysis/event_properties/start_and_rest_theta.py`
 
@@ -798,7 +804,7 @@ Assemble disjoint Replay table shards into one canonical candidate bundle.
 
 Build the four canonical replay-content tables across all sessions.
 
-`populate_behavioral_context_cache`, `build_stop_table_scope`, `run_prepare_data`, `main`
+`run_prepare_data`, `main`
 
 ### `scripts/tables/write_regeneration_manifest.py`
 
@@ -866,7 +872,7 @@ Compare the interleaved search of the responses fitter with mgcv's ``bam``.
 
 Run the port and the reference's own arithmetic on one input, and compare.
 
-`window_counts`, `overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `fields_and_thresholds`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
+`overlap`, `shuffle_permutations`, `p_values`, `passes`, `compare`, `reference_row`, `compare_variants`, `decode_sweep_cell`, `sweep_totals`, `main`
 
 ### `scripts/checks/compare_mpfc_series_to_mgcv.py`
 
@@ -926,7 +932,7 @@ Objective AST mutation check for value-critical builder logic.
 
 Coverage of the animal-balanced interval under three ways to resample.
 
-`Setting`, `cohort`, `intervals`, `simulate`, `BandSetting`, `simulate_band`, `main`
+`main`
 
 ### `scripts/checks/table_parity.py`
 
@@ -1118,7 +1124,7 @@ Measure each event's start distance and the theta-like share of duration-matched
 
 Store each epoch's slow- and fast-gamma windows around event starts.
 
-`measure`, `main`
+`main`
 
 ### `scripts/event_properties/measure_nonlocal_by_signal.py`
 
@@ -1148,7 +1154,7 @@ Store each epoch's signal windows around event starts and No-Spike starts.
 
 Count the non-local events, and those with no SWR, at other settings of the event rule.
 
-`check_rule_counts`, `main`
+`main`
 
 ### `scripts/workflows/run_refits.py`
 
@@ -1220,7 +1226,7 @@ The one reader of a decode's ``{epoch_identifier}_results.nc``, and of the clust
 
 On-disk format for the canonical analysis tables.
 
-`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `write_parquet_atomically`, `read_table`, `read_attrs`, `table_exists`
+`umask_file_mode`, `publish_canonical`, `parquet_path`, `resolved_table_path`, `write_table`, `write_atomically`, `write_parquet_atomically`, `read_table`, `read_attrs`, `table_exists`, `release_files`
 
 ### `src/continuum_swr_replay/tables/parity.py`
 
@@ -1308,7 +1314,7 @@ The skeleton the per-epoch counts runners share.
 
 The runner parts the table drivers share.
 
-`find_sessions`, `read_disjoint_shards`, `publish_replay_tables`
+`find_sessions`, `populate_behavioral_context_cache`, `refuse_to_clobber_complete_stop_table`, `build_stop_table_scope`, `read_disjoint_shards`, `check_selected_event_sum`, `publish_replay_tables`
 
 ### `src/continuum_swr_replay/analysis/event_tables/visit_context.py`
 

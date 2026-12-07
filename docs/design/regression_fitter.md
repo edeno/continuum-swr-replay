@@ -1616,7 +1616,7 @@ series by `replay_models/content/simulation.py`, the mPFC series by
 `replay_models/mpfc/simulation.py` ([../rate_series.md](../rate_series.md),
 [../content_series.md](../content_series.md), [../mpfc_series.md](../mpfc_series.md)). The
 coverage of the interval rule over animals is checked by
-`scripts/checks/simulate_interval_coverage.py`.
+`analysis/validation/interval_coverage.py`, run by `scripts/checks/simulate_interval_coverage.py`.
 
 ## Precision, devices, threads and padding
 

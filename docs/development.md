@@ -112,6 +112,7 @@ src/continuum_swr_replay/   # listed in pipeline order, top to bottom; docs/READ
 ├── analysis/              # Analysis modules
 │   ├── constants.py       #   analysis constants and defaults
 │   ├── shared_statistics.py #  statistics that know nothing of the task
+│   ├── validation/        #   the interval rule and the across-session band in simulation (their coverage), a check only
 │   ├── regression/        #   the shared fitter, arrays in and fits out: likelihoods, penalized Newton, the REML score and the search over the pooled penalties, P-splines, the terms and the design they build, support, collinearity, the loop over the units of the fit and its record, contrasts, folds, bands; `validation/`: reference cases and mgcv data sets that only check the fitter
 │   ├── literature_survey.py #  the replay-study survey's modes, ranges and method shares
 │   ├── event_definition/  #   the rule: analyzed time, immobility, the non-local event rule, the SWR source, decode masks, classified event table, cohorts

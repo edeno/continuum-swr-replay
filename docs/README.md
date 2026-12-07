@@ -133,7 +133,8 @@ layer above:
    `detection/memoryless_sequence/validation/` hold the modules that only check results (the fitter's
    reference cases, its mgcv data sets and its fits compared with mgcv's `gam` and `bam`, the memoryless detector's re-implementation of the published
    one; `replay_models/rate/validation/` and `replay_models/mpfc/validation/` are the same for the rate
-   series' validation measures and the mPFC series' synthetic days): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
+   series' validation measures and the mPFC series' synthetic days, and `analysis/validation/` for the
+   coverage of the shared statistics' interval and of the across-session band in simulation): nothing outside a `validation` subpackage imports them, the scripts under `scripts/checks/`
    and the tests do; `literature_survey.py` computes the
    replay-study survey's numbers and needs no lab data.
 2. **`analysis/`**: one package per question, in the order below. In Part 1 and Part 2 each imports only the

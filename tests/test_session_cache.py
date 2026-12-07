@@ -21,6 +21,7 @@ import pytest
 import continuum_swr_replay.data_loaders as dl
 from continuum_swr_replay import session_cache as sc
 from continuum_swr_replay.analysis.behavior.covariates import visit_intervals
+from continuum_swr_replay.analysis.event_tables import table_runner
 from scripts.tables import prepare_replay_content_data as prepare_cli
 
 
@@ -384,7 +385,7 @@ def test_cache_only_population_reuses_valid_entries_and_writes_no_tables(
     sc.load_behavioral_context(fake_session, from_cache=False)
     assert calls["n"] == 1
 
-    prepare_cli.populate_behavioral_context_cache([fake_session], from_cache=True)
+    table_runner.populate_behavioral_context_cache([fake_session], from_cache=True)
 
     assert calls["n"] == 1, "a valid versioned cache should not be re-fetched"
     assert not list(tmp_path.glob("*.parquet"))
@@ -414,10 +415,10 @@ def test_cache_only_population_fails_if_any_session_is_unavailable(monkeypatch):
             False,
         )
 
-    monkeypatch.setattr(prepare_cli, "load_behavioral_context", one_missing)
+    monkeypatch.setattr(table_runner, "load_behavioral_context", one_missing)
 
     with pytest.raises(RuntimeError, match="1 of 2 session"):
-        prepare_cli.populate_behavioral_context_cache(sessions, from_cache=True)
+        table_runner.populate_behavioral_context_cache(sessions, from_cache=True)
 
 
 def test_well_visit_times_reads_the_visits_from_the_cache(patched, fake_session):
@@ -541,7 +542,7 @@ def test_the_table_build_leaves_the_default_cache_folder_unchanged(
         seen.append(cache_dir)
         return None, None, None, False
 
-    monkeypatch.setattr(prepare_cli, "load_behavioral_context", read_context)
+    monkeypatch.setattr(table_runner, "load_behavioral_context", read_context)
     default = sc.session_cache_dir()
     given = tmp_path / "given_cache"
 

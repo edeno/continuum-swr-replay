@@ -38,7 +38,7 @@ writes (:data:`RECORDING_NUMBERS_PATH`,
 panels' titles say about an event is read from the data, and where the figure
 commits to a verdict the script checks it and stops rather than draw a figure
 that contradicts itself (:func:`check_recording_claims`,
-:func:`check_summary_claims`).
+``sweep_statistics.check_summary_claims``).
 
 The figure is saved at the journal's full width (17.2 to 17.4 cm;
 ``panel_layout.fit_full_width``, ``publication_style.check_full_width``), as
@@ -594,15 +594,6 @@ def plot_examples(
 # ═══════════════════════════════════════════════════════════════════════════
 
 
-def detection_grid(summary: pd.DataFrame, measure: str) -> pd.DataFrame:
-    """Detection rate as path length by duration."""
-    rows = summary[
-        (summary["summary"] == "detection_rate_by_path_and_duration")
-        & (summary.measure == measure)
-    ]
-    return rows.pivot(index="path_cm", columns="duration_s", values="value")
-
-
 def plot_detection(ax: Axes, grid: pd.DataFrame, title: str, color: str, show_y: bool):
     """Percent of the swept replays a detector reported, path by duration."""
     image = ax.imshow(
@@ -723,14 +714,14 @@ def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
     ax_state_space = fig.add_subplot(gs[1])
     image = plot_detection(
         ax_sliding,
-        detection_grid(summary, "sliding_matches"),
+        sweep_statistics.detection_grid(summary, "sliding_matches"),
         SLIDING,
         SLIDING_COLOR,
         show_y=True,
     )
     plot_detection(
         ax_state_space,
-        detection_grid(summary, "state_space_matches"),
+        sweep_statistics.detection_grid(summary, "state_space_matches"),
         STATE_SPACE,
         STATE_SPACE_COLOR,
         show_y=False,
@@ -768,49 +759,6 @@ def plot_sweep(fig: Figure, slot: SubplotSpec, summary: pd.DataFrame) -> None:
         columnspacing=0.8,
         borderaxespad=0.2,
     )
-
-
-def check_summary_claims(summary: pd.DataFrame) -> None:
-    """The figure's framing of the sweep, checked against the summary.
-
-    Companion to :func:`check_recording_claims`. The figure says the
-    sliding-window detector reports no replay that is held still, that the
-    state-space model reports most of them, and that the sliding window starts
-    its events early and ends them late where the state-space model does not.
-    """
-    held_still = {
-        measure: detection_grid(summary, measure).loc[0.0]
-        for measure in ("sliding_matches", "state_space_matches")
-    }
-    if (held_still["sliding_matches"] > 0).any():
-        raise RuntimeError(
-            "The figure says the sliding-window detector reports no replay held "
-            "still; the sweep has one."
-        )
-    if not (held_still["state_space_matches"] > 0.5).all():
-        raise RuntimeError(
-            "The figure says the state-space model reports most replays held "
-            "still at every duration; the sweep disagrees."
-        )
-    pooled = sweep_statistics.sweep_pooled_timing_statistics(summary)
-    early_and_late = (
-        pooled["sliding_start_error_ms_median"]
-        < pooled["state_space_start_error_ms_median"]
-        < 0
-        < pooled["state_space_end_error_ms_median"]
-        < pooled["sliding_end_error_ms_median"]
-    )
-    longer_tail = all(
-        pooled[f"sliding_{edge}_error_ms_far_share"]
-        > pooled[f"state_space_{edge}_error_ms_far_share"]
-        for edge in ("start", "end")
-    )
-    if not (early_and_late and longer_tail):
-        raise RuntimeError(
-            "The figure contrasts the sliding window's early starts, late ends and "
-            "long tail of timing errors with the state-space model's; the sweep's "
-            "pooled errors do not differ that way."
-        )
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -949,7 +897,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         "supp_figure01", __file__, [args.summary], details=figure_details()
     )
     check_caption_settings(CONFIG)
-    check_summary_claims(summary)
+    sweep_statistics.check_summary_claims(summary)
     decoded = simulate_and_decode(N_NEURONS, CONFIG)
     fig = make_figure(summary, decoded)
 

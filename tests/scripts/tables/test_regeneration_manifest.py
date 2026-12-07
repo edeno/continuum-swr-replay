@@ -13,16 +13,14 @@ import pandas as pd
 import pytest
 
 from continuum_swr_replay.analysis.event_definition.swr_source import (
+    require_one_swr_source,
     swr_source_name,
 )
 from continuum_swr_replay.tables.io import write_table
-from scripts.tables.write_regeneration_manifest import (
-    _require_one_swr_source,
-)
 
 
 # ---------------------------------------------------------------------------
-# One SWR source per release (_require_one_swr_source)
+# Tables of a release
 # ---------------------------------------------------------------------------
 def _table(path: Path, table: str, swr_source: str | None) -> None:
     frame = pd.DataFrame({"x": [1]})
@@ -30,27 +28,6 @@ def _table(path: Path, table: str, swr_source: str | None) -> None:
     if swr_source is not None:
         frame.attrs["swr_source"] = swr_source
     write_table(frame, path)
-
-
-def test_a_release_built_from_the_configured_swr_source_passes(tmp_path: Path):
-    roots = {"replay": tmp_path / "replay"}
-    _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["replay"] / "stop_table.parquet", "stop", swr_source_name())
-    _table(roots["replay"] / "qvals_table.parquet", "qvals", None)
-
-    assert _require_one_swr_source(roots) == swr_source_name()
-
-
-@pytest.mark.parametrize("stamp", [None, "kay@earlier+artifacts@none"])
-def test_a_release_with_a_table_from_another_swr_source_is_refused(
-    tmp_path: Path, stamp
-):
-    roots = {"replay": tmp_path / "replay"}
-    _table(roots["replay"] / "event_table.parquet", "event", swr_source_name())
-    _table(roots["replay"] / "stop_table.parquet", "stop", stamp)
-
-    with pytest.raises(ValueError, match="stop_table"):
-        _require_one_swr_source(roots)
 
 
 def test_the_file_inventory_skips_a_symlink_at_an_old_path(tmp_path: Path):
@@ -89,7 +66,7 @@ def test_the_release_leaves_out_underscore_folders(tmp_path: Path):
         "event_table.parquet",
         "models/fit.json",
     ]
-    assert _require_one_swr_source({"replay": root}) == swr_source_name()
+    assert require_one_swr_source({"replay": root}) == swr_source_name()
 
 
 # ---------------------------------------------------------------------------
@@ -109,7 +86,7 @@ def test_the_methods_record_states_the_sessions_the_run_validated_and_no_shards(
     monkeypatch.setattr(module, "git_commit", lambda repo: "abc")
     monkeypatch.setattr(module, "git", lambda repo, *args: "")
     monkeypatch.setattr(module, "_validate_replay", lambda root, expected: audit)
-    monkeypatch.setattr(module, "_require_one_swr_source", lambda roots: "src")
+    monkeypatch.setattr(module, "require_one_swr_source", lambda roots: "src")
     monkeypatch.chdir(tmp_path)
     (tmp_path / "uv.lock").write_text("")
     root = tmp_path / "replay"
