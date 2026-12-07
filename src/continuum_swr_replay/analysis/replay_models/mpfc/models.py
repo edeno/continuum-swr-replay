@@ -121,6 +121,7 @@ __all__ = [
     "TERMS",
     "VARIANTS",
     "WELL_COLUMNS",
+    "checked_transform",
     "default_settings",
     "kernel_basis",
     "kernel_key",
@@ -200,8 +201,37 @@ def start_column_of(event_set: str) -> str:
     return _START_COLUMN.get(event_set, "event_start_s")
 
 
-def kernel_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
+def checked_transform(
+    value: np.ndarray, shape: tuple[int, ...], what: str
+) -> np.ndarray:
+    """A stored transform given to a design, as a float array of the shape the
+    design needs.
+
+    Raises
+    ------
+    ValueError
+        If its shape is not ``shape``; the message names ``what``.
+    """
+    array = np.asarray(value, dtype=float)
+    if array.shape != shape:
+        raise ValueError(
+            f"the stored transform of {what} has shape {array.shape}, not {shape}"
+        )
+    return array
+
+
+def kernel_basis(
+    constraint: np.ndarray | None = None,
+) -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
     """The kernel's basis, its constraint and its penalty.
+
+    Parameters
+    ----------
+    constraint : np.ndarray, shape (n_basis, n_basis - 2), optional
+        A stored constraint (``design.DayTransforms.kernel``), taken as ``Z``
+        in place of the one computed: a complete QR's last columns are any
+        orthonormal basis of the space, so the stored one fixes the basis of
+        the coefficients stored with it.
 
     Returns
     -------
@@ -212,12 +242,22 @@ def kernel_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
         Orthonormal; ``B Z`` is zero at both ends.
     S : np.ndarray, shape (n_basis - 2, n_basis - 2)
         ``Z' D2' D2 Z``, full rank.
+
+    Raises
+    ------
+    ValueError
+        If ``constraint`` is not of the shape above.
     """
     h = KERNEL_HALF_WIDTH_S
     basis = PSplineBasis.from_spacing(-h, h, KERNEL_KNOT_SPACING_S)
-    ends = basis.design(np.array([-h, h]))
-    Q, _ = np.linalg.qr(ends.T, mode="complete")
-    Z = Q[:, 2:]
+    if constraint is None:
+        ends = basis.design(np.array([-h, h]))
+        Q, _ = np.linalg.qr(ends.T, mode="complete")
+        Z = Q[:, 2:]
+    else:
+        Z = checked_transform(
+            constraint, (basis.n_basis, basis.n_basis - 2), "the kernel constraint"
+        )
     return basis, Z, Z.T @ difference_penalty(basis.n_basis, 2) @ Z
 
 
@@ -249,7 +289,9 @@ def penalty_eigenbasis(S: np.ndarray) -> tuple[np.ndarray, np.ndarray, int]:
     return V, block.eigenvalues.copy(), S.shape[0] - block.rank
 
 
-def own_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
+def own_basis(
+    stored: tuple[np.ndarray, np.ndarray] | None = None,
+) -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
     """The own history's basis on ``log(lag + c)``, its constraint (zero at
     :data:`OWN_MAX_LAG_S`) in the eigenbasis of its penalty, and that penalty.
 
@@ -262,16 +304,35 @@ def own_basis() -> tuple[PSplineBasis, np.ndarray, np.ndarray]:
     directions. The line's coefficient has the weak prior
     (:func:`build_day_design`).
 
+    Parameters
+    ----------
+    stored : tuple of np.ndarray, optional
+        A stored constraint ``Z`` and the penalty's eigenvalues
+        (``design.DayTransforms.own``), shapes ``(OWN_N_BASIS, OWN_N_BASIS -
+        1)`` and ``(OWN_N_BASIS - 1,)``, taken in place of the ones computed
+        (the complete QR of ``Z0`` and the eigenvectors ``V`` are defined up
+        to a rotation): ``S`` is then the eigenvalues' diagonal.
+
     Returns
     -------
     basis : PSplineBasis
     Z : np.ndarray, shape (OWN_N_BASIS, OWN_N_BASIS - 1)
     S : np.ndarray, shape (OWN_N_BASIS - 1, OWN_N_BASIS - 1)
         Diagonal, ``S[0, 0]`` zero.
+
+    Raises
+    ------
+    ValueError
+        If ``stored`` is not of the shapes above.
     """
     c = OWN_AXIS_CONSTANT_S
     lo, hi = np.log(0.002 + c), np.log(OWN_MAX_LAG_S + c)
     basis = PSplineBasis(float(lo), float(hi), OWN_N_BASIS)
+    if stored is not None:
+        what = OwnHistoryTerm().name
+        Z = checked_transform(stored[0], (OWN_N_BASIS, OWN_N_BASIS - 1), what)
+        eigenvalues = checked_transform(stored[1], (OWN_N_BASIS - 1,), what)
+        return basis, Z, np.diag(eigenvalues)
     Z0 = point_constraint(basis, float(hi))
     V, eigenvalues, _ = penalty_eigenbasis(
         Z0.T @ difference_penalty(OWN_N_BASIS, 2) @ Z0
